@@ -19,7 +19,19 @@ import com.ericedouard.life.settings.wordsOf
     val backup: String? = null,
     /** Each signed-in account's plan; null before it was read. */
     val accounts: List<AiAccount>? = null,
+    val privacy: Activity? = null,
 ) {
+    @Serializable data class Activity(val coverage: String, val events: List<Attempt>, val since: WireInstant? = null)
+
+    @Serializable data class Attempt(val at: WireInstant, val recipient: String, val categories: List<String>, val outcome: String) {
+        val materials: String get() = when (categories) {
+            listOf("text") -> "Text"
+            listOf("image") -> "Pictures"
+            listOf("text", "image"), listOf("image", "text") -> "Text and pictures"
+            else -> "Unknown"
+        }
+    }
+
     @Serializable data class Memory(val provider: String, val engine: String? = null, val status: String? = null, val usage: Usage? = null) {
         /** The memory's own login's reading, never one of `accounts`. */
         @Serializable data class Usage(val usedPercent: Double, val resetsAt: WireInstant? = null)

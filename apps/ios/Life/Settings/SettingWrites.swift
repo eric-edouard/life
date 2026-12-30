@@ -124,7 +124,7 @@ struct LiveSettingEditor: View {
             } else {
                 Row(title: setting.words(setting.value) ?? SettingRow.notSet) { EmptyView() }
             }
-        case .pills, .switch, .stepper, .unknown:
+        case .pills, .switch, .stepper, .voice, .unknown:
             RowGroup {
                 if case .record(let parts) = setting.value {
                     ForEach(parts.keys.sorted(), id: \.self) { part in

@@ -25,6 +25,7 @@ import { DROP_ICONS } from "./request-submission";
 import {
   ACT_GRACE,
   isNothingSentOf,
+  SEND_STOPPED_BEFORE_HANDOFF,
   sendNeverEndedOf,
   TURN_NEVER_CAME,
 } from "./send-outcome";
@@ -432,9 +433,12 @@ export const isSendingOf = (d: SubmittedRequestForOwner): boolean =>
   !d.send &&
   isNewMessageDraft(d.draft);
 
+export const isPendingOrHeld = (d: SubmittedRequestForOwner) =>
+  isPending(d) || d.state === "held";
+
 /** An agent proposal keeps its place through delivery, Later and any send in flight. */
 export const isActiveReply = (d: SubmittedRequestForOwner): boolean =>
-  isPending(d) || d.state === "held" || isSendingOf(d);
+  isPendingOrHeld(d) || isSendingOf(d);
 
 /** The acts his answer to `d` did outside Life: a message sent, a calendar event added. */
 export const cardActsOf = (
@@ -788,16 +792,18 @@ export function withOutcomeOf(
   if (!(act && d.answer) || actOutcomeOf(d, act)) {
     return d;
   }
-  if (act === "send" && !d.sendStarted && aheadEnd !== undefined) {
-    return now.getTime() < aheadEnd + ACT_GRACE
-      ? d
-      : voidedBy(d, {
-          at: new Date(aheadEnd + ACT_GRACE).toISOString(),
-          error: `not sent: ${TURN_NEVER_CAME}`,
-          id: d.id,
-          kind: "send-failed",
-          schemaVersion: OWNER_REQUESTS_VERSION,
-        });
+  if (act === "send" && !d.sendStarted) {
+    const end = actEndsAtOf(d, aheadEnd);
+    if (end === undefined || now.getTime() < end) {
+      return d;
+    }
+    return voidedBy(d, {
+      at: new Date(end).toISOString(),
+      error: `not sent: ${aheadEnd !== undefined ? TURN_NEVER_CAME : SEND_STOPPED_BEFORE_HANDOFF}`,
+      id: d.id,
+      kind: "send-failed",
+      schemaVersion: OWNER_REQUESTS_VERSION,
+    });
   }
   const end = actEndsAtOf(d, aheadEnd);
   if (end === undefined) {
@@ -865,6 +871,11 @@ export const blockedByOf = (
     (d.bubblesByOwner?.length ?? 0) > 0 ? undefined : sendBlockOf(d);
   return wrote ? { at: wrote.at, by: wrote.by, text: wrote.text } : null;
 };
+
+/** `notSentOf` while the card waits on him again: his next answer, whatever comes of it, is no longer "not sent". */
+export const openNotSentOf = (
+  d: Pick<SubmittedRequestForOwner, "answer" | "deadline" | "notSent">
+) => (d.answer ? null : notSentOf(d));
 
 /** What his last answer's failed send left, for the app: when, why, and whether another tap could work (not when the card's deadline passed before it ended); null when nothing is left. */
 export const notSentOf = (

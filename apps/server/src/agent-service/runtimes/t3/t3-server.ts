@@ -5,6 +5,7 @@ import { join, posix, win32 } from "node:path";
 
 import { sameSecret } from "../../../core/hash";
 import { windowsGitBashEnvValueOf } from "../../../core/helper-environment";
+import { localHttp } from "../../../core/local-http";
 import { held, releasePath, takeOwned } from "../../../core/lock";
 import { EMBEDDED_T3_BASE } from "../../../core/paths";
 import { embeddedT3Dir, WINDOWS } from "../../../core/platform";
@@ -272,8 +273,6 @@ export function t3LaunchOf(
       MCP_CONNECTION_NONBLOCKING: "1",
       ORT_DISABLE_TELEMETRY: "1",
       PATH: windows ? winPath : posixPath,
-      // Playwriter's detached relay inherits this alongside DO_NOT_TRACK=1 so Strada telemetry stays off.
-      PLAYWRITER_TELEMETRY: "0",
       ...(windows
         ? {
             APPDATA: agentEnv.APPDATA ?? path.join(home, "AppData", "Roaming"),
@@ -571,7 +570,7 @@ export function containWindowsT3(
 export const REAL_T3_SERVER_DEPS: T3ServerDeps = {
   askReadiness: async (url, challenge) => {
     const r = await fetch(`${url}${READINESS_PATH}?challenge=${challenge}`, {
-      redirect: "error",
+      ...localHttp(new URL(url)),
       signal: AbortSignal.timeout(2000),
     });
     return r.ok ? await r.text() : undefined;

@@ -696,7 +696,7 @@ struct CatalogView: View {
         DraftView(requestForOwner: bubbles, context: .card, delivery: .partlySent(sent: 1, of: 3))
     }
 
-    private static let deliveries: [DraftDelivery] = [.notSent, .handed(bubbles: 1), .sent, .mayHaveGone]
+    private static let deliveries: [DraftDelivery] = [.notSent, .handed(bubbles: 1), .sent, .mayHaveGone(confirmed: 0)]
 
     /// The same draft in each place, redrafting, with a photo, a mention, to copy, and words alone.
     @ViewBuilder private static var draftsByPlace: some View {

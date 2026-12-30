@@ -1,0 +1,44 @@
+[
+  {
+    "conversation": "lv_1",
+    "kind": "ready",
+    "speed": 1.15
+  },
+  {
+    "kind": "alive"
+  },
+  {
+    "kind": "heard",
+    "text": "Did Nora answer"
+  },
+  {
+    "kind": "said",
+    "text": "Let me look."
+  },
+  {
+    "kind": "sound",
+    "pcm": "AAA="
+  },
+  {
+    "kind": "interrupted"
+  },
+  {
+    "ask": 1,
+    "kind": "asked",
+    "words": "Did Nora answer about dinner?"
+  },
+  {
+    "ask": 1,
+    "kind": "step",
+    "text": "Reading your messages"
+  },
+  {
+    "ask": 1,
+    "kind": "answered"
+  },
+  {
+    "kind": "ended",
+    "message": "Ended.",
+    "reason": "goodbye"
+  }
+]

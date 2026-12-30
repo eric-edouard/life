@@ -52,6 +52,59 @@ export const batteryOf = (text: string | null) => {
     : { isOnBattery: status === 1 || status === 4 || status === 5, percent };
 };
 
+/** 90 °C in Kelvin (and tenths of Kelvin for `HighPrecisionTemperature`). */
+const HOT_KELVIN = 363;
+const HOT_TENTHS_KELVIN = 3630;
+
+/**
+ * Parses `Win32_PerfFormattedData_Counters_ThermalZoneInformation` lines (`"<temp>|<highPrec>|<throttle>|<passive>"`, pure):
+ * hot when any zone is >= 90 °C, reports thermal throttle reasons, or has passive limit under 50% (mirroring macOS).
+ * Uses `|` so an empty/null WMI field never shifts columns. Returns false cleanly when counters are absent.
+ */
+export const isThermalHotOf = (text: string | null): boolean => {
+  if (text === null || text.trim() === "") {
+    return false;
+  }
+  const parseField = (raw: string | undefined): number => {
+    const s = raw?.trim() ?? "";
+    return s === "" ? Number.NaN : Number(s);
+  };
+  for (const line of text.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (trimmed === "") {
+      continue;
+    }
+    const [temp, highPrec, throttle, passive] = trimmed
+      .split("|")
+      .map(parseField);
+    if (
+      (temp !== undefined && !Number.isNaN(temp) && temp >= HOT_KELVIN) ||
+      (highPrec !== undefined &&
+        !Number.isNaN(highPrec) &&
+        highPrec >= HOT_TENTHS_KELVIN) ||
+      (throttle !== undefined && !Number.isNaN(throttle) && throttle > 0) ||
+      (passive !== undefined &&
+        !Number.isNaN(passive) &&
+        passive > 0 &&
+        passive < 50)
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
+
+/** Parses the combined battery + thermal PowerShell output separated by `---THERMAL---` (pure). */
+export const windowsSensorsOf = (text: string | null) => {
+  const [batteryPart = "", thermalPart = ""] = (text ?? "").split(
+    "---THERMAL---"
+  );
+  return {
+    battery: batteryOf(batteryPart),
+    isHot: isThermalHotOf(thermalPart),
+  };
+};
+
 /** `sizeof(LASTINPUTINFO)`: `UINT cbSize` (4) + `DWORD dwTime` (4). */
 const LAST_INPUT_INFO_SIZE = 8;
 
@@ -187,22 +240,25 @@ export const WINDOWS_POWER: HostPower = {
     return ok;
   },
   read: async (): Promise<PowerNow> => {
-    const [values, battery] = await Promise.all([
+    const [values, sensors] = await Promise.all([
       readValues(),
       run(
         powershellCommandOf(
-          '$b = Get-CimInstance Win32_Battery | Select-Object -First 1; if ($b) { "$($b.EstimatedChargeRemaining) $($b.BatteryStatus)" }'
+          '$b = Get-CimInstance Win32_Battery | Select-Object -First 1; if ($b) { "$($b.EstimatedChargeRemaining) $($b.BatteryStatus)" }; Write-Output "---THERMAL---"; try { Get-CimInstance Win32_PerfFormattedData_Counters_ThermalZoneInformation -ErrorAction Stop | ForEach-Object { "$($_.Temperature)|$($_.HighPrecisionTemperature)|$($_.ThrottleReasons)|$($_.PercentPassiveLimit)" } } catch {}'
         )
-      ).then((r) => (r.code === 0 ? batteryOf(r.stdout) : null)),
+      ).then((r) =>
+        r.code === 0
+          ? windowsSensorsOf(r.stdout)
+          : { battery: null, isHot: false }
+      ),
     ]);
     return {
-      battery: battery?.percent ?? null,
+      battery: sensors.battery?.percent ?? null,
       isGranted: true,
       idleSeconds: readWindowsIdleSeconds(),
       isHeld: isPlanHeldOf(values),
-      // shortcut: WMI MSAcpi_ThermalZoneTemperature needs admin on Windows, revisit if a non-admin thermal API is added
-      isHot: false,
-      isOnBattery: battery?.isOnBattery ?? false,
+      isHot: sensors.isHot,
+      isOnBattery: sensors.battery?.isOnBattery ?? false,
     };
   },
   revoke: async () => {

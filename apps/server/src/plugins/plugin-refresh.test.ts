@@ -21,10 +21,12 @@ import { sourceByName } from "../memory/units/sources";
 import { payments, paymentsBackendName } from "../payments/backend";
 import { EntityRefKindSchema } from "../wire/plugin-annotation";
 import { PluginManifest } from "./contract";
+import { parsePillUpdate } from "./host-rpc";
 import {
   closePlugins,
   loadPlugins,
   reconcilePlugins,
+  readPluginPillBlocks,
   registeredPluginTools,
   registeredPluginActions,
   notifyPluginEvent,
@@ -324,14 +326,17 @@ test("failed start is reported once per change and corrupt state closes the chil
   expect(await tool()?.run({})).toMatchObject({ version: "one" });
 });
 
-test("a folder placed by hand waits for startup and removal revokes its cached handles", async () => {
+test("a folder placed by hand never runs until enabled, and removal revokes its cached handles", async () => {
   await loadPlugins();
   cpSync(fixture(), join(dir, "probe"), { recursive: true });
   expect((await reconcilePlugins()).loaded).toEqual([]);
   closePlugins();
-  expect((await loadPlugins()).loaded).toEqual(["probe"]);
+  // Even after a fresh startup, an unapproved folder stays off until explicitly enabled.
+  expect((await loadPlugins()).loaded).toEqual([]);
+  await setPluginEnabled("probe", true);
+  expect((await reconcilePlugins()).loaded).toEqual(["probe"]);
   const old = tool();
-  expect(registeredPluginActions()).toHaveLength(0);
+  expect(registeredPluginActions()).toHaveLength(1);
   expect(await old?.run({})).toMatchObject({ version: "one" });
   removeInstalledPlugin("probe");
   await expect(old?.run({})).rejects.toThrow();
@@ -567,3 +572,128 @@ test("isolated runDir keeps install folder unlocked, enforces real authority and
   }
   expect(existsSync(runCwd)).toBe(false);
 });
+
+test("pill updates are bounded, declarative and capability scoped", () => {
+  const block = {
+    headline: "18:24",
+    detail: "Second round",
+    progress: 0.5,
+    accent: "ok" as const,
+  };
+  expect(parsePillUpdate(["pill"], { block })).toEqual(block);
+  expect(parsePillUpdate(["pill"], { block: null })).toBeNull();
+  expect(() => parsePillUpdate([], { block })).toThrow("pill capability");
+  const chat = { ...block, action: "openChat" as const };
+  expect(() => parsePillUpdate(["pill"], { block: chat })).toThrow(
+    "chat capability"
+  );
+  expect(parsePillUpdate(["pill", "chat"], { block: chat })).toEqual(chat);
+  for (const invalid of [
+    { headline: " " },
+    { headline: "a\nb" },
+    { headline: "\uD835" },
+    { headline: "x".repeat(49) },
+    { detail: "line1\nline2" },
+    { detail: "x".repeat(101) },
+    { progress: -1 },
+    { progress: 1.01 },
+    { accent: "other" },
+    { action: "runCommand" },
+    { pluginId: "other" },
+    { html: "<script>" },
+  ]) {
+    expect(() =>
+      parsePillUpdate(["pill"], { block: { ...block, ...invalid } })
+    ).toThrow("invalid pill block");
+  }
+});
+
+test("a stalled command cannot hold a pill read and revocation hides the last update", async () => {
+  for (const id of ["probe", "other"]) {
+    const folder = fixture(id);
+    writeFileSync(
+      join(folder, "plugin.json"),
+      JSON.stringify({
+        id,
+        name: id,
+        command: ["bun", "server.mjs"],
+        capabilities: ["pill"],
+      })
+    );
+    writeFileSync(
+      join(folder, "server.mjs"),
+      `
+      import {createInterface} from "node:readline";
+      const id = process.env.LIFE_PLUGIN_ID;
+      createInterface({input:process.stdin}).on("line", line=>{
+        const request=JSON.parse(line);
+        if(request.method!=="initialize") return;
+        console.log(JSON.stringify({jsonrpc:"2.0", id:"update", method:"host.setPillBlock",
+          params:{block:{headline:id==="probe"?"Ready":42}}}));
+        console.log(JSON.stringify({id:request.id,result:{id,name:id}}));
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,5000);
+      });
+    `
+    );
+    installPluginFromDir(folder);
+  }
+  await loadPlugins();
+  expect(readPluginPillBlocks()).toEqual([
+    { pluginId: "probe", headline: "Ready" },
+  ]);
+  await setPluginEnabled("probe", false);
+  expect(readPluginPillBlocks()).toEqual([]);
+}, 3000);
+
+test("a pill-only plugin that exits is restarted by refresh after backoff", async () => {
+  const folder = fixture("timer");
+  const countFile = join(folder, "starts.txt");
+  writeFileSync(countFile, "0");
+  writeFileSync(
+    join(folder, "plugin.json"),
+    JSON.stringify({
+      id: "timer",
+      name: "Timer",
+      command: ["bun", "server.mjs"],
+      capabilities: ["pill"],
+    })
+  );
+  writeFileSync(
+    join(folder, "server.mjs"),
+    `
+    import { readFileSync, writeFileSync } from "node:fs";
+    import { createInterface } from "node:readline";
+    const countFile = ${JSON.stringify(countFile)};
+    const run = Number(readFileSync(countFile, "utf8")) + 1;
+    writeFileSync(countFile, String(run));
+    createInterface({ input: process.stdin }).on("line", line => {
+      const request = JSON.parse(line);
+      if (request.method !== "initialize") return;
+      console.log(JSON.stringify({
+        jsonrpc: "2.0",
+        id: "update",
+        method: "host.setPillBlock",
+        params: { block: { headline: "Run " + run } },
+      }));
+      console.log(JSON.stringify({ id: request.id, result: { id: "timer", name: "Timer" } }));
+      if (run === 1) setTimeout(() => process.exit(1), 50);
+    });
+  `
+  );
+  installPluginFromDir(folder);
+  await loadPlugins();
+  expect(readPluginPillBlocks()).toEqual([
+    { pluginId: "timer", headline: "Run 1" },
+  ]);
+  // Wait for the first process to exit and clear its block.
+  for (let i = 0; i < 30 && readPluginPillBlocks().length > 0; i++) {
+    await Bun.sleep(25);
+  }
+  expect(readPluginPillBlocks()).toEqual([]);
+  // Wait past the 500ms first crash backoff, then refresh.
+  await Bun.sleep(600);
+  await loadPlugins();
+  expect(readPluginPillBlocks()).toEqual([
+    { pluginId: "timer", headline: "Run 2" },
+  ]);
+}, 5000);

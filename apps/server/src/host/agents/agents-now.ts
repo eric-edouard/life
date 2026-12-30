@@ -23,7 +23,7 @@ import {
   currentAssignmentOf,
   filtersOf,
   MAX_ACTIVE,
-  openAssignmentsOf,
+  otherMatterCountOf,
   runSelectionOf,
 } from "../../agent-service-reads/agent-service-read";
 import { readCannotRun } from "../../agent-service-reads/cannot-run";
@@ -366,10 +366,6 @@ function nowOf(
     on ?? currentAssignmentOf(db, a.id) ?? undefined,
     { isForWakes, last, now, status }
   );
-  const otherMatters = new Set(
-    openAssignmentsOf(db, a.id).flatMap((s) => s.matter_id ?? [])
-  );
-  otherMatters.delete(subject.matterId ?? "");
   const runtimeSwitch = switchOf(db, a.id, now);
   const selection = runSelectionOf(a, undefined, { db, id: a.id });
   return {
@@ -398,7 +394,11 @@ function nowOf(
     status,
     statusSince: statusSinceOf(a, status, last),
     ...(runtimeSwitch ? { switch: runtimeSwitch } : {}),
-    title: agentLabelOf(a, matterTitle, otherMatters.size),
+    title: agentLabelOf(
+      a,
+      matterTitle,
+      otherMatterCountOf(db, a.id, subject.matterId)
+    ),
   };
 }
 

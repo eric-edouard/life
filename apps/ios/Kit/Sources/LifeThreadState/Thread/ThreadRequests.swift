@@ -76,7 +76,9 @@ public final class ThreadRequests {
             self.naming = nil
             self.namingWords = ""
         }
-        if let edit = draftEdit(), !mountedRefs.contains(edit.ref) { setAsideDraftEdit(edit.ref) }
+        if let edit = draftEdit(), edit.isAnsweringCard || !mountedRefs.contains(edit.ref) {
+            setAsideDraftEdit(edit.ref)
+        }
     }
 
     /// The resolved ref for a specific mounted Ask presentation `id`, or `nil` once settled, withdrawn, or closed.
@@ -190,9 +192,25 @@ public final class ThreadRequests {
     private var keptEdits: [String: DraftEditSubmission] = [:]
     /// What he had begun asking Life to change, by card: back when he asks again.
     private var heldChanges: [String: String] = [:]
+    private var heldAnswers: [String: String] = [:]
 
     /// The draft edit open in a field (`chat`, nil for Life's).
     public func draftEdit(in chat: ChatPageTarget? = nil) -> DraftEdit? { openDraftEdit(in: chat)?.edit }
+
+    public func composerRef(onMatter requests: [RequestForOwner]) -> String? {
+        if let edit = draftEdit(), edit.isAnsweringCard {
+            guard requests.contains(where: { latestRef(from: $0.ref) == edit.ref }),
+                let live = askOnAMatter(edit.ref)?.requestForOwner, live.cardVersion == edit.cardVersion
+            else { return nil }
+            return edit.ref
+        }
+        return requests.first { $0.draft != nil && ($0.reviewFiles ?? []).isEmpty }?.ref
+    }
+
+    public func activeCardAnswer(_ ref: String) -> DraftEdit? {
+        guard let open = draftEdits[ref], open.chat == nil, open.edit.isAnsweringCard else { return nil }
+        return open.edit
+    }
 
     /// Whether he is editing card `ref` in the field this place shows (`chat`, nil for Life's): an edit left open in
     /// another field is not this one's, so it never holds this place's Send.
@@ -270,8 +288,38 @@ public final class ThreadRequests {
         dropReplaced(ref)
         guard isInLifesField, var open = draftEdits[ref], open.chat == nil, open.edit.cardVersion != cardVersion
         else { return }
+        if open.edit.isAnsweringCard {
+            setAsideDraftEdit(ref)
+            return
+        }
         open.follow(words, cardVersion: cardVersion)
         draftEdits[ref] = open
+    }
+
+    /// A card's version changed or it is no longer answerable: an open card-answer bar closes and sets its words aside.
+    public func cardVersionChanged(_ ref: String, cardVersion: String?) {
+        guard let open = draftEdits[ref], open.edit.isAnsweringCard else { return }
+        if cardVersion == nil || open.edit.cardVersion != cardVersion {
+            setAsideDraftEdit(ref)
+        }
+    }
+
+    /// A refusal leaves the exact submitted text editable. A later receipt cannot clear a different answer.
+    @discardableResult
+    public func settleCardAnswer(
+        _ submission: DraftEditSubmission, request: AnswerRequest, as outcome: ActionState<ActionProof>
+    ) -> Bool {
+        guard outcome.isConfirmed(isSend: false) || queued.entry(for: request.ref)?.request == request,
+            captureDraftEditSubmission() == submission
+        else { return false }
+        endDraftEdit(request.ref)
+        return true
+    }
+
+    /// The microphone finished after he closed this answer or opened another one.
+    public func holdTranscript(_ words: String, for key: String) {
+        let previous = heldAnswers[key] ?? ""
+        heldAnswers[key] = previous.isEmpty ? words : previous + " " + words
     }
 
     private func dropReplaced(_ ref: String) {
@@ -302,7 +350,7 @@ public final class ThreadRequests {
     private var committingDraftSessions: [UUID: String] = [:]
     private var pushedCards = PushedCards()
     /// Keep answered rows settled in place even after Life drops its own requests from the read.
-    private var answeredAsks: [String: RequestThreadItem] = [:]
+    private var answeredAsks: [String: RequestThreadItem] = [:] { didSet { indexLocalRemainders() } }
     /// Only the matter page supplies ending checks and hidden your-move cards absent from the thread.
     private var matterChecks: [String: [RequestThreadItem]] = [:]
     private var isFlushing = false
@@ -387,9 +435,10 @@ public final class ThreadRequests {
         (read, queued, flushingRef, caughtUp, taps, pushedCards, answeredAsks, matterChecks, openedAsks) = (
             ReadState(), QueuedAnswers(), nil, nil, AnswerTaps(), PushedCards(), [:], [:], OpenedCards()
         )
+        localRemainders.removeAll()
         inFlightQueuedRefs.removeAll()
         (naming, namingWords, namedVoices, draftEdits, sentChange, shownRows) = (nil, "", [], [:], nil, [])
-        (savedEdits, keptEdits, heldChanges, asked) = ([:], [:], [:], nil)
+        (savedEdits, keptEdits, heldChanges, heldAnswers, asked) = ([:], [:], [:], [:], nil)
     }
 
     /// Clears cached read/card state and fences in-flight thread reads after a hidden-visibility reset, while preserving
@@ -398,13 +447,37 @@ public final class ThreadRequests {
         readStore.startOver()
         resolutions = [:]
         (pushedCards, answeredAsks, matterChecks) = (PushedCards(), [:], [:])
+        localRemainders.removeAll()
     }
 
     // MARK: Asks
 
-    /// Prefer the local answer, then the newest thread read, then the tapped push.
+    /// Local remainder cards synthesized between a partial stop and the host's refresh (replaced on read).
+    private var localRemainders: [String: RequestThreadItem] = [:] { didSet { indexLocalRemainders() } }
+    /// `ThreadRead.remainderChild` for the few cards only this phone knows, until the host's read has them.
+    private var localRemainderByParent: [String: String] = [:]
+
+    private func indexLocalRemainders() {
+        let index = RequestThreadItem.remainderByParent(Array(answeredAsks.values) + Array(localRemainders.values))
+        if localRemainderByParent != index { localRemainderByParent = index }
+    }
+
+    /// Records the closed parent and local open remainder between a partial stop and the host's refresh.
+    public func recordStoppedRemainder(
+        parent: RequestThreadItem, stopped: AnswerResult.Stopped, request: AnswerRequest, words: [String], at: Date
+    ) {
+        guard let pair = parent.stopped(stopped, request: request, words: words, at: at) else { return }
+        answeredAsks[parent.ref] = pair.closedParent
+        localRemainders.removeValue(forKey: parent.ref)
+        localRemainders[pair.remainder.ref] = pair.remainder
+    }
+
+    /// Prefer a local answer (including a closed parent from a stop) over a stale read or local remainder;
+    /// otherwise prefer the host read over a local remainder once it lands.
     public func ask(_ ref: String) -> RequestThreadItem? {
-        answeredAsks[ref] ?? read.value?.ask(ref) ?? pushedCards.cards.first { $0.ref == ref }
+        if let answered = answeredAsks[ref] { return answered }
+        if let local = localRemainders[ref] { return read.value?.ask(ref) ?? local }
+        return read.value?.ask(ref) ?? pushedCards.cards.first { $0.ref == ref }
     }
 
     /// Only matter pages and their Ask pages fall back to matter checks. Routing still uses `ask`.
@@ -422,8 +495,32 @@ public final class ThreadRequests {
         matterChecks = matterChecks.filter { kept.contains($0.key) }
     }
 
-    /// The newest card standing in for `ref` (a hand-edit or a redraft replaced it), or `ref` itself.
-    public func latestRef(from ref: String) -> String { RequestThreadItem.latestRef(from: ref, ask: ask) }
+    /// Every known card across the host read, local answers, and local remainders, deduplicated by ref so no card
+    /// can appear twice when a local remainder is closed or superseded before a host read lands.
+    private var knownCards: [RequestThreadItem] {
+        var seen = Set<String>()
+        var out: [RequestThreadItem] = []
+        for item in (read.value?.cards ?? []) + Array(answeredAsks.values) + Array(localRemainders.values)
+        where seen.insert(item.ref).inserted {
+            out.append(ask(item.ref) ?? item)
+        }
+        return out
+    }
+
+    /// A lookup, never a scan: every row, the composer and the withdrawn check ask it on each redraw of the thread.
+    private func remainderChild(of ref: String) -> String? {
+        read.value?.remainderChild(of: ref) ?? localRemainderByParent[ref]
+    }
+
+    /// The newest card standing in for `ref` (`replacedBy` or `remainderOf` child), or `ref` itself.
+    public func latestRef(from ref: String) -> String {
+        RequestThreadItem.latestRef(from: ref, ask: ask, remainderChild: remainderChild(of:))
+    }
+
+    /// Confirmed bubbles and stop reason from closed `remainderOf` ancestors of `ref`.
+    public func remainderChain(of ref: String) -> RemainderChain? {
+        ask(ref).flatMap { RemainderChain.of($0, ask: ask) }
+    }
 
     /// Voices still to name; one answered leaves at once (`answeredAsks`, or queued while Life is out of reach).
     public var voiceAsks: [RequestThreadItem] {
@@ -456,32 +553,47 @@ public final class ThreadRequests {
     /// Resolves to one live revision per chain; drops superseded, withdrawn, broken-setup, and discarded cards.
     public func threadRows(isDiscarded: (RequestForOwner) -> Bool) -> [RequestThreadItem] {
         var seen = Set<String>()
-        let candidates = (read.value?.cards ?? []) + Array(answeredAsks.values)
-        return candidates.compactMap { candidate in
-            let liveRef = latestRef(from: candidate.ref)
-            guard seen.insert(liveRef).inserted,
-                let live = ask(liveRef),
-                !isWithdrawn(liveRef)
-            else { return nil }
-            if live.isAnswerable {
-                guard let card = live.requestForOwner,
+        let candidates = knownCards
+        func row(for item: RequestThreadItem) -> RequestThreadItem? {
+            guard !isWithdrawn(item.ref) else { return nil }
+            if item.isAnswerable {
+                guard let card = item.requestForOwner,
                     card.isWaitingOnOwner == true,
                     card.replacedBy == nil,
                     !card.isBrokenSetup,
-                    !isQueued(live.ref),
+                    !isQueued(item.ref),
                     !isDiscarded(card)
                 else { return nil }
-                return live
+                return item
             }
-            // Keep acted-on / settled / later / in-progress requests in place as compact collapsed receipt rows.
-            guard live.closed?.withdrawn == nil,
-                live.state == .settled || live.state == .later
-                    || live.state == .underWay || live.state == .waitingOnSomeone
+            guard item.closed?.withdrawn == nil,
+                item.state == .settled || item.state == .later
+                    || item.state == .underWay || item.state == .waitingOnSomeone
             else { return nil }
-            let source = live.asked ?? live.requestForOwner
+            let source = item.asked ?? item.requestForOwner
             guard source?.isBrokenSetup != true, source?.group != .voice else { return nil }
-            return live
+            return item
         }
+        return candidates.compactMap { candidate in
+            let liveRef = latestRef(from: candidate.ref)
+            if let live = ask(liveRef), let drawn = row(for: live) {
+                return seen.insert(drawn.ref).inserted ? drawn : nil
+            }
+            // Hide a closed root only when its remainder is really drawn; if the remainder was withdrawn or discarded,
+            // fall back to the closed card itself (honest end of chain, never a Send).
+            guard liveRef != candidate.ref, !candidate.isAnswerable, let fallback = row(for: candidate) else {
+                return nil
+            }
+            return seen.insert(fallback.ref).inserted ? fallback : nil
+        }
+    }
+
+    /// Whether `ref` is currently a live, answerable card in the main Life thread at `cardVersion`.
+    public func canAnswerCardInThread(_ ref: String, cardVersion: String?) -> Bool {
+        guard latestRef(from: ref) == ref, let live = ask(ref), live.isAnswerable,
+            let card = live.requestForOwner, answeredAsks[ref] == nil, !isWithdrawn(ref), !isQueued(ref)
+        else { return false }
+        return cardVersion == nil || card.cardVersion == cardVersion
     }
 
     /// Whether `ref` is currently a live, inline-eligible draft in the main Life thread that the persistent composer can edit.
@@ -652,6 +764,7 @@ public final class ThreadRequests {
         }
         // ponytail: one Life reopens on its own reads settled until the next pairing; drop answeredAsks with #2224.
         answeredAsks = answeredAsks.filter { read.ask($0.key).map { $0.state == .needsYou } ?? true }
+        localRemainders = localRemainders.filter { read.ask($0.key) == nil }
         // Safe bounded cleanup: drop dismissed signatures for requests that closed, moved, or changed evidence.
         let liveWaiting = read.waiting.compactMap { candidate -> RequestThreadItem? in
             let liveRef = RequestThreadItem.latestRef(from: candidate.ref) { read.ask($0) }
@@ -724,6 +837,7 @@ public final class ThreadRequests {
     public func keepAnswered(_ shown: RequestThreadItem, by request: AnswerRequest, at: Date, pairing: Int) {
         guard pairing == self.pairing else { return }
         inFlightQueuedRefs.remove(shown.ref)
+        localRemainders.removeValue(forKey: shown.ref)
         let answered = shown.answered(request, at: at)
         // A matter-only check settles on its matter: a matter id in `answeredAsks` would route as an ask.
         if ask(shown.ref) == nil,
@@ -878,10 +992,14 @@ public final class ThreadRequests {
         if let other = draftEdit(in: chat), other.ref != edit.ref { setAsideDraftEdit(other.ref) }
         var edit = edit
         // The page still shows the version his last Done replaced: this edit is of the one it made.
-        if isSavingEdit(of: edit.ref, cardVersion: edit.cardVersion), let made = savedEdits[edit.ref]?.made {
+        if !edit.isAnsweringCard, isSavingEdit(of: edit.ref, cardVersion: edit.cardVersion),
+            let made = savedEdits[edit.ref]?.made
+        {
             edit.cardVersion = made
         }
-        if var open = draftEdits[edit.ref], open.edit.kind == edit.kind {
+        if var open = draftEdits[edit.ref], open.edit.kind == edit.kind,
+            !edit.isAnsweringCard || open.edit.cardVersion == edit.cardVersion
+        {
             // Life's field translates nothing: what each message says goes there as his words.
             if chat == nil { (open.bubbles, open.isTranslated) = (open.submission.untranslated.bubbles, false) }
             (open.chat, open.edit) = (chat, edit)
@@ -894,6 +1012,8 @@ public final class ThreadRequests {
             switch edit.kind {
             case .byHand(let original): original.map { ComposerBubble(drafted: $0) }
             case .byWords, .toWrite: [ComposerBubble(words: heldChanges.removeValue(forKey: edit.ref) ?? "")]
+            case .answeringCard:
+                [ComposerBubble(words: heldAnswers.removeValue(forKey: edit.composerKey) ?? "")]
             }
         var open = OpenDraftEdit(edit: edit, chat: chat, session: UUID(), bubbles: bubbles)
         if edit.isByHand, let kept = keptEdits.removeValue(forKey: edit.ref) { open.takeBack(kept) }
@@ -925,10 +1045,14 @@ public final class ThreadRequests {
     public func setAsideDraftEdit(_ ref: String) {
         guard var open = draftEdits[ref] else { return }
         open.restoreEmptied()
-        if !open.edit.isByHand {
+        switch open.edit.kind {
+        case .answeringCard:
+            let words = open.bubbles.first?.words ?? ""
+            heldAnswers[open.edit.composerKey] = words.isEmpty ? nil : words
+        case .byWords, .toWrite:
             heldChanges[ref] = open.bubbles.first?.words
-        } else if !open.submission.changed.isEmpty {
-            keptEdits[ref] = open.submission
+        case .byHand:
+            if !open.submission.changed.isEmpty { keptEdits[ref] = open.submission }
         }
         endDraftEdit(ref)
     }
@@ -975,16 +1099,23 @@ public final class ThreadRequests {
         }
     }
 
-    /// Leaves the edit open in a field (`chat`, nil for Life's).
+    /// Leaves the edit open in a field (`chat`, nil for Life's). For a card answer, words are set aside so tapping
+    /// that answer again restores them.
     public func cancelDraftEdit(in chat: ChatPageTarget? = nil) {
-        guard let ref = draftEdit(in: chat)?.ref else { return }
-        (heldChanges[ref], keptEdits[ref]) = (nil, nil)
-        endDraftEdit(ref)
+        guard let edit = draftEdit(in: chat) else { return }
+        if edit.isAnsweringCard {
+            setAsideDraftEdit(edit.ref)
+            return
+        }
+        (heldChanges[edit.ref], keptEdits[edit.ref]) = (nil, nil)
+        endDraftEdit(edit.ref)
     }
 
     /// The draft `ref` is discarded, its Undo over: nothing he wrote in it comes back, even if a save on its way fails.
     public func forgetDraftEdit(_ ref: String) {
         (heldChanges[ref], keptEdits[ref], savedEdits[ref]) = (nil, nil, nil)
+        let prefix = "\(ref):"
+        heldAnswers = heldAnswers.filter { !$0.key.hasPrefix(prefix) }
         if asked?.submission.edit.ref == ref { asked = nil }
         endDraftEdit(ref)
     }
@@ -1038,8 +1169,8 @@ public final class ThreadRequests {
             sentChange = SentChange(ref: ref, words: going[0].text)
             asked = (open.submission, open.chat)
             return .revising(ref, going[0].text, cardVersion: open.edit.cardVersion)
-        case .toWrite:
-            // No card yet: the chat page asks Life itself.
+        case .toWrite, .answeringCard:
+            // Not a draft revision: `.toWrite` asks Life on the chat page; `.answeringCard` goes through `answerTapped`.
             return nil
         }
     }

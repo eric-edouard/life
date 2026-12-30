@@ -14,6 +14,7 @@ import {
   lifeUrlOf,
   openLifeWindow,
   quitOf,
+  readStartupSetupState,
   startupPageOf,
   startupSetupOpenerOf,
 } from "./supervise";
@@ -1225,8 +1226,8 @@ describe("hygiene regressions", () => {
 });
 
 describe("D2 instant Windows startup setup open and recovery", () => {
-  test("startupPageOf maps minimal local startup state to the right page or none", () => {
-    // A key still to save comes before pairing, and stops opening anything once he said he saved it.
+  test("startupPageOf maps minimal local startup state and durable cursor to automatic resume or none", () => {
+    // A key still to save comes before pairing and opens without an explicit step param.
     expect(
       startupPageOf({
         isBackupKeyUnsaved: true,
@@ -1234,12 +1235,23 @@ describe("D2 instant Windows startup setup open and recovery", () => {
         phonePaired: false,
         started: true,
       })
-    ).toEqual({ open: true, step: "backup" });
+    ).toEqual({ open: true, step: undefined });
+    // Even after pairing or cursor="done", unsaved key recovery retains precedence.
+    expect(
+      startupPageOf({
+        isBackupKeyUnsaved: true,
+        needsSpeechRecheck: false,
+        phonePaired: true,
+        setupCursor: "done",
+        started: true,
+      })
+    ).toEqual({ open: true, step: undefined });
     expect(
       startupPageOf({
         isBackupKeyUnsaved: false,
         needsSpeechRecheck: false,
         phonePaired: false,
+        setupCursor: "sources",
         started: false,
       })
     ).toEqual({ open: true, step: undefined });
@@ -1248,9 +1260,29 @@ describe("D2 instant Windows startup setup open and recovery", () => {
         isBackupKeyUnsaved: false,
         needsSpeechRecheck: false,
         phonePaired: false,
+        setupCursor: null,
         started: true,
       })
-    ).toEqual({ open: true, step: "pair" });
+    ).toEqual({ open: true, step: undefined });
+    expect(
+      startupPageOf({
+        isBackupKeyUnsaved: false,
+        needsSpeechRecheck: false,
+        phonePaired: false,
+        setupCursor: "sources",
+        started: true,
+      })
+    ).toEqual({ open: true, step: undefined });
+    // "done" (e.g. Pair later) does not reopen setup automatically.
+    expect(
+      startupPageOf({
+        isBackupKeyUnsaved: false,
+        needsSpeechRecheck: false,
+        phonePaired: false,
+        setupCursor: "done",
+        started: true,
+      })
+    ).toEqual({ open: false });
     expect(
       startupPageOf({
         isBackupKeyUnsaved: false,
@@ -1264,6 +1296,7 @@ describe("D2 instant Windows startup setup open and recovery", () => {
         isBackupKeyUnsaved: false,
         needsSpeechRecheck: false,
         phonePaired: true,
+        setupCursor: "sources",
         started: true,
       })
     ).toEqual({ open: false });
@@ -1324,7 +1357,7 @@ describe("D2 instant Windows startup setup open and recovery", () => {
     expect(
       await opener.onReconcile({ phonePaired: false, started: true })
     ).toBe("already_handled");
-    expect(opened).toEqual(["pair"]);
+    expect(opened).toEqual([undefined]);
   });
 
   test("slow initial read racing with reconcile or manual tray click never opens a duplicate tab", async () => {
@@ -1530,6 +1563,22 @@ test("a Life that can't start takes the update that repairs it, never during a t
   await supervisor.stop();
   await supervisor.reconcile();
   expect(tries).toBe(2);
+});
+
+test("windows-move-parked-routing: damaged marker routes a paired install to Move", () => {
+  const dir = mkdtempSync(join(tmpdir(), "parked-"));
+  try {
+    mkdirSync(join(dir, "move-parked.json"));
+    expect(
+      startupPageOf({
+        ...readStartupSetupState(dir),
+        started: true,
+        phonePaired: true,
+      })
+    ).toEqual({ open: true, step: "move" });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("windows-move-parked-routing: lifeUrlOf and startupSetupOpenerOf.onReconcile route a parked PC to #move", async () => {

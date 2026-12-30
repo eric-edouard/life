@@ -56,7 +56,7 @@
   },
   "draft-ask.v1.md": {
     "receipt": "prompts/rechecks/draft-ask.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage draft-ask: 3/3 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 27 Dec 2026)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage draft-ask: 3/3 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 29 Dec 2026)",
     "sha256": "af43851a027063fbae6e3aef3aa437161b92611ee3dfb0acc4106022452c6b3a"
   },
   "eval-judge.v4.md": {
@@ -102,6 +102,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage life-voice: 2/2 passed (live OpenRouter, fabricated inputs)",
     "sha256": "ef0d3cdc4e5d3c4704b35483604dd9f9016bdc7d1ae054f8fd160f3c5f69d26d"
   },
+  "live-voice.v2.md": {
+    "rechecked": "none: plugin voice instructions sent to external live voice provider; verified via live Gemini run in plan/2026-12-29-live-voice-thread.md",
+    "sha256": "e5c2e9623b98ae13e404b4507725959de74634f60fc18f01f903a779ab5206b7"
+  },
   "main-session-carried.v2.md": {
     "receipt": "prompts/rechecks/main-session-carried.json",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-carried: 2/2 passed (live claude/haiku, fabricated inputs, 28 Dec 2026)",
@@ -109,17 +113,17 @@
   },
   "main-session-health.v3.md": {
     "receipt": "prompts/rechecks/main-session-health.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-health: 3/3 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 27 Dec 2026)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-health: 3/3 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 29 Dec 2026)",
     "sha256": "7c3dd6dbe8f0b84366dc9c5b1de9703237105fada297f87f0bb7d4e8c244e3bc"
   },
   "main-session-steer.v4.md": {
     "receipt": "prompts/rechecks/main-session-steer.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: 6/6 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 27 Dec 2026)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: 6/6 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 29 Dec 2026)",
     "sha256": "b998e57a8650be6890cda7bd452044c6c591e218c3a066cd4d70fa7e1a521667"
   },
   "main-session.v45.md": {
     "receipt": "prompts/rechecks/main-session.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 77/77 passed (live claude/claude-opus-5-6, fabricated inputs, 29 Dec 2026). v44: manuals left to the tools' own help, repeats merged (plan/2026-12-29-trim-main-prompt.md)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: pending v45 run",
     "sha256": "048e1f79b522b81abb5d390a09e9437f5e38e154ea54ffb8a533cffaa64ee242"
   },
   "matter-briefing.v2.md": {
@@ -132,10 +136,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-appointments: appointment-infers-contextual-meal-time, appointment-keeps-evidenced-date, appointment-refuses-unknown-date; 3/3 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)",
     "sha256": "43ca64cf0d28daec7420e3f6508d12382c051917e88f360bb42defc23d037345"
   },
-  "memory-arrival-appointment.v3.md": {
+  "memory-arrival-appointment.v4.md": {
     "receipt": "prompts/rechecks/memory-arrival-appointment.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-arrival-appointment: arrival-appointment-infers-imminent-lunch-time, arrival-appointment-keeps-zone, arrival-appointment-keeps-multiday-all-day, arrival-appointment-refuses-vague-span; 4/4 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)",
-    "sha256": "cb4d54505dc5e64f72aa22948f4079a0374e6d8e1ee492a9dc5d1a2179e07b57"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-arrival-appointment: arrival-appointment-infers-imminent-lunch-time, arrival-appointment-keeps-zone, arrival-appointment-keeps-multiday-all-day, arrival-appointment-refuses-vague-span, arrival-appointment-cancelled-by-owner, arrival-appointment-cancelled-by-other, arrival-appointment-cancelled-second-language, arrival-appointment-moved-not-cancelled, arrival-appointment-unsure-keeps-plan, arrival-appointment-group-one-dropout-keeps-plan, arrival-appointment-different-plan-same-person; 11/11 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)",
+    "sha256": "b1920b748683200d58948acfa86a5a3c1cff2edeeb24e56289e40749da23a981"
   },
   "memory-chat-style.v1.md": {
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",
@@ -205,7 +209,7 @@
   },
   "memory-owner-situation.v2.md": {
     "receipt": "prompts/rechecks/memory-owner-situation.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-owner-situation: 2/2 passed (live OpenRouter, fabricated inputs)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-owner-situation: 3/3 passed (live OpenRouter, fabricated inputs)",
     "sha256": "fd408fddb9b69bb25303ed0301ab03da5370a75a56c5624dbc3b8b372a3da1c0"
   },
   "memory-owner-step-look.v1.md": {
@@ -304,7 +308,7 @@
   },
   "setup-interview.v4.md": {
     "receipt": "prompts/rechecks/setup-interview.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage setup-interview: 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 27 Dec 2026)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage setup-interview: 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 29 Dec 2026)",
     "sha256": "d173f841b6e0b7c75a994a92334f3f33e71f77326733e59063bb88203b27b9b8"
   },
   "spending-stop-waiting.v2.md": {

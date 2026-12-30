@@ -53,6 +53,12 @@ class DraftPictures : Pictures() {
         draft = THREE, answer = "not_sent",
     )
 
+    @Test fun notSentEarlier() = drawn(
+        "draft-not-sent-earlier", "His Send failed before the app started again: why, and Try again, from Life's own record.", "Try again", Light, Dark, LargeText,
+        draft = THREE,
+        more = """"deadline":"2026-12-18T10:00:00.000Z","notSent":{"at":"2026-12-17T09:40:00Z","canRetry":true,"reason":"WhatsApp isn't connected right now","wrote":null}""",
+    )
+
     @Test fun blocked() = drawn(
         "draft-blocked", "Someone wrote before his Send: who and what, Update draft, and Send anyway.", "Send anyway", Light, Dark, LargeText,
         draft = THREE, more = """"blockedBy":{"at":"2026-12-17T09:40:00Z","by":"Kit Moreau","text":"Actually, can we make it nine?"}""",
@@ -72,7 +78,7 @@ class DraftPictures : Pictures() {
         "draft-discarded", "A draft he discarded", "Its page closes at once, its row says it is discarded, and a toast offers Undo for five seconds.", Light, Dark,
         life = { withDraft(THREE, null, null) },
     ) {
-        tap(TITLE)
+        expandDraft()
         scrollTo("Discard")
         tap("Discard")
         see("Undo")
@@ -81,13 +87,22 @@ class DraftPictures : Pictures() {
     /** `answer`: he sends it, and Life answers with that fixture. */
     private fun drawn(name: String, shows: String, sees: String, vararg looks: Look, draft: String, more: String? = null, answer: String? = null) =
         picture(name, "A card", shows, *looks, life = { withDraft(draft, more, answer) }) {
-            tap(TITLE)
+            expandDraft()
             if (answer != null) {
                 scrollTo("Send it")
                 tap("Send it")
             }
             scrollTo(sees)
         }
+
+    /** Draft cards render inline or behind a compact Review/Show full draft gate depending on state. */
+    private fun Walk.expandDraft() {
+        waitFor("the draft card") { has("Review") || has("Show full draft") || has("Hide") }
+        when {
+            has("Review") -> tap("Review")
+            has("Show full draft") -> tap("Show full draft")
+        }
+    }
 
     private fun withDraft(draft: String, more: String?, answer: String?): MadeUpLife {
         val card = MadeUpDay.card(

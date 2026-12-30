@@ -47,6 +47,7 @@ import {
 } from "./hidden-in-life";
 import type { MediaFacts } from "./media-facts";
 import { readMediaFacts } from "./media-facts";
+import { addressesIn } from "./message-addresses";
 import { pageTranslator } from "./message-translations";
 
 // A chat page (glossary, `read_messaging_chat_page`): one chat's history, or one person's 1:1 chats merged (a merged chat), newest
@@ -526,7 +527,8 @@ function deliveryReader(taken: Read[], members: Member[]) {
 
 /**
  * Each message as its page shows it (newest first): deletions applied, quotes, reactions, senders, his hidden ones, a
- * voice note's transcript, the translation of one he can't read, and the card that sent one of his (`sentByCard`).
+ * voice note's transcript, the street addresses in its words, the translation of one he can't read, and the card that
+ * sent one of his (`sentByCard`).
  */
 function shownOf(
   fold: ChatFoldNow,
@@ -577,12 +579,16 @@ function shownOf(
     const msgId = messageRefOf(stream.source, shown.id);
     const translation = translations.get(msgId);
     const annotations = annotationsByMessage.get(msgId) ?? [];
+    const cut = isChatMessageCut(stream.source, shown.id, fold.deletions);
+    const addresses = addressesIn(shown.text);
     return [
       {
+        ...(addresses.length > 0 ? { addresses } : {}),
         ...(annotations.length > 0 ? { annotations } : {}),
         at: shown.at,
         call: shown.call,
         chat,
+        cut,
         deleted: shown.deleted,
         delivery: deliveryOf(read),
         edited: shown.edited,
@@ -605,12 +611,7 @@ function shownOf(
         text: shown.text,
         ...(translation ? { translation } : {}),
         unavailable: shown.unavailable ?? null,
-        voice: voiceOf(
-          shown,
-          isChatMessageCut(stream.source, shown.id, fold.deletions),
-          texts,
-          facts
-        ),
+        voice: voiceOf(shown, cut, texts, facts),
       },
     ];
   });
@@ -667,7 +668,24 @@ function aroundPage(
     rows.map((m) => ({ m, stream })),
     ...callStreams.map((s) => s.read({}).map((m) => ({ m, stream: s }))),
   ]);
-  return { isEnd: false, streams: [...chats, ...callStreams], taken };
+  // Only report `hasNewer` (a non-null `later` cursor) when a newer message or call actually exists past `taken[0]`.
+  const newestRow = rows[0];
+  const newestTaken = taken[0]?.m;
+  const hasNewerMessage =
+    newestRow !== undefined &&
+    member.m.page(member.key, { after: cursorOfRow(newestRow) }, 1).length > 0;
+  const hasNewerCall =
+    !hasNewerMessage &&
+    newestTaken !== undefined &&
+    calls({
+      before: FAR,
+      since: new Date(Date.parse(newestTaken.at)),
+    }).some((s) => s.read({ after: cursorOfRow(newestTaken) }).length > 0);
+  return {
+    isEnd: !(hasNewerMessage || hasNewerCall),
+    streams: [...chats, ...callStreams],
+    taken,
+  };
 }
 
 /**
@@ -913,7 +931,7 @@ function endsOf(
   };
   const isStart = direction === "before" && page.isEnd;
   const hasNewer =
-    direction === "around" ||
+    (direction === "around" && !page.isEnd) ||
     (direction === "before" && hasBefore) ||
     (direction === "after" && !page.isEnd);
   return {

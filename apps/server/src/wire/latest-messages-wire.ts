@@ -24,7 +24,23 @@ export const LatestChat = z.object({
 });
 export type LatestChat = z.infer<typeof LatestChat>;
 
+/** One phone or FaceTime call: who and how long, never what was said. */
+export const LatestCall = z.object({
+  app: z.string(),
+  at: z.string(),
+  /** He placed it, else it came in. */
+  fromMe: z.boolean(),
+  ref: z.string(),
+  /** 0: not picked up. None while its end is not known. */
+  seconds: z.number().min(0).optional(),
+  video: z.boolean(),
+  /** Their name in his contacts, else the number. */
+  who: z.string(),
+});
+export type LatestCall = z.infer<typeof LatestCall>;
+
 export const LatestMessages = z.object({
+  calls: z.array(LatestCall),
   chats: z.array(LatestChat),
   more: z.number().int().min(0),
   seen: z.record(z.string(), z.string()),

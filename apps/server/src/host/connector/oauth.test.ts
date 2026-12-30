@@ -7,6 +7,7 @@ import {
   rmSync,
   mkdtempSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { Hono } from "hono";
@@ -19,11 +20,11 @@ import {
   isPhoneRinging,
   recordRinging,
 } from "../../agent-service-reads/reminder-ringing";
-import { clock, DAY } from "../../core/clock";
+import { clock, DAY, MIN } from "../../core/clock";
 import { takeOwned, releasePath } from "../../core/lock";
 import { LOG_DIR } from "../../core/log";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import { SECRETS, writeSecret } from "../../core/secret";
+import { SECRETS, SECRET_DIRS, writeSecret } from "../../core/secret";
 import {
   readSettings,
   SETTINGS,
@@ -34,17 +35,15 @@ import * as voice from "../../phone-push/voice-server-push";
 import { rpc } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { adminRunProblem } from "../acts/admin-readiness";
-import {
-  startBackup,
-  saidKeySaved,
-  isBackupKeyUnsaved,
-} from "../backups/backup";
+import { startBackup, saidKeySaved } from "../backups/backup";
 import { OWNER_CHANGES } from "../health/owner-changes";
 import type { Admitted } from "../http/auth";
 import { admittedPort, ownerTokens } from "../http/auth";
 import { hostUpdateRoutes } from "../http/host-update-routes";
 import { createMcp } from "../http/mcp";
 import { requestOwnerFaceId } from "../owner-requests/face-id-check";
+import { isBackupKeyUnsaved } from "../platform/backup-target";
+import { pairLinkOf } from "../processes/voice";
 import { isSetUp } from "../setup/init";
 import * as macSteps from "../setup/mac-steps";
 import {
@@ -55,9 +54,11 @@ import {
 } from "./oauth";
 import {
   hasPairedPhone,
+  pairPhone,
   exportMoveOAuthHandoff,
   mergeMoveOAuthHandoff,
   isPairedClient,
+  isPairedOwnersApp,
   isPairedToken,
   isPairedPhone,
   readPairedApps,
@@ -536,6 +537,8 @@ const phoneOf = async (access: string) => {
 // What `LifeOAuth.kt` sends: its name, its address and the QR's proof. Its token opens the phone's own routes.
 test("Life for Android, paired by the QR, may read and answer the computer's updates; by a typed code it may not", async () => {
   const back = "http://127.0.0.1/life-app";
+  const dir = mkdtempSync(join(tmpdir(), "oauth-host-update-"));
+  onTestFinished(() => rmSync(dir, { force: true, recursive: true }));
   const app = new Hono<Admitted>()
     .use(async (c: Context<Admitted>, next: Next): Promise<Response | void> => {
       const token = c.req.header("authorization") ?? "";
@@ -546,7 +549,17 @@ test("Life for Android, paired by the QR, may read and answer the computer's upd
       c.set("auth", { ...auth, token });
       return await next();
     })
-    .route("/", hostUpdateRoutes());
+    .route(
+      "/",
+      hostUpdateRoutes({
+        android: () => undefined,
+        dir,
+        enabled: () => true,
+        now: () => clock().getTime(),
+        paired: isPairedOwnersApp,
+        pilot: () => undefined,
+      })
+    );
   const statusOf = async (proof?: string) => {
     const client = await registered("Life for Android", back);
     const code = pair(undefined, undefined, PHONE_PROOF);
@@ -640,6 +653,44 @@ const phoneRefresh =
       .object({ refresh_token: z.string().min(1) })
       .parse(await res.json()).refresh_token;
   };
+
+test("only direct QR pairing retains its independent proof for the exact phone grant", async () => {
+  const client = await registered("Life for iPhone");
+  const path = (grant: string) =>
+    join(
+      SECRET_DIRS.activityBindings,
+      `direct-${createHash("sha256").update(grant).digest("hex")}`
+    );
+  const abandoned = pairPhone(ORIGIN);
+  const old = readOAuthState().pairing?.id;
+  if (old === undefined) throw new Error("no pending grant");
+  expect(existsSync(path(old))).toBe(true);
+  expect(pairPhone().activityProof).toBeUndefined();
+  expect(existsSync(path(old))).toBe(false);
+  const { code, phoneProof, activityProof } = pairPhone(ORIGIN);
+  if (activityProof === undefined) throw new Error("no direct proof");
+  expect(activityProof).not.toBe(phoneProof);
+  expect(activityProof).not.toBe(abandoned.activityProof);
+  expect(Buffer.from(activityProof, "base64url")).toHaveLength(32);
+  const link = new URL(
+    pairLinkOf(ORIGIN, code, undefined, phoneProof, activityProof)
+  );
+  expect(link.searchParams.get("activityProof")).toBe(activityProof);
+  const grant = readOAuthState().pairing?.id;
+  if (grant === undefined) throw new Error("no pending grant");
+  expect(readFileSync(SECRETS.oauth, "utf8")).not.toContain(activityProof);
+  const tokens = await signIn(client, code, CALLBACK, phoneProof);
+  if (!("refresh_token" in tokens)) throw new Error("phone pairing failed");
+  expect(await phoneOf(tokens.access_token)).toBe(true);
+  expect(readOAuthState().grants?.[client]?.id).toBe(grant);
+  expect(JSON.stringify(tokens)).not.toContain(activityProof);
+  expect(readFileSync(SECRETS.oauth, "utf8")).not.toContain(activityProof);
+  expect(JSON.stringify(exportMoveOAuthHandoff())).not.toContain(activityProof);
+  await phoneRefresh(client, Date.now())(tokens.refresh_token);
+  expect(readFileSync(path(grant), "utf8")).toContain(activityProof);
+  revokePairedApp(client, "remove phone", "tap");
+  expect(existsSync(path(grant))).toBe(false);
+});
 
 test("upgrade and restore preserve the saved successor and exactly one remaining grace retry in either order", async () => {
   const client = await registered("Life for iPhone");
@@ -744,7 +795,9 @@ test("revoke-paired-app-ends-its-tokens: his revoke ends an app's tokens and its
   expect(isPhoneRinging()).toBe(true);
   expect(revokePairedApp(phone, "Revoke my old phone", "tap")).toEqual({
     client: phone,
+    forgottenTokens: {},
     name: "Life for iPhone",
+    removed: [phone],
     revoked: true,
   });
   expect(isPhoneRinging()).toBe(false);
@@ -1228,6 +1281,13 @@ test("Mac proof is distinct, never brings voice or a phone, replaces only its ow
     }
     const result = await signIn(client, pairing, CALLBACK, undefined, proof);
     if (!("access_token" in result)) throw new Error("Mac pairing failed");
+    // One use: the same link again gets nothing.
+    expect(
+      provePairingWithProof(pairing, [id], undefined, undefined, proof)
+    ).toBe(false);
+    expect(
+      (await authorize(client, pairing, CALLBACK, undefined, proof)).back.status
+    ).toBe(200);
     expect(await verify(result.access_token)).toMatchObject({
       clientId: client,
       extra: { macApp: true },
@@ -1236,6 +1296,20 @@ test("Mac proof is distinct, never brings voice or a phone, replaces only its ow
   };
   const old = await connect();
   const mac = await connect();
+  // Five minutes: a late link gets nothing.
+  const late = new URL(
+    mintMacAppLink(ORIGIN, { mac: phoneId("host"), relay: ORIGIN })
+  ).searchParams;
+  const proveAt = (now: number) =>
+    provePairingWithProof(
+      late.get("code") ?? "",
+      [id],
+      () => now,
+      undefined,
+      late.get("macAppProof") ?? ""
+    );
+  expect(proveAt(clock().getTime() + 6 * MIN)).toBe(false);
+  expect(proveAt(clock().getTime())).toBe(true);
   expect(snapshot()).toEqual(before);
   const action = await rpc(
     mac.access_token,
@@ -1663,4 +1737,28 @@ test("assistant pairing page loads fonts from Life itself, never Google Fonts, w
   expect(fontRes.status).toBe(200);
   expect(fontRes.headers.get("content-type")).toBe("font/ttf");
   expect((await fontRes.arrayBuffer()).byteLength).toBeGreaterThan(10_000);
+});
+
+test("assistant pairing page lists derived powers and owner-only limits", async () => {
+  const client = await registered("Claude");
+  const query = new URLSearchParams({
+    client_id: client,
+    code_challenge: "v".repeat(43),
+    code_challenge_method: "S256",
+    redirect_uri: CALLBACK,
+    resource: RESOURCE,
+    response_type: "code",
+  });
+  const res = await call(`/auth/oauth2/authorize?${query}`);
+  expect(res.status).toBe(200);
+  const html = await res.text();
+  expect(html).toContain("Connect Claude to Life?");
+  expect(html).toContain("Claude can");
+  expect(html).toContain("Read your memory");
+  expect(html).toContain("Change things");
+  expect(html).toContain("Act for you");
+  expect(html).toContain("Only you can, in the Life app");
+  expect(html).toContain("Delete memories, turn plugins on");
+  expect(html).toContain("Code from Life, in Connected apps");
+  expect(html).toContain("You go back to");
 });

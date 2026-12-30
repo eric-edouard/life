@@ -63,7 +63,7 @@ test("a stream carries a request whole to the port and its answer whole back, th
     const stream = streamOf(
       Buffer.concat([Buffer.from(head), Buffer.from(body)])
     );
-    await pipe(stream, server.port);
+    await pipe(stream, server.port, undefined, undefined, false);
     const answer = Buffer.from(stream.answer);
     const split = answer.indexOf("\r\n\r\n");
     expect(answer.subarray(0, 15).toString()).toBe("HTTP/1.1 200 OK");
@@ -73,7 +73,7 @@ test("a stream carries a request whole to the port and its answer whole back, th
     server.stop(true);
   }
   const refused = streamOf(new Uint8Array());
-  await pipe(refused, server.port);
+  await pipe(refused, server.port, undefined, undefined, false);
   expect(refused.ends).toEqual(["reset"]);
 });
 
@@ -501,6 +501,37 @@ describe("mac-link-web-eof-leak", () => {
       openAfter: 0,
       port: PUBLIC_PORT,
     });
+  });
+  it("explicit isWeb=false treats a port colliding with WEB_PORT as a phone stream", async (): Promise<void> => {
+    const openTracker = { count: 0 };
+    let peer: PeerSocketHandle | undefined;
+    const stream = makeRawEofStream(
+      Buffer.from("GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n"),
+      (): void => {
+        queueMicrotask((): void => {
+          peer?.onRawEof();
+        });
+      }
+    );
+    await pipe(
+      stream,
+      WEB_PORT,
+      (): Duplex => {
+        peer = createKeepAlivePeerSocket(
+          "phone-on-web-port",
+          false,
+          openTracker
+        );
+        return peer.socket;
+      },
+      undefined,
+      false
+    );
+    expect(Buffer.concat(stream.answer).toString("utf8")).toBe(
+      "HTTP/1.1 200 OK\r\n\r\nphone-on-web-port"
+    );
+    expect(peer?.isHalfClosed()).toBe(false);
+    expect(openTracker.count).toBe(0);
   });
 });
 

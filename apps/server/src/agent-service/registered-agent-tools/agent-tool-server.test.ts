@@ -237,7 +237,7 @@ test("submit_request_for_owner asks as the agent service, stamped with the agent
       withdraw: dec,
     }
   );
-  expect(stolen.text).toContain("is not a card of this turn's assignment");
+  expect(stolen.text).toContain("is not a card of this agent");
   await call(id, key, "submit_request_for_owner", {
     why: "done",
     withdraw: dec,
@@ -657,4 +657,52 @@ describe("a read-only turn's reads", () => {
       own.mockRestore();
     }
   });
+});
+
+test("both tool routes refuse read-only children and blank markers without disturbing root access", async () => {
+  const worker = agent();
+  const reader = agent();
+  turnOn(reader, on(service, reader).id, "reads");
+  const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
+  try {
+    for (const route of ["mcp", "reads"]) {
+      const status = async (id: string, marker?: string) => {
+        const response = await handle(
+          new Request(`http://127.0.0.1/${route}/${id}`, {
+            body: JSON.stringify({
+              id: 1,
+              jsonrpc: "2.0",
+              method: "tools/list",
+            }),
+            headers: {
+              accept: "application/json, text/event-stream",
+              authorization: `Bearer ${turnKeyOf(id)}`,
+              "content-type": "application/json",
+              ...(marker === undefined ? {} : { "x-t3-child-thread": marker }),
+            },
+            method: "POST",
+          })
+        );
+        return { body: await response.text(), status: response.status };
+      };
+      const refused = { body: "unauthorized", status: 401 };
+      expect(await status(reader, "child")).toEqual(refused);
+      expect(await status(worker, "  ")).toEqual(refused);
+      expect(await status(reader, "")).toEqual(refused);
+      const tool = route === "reads" ? "read_day" : "read_agent_turn_context";
+      for (const result of [
+        await status(reader),
+        await status(worker, "child"),
+        await status(worker),
+      ]) {
+        expect(result.status).toBe(200);
+        expect(result.body).toContain(`"${tool}"`);
+        const writes =
+          route === "reads" && result.body.includes('"change_todo_item"');
+        expect(writes).toBe(false);
+      }
+    }
+  } finally {
+    own.mockRestore();
+  }
 });

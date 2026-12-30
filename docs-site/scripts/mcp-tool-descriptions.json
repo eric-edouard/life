@@ -61,7 +61,7 @@
   },
   "delete_from_memory": {
     "group": "Search and read",
-    "summary": "Preview and confirm a deletion; originals remain. Only your phone can remove a line you saved directly."
+    "summary": "Preview and confirm a deletion; originals remain. A connected assistant can preview and ask, and you confirm in the Life app on a phone or Mac within 10 minutes. Only your phone can remove a line you saved directly."
   },
   "save_owner_words_to_memory": {
     "group": "Search and read",
@@ -81,7 +81,7 @@
   },
   "answer_request_for_owner": {
     "group": "Matters and to-dos",
-    "summary": "Answer a pending card. A connected assistant can approve ordinary drafts. Messages you typed in Life need your Life app. Unlock needs your phone."
+    "summary": "Answer a pending card. A connected assistant can approve ordinary drafts. Messages you typed in Life, plugin approval cards, plugin action cards and an assistant's deletion cards need your Life app. Unlock needs your phone."
   },
   "submit_request_for_owner": {
     "group": "Matters and to-dos",
@@ -171,6 +171,10 @@
     "group": "Settings and devices",
     "summary": "Read settings and defaults. Setup steps are unavailable to agent pairings."
   },
+  "estimate_history": {
+    "group": "Settings and devices",
+    "summary": "Estimate how long reading older history from a date takes and what it costs. It starts nothing."
+  },
   "read_design_catalog": {
     "group": "Settings and devices",
     "summary": "Read current display settings for thread text, spacing and message bubbles."
@@ -250,6 +254,10 @@
   "reconnect_messaging_network": {
     "group": "Life apps only",
     "summary": "Reconnect a messaging network bridge from your phone or Mac app."
+  },
+  "remove_messaging_network": {
+    "group": "Life apps only",
+    "summary": "Remove a messaging network from Life. Messages Life already has stay."
   },
   "mint_pairing_code": {
     "group": "Life apps only",

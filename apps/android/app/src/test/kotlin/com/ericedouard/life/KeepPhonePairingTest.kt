@@ -90,7 +90,7 @@ class KeepPhonePairingTest {
         // Without a prior cut-off tap, it reads NotSent.
         assertEquals(DraftDelivery.NotSent, DraftDelivery.of(refusedState, isTapMayBeLost = false))
         // When the tap record marks an earlier cut-off try, it reads MayHaveGone while keeping canTryAgain == true.
-        assertEquals(DraftDelivery.MayHaveGone, DraftDelivery.of(refusedState, isTapMayBeLost = true))
+        assertEquals(DraftDelivery.MayHaveGone(0), DraftDelivery.of(refusedState, isTapMayBeLost = true))
         assertTrue(refusedState.failure.canTryAgain)
         assertFalse(refusedState.failure.mayHaveHappened)
     }

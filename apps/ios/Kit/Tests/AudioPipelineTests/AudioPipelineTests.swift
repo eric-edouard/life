@@ -766,3 +766,101 @@ extension Array {
     #expect(preview.count > 200_000 && preview.count - shared < 4_000)
     #expect(final.count - shared < 8_000)
 }
+
+@MainActor @Test func audioSessionInterruptionAfterTakeAsyncNotifiesHolderAndReleasesLease() async throws {
+    let owner = AudioSessionOwner { _ in }
+    var endedCount = 0
+    let lease = try await owner.takeAsync(.recording) { endedCount += 1 }
+    #expect(owner.isRecording)
+    owner.sessionBecameInactive(byApp: false)
+    #expect(endedCount == 1)
+    #expect(!owner.isRecording)
+    // A subsequent release of the already-interrupted lease is a safe no-op.
+    await owner.releaseAsync(lease)
+    #expect(!owner.isRecording)
+}
+
+@MainActor @Test func audioSessionInterruptionBeforeAssignmentLeavesSessionFreeAfterCleanup() async throws {
+    let entered = DispatchSemaphore(value: 0)
+    let releaseApply = DispatchSemaphore(value: 0)
+    let owner = AudioSessionOwner { use in
+        if use == .recording {
+            entered.signal()
+            releaseApply.wait()
+        }
+    }
+    var endedCount = 0
+    var micStarted = false
+    let takeTask = Task { @MainActor in
+        try await owner.takeAsync(.recording) { endedCount += 1 }
+    }
+    await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+        DispatchQueue.global().async {
+            entered.wait()
+            cont.resume()
+        }
+    }
+    // Interruption arrives while takeAsync is suspended (before `current` or caller's `lease` is assigned).
+    owner.sessionBecameInactive(byApp: false)
+    #expect(endedCount == 0)
+    var closedEarly = false
+    let markClosed: @MainActor () -> Void = { closedEarly = true }
+    markClosed()
+    releaseApply.signal()
+    var assignedLease: AudioSessionOwner.Lease? = try await takeTask.value
+    #expect(owner.isRecording)
+    // Caller's catch/guard sees `closing != nil`, never starts the mic, and releases `assignedLease` after `finish()`.
+    if !closedEarly { micStarted = true }
+    if let activeLease = assignedLease {
+        assignedLease = nil
+        await owner.releaseAsync(activeLease)
+    }
+    #expect(!micStarted)
+    #expect(!owner.isRecording)
+}
+
+@MainActor @Test func lateReleaseAfterSuspendedTakeAsyncNeverDeactivatesNewerLease() async throws {
+    let firstEntered = DispatchSemaphore(value: 0)
+    let releaseFirst = DispatchSemaphore(value: 0)
+    let applied = Mutex<[AudioSessionOwner.Use?]>([])
+    let owner = AudioSessionOwner { use in
+        let count = applied.withLock { list -> Int in
+            list.append(use)
+            return list.count
+        }
+        if count == 1, use == .conversation {
+            firstEntered.signal()
+            releaseFirst.wait()
+        }
+    }
+
+    let firstTask = Task { @MainActor in
+        try await owner.takeAsync(.conversation) {}
+    }
+    await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+        DispatchQueue.global().async {
+            firstEntered.wait()
+            cont.resume()
+        }
+    }
+
+    // While first takeAsync is suspended, a newer conversation starts (quick End -> Start).
+    let secondTask = Task { @MainActor in
+        try await owner.takeAsync(.conversation) {}
+    }
+    await Task.yield()
+
+    // Release the first takeAsync and immediately release its stale lease.
+    releaseFirst.signal()
+    let staleLease = try await firstTask.value
+    await owner.releaseAsync(staleLease)
+
+    let activeLease = try await secondTask.value
+    #expect(owner.isRecording)
+    #expect(
+        applied.withLock { $0 } == [.conversation, .conversation], "stale release must never deactivate newer lease")
+
+    await owner.releaseAsync(activeLease)
+    #expect(!owner.isRecording)
+    #expect(applied.withLock { $0 } == [.conversation, .conversation, nil])
+}

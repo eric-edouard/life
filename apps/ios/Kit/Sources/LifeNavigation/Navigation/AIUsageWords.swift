@@ -203,7 +203,6 @@ public struct AccountTerms: Sendable, Equatable {
         (dataKept, price) =
             switch provider {
             case "openrouter", "pi": (Self.words(for: openRouterRetention), "Pay as you go")
-            case "allmodels": ("None", "Pay as you go")
             case "claude", "codex", "claudeAgent": ("Set by your plan", "Included in your plan")
             default: ("Unknown", "Unknown")
             }

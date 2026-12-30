@@ -175,6 +175,11 @@ struct AgentAIPage: View {
         let memory = view.setting(SettingsMap.memoryAI)
         let backup = view.aiOverview.map { BackupAI($0, choices: life.agentChoices) }
         return VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+            if let access = view.setting(SettingsMap.agentAccess) {
+                SettingsRowButton(
+                    title: access.label, detail: access.now, id: AID.settingsRow(access.key),
+                    zooming: { door.openSetting(access, zoom: .from($0)) })
+            }
             SettingsRowButton(
                 title: "Different AI for one thing", detail: ownWords(view, summary: summary),
                 id: AID.settingsRow(SettingsMap.askLifeAI),

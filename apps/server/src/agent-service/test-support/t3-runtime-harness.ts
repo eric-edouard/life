@@ -22,6 +22,7 @@ export function fakeT3Runtime(
   o: {
     /** The instance ids T3's catalog leaves out (missing, signed out, or without both host hooks). */
     unlisted?: string[];
+    piModel?: string;
     resolveSelection?: (input: unknown) => unknown;
     subscription?: Record<string, string>;
     launchDelayMs?: number;
@@ -67,7 +68,10 @@ export function fakeT3Runtime(
       toolHooks: true,
     },
     instanceId: id,
-    models: ["gpt-test", "gpt-6.3-astra", "sonnet"].map((slug) => ({
+    models: (id === "pi" && o.piModel !== undefined
+      ? [o.piModel]
+      : ["gpt-test", "gpt-6.3-astra", "sonnet"]
+    ).map((slug) => ({
       capabilities: {
         optionDescriptors: ["effort", "reasoningEffort"].map((option) => ({
           id: option,
@@ -86,7 +90,11 @@ export function fakeT3Runtime(
     close: () => undefined,
     config: () =>
       Promise.resolve({
-        providers: ["claudeAgent", "codex"]
+        providers: [
+          "claudeAgent",
+          "codex",
+          ...(o.piModel !== undefined ? ["pi"] : []),
+        ]
           .filter((id) => o.unlisted?.includes(id) !== true)
           .map(listed),
         settings: {

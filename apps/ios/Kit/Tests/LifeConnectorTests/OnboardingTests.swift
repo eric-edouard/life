@@ -113,6 +113,18 @@ private func freshDefaults() -> UserDefaults {
     #expect(!record.showsFlow)
 }
 
+/// Regression case: ios-setup-reopen-no-replay. Opened again from Settings, setup starts over and never comes back by
+/// itself, closed half way or not.
+@Test func reopenedSetupStartsOverAndNeverReplays() {
+    var record = Onboarding()
+    record.begin(on: "key-a")
+    record.page = SetupPage.place.rawValue
+    record.laterPages = [SetupPage.health.rawValue]
+    record.reopen()
+    #expect(!record.showsFlow)
+    #expect(record.page == nil && record.laterPages == nil && record.computer == "key-a")
+}
+
 @Test func pendantPickMapsIndexWithoutStrings() {
     #expect(PhoneAccess.pendantPick(0) == .omi)
     #expect(PhoneAccess.pendantPick(1) == .limitless)
@@ -178,4 +190,23 @@ private func freshDefaults() -> UserDefaults {
     record.skippedAccesses.insert(.pendant)
     record.leaveSkippedForLater()
     #expect(record.laterPages == ["health"] && record.skippedAccesses == [.pendant])
+}
+
+@Test func firstConversationWaitsForAIAvailabilityAndNotificationsDropStaleCallPromise() {
+    var record = Onboarding()
+    record.begin()
+    #expect(record.asksInterview(isThreadEmpty: true, isAskedFor: false, canAnswer: true))
+    #expect(!record.asksInterview(isThreadEmpty: true, isAskedFor: false, canAnswer: false))
+    #expect(!record.asksInterview(isThreadEmpty: false, isAskedFor: true, canAnswer: false))
+    let notificationChoices = PhoneAccess.notifications.choices?.options.map(\.title) ?? []
+    #expect(!notificationChoices.contains { $0.localizedCaseInsensitiveContains("call") })
+}
+
+@Test func recordingPrivacyAnswerPersistsAcrossReload() {
+    let defaults = freshDefaults()
+    var record = Onboarding()
+    record.begin()
+    record.hasAnsweredRecordingPrivacy = true
+    record.save(defaults)
+    #expect(Onboarding.read(defaults).hasAnsweredRecordingPrivacy == true)
 }

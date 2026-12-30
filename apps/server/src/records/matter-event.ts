@@ -5,7 +5,11 @@ import type { SourceName } from "../core/source-name";
 import { MatterId } from "../wire/matter-id";
 import { isoDate, isoDateTime, PersonRef, slug } from "./fields";
 import { GoalText, NextStep } from "./matter";
-import { EventFilter } from "./registered-agent";
+import {
+  EventFilter,
+  WaitSchedule,
+  WaitScheduleZone,
+} from "./registered-agent";
 
 // A matter as its events (docs/SCHEMA.md, `matter-log.jsonl`; #2443): one narrow, append-only line per change, folded
 // into `MatterNow` (`projectMatterEvents`, `memory/matters/matter-events.ts`).
@@ -197,7 +201,10 @@ export const MatterWatch = z
     ends: z.boolean().default(false),
     expects: text(200),
     fallbackReason: text(200).optional(),
+    firedUntil: isoDateTime.optional(),
     origin: z.enum(["standing", "inferred"]).optional(),
+    schedule: WaitSchedule.optional(),
+    scheduleZone: WaitScheduleZone.optional(),
     standingTriggers: z.array(EventFilter).max(MAX_WATCH_TRIGGERS).optional(),
     stepId: MatterEventId.optional(),
     triggers: z.array(EventFilter).max(MAX_WATCH_TRIGGERS).default([]),

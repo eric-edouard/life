@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -29,6 +31,22 @@ function makeTempDir(prefix = "life-plugins-"): string {
   return dir;
 }
 
+function approveFolder(root: string, dirName: string): void {
+  const statePath = join(root, "state.json");
+  const prev: unknown = existsSync(statePath)
+    ? JSON.parse(readFileSync(statePath, "utf8"))
+    : null;
+  const installs =
+    typeof prev === "object" &&
+    prev !== null &&
+    "installs" in prev &&
+    typeof prev.installs === "object" &&
+    prev.installs !== null
+      ? { ...prev.installs, [dirName]: `test-${dirName}` }
+      : { [dirName]: `test-${dirName}` };
+  writeFileSync(statePath, JSON.stringify({ disabled: [], installs }));
+}
+
 function writePlugin(
   root: string,
   dirName: string,
@@ -40,12 +58,15 @@ function writePlugin(
   mkdirSync(pluginDir, { recursive: true });
   writeFileSync(join(pluginDir, "plugin.json"), JSON.stringify(manifest));
   writeFileSync(join(pluginDir, entryFile), entrySource);
+  approveFolder(root, dirName);
   return pluginDir;
 }
 
 afterEach(() => {
   setSystemTime();
   closePlugins();
+  unregisterPaymentsBackend("bank-demo");
+  unregisterPaymentsBackend("dup-pay");
   delete process.env.LIFE_TEST_ALLOWED_SECRET;
   delete process.env.LIFE_TEST_FORBIDDEN_SECRET;
   for (const dir of createdDirs.splice(0)) {
@@ -181,6 +202,7 @@ return reply(req.id,{
         name: "Traversal",
       })
     );
+    approveFolder(root, "path-traversal");
 
     // 2. Symlink escape pointing outside plugin dir
     const symlinkDir = join(root, "symlink-escape");
@@ -194,6 +216,7 @@ return reply(req.id,{
       })
     );
     symlinkSync(outsideFile, join(symlinkDir, "index.mjs"));
+    approveFolder(root, "symlink-escape");
 
     // 3. manifest.id !== dirName
     writePlugin(
@@ -232,6 +255,7 @@ return reply(req.id,{
     const badManifestDir = join(root, "bad-manifest");
     mkdirSync(badManifestDir, { recursive: true });
     writeFileSync(join(badManifestDir, "plugin.json"), "{not-json");
+    approveFolder(root, "bad-manifest");
 
     // 6. Throwing module
     writePlugin(
@@ -257,6 +281,7 @@ return reply(req.id,{
       `export default { id: "symlink-dir", name: "Symlink Dir" };`
     );
     symlinkSync(outsidePlugin, join(root, "symlink-dir"));
+    approveFolder(root, "symlink-dir");
 
     const result = await loadPlugins(root);
     expect(result.loaded).toEqual([]);
@@ -682,6 +707,7 @@ if (req.method === "initialize") {
         name: "Sub Traversal",
       })
     );
+    approveFolder(root, "sub-traversal");
 
     const result = await loadPlugins(root);
     expect(result.loaded).toEqual([]);
@@ -933,5 +959,56 @@ if (req.method === "tools.call") {
       (t) => t.name === "cap_sub_settings"
     );
     expect(await subTool?.run({})).toEqual({ limit: 42 });
+  });
+
+  test("turns a broken stdin pipe (EPIPE) during RPC write into exited unexpectedly", async () => {
+    const root = makeTempDir();
+    writePlugin(
+      root,
+      "sub-epipe",
+      {
+        command: ["bun", "server.mjs"],
+        id: "sub-epipe",
+        name: "Sub Epipe",
+        timeoutMs: 2000,
+      },
+      "server.mjs",
+      `
+import { closeSync } from "node:fs";
+import { createInterface } from "node:readline";
+const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
+for await (const line of rl) {
+  const req = JSON.parse(line);
+  if (req.method === "initialize") {
+    // Close OS stdin fd before replying so the next RPC write hits EPIPE before proc.exited fires.
+    rl.close();
+    closeSync(0);
+    console.log(JSON.stringify({
+      id: req.id,
+      jsonrpc: "2.0",
+      result: {
+        id: "sub-epipe",
+        name: "Sub Epipe",
+        payments: {
+          integration: {
+            privacy: "Local EPIPE test.",
+            requirements: [],
+            value: { ask: "Spent?", answer: "0." },
+          },
+        },
+      },
+    }));
+    setTimeout(() => process.exit(0), 5000);
+    break;
+  }
+}
+`
+    );
+
+    expect(await loadPlugins(root)).toEqual({
+      loaded: ["sub-epipe"],
+      skipped: [],
+    });
+    await expect(payments()?.readSync()).rejects.toThrow(/exited unexpectedly/);
   });
 });

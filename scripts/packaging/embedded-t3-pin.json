@@ -100,8 +100,8 @@
     },
     {
       "file": "0014-pi-openrouter-flash.patch",
-      "purpose": "Pin each Pi request to Life's current per-model host permission and withhold the payload on missing or expired evidence. Keep web search on full turns only. Remove when T3 supports per-request host permissions.",
-      "sha256": "98f40a0532e01d4a92260f0d028d233549c673718f3b2908b6f0c9e2fbcfcf69"
+      "purpose": "Pin each Pi request to Life's current per-model host permission and refuse locally on missing, invalid or expired evidence. Keep web search on full turns only. Remove when T3 supports per-request host permissions.",
+      "sha256": "13ab931fc6bfdb064156f15858118c0db384e272c0e68acd8645f0c7d4d62b82"
     },
     {
       "file": "0015-warm-host-mcp-gateway.patch",
@@ -127,6 +127,21 @@
       "file": "0019-purge-session-errors.patch",
       "purpose": "Delete quoted provider errors from a deleted thread’s provider sessions before marking its purge complete. Clear late errors before storing the event. Remove when upstream T3 purges these errors and prevents their return.",
       "sha256": "781c33435b8cf194d40aa0375305e56d3f89db5759e0bc0f0954c289e615258c"
+    },
+    {
+      "file": "0020-isolated-pi-rpc.patch",
+      "purpose": "Use a host-owned process and its teardown for isolated Pi RPC. Remove when upstream supports supplying an isolated process.",
+      "sha256": "251aa1d6e61e056a0438e683e384c2f43d47c89023cbcd8d5672ccbb6be6831c"
+    },
+    {
+      "file": "0021-isolated-pi-session.patch",
+      "purpose": "Bind Pi to the live host grant and refuse cross-session reuse. Remove when the upstream session manager supports per-run confinement.",
+      "sha256": "379db85a5dd621f8bb992fa4b1b71cc7b4540e4ff819ef1609f6129b3b63597b"
+    },
+    {
+      "file": "0022-host-turn-admission.patch",
+      "purpose": "Add host-gated host.registerTurnAdmission RPC and intercept non-host message.dispatch calls through Life's loopback claim-and-arm hook (bypassing desktop-bootstrap), failing closed on errors and before registration, forwarding deliveryIntent and the effective modelSelection, binding the approved modelSelection onto the dispatched command when omitted, and sending best-effort release-claim if dispatch fails after arming. Remove when upstream T3 supports host-gated pre-dispatch turn admission.",
+      "sha256": "bc91faebee010390153f2e5be3cc0f8110c683a8805527c978dedbc273bd26b7"
     }
   ],
   "production": {

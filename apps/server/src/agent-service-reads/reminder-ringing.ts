@@ -228,12 +228,13 @@ export function recordRinging(
   writeJson(phonesFile(), phones);
 }
 
-/** His revoke of an app: a lost phone holds no ring, and no longer counts as ringing. */
-export function forgetRingingPhone(client: string) {
+/** His revoke of an app: a lost phone holds no ring, and no longer counts as ringing. Returns its last push token if known. */
+export function forgetRingingPhone(client: string): string | undefined {
   const { [client]: gone, ...phones } = phonesNow();
   if (gone) {
     writeJson(phonesFile(), phones);
   }
+  return gone?.token;
 }
 
 const isoOf = (z: Zoned) => z.toInstant().toString();

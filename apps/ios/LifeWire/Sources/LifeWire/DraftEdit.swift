@@ -75,6 +75,9 @@ public struct DraftEdit: Equatable, Sendable {
         case byWords
         /// No draft yet: he says what it should be about; Life writes it.
         case toWrite
+        /// He answers a card option that needs words (`option` = option id), or free words to an agent's question
+        /// (`option == nil`, `label = "Something else"`). Never follows a new `cardVersion`.
+        case answeringCard(option: String?, label: String)
     }
 
     public init(
@@ -88,6 +91,18 @@ public struct DraftEdit: Equatable, Sendable {
     }
 
     public var isByHand: Bool { if case .byHand = kind { true } else { false } }
+    public var isAnsweringCard: Bool { if case .answeringCard = kind { true } else { false } }
+    /// One destination for the field, its saved words and dictation. Lengths keep opaque option IDs unambiguous.
+    public var composerKey: String {
+        switch kind {
+        case .byHand: "\(ref):\(bubble)"
+        case .byWords, .toWrite: "\(ref):change"
+        case .answeringCard(let option, _):
+            "\(ref):answer:\(option?.utf8.count ?? -1):\(option ?? ""):\(cardVersion?.utf8.count ?? -1):\(cardVersion ?? "")"
+        }
+    }
+
+    public var answerOption: String? { if case .answeringCard(let option, _) = kind { option } else { nil } }
     /// How many messages the draft he rewrites has.
     public var bubbles: Int { if case .byHand(let original) = kind { original.count } else { 1 } }
 }

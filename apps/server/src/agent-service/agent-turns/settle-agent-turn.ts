@@ -23,7 +23,7 @@ import { commitPaths } from "../../core/git";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { pathInside } from "../../core/path-inside";
-import { settings } from "../../core/settings";
+import { readSettings, settings } from "../../core/settings";
 import { readLedgerAskById } from "../../memory/ledger/ledger-store";
 import { zoneAt } from "../../memory/time/zone-store";
 import type { TurnOutcome } from "../../records/registered-agent";
@@ -46,7 +46,10 @@ import type { Run, RunEnd, Usage } from "../contracts/contract";
 import { SessionLive } from "../contracts/contract";
 import { defaultWaitOf, failuresOf, MAX_HANDED } from "../contracts/wake-rule";
 import { runtimeFor } from "../runtimes/runtime-for";
-import { issueTurnCredential } from "../runtimes/session-tool-credentials";
+import {
+  activeTurnCredentialOf,
+  issueTurnCredential,
+} from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import { closeOpenAssignment, writeWait } from "../store/agent-service-writes";
 import { deliverHandedWork, tellStillFailing } from "../store/handed-results";
@@ -58,6 +61,7 @@ import {
   closeTurn,
   recordTurnInputEvents,
   recordTurnUsage,
+  settleSkippedNudgeWait,
   setTurnReminded,
 } from "../store/turn-writes";
 import {
@@ -266,9 +270,11 @@ export function closeTurnInTx(
   t: TurnRow,
   outcome: TurnOutcome,
   {
+    consumeMatterDeadlines,
     options,
     usage,
   }: {
+    consumeMatterDeadlines?: boolean;
     options?: SettleOptions;
     usage?: Usage;
   } = {}
@@ -280,6 +286,7 @@ export function closeTurnInTx(
     !closeTurn(db, {
       assignmentId: t.assignment_id,
       at,
+      consumeMatterDeadlines,
       // What one of his reminders waits for is never dropped unjudged.
       maxHanded:
         (assignmentOf(db, t.assignment_id)?.reminder_id ?? null) === null
@@ -412,12 +419,12 @@ function workerFailureLineOf(end: RunEnd): string | undefined {
 }
 
 /**
- * After a failed turn of `s`: direct non-Matter tasks tell him (`tellStillFailing`) and fall back to `defaultWaitOf`; Matters never silently invent a
- * renewal timer. A Matter's run of failures where no turn began (its runtime never started it) is not the agent's: the
- * assignment stays open on its own wait and watch, untouched (a default wait would silence it in requests-only mode),
- * tried again once its next wake comes due (`nextWakeOf`'s floor after spent retries). Work his standing ask
- * (`tellAsk`) started ends there instead, and he is told: nobody else would. Once its retries are spent, whether he
- * was told where he asked (`isToldThere`).
+ * After a failed turn of `s`: direct non-Matter tasks whose failing turns began tell him (`tellStillFailing`) and fall
+ * back to `defaultWaitOf`; Matters never silently invent a renewal timer. A run of failures where no turn began (its
+ * runtime never started it) is not the agent's: the assignment stays open on its own wait and watch, untouched (a
+ * default wait would overwrite its wait or silence it in requests-only mode), tried again once its next wake comes due
+ * (`nextWakeOf`'s floor after spent retries). Work his standing ask (`tellAsk`) started ends there instead, and he is
+ * told: nobody else would. Once its retries are spent, whether he was told where he asked (`isToldThere`).
  */
 function afterFailure(
   { db }: AgentService,
@@ -438,7 +445,6 @@ function afterFailure(
   if (isWaiting(a, s) && failures >= MAX_HANDED) {
     if (
       tellAsk === undefined &&
-      s.matter_id !== null &&
       turns.slice(0, failures).every((t) => t.begun_at === null)
     ) {
       return {
@@ -486,8 +492,9 @@ async function tryRemind(
   t: TurnRow,
   a: AgentRow,
   usage: Usage | undefined
-): Promise<"closed" | "reminded" | { fallback: true; usageRecorded: boolean }> {
+) {
   const { db } = agentService;
+  const isolatedMode = readSettings().agentAccess === "isolated";
   const decision = db.transaction(() => {
     const cur = turnOf(db, t.id);
     const curAgent = agentOf(db, a.id);
@@ -498,11 +505,18 @@ async function tryRemind(
     ) {
       return { kind: "closed" as const };
     }
+    const targetSession = cur.session ?? curAgent?.session ?? null;
+    if (
+      isolatedMode ||
+      targetSession?.startsWith("life-isolated-") === true ||
+      activeTurnCredentialOf(db, t.id)?.isolated === true
+    ) {
+      return { kind: "skip_nudge" as const };
+    }
     const runtime =
       curAgent === null
         ? undefined
         : runtimeFor(agentService, curAgent.runtime);
-    const targetSession = cur.session ?? curAgent?.session ?? null;
     if (
       cur.reminded_at !== null ||
       curAgent?.status !== "active" ||
@@ -538,8 +552,8 @@ async function tryRemind(
       session: targetSession,
     };
   })();
-  if (decision.kind === "closed") {
-    return "closed";
+  if (decision.kind === "closed" || decision.kind === "skip_nudge") {
+    return decision.kind;
   }
   if (decision.kind === "no_remind") {
     return { fallback: true, usageRecorded: false };
@@ -738,15 +752,23 @@ export async function settleAgentTurn(
     if (reminded === "reminded" || reminded === "closed") {
       return false;
     }
+    const isSkipped = reminded === "skip_nudge";
     ended = [
-      s.reminder_id === null ? "default_wait" : "failed",
-      reminded.usageRecorded ? undefined : usage,
+      isSkipped || s.reminder_id === null ? "default_wait" : "failed",
+      isSkipped || !reminded.usageRecorded ? usage : undefined,
     ];
     closed = db.transaction(() => {
-      const ok = closeTurnInTx(db, t, ended[0], { options, usage: ended[1] });
-      if (ok && s.reminder_id !== null) {
+      const ok = closeTurnInTx(db, t, ended[0], {
+        consumeMatterDeadlines: isSkipped,
+        options,
+        usage: ended[1],
+      });
+      if (!ok) return false;
+      if (isSkipped) {
+        settleSkippedNudgeWait(db, s.id, s.wait_until, clock().getTime());
+      } else if (s.reminder_id !== null) {
         afterFailure(agentService, a, s);
-      } else if (ok && isWaiting(a, s) && !isHoldingNews(db, s)) {
+      } else if (isWaiting(a, s) && !isHoldingNews(db, s)) {
         if (s.matter_id === null) {
           writeWait(db, s.id, defaultWaitOf(s, clock().getTime()), true);
         } else {
@@ -762,7 +784,7 @@ export async function settleAgentTurn(
           });
         }
       }
-      return ok;
+      return true;
     })();
   }
   if (closed) {

@@ -1,5 +1,6 @@
 import Glance
 import LifeThreadState
+import LifeTransport
 import FieldDictation
 import LifeUI
 import LifeWire
@@ -44,6 +45,11 @@ struct AskComposer<Plus: View>: View {
     var network: ComposerNetwork?
     /// What a chat's field holds in Send's slot while empty; nil everywhere else.
     var sparkle: ComposerSparkle?
+    /// Live voice on Life's own thread field; nil everywhere else.
+    var liveVoice: ComposerLiveVoice? = nil
+    /// Live voice problem (mic refused or ended with a message) shown once in `ComposerErrorCard`.
+    var liveVoiceProblem: LiveVoiceSession.Problem? = nil
+    var dismissLiveVoiceProblem: () -> Void = {}
     /// A translated chat's switch, before the microphone; nil everywhere else.
     var translation: ComposerTranslation?
     var act = SendKey.Act.send
@@ -51,8 +57,8 @@ struct AskComposer<Plus: View>: View {
     var isSearch = false
     /// Changes (e.g. a re-pair or draft edit closing) cancel any in-flight dictation and drop its captured caret.
     var resetKey = ""
-    /// Stable destination key for crash-safe recovery (Ask Life, overlay, draft edit, or a specific chat).
-    var recoveryTarget: String = "composer:thread"
+    /// Stable destination key for crash-safe recovery; nil disables on-disk recovery (e.g. side chat).
+    var recoveryTarget: String? = "composer:thread"
     /// Isolates the underlying text field when entering or leaving draft-edit mode so draft text never bleeds back.
     internal var textFieldID: String = "composer"
 
@@ -68,8 +74,15 @@ struct AskComposer<Plus: View>: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.isTopLayer) private var isTopLayer
     @State private var ownRun = FieldDictationRun()
+    @FocusState private var inactiveFocus: Bool
     private var run: FieldDictationRun { heldRun ?? ownRun }
+    /// Only the active top-layer composer binds a shared `@FocusState`, so hidden pushed-under composers never
+    /// fight over the same focus binding.
+    private var activeFocus: FocusState<Bool>.Binding {
+        heldRun != nil && !isTopLayer ? $inactiveFocus : focused
+    }
 
     private var offeredSuggestion: String? {
         Composer.offeredPromptSuggestion(promptSuggestion, text: text, canOffer: !isDictationShown)
@@ -78,8 +91,6 @@ struct AskComposer<Plus: View>: View {
     /// The placeholder's ink: darker in light, where the bars' clear glass lets text behind it show through.
     private var promptOpacity: Double { colorScheme.composerPromptOpacity }
     @State private var isDictationShown = false
-    @State private var arrivingWords: HeardWords?
-    @State private var arrivalTask: Task<Void, Never>?
 
     /// Single unified animation key for every layout & visibility change inside `AskComposer`.
     private struct ComposerMotionState: Equatable {
@@ -89,6 +100,7 @@ struct AskComposer<Plus: View>: View {
         let hidesTextField: Bool
         let hasProblem: Bool
         let pendantNoticeID: UUID?
+        let liveVoiceProblem: LiveVoiceSession.Problem?
     }
 
     var body: some View {
@@ -99,13 +111,14 @@ struct AskComposer<Plus: View>: View {
             isPendantActive: isPendantActive,
             hidesTextField: hidesTextField,
             hasProblem: dictation.problem != nil,
-            pendantNoticeID: pendantNotice?.id
+            pendantNoticeID: pendantNotice?.id,
+            liveVoiceProblem: liveVoiceProblem
         )
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
             if let problem = dictation.problem {
                 ComposerErrorCard {
                     run.problemLine(problem) {
-                        run.fix(problem, text: text, focused: focused)
+                        run.fix(problem, text: text, isFocused: focused.wrappedValue)
                     }
                 }
                 .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)))
@@ -114,6 +127,8 @@ struct AskComposer<Plus: View>: View {
                     PendantNoticeLine(notice: pendantNotice)
                 }
                 .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)))
+            } else if let liveVoiceProblem {
+                liveVoiceProblemCard(liveVoiceProblem)
             }
             // One layout keeps every piece's identity, so a press on the microphone survives the change.
             ComposerLayout(stackProgress: isStacked ? 1 : 0) {
@@ -143,7 +158,7 @@ struct AskComposer<Plus: View>: View {
                     .accessibilityLabel(
                         offeredSuggestion.map { "\($0), Space to use" } ?? spokenPrompt ?? prompt
                     )
-                    .focused(focused)
+                    .focused(activeFocus)
                     .lineLimit(
                         isStacked
                             ? Composer.stackedLineRange
@@ -151,8 +166,9 @@ struct AskComposer<Plus: View>: View {
                                 ? Composer.accessibilityLineRange
                                 : Composer.inlineLineRange)
                     )
-                    .opacity(hidesTextField || arrivingWords != nil ? 0.001 : 1)
-                    .accessibilityHidden(hidesTextField || arrivingWords != nil)
+                    .shows(landed: run.landedWords, in: text, lines: Composer.stackedLineRange.upperBound)
+                    .opacity(hidesTextField ? 0.001 : 1)
+                    .accessibilityHidden(hidesTextField)
                     // Never set `.allowsHitTesting(false)` on `TextField`: in UIKit, `isUserInteractionEnabled = false`
                     // on a first-responder `UITextView` immediately resigns first responder and dismisses the keyboard.
                     // Shield taps with a zero-layout-impact overlay while dictating/pendant instead.
@@ -160,12 +176,6 @@ struct AskComposer<Plus: View>: View {
                         if isDictationShown || isPendantActive {
                             Color.clear.contentShape(.rect)
                         }
-                    }
-                    if let arrivingWords, !isPendantActive {
-                        HeardWordsText(arrivingWords)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                            .transition(.identity)
                     }
                     if let offered = offeredSuggestion, !isDictationShown, !isPendantActive {
                         PromptSuggestionPlaceholder(
@@ -201,13 +211,16 @@ struct AskComposer<Plus: View>: View {
                         ? wordsLeadingInset
                         : (plus != nil ? Metrics.Spacing.xs : Metrics.Spacing.zero)
                 )
-                .padding(.trailing, isStacked ? Metrics.Spacing.m : Metrics.Spacing.zero)
+                .padding(.trailing, isStacked ? Metrics.Spacing.m : Metrics.Spacing.s)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background {
                     // Make the entire padded text area tappable to focus while unfocused, without attaching any
                     // gesture while focused so native text selection handles drag unobstructed.
                     if !focused.wrappedValue, !isDictationShown, !isPendantActive {
-                        Color.clear.contentShape(.rect).onTapGesture { focused.wrappedValue = true }
+                        Color.clear
+                            .padding(.trailing, isStacked ? 0 : Metrics.Spacing.s)
+                            .contentShape(.rect)
+                            .onTapGesture { focused.wrappedValue = true }
                     }
                 }
                 ZStack(alignment: .trailing) {
@@ -223,7 +236,7 @@ struct AskComposer<Plus: View>: View {
                                 isCard: true,
                                 isDictating: isDictationShown,
                                 stop: keys == .stop ? stop : nil,
-                                sparkle: sparkle, act: act, network: network,
+                                sparkle: sparkle, liveVoice: liveVoice, act: act, network: network,
                                 onQueue: onQueue.map { queue in
                                     {
                                         let input: MainSessionRequest.Input = run.hasDictatedText ? .dictated : .typed
@@ -238,13 +251,15 @@ struct AskComposer<Plus: View>: View {
                                         run.clearDictated()
                                     } : nil,
                                 clearMark: isSearch ? .close : .trash,
-                                hasAttachments: hasAttachments
+                                hasAttachments: hasAttachments,
+                                hasLeadingNeighbor: translation != nil
                             )
                         }
                         .transition(.opacity)
                     }
                 }
                 .padding(.vertical, Metrics.Spacing.xs)
+                .zIndex(1)
                 // Middle of the foot row: pendant listening mark + status while wake-word is active, else sound meter.
                 ZStack(alignment: .leading) {
                     if !isPendantActive, isDictationShown {
@@ -317,24 +332,10 @@ struct AskComposer<Plus: View>: View {
                 hideDictationAfterFinalWords()
             }
         }
-        .onChange(of: dictation.landed) { _, landed in
-            guard let landed, !dictation.shouldSend(landed, to: .composer) else { return }
-            let words = landed.words.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !words.isEmpty else { return }
-            let previousDraft = (run.keptCaret?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            guard previousDraft.isEmpty else { return }
-            arrivalTask?.cancel()
-            arrivingWords = HeardWords(previous: nil, current: words)
-            scheduleArrivingWordsClear()
-        }
         .onChange(of: dictation.problem) { _, problem in
             if problem != nil, dictation.phase == .rest { hideDictationAfterFinalWords() }
         }
         .onChange(of: focused.wrappedValue) { _, isFocused in
-            if isFocused {
-                arrivalTask?.cancel()
-                arrivingWords = nil
-            }
             if isFocused, !text.isEmpty {
                 run.setSelection(TextSelection(insertionPoint: text.endIndex))
             }
@@ -357,6 +358,19 @@ struct AskComposer<Plus: View>: View {
         }
     }
 
+    @ViewBuilder
+    private func liveVoiceProblemCard(_ problem: LiveVoiceSession.Problem) -> some View {
+        ComposerErrorCard {
+            switch problem {
+            case .micDenied:
+                ProblemLine(problem: .refused, fix: { openAppSettings() }, discard: dismissLiveVoiceProblem)
+            case .ended(let message):
+                LiveVoiceEndedLine(message: message, dismiss: dismissLiveVoiceProblem)
+            }
+        }
+        .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)))
+    }
+
     private func submit(_ words: String) {
         let input: MainSessionRequest.Input = run.hasDictatedText ? .dictated : .typed
         run.clearDictated()
@@ -365,7 +379,7 @@ struct AskComposer<Plus: View>: View {
 
     private func startDictation() {
         isDictationShown = true
-        run.start(text: text, focused: focused)
+        run.start(text: text, isFocused: focused.wrappedValue)
     }
 
     // Keep both keys in the same slot. Inserting a new key while the bar changes height
@@ -442,20 +456,6 @@ struct AskComposer<Plus: View>: View {
         return Composer.isStacked(isFocused: focused.wrappedValue, text: text)
     }
 
-    /// Clears the one-shot arrival sweep after its reveal animation finishes.
-    private func scheduleArrivingWordsClear() {
-        let revealDuration: Duration = .seconds(HeardWords.revealDuration)
-        arrivalTask = Task { @MainActor in
-            do {
-                try await Task.sleep(for: revealDuration)
-            } catch {
-                return
-            }
-            guard !Task.isCancelled else { return }
-            arrivingWords = nil
-        }
-    }
-
     /// Lets Dictating insert the final words before exposing the editor, then smoothly exits dictation via
     /// `motionState` so buttons and any error card transition cleanly instead of blinking.
     private func hideDictationAfterFinalWords() {
@@ -499,7 +499,6 @@ private struct ComposerLayout: Layout, Animatable {
             foot: foot * t)
         let middle = bounds.maxY - foot / 2
         subviews[0].place(at: CGPoint(x: bounds.minX, y: middle), anchor: .leading, proposal: .unspecified)
-        subviews[2].place(at: CGPoint(x: bounds.maxX, y: middle), anchor: .trailing, proposal: .unspecified)
         subviews[3].place(
             at: CGPoint(x: bounds.minX + lead.width, y: middle), anchor: .leading,
             proposal: .init(width: max(0, bounds.width - lead.width - keys.width), height: nil))
@@ -511,6 +510,7 @@ private struct ComposerLayout: Layout, Animatable {
         let stackedY = bounds.minY + (wordsSize.height + Metrics.Spacing.m) / 2
         let wordsY = bounds.midY * (1 - liftT) + stackedY * liftT
         subviews[1].place(at: CGPoint(x: wordsX, y: wordsY), anchor: .leading, proposal: wordsProposal)
+        subviews[2].place(at: CGPoint(x: bounds.maxX, y: middle), anchor: .trailing, proposal: .unspecified)
     }
 
     /// The words at their whole height, or in the room left over the keys when the bar is offered less: there they

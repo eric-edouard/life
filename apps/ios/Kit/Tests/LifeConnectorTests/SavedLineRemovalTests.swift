@@ -37,7 +37,8 @@ private final class Script: Sendable {
 }
 
 @Test func theQuestionSaysOnlyWhatGoesAndWhatStays() throws {
-    let facts = "Life forgets this and the facts it took from it."
+    let facts =
+        "Life hides this line and the facts it learned from it. History and backups keep copies. Restoring an older backup can bring it back."
     #expect(SavedLinePreview.title == "Remove this from memory?")
     #expect(try preview().message == facts)
     #expect(
@@ -65,7 +66,10 @@ private final class Script: Sendable {
         return
     }
     #expect(asked.confirm == "0123456789abcdef")
-    #expect(asked.message == "Life forgets this and the facts it took from it.\n1 matter goes with it.")
+    #expect(
+        asked.message
+            == "Life hides this line and the facts it learned from it. History and backups keep copies. Restoring an older backup can bring it back.\n1 matter goes with it."
+    )
     #expect(try answer(try wireText("life/delete_from_memory.saved_line_done.json")) == .removed())
     #expect(
         try answer(#"{"at":"2026-11-18T10:00:00.000Z","todosLeft":2,"todoError":"left","rebuildError":"later"}"#)

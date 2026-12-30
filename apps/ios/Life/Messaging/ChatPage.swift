@@ -224,7 +224,7 @@ struct ChatPage: View {
         // What he is sending stands under it and says its own.
         let sends = messaging.sends(presentation.target)
         let last = page.shown.last?.message.id
-        let newest = sends.standing.isEmpty ? last : nil
+        let newest = sends.captioned(page.shown.last?.message)
         // The newest message under a date line of its own: the line opens its room, never all at once. Sent from here,
         // his bubble already had it.
         let dated = page.shown.last.flatMap { newest in
@@ -250,7 +250,7 @@ struct ChatPage: View {
                             last: last, newest: newest, side: side, now: now, today: today, calendar: calendar)
                     }
                 }
-                if page.hasLater { reading(page.isReadingLater) }
+                if page.isReadingLater { reading(true) }
                 // At the foot only while he is there: above, the dots coming and going would move what he reads (the
                 // head says who is typing).
                 let typer = showsTyping ? page.typing.first : nil
@@ -330,7 +330,10 @@ struct ChatPage: View {
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .defaultScrollAnchor(.bottom, for: .alignment)
         .defaultScrollAnchor(page.isAtNewest ? .bottom : .top, for: .sizeChanges)
-        .scrollEdgeEffectStyle(.soft, for: .vertical)
+        // Nothing softens a chat's top (owner, 30 Dec 2026). iOS drops its edge while a page zooms and pops it back after, and a
+        // chat opens with messages already under its bar, so it blinked black. Never bring it back here.
+        .scrollEdgeEffectStyle(.soft, for: .bottom)
+        .scrollEdgeEffectHidden(true, for: .top)
         // Someone reacted to a message of his he is looking at.
         .haptic(.impact(weight: .light), trigger: page.reactionsInSight)
         // At the newest the foot sits right over the field. Above the newest, keyboard, media, and incoming layout
@@ -354,6 +357,11 @@ struct ChatPage: View {
         }
         .onChange(of: [hasDraft, showsSends, isAtFoot, canDraw], initial: true) {
             revealDraftIfNeeded()
+        }
+        // When opened around a message near the bottom, clear any trailing `hasLater` cursor as soon as the foot is in view.
+        .task(id: isAtFoot && page.hasLater) {
+            guard isAtFoot, page.hasLater else { return }
+            await page.readLater()
         }
         // Other messages took these ones' place: a new list at its bottom, never this one's offset past their end.
         .id(page.replacements)

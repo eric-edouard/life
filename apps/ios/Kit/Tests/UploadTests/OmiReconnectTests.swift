@@ -151,7 +151,7 @@ func offlineAudioAfterLiveKeepsItsPlaceOnReconnect(previousRingHadAudio: Bool) a
     try await store(next, at: start)
     // Seed a completed scan with the previous placement rule. No dirty pages or gap to trigger a rebuild.
     do {
-        let cache = try TimelineStore(file: database, derived: fixture.derived, deviceID: device, flushes: false)
+        let cache = try TimelineStore(file: database, deviceID: device, flushes: false)
         let scan = try await PageScan.scan(source, deviceID: device, afterSeq: 0)
         try cache.save(scan, deviceID: device)
         let displaced = CaptureTimeline.spans(pages: scan.pages, clock: ClockModel(syncs: []))

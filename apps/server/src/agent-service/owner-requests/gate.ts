@@ -231,7 +231,8 @@ export async function checkPendingOwnerRequests(
   if (due.length > 0) {
     const followUps = followUpsOf(db, due, cards.owners);
     const moment = await ownerMomentNow(now);
-    const main = agentInRole(db, "main")?.id;
+    const isMainHolding = holdingTurnStart(db, now) !== null;
+    const main = isMainHolding ? agentInRole(db, "main")?.id : undefined;
     for (const d of due) {
       const isRecorded = await gateCardOrRetry(
         d,
@@ -239,7 +240,7 @@ export async function checkPendingOwnerRequests(
           isFollowUp: followUps.has(d.id),
           readHisAsk: () => hisAskOf(agentService, d),
           isStandingAsk: () => isStandingAskCard(db, d),
-          mayWait: d.agent !== main && holdingTurnStart(db, now) !== null,
+          mayWait: d.agent !== main && isMainHolding,
         },
         moment,
         now

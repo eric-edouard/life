@@ -42,7 +42,7 @@ public enum SettingsPath: Hashable, Sendable {
     /// An area's settings under its one choice.
     case more(SettingsArea)
     /// What he changed in an area, each with its way back.
-    case defaults(SettingsArea)
+    case defaults(SettingsArea?)
     case ai(AIPage)
     /// Every setting, A to Z.
     case all
@@ -59,6 +59,7 @@ public enum SettingsPath: Hashable, Sendable {
     /// One preference's detail view, by its server key (`personality`, `format`).
     case preference(String)
     case learnedSkill(String)
+    case codes
     case vault
     case updates
     case ownerVoice
@@ -102,6 +103,12 @@ public enum SettingsPath: Hashable, Sendable {
     case goalEdit(Int?)
     /// Pick a language by name to add to his profile.
     case addLanguage
+    /// Installed plugins list.
+    case plugins
+    /// One generic plugin page by plugin id.
+    case plugin(String)
+    /// Voice picker for a live voice plugin's `voice` setting.
+    case pluginVoice(pluginID: String, settingKey: String)
     #if DEBUG
         /// The capture dump, from Diagnostics.
         case captureDump

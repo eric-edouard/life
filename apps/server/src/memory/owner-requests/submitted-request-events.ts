@@ -3,6 +3,7 @@ import { z } from "zod";
 import { permissionsHelperPath } from "../../core/platform";
 import { payments } from "../../payments/backend";
 import { InstructionId, isoDateTime } from "../../records/fields";
+import { PluginCard } from "../../wire/plugin-card";
 import { computerHandoffShownLine } from "../asks/computer-handoff";
 import { Cursor, StoredDraft } from "../asks/draft";
 import type { RequestNeed } from "../asks/needs";
@@ -51,6 +52,8 @@ export const SubmittedRequestDetails = Ask.extend({
   matter: optionalNonemptyText,
   /** `typed`: his own card from his phone's composer (a typed card), written only from the connector's `typed` flag for his phone's token (`submitOwnerRequest`'s `typed`), never from an asker's words. */
   origin: z.literal("typed").optional(),
+  /** A plugin's approval card alone: what it shows of the plugin, stamped by Life when asked (`Held.plugin`), never an asker's field. */
+  plugin: PluginCard.optional(),
   /** The asking agent's project, on cards from 4 to 8 Dec 2026 only (no new card carries it): his instructions on it still hold on them at the gate and the push (`requestInstructionsOf`). */
   project: optionalNonemptyText,
   /** A remainder card's: the answered card whose draft bubbles stopped, this one holding the unsent ones (`sendOnAnswer`). */

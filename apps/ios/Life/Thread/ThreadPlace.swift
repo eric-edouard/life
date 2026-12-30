@@ -14,6 +14,11 @@ import UIKit
     private var frames: [UUID: CGRect] = [:]
     /// Where each drawn line stands in the content, the requests' rows too.
     private var rows: [UUID: CGRect] = [:]
+    /// Where Life's answer starts inside an unread turn holding his bubble (so a tall bubble above the viewport never
+    /// falsely counts its visible answer as unread above).
+    private var answerStarts: [UUID: CGFloat] = [:]
+    /// Open inline request cards currently drawn in the thread (whose answers must never be covered by floating pills).
+    private var openInlineCards: Set<UUID> = []
     /// Every line drawn, the requests' rows too.
     private var drawn: Set<UUID> = []
     /// The turn that stands still: the topmost on the screen, so what grows inside it opens downwards.
@@ -57,13 +62,41 @@ import UIKit
 
     func placed(_ line: UUID, at frame: CGRect) { rows[line] = frame }
 
-    /// Whether `line` starts above what he sees; nil until it is laid out.
-    func isAbove(_ line: UUID) -> Bool? { rows[line].map { $0.minY < top - Metrics.tapTarget } }
+    func setOpenInlineCards(_ ids: Set<UUID>) { openInlineCards = ids }
 
-    /// Whether he sees where `line` starts.
+    /// True while any open inline card's answer band sits in the floating pills' bottom strip.
+    func hasOpenCardAnswersInBottomStrip(top: CGFloat? = nil, viewportHeight: CGFloat? = nil) -> Bool {
+        let viewportTop = Double(top ?? self.top)
+        let height = Double(viewportHeight ?? self.viewportHeight)
+        return openInlineCards.contains { id in
+            guard let frame = rows[id], frame.height > 0 else { return false }
+            let bandMinY = max(frame.minY, frame.maxY - CGFloat(ThreadPillOverlap.answerBandHeight))
+            return ThreadPillOverlap.overlaps(
+                bandMinY: Double(bandMinY),
+                bandMaxY: Double(frame.maxY),
+                viewportTop: viewportTop,
+                viewportHeight: height
+            )
+        }
+    }
+
+    func answerStartsAt(_ line: UUID, y: CGFloat) { answerStarts[line] = y }
+
+    private func unreadStartY(of line: UUID) -> CGFloat? { answerStarts[line] ?? rows[line]?.minY }
+
+    /// Whether `line`'s unread start is above what he sees; nil until it is laid out.
+    func isAbove(_ line: UUID) -> Bool? {
+        unreadStartY(of: line).map {
+            ThreadUnreadPosition.isAbove(startY: Double($0), top: Double(top), slack: Double(Metrics.tapTarget))
+        }
+    }
+
+    /// Whether he sees where `line`'s unread content starts.
     func isOnScreen(_ line: UUID) -> Bool {
-        guard viewportHeight > 0, let start = rows[line]?.minY, isAbove(line) == false else { return false }
-        return start < top + viewportHeight
+        guard let start = unreadStartY(of: line) else { return false }
+        return ThreadUnreadPosition.isOnScreen(
+            startY: Double(start), top: Double(top), viewportHeight: Double(viewportHeight),
+            slack: Double(Metrics.tapTarget))
     }
 
     /// The lines any part of which he sees, top to bottom.
@@ -79,6 +112,8 @@ import UIKit
         drawn = Set(lines)
         frames = frames.filter { drawn.contains($0.key) }
         rows = rows.filter { drawn.contains($0.key) }
+        answerStarts = answerStarts.filter { drawn.contains($0.key) }
+        openInlineCards = openInlineCards.intersection(drawn)
     }
 
     /// Scrolls directly to the real bottom of the underlying `UIScrollView`, cancelling any active deceleration and

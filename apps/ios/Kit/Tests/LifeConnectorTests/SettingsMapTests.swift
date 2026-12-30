@@ -70,6 +70,17 @@ private func view(_ settings: [(key: String, section: String, value: String)]) t
     #expect(SettingsMap.newSections(in: view).map(\.id) == ["somethingNew"])
 }
 
+@Test func aPluginsSettingOpensOverItsPlugin() throws {
+    let keys = ["plugin.made-up._chats", "plugin.made-up.voice"]
+    let view = try view(keys.map { ($0, "plugins", "null") })
+    for key in keys {
+        #expect(
+            SettingsMap.place(of: key, in: view)
+                == SettingsMap.Place(path: [.plugins, .plugin("made-up")], setting: key))
+    }
+    #expect(SettingsMap.pluginID(of: "phone.appearance") == nil)
+}
+
 @Test func aComputerSettingOpensWhereItIsDrawn() throws {
     let view = try view([
         ("host.neverSleep", "host", "true"), ("backup", "host", "true"), ("openAtLogin", "host", "true"),

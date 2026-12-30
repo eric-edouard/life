@@ -28,12 +28,14 @@ import {
   rangeOf,
   roll,
   rollNow,
+  seedConversation,
   seedTranscript,
   speakerAnswer,
   storedResult,
   testConfig,
   testDb,
 } from "../test-support/testing";
+import { loadTurns } from "../transcribe/index";
 import { requestRoll } from "./intelligence";
 import type { Rolling } from "./rolling";
 import { rollingVoices } from "./rolling";
@@ -628,6 +630,56 @@ test("a long transcript is read window after window, each turn once, and the voi
     { evidenceTurnIds: [0], name: "Sam", speakerLabel: "speaker_0" },
     { name: "Mai", speakerLabel: "speaker_1" },
   ]);
+});
+
+test("speaker requests mask title and turn secrets across windows without changing the source", async () => {
+  const model = fakeModel();
+  const benign =
+    "Pin this message. Discuss the token budget and order 1234567890123456 at https://example.test/plan.";
+  const title = "Planning OTP:\r\n125632";
+  const texts = [
+    benign,
+    "OTP:\r\n",
+    "987654. Meet at noon.",
+    "Lunch OTP: 482613. Bring tea.",
+  ];
+  const { id } = seedConversation(
+    env.db,
+    turns(texts.length).map((turn, i) => ({ ...turn, text: texts[i] ?? "" }))
+  );
+  env.db
+    .update(conversations)
+    .set({ ownerTitle: title })
+    .where(eq(conversations.id, id))
+    .run();
+  const original = loadTurns(env.db, id);
+  for (const [i, text] of [
+    benign,
+    "OTP:\r\n",
+    "[secret removed]. Meet at noon.",
+    "Lunch OTP: [secret removed]. Bring tea.",
+  ].entries()) {
+    const rolled = await rollNow(env.db, model, id, { windowChars: 1 });
+    expect(rolled?.run.turns).toEqual(
+      original?.turns.slice(0, i + 1).map((t) => t.ref)
+    );
+    const call = model.calls[i];
+    if (!call) throw new Error("Missing speaker request");
+    expect(rangeOf(call)).toEqual([i, i]);
+    expect(JSON.stringify(call)).not.toMatch(/125632|987654|482613/);
+    expect(call.user).toContain("Planning OTP:\\r\\n[secret removed]");
+    expect(call.user.split("<transcript>\n")[1]).toBe(
+      `${JSON.stringify({
+        id: i,
+        speaker: i % 2 ? "S2" : "S1",
+        text,
+        time: original?.turns[i]?.ref.capturedAt,
+      })}\n</transcript>`
+    );
+  }
+  expect(loadTurns(env.db, id)).toEqual(original);
+  expect(original?.turns.map((t) => t.text)).toEqual(texts);
+  expect(original?.ownerTitle).toBe(title);
 });
 
 test("transcript text cannot close its fence", async () => {

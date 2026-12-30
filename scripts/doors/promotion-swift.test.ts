@@ -20,8 +20,9 @@ import {
 } from "./promotion-rehearsal-fixture";
 import type { JobRecord, RunRecord } from "./promotion-run";
 import {
+  isSwiftQueuedFor,
   PACKAGED_JOBS,
-  settleStarvedSwift,
+  settleStarved,
   SKIPPED_BY_DESIGN,
 } from "./promotion-run";
 import type { PromotionState } from "./promotion-state";
@@ -65,12 +66,13 @@ const answer = async (
   );
 };
 
-/** A due batch whose run ended with only the Swift job never started, on a promoter with an own Mac. */
+/** A due batch whose `group=all` run ended with only the Swift job never started, on a promoter with an own Mac. */
 const starvedBatch = async (r: Rehearsal): Promise<PromotionState> => {
   r.hasSwiftMac = true;
   await landReviewed(r, "s.md", "s");
   advance(r);
   await step(r);
+  Object.assign(r.runs.at(-1) ?? {}, { group: "all" });
   starveJob(r, SWIFT);
   return step(r);
 };
@@ -105,13 +107,202 @@ describe("own Mac answers for Swift checks GitHub never started", () => {
     await landReviewed(r, "s.md", "s");
     advance(r);
     await step(r);
-    Object.assign(r.runs.at(-1) ?? {}, { failJob: SWIFT, isUnstarted: true });
+    Object.assign(r.runs.at(-1) ?? {}, {
+      failJob: SWIFT,
+      group: "all",
+      isUnstarted: true,
+    });
     expect((await step(r)).swift).toBeDefined();
     finishRun(r, "failure", SWIFT);
     Object.assign(r.runs.at(-1) ?? {}, { isUnstarted: false });
     await answer(r.common, (await readState(r.common)).candidate ?? "");
     expect((await step(r)).phase).toBe("repairing");
     expect(tip(r, "production")).not.toBe(tip(r, "main"));
+  });
+
+  it("uses own Mac as primary for promotion Swift checks, waits if needed, and falls back to GitHub on unproven or timeout", async () => {
+    // Happy path: dispatches all-without-apple, asks own Mac as soon as Static passes, waits, then promotes.
+    await using r = await rehearsalOf();
+    r.hasSwiftMac = true;
+    await landReviewed(r, "primary.md", "primary");
+    advance(r);
+    await step(r);
+    expect(r.runs[0]?.group).toBe("all-without-apple");
+    // Before Static finishes, own Mac is not asked yet.
+    expect((await step(r)).swift).toBeUndefined();
+    Object.assign(r.runs[0] ?? {}, {
+      completedAt: new Date(r.clock).toISOString(),
+      passed: ["Static checks (Linux)"],
+    });
+    const asked = await step(r);
+    expect(asked.swift).toMatchObject({ candidate: asked.candidate });
+    // GitHub finishes all-without-apple before the mini answers: promoter waits without failing or rerunning.
+    Object.assign(r.runs[0] ?? {}, { passed: undefined });
+    finishRun(r, "success");
+    expect(await step(r)).toMatchObject({
+      phase: "hosted",
+      run: r.runs[0]?.id,
+    });
+    expect(r.runs).toHaveLength(1);
+    // Once the mini passes, promotion succeeds through verifyFromGitHub.
+    await answer(r.common, asked.candidate ?? "");
+    await step(r);
+    expect(tip(r, "production")).toBe(asked.candidate ?? "");
+    expect(r.runs).toHaveLength(1);
+
+    // Fallback on unproven: withdraws any waiting spare and dispatches group=all on GitHub without looping.
+    await using r2 = await rehearsalOf();
+    r2.hasSwiftMac = true;
+    await landReviewed(r2, "fallback.md", "fallback");
+    advance(r2);
+    await step(r2);
+    expect(r2.runs[0]?.group).toBe("all-without-apple");
+    finishRun(r2, "success");
+    const asked2 = await step(r2);
+    expect(asked2.swift).toBeDefined();
+    await answer(r2.common, asked2.candidate ?? "", { outcome: "unproven" });
+    const fellBack = await step(r2);
+    expect(fellBack.phase).toBe("hosted");
+    expect(r2.runs).toHaveLength(2);
+    expect(r2.runs[1]?.group).toBe("all");
+    finishRun(r2, "success");
+    await step(r2);
+    expect(tip(r2, "production")).toBe(asked2.candidate ?? "");
+
+    // Broken/cancelled all-without-apple run (Voice skipped) never waits on mini or misclassifies as Swift fallback.
+    await using r3 = await rehearsalOf();
+    r3.hasSwiftMac = true;
+    await landReviewed(r3, "broken.md", "broken");
+    advance(r3);
+    await step(r3);
+    Object.assign(r3.runs[0] ?? {}, {
+      conclusion: "cancelled",
+      skipped: [VOICE],
+      status: "completed",
+    });
+    const broken = await step(r3);
+    expect(broken.swift).toBeUndefined();
+    expect(r3.runs).toHaveLength(1);
+    expect(tip(r3, "production")).not.toBe(tip(r3, "main"));
+  });
+
+  it("asks early after Swift sits queued 2 min past Static, settles on later cancellation, and still defers if GitHub runs Swift", async () => {
+    const staticDoneAt = "2026-12-29T21:32:00.000Z";
+    const staticDoneMs = Date.parse(staticDoneAt);
+    const queuedJobs = (
+      staticPatch: Record<string, unknown> = {},
+      swiftPatch: Record<string, unknown> = {}
+    ): JobRecord[] => [
+      {
+        completed_at: staticDoneAt,
+        conclusion: "success",
+        id: 1,
+        name: "Static checks (Linux)",
+        runner_name: "GitHub Actions 1",
+        status: "completed",
+        steps: [{ name: "Run" }],
+        ...staticPatch,
+      },
+      {
+        completed_at: null,
+        conclusion: "",
+        id: 2,
+        name: SWIFT,
+        runner_name: null,
+        status: "queued",
+        steps: [],
+        ...swiftPatch,
+      },
+    ];
+    expect(
+      isSwiftQueuedFor(queuedJobs(), staticDoneMs + 119_999, 120_000)
+    ).toBe(false);
+    expect(
+      isSwiftQueuedFor(queuedJobs(), staticDoneMs + 120_000, 120_000)
+    ).toBe(true);
+    expect(
+      isSwiftQueuedFor(
+        queuedJobs({ conclusion: "failure" }),
+        staticDoneMs + 120_000,
+        120_000
+      )
+    ).toBe(false);
+    expect(
+      isSwiftQueuedFor(
+        queuedJobs({ completed_at: null }),
+        staticDoneMs + 120_000,
+        120_000
+      )
+    ).toBe(false);
+    expect(
+      isSwiftQueuedFor(
+        queuedJobs({}, { status: "in_progress" }),
+        staticDoneMs + 120_000,
+        120_000
+      )
+    ).toBe(false);
+    expect(
+      isSwiftQueuedFor(
+        queuedJobs({}, { runner_name: "GitHub Actions 2" }),
+        staticDoneMs + 120_000,
+        120_000
+      )
+    ).toBe(false);
+    expect(
+      isSwiftQueuedFor(
+        queuedJobs({}, { steps: [{ name: "Set up job" }] }),
+        staticDoneMs + 120_000,
+        120_000
+      )
+    ).toBe(false);
+
+    // Rehearsal 1: early ask -> early pass -> later GitHub cancellation settles immediately with zero reruns.
+    await using r = await rehearsalOf();
+    r.hasSwiftMac = true;
+    await landReviewed(r, "early.md", "early");
+    advance(r);
+    await step(r);
+    const run = r.runs.at(-1);
+    Object.assign(run ?? {}, {
+      completedAt: new Date(r.clock).toISOString(),
+      group: "all",
+      passed: ["Static checks (Linux)"],
+      queued: [SWIFT],
+    });
+    advance(r, 1);
+    expect((await step(r)).swift).toBeUndefined();
+    advance(r, 1);
+    const asked = await step(r);
+    expect(asked.swift).toMatchObject({ candidate: asked.candidate });
+    await answer(r.common, asked.candidate ?? "");
+    Object.assign(run ?? {}, { passed: undefined, queued: undefined });
+    starveJob(r, SWIFT);
+    await step(r);
+    expect(tip(r, "production")).toBe(asked.candidate ?? "");
+    expect(r.runs).toHaveLength(1);
+    expect((await readState(r.common)).reruns).toBeUndefined();
+
+    // Rehearsal 2: early pass is ignored if GitHub later runs Swift and fails it.
+    await using r2 = await rehearsalOf();
+    r2.hasSwiftMac = true;
+    await landReviewed(r2, "early-fail.md", "early-fail");
+    advance(r2);
+    await step(r2);
+    const run2 = r2.runs.at(-1);
+    Object.assign(run2 ?? {}, {
+      completedAt: new Date(r2.clock).toISOString(),
+      group: "all",
+      passed: ["Static checks (Linux)"],
+      queued: [SWIFT],
+    });
+    advance(r2, 2);
+    const asked2 = await step(r2);
+    expect(asked2.swift).toBeDefined();
+    await answer(r2.common, asked2.candidate ?? "");
+    Object.assign(run2 ?? {}, { passed: undefined, queued: undefined });
+    finishRun(r2, "failure", SWIFT);
+    expect((await step(r2)).phase).toBe("repairing");
+    expect(tip(r2, "production")).not.toBe(asked2.candidate ?? "");
   });
 
   it.each([
@@ -214,28 +405,27 @@ describe("own Mac answers for Swift checks GitHub never started", () => {
     const jobs = [...rest, job(SWIFT, starved)];
     const own = {
       isFullRun: true,
-      isPassed: true,
       past: [] as JobRecord[],
+      proven: [SWIFT],
     };
     const settled = {
       jobs: [...rest, job(SWIFT, { ...starved, conclusion: "success" })],
       run: { ...run, conclusion: "success" },
     };
-    expect(settleStarvedSwift(run, jobs, own)).toEqual(settled);
+    expect(settleStarved(run, jobs, own)).toEqual(settled);
     expect(
-      settleStarvedSwift(run, jobs, { ...own, past: [job(SWIFT, starved)] })
+      settleStarved(run, jobs, { ...own, past: [job(SWIFT, starved)] })
     ).toEqual(settled);
     // A scoped recheck of the Swift group skips the rest.
     const scoped = [job("Plan checks"), job(SWIFT, starved)];
     expect(
-      settleStarvedSwift(run, scoped, { ...own, isFullRun: false }).run
-        .conclusion
+      settleStarved(run, scoped, { ...own, isFullRun: false }).run.conclusion
     ).toBe("success");
     const swift = job(SWIFT, starved);
     const without = (name: string): JobRecord[] =>
       jobs.filter((j) => j.name !== name);
     const refused: [RunRecord, JobRecord[], Partial<typeof own>][] = [
-      [run, jobs, { isPassed: false }],
+      [run, jobs, { proven: [] }],
       [{ ...run, status: "in_progress" }, jobs, {}],
       [{ ...run, conclusion: "timed_out" }, jobs, {}],
       [run, [...without(VOICE), job(VOICE, starved)], {}],
@@ -252,15 +442,37 @@ describe("own Mac answers for Swift checks GitHub never started", () => {
       [run, [...jobs, job(SWIFT)], {}],
       [run, [...jobs, swift], {}],
       [run, jobs, { past: [job(SWIFT, { conclusion: "failure" })] }],
+      // Omitted Swift (all-without-apple): refused if not full run, not success when nothing starved, or Swift ran earlier.
+      [{ ...run, conclusion: "success" }, rest, { isFullRun: false }],
+      [{ ...run, conclusion: "cancelled" }, rest, {}],
+      [
+        { ...run, conclusion: "success" },
+        rest,
+        { past: [job(SWIFT, { conclusion: "failure" })] },
+      ],
+      [
+        { ...run, conclusion: "success" },
+        rest.filter((j) => j.name !== PACKAGED_JOBS[0]),
+        {},
+      ],
     ];
     for (const [aRun, someJobs, change] of refused) {
-      expect(settleStarvedSwift(aRun, someJobs, { ...own, ...change })).toEqual(
-        {
-          jobs: someJobs,
-          run: aRun,
-        }
-      );
+      expect(settleStarved(aRun, someJobs, { ...own, ...change })).toEqual({
+        jobs: someJobs,
+        run: aRun,
+      });
     }
+    const omittedSettled = settleStarved(
+      { ...run, conclusion: "success" },
+      rest,
+      own
+    );
+    expect(omittedSettled.run.conclusion).toBe("success");
+    expect(
+      omittedSettled.jobs.some(
+        (j) => j.name === SWIFT && j.conclusion === "success"
+      )
+    ).toBe(true);
   });
 });
 

@@ -3,10 +3,15 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { Hono } from "hono";
-import type { Browser } from "playwright-core";
-import { chromium } from "playwright-core";
+import { z } from "zod";
 
-import { ActivityPage, Overview } from "../../../wire/overview";
+import type { TestBrowser as Browser } from "../../../test-data/test-browser";
+import { launchTestBrowser } from "../../../test-data/test-browser";
+import {
+  ActivityPage,
+  Overview,
+  OverviewSatellite,
+} from "../../../wire/overview";
 import { HEADERS, text } from "../../connector/connector-http";
 import { overviewForPairedComputer } from "../overview-words";
 import { overviewFileOf } from "./overview-page";
@@ -22,9 +27,22 @@ const ACTIVITY = ActivityPage.parse(
   JSON.parse(readFileSync(join(FIXTURES, "activity.json"), "utf-8"))
 );
 
-const browser: Browser | null = await chromium
-  .launch({ channel: "chrome", headless: true })
-  .catch(() => null);
+const satellite = OverviewSatellite.parse({
+  clientId: "helper",
+  collects: ["Photos"],
+  health: "ok",
+  hostComputer: { shape: "laptop" },
+  isSleeping: false,
+  lastSynced: null,
+  line: "Photos",
+  missingPermissions: [],
+  name: "Office Mac",
+  paused: false,
+  state: "awake",
+  status: "Connected",
+});
+
+const browser: Browser | null = await launchTestBrowser();
 const testWithBrowser =
   browser !== null || process.env.CI === "true" ? test : test.skip;
 
@@ -41,6 +59,7 @@ testWithBrowser(
       );
     }
     let overviewStatus = 200;
+    let shown = FIXTURE;
     let activityReads = 0;
     let keyUnsavedReads = 0;
     const authHeadersSeen: (string | null)[] = [];
@@ -52,7 +71,7 @@ testWithBrowser(
         if (overviewStatus !== 200) {
           return text("err", overviewStatus);
         }
-        return Response.json(FIXTURE, { headers: HEADERS });
+        return Response.json(shown, { headers: HEADERS });
       })
       .get("/status/overview/activity", () => {
         activityReads += 1;
@@ -83,30 +102,28 @@ testWithBrowser(
       const page = await browser.newPage({
         viewport: { height: 780, width: 1180 },
       });
-      const hostMessages: Record<string, unknown>[] = [];
-      await page.exposeFunction(
-        "__recordHostMessage",
-        (msg: Record<string, unknown>) => {
-          hostMessages.push(msg);
-        }
-      );
       await page.addInitScript(() => {
+        const recorded: Record<string, unknown>[] = [];
+        Reflect.set(globalThis, "__hostMessages", recorded);
         Reflect.set(globalThis, "webkit", {
           messageHandlers: {
             lifeHost: {
               postMessage(msg: Record<string, unknown>) {
-                const fn: unknown = Reflect.get(
-                  globalThis,
-                  "__recordHostMessage"
-                );
-                if (typeof fn === "function") {
-                  Reflect.apply(fn, undefined, [msg]);
-                }
+                recorded.push(msg);
               },
             },
           },
         });
       });
+      const HostMessages = z.array(z.record(z.string(), z.unknown()));
+      const readHostMessages = async (): Promise<Record<string, unknown>[]> =>
+        HostMessages.parse(
+          JSON.parse(
+            await page.evaluate(() =>
+              JSON.stringify(Reflect.get(globalThis, "__hostMessages") ?? [])
+            )
+          )
+        );
 
       await page.goto(`${server.url.origin}/overview?in=app`);
       await page.waitForSelector("h1:has-text('7 things need you')");
@@ -147,14 +164,15 @@ testWithBrowser(
         .waitFor();
       await page.locator(".panel button", { hasText: "More settings" }).click();
       expect(
-        hostMessages.some(
+        (await readHostMessages()).some(
           (m) => m.kind === "open_settings" && m.node === "whatsapp"
         )
       ).toBe(true);
       // Returning from "More settings" finds the panel closed (SPEC §4).
       await page.waitForSelector(".panel[hidden]");
       expect(
-        hostMessages.findLast((m) => m.kind === "overlay_state")?.open
+        (await readHostMessages()).findLast((m) => m.kind === "overlay_state")
+          ?.open
       ).toBe(false);
 
       // 2. `page` (AI usage -> Change AI -> show_setup: ai; no "More settings" chip)
@@ -166,7 +184,9 @@ testWithBrowser(
       ).toBe(0);
       await page.locator(".panel .press button").click();
       expect(
-        hostMessages.some((m) => m.kind === "show_setup" && m.step === "ai")
+        (await readHostMessages()).some(
+          (m) => m.kind === "show_setup" && m.step === "ai"
+        )
       ).toBe(true);
 
       // 3. `page` (Backup -> Backup settings -> show_setup: backup; no "More settings" chip)
@@ -178,7 +198,9 @@ testWithBrowser(
       ).toBe(0);
       await page.locator(".panel .press button").click();
       expect(
-        hostMessages.some((m) => m.kind === "show_setup" && m.step === "backup")
+        (await readHostMessages()).some(
+          (m) => m.kind === "show_setup" && m.step === "backup"
+        )
       ).toBe(true);
 
       // Memory has no "More settings" chip.
@@ -198,7 +220,7 @@ testWithBrowser(
         })
         .click();
       expect(
-        hostMessages.some(
+        (await readHostMessages()).some(
           (m) => m.kind === "permission" && m.permission === "screen_recording"
         )
       ).toBe(true);
@@ -232,14 +254,36 @@ testWithBrowser(
         .waitFor();
       await page.locator(".panel .close").click();
 
-      // 7. Activity opens in place, makes a bounded number of reads, and returns cleanly.
+      // 7. A connected computer -> Copy app link -> the same menu bar note; no link is ever asked for here.
+      shown = { ...FIXTURE, satellite };
+      await page.goto(`${server.url.origin}/overview?in=app`);
+      await page.locator("[data-node='__satellite__']").click();
+      await page
+        .locator(".panel .app-link button", { hasText: "Copy app link" })
+        .click();
+      await page
+        .locator(".panel .app-link .status", {
+          hasText:
+            "On Studio Mac, click the L in the menu bar, then Add a computer.",
+        })
+        .waitFor();
+      expect(
+        await page.locator("button", { hasText: "Copy key" }).count()
+      ).toBe(0);
+      await page.locator(".panel .close").click();
+      shown = FIXTURE;
+      await page.goto(`${server.url.origin}/overview?in=app`);
+      await page.waitForSelector("h1:has-text('7 things need you')");
+      activityReads = 0;
+
+      // 8. Activity opens in place, makes a bounded number of reads, and returns cleanly.
       await page.locator("header button", { hasText: "Activity" }).click();
       await page.waitForSelector(".activity:not([hidden])");
       await page.waitForTimeout(300);
       expect(activityReads).toBeGreaterThanOrEqual(1);
       expect(activityReads).toBeLessThanOrEqual(3);
       expect(
-        hostMessages.some(
+        (await readHostMessages()).some(
           (m) => m.kind === "surface" && m.surface === "activity"
         )
       ).toBe(true);
@@ -249,7 +293,9 @@ testWithBrowser(
         .click();
       await page.waitForSelector(".home:not([hidden])");
       expect(
-        hostMessages.some((m) => m.kind === "surface" && m.surface === "other")
+        (await readHostMessages()).some(
+          (m) => m.kind === "surface" && m.surface === "other"
+        )
       ).toBe(true);
 
       // Below 940px viewport width, the ?in=app side panel is 316px wide.
@@ -264,56 +310,60 @@ testWithBrowser(
 
       // 8. Escape under ?in=app: single Swift owner (overlay_state + escape + life:close-overlay)
       // 8a. Nothing open: Escape posts { kind: "escape" }.
-      const escapesBeforeNone = hostMessages.filter(
+      const escapesBeforeNone = (await readHostMessages()).filter(
         (m) => m.kind === "escape"
       ).length;
       await page.keyboard.press("Escape");
-      expect(hostMessages.filter((m) => m.kind === "escape").length).toBe(
-        escapesBeforeNone + 1
-      );
+      expect(
+        (await readHostMessages()).filter((m) => m.kind === "escape").length
+      ).toBe(escapesBeforeNone + 1);
 
       // 8b. Panel open: posts overlay_state true, Escape forwards to host, life:close-overlay closes panel.
       await page.locator(".node", { hasText: "WhatsApp" }).click();
       await page.waitForSelector(".panel:not([hidden])");
       expect(
-        hostMessages.findLast((m) => m.kind === "overlay_state")?.open
+        (await readHostMessages()).findLast((m) => m.kind === "overlay_state")
+          ?.open
       ).toBe(true);
-      const escapesBeforePanel = hostMessages.filter(
+      const escapesBeforePanel = (await readHostMessages()).filter(
         (m) => m.kind === "escape"
       ).length;
       await page.keyboard.press("Escape");
-      expect(hostMessages.filter((m) => m.kind === "escape").length).toBe(
-        escapesBeforePanel + 1
-      );
+      expect(
+        (await readHostMessages()).filter((m) => m.kind === "escape").length
+      ).toBe(escapesBeforePanel + 1);
       expect(await page.locator(".panel").isVisible()).toBe(true);
       await page.evaluate(() => {
         window.dispatchEvent(new CustomEvent("life:close-overlay"));
       });
       await page.waitForSelector(".panel[hidden]");
       expect(
-        hostMessages.findLast((m) => m.kind === "overlay_state")?.open
+        (await readHostMessages()).findLast((m) => m.kind === "overlay_state")
+          ?.open
       ).toBe(false);
 
       // 8c. Activity open: posts overlay_state true, Escape forwards to host, life:close-overlay closes Activity.
       await page.locator("header button", { hasText: "Activity" }).click();
       await page.waitForSelector(".activity:not([hidden])");
       expect(
-        hostMessages.findLast((m) => m.kind === "overlay_state")?.open
+        (await readHostMessages()).findLast((m) => m.kind === "overlay_state")
+          ?.open
       ).toBe(true);
-      const escapesBeforeActivity = hostMessages.filter(
+      const escapesBeforeActivity = (await readHostMessages()).filter(
         (m) => m.kind === "escape"
       ).length;
       await page.keyboard.press("Escape");
-      expect(hostMessages.filter((m) => m.kind === "escape").length).toBe(
-        escapesBeforeActivity + 1
-      );
+      expect(
+        (await readHostMessages()).filter((m) => m.kind === "escape").length
+      ).toBe(escapesBeforeActivity + 1);
       expect(await page.locator(".activity").isVisible()).toBe(true);
       await page.evaluate(() => {
         window.dispatchEvent(new CustomEvent("life:close-overlay"));
       });
       await page.waitForSelector(".home:not([hidden])");
       expect(
-        hostMessages.findLast((m) => m.kind === "overlay_state")?.open
+        (await readHostMessages()).findLast((m) => m.kind === "overlay_state")
+          ?.open
       ).toBe(false);
 
       // 8d. Leading-button inset toggles class on root.
@@ -323,7 +373,7 @@ testWithBrowser(
         );
       });
       const headerPaddingLeft = await page.evaluate(() =>
-        parseFloat(
+        Number.parseFloat(
           getComputedStyle(
             document.querySelector(".home > header") ?? document.body
           ).paddingLeft
@@ -335,7 +385,8 @@ testWithBrowser(
       await page.locator(".node", { hasText: "WhatsApp" }).click();
       await page.waitForSelector(".panel:not([hidden])");
       expect(
-        hostMessages.findLast((m) => m.kind === "overlay_state")?.open
+        (await readHostMessages()).findLast((m) => m.kind === "overlay_state")
+          ?.open
       ).toBe(true);
       overviewStatus = 401;
       await Promise.all([
@@ -350,7 +401,8 @@ testWithBrowser(
         .locator(".notice h1", { hasText: "This Mac is no longer paired" })
         .waitFor({ timeout: 5000 });
       expect(
-        hostMessages.findLast((m) => m.kind === "overlay_state")?.open
+        (await readHostMessages()).findLast((m) => m.kind === "overlay_state")
+          ?.open
       ).toBe(false);
 
       // Restore healthy overview (WhatsApp panel is still selected), then trigger 500s -> overlay_state becomes false.
@@ -366,7 +418,8 @@ testWithBrowser(
       await page.waitForSelector(".home:not([hidden])");
       await page.waitForSelector(".panel:not([hidden])");
       expect(
-        hostMessages.findLast((m) => m.kind === "overlay_state")?.open
+        (await readHostMessages()).findLast((m) => m.kind === "overlay_state")
+          ?.open
       ).toBe(true);
       overviewStatus = 500;
       for (let i = 0; i < 4; i++) {
@@ -383,7 +436,8 @@ testWithBrowser(
         .locator(".notice h1", { hasText: "Life isn’t answering" })
         .waitFor({ timeout: 5000 });
       expect(
-        hostMessages.findLast((m) => m.kind === "overlay_state")?.open
+        (await readHostMessages()).findLast((m) => m.kind === "overlay_state")
+          ?.open
       ).toBe(false);
 
       // Reloading entry URL starts with no open overlay.
@@ -417,7 +471,9 @@ testWithBrowser(
       await page
         .locator(".notice button.cream", { hasText: "Pair again" })
         .click();
-      expect(hostMessages.some((m) => m.kind === "pair_again")).toBe(true);
+      expect(
+        (await readHostMessages()).some((m) => m.kind === "pair_again")
+      ).toBe(true);
       await page.close();
 
       // 10. Two failed first reads under ?in=app show "Life isn’t answering" with capitalized "Your computer".
@@ -450,4 +506,73 @@ testWithBrowser(
     }
   },
   20_000
+);
+
+testWithBrowser(
+  "local overview copies one app link and distinguishes clipboard refusal from creation failure",
+  async () => {
+    if (!browser) {
+      throw new Error(
+        "Chrome is required to run overview-in-app.test.ts in CI"
+      );
+    }
+    const link = "life://pair?token=made-up&host=office";
+    let requests = 0;
+    const app = new Hono()
+      .get("/status/overview", () => Response.json({ ...FIXTURE, satellite }))
+      .post("/overview/satellite/app-link", () => {
+        requests += 1;
+        return requests === 3 ? text("err", 500) : Response.json({ link });
+      })
+      .get("*", (c) => overviewFileOf(c.req.path) ?? text("not found", 404));
+    const server = Bun.serve({
+      fetch: app.fetch,
+      hostname: "127.0.0.1",
+      port: 0,
+    });
+    const page = await browser.newPage({
+      permissions: ["clipboard-read", "clipboard-write"],
+    });
+    try {
+      await page.goto(`${server.url.origin}/overview#local`);
+      await page.locator("[data-node='__satellite__']").click();
+      const copy = page.getByRole("button", { name: "Copy app link" });
+      await copy.click();
+      await page
+        .getByText("Copied. Now open Life on Office Mac and click Paste link.")
+        .waitFor();
+      expect(requests).toBe(1);
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+        link
+      );
+
+      const wroteDuringClick = await copy.evaluate(
+        (button: HTMLButtonElement) => {
+          let started = false;
+          navigator.clipboard.write = () => {
+            started = true;
+            return Promise.reject(
+              new DOMException("Denied", "NotAllowedError")
+            );
+          };
+          button.click();
+          return started;
+        }
+      );
+      expect(wroteDuringClick).toBe(true);
+      await page
+        .getByText(
+          "Life made a link but couldn’t copy it. Click again for a new one."
+        )
+        .waitFor();
+      expect(requests).toBe(2);
+      await copy.click();
+      await page.getByText("Life couldn’t make a link right now.").waitFor();
+      expect(requests).toBe(3);
+    } finally {
+      await page.close();
+      await server.stop(true);
+    }
+  },
+  15_000
 );

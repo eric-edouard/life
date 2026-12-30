@@ -1,12 +1,16 @@
 import { randomBytes } from "node:crypto";
 import {
   chmodSync,
+  closeSync,
   existsSync,
   linkSync,
+  lstatSync,
   mkdirSync,
+  openSync,
   readFileSync,
   renameSync,
   rmSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -70,6 +74,13 @@ type Secret = keyof typeof SECRETS;
 
 /** Every folder of secret files, each written only by `writePrivate` and left out of an export like `SECRETS`. */
 export const SECRET_DIRS = {
+  /** Per-pairing Live Activity delivery keys. A restored host needs fresh registration from the phone. */
+  activityBindings: join(LIFE_STATE_DIR, "activity-bindings"),
+  /**
+   * Explicitly opted-in retained browser profiles (`host/platform/browser-profiles.ts`): registry and per-account
+   * Chromium cookies/storage. Mode 0700/0600, kept out of every export, backup and restore.
+   */
+  browserProfiles: join(LIFE_STATE_DIR, "browser-profiles"),
   /**
    * Paired peer Lives (`host/connector/peer-store.ts`): peer endpoint ids, pairing invites, exchange ledger and inbound
    * queue. Mode 0700/0600, kept out of every export and backup.
@@ -102,13 +113,70 @@ export const writeSecret = (name: Secret, text: string) =>
   writePrivate(SECRETS[name], text);
 
 /** Writes `path`, a secret file (`SECRETS`, one in a folder `SECRET_DIRS` names, or a file that may carry one: a bridge's config), as `writeSecret` does. */
-export function writePrivate(path: string, text: string) {
+export function writePrivate(path: string, text: string | Uint8Array) {
+  publishPrivate(path, text, "replace");
+}
+
+function publishPrivate(path: string, text: string, mode: "create"): string;
+function publishPrivate(
+  path: string,
+  text: string | Uint8Array,
+  mode: "replace"
+): void;
+function publishPrivate(
+  path: string,
+  text: string | Uint8Array,
+  mode: "replace" | "create"
+) {
   mkdirSync(dirname(path), { mode: 0o700, recursive: true });
-  // Its own temporary name: two processes writing at once never rename each other's.
   const tmp = `${path}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
-  writeFileSync(tmp, text, { mode: 0o600 });
-  chmodSync(tmp, 0o600);
-  renameSync(tmp, path);
+  // A collision belongs to another writer. Only clean up after exclusive creation.
+  let published = text;
+  const fd = openSync(tmp, "wx", 0o600);
+  try {
+    try {
+      writeFileSync(fd, text);
+    } catch (error) {
+      try {
+        closeSync(fd);
+      } catch {
+        /* Preserve the write error. */
+      }
+      throw error;
+    }
+    closeSync(fd);
+    chmodSync(tmp, 0o600);
+    if (mode === "replace") {
+      renameSync(tmp, path);
+      return;
+    }
+    try {
+      linkSync(tmp, path);
+    } catch (error) {
+      const winner = readWinner(path);
+      if (winner === undefined) throw error;
+      published = winner;
+    }
+  } catch (error) {
+    try {
+      unlinkSync(tmp);
+    } catch {
+      /* Preserve the publication error. */
+    }
+    throw error;
+  }
+  unlinkSync(tmp);
+  return published;
+}
+
+function readWinner(path: string) {
+  try {
+    if (!lstatSync(path).isFile()) return undefined;
+    const value = readFileSync(path, "utf8");
+    return KEY.test(value) ? value : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** The keys the sign-in command made, by name: `{}` without the file or when it doesn't parse. */
@@ -182,15 +250,5 @@ export function secretIn(
     }
     rmSync(path, { force: true });
   }
-  mkdirSync(dirname(path), { mode: 0o700, recursive: true });
-  const tmp = `${path}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
-  writeFileSync(tmp, randomBytes(32).toString("hex"), { mode: 0o600 });
-  try {
-    linkSync(tmp, path);
-  } catch {
-    // Linked by another process meanwhile: read its key.
-  } finally {
-    rmSync(tmp, { force: true });
-  }
-  return readFileSync(path, "utf8");
+  return publishPrivate(path, randomBytes(32).toString("hex"), "create");
 }

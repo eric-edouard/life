@@ -45,7 +45,7 @@ struct OwnWordsSheet: View {
                 Text(label).font(.line).foregroundStyle(Palette.muted)
                 DictationField(
                     prompt: "Say it any way you like", label: label, text: $words, axis: .vertical,
-                    focused: $isWriting
+                    focused: $isWriting, recoveryTarget: "own-words:\(own.line?.id ?? "new")"
                 )
                 .font(.titleLight).foregroundStyle(Palette.fg)
                 .padding(.horizontal, Metrics.Spacing.content).padding(.vertical, Metrics.Spacing.s)

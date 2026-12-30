@@ -22,11 +22,11 @@ import {
   latestHeartbeats,
   latestValidSummary,
   pendantHolder,
-  type PendantHolder,
   pendantRecording,
   runningSummaries,
   switches,
 } from "../store/index";
+import type { PendantHolder } from "../store/index";
 import type { WakeDriftCache, WakeFlywheel } from "../wake/index";
 import { summaryWait, summaryWaits } from "./conversation-state";
 import { latency } from "./latency";

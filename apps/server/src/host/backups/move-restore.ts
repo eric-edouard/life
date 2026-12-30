@@ -1,5 +1,5 @@
 import {
-  existsSync,
+  unlinkSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -7,33 +7,42 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 import { clock, HOUR } from "../../core/clock";
 import { readJson, whileBusy, writeJson } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { pathInside } from "../../core/path-inside";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../../core/paths";
 import { MACHINE_DIR } from "../../core/platform";
-import { exec } from "../../core/proc";
-import { SECRETS, writePrivate } from "../../core/secret";
-import { SETTINGS } from "../../core/settings";
+import type { exec } from "../../core/proc";
+import { writePrivate } from "../../core/secret";
 import { ARCHIVE } from "../../sources/archive/archived";
 import { hostPlatform } from "../platform/host-platform";
 import type { VoicePaths } from "../processes/voice";
 import { voicePathsHere, voiceStart } from "../processes/voice";
 import { runVoiceRecordings } from "../processes/voice-recordings-export";
 import { isSetUp } from "../setup/init";
+import { resticExecutor } from "./backup";
+import {
+  drainCodeSaves,
+  beforeCodeRestore,
+  mergeCodeSaves,
+} from "./code-saves";
 import type {
   MoveDeps,
   RestoreFromMoveOptions,
   RestoreFromMoveResult,
 } from "./move";
 import {
+  backupKeyPath,
+  moveSettingsPath,
+  hasLocalKey,
   emitMoveProgress,
   findLatestCompleteSnapshot,
   locateExportRoot,
   MoveError,
+  readLeaseForClaim,
   quiesceHostWriters,
   repositoryPathOf,
   resolveResticBinary,
@@ -48,14 +57,13 @@ import {
   relayAddressOf,
   unpackMoveHandoffFromRepo,
 } from "./move-handoff";
-import type { LeasePlatform } from "./move-lease";
+import type { ActiveHostLease, LeasePlatform } from "./move-lease";
 import {
   clearMoveGate,
   clearParkedState,
   currentLeasePlatform,
   hasParkedMarker,
   isOtherHostActive,
-  readActiveHostLease,
   readOrCreateHostId,
   readParkedState,
   writeActiveHostLease,
@@ -72,10 +80,7 @@ function rewriteBackupSettingForTarget(
   stateDir: string,
   repository: string
 ): void {
-  const settingsFile = join(
-    stateDir,
-    pathInside(LIFE_STATE_DIR, SETTINGS) ?? "settings.json"
-  );
+  const settingsFile = moveSettingsPath(stateDir);
   const current = readJson<Record<string, unknown>>(settingsFile) ?? {};
   whileBusy(() =>
     writeJson(settingsFile, { ...current, backup: { repository } })
@@ -86,6 +91,8 @@ function resolveRestoreKey(
   explicitKey: string | undefined,
   stateDir: string
 ): string | undefined {
+  const path = backupKeyPath(stateDir);
+  const present = hasLocalKey(path);
   if (typeof explicitKey === "string" && explicitKey.trim().length > 0) {
     return explicitKey.trim();
   }
@@ -93,15 +100,7 @@ function resolveRestoreKey(
   if (envKey !== undefined && envKey.length > 0) {
     return envKey;
   }
-  const keyRel = pathInside(LIFE_STATE_DIR, SECRETS.backupKey) ?? "backup.key";
-  const localKeyPath = join(stateDir, keyRel);
-  if (existsSync(localKeyPath)) {
-    const kept = readFileSync(localKeyPath, "utf8").trim();
-    if (kept.length > 0) {
-      return kept;
-    }
-  }
-  return undefined;
+  return present ? readFileSync(path, "utf8").trim() : undefined;
 }
 
 async function unpackSnapshotToRoot(
@@ -162,7 +161,7 @@ async function verifyRestoreAccess(
   install: Install,
   deps: MoveDeps
 ) {
-  const existingLease = readActiveHostLease(repository);
+  const existingLease = readLeaseForClaim(repository);
   if (isOtherHostActive(existingLease, hostId) && options.takeover !== true) {
     throw new MoveError(
       "active_elsewhere",
@@ -177,7 +176,7 @@ async function verifyRestoreAccess(
       "Recovery key is required to unlock this Life backup."
     );
   }
-  const runExec = deps.exec ?? exec;
+  const runExec = resticExecutor(repository, deps.exec);
   const resticBin = deps.resticBin ?? resolveResticBinary();
   const resticEnv = {
     ...process.env,
@@ -212,10 +211,19 @@ async function verifyRestoreAccess(
     "voice",
     runExec
   );
-  return { key, lifeSnap, resticBin, resticEnv, runExec, voiceSnap };
+  return {
+    existingLease,
+    key,
+    lifeSnap,
+    resticBin,
+    resticEnv,
+    runExec,
+    voiceSnap,
+  };
 }
 
 function commitRestoredHost(args: {
+  existingLease: ActiveHostLease | undefined;
   hostId: string;
   install: Install;
   key: string;
@@ -226,24 +234,69 @@ function commitRestoredHost(args: {
   voiceSnapId: string | undefined;
 }): string {
   rewriteBackupSettingForTarget(args.install.state, args.repository);
-  const keyRel = pathInside(LIFE_STATE_DIR, SECRETS.backupKey) ?? "backup.key";
-  writePrivate(join(args.install.state, keyRel), args.key);
-
-  const restoredAt = clock().toISOString();
-  // Claim active-host.json BEFORE clearing local parked state so a cloud write failure never unparks without the lease.
-  writeActiveHostLease(args.repository, {
-    hostId: args.hostId,
-    lifeSnapshotId: args.lifeSnapId,
-    platform: args.platform,
-    state: "active",
-    updatedAt: restoredAt,
-    version: 1,
-    ...(args.voiceSnapId !== undefined
-      ? { voiceSnapshotId: args.voiceSnapId }
-      : {}),
-  });
-  clearParkedState(args.machineDir);
-  return restoredAt;
+  const path = backupKeyPath(args.install.state);
+  const previous = hasLocalKey(path) ? readFileSync(path) : undefined;
+  if (
+    !isDeepStrictEqual(readLeaseForClaim(args.repository), args.existingLease)
+  ) {
+    throw new MoveError(
+      "restore_failed",
+      "The backup changed during the move. Check which computer is active and try again."
+    );
+  }
+  // The outer swap preserves secrets, so it cannot undo this replacement.
+  writePrivate(path, args.key);
+  try {
+    const restoredAt = clock().toISOString();
+    // Claim active-host.json BEFORE clearing local parked state so a cloud write failure never unparks without the lease.
+    writeActiveHostLease(args.repository, {
+      hostId: args.hostId,
+      lifeSnapshotId: args.lifeSnapId,
+      platform: args.platform,
+      state: "active",
+      updatedAt: restoredAt,
+      version: 1,
+      ...(args.voiceSnapId !== undefined
+        ? { voiceSnapshotId: args.voiceSnapId }
+        : {}),
+    });
+    try {
+      clearParkedState(args.machineDir);
+    } catch {
+      throw new MoveError(
+        "restore_failed",
+        "Life couldn’t finish the move on this computer. Choose Move Life back here and enter your recovery key again."
+      );
+    }
+    return restoredAt;
+  } catch (error) {
+    try {
+      whileBusy(() => {
+        if (previous !== undefined) {
+          writePrivate(path, previous);
+          return;
+        }
+        try {
+          unlinkSync(path);
+        } catch (cause) {
+          if (
+            cause instanceof Error &&
+            "code" in cause &&
+            cause.code === "ENOENT"
+          )
+            return;
+          throw cause;
+        }
+      });
+    } catch (rollback) {
+      throw new AggregateError(
+        [error, rollback],
+        "Move failed and the previous backup key could not be restored.",
+        { cause: rollback }
+      );
+    }
+    throw error;
+  }
 }
 
 async function startVoiceBestEffort(
@@ -345,8 +398,15 @@ export async function restoreFromMove(
   }
 
   emitMoveProgress(deps, 0, "verifying", "Unlocking your backup");
-  const { key, lifeSnap, resticBin, resticEnv, runExec, voiceSnap } =
-    await verifyRestoreAccess(options, hostId, repository, install, deps);
+  const {
+    existingLease,
+    key,
+    lifeSnap,
+    resticBin,
+    resticEnv,
+    runExec,
+    voiceSnap,
+  } = await verifyRestoreAccess(options, hostId, repository, install, deps);
 
   const restoreTmp = mkdtempSync(join(tmpdir(), "life-move-restore-"));
   let swap: MoveSwapHandle | undefined;
@@ -366,6 +426,7 @@ export async function restoreFromMove(
 
   writeMoveGate("restoring", machineDir);
   try {
+    drainCodeSaves(machineDir);
     emitMoveProgress(deps, 1, "unpacking_life", "Unpacking memory and archive");
     const lifeRoot = await unpackSnapshotToRoot(
       resticBin,
@@ -394,6 +455,7 @@ export async function restoreFromMove(
 
     emitMoveProgress(deps, 1, "restoring_life", "Restoring memory and archive");
     await quiesceHostWriters(deps);
+    const localSaves = beforeCodeRestore(install.state, lifeRoot, parked);
     swap = await beginMoveSwap(install, Boolean(parked));
     const restoreFn = deps.restore ?? restore;
     const restoredLife =
@@ -402,6 +464,7 @@ export async function restoreFromMove(
         : await restoreFn(lifeRoot, install, {
             voiceArchivePath: join(voiceRoot, "archive.sqlite"),
           });
+    mergeCodeSaves(install.state, localSaves);
     restoredLifeFiles = restoredLife.files;
     if (voiceRoot !== undefined) {
       emitMoveProgress(
@@ -421,6 +484,7 @@ export async function restoreFromMove(
 
     emitMoveProgress(deps, 3, "committing", "Finishing up on this computer");
     restoredAt = commitRestoredHost({
+      existingLease,
       hostId,
       install,
       key,

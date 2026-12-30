@@ -303,6 +303,28 @@ test("one scan ranks each section independently, including shared hashes", async
   });
 });
 
+test("equal scores keep stored order even when lookup keys arrive reversed", async () => {
+  await embedNew(
+    {
+      embed: () =>
+        Promise.resolve([
+          [1, 0],
+          [1, 0],
+        ]),
+      model: EMBEDDER_MODEL,
+    },
+    searched([
+      { at: "2026-01-02", text: "first" },
+      { at: "2026-01-01", text: "second" },
+    ])
+  );
+  const items = [
+    { id: "b", text: "second" },
+    { id: "a", text: "first" },
+  ];
+  expect(readNearest([1, 0], () => items)).toEqual(["a", "b"]);
+});
+
 test("vector-lookup-boundary: ordered lookups and partition scans rank the same hits", async () => {
   const vectors = [
     [1, 0],
@@ -374,4 +396,27 @@ test("float32 vectors kept by v0.10 and older become float16 in place, asking no
       { id: "new", text: "new" },
     ]).toSorted()
   ).toEqual(["new", "old"]);
+});
+
+test("query and passage embeddings get context without credentials", async () => {
+  const asked: string[] = [];
+  const embedder = {
+    embed: (part: string[]) => {
+      asked.push(...part);
+      return Promise.resolve(part.map(() => [3, 4]));
+    },
+    model: EMBEDDER_MODEL,
+  };
+  await embedQuery("find cabin\nDoor code: 8271", embedder);
+  await embedNew(
+    embedder,
+    searched([
+      { at: "2026-02-01", text: "cabin\nDB_PASSWORD=synthetic-example" },
+    ])
+  );
+  expect(asked).toHaveLength(2);
+  expect(asked[0]).toContain("find cabin");
+  expect(asked[1]).toContain("cabin");
+  expect(asked.join(" ")).not.toContain("8271");
+  expect(asked.join(" ")).not.toContain("synthetic-example");
 });

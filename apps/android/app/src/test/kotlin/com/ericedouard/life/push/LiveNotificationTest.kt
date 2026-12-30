@@ -1,6 +1,7 @@
 package com.ericedouard.life.push
 
 import com.ericedouard.life.FakePreferences
+import com.ericedouard.life.press.PressWording
 import com.ericedouard.life.spokenask.HeyLifeEnd
 import com.ericedouard.life.spokenask.SpokenAskState
 import com.ericedouard.life.spokenask.HeyLifeWait
@@ -81,14 +82,17 @@ class LiveNotificationTest {
         assertEquals("Life answered", sink.shown.last().title)
     }
 
-    @Test fun pressWithAnEntryStopsShowingOnItWithoutAnotherRead() {
+    @Test fun pressWithAnEntryUsesPressWordingAndStopsShowingWithoutAnotherRead() {
         val sink = RecordingSink()
         val press = entry(4).copy(pressId = "button")
         val now = press.at.toEpochMilli()
         val controller = LiveNotificationController(sink, nowMs = { now }, staleAfterMs = 100)
         controller.onPairingChanged("p")
         controller.syncEntries("p", listOf(press), now)
-        assertEquals("On it", sink.shown.last().body)
+        assertEquals(PressWording.PRESSED, sink.shown.last().title)
+        assertEquals(PressWording.WORKING, sink.shown.last().body)
+        assertEquals(PressWording.PRESSED_CHIP, sink.shown.last().shortChip)
+        assertFalse(sink.shown.last().toString().contains("On it"))
         assertTrue(sink.shown.last().timeoutAfterMs > 0)
         assertTrue(controller.checkStale(now + 100))
         assertFalse(sink.shown.last().isOngoing)
@@ -304,10 +308,10 @@ class LiveNotificationTest {
         val transcribing = ask.copy(phase = SpokenAskState.Phase.Transcribing, words = "Where is my umbrella")
         assertTrue(controller.publish(LiveNotificationSnapshot.fromAsk("pair-live", transcribing, 2_000L, 2_100L)))
         assertEquals("Writing it down", controller.current?.title)
-        val missed = transcribing.copy(waitingOn = HeyLifeWait.MissedWake)
-        assertTrue(controller.publish(LiveNotificationSnapshot.fromAsk("pair-live", missed, 2_200L, 2_300L)))
-        assertEquals("Missed “Hey Life”. Checking the recording…", controller.current?.title)
-        assertEquals("Missed", controller.current?.shortChip)
+        val waiting = transcribing.copy(waitingOn = HeyLifeWait.Recording)
+        assertTrue(controller.publish(LiveNotificationSnapshot.fromAsk("pair-live", waiting, 2_200L, 2_300L)))
+        assertEquals("Waiting for the recording…", controller.current?.title)
+        assertEquals("Waiting", controller.current?.shortChip)
         assertTrue(HeyLifeWait.entries.all { it.compact.length <= 7 })
 
         val answering = ask.copy(phase = SpokenAskState.Phase.Answering(42, "Looking it up"))

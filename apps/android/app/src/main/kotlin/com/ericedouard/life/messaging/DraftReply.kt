@@ -31,14 +31,6 @@ object DraftReply {
         val step: String,
     )
 
-    /** How to stop an in-flight draft ask (`DraftReply.stop`). */
-    sealed interface StopAction {
-        data class DropWaiting(val entryId: String) : StopAction
-        data object StopFirst : StopAction
-        data class StopByKey(val key: String) : StopAction
-        data object Nothing : StopAction
-    }
-
     /** The page's drafts excluding any version the owner discarded (`Discards.gone`). */
     fun openDrafts(drafts: List<ChatPageDraft>, gone: Map<String, AnswerRequest>): List<ChatPageDraft> =
         drafts.filterNot { it.isDiscarded(gone) }
@@ -137,14 +129,6 @@ object DraftReply {
 
     fun failure(entry: ThreadEntry?): String? =
         entry?.takeIf { it.phase == ThreadEntry.Phase.Failed }?.failure
-
-    /** Determines how Stop should end `entry` (first sending ask uses `thread.stop()`; behind another stops by key). */
-    fun stopAction(entries: List<ThreadEntry>, entry: ThreadEntry): StopAction {
-        if (entry.phase == ThreadEntry.Phase.Waiting) return StopAction.DropWaiting(entry.id)
-        if (entry.phase != ThreadEntry.Phase.Sending) return StopAction.Nothing
-        val firstSending = entries.firstOrNull { it.phase == ThreadEntry.Phase.Sending }
-        return if (firstSending?.id == entry.id) StopAction.StopFirst else StopAction.StopByKey(entry.key)
-    }
 }
 
 /** Whether the owner discarded this exact version of `ChatPageDraft` (`Discards.gone`). */
@@ -272,7 +256,7 @@ fun isDraftUnsure(
 ): Boolean {
     if (unsureSends[draft.requestForOwner]?.cardVersion == draft.cardVersion) return true
     if (unsureSends[actionRef]?.cardVersion == draft.cardVersion) return true
-    return DraftDelivery.of(action) == DraftDelivery.MayHaveGone
+    return DraftDelivery.of(action) is DraftDelivery.MayHaveGone
 }
 
 /** Computes the `DraftBarState` for one chat-page slot (active stand-in, writing, or open draft). */
@@ -290,7 +274,7 @@ fun chatDraftBarState(
     if (slot.active != null) {
         return when (DraftDelivery.of(action)) {
             DraftDelivery.Sent -> DraftBarState.Done
-            DraftDelivery.MayHaveGone -> DraftBarState.MayHaveGone
+            is DraftDelivery.MayHaveGone -> DraftBarState.MayHaveGone
             DraftDelivery.NotSent, is DraftDelivery.Handed, is DraftDelivery.PartlySent -> DraftBarState.Sending
         }
     }
@@ -302,6 +286,7 @@ fun chatDraftBarState(
         isRedrafting = isRedrafting,
         laterUntil = draft.laterUntil,
         isAnswerable = true,
+        notSent = draft.failedSend,
     )
 }
 

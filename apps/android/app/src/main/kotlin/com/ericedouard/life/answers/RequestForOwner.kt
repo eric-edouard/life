@@ -86,6 +86,8 @@ enum class AnswerIcon(override val wire: String) : WireWord {
     @Serializable(with = DraftReader::class) val draft: Draft? = null,
     val head: Head? = null,
     val replaces: String? = null,
+    /** The closed card whose multi-message send stopped partway and produced this remainder card; null for most cards. */
+    val remainderOf: String? = null,
     /** Private review/proof files bound to this request revision for inspection before deciding. */
     val reviewFiles: List<ReviewFile> = emptyList(),
     val isPlan: Boolean = false,
@@ -138,8 +140,12 @@ enum class AnswerIcon(override val wire: String) : WireWord {
     /** The newest message that stopped a send of its draft: this version's Send goes after it. Null when none did, or once
      * the words are his own. */
     val blockedBy: BlockedBy? = null,
+    /** His last Send of this card that did not go, while it still waits on him; never one that may have gone. */
+    val notSent: NotSent? = null,
     val desktopSurface: DesktopSurface? = null,
     val computerHandoff: ComputerHandoff? = null,
+    /** Stamped by Life for a plugin approval card (`wire/plugin-card.ts`); null for all other cards. */
+    val plugin: PluginCard? = null,
     /** Optional bespoke visual shown in place of dense prose; malformed/oversized payloads decode as null. */
     @Serializable(with = LossyVisualReader::class) val visual: CardVisual? = null,
 ) {
@@ -400,6 +406,17 @@ enum class AnswerIcon(override val wire: String) : WireWord {
 
     @Serializable data class BlockedBy(val at: String, val by: String, val text: String)
 
+    @Serializable data class NotSent(
+        val at: String,
+        /** Whether the same Send could work now. */
+        val canRetry: Boolean,
+        val reason: String,
+        /** Someone wrote before it went: the card says who (`blockedBy`). */
+        val wrote: BlockedBy? = null,
+    ) {
+        val line: String get() = reason.trim().let { if (it.isEmpty()) "Not sent" else "Not sent: $it" }
+    }
+
     /** What changed on a card that replaces another (`CHANGES`, `memory/owner-requests/request-submission.ts`). */
     @Serializable(with = Change.Reader::class)
     enum class Change(override val wire: String) : WireWord {
@@ -431,6 +448,87 @@ enum class AnswerIcon(override val wire: String) : WireWord {
             PENDING("pending"), SHOWN("shown"), UNKNOWN("unknown");
 
             object Reader : WireWordReader<State>("ComputerHandoff.State", entries, UNKNOWN)
+        }
+    }
+
+    /** What a plugin's approval card shows of it (`wire/plugin-card.ts`). */
+    @Serializable data class PluginCard(
+        val id: String,
+        val name: String,
+        val description: String? = null,
+        @Serializable(with = Appearance.Reader::class) val appearance: Appearance? = null,
+        val asks: Asks = Asks.UNKNOWN,
+        val facts: List<Fact> = emptyList(),
+    ) {
+        /** To add a new plugin, or to turn one on again. */
+        @Serializable(with = Asks.Reader::class)
+        enum class Asks(override val wire: String) : WireWord {
+            ADD("add"), TURN_ON("turnOn"), UNKNOWN("unknown");
+
+            object Reader : WireWordReader<Asks>("PluginCard.Asks", entries, UNKNOWN)
+        }
+
+        /** What came of his answer; null for an option or an ask this app doesn't know. */
+        fun outcomeOf(options: List<String>): String? {
+            val isAllowed = "allow" in options
+            if (!isAllowed && "deny" !in options) return null
+            return when (asks) {
+                Asks.ADD -> if (isAllowed) "Added" else "Not added"
+                Asks.TURN_ON -> if (isAllowed) "Turned on" else "Kept off"
+                Asks.UNKNOWN -> null
+            }
+        }
+
+        @Serializable data class Fact(
+            val icon: Icon = Icon.UNKNOWN,
+            val title: String,
+            val detail: String? = null,
+        ) {
+            @Serializable(with = Icon.Reader::class)
+            enum class Icon(override val wire: String) : WireWord {
+                CHAT("chat"), COMPUTER("computer"), MEMORY("memory"), MICROPHONE("microphone"),
+                MONEY("money"), NETWORK("network"), TOOL("tool"), UNKNOWN("unknown");
+
+                object Reader : WireWordReader<Icon>("PluginCard.Fact.Icon", entries, UNKNOWN)
+            }
+        }
+
+        /** Optional visual metadata (`IntegrationAppearanceSchema`); malformed values decode as null rather than failing the card. */
+        data class Appearance(
+            val symbol: String? = null,
+            val accentLightArgb: Long? = null,
+            val accentDarkArgb: Long? = null,
+        ) {
+            fun resolveArgb(isDark: Boolean): Long? = if (isDark) accentDarkArgb else accentLightArgb
+
+            object Reader : KSerializer<Appearance?> {
+                override val descriptor: SerialDescriptor = buildClassSerialDescriptor("life.PluginCard.Appearance")
+
+                override fun deserialize(decoder: Decoder): Appearance? {
+                    val o = (decoder as? JsonDecoder)?.decodeJsonElement() as? JsonObject ?: return null
+                    val symbol = (o["symbol"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.ifEmpty { null }
+                    val (light, dark) = when (val raw = o["accent"]) {
+                        is JsonPrimitive -> if (raw.isString) parseHexArgb(raw.content).let { it to it } else null to null
+                        is JsonObject -> {
+                            val l = (raw["light"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.let(::parseHexArgb)
+                            val d = (raw["dark"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.let(::parseHexArgb)
+                            if (l != null && d != null) l to d else null to null
+                        }
+                        else -> null to null
+                    }
+                    return Appearance(symbol = symbol, accentLightArgb = light, accentDarkArgb = dark)
+                }
+
+                override fun serialize(encoder: Encoder, value: Appearance?) {
+                    throw SerializationException("Read from Life, never written.")
+                }
+
+                private fun parseHexArgb(raw: String): Long? {
+                    val digits = raw.trim().removePrefix("#")
+                    if (digits.length != 6 || digits.any { it !in '0'..'9' && it !in 'a'..'f' && it !in 'A'..'F' }) return null
+                    return 0xFF000000L or digits.toLong(16)
+                }
+            }
         }
     }
 

@@ -13,6 +13,7 @@ import {
 import type { SearchPhases } from "../../memory/search/search";
 import type { DayRange } from "../../memory/time/zone-time";
 import { trackWorkerChildren } from "../../plugins/plugin-process";
+import type { MatterListQuery } from "../../wire/matter-list-query";
 
 type Reply =
   | { id: number; phases?: SearchPhases; result: string; workerMs?: number }
@@ -199,3 +200,7 @@ export const runningMattersInWorker = () => {
   });
   return matters;
 };
+
+// A scoped read must never join the digest's unfiltered in-flight promise.
+export const matterListInWorker = (matterList: MatterListQuery) =>
+  readInWorker("matters.worker.roundtrip", { matterList });

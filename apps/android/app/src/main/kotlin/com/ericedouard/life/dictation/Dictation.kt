@@ -60,6 +60,7 @@ class Dictation(
     private val listenAhead: (suspend (ByteArray) -> Unit)? = null,
     val recoveryStore: DictationRecoveryStore? = null,
     var recoveryTarget: String? = null,
+    var keepsRecovery: Boolean = true,
     var liveDestination: (() -> String?)? = null,
     private val nowMs: () -> Long = System::currentTimeMillis,
     private val onCancel: (() -> Unit)? = null,
@@ -189,10 +190,21 @@ class Dictation(
         private set
 
     private var run = 0
+    private val abortedRuns = mutableSetOf<Int>()
     private var runStartedMs = 0L
+    private var recordingTarget: String? = null
     private var sendDestination: String? = null
     private var lastConsumedLandedId: String? = null
     private var disarmedLandedId: String? = null
+    private var problemCreatedAtMs: Long? = null
+    private var problemTarget: String? = null
+    private data class SavedProblem(
+        val problem: Problem,
+        val recoveryId: String?,
+        val createdAtMs: Long?,
+        val target: String?,
+    )
+    private var priorSavedProblem: SavedProblem? = null
     private var opened: DictationRun? = null
     private var starting: Job? = null
     private var sampling: Job? = null
@@ -214,17 +226,26 @@ class Dictation(
 
     fun start() {
         if (_state.value.phase != Phase.Rest) return
+        recordingTarget = recoveryTarget
         val current = ++run
+        val existingProblem = _state.value.problem
+        priorSavedProblem = if (existingProblem?.hasSavedAudio == true) {
+            SavedProblem(existingProblem, _state.value.activeRecoveryId, problemCreatedAtMs, problemTarget)
+        } else null
         val refused = isPermissionRefused()
         runStartedMs = nowMs()
         sendDestination = null
+        problemCreatedAtMs = null
+        problemTarget = null
         if (refused) {
+            priorSavedProblem = null
             _state.update {
                 it.copy(
                     problem = Problem.Refused,
                     levels = emptyList(),
                     isSending = false,
                     isRefused = true,
+                    activeRecoveryId = null,
                 )
             }
             return
@@ -236,6 +257,7 @@ class Dictation(
                 levels = emptyList(),
                 isSending = false,
                 isRefused = false,
+                activeRecoveryId = null,
             )
         }
         val ended: () -> Unit = { if (run == current) pause() }
@@ -246,7 +268,11 @@ class Dictation(
                     withContext(NonCancellable) {
                         runCatching { active.finish() }
                     }
-                    // A pairing reset may have interrupted startup. Preserve any captured PCM.
+                    // An interrupted tap-start deletes its own aborted clip so it never shadows an earlier saved one;
+                    // a pairing reset preserves captured PCM.
+                    if (abortedRuns.remove(current)) {
+                        active.recoveryId?.let { recoveryStore?.delete(it) }
+                    }
                     return@launch
                 }
                 opened = active
@@ -297,6 +323,7 @@ class Dictation(
     fun pause() {
         val phase = _state.value.phase
         if (phase != Phase.Starting && phase != Phase.Listening) return
+        priorSavedProblem = null
         val current = run
         _state.update { it.copy(phase = Phase.Writing) }
         listeningAhead?.cancel()
@@ -338,6 +365,9 @@ class Dictation(
 
     /** Explicit user cancel or discard: deletes all pending recovery files for this target and clears problems. */
     fun cancel() {
+        priorSavedProblem = null
+        problemCreatedAtMs = null
+        problemTarget = null
         _state.value.activeRecoveryId?.let { recoveryStore?.delete(it) }
         recoveryTarget?.let { recoveryStore?.deleteAll(it) }
         onCancel?.invoke()
@@ -345,39 +375,84 @@ class Dictation(
         stopTasks()
     }
 
+    /** Aborts a tap-start interrupted by the system (`takenAway()`), deleting only this run's own clip and restoring
+     * any Retry banner that was visible before the tap. */
+    fun abortInterruptedStart() {
+        val phase = _state.value.phase
+        if (phase != Phase.Starting && phase != Phase.Listening) return
+        abortedRuns.add(run)
+        if (opened != null) {
+            _state.value.activeRecoveryId?.let { recoveryStore?.delete(it) }
+        }
+        // Let an in-flight `begin()` finish so its `run != current` cleanup closes and deletes its own recovery clip.
+        stopTasks(cancelStarting = false)
+        val saved = priorSavedProblem
+        priorSavedProblem = null
+        if (saved != null) {
+            problemCreatedAtMs = saved.createdAtMs
+            problemTarget = saved.target
+            _state.update { it.copy(problem = saved.problem, activeRecoveryId = saved.recoveryId) }
+        } else {
+            _state.update { it.copy(activeRecoveryId = null) }
+        }
+    }
+
     /** Suspends active capture on navigation WITHOUT deleting unlanded recovery audio on disk. */
     fun suspend(clearProblem: Boolean = false) {
         if (clearProblem) {
+            priorSavedProblem = null
+            problemCreatedAtMs = null
+            problemTarget = null
             _state.update { it.copy(problem = null, activeRecoveryId = null) }
         }
         stopTasks()
     }
 
-    /** Pairing ended or switched: stops everything, resets the UI and keeps unlanded audio. */
+    /** Pairing ended or switched: stops everything, clears in-memory UI state, and keeps unlanded audio on disk. */
     fun onPairingChanged() {
         stopTasks()
         lastConsumedLandedId = null
         disarmedLandedId = null
-        val retry = _state.value.problem?.takeIf { it.hasSavedAudio }
-        _state.value = Snapshot(
-            isRefused = isPermissionRefused(),
-            problem = retry,
-            activeRecoveryId = _state.value.activeRecoveryId.takeIf { retry != null },
-        )
+        priorSavedProblem = null
+        problemCreatedAtMs = null
+        problemTarget = null
+        _state.value = Snapshot(isRefused = isPermissionRefused())
     }
 
     /** Deletes on-disk recovery audio ONLY after `landed.words` confirmed insertion into the destination draft. */
     fun confirmLanded(recoveryId: String?) {
+        priorSavedProblem = null
         if (recoveryId == null) return
         recoveryStore?.delete(recoveryId)
         if (_state.value.activeRecoveryId == recoveryId) {
+            problemCreatedAtMs = null
+            problemTarget = null
             _state.update { it.copy(activeRecoveryId = null) }
         }
     }
 
-    /** Surfaces unlanded recovery audio after relaunch without ever auto-uploading it. */
-    fun restorePendingRecovery(id: String, pcm: ByteArray) {
+    /** Drops an in-memory saved-audio problem once it has aged past `DictationRecoveryStore.KEPT_FOR_MILLIS` (7 days). */
+    fun pruneExpiredProblem() {
+        val problem = _state.value.problem ?: return
+        if (!problem.hasSavedAudio) return
+        val createdAt = problemCreatedAtMs ?: return
+        if (nowMs() - createdAt <= DictationRecoveryStore.KEPT_FOR_MILLIS) return
+        _state.value.activeRecoveryId?.let { recoveryStore?.delete(it) }
+        problemCreatedAtMs = null
+        problemTarget = null
+        _state.update { it.copy(problem = null, activeRecoveryId = null) }
+    }
+
+    /** Surfaces unlanded recovery audio after relaunch or target switch without ever auto-uploading it. */
+    fun restorePendingRecovery(id: String, pcm: ByteArray, createdAtMs: Long? = null) {
         if (_state.value.phase != Phase.Rest || _state.value.problem != null || pcm.isEmpty()) return
+        val recordedAt = createdAtMs ?: nowMs()
+        if (nowMs() - recordedAt > DictationRecoveryStore.KEPT_FOR_MILLIS) {
+            recoveryStore?.delete(id)
+            return
+        }
+        problemCreatedAtMs = recordedAt
+        problemTarget = recoveryTarget
         _state.update { it.copy(activeRecoveryId = id, problem = Problem.NotWrittenRetry(pcm)) }
     }
 
@@ -389,7 +464,22 @@ class Dictation(
         if (_state.value.phase == Phase.Rest) _state.update { it.copy(problem = Problem.Unsure) }
     }
 
+    // Ordinary fields can follow navigation. Crossing a card answer pins both success and retry.
+    private val transcriptTarget: String?
+        get() = if (recordingTarget?.startsWith("answer:") == true || recoveryTarget?.startsWith("answer:") == true) {
+            recordingTarget
+        } else recoveryTarget
+
     fun fix(openSettings: () -> Unit) {
+        pruneExpiredProblem()
+        if (problemTarget != null && problemTarget != recoveryTarget &&
+            problemTarget != transcriptTarget && problemTarget?.startsWith("answer:") != true
+        ) {
+            problemCreatedAtMs = null
+            problemTarget = null
+            _state.update { it.copy(problem = null, activeRecoveryId = null) }
+            return
+        }
         val savedAudio = when (val p = _state.value.problem) {
             is Problem.NotReached -> p.audio
             is Problem.HostFailed -> p.audio
@@ -400,6 +490,8 @@ class Dictation(
             else -> return
         }
         if (_state.value.phase != Phase.Rest) return
+        priorSavedProblem = null
+        recordingTarget = problemTarget
         val current = ++run
         _state.update { it.copy(phase = Phase.Writing, problem = null) }
         writing = scope.launch { write(savedAudio, current, isRetry = true) }
@@ -464,9 +556,11 @@ class Dictation(
             recoveryId = _state.value.activeRecoveryId,
             sendDestination = if (armed) sendDestination else null,
             sends = armed,
-            recoveryTarget = recoveryTarget,
+            recoveryTarget = transcriptTarget,
         )
         sendDestination = null
+        problemCreatedAtMs = null
+        problemTarget = null
         _state.update {
             it.copy(
                 phase = Phase.Rest,
@@ -479,6 +573,13 @@ class Dictation(
 
     private fun fail(problem: Problem) {
         sendDestination = null
+        if (problem.hasSavedAudio) {
+            if (problemCreatedAtMs == null) problemCreatedAtMs = nowMs()
+            problemTarget = transcriptTarget
+        } else {
+            problemCreatedAtMs = null
+            problemTarget = null
+        }
         _state.update { it.copy(phase = Phase.Rest, problem = problem, isSending = false) }
     }
 
@@ -526,14 +627,16 @@ class Dictation(
         }
     }
 
-    private fun stopTasks() {
+    internal fun currentTimeMs(): Long = nowMs()
+
+    private fun stopTasks(cancelStarting: Boolean = true) {
         listeningAhead?.cancel()
         listeningAhead = null
         if (_state.value.phase == Phase.Rest) return
         run++
         sampling?.cancel()
         writing?.cancel()
-        starting?.cancel()
+        if (cancelStarting) starting?.cancel()
         val active = opened
         opened = null
         starting = null

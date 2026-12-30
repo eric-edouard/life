@@ -5,10 +5,13 @@ import { join } from "node:path";
 
 import {
   LOCAL_PORT,
+  LIVE_VOICE_EXCHANGE_PATH,
   MAIN_SESSION_PATH,
   PLUGIN_CHAT_PATH,
   PROVIDER_SETUP_PATH,
+  T3_CLAIM_AND_ARM_PATH,
   T3_OWNER_PAIRING_PATH,
+  T3_RELEASE_CLAIM_PATH,
 } from "../host/connector/connector-http";
 import { localKey } from "../host/connector/local-key";
 import type { AgentToolPortRoute } from "./agent-tool-port";
@@ -103,8 +106,11 @@ describe("agent tool port admission", () => {
     expect([...AGENT_TOOL_PORT_ROUTES.keys()].toSorted()).toEqual(
       [
         PLUGIN_CHAT_PATH,
+        LIVE_VOICE_EXCHANGE_PATH,
         MAIN_SESSION_PATH,
+        T3_CLAIM_AND_ARM_PATH,
         T3_OWNER_PAIRING_PATH,
+        T3_RELEASE_CLAIM_PATH,
         PROVIDER_SETUP_PATH,
       ].toSorted()
     );
@@ -144,6 +150,7 @@ describe("agent tool port admission", () => {
   });
 
   for (const path of [
+    LIVE_VOICE_EXCHANGE_PATH,
     MAIN_SESSION_PATH,
     PLUGIN_CHAT_PATH,
     T3_OWNER_PAIRING_PATH,
@@ -161,4 +168,98 @@ describe("agent tool port admission", () => {
       ).toBe(403);
     });
   }
+
+  for (const path of [T3_CLAIM_AND_ARM_PATH, T3_RELEASE_CLAIM_PATH]) {
+    it(`${path} refuses the local key, requires the per-launch admission secret and loopback Host, then a POST`, async () => {
+      const route = AGENT_TOOL_PORT_ROUTES.get(path);
+      if (!route) {
+        throw new Error(`no route at ${path}`);
+      }
+      const admission = spyOn(T3_RUNTIMES, "admissionSecret").mockReturnValue(
+        "per-launch-secret"
+      );
+      // The local key is never accepted on the T3 admission endpoints.
+      expect(
+        (
+          await ask(route, path, {
+            headers: { authorization: key() },
+            method: "POST",
+            body: "{}",
+          })
+        ).status
+      ).toBe(401);
+      const headers = { authorization: "Bearer per-launch-secret" };
+      expect((await ask(route, path, { headers })).status).toBe(METHOD_REFUSED);
+      expect(
+        (await ask(route, path, { headers }, "rebound.example.test")).status
+      ).toBe(403);
+      expect(admission).toHaveBeenCalled();
+    });
+  }
+
+  it("only authenticated POST /plugin-chat?op=send accepts bodies over 256 KiB; unauthenticated/non-POST fail before reading body and every other route refuses with 413", async () => {
+    const handler = agentToolPortHandler(agentService);
+    const big = new Uint8Array(300 * 1024);
+    for (const path of [
+      `${PLUGIN_CHAT_PATH}?op=model`,
+      MAIN_SESSION_PATH,
+      PROVIDER_SETUP_PATH,
+      "/mcp/agent_1",
+    ]) {
+      const res = await handler(
+        new Request(`http://127.0.0.1:${LOCAL_PORT}${path}`, {
+          body: big,
+          headers: { authorization: key() },
+          method: "POST",
+        })
+      );
+      expect(res.status).toBe(413);
+    }
+
+    // Unauthenticated POST /plugin-chat?op=send is refused (401) before reading the body.
+    let bodyRead = false;
+    const unauthStream = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          bodyRead = true;
+          controller.enqueue(big);
+          controller.close();
+        },
+      },
+      { highWaterMark: 0 }
+    );
+    const unauthReq = new Request(
+      `http://127.0.0.1:${LOCAL_PORT}${PLUGIN_CHAT_PATH}?op=send`,
+      {
+        body: unauthStream,
+        method: "POST",
+      }
+    );
+    const unauthRes = await handler(unauthReq);
+    expect(unauthRes.status).toBe(401);
+    expect(unauthReq.bodyUsed).toBe(false);
+    expect(bodyRead).toBe(false);
+
+    // Non-POST /plugin-chat?op=send is refused (405) before the larger cap applies.
+    const getRes = await handler(
+      new Request(`http://127.0.0.1:${LOCAL_PORT}${PLUGIN_CHAT_PATH}?op=send`, {
+        headers: { authorization: key() },
+        method: "GET",
+      })
+    );
+    expect(getRes.status).toBe(405);
+
+    const sendRes = await handler(
+      new Request(`http://127.0.0.1:${LOCAL_PORT}${PLUGIN_CHAT_PATH}?op=send`, {
+        body: big,
+        headers: {
+          authorization: key(),
+          "content-type": "application/json",
+        },
+        method: "POST",
+      })
+    );
+    // Past the body cap (reaches pluginChatFetch validation, never 413).
+    expect(sendRes.status).not.toBe(413);
+  });
 });

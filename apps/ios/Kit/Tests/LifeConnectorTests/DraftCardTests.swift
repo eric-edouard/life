@@ -1,3 +1,5 @@
+@testable import LifeActions
+@testable import LifeReadState
 @testable import LifeThreadState
 @testable import LifeWire
 import Foundation
@@ -202,6 +204,43 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
             == .busy(option: "mine"))
 }
 
+/// failed-send-forgotten (29 Dec 2026): after a restart nothing said that his Send had been refused. Life's own record says
+/// it, with Try again, and gives way to anything newer.
+@Test func aSendLifeSaysDidNotGoStaysOnTheCard() throws {
+    func notSent(_ canRetry: Bool, wrote: String = "null") throws -> RequestForOwner.NotSent {
+        try JSONDecoder.wire.decode(
+            RequestForOwner.NotSent.self,
+            from: Data(
+                #"{"at":"2026-12-29T18:34:22Z","canRetry":\#(canRetry),"reason":"WhatsApp isn't connected right now","wrote":\#(wrote)}"#
+                    .utf8))
+    }
+    func bar(
+        _ notSent: RequestForOwner.NotSent?, action: ActionState<ActionProof> = .idle, tapped: String? = nil,
+        isRedrafting: Bool = false, laterUntil: Date? = nil, isAnswerable: Bool = true
+    ) -> DraftBarState {
+        .of(
+            action: action, tapped: tapped, send: "send", isRedrafting: isRedrafting, laterUntil: laterUntil,
+            isAnswerable: isAnswerable, notSent: notSent)
+    }
+    let line = "Not sent: WhatsApp isn't connected right now"
+    let failed = try notSent(true)
+    #expect(bar(failed) == .notSent(line) && bar(failed).controls.contains(.tryAgain))
+    // Another tap could not work: why, with no Try again.
+    #expect(try bar(notSent(false)) == .open(failure: line))
+    // Someone wrote first: the card says who, as when it happens.
+    #expect(
+        try bar(notSent(true, wrote: #"{"at":"2026-12-29T18:34:20Z","by":"Ben","text":"Wait"}"#)) == .open(failure: nil)
+    )
+    // His next tap, his Later, Life's rewrite and a settled card all come before it.
+    #expect(bar(failed, action: .running(steps: [], limit: nil), tapped: "send") == .sending)
+    let unsure = ActionFailure(reason: "Dropped", retry: .no, mayHaveHappened: true)
+    #expect(bar(failed, action: .failed(unsure, steps: []), tapped: "send") == .mayHaveGone)
+    let until = Date(timeIntervalSince1970: 1000)
+    #expect(bar(failed, laterUntil: until) == .later(until: until))
+    #expect(bar(failed, isRedrafting: true) == .redrafting)
+    #expect(bar(failed, isAnswerable: false) == .done)
+}
+
 /// The owner's table of 23 Dec 2026 ("The draft's controls"): what stands under a draft in each state. A Send that may
 /// have gone is never offered twice.
 @Test func theRowUnderADraftFollowsWhereItStands() {
@@ -211,6 +250,8 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     #expect(DraftBarState.redrafting.controls == [.stop])
     #expect(DraftBarState.sending.controls.isEmpty)
     #expect(DraftBarState.notSent("WhatsApp is down").controls == [.discard, .edit, .change, .tryAgain])
+    #expect(DraftBarState.partlySent("2 of 4 sent. Lena wrote since.", canSend: false).controls.isEmpty)
+    #expect(DraftBarState.partlySent("2 of 4 sent. Lena wrote since.", canSend: true).controls == [.send])
     #expect(DraftBarState.mayHaveGone.controls == [.check])
     #expect(DraftBarState.done.controls.isEmpty && DraftBarState.later(until: nil).controls.isEmpty)
 }
@@ -279,7 +320,7 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     let life = DraftProvenance(isHandEdited: false, isRedrafting: false)
     #expect(life.note == nil)
     #expect(life.headerLine(delivery: .notSent) == "Life’s draft · not sent")
-    for went in [DraftDelivery.handed(bubbles: 1), .sent, .mayHaveGone, .partlySent(sent: 1, of: 2)] {
+    for went in [DraftDelivery.handed(bubbles: 1), .sent, .mayHaveGone(confirmed: 0), .partlySent(sent: 1, of: 2)] {
         #expect(life.headerLine(delivery: went) == "Life’s draft")
         #expect(edited.headerLine(delivery: went) == "Your own words")
     }
@@ -347,20 +388,387 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     #expect(!inLife.isEditingDraft("dec_1", in: chat))
 }
 
-/// Regression case (#5100): a draft that stopped partway with a remainder card offers nothing more on the first card
-/// (no Try again, no Send) and says how far it went, so the owner sees the new remainder card before confirming.
-@Test func partlySentDraftOffersNothingMoreOnTheFirstCard() {
-    var failure = ActionFailure(reason: "1 of 3 sent. Not sent: Mai wrote since", retry: .allowed)
+/// A2: a stopped root card itself never offers Send again; only the open remainder card (with `stopLine`) offers Send.
+@Test func partlySentDraftOffersSendForTheRemainder() {
+    var failure = ActionFailure(reason: "1 of 3 sent. Mai wrote since.", retry: .allowed)
     failure.stopped = AnswerResult.Stopped(
         sent: 1, of: 3, remainder: "dec_rem", remainderCardVersion: "v2", why: "Mai wrote since")
     let state = ActionState<ActionProof>.failed(failure, steps: [])
+    let closedRootBar = DraftBarState.of(action: state, tapped: "send", send: "send", isRedrafting: false)
+    #expect(closedRootBar == .partlySent("1 of 3 sent. Mai wrote since.", canSend: false))
+    #expect(closedRootBar.controls.isEmpty)
+
+    let openRemainderBar = DraftBarState.of(
+        action: .idle, tapped: nil, send: "send", isRedrafting: false, stopLine: "1 of 3 sent. Mai wrote since.")
+    #expect(openRemainderBar == .partlySent("1 of 3 sent. Mai wrote since.", canSend: true))
+    #expect(openRemainderBar.controls == [.send])
+}
+
+/// A2: as soon as every part is confirmed while the call is still open, the bar turns `.done` (green check) at once.
+@Test func allPartsConfirmedWhileRunningIsDone() {
+    var state = ActionState<ActionProof>.running(steps: [], limit: nil)
+    state.apply(.passed("confirmed", at: Date(timeIntervalSince1970: 1), detail: ["part": "4", "of": "4"]))
     let bar = DraftBarState.of(action: state, tapped: "send", send: "send", isRedrafting: false)
-    #expect(bar == .partlySent(failure.reason))
-    #expect(bar.controls.isEmpty)
+    #expect(bar == .done)
+}
+
+/// Remainder-as-card chain: walks `remainderOf` across multiple stops (counting each sent bubble once), guards against
+/// cycles and missing links, handles older hosts without `remainderOf`/`stopped`, and drives `DraftBarState` natively.
+@Test func remainderChainWalksStopsGuardsCyclesAndHandlesOlderHost() throws {
+    func item(_ json: String) throws -> RequestThreadItem {
+        try JSONDecoder.wire.decode(RequestThreadItem.self, from: Data(json.utf8))
+    }
+    let rootClosed = try item(
+        """
+        {"ref":"dec_root","state":"settled","isOpen":false,"requestForOwner":{
+          "ref":"dec_root","cardVersion":"v1","group":"agent question","title":"Reply","question":"Send?","asker":"planner",
+          "clips":[],"likelyPeople":[],"links":[],"needs":[],
+          "options":[{"id":"send","label":"Send","outgoing":true},{"id":"wait","label":"Later","role":"put-off"}],
+          "draft":{"channel":"whatsapp","to":"Lena","bubbles":["B1","B2","B3","B4"]},
+          "stopped":{"sent":2,"of":4,"why":"Lena wrote since"}
+        }}
+        """)
+    let rem1Closed = try item(
+        """
+        {"ref":"dec_rem1","state":"settled","isOpen":false,"requestForOwner":{
+          "ref":"dec_rem1","cardVersion":"v2","group":"agent question","title":"Reply","question":"Send?","asker":"planner",
+          "clips":[],"likelyPeople":[],"links":[],"needs":[],"remainderOf":"dec_root",
+          "options":[{"id":"send","label":"Send","outgoing":true},{"id":"wait","label":"Later","role":"put-off"}],
+          "draft":{"channel":"whatsapp","to":"Lena","bubbles":["B3","B4"]},
+          "stopped":{"sent":1,"of":2,"why":"Lena wrote again"}
+        }}
+        """)
+    let rem2Open = try item(
+        """
+        {"ref":"dec_rem2","state":"needs_you","isOpen":true,"requestForOwner":{
+          "ref":"dec_rem2","cardVersion":"v3","group":"agent question","title":"Reply","question":"Send?","asker":"planner",
+          "clips":[],"likelyPeople":[],"links":[],"needs":[],"remainderOf":"dec_rem1",
+          "options":[{"id":"send","label":"Send","outgoing":true},{"id":"wait","label":"Later","role":"put-off"}],
+          "draft":{"channel":"whatsapp","to":"Lena","bubbles":["B4"]}
+        }}
+        """)
+    let map = ["dec_root": rootClosed, "dec_rem1": rem1Closed, "dec_rem2": rem2Open]
+
+    // 1. Multi-stop chain counts each confirmed bubble once (B1, B2, B3) and formats stop line.
+    let chain = RemainderChain.of(rem2Open) { map[$0] }
+    #expect(chain?.sentBubbles == ["B1", "B2", "B3"])
+    #expect(chain?.stopLine(remaining: 1) == "3 of 4 sent. Lena wrote again.")
+
+    // 2. Open remainder with stopLine shows `.partlySent` (Send only, no Later); failure before leaving offers Try again;
+    //    mayHaveGone offers Check (never Send).
+    let openBar = DraftBarState.of(
+        action: .idle, tapped: nil, send: "send", isRedrafting: false, stopLine: chain?.stopLine(remaining: 1))
+    #expect(openBar == .partlySent("3 of 4 sent. Lena wrote again.", canSend: true))
+    #expect(openBar.controls == [.send])
+    let notSentBar = DraftBarState.of(
+        action: .failed(ActionFailure(reason: "Offline", retry: .allowed), steps: []), tapped: "send", send: "send",
+        isRedrafting: false, stopLine: chain?.stopLine(remaining: 1))
+    #expect(notSentBar == .notSent("Offline"))
+    #expect(notSentBar.controls.contains(.tryAgain))
+    let unsureBar = DraftBarState.of(
+        action: .failed(ActionFailure(reason: "Lost", retry: .no, mayHaveHappened: true), steps: []), tapped: "send",
+        send: "send",
+        isRedrafting: false, stopLine: chain?.stopLine(remaining: 1))
+    #expect(unsureBar == .mayHaveGone)
+    #expect(unsureBar.controls == [.check])
+
+    // 3. Missing link / older host (root absent): chain is nil, remainder draws alone cleanly with Send.
+    #expect(RemainderChain.of(rem2Open) { $0 == "dec_rem2" ? rem2Open : nil } == nil)
+    let olderHostBar = DraftBarState.of(
+        action: .idle, tapped: nil, send: "send", isRedrafting: false, stopLine: nil)
+    #expect(olderHostBar == .open(failure: nil))
+
+    // 4. Cycle guard (A -> B -> A): terminates cleanly without infinite loop.
+    let cycA = try item(
+        """
+        {"ref":"dec_a","state":"settled","isOpen":false,"requestForOwner":{
+          "ref":"dec_a","cardVersion":"v1","group":"agent question","title":"R","question":"Q","asker":"planner",
+          "clips":[],"likelyPeople":[],"links":[],"needs":[],"remainderOf":"dec_b","options":[],"draft":{"channel":"whatsapp","to":"Lena","bubbles":["A1"]},
+          "stopped":{"sent":1,"of":2,"why":"Stop A"}
+        }}
+        """)
+    let cycB = try item(
+        """
+        {"ref":"dec_b","state":"needs_you","isOpen":true,"requestForOwner":{
+          "ref":"dec_b","cardVersion":"v2","group":"agent question","title":"R","question":"Q","asker":"planner",
+          "clips":[],"likelyPeople":[],"links":[],"needs":[],"remainderOf":"dec_a","options":[],"draft":{"channel":"whatsapp","to":"Lena","bubbles":["B1"]}
+        }}
+        """)
+    let cycMap = ["dec_a": cycA, "dec_b": cycB]
+    let cycChain = RemainderChain.of(cycB) { cycMap[$0] }
+    #expect(cycChain?.sentBubbles == ["A1"])
+
+    // 5. Local remainder synthesis between stop and host refresh preserves hand edits.
+    let openRoot = try item(
+        """
+        {"ref":"dec_root","state":"needs_you","isOpen":true,"requestForOwner":{
+          "ref":"dec_root","cardVersion":"v1","group":"agent question","title":"Reply","question":"Send?","asker":"planner",
+          "clips":[],"likelyPeople":[],"links":[],"needs":[],"options":[{"id":"send","label":"Send","outgoing":true}],
+          "draft":{"channel":"whatsapp","to":"Lena","bubbles":["B1","B2","B3","B4"]}
+        }}
+        """)
+    let stopped = AnswerResult.Stopped(
+        sent: 2, of: 4, remainder: "dec_rem1", remainderCardVersion: "v2", why: "Lena wrote since")
+    let pair = openRoot.stopped(
+        stopped, request: AnswerRequest(ref: "dec_root", options: ["send"], cardVersion: "v1"),
+        words: ["B1", "B2", "B3 edited", "B4"], at: Date(timeIntervalSince1970: 100))
+    #expect(pair?.closedParent.isAnswerable == false)
+    #expect(pair?.closedParent.closed?.stopped?.sent == 2)
+    #expect(pair?.remainder.ref == "dec_rem1")
+    #expect(pair?.remainder.requestForOwner?.cardVersion == "v2")
+    #expect(pair?.remainder.requestForOwner?.remainderOf == "dec_root")
+    #expect(pair?.remainder.requestForOwner?.draft?.bubbleWords == ["B3 edited", "B4"])
+}
+
+/// Thread hiding & relaunch rules: closed root is hidden ONLY when its remainder is drawn; if the remainder was
+/// answered, discarded, or withdrawn, the honest end of the chain shows with never a Send; relaunch with only the host
+/// read derives the chain with zero local memory.
+@MainActor @Test func threadRequestsRemainderHidingAndRelaunchFromReadAlone() throws {
+    let readJson = """
+        {"earlier":null,"version":"v1","items":[
+          {"ref":"dec_root","at":"2026-11-18T09:59:00.000Z","state":"settled","isOpen":false,"kind":"ask","requestForOwner":{
+            "ref":"dec_root","cardVersion":"v1","group":"agent question","isWaitingOnOwner":false,"title":"Reply","question":"Send?","asker":"planner",
+            "clips":[],"likelyPeople":[],"links":[],"needs":[],
+            "options":[{"id":"send","label":"Send","outgoing":true}],
+            "draft":{"channel":"whatsapp","to":"Lena","bubbles":["B1","B2","B3","B4"]},
+            "answer":{"at":"2026-11-18T10:00:00.000Z","note":null,"options":["send"]},
+            "stopped":{"sent":2,"of":4,"why":"Lena wrote since"}
+          }},
+          {"ref":"dec_rem1","at":"2026-11-18T10:00:00.000Z","state":"needs_you","isOpen":true,"kind":"ask","requestForOwner":{
+            "ref":"dec_rem1","cardVersion":"v2","group":"agent question","isWaitingOnOwner":true,"title":"Reply","question":"Send?","asker":"planner",
+            "clips":[],"likelyPeople":[],"links":[],"needs":[],"remainderOf":"dec_root",
+            "options":[{"id":"send","label":"Send","outgoing":true}],
+            "draft":{"channel":"whatsapp","to":"Lena","bubbles":["B3","B4"]}
+          }}
+        ]}
+        """
+    let read = try JSONDecoder.wire.decode(ThreadRead.self, from: Data(readJson.utf8))
+    let cards = ThreadRequests(cache: nil)
+    cards.read.apply(.succeeded(read, Date(timeIntervalSince1970: 100)))
+
+    // 1. Relaunch (zero local memory): latestRef follows to rem1, chain derives B1+B2, threadRows shows rem1 ONCE (root hidden).
+    #expect(cards.latestRef(from: "dec_root") == "dec_rem1")
+    #expect(cards.remainderChain(of: "dec_rem1")?.sentBubbles == ["B1", "B2"])
+    #expect(cards.remainderChain(of: "dec_rem1")?.stopLine(remaining: 2) == "2 of 4 sent. Lena wrote since.")
+    let rowsOpen = cards.threadRows { _ in false }
+    #expect(rowsOpen.map(\.ref) == ["dec_rem1"])
+
+    // 2. If remainder is discarded (not drawn), closed root stays visible as honest end (not answerable, never a Send).
+    let rowsDiscarded = cards.threadRows { $0.ref == "dec_rem1" }
+    #expect(rowsDiscarded.map(\.ref) == ["dec_root"])
+    #expect(rowsDiscarded.first?.isAnswerable == false)
 }
 
 /// Life's refusal of a tap on an older version names no card: it is his draft that changed.
 @Test func aStaleTapIsSaidInHisWords() {
     let failure = ActionFailure(MCPError.refused("Not done: this card changed since you saw it; read it again."))
     #expect(failure.reason == "This draft changed. Look at it again." && !failure.canTryAgain)
+}
+
+/// Pre-send failures (cancelled Face ID, out of reach, refused start) use `performAnswer(..., tap: nil)`:
+/// they record `cardAnswer` for the tapped version so the card shows the reason and stays retryable,
+/// while a newer version v2 still hides v1's failure.
+@MainActor @Test func preSendFailureShowsOnSameVersionHidesOnV2AndRetriesCleanly() async {
+    let runs = ActionRuns<String>()
+    let reqV1 = AnswerRequest(ref: "dec_confirm", options: ["confirm"], cardVersion: "v1")
+    await runs.performAnswer(reqV1, under: "dec_confirm", tap: nil) { emit in
+        emit(.started)
+        emit(.failed(ActionFailure(reason: "You cancelled. Nothing was sent.", retry: .allowed)))
+    }
+    #expect(runs.cardAnswer(on: "dec_confirm", version: "v1")?.request == reqV1)
+    #expect(runs.cardAnswer(on: "dec_confirm", version: "v2") == nil)
+    if case .failed(let failure, _) = runs["dec_confirm"] {
+        #expect(failure.reason == "You cancelled. Nothing was sent.")
+        #expect(failure.retry == .allowed)
+    } else {
+        Issue.record("Expected failed state on same version")
+    }
+    // Tapping again on v1 succeeds.
+    await runs.performAnswer(reqV1, under: "dec_confirm", tap: "tap-2") { emit in
+        emit(.started)
+        emit(.succeeded(.recorded))
+    }
+    if case .succeeded = runs["dec_confirm"] {
+        // pass
+    } else {
+        Issue.record("Expected retry on v1 to succeed")
+    }
+}
+
+/// Second stop before any host read lands: root stops -> rem1, then rem1 stops -> rem2, all locally before a host
+/// read. `rem1` must read as closed, `threadRows` must show ONE open card (`rem2`) with `"3 of 4 sent. Lena wrote again."`
+/// and no duplicate refs, `keepAnswered` must close `rem2` locally, and the arriving host read must match cleanly.
+@MainActor @Test func threadRequestsSecondStopBeforeHostReadShowsSingleRem2AndNoDuplicates() throws {
+    let baseReadJson = """
+        {"earlier":null,"version":"v1","items":[
+          {"ref":"dec_root","at":"2026-11-18T09:59:00.000Z","state":"needs_you","isOpen":true,"kind":"ask","requestForOwner":{
+            "ref":"dec_root","cardVersion":"v1","group":"agent question","isWaitingOnOwner":true,"title":"Reply","question":"Send?","asker":"planner",
+            "clips":[],"likelyPeople":[],"links":[],"needs":[],
+            "options":[{"id":"send","label":"Send","outgoing":true}],
+            "draft":{"channel":"whatsapp","to":"Lena","bubbles":["B1","B2","B3","B4"]}
+          }}
+        ]}
+        """
+    let baseRead = try JSONDecoder.wire.decode(ThreadRead.self, from: Data(baseReadJson.utf8))
+    let cards = ThreadRequests(cache: nil)
+    cards.read.apply(.succeeded(baseRead, Date(timeIntervalSince1970: 100)))
+
+    // Stop 1: root -> rem1
+    let root = try #require(cards.ask("dec_root"))
+    let stop1 = AnswerResult.Stopped(
+        sent: 2, of: 4, remainder: "dec_rem1", remainderCardVersion: "v2", why: "Lena wrote since")
+    cards.recordStoppedRemainder(
+        parent: root, stopped: stop1,
+        request: AnswerRequest(ref: "dec_root", options: ["send"], cardVersion: "v1"),
+        words: ["B1", "B2", "B3", "B4"], at: Date(timeIntervalSince1970: 101))
+    #expect(cards.latestRef(from: "dec_root") == "dec_rem1")
+    #expect(cards.threadRows { _ in false }.map(\.ref) == ["dec_rem1"])
+
+    // Stop 2 on rem1 BEFORE any host read: rem1 -> rem2
+    let rem1 = try #require(cards.ask("dec_rem1"))
+    let stop2 = AnswerResult.Stopped(
+        sent: 1, of: 2, remainder: "dec_rem2", remainderCardVersion: "v3", why: "Lena wrote again")
+    cards.recordStoppedRemainder(
+        parent: rem1, stopped: stop2,
+        request: AnswerRequest(ref: "dec_rem1", options: ["send"], cardVersion: "v2"),
+        words: ["B3", "B4"], at: Date(timeIntervalSince1970: 102))
+
+    #expect(cards.ask("dec_rem1")?.isAnswerable == false)
+    #expect(cards.latestRef(from: "dec_root") == "dec_rem2")
+    #expect(cards.remainderChain(of: "dec_rem2")?.sentBubbles == ["B1", "B2", "B3"])
+    #expect(cards.remainderChain(of: "dec_rem2")?.stopLine(remaining: 1) == "3 of 4 sent. Lena wrote again.")
+    let rows = cards.threadRows { _ in false }
+    #expect(rows.map(\.ref) == ["dec_rem2"])
+    #expect(rows.count == 1 && rows.first?.isAnswerable == true)
+
+    // Completing rem2 locally via keepAnswered closes it cleanly (never stays open).
+    let rem2 = try #require(cards.ask("dec_rem2"))
+    cards.keepAnswered(
+        rem2, by: AnswerRequest(ref: "dec_rem2", options: ["send"], cardVersion: "v3"),
+        at: Date(timeIntervalSince1970: 103), pairing: cards.pairing)
+    #expect(cards.ask("dec_rem2")?.isAnswerable == false)
+}
+
+/// A3 routing tests: right option & version, no option ("Something else"), card changed closes bar & sends nothing,
+/// ✕/Back/another answer sets words aside and restores them on re-tap, two requests keep separate held words,
+/// offline delivery queues note answers, and "Something else" is absent on every excluded card kind.
+@MainActor @Test func onePlaceToTypeCardAnswerRoutingAndEligibility() throws {
+    let cards = ThreadRequests(cache: nil)
+    let callEdit = DraftEdit(
+        ref: "dec_call", title: "Call the bike shop", matter: nil,
+        kind: .answeringCard(option: "called", label: "I called"), cardVersion: "v1")
+    let somethingElseEdit = DraftEdit(
+        ref: "dec_call", title: "Call the bike shop", matter: nil,
+        kind: .answeringCard(option: nil, label: "Something else"), cardVersion: "v1")
+    let otherCardEdit = DraftEdit(
+        ref: "dec_other", title: "Book train", matter: nil,
+        kind: .answeringCard(option: nil, label: "Something else"), cardVersion: "v9")
+
+    // 1. Tap "I called", type words, hit ✕ -> words set aside, bar closed, plain field untouched.
+    cards.beginDraftEdit(callEdit)
+    #expect(cards.draftEdit()?.isAnsweringCard == true)
+    #expect(cards.draftEdit()?.answerOption == "called")
+    cards.setDraftEditWords("Left a voicemail")
+    cards.cancelDraftEdit()
+    #expect(cards.draftEdit() == nil)
+
+    // 2. Tap "I called" again -> words come back; switching to "Something else" keeps both separate.
+    cards.beginDraftEdit(callEdit)
+    #expect(cards.draftEditWords() == "Left a voicemail")
+    cards.beginDraftEdit(somethingElseEdit)
+    #expect(cards.draftEditWords() == "")
+    cards.setDraftEditWords("Try Friday instead")
+
+    // 3. Switching to a second open request replaces the target and sets the first aside.
+    cards.beginDraftEdit(otherCardEdit)
+    #expect(cards.draftEdit()?.ref == "dec_other")
+    cards.setDraftEditWords("Morning train")
+    cards.beginDraftEdit(somethingElseEdit)
+    #expect(cards.draftEditWords() == "Try Friday instead")
+    cards.beginDraftEdit(callEdit)
+    #expect(cards.draftEditWords() == "Left a voicemail")
+
+    // 4. Card version changes -> bar closes and words stay set aside (never follows v2 like a draft edit).
+    cards.cardVersionChanged("dec_call", cardVersion: "v2")
+    #expect(cards.draftEdit() == nil)
+    var revised = callEdit
+    revised.cardVersion = "v2"
+    cards.beginDraftEdit(revised)
+    #expect(cards.draftEditWords().isEmpty)
+    cards.holdTranscript("on Friday", for: callEdit.composerKey)
+    #expect(cards.draftEditWords().isEmpty)
+    cards.beginDraftEdit(callEdit)
+    #expect(cards.draftEditWords() == "Left a voicemail on Friday")
+
+    let submission = try #require(cards.captureDraftEditSubmission())
+    let request = AnswerRequest(ref: callEdit.ref, options: ["called"], note: cards.draftEditWords(), cardVersion: "v1")
+    cards.settleCardAnswer(submission, request: request, as: .failed(ActionFailure(.notPaired), steps: []))
+    #expect(cards.draftEditWords() == "Left a voicemail on Friday")
+    cards.queue(request, origin: try #require(URL(string: "https://example.test")), clientID: "test", at: Date())
+    cards.settleCardAnswer(submission, request: request, as: .idle)
+    #expect(cards.draftEdit() == nil)
+    cards.beginDraftEdit(callEdit)
+    #expect(cards.draftEditWords() == "")
+    cards.beginDraftEdit(somethingElseEdit)
+    #expect(cards.draftEditWords() == "Try Friday instead")
+
+    // 6. Offline rule: a note answer or "Something else" (no outgoing/verifiesOwner) queues when out of reach.
+    func decodeCard(ref: String = "dec_x", needs: String = "[]", extra: String = #""draft":null"#) throws
+        -> RequestForOwner
+    {
+        let json = """
+            {"ref":"\(ref)","cardVersion":"v1","group":"agent question","title":"T","question":"Q","asker":"planner",
+             "clips":[],"likelyPeople":[],"links":[],"needs":\(needs),"options":[{"id":"called","label":"I called","takes":"note"}],\(extra)}
+            """
+        return try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(json.utf8))
+    }
+    let agentQuestion = try decodeCard()
+    #expect(agentQuestion.takesSomethingElse == true)
+    #expect(
+        SendTap.delivery(
+            for: AnswerRequest(ref: "dec_x", options: [], note: "Free words", cardVersion: "v1"),
+            on: agentQuestion) == .queueIfOutOfReach)
+    #expect(
+        SendTap.delivery(
+            for: AnswerRequest(ref: "dec_x", options: ["called"], note: "Spoke to Sara", cardVersion: "v1"),
+            on: agentQuestion) == .queueIfOutOfReach)
+
+    // 7. "Something else" is absent on every excluded kind: draft, Life's own, sign-in, admin, Face ID, unlock.
+    let withDraft = try decodeCard(extra: #""draft":{"channel":"whatsapp","to":"Lena","text":"Hi"}"#)
+    #expect(withDraft.takesSomethingElse == false)
+    let call = try decodeCard(ref: callEdit.ref)
+    cards.keep(matterChecks: [withDraft, call], of: "m1")
+    cards.beginDraftEdit(callEdit)
+    cards.setDraftEditWords("Call back later")
+    cards.reconcileMountedAskPages(mountedIDs: [], mountedRefs: [call.ref, withDraft.ref])
+    #expect(cards.draftEdit() == nil)
+    #expect(cards.composerRef(onMatter: [withDraft, call]) == withDraft.ref)
+    cards.beginDraftEdit(callEdit)
+    #expect(cards.draftEditWords() == "Call back later")
+    #expect(cards.composerRef(onMatter: [withDraft, call]) == callEdit.ref)
+    #expect(cards.composerRef(onMatter: [withDraft]) == nil)
+    cards.beginDraftEdit(revised)
+    #expect(cards.composerRef(onMatter: [call]) == nil)
+    let lifesOwnJson = """
+        {"ref":"dec_l","cardVersion":"v1","group":"agent question","title":"T","question":"Q","asker":"life",
+         "clips":[],"likelyPeople":[],"links":[],"needs":[],"options":[]}
+        """
+    #expect(
+        try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(lifesOwnJson.utf8)).takesSomethingElse == false)
+    let signIn = try decodeCard(
+        needs: #"[{"kind":"signin","line":"Sign in to bank.example","url":"https://bank.example/login"}]"#)
+    #expect(signIn.takesSomethingElse == false)
+    let admin = try decodeCard(
+        needs: #"[{"kind":"admin","line":"Run command","commandLine":"/bin/ls"}]"#)
+    #expect(admin.takesSomethingElse == false)
+    let faceIdJson = """
+        {"ref":"dec_f","cardVersion":"v1","group":"agent question","title":"T","question":"Q","asker":"planner",
+         "clips":[],"likelyPeople":[],"links":[],"needs":[],"options":[{"id":"ok","label":"It's me","verifiesOwner":true}]}
+        """
+    #expect(try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(faceIdJson.utf8)).takesSomethingElse == false)
+    let unlockJson = """
+        {"ref":"dec_u","cardVersion":"v1","group":"agent question","title":"T","question":"Q","asker":"planner",
+         "clips":[],"likelyPeople":[],"links":[],"needs":[],"options":[{"id":"unlock","label":"Unlock","unlocksHost":true}]}
+        """
+    #expect(try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(unlockJson.utf8)).takesSomethingElse == false)
 }

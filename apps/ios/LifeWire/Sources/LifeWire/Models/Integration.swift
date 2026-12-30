@@ -38,10 +38,14 @@ public struct IntegrationAppearance: Codable, Equatable, Hashable, Sendable {
 
     public let accent: Accent?
     public let symbol: String?
+    public let path: String?
+    public let iconPaths: [String]?
 
-    public init(accent: Accent? = nil, symbol: String? = nil) {
+    public init(accent: Accent? = nil, symbol: String? = nil, path: String? = nil, iconPaths: [String]? = nil) {
         self.accent = accent
         self.symbol = symbol
+        self.path = path
+        self.iconPaths = iconPaths
     }
 }
 
@@ -102,8 +106,8 @@ public struct Integration: Decodable, Sendable, Equatable, Identifiable {
     /// The source it reads, Life's name for it (`memory.hiddenSources` names it); nil for the AI and payments.
     public let source: String?
     /// `canAddFromPhone`: a messaging app the computer can add on his tap here, nothing being there yet.
-    public let bridgeLinked, canAddFromPhone, canReconnectFromPhone, isHiddenInSetup, isHomeserverMissing, needsSignIn,
-        storeAbsent: Bool?
+    public let bridgeLinked, canAddFromPhone, canReconnectFromPhone, canRemove, isHiddenInSetup, isHomeserverMissing,
+        needsSignIn, storeAbsent: Bool?
     public let howFarBack: HowFarBack?
     public let value: Value?
     public var appearance: IntegrationAppearance? = nil

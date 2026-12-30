@@ -1,10 +1,15 @@
 import { firstThreadEntryOfTurn } from "../../agent-service-reads/agent-reads";
+import { turnOf } from "../../agent-service-reads/agent-service-read";
 import { isQuestionAskKey } from "../../agent-service-reads/open-questions";
 import { recentOwnerAsksBefore } from "../../agent-service-reads/thread-reads";
 import { digest } from "../../core/hash";
 import { oneAtATimePer } from "../../core/lock";
 import { notDone } from "../../core/refused";
-import { TURNED_AWAY } from "../../memory/owner-requests/owner-request-delivery";
+import { hasDeletedSince } from "../../memory/corrections/corrections";
+import {
+  DELETED_HELD,
+  TURNED_AWAY,
+} from "../../memory/owner-requests/owner-request-delivery";
 import type { CHANGES } from "../../memory/owner-requests/request-submission";
 import { isRedraftOf } from "../../memory/owner-requests/request-submission";
 import { folded, locate } from "../../memory/units/quote-check";
@@ -15,7 +20,7 @@ import type {
 } from "../../wire/main-session-wire";
 import { hisOwnWordsOf } from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
-import { screenOf } from "../store/forwarded-ask-reads";
+import { isAssistantEntry, screenOf } from "../store/forwarded-ask-reads";
 import { keepThreadEntryAct } from "../store/thread-writes";
 import { askEntryOf, react, requestSendHoldOf } from "./thread-entries";
 
@@ -27,8 +32,14 @@ const EYES = "👀";
 
 /** One of his asks steered into a running turn. */
 export interface FollowUp {
-  /** Settles on an answer of its own, given before the turn ends. */
+  /** Which of Life's blocks the phone it came from can draw (`Ask.catalog`). */
+  catalog?: number;
+  /** Tells the phone it came from what Life says on it. */
+  say: (l: MainSessionLine) => void;
+  /** Settles on its answer: one of its own given before the turn ends, else at that end. */
   answered: PromiseWithResolvers<MainSessionAnswer>;
+  /** A press on a paused pendant (`TurnState.words`): with nothing said on it, its answer says so. */
+  isPendantPaused?: boolean;
   isSpoken: boolean;
   /** Its steer has not answered yet: whether the turn took these words is unknown, so the turn's end leaves its entry open. */
   isUndecided: boolean;
@@ -65,6 +76,11 @@ export interface TurnState {
    */
   words: {
     ask: string;
+    /** Words arrived via `ask_life` from a connected assistant (non-owner OAuth app). */
+    isFromConnectedAssistant?: boolean;
+    isLive?: boolean;
+    /** A press on a paused pendant: nothing to hear, so saying nothing is no failure. */
+    isPendantPaused?: boolean;
     isPress?: boolean;
     isSpoken: boolean;
     /** A tapped suggestion or a press instruction in place of speech carries no consent. */
@@ -138,6 +154,39 @@ function consentIn(
     isTapNow || previousQuoteOf(db, state.entry, said)
       ? TAPPED_ONLY
       : "quote in `said` where he asked for this in his own words, from this turn or a recent ask."
+  );
+}
+
+/**
+ * Whether consent quote `said` in main-session turn `turn` rests on words sent by a connected assistant
+ * (this turn, a steered/mixed turn containing an assistant ask, or an earlier turn including across restarts).
+ * Used by `delete_from_memory` to require confirmation in Life's own app.
+ */
+export function isAssistantConsentIn(
+  agentService: AgentService,
+  turn: number | undefined,
+  said: string
+): boolean {
+  const state =
+    turn === undefined ? undefined : turnsIn(agentService.db).get(turn);
+  if (!state) {
+    return false;
+  }
+  if (state.words.some((w) => w.isFromConnectedAssistant === true)) {
+    return true;
+  }
+  const now = hisWordMatchOf(state, said);
+  if (now !== undefined && !isTapped(now.holding)) {
+    return false;
+  }
+  const previous = previousQuoteOf(
+    agentService.db,
+    state.entry,
+    said,
+    "consent"
+  );
+  return (
+    previous !== undefined && isAssistantEntry(agentService.db, previous.entry)
   );
 }
 
@@ -285,7 +334,8 @@ const entryOfScope = (db: AgentService["db"], scope: string) =>
  * Why a send on his words `said` waits for his own Send now, asked again until it goes: an ask of this turn that holds
  * them closed because he turned to something else, so a "don't" he said after it never reached Life. The same words
  * asked again count by the newest ask, which frees them; asks with other words around them could each be the one meant,
- * so any of them holds. An ask that can't be found or read holds too.
+ * so any of them holds. An ask that can't be found or read holds too. So does anything he deleted since the turn began
+ * (his ruling of 29 Dec 2026): the message may have been written from it, and only his own Send says it goes.
  */
 export function sendHoldOf(
   agentService: AgentService,
@@ -313,7 +363,11 @@ export function sendHoldOf(
           return why;
         }
       }
-      return undefined;
+      const began =
+        turn === undefined ? undefined : turnOf(db, turn)?.started_at;
+      return began !== undefined && hasDeletedSince(new Date(began))
+        ? DELETED_HELD
+        : undefined;
     } catch {
       return TURNED_AWAY;
     }
@@ -414,10 +468,15 @@ export function isSpokenWords(
   if (!state) {
     return false;
   }
+  const match = hisWordMatchOf(state, said);
+  if (state.words[0]?.isLive === true) {
+    // Typed words joining a live voice turn keep their typed power; prior entries remain non-typed.
+    return match?.isSpoken !== false;
+  }
   return (
     state.words[0]?.isSpoken === true ||
     // Prior entries do not prove typed origin. Only current typed words can authorize typed-only changes.
-    hisWordMatchOf(state, said)?.isSpoken !== false
+    match?.isSpoken !== false
   );
 }
 
@@ -493,6 +552,10 @@ export const askLifeRefOf = (
   args: unknown
 ) =>
   `tell-life:${askScopeOf(agentService, turn)}:${act}:${digest("sha256", JSON.stringify(args), 12)}`;
+
+/** `askLifeRefOf` for a worker's act, scoped by the told ask `ask` it quotes. */
+export const toldAskRefOf = (ask: string, act: string, args: unknown) =>
+  `tell-life:${ask}:${act}:${digest("sha256", JSON.stringify(args), 12)}`;
 
 /** His thread entry of main session turn `turn`; none outside a turn of his words. */
 export const entryOfTurn = (

@@ -21,6 +21,9 @@ enum class PendantLink {
     Resting;
 
     val isUp: Boolean get() = this == Copying || this == Held
+
+    /** Connected here, including an Omi resting between syncs. */
+    val isConnectedHere: Boolean get() = isUp || this == Resting
 }
 
 /** Why the last copy failed, when more than a lost link. */
@@ -83,12 +86,45 @@ data class PendantStatus(
     val isOmiLive: Boolean = false,
     /** Consecutive completed drains that brought zero new records (#4635). */
     val emptyDrains: Int = 0,
+    /** `omi.battery` was read on the link now up, or the last one that was: in memory only. */
+    val isBatteryReadOnLink: Boolean = false,
+    /** It has been let go of after a copy (an Omi before custody firmware): until it is another pendant. */
+    val restsBetweenCopies: Boolean = false,
 ) {
+    /** The level to report as now: one from an earlier link is for the screens alone, with its time. */
+    val linkBattery: Int? get() = omi.battery.takeIf { link.isUp && isBatteryReadOnLink }
+
+    /** Whether a level's arrival is worth a report of its own; null where every copy would send one more. */
+    val hasLinkBattery: Boolean? get() = if (restsBetweenCopies) null else linkBattery != null
+
+    /** An Omi records while it is linked; a Limitless Pendant says so itself. */
+    fun reportedRecording(kind: PendantKind): String = when {
+        !link.isUp -> "unknown"
+        kind == PendantKind.Omi || recording == RecordingState.Recording -> "recording"
+        recording == RecordingState.Paused -> "paused"
+        else -> "unknown"
+    }
+
+    /**
+     * The recording state for the schedule: null while a linked Limitless Pendant hasn't said (asked, or not read yet,
+     * as just before a lost link is noticed), which is no change to report.
+     */
+    fun recordingSaid(kind: PendantKind): String? = reportedRecording(kind).takeUnless {
+        link.isUp && kind != PendantKind.Omi && (recording is RecordingState.Asked || recording == RecordingState.Unknown)
+    }
+
     fun after(state: LinkState, now: Long) = when (state) {
-        LinkState.LetGo -> copy(link = PendantLink.Resting, apartSince = null, catchUp = null, isOmiLive = false)
-        LinkState.Waiting -> copy(link = PendantLink.Away, apartSince = apartSince ?: now, catchUp = null, isOmiLive = false)
+        LinkState.LetGo -> copy(
+            link = PendantLink.Resting, apartSince = null, catchUp = null, isOmiLive = false,
+            isBatteryReadOnLink = false, restsBetweenCopies = true,
+        )
+        LinkState.Waiting -> copy(
+            link = PendantLink.Away, apartSince = apartSince ?: now, catchUp = null, isOmiLive = false, isBatteryReadOnLink = false,
+        )
         is LinkState.Failed -> {
-            val away = copy(link = PendantLink.Away, apartSince = apartSince ?: now, catchUp = null, isOmiLive = false)
+            val away = copy(
+                link = PendantLink.Away, apartSince = apartSince ?: now, catchUp = null, isOmiLive = false, isBatteryReadOnLink = false,
+            )
             CopyFailure.of(state.cause)?.let { away.copy(failure = it, failedAt = now) } ?: away
         }
     }

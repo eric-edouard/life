@@ -33,15 +33,15 @@ test("provider registration supplies every tier and spend basis without caller b
   expect(BUILTIN_ENGINES.filter((e) => historyLimitOf(e) === 1).sort()).toEqual(
     ["claude", "codex"]
   );
-  const before = PROVIDERS.allmodels;
-  PROVIDERS.allmodels = {
+  const before = PROVIDERS.openrouter;
+  PROVIDERS.openrouter = {
     ...before,
     basis: "estimatedListPriceCost",
   };
   try {
-    expect(billingBasisOf("allmodels")).toBe("estimatedListPriceCost");
+    expect(billingBasisOf("openrouter")).toBe("estimatedListPriceCost");
   } finally {
-    PROVIDERS.allmodels = before;
+    PROVIDERS.openrouter = before;
   }
 });
 

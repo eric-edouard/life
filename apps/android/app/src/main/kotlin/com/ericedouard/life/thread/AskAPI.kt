@@ -33,7 +33,7 @@ const val THREAD_TAB = "thread"
 @Serializable data class PhoneChange(val at: WireInstant, val key: String, val value: String)
 
 @Serializable data class PressTurn(val who: String, val text: String)
-@Serializable data class PressAsk(val id: String, val at: String, val turns: List<PressTurn>)
+@Serializable data class PressAsk(val id: String, val at: String, val turns: List<PressTurn>, val isPaused: Boolean? = null)
 
 /** One call to `ask_life` (`MainSessionWire.swift`): his words, his Stop, that he opened the app on the thread, or, with
  * nothing in it, that he is here. */
@@ -214,7 +214,7 @@ suspend fun LifeAPI.stopHandedWork(entry: Int, kind: String): HandedStopResult {
 sealed interface MainSessionLine {
     /** Where his ask stands before anything thinks: Life has it, or it waits behind his last ask. */
     data class Status(val isQueued: Boolean) : MainSessionLine
-    data class Thinking(val entry: Int? = null, val replyEntry: Int? = null) : MainSessionLine
+    data class Thinking(val entry: Int? = null) : MainSessionLine
     data class Compacting(val active: Boolean) : MainSessionLine
     data class Step(val verb: String, val what: String) : MainSessionLine
     data class Words(val text: String) : MainSessionLine
@@ -237,7 +237,7 @@ sealed interface MainSessionLine {
                     "queued" -> Status(isQueued = true)
                     else -> null
                 }
-                "thinking" -> Thinking(field("entry")?.toIntOrNull(), field("replyEntry")?.toIntOrNull())
+                "thinking" -> Thinking(field("entry")?.toIntOrNull())
                 "compacting" -> (o["active"] as? JsonPrimitive)?.booleanOrNull?.let(::Compacting)
                 "step" -> Step(field("verb").orEmpty(), field("what").orEmpty())
                 "words" -> field("text")?.let(::Words)
@@ -267,6 +267,7 @@ sealed interface MainSessionAct {
     data class RequestForOwner(val ref: String) : MainSessionAct
     data object Fix : MainSessionAct
     data object Setting : MainSessionAct
+    data object LiveVoice : MainSessionAct
 
     companion object {
         fun parse(obj: kotlinx.serialization.json.JsonObject): MainSessionAct? {
@@ -281,6 +282,7 @@ sealed interface MainSessionAct {
                 "requestForOwner" -> str("requestForOwner")?.let(::RequestForOwner)
                 "fix" -> Fix
                 "setting" -> Setting
+                "liveVoice" -> LiveVoice
                 else -> null
             }
         }
@@ -318,6 +320,25 @@ sealed interface AskResult {
         }
     }
 }
+
+/** What Life answered to a Stop: it is done, or its ask had already ended. */
+internal class StopReply(val isDone: Boolean, val hasEnded: Boolean)
+
+/** Asks Life for a Stop. Null: Life could not be asked, or its answer is none (its agent service is down), so the Stop is
+ * still owed. */
+internal suspend fun LifeAPI.askStop(request: AskRequest, key: String? = null): StopReply? {
+    val answer = try { askLife(request, key) } catch (_: LifeError) { return null }
+    val o = runCatching { wireJson.parseToJsonElement(answer).jsonObject }.getOrNull() ?: return null
+    // Only a question's key is asked with again, so only its Stop says when. A computer from before that field refuses it.
+    if (key != null && request.wroteAt != null && (o["what"] as? JsonPrimitive)?.contentOrNull?.endsWith("refused: 400") == true) {
+        return askStop(request.copy(wroteAt = null), key)
+    }
+    val done = (o["done"] as? JsonPrimitive)?.booleanOrNull ?: return null
+    return StopReply(done, (o["ended"] as? JsonPrimitive)?.booleanOrNull == true)
+}
+
+/** The line of an ask his Stop ended, as Life keeps it. */
+internal const val LIFE_STOPPED = "You stopped this."
 
 /** Why an ask failed, by the server's `code`. */
 object AskCode {

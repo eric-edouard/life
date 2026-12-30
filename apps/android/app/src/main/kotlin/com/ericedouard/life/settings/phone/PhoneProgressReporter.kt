@@ -42,6 +42,13 @@ data class PhoneReport(
     val attemptBucket: String? = null,
     val permission: String? = null,
 ) {
+    // Paired-link metadata only. Date the start, not the later coroutine dispatch.
+    @kotlinx.serialization.Transient
+    internal var beganMs = System.currentTimeMillis() - (seconds?.let { (it + 1L) * 1000 } ?: 0L)
+        private set
+
+    private fun since(durationMs: Long) = apply { beganMs -= durationMs.coerceAtLeast(0) }
+
     companion object {
         private const val MAX_SECONDS = 2_592_000
         private val FIRMWARE_REGEX = Regex("""\d{1,3}(?:\.\d{1,5}){1,3}""")
@@ -143,7 +150,7 @@ data class PhoneReport(
                 durationBucket = durationBucket(durationSeconds),
                 platform = "android",
                 phoneBuild = sanitizeBuild(phoneBuild),
-            )
+            ).since((durationSeconds * 1000).toLong())
         }
 
         fun screenDwell(
@@ -161,7 +168,7 @@ data class PhoneReport(
                 dwellBucket = durationBucket(dwellSeconds),
                 platform = "android",
                 phoneBuild = sanitizeBuild(phoneBuild),
-            )
+            ).since((dwellSeconds * 1000).toLong())
         }
 
         fun readLatency(
@@ -178,7 +185,7 @@ data class PhoneReport(
                 outcome = outcome,
                 platform = "android",
                 phoneBuild = sanitizeBuild(phoneBuild),
-            )
+            ).since(durationMs)
         }
 
         fun networkStateChanged(
@@ -193,7 +200,7 @@ data class PhoneReport(
                 durationBucket = durationSeconds?.let(::durationBucket),
                 platform = "android",
                 phoneBuild = sanitizeBuild(phoneBuild),
-            )
+            ).since(((durationSeconds ?: 0.0) * 1000).toLong())
         }
 
         fun workerRun(
@@ -212,7 +219,7 @@ data class PhoneReport(
                 durationBucket = durationMs?.let(::latencyBucket),
                 platform = "android",
                 phoneBuild = sanitizeBuild(phoneBuild),
-            )
+            ).since(durationMs ?: 0L)
         }
 
         fun pushEvent(
@@ -388,6 +395,12 @@ class UiFailureTracker(private val phoneBuild: String? = null) {
     }
 
     @Synchronized
+    fun reset() {
+        attempts.clear()
+        lastSurface = null
+    }
+
+    @Synchronized
     fun clear(surface: String) {
         attempts.remove(surface)
     }
@@ -395,6 +408,9 @@ class UiFailureTracker(private val phoneBuild: String? = null) {
 
 /** Best-effort reporter for `POST /reporting/phone` (row B40): sends nothing when sharing is off or unknown. */
 object PhoneProgressReporter {
+    @Serializable
+    private data class Submission(val at: Long, val report: PhoneReport)
+
     private val json = Json { encodeDefaults = true; explicitNulls = false }
 
     suspend fun send(
@@ -404,7 +420,7 @@ object PhoneProgressReporter {
     ): Boolean {
         if (!isSharingEnabled || api == null) return false
         return try {
-            val reply = api.exchange("/reporting/phone", body = json.encodeToString(report), isSecret = false)
+            val reply = api.exchange("/reporting/phone", body = json.encodeToString(Submission(report.beganMs, report)), isSecret = false)
             reply.code in 200..299
         } catch (e: CancellationException) {
             throw e

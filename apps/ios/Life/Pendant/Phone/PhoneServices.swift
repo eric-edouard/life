@@ -1,5 +1,6 @@
 import LifeOnboarding
 import MacLink
+import ServerAPI
 import UIKit
 
 /// Only the iPhone owns the pendant, its sensors and background delivery.
@@ -7,9 +8,12 @@ nonisolated enum PhoneServices {
     static let needsPhoneSetup = true
     static let ownerReason = "Confirm it’s you"
     static let pairingDestination = PairLink.Destination.phone
+    static let pendantViewer = ReportedPendant.Viewer.iphone
+    static let pollsPendantWhileInactive = false
     static let usesWatch = true
     static let usesBackgroundTasks = true
     static let canUnlockComputer = true
+    static let canKeepBackupKey = true
     static let usesLocalChatNotifications = false
     static let localChatNotificationsAside: String? = nil
     static let permissions: [PhonePermission] = PhonePermission.allCases

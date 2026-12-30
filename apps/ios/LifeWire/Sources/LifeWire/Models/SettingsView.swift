@@ -100,6 +100,8 @@ public enum SettingControl: Decodable, Hashable, Sendable {
     case multi(options: [String])
     /// A value with parts, shown on its own page.
     case page
+    /// A live voice plugin's voice picker (opens a list of voices with samples).
+    case voice
     case unknown
 
     private enum Keys: String, CodingKey { case kind, min, max, options }
@@ -121,6 +123,7 @@ public enum SettingControl: Decodable, Hashable, Sendable {
         case "list": self = .list
         case "multi": self = .multi(options: try c.decode([String].self, forKey: .options))
         case "page": self = .page
+        case "voice": self = .voice
         default: self = .unknown
         }
     }
@@ -389,7 +392,7 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
     /// Its value on the root's line, or nil when it has no short form there.
     var short: String? {
         switch control {
-        case .pills, .switch, .stepper, .number: words(value)
+        case .pills, .switch, .stepper, .number, .voice: words(value)
         case .list, .multi: value.items.isEmpty ? nil : unit?.words("\(value.items.count)")
         case .text, .date, .page, .unknown: nil
         }
@@ -479,6 +482,29 @@ public struct AIAccountsOverview: Decodable, Sendable, Equatable {
     public let backupInstanceId: String?
     /// Each signed-in account's plan usage; nil before T3 is read.
     public let accounts: [AccountPlanUsage]?
+    public let privacy: Activity?
+
+    public struct Activity: Decodable, Sendable, Equatable {
+        public struct Attempt: Decodable, Sendable, Equatable {
+            public let at: Date
+            public let recipient: String
+            public let categories: [String]
+            public let outcome: String
+
+            public var materials: String {
+                switch categories {
+                case ["text"]: "Text"
+                case ["image"]: "Pictures"
+                case ["text", "image"], ["image", "text"]: "Text and pictures"
+                default: "Unknown"
+                }
+            }
+        }
+
+        public let events: [Attempt]
+        public let coverage: String
+        public let since: Date?
+    }
 }
 
 /// Whether an OpenRouter model's hosts promise zero data retention, as reported by the server.
@@ -577,6 +603,9 @@ public struct OpenRouterPause: Decodable, Sendable, Equatable, Identifiable {
 /// (`SettingsParts.swift`), each none when the read is narrowed to a section or key that leaves it out.
 public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesParties, VersionedRead {
     public let version: String?
+    public let analyticsSince: Int64?
+    public let diagnosticsSince: Int64?
+    public let reportingUnanswered: Bool?
     public let aiOverview: AIAccountsOverview?
     public let openRouterModels: [OpenRouterCatalogModel]?
     public let openRouterPauses: [OpenRouterPause]?
@@ -591,8 +620,45 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         public let title: String
     }
 
+    public struct PluginSummary: Decodable, Hashable, Sendable, Identifiable {
+        public let id: String
+        public let name: String
+        public let description: String?
+        public let appearance: IntegrationAppearance?
+        public let capabilities: [String]?
+        public let error: String?
+        public let isEnabled: Bool
+        public let isPendingApproval: Bool
+        public let missingSecrets: [String]?
+        public let needsApproval: Bool?
+        public let reads: [String]?
+        public let talksTo: [String]?
+
+        public init(
+            id: String, name: String, description: String? = nil, appearance: IntegrationAppearance? = nil,
+            capabilities: [String]? = nil, error: String? = nil,
+            isEnabled: Bool, isPendingApproval: Bool = false,
+            missingSecrets: [String]? = nil, needsApproval: Bool? = nil,
+            reads: [String]? = nil, talksTo: [String]? = nil
+        ) {
+            self.id = id
+            self.name = name
+            self.description = description
+            self.appearance = appearance
+            self.capabilities = capabilities
+            self.error = error
+            self.isEnabled = isEnabled
+            self.isPendingApproval = isPendingApproval
+            self.missingSecrets = missingSecrets
+            self.needsApproval = needsApproval
+            self.reads = reads
+            self.talksTo = talksTo
+        }
+    }
+
     public let sections: [Section]
     public let settings: [Setting]
+    public let plugins: [PluginSummary]
     public let macSteps: [MacStep]
     public let macStepWords: MacStepWords?
     /// Nil from a narrowed read.
@@ -662,6 +728,33 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
     public struct HostUnlock: Decodable, Sendable, Equatable {
         /// Nil: the computer couldn't read it. Only an explicit false is open.
         public let isLocked: Bool?
+    }
+
+    /// Mac local speech model consent & download status; nil on Windows or when not applicable.
+    public let speechModels: SpeechModelsState?
+
+    /// `read_settings`' `speechModels` (`readVoiceRecognition`, `host/processes/voice-recognition.ts`).
+    public struct SpeechModelsState: Decodable, Sendable, Equatable {
+        public let state: String
+        public let mode: String?
+        public let downloadBytes: Int?
+        public let requiredFreeGb: Int?
+        public let line: String?
+        public let percent: Int?
+        public let reason: String?
+
+        public init(
+            state: String, mode: String? = nil, downloadBytes: Int? = nil, requiredFreeGb: Int? = nil,
+            line: String? = nil, percent: Int? = nil, reason: String? = nil
+        ) {
+            self.state = state
+            self.mode = mode
+            self.downloadBytes = downloadBytes
+            self.requiredFreeGb = requiredFreeGb
+            self.line = line
+            self.percent = percent
+            self.reason = reason
+        }
     }
 
     /// What Computer alerts draws; nil from a read without it.
@@ -931,16 +1024,20 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
     }
 
     private enum CodingKeys: String, CodingKey {
-        case version, aiOverview, openRouterModels, openRouterPauses, sections, settings, macSteps, macStepWords,
-            pairedApps, connectorAddress, profile, hostComputer, hostPower, hostScreen, hostUnlock, automation,
-            yesterday, setupSteps, agentScopes, myConversationsNeeds, openPairingExpiresAt, lockedPairingExpiresAt,
-            usedPairingExpiresAt,
-            hiddenInLife, nightlyReport
+        case analyticsSince, diagnosticsSince
+        case version, reportingUnanswered, aiOverview, openRouterModels, openRouterPauses, sections, settings, macSteps,
+            macStepWords,
+            pairedApps, connectorAddress, profile, hostComputer, hostPower, hostScreen, hostUnlock, speechModels,
+            automation, yesterday, setupSteps, agentScopes, myConversationsNeeds, openPairingExpiresAt,
+            lockedPairingExpiresAt, usedPairingExpiresAt, hiddenInLife, nightlyReport, plugins
     }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         version = try c.decodeIfPresent(String.self, forKey: .version)
+        analyticsSince = try c.decodeIfPresent(Int64.self, forKey: .analyticsSince)
+        diagnosticsSince = try c.decodeIfPresent(Int64.self, forKey: .diagnosticsSince)
+        reportingUnanswered = try c.decodeIfPresent(Bool.self, forKey: .reportingUnanswered)
         aiOverview = try c.decodeIfPresent(AIAccountsOverview.self, forKey: .aiOverview)
         openRouterModels = try c.decodeIfPresent([OpenRouterCatalogModel].self, forKey: .openRouterModels)
         openRouterPauses = try c.decodeIfPresent([OpenRouterPause].self, forKey: .openRouterPauses)
@@ -951,6 +1048,7 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         hiddenInLife = try c.decodeIfPresent(HiddenInLife.self, forKey: .hiddenInLife)
         nightlyReport = try c.decodeIfPresent(NightlyReport.self, forKey: .nightlyReport)
         sections = try c.decode([Section].self, forKey: .sections)
+        plugins = try c.decodeIfPresent([PluginSummary].self, forKey: .plugins) ?? []
         macSteps = try c.decodeIfPresent([MacStep].self, forKey: .macSteps) ?? []
         setupSteps = try c.decodeIfPresent([ListedSetupStep].self, forKey: .setupSteps)
         macStepWords = try c.decodeIfPresent(MacStepWords.self, forKey: .macStepWords)
@@ -964,6 +1062,7 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         hostPower = try c.decodeIfPresent(HostPower.self, forKey: .hostPower)
         hostScreen = try c.decodeIfPresent(HostScreen.self, forKey: .hostScreen)
         hostUnlock = try c.decodeIfPresent(HostUnlock.self, forKey: .hostUnlock)
+        speechModels = try c.decodeIfPresent(SpeechModelsState.self, forKey: .speechModels)
         // Android's own pendant sync never shows on the iPhone.
         settings = try c.decode([Setting].self, forKey: .settings).filter {
             $0.key != PhoneSettingValues.Key.androidSyncOn
@@ -974,24 +1073,31 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
 
     public func settings(in section: String) -> [Setting] { settings.filter { $0.section == section } }
     public func setting(_ key: String) -> Setting? { settings.first { $0.key == key } }
+    public func pluginSettings(for pluginID: String) -> [Setting] {
+        let prefix = "plugin.\(pluginID)."
+        return settings.filter { $0.key.hasPrefix(prefix) }
+    }
 
     /// A step on the computer, by its id.
     public func macStep(_ id: String) -> MacStep? { macSteps.first { $0.id == id } }
 
-    /// Developer reporting's two standing switches, which the onboarding's last step shows as one (Windows setup's own
-    /// `reporting.setup` turns itself off once set up, so it is not one of them).
-    private static let reportingKeys: Set<String> = ["reporting.analytics", "reporting.diagnostics"]
-
-    /// Whether both standing developer reporting switches are on.
-    public var isReportingOn: Bool {
-        let reporting = settings.filter { Self.reportingKeys.contains($0.key) }
-        return !reporting.isEmpty && reporting.allSatisfy(\.value.isOn)
+    /// Desktop setup has its own, temporary permission. A missing row is not a choice.
+    public func reportingChoice(_ key: String) -> Bool? {
+        guard let row = setting(key), !row.isUnavailable, case .bool(let value) = row.value else { return nil }
+        return value
     }
 
-    /// Both standing developer reporting switches to `isOn`, in one change.
-    public func reportingChanges(isOn: Bool) -> [SettingChangeRequest.Change] {
-        settings.filter { Self.reportingKeys.contains($0.key) && $0.value.isOn != isOn }
-            .map { SettingChangeRequest.Change(key: $0.key, value: .bool(isOn)) }
+    public var reportingChoices: [String: Bool]? {
+        var choices: [String: Bool] = [:]
+        for key in ["reporting.analytics", "reporting.diagnostics"] {
+            guard let value = reportingChoice(key) else { return nil }
+            choices[key] = value
+        }
+        return choices
+    }
+
+    public var canInviteReporting: Bool {
+        reportingUnanswered == true && reportingChoices?.values.allSatisfy { !$0 } == true
     }
 
     /// A section's values line on the root (rows Life defines elsewhere `leading`, his defaults): its first changed
@@ -1019,13 +1125,17 @@ public struct SettingChangeRequest: Encodable, Sendable {
 
     public let changes: [Change]
     public let confirmed: Bool?
+    public let initialReporting: Bool?
     public let acceptsRetention: String?
 
     public init(key: String, value: SettingValue, confirmed: Bool, acceptsRetention: String? = nil) {
         self.init(changes: [Change(key: key, value: value)], confirmed: confirmed, acceptsRetention: acceptsRetention)
     }
 
-    public init(changes: [Change], confirmed: Bool = false, acceptsRetention: String? = nil) {
+    public init(
+        changes: [Change], confirmed: Bool = false, acceptsRetention: String? = nil, initialReporting: Bool = false
+    ) {
+        self.initialReporting = initialReporting ? true : nil
         self.changes = changes
         self.confirmed = confirmed ? true : nil
         self.acceptsRetention = acceptsRetention

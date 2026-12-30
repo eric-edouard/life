@@ -1,3 +1,5 @@
+import { statfsSync } from "node:fs";
+
 import type { ShapeReport } from "../../core/shape-report";
 import type { SourceName } from "../../core/source-name";
 import type { SourceEvent, SourceFile } from "../../records/source";
@@ -12,6 +14,33 @@ import type {
   Network,
   ReachHandles,
 } from "./networks";
+
+/** An export Life won't import, in words for him. */
+export class ExportRefused extends Error {
+  override name = "ExportRefused";
+}
+
+const MOST_EXPORT_BYTES = 8 * 1024 ** 3;
+const SPARE_DISK_BYTES = 1024 ** 3;
+
+/** Refuses what would not fit: more than any export holds, or more than this computer has room for. */
+export function refuseIfTooLarge(bytes: number, freeBytes: number) {
+  if (bytes > MOST_EXPORT_BYTES) {
+    throw new ExportRefused("This file is too large to be an export.");
+  }
+  const missing = bytes + SPARE_DISK_BYTES - freeBytes;
+  if (missing > 0) {
+    throw new ExportRefused(
+      `This computer needs ${Math.ceil(missing / 1e9)} GB more space to open this file.`
+    );
+  }
+}
+
+/** Available disk bytes at `dir`, for `refuseIfTooLarge`. */
+export const freeBytesAt = (dir: string) => {
+  const { bavail, bsize } = statfsSync(dir);
+  return bavail * bsize;
+};
 
 // The source contract: what Life knows about each source, in one descriptor. Each reader exports its descriptor; the
 // registry (`memory/units/sources.ts`) lists them in cut order. Code asks a source's kind or what it can do, never its name.
@@ -139,6 +168,24 @@ export interface JudgedImportPlan {
   source: SourceName;
 }
 
+/** Minimal read-only zip entry shape used by untrusted `.zip` export extractors. */
+export interface ZipEntry {
+  compressedSize: number;
+  externalFileAttributes: number;
+  fileName: string | Buffer;
+  openReadStream: () => Promise<AsyncIterable<Uint8Array>>;
+  uncompressedSize: number;
+}
+
+/** Minimal read-only zip archive shape passed into `ExportDoor.extractZip` from a statically bundled zip opener. */
+export interface ZipArchive {
+  close: () => void;
+  eachEntry: () => AsyncIterable<ZipEntry>;
+}
+
+/** Opens a `.zip` archive with raw (un-normalized) entry names (`decodeStrings: false`). */
+export type OpenZip = (path: string) => Promise<ZipArchive>;
+
 /** How `bun life import` brings in a source's own export: the one door (`importFolder`, `memory/intake/imports.ts`) picks the source whose `isExport` says yes. */
 export interface ExportDoor {
   /**
@@ -157,6 +204,12 @@ export interface ExportDoor {
     counts: Record<string, unknown>;
     isUnreadable?: true;
   };
+  /** Untrusted `.zip` extractor for a source that accepts zipped exports (`extractWhatsappZip`): returns the extracted path in `intoDir`, or `null` if the zip is not this source's export. */
+  extractZip?: (
+    zipPath: string,
+    intoDir: string,
+    opts: { maxBytes?: number; openZip: OpenZip }
+  ) => Promise<string | null>;
   /** The messages whose files it brought, written from `since` on: what an import describes. None when an import only keeps it, for its source's own reader. */
   filesOf?: (since: Date) => SourceEvent[];
   /** Whether `path` (a folder or a file) is this source's export. */

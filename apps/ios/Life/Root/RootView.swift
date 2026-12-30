@@ -23,6 +23,9 @@ struct RootView: View {
     }
 
     private struct OverlayContext {
+        var kind = ThreadWireEntry.About.Kind.request
+        /// How a closed card stands (`RequestThreadItem.replyLine`).
+        var line: String?
         let ref: String
         let title: String
         let matter: String?
@@ -41,7 +44,6 @@ struct RootView: View {
     @Environment(HostMoveState.self) private var hostMove
     @Environment(PartyBook.self) private var parties
     @Environment(Toasts.self) private var toasts
-    @Environment(ReadStore<AgentWorkNow>.self) private var agentWork
     @Environment(ReadStore<PersonNow>.self) private var person
     @Environment(ReadStore<Matter>.self) private var matters
     @Environment(ReadStore<SettingsView>.self) private var settings
@@ -51,12 +53,15 @@ struct RootView: View {
     @Environment(CaptureStore.self) private var capture
     @Environment(\.library) private var library
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// What is open over the thread: only `OutsideThread`'s cases.
     @State private var door = OutsideThreadDoor()
     @Namespace private var pageZoom
     @State private var links = RootLinks()
+    /// The address tapped in a chat, while he picks its maps app.
+    @State private var addressToOpen: String?
     /// A password field on a page has focus (`SecretFieldFocused`): no Ask Life field.
     @State private var isTypingSecret = false
     @State private var text = ""
@@ -100,7 +105,7 @@ struct RootView: View {
     @Environment(\.systemRailEdge) private var sideBar
 
     private var showsDedicatedOnboarding: Bool {
-        !life.isPaired || life.pairOffer?.isFirst == true
+        !life.isPaired || life.pairOffer?.isFirst == true || onboarding.isAgain
             || (onboarding.record.showsFlow && !onboarding.isPutOff)
     }
 
@@ -137,7 +142,7 @@ struct RootView: View {
         switch page {
         case .settings, .settingsPage, .settingInfo, .settingDetail, .settingsWaiting, .setupStep, .reachComputer,
             .aiSheet, .ownWords, .savedWords, .privacySheet, .phoneSheet, .settingsAsk, .computerSleepNow,
-            .computerUnlock, .finishAtComputer, .gallery:
+            .computerUnlock, .finishAtComputer, .gallery, .voiceLanguages:
             "settings"
         case .computerBackup: "backup"
         case .computerScreen: "computer_screen"
@@ -151,7 +156,6 @@ struct RootView: View {
         case .artifact: "artifact_preview"
         case .chatPage, .chatInfo, .messageVersions, .forward: "chat_send"
         case .archivedChats: "chat_list"
-        case .agentWork: "activity"
         default: "other"
         }
     }
@@ -262,12 +266,16 @@ struct RootView: View {
         // Nor over the other tab: a focused Life field never keeps it up over the chat list.
         .onChange(of: door.selectedTab) { old, _ in
             dismissKeyboard()
+            if let edit = cards.draftEdit(), edit.isAnsweringCard { cards.setAsideDraftEdit(edit.ref) }
             if old == .life { thread.closeReopenedQuestions() }
         }
         // Suspend Life's shared microphone whenever the visible destination hides the composer (file, artifact,
         // Pendant, Settings, modal, other tab, secret field or phrase), while keeping Matter -> main continuous.
         .onChange(of: isLifeComposerVisible) { _, visible in
             if !visible { dictationRun.suspend(clearProblem: false) }
+        }
+        .onChange(of: fieldOwner) { old, new in
+            handleComposerOwnerChange(from: old, to: new)
         }
         .onChange(of: showsDedicatedOnboarding) { _, shown in
             if shown { dictationRun.suspend(clearProblem: true) }
@@ -344,7 +352,7 @@ struct RootView: View {
             await thread.opened(
                 field: ComposerRest(
                     text: text, isFocused: isAsking,
-                    isDictating: library?.hasActiveDictation(at: .now) == true || thread.heyLifeBubble != nil,
+                    isDictating: sync.isDictating || thread.heyLifeBubble != nil,
                     hasAttachments: !attachments.isEmpty))
         }
         // A new card's push reads the asks again; a tapped notification opens the full-screen Ask directly with zero
@@ -372,10 +380,16 @@ struct RootView: View {
         // A draft for the chat he is looking at lands on it: no banner says so again.
         .onAppear {
             life.readScreenInFront = { [door, cards] in door.screenInFront(cards: cards) }
+            thread.onLiveVoiceAct = { [life, library, sync] in
+                guard UIApplication.shared.applicationState == .active else { return }
+                life.startLiveVoice(greets: true, library: library) { from, to in
+                    await sync.perform(.playbackQuiet(from: from, to: to))
+                }
+            }
             dictationRun.dictation.liveDestination = { [door, cards, matters, person, life] in
                 guard door.hasLifeComposer else { return nil }
                 if let edit = Self.activeDraftEdit(door: door, cards: cards, matters: matters, life: life) {
-                    return "composer:draft:\(edit.ref):\(edit.isByHand ? "\(edit.bubble)" : "change")"
+                    return "composer:draft:\(edit.composerKey)"
                 }
                 return ComposerOwner.current(door: door, cards: cards, matters: matters, people: person)
                     .recoveryTargetKey
@@ -438,9 +452,13 @@ struct RootView: View {
         // His "Hey Life" ask as soon as Life hears it, then its steps, whatever became of its bubble.
         .task(id: visibility.isOnScreen && life.isPaired) {
             guard visibility.isOnScreen, life.isPaired else { return }
+            await life.refreshLiveVoice()
+        }
+        .task(id: visibility.isOnScreen && life.isPaired) {
+            guard visibility.isOnScreen, life.isPaired else { return }
             await life.followThread()
         }
-        // What his workers are doing, for the agents' pill: read while the app is on screen.
+        // What his workers are doing, for the session pill: read while the app is on screen.
         .task(id: visibility.isOnScreen && life.isPaired) {
             guard visibility.isOnScreen, life.isPaired else { return }
             await life.followAgentWork()
@@ -504,6 +522,10 @@ struct RootView: View {
                     openAppURL(url, isInApp: true)
                     return .handled
                 }
+                if let address = MapsApp.address(in: url) {
+                    openInMaps(address)
+                    return .handled
+                }
                 guard let ref = URL.lifeRef(url) else { return .systemAction }
                 let activeAskRef: String? =
                     if case .ask(let presentation) = door.topField { cards.openedAsk(for: presentation.id) } else {
@@ -516,8 +538,26 @@ struct RootView: View {
                 return .handled
             }
         )
+        .mapsMenu($addressToOpen, opens: mapsApps, open: openInMaps)
         .font(.body15)
         .tint(Palette.fg)
+    }
+
+    private var mapsApps: [MapsApp] {
+        MapsApp.offered { app in
+            app.probe.map { isAppInstalled($0, isEveryAppInstalled: isEveryAppInstalled) } ?? false
+        }
+    }
+
+    /// An address tapped in a chat: at once in the one maps app here, else he picks.
+    private func openInMaps(_ address: String) {
+        let apps = mapsApps
+        if apps.count == 1, let only = apps.first { openInMaps(only, address) } else { addressToOpen = address }
+    }
+
+    private func openInMaps(_ app: MapsApp, _ address: String) {
+        guard let url = app.url(for: .init(address: "", name: address)) else { return }
+        UIApplication.shared.open(url)
     }
 
     /// Routes system `TabView` taps (e.g. Duo vertical rail) through the same tab-switch and root-pop behavior as
@@ -537,8 +577,7 @@ struct RootView: View {
             .modifier(
                 MainSessionPillHost(
                     settingsCenterY: sideBar == nil ? settingsCenterY : nil,
-                    isVisible: door.isRootVisible(.life) && !showsDedicatedOnboarding
-                        && !(phoneLayout == .desktop && life.isOutOfReach),
+                    isVisible: isSessionPillVisible,
                     isExpanded: $isSessionPillExpanded
                 )
             )
@@ -553,6 +592,10 @@ struct RootView: View {
             .onChange(of: sizeClass) { _, _ in
                 settingsCenterY = nil
             }
+    }
+
+    private var isSessionPillVisible: Bool {
+        door.isRootVisible(.life) && !showsDedicatedOnboarding && !(phoneLayout == .desktop && life.isOutOfReach)
     }
 
     /// What stands between the pill and the words resting under it: on the rail, as much as between the screen's top and
@@ -613,12 +656,6 @@ struct RootView: View {
         .background {
             Palette.bg.ignoresSafeArea()
             OnboardingAmbientGlow()
-        }
-        // Outside the bar, the work pill keeps its room without raising the bar's blur.
-        .safeAreaInset(edge: .bottom, spacing: Metrics.Spacing.zero) {
-            if !EdgeBlur.isBehindWorkPill(phoneLayout), !isTypingSecret {
-                AgentWorkPillSlot(under: nil, isAsking: isAsking)
-            }
         }
         .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }
         .modifier(SetupLineObserver(shown: $setupLine))
@@ -705,6 +742,8 @@ struct RootView: View {
                     isAccessibility ? shortAsk : "Ask Life about this…"
                 }
             return OverlayContext(
+                kind: (ownerRequest ?? ask?.asked)?.draft.map { $0.isMail ? .mail : .message } ?? .request,
+                line: ask?.replyLine,
                 ref: ref,
                 title: title,
                 matter: ownerRequest?.conversationMatter,
@@ -720,6 +759,7 @@ struct RootView: View {
                     isAccessibility ? shortAsk : "Ask or tell Life about this"
                 }
             return OverlayContext(
+                kind: .matter,
                 ref: presentation.matterId,
                 title: title,
                 matter: presentation.matterId,
@@ -729,6 +769,7 @@ struct RootView: View {
             guard person[presentation.ref].value != nil else { return nil }
             let title = presentation.name ?? parties.byRef[presentation.ref]?.name ?? "this person"
             return OverlayContext(
+                kind: .person,
                 ref: presentation.ref,
                 title: title,
                 matter: nil,
@@ -754,13 +795,14 @@ struct RootView: View {
     func bottomBar(under page: OutsideThreadDoor.Shown? = nil) -> some View {
         let hasComposer = !isTypingSecret && (page?.what.isFieldPage ?? true)
         return VStack(spacing: Metrics.Spacing.zero) {
-            if !isTypingSecret, page != nil || EdgeBlur.isBehindWorkPill(phoneLayout) {
-                AgentWorkPillSlot(under: page?.what, isAsking: isAsking)
-            }
             // A file, artifact, Pendant, or Settings screen fills its page: nothing to ask there.
             if hasComposer { askField }
             CompactTabsSlot(layer: page?.id.uuidString ?? AppTab.life.rawValue)
         }
+        .environment(
+            \.isTopLayer,
+            page.map { door.isTopLayer($0.id, in: $0.tab) } ?? door.isRootVisible(.life)
+        )
         // Transparent top breathing room extends iOS 26's native `.soft` scroll edge blur higher above the composer.
         .padding(.top, hasComposer ? Metrics.Spacing.l : Metrics.Spacing.zero)
     }
@@ -773,14 +815,11 @@ struct RootView: View {
         of page: OutsideThread, fallbackAskPages: [UUID] = [], cards: ThreadRequests, matters: ReadStore<Matter>
     ) -> String? {
         if case .matter(let presentation) = page {
-            // The draft its page draws (`MatterFullScreenView`).
-            return matters[presentation.matterId].value?.requestsForOwner.first {
-                $0.draft != nil && ($0.reviewFiles ?? []).isEmpty
-            }?.ref
+            return cards.composerRef(onMatter: matters[presentation.matterId].value?.requestsForOwner ?? [])
         }
         guard case .ask(let presentation) = page else { return nil }
         return switch presentation.kind {
-        case .ref(let id, _, _), .evidence(let id, _, _): id
+        case .ref(let id, _, _), .evidence(let id, _, _): cards.latestRef(from: id)
         default:
             cards.openedAsk(for: presentation.id)
                 ?? (fallbackAskPages.isEmpty ? nil : cards.openRef(onTop: fallbackAskPages))
@@ -790,13 +829,25 @@ struct RootView: View {
     /// The active draft edit when its Ask or matter page is on top, or when editing a live draft inline on the Life
     /// thread root; an edit under another page never hijacks Life's chat field.
     private var activeDraftEdit: DraftEdit? {
-        Self.activeDraftEdit(door: door, cards: cards, matters: matters, life: life)
+        guard !isFieldHeldByPendant else { return nil }
+        return Self.activeDraftEdit(door: door, cards: cards, matters: matters, life: life)
     }
 
     @MainActor private static func activeDraftEdit(
         door: OutsideThreadDoor, cards: ThreadRequests, matters: ReadStore<Matter>, life: LifeStore
     ) -> DraftEdit? {
         guard let edit = cards.draftEdit() else { return nil }
+        if edit.isAnsweringCard {
+            guard let ask = cards.askOnAMatter(edit.ref), ask.isAnswerable,
+                let card = ask.requestForOwner, card.cardVersion == edit.cardVersion
+            else { return nil }
+            if let top = door.topField {
+                return askRef(of: top, fallbackAskPages: door.askPages, cards: cards, matters: matters) == edit.ref
+                    ? edit : nil
+            }
+            return door.selectedTab == .life && cards.canAnswerCardInThread(edit.ref, cardVersion: edit.cardVersion)
+                ? edit : nil
+        }
         if let top = door.topField {
             return askRef(of: top, fallbackAskPages: door.askPages, cards: cards, matters: matters) == edit.ref
                 ? edit : nil
@@ -830,7 +881,9 @@ struct RootView: View {
             // While naming or editing a draft on the active tab's top page, the field binds directly to `ThreadRequests`'s
             // own state (`namingWords` / `draftEditWords`) so the visible text has one owner until accepted or cancelled.
             let isNaming = activeNamingRef != nil
-            let isEditingDraft = activeDraftEdit != nil
+            let edit = activeDraftEdit
+            let owner = fieldOwner
+            let isEditingDraft = edit != nil
             let fieldText: Binding<String> =
                 if isNaming {
                     Binding(get: { cards.namingWords }, set: { cards.namingWords = $0 })
@@ -841,12 +894,12 @@ struct RootView: View {
                 }
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 if let changedReminder, changedReminder.asks == .change {
-                    ReminderChanges(reminder: changedReminder.reminder) { send($0) }
+                    ReminderChanges(reminder: changedReminder.reminder) { send($0, owner: owner, edit: edit) }
                         .disabled(!text.isEmpty)
                         .appears(Motion.fade)
                 }
                 AskField(
-                    owner: fieldOwner,
+                    owner: owner,
                     text: fieldText,
                     attachments: $attachments, canAttach: !isNaming,
                     canTakeShares: door.isTopLayer(nil, in: .life), startsTalking: startsTalking ? $startsTalking : nil,
@@ -860,8 +913,8 @@ struct RootView: View {
                     spokenPrompt: isNaming ? nil : changedReminder?.spokenPrompt,
                     promptSuggestion: thread.offeredPromptSuggestion,
                     pendant: pendantComposer,
-                    pendantNotice: activeDraftEdit == nil ? pendantNotice : nil,
-                    draftEdit: activeDraftEdit,
+                    pendantNotice: edit == nil ? pendantNotice : nil,
+                    draftEdit: edit,
                     send: isNaming
                         ? { _, _ in
                             isAsking = false
@@ -869,8 +922,9 @@ struct RootView: View {
                                 #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                             let target = life.pairedLife
                             Task { await life.nameTyped(for: target) }
-                        } : { send($0, input: $1) },
-                    onQueue: fieldOwner == .thread && thread.canStop && !isNaming
+                        } : { send($0, owner: owner, edit: edit, input: $1) },
+                    onQueue: fieldOwner == .thread && thread.canStop && !isNaming && !isEditingDraft
+                        && !isAnsweringQuestion
                         ? { queueSend($0, input: $1) } : nil,
                     stop: { Task { await thread.stop() } },
                     cancelDraftEdit: cancelDraftEdit,
@@ -878,9 +932,11 @@ struct RootView: View {
                     cancelMessageTarget: {
                         Motion.animate { thread.replyTarget = nil }
                     },
+                    liveVoice: threadLiveVoice(isNaming: isNaming, isEditingDraft: isEditingDraft),
+                    liveVoiceSession: fieldOwner == .thread ? life.liveVoiceSession : nil,
                     pickQuickEdit: { label in
                         cards.setDraftEditWords(label)
-                        send(label)
+                        send(label, owner: owner, edit: edit)
                     },
                     dictationRun: dictationRun
                 )
@@ -1059,6 +1115,27 @@ struct RootView: View {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
+    /// Single owner for Life's shared composer state across push, pop, replace and loading-to-resolved transitions.
+    /// Lives on `RootView` (never gated on `isTopLayer` inside an individual `AskField`) so opening or closing a
+    /// pushed page always clears draft text, attachments/uploads and active or writing dictation exactly once.
+    private func handleComposerOwnerChange(from old: ComposerOwner, to new: ComposerOwner) {
+        if old.disarmsPendingSend(into: new) {
+            dictationRun.dictation.disarmSend()
+        }
+        guard !old.continuesComposer(into: new) else { return }
+        let hadState =
+            activeDraftEdit != nil || !text.isEmpty || !attachments.isEmpty
+            || dictationRun.dictation.phase != .rest
+        if activeDraftEdit == nil, !text.isEmpty { text = "" }
+        if !attachments.isEmpty {
+            attachments.forEach { life.uploads.remove($0.upload) }
+            attachments = []
+        }
+        if hadState {
+            dictationRun.suspend(clearProblem: true)
+        }
+    }
+
     /// Back to the thread on Life, nothing open over it.
     private func toThread(animated: Bool = true) {
         door.closeAll(in: .life, animated: animated)
@@ -1070,7 +1147,7 @@ struct RootView: View {
 
     /// Sends pending draft hand-backs, queued card answers, and offline typed asks once Life is reachable again.
     private func flushOnReconnect() async {
-        await life.sendLiveActivityTokens()
+        Task { [life] in await life.sendLiveActivityTokens() }
         await life.flushQueued()
         await thread.sendWaiting(screen: screenInFront)
     }
@@ -1164,7 +1241,9 @@ struct RootView: View {
             show(.ask(.voices()))
         case .agentWork:
             guard !showsDedicatedOnboarding else { return }
-            show(.agentWork)
+            toThread(animated: false)
+            // Out of reach, the desktop hides the pill behind its own notice: it never opens later by itself.
+            isSessionPillExpanded = isSessionPillVisible
         case .computerScreen:
             guard !showsDedicatedOnboarding else { return }
             // His hands are on the computer as it opens: a link from outside stops at the page with its button.
@@ -1218,10 +1297,35 @@ struct RootView: View {
         }
     }
 
-    private func send(_ words: String, input: MainSessionRequest.Input? = nil) {
+    private func send(_ words: String, owner: ComposerOwner, edit: DraftEdit?, input: MainSessionRequest.Input? = nil) {
+        guard owner == fieldOwner, edit == activeDraftEdit else { return }
+        // Answering a card option that needs words (or "Something else") in the shared composer: goes directly through
+        // `answerTapped` with the exact card version seen, never to `ask_life` or a person.
+        if let edit, case .answeringCard(let option, _) = edit.kind {
+            let trimmed = words.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, !life.state(of: .answer(ref: edit.ref)).isRunning else { return }
+            guard let ask = cards.askOnAMatter(edit.ref), ask.isAnswerable,
+                let card = ask.requestForOwner, card.cardVersion == edit.cardVersion
+            else {
+                cards.setAsideDraftEdit(edit.ref)
+                return
+            }
+            let request = AnswerRequest(
+                ref: edit.ref, options: option.map { [$0] } ?? [], note: trimmed, cardVersion: edit.cardVersion)
+            // Dictation can send directly without first updating the field.
+            cards.setDraftEditWords(words)
+            guard let submission = cards.captureDraftEditSubmission() else { return }
+            let target = life.pairedLife
+            Task {
+                await life.answerTapped(request, on: card, for: target) { outcome in
+                    if cards.settleCardAnswer(submission, request: request, as: outcome) { isAsking = false }
+                }
+            }
+            return
+        }
         // Hand-editing a draft in the same persistent field updates the draft and stays on the Ask; capture the
         // session and exact visible words at Send tap time so nothing entered after the tap is ever consumed or cleared.
-        if activeDraftEdit != nil, let submission = cards.captureDraftEditSubmission() {
+        if edit != nil, let submission = cards.captureDraftEditSubmission() {
             guard submission.isComplete,
                 !life.state(of: .answer(ref: submission.edit.ref)).isRunning
             else { return }
@@ -1265,7 +1369,8 @@ struct RootView: View {
         let sent =
             if let about {
                 thread.tell(
-                    about: about.ref, titled: about.title, matter: about.matter, words, files: files, input: input)
+                    about: .init(about.kind, ref: about.ref, title: about.title, line: about.line),
+                    matter: about.matter, words, files: files, input: input)
             } else {
                 thread.ask(words, files: files, screen: sentFrom, input: input)
             }
@@ -1290,7 +1395,7 @@ struct RootView: View {
     }
 
     private func queueSend(_ words: String, input: MainSessionRequest.Input? = nil) {
-        guard !isResolvingOverlay else { return }
+        guard fieldOwner == .thread, activeDraftEdit == nil, thread.replyTarget?.question == nil else { return }
         let files = attachments.compactMap(\.sent)
         guard files.count == attachments.count else { return }
         let screen = Onboarding.screen(
@@ -1379,6 +1484,7 @@ struct RootView: View {
     }
 
     private func handleNotificationRoute(_ route: NotificationRoute) {
+        if case .chatMessagesRemoved = route {} else { onboarding.isAgain = false }
         dismissKeyboard()
         switch route {
         case let .requestForOwner(pushId, card, origin, client, name):
@@ -1448,8 +1554,28 @@ struct RootView: View {
         }
     }
 
+    private func threadLiveVoice(isNaming: Bool, isEditingDraft: Bool) -> ComposerLiveVoice? {
+        guard fieldOwner == .thread, !isNaming, !isEditingDraft, life.liveVoiceInfo != nil else { return nil }
+        return ComposerLiveVoice(
+            isAvailable: true,
+            isActive: life.liveVoiceSession.isOpen,
+            start: { startLiveVoice(greets: false) }
+        )
+    }
+
+    private func startLiveVoice(greets: Bool) {
+        life.startLiveVoice(greets: greets, library: library) { from, to in
+            await sync.perform(.playbackQuiet(from: from, to: to))
+        }
+    }
+
     private func readForTap(pushId: String? = nil, entryId: Int? = nil) {
-        Task { await life.readForTap(pushId: pushId, entryId: entryId, calendar: Calendar.current) }
+        Task {
+            let startsLiveVoice = await life.readForTap(pushId: pushId, entryId: entryId, calendar: Calendar.current)
+            if startsLiveVoice, UIApplication.shared.applicationState == .active {
+                startLiveVoice(greets: true)
+            }
+        }
     }
 
     private func cardPushed() {
@@ -1465,7 +1591,7 @@ struct RootView: View {
         suggestionFollowUpTask = Task {
             async let design: Void = life.refreshDesignCatalog()
             async let asks: Void = life.refreshItems()
-            // An answer may have handed work on: a worker's turn starts, and the agents' pill shows it.
+            // An answer may have handed work on: a worker's turn starts, and the session pill shows it.
             async let work: Void = life.refreshAgentWork()
             _ = await (design, asks, work)
             // T3 samples prompt suggestions asynchronously after turn completion (5 s server bound).
@@ -1492,7 +1618,10 @@ struct RootView: View {
         }
         let isTalkTap = TalkToLifeIntent.isOpening
         TalkToLifeIntent.isOpening = false
-        switch LinkAction(url: url, isPairLink: offer != nil, isPairing: life.pairOffer?.phase == .pairing) {
+        let action = LinkAction(url: url, isPairLink: offer != nil, isPairing: life.pairOffer?.phase == .pairing)
+        // Something he asked for is behind setup opened again: it makes way.
+        if case .ignore = action {} else { onboarding.isAgain = false }
+        switch action {
         case .pair:
             guard let offer else { return }
             offer.isFirst = !life.isPaired
@@ -1537,6 +1666,7 @@ private struct ThreadJumpButton: View {
     var body: some View {
         let unread = thread.unreadAbove
         let isShown = door.selectedTab == .life && (unread != nil || thread.showsScrollToBottom)
+        let isFaded = thread.hidesFloatingPills
         GlassEffectContainer {
             if isShown {
                 NewMessagesPill(waiting: unread.map { .unreadAbove($0.count) } ?? .nothing) {
@@ -1547,39 +1677,12 @@ private struct ThreadJumpButton: View {
                 .appears(AnyTransition(GlassTravel(edge: .bottom)))
             }
         }
+        .opacity(isFaded ? 0 : 1)
+        .allowsHitTesting(!isFaded)
+        .accessibilityHidden(isFaded)
+        .motion(Motion.toast, value: isFaded)
         .motion(Motion.toast, value: isShown)
         .motion(Motion.toast, value: unread)
-    }
-}
-
-/// Isolated observer for `agentWork.value` so agent progress ticks never invalidate `RootView.body` during scroll.
-private struct AgentWorkPillSlot: View {
-    let page: OutsideThread?
-    let isAsking: Bool
-    @Environment(OutsideThreadDoor.self) private var door
-    @Environment(ReadStore<AgentWorkNow>.self) private var agentWork
-
-    init(under page: OutsideThread?, isAsking: Bool) {
-        self.page = page
-        self.isAsking = isAsking
-    }
-
-    var body: some View {
-        let isShownHere: Bool =
-            switch page {
-            case .file?, .artifact?, .agentWork?, .pendant?, .settings?, .settingsPage?: false
-            default: door.selectedTab == .life && !isAsking
-            }
-        let isVisible = isShownHere && !(agentWork.value?.running.isEmpty ?? true)
-        Group {
-            if isShownHere, let now = agentWork.value, !now.running.isEmpty {
-                AgentWorkPill(now: now) { zoomFrom in door.open(.agentWork, zoom: .of(zoomFrom)) }
-                    .padding(.bottom, Metrics.Spacing.xs)
-                    .appears(AnyTransition(GlassTravel(edge: .bottom)))
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .motion(Motion.toast, value: isVisible)
     }
 }
 

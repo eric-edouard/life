@@ -141,14 +141,17 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
 
         public let id: String
         public let at: String
+        /// Sent only when the pendant was confirmed paused at the press, with `turns: []`.
+        public let isPaused: Bool?
         public let turns: [Turn]
 
-        public init?(id: String, at: Date, turns: [Turn]) {
-            guard UUID(uuidString: id) != nil, turns.count <= 128,
+        public init?(id: String, at: Date, turns: [Turn] = [], isPaused: Bool = false) {
+            guard UUID(uuidString: id) != nil, (!isPaused || turns.isEmpty), turns.count <= 128,
                 turns.reduce(0, { $0 + $1.text.utf16.count }) <= 8_000
             else { return nil }
             self.id = id
             self.at = MainSessionRequest.instant(at)
+            self.isPaused = isPaused ? true : nil
             self.turns = turns
         }
     }
@@ -207,6 +210,8 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     /// An instant to the millisecond, as Life keys a wake by it (`wakeStart`).
     static func instant(_ date: Date) -> String { date.formatted(.wire) }
     public static let stop = Self(stop: true)
+    /// The Stop of a question's ask, whose key a later tap uses again: it ends only what he wrote up to `at`.
+    public static func stop(at: Date) -> Self { Self(stop: true, wroteAt: instant(at)) }
     /// Stops one under-way handed work row by its thread entry and kind.
     public static func stopHanded(entry: Int, kind: ThreadWireEntry.Handed.Kind) -> Self {
         Self(handed: HandedStop(entry: entry, kind: kind.rawValue), stop: true)
@@ -242,6 +247,8 @@ public enum MainSessionAct: Equatable, Sendable {
     case fix
     /// A setting Life changed on his words: the phone reads `read_settings` again on receipt.
     case setting
+    /// Life starts a live voice conversation on his explicit request in this turn.
+    case liveVoice
 
     public init?(_ o: [String: Any]) {
         switch o["kind"] as? String {
@@ -257,6 +264,7 @@ public enum MainSessionAct: Equatable, Sendable {
             self = .requestForOwner(requestForOwner)
         case "fix": self = .fix
         case "setting": self = .setting
+        case "liveVoice": self = .liveVoice
         default: return nil
         }
     }

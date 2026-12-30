@@ -32,6 +32,8 @@ class SettingsModel(
     private val api: () -> LifeAPI?,
     private val scope: CoroutineScope,
     private val follow: (SettingsView) -> Unit = {},
+    private val onReportingPick: (String, Boolean) -> Unit = { _, _ -> },
+    private val onReportingAnswer: (String, Boolean) -> Unit = { _, _ -> },
     private val onTranscriptionOff: () -> Unit = {},
     private val beforeRead: () -> Any? = { null },
     private val afterRead: (SettingsView, Any?) -> Unit = { _, _ -> },
@@ -228,7 +230,7 @@ class SettingsModel(
         val api = lifeOf(setting) ?: return SettingSave.Refused(LifeError.NotPaired.reason)
         val key = setting.key
         val mine = picks(key, if (to == JsonNull) setting.default else to)
-        val save = saves.pick(key) { send(api, key, to, confirmed, acceptsRetention) }
+        val save = saves.pick(key) { send(api, key, mine, to, confirmed, acceptsRetention) }
         // A newer pick is on its way: this one's end says nothing about it.
         if (newest[key] == mine) end(api, key, mine, save)
         return save
@@ -274,7 +276,7 @@ class SettingsModel(
             scope.launch {
                 val save = saves.change(
                     key, read = { read(api)?.setting(key)?.takeIf { !it.isUnavailable }?.value }, by = by,
-                    send = { send(api, key, it, confirmed, acceptsRetention) },
+                    send = { send(api, key, mine, it, confirmed, acceptsRetention) },
                 )
                 end(api, key, mine, save)
                 // Paired again meanwhile: how the last computer's change ended is said to nobody.
@@ -292,11 +294,11 @@ class SettingsModel(
 
     /** What already stands on this phone, found by it or set by him outside Settings: saved with no question, and shown
      * whether Life has it yet or not. */
-    suspend fun save(key: String, value: JsonElement): SettingSave {
+    suspend fun save(key: String, value: JsonElement, confirmed: Boolean = false): SettingSave {
         val api = current() ?: return SettingSave.Refused(LifeError.NotPaired.reason)
         standing[key] = value
         val mine = picks(key, value)
-        val save = saves.pick(key) { send(api, key, value, confirmed = false) }
+        val save = saves.pick(key) { send(api, key, mine, value, confirmed = confirmed) }
         if (newest[key] == mine) end(api, key, mine, save)
         if (save == SettingSave.Saved && holds(api) && standing[key] == value) standing.remove(key)
         return save
@@ -322,6 +324,10 @@ class SettingsModel(
 
     private fun picks(key: String, shown: JsonElement): Int {
         if (key == "transcription" && !shown.isOn) onTranscriptionOff()
+        if (key == "reporting.analytics" || key == "reporting.diagnostics") {
+            answered++
+            onReportingPick(key, shown.isOn)
+        }
         picked[key] = shown
         refusals.remove(key)
         return ((newest[key] ?: 0) + 1).also { newest[key] = it }
@@ -368,6 +374,7 @@ class SettingsModel(
     private suspend fun send(
         api: LifeAPI,
         key: String,
+        pick: Int,
         value: JsonElement,
         confirmed: Boolean,
         acceptsRetention: String? = null,
@@ -381,6 +388,9 @@ class SettingsModel(
         val isLost = failure?.isLost == true
         if (!holds(api)) return failure?.let { SettingSave.Refused(it.reason) } ?: SettingSave.Saved
         answered++
+        if (pick == newest[key] && (key == "reporting.analytics" || key == "reporting.diagnostics")) {
+            onReportingAnswer(key, failure == null && value.isOn)
+        }
         // Before the read: whatever lands from here on was asked after it.
         if (isLost) unknowns[key] = value else if (failure == null) unknowns.remove(key)
         val now = read(api)?.setting(key)?.takeIf { !it.isUnavailable }

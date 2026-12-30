@@ -19,9 +19,12 @@ You talk to Life in one running conversation on your iPhone, Android phone or Ma
 
 ## Questions and actions
 
-- Questions about your messages, emails, notes, recordings, photos, people and plans.
+- Questions about your messages, emails, notes, recordings, recent Phone and FaceTime calls, photos, people and plans.
 - Actions: draft a reply, save a fact to memory, add a to-do, set a reminder, change a setting or start an agent.
 - Direct sends: tell Ask Life to send a message, and it can send without a second approval when the recipient is certain. See [Approve and send a message](../messaging/approve-and-send-a-message.md).
+- Live voice: when a live-voice plugin (such as `gemini-live` or `chatgpt-live`) is enabled, you can start a live spoken conversation inside the Life chat.
+- Private codes: when an answer references a message containing a code you kept in **Codes and passwords**, Life shows a locked reveal row that opens only on your device with biometrics or your passcode; the code itself is not sent to the AI provider.
+- Top pill: tap the pill at the top of the **Life** tab to switch Ask Life's AI provider, model and thinking effort inline, view running agents, or see status blocks from enabled plugins.
 
 ## Attach files and share to Life
 
@@ -31,9 +34,10 @@ You talk to Life in one running conversation on your iPhone, Android phone or Ma
 ## Follow up and stop
 
 - Send another message while Life is working to add to your question.
-- On iPhone, hold **Send** and choose **Queue** to send a message after the current answer.
+- On iPhone and Android, hold **Send** and choose **Queue** to send a follow-up message after the current answer. Queued messages survive app restarts.
 - Ask for parts in order, such as one result first and another after it, and each part appears as soon as it is ready.
-- Tap **Stop** to end the answer.
+- Tap **Stop** to end the answer. Without a connection it says **Stopping…** until your computer confirms it.
+- Tap **Don’t send** under a message that is waiting for a connection to remove it.
 - Answers can include places, photos, link cards, contacts to call, questions you answer with a tap, decision cards, a list of what Life changed, and interactive visuals.
 - After an answer, the message field can suggest your next question. Turn this off under **Suggestions** in **Settings**, **Phone**.
 
@@ -43,7 +47,7 @@ Ask Life needs your computer awake and reachable.
 
 - Reads: Your question, attached files, recent context, open matters and references to what is open on your screen.
 - Stored: The conversation and attachments stay on your computer. Deleting a turn removes its text. Its files go once no other turn, open work or card needs them.
-- Leaves your computer: Your AI provider receives the question, files and context needed to answer. On iPhone, a Live Activity sends your question and the answer's first line through Life's push relay and Apple. See [What leaves your computer](../privacy-and-security/what-leaves-your-computer.md).
+- Leaves your computer: Your AI provider receives the question, files and context needed to answer. On iPhone, a Live Activity sends a compressed, AES-256-GCM encrypted snapshot (keyed per paired iPhone) plus delivery metadata and a fixed start alert through Life's push relay and Apple; only that iPhone decrypts it. See [What leaves your computer](../privacy-and-security/what-leaves-your-computer.md).
 - Who approves: You ask from your paired phone or Mac app. An assistant you connected, such as ChatGPT or Claude, can also ask in your name.
 - Turn it off: Delete turns through Life, or remove a device in **Settings**, **Security**, **Connected apps**.
 - Limits: Life's secret filter does not check attached files. Agents started from Ask Life run programs as your computer user. See [Agent limits and approvals](../privacy-and-security/agent-limits-and-approvals.md).

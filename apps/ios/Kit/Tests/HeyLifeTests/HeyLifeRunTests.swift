@@ -116,7 +116,7 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
                     spokenCancels.append(ask)
                     change { _ = $0.spokenCancelled(ask: ask) }
                 },
-                dismissHeld: { [self] ask in change { $0.dismissHeld(ask: ask) } },
+                dismiss: { [self] ask, why in change { $0.dismiss(ask: ask, why: why) } },
                 checking: { [self] ask, wait, end in change { $0.checking(ask: ask, wait, end) } },
                 send: { [self] words, ask, speechEnd in
                     var took = false
@@ -351,7 +351,7 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
     }
 
     /// The words on screen say a check only while one is in flight, whatever ends it.
-    @Test(arguments: ["not_his", "request_failed", "no_wake"])
+    @Test(arguments: ["not_his", "request_failed"])
     func theCheckIsSaidOnlyWhileItRuns(why: String) async {
         let world = World()
         world.holdsCheck = true
@@ -359,8 +359,44 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
         await world.askThenQuiet()
         #expect(world.asks.shown?.waitingOn == .confirming)
         await world.release()
-        #expect(world.asks.shown?.waitingOn == (why == "no_wake" ? .missedWake : .recording))
+        #expect(world.asks.shown?.waitingOn == .recording)
         #expect(world.sent.isEmpty)
+    }
+
+    @Test func noHeyLifeInHisWordsClosesTheAskAtOnce() async {
+        let world = World()
+        world.verdict = .init(text: nil, why: "no_wake")
+        await world.askThenQuiet()
+        #expect(world.sent.isEmpty)
+        #expect(world.reasons() == ["no_wake"])
+        #expect(world.asks.shown == nil)
+    }
+
+    /// Talk that set off the detector: every pause checked all of it again, for minutes (29 Dec 2026).
+    @Test func aFalseAlarmClosesWhileHeStillTalksAtTheSecondNo() async {
+        let world = World()
+        world.enablesSpeculative = true
+        world.verdict = .init(text: nil, why: "no_wake")
+        world.wake()
+        let talkThenPause = [Double](repeating: loud, count: 10) + .init(repeating: silent, count: 6)
+        await world.page(at: 0, talkThenPause)
+        #expect(world.asks.shown?.phase == .listening)
+        await world.page(at: 1.6, talkThenPause)
+        #expect(world.asks.shown == nil)
+        #expect(world.ended.count == 1)
+        await world.page(at: 3.2, talkThenPause)
+        #expect(world.checks == 2)
+    }
+
+    @Test func oneNoWhileHeTalksNeverClosesHisAsk() async {
+        let world = World()
+        world.enablesSpeculative = true
+        world.verdict = .init(text: nil, why: "no_wake")
+        world.wake()
+        await world.page(at: 0, .init(repeating: loud, count: 10) + .init(repeating: silent, count: 6))
+        world.verdict = .init(text: "Hey Life, call the bank", why: nil)
+        await world.page(at: 1.6, .init(repeating: loud, count: 10) + .init(repeating: silent, count: 15))
+        #expect(world.sent == ["Hey Life, call the bank"])
     }
 
     @Test func speakingOnSaysNoCheckAndTheNextQuietSaysItAgain() async {

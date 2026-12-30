@@ -756,6 +756,9 @@ test("Pi checks each override and cannot extend expiring evidence on a failed re
   setSystemTime(epoch);
   let hostsOffline = false;
   let withdrawn = false;
+  let tag = "example";
+  let gate: Promise<void> | undefined;
+  let lookups = 0;
   let offline = false;
   const fetcher = spyOn(globalThis, "fetch").mockImplementation(
     Object.assign(async (input: Parameters<typeof fetch>[0]) => {
@@ -777,13 +780,16 @@ test("Pi checks each override and cannot extend expiring evidence on a failed re
         return Response.json({
           data: withdrawn
             ? []
-            : [{ model_id: id, tag: "example", safety_retention: false }],
+            : [{ model_id: id, tag, safety_retention: false }],
         });
+      const captured = tag;
+      lookups++;
+      await gate;
       return Response.json({
         data: {
           endpoints: [
             {
-              tag: "example",
+              tag: captured,
               context_length: 300_000,
               supported_parameters: ["reasoning"],
             },
@@ -827,6 +833,12 @@ test("Pi checks each override and cannot extend expiring evidence on a failed re
     await requireT3Selection(client, pick(other));
     expect(read()[other]?.provider.zdr).toBeUndefined();
     setSettings({ openrouter: { mayKeepCopy: [] } });
+    await requireT3Selection(client, pick(id));
+    expect(read()[other]).toBeUndefined();
+    expect(Object.keys(read()[id] ?? {}).sort()).toEqual(["provider", "until"]);
+    setSettings({ openrouter: { mayKeepCopy: [other] } });
+    await requireT3Selection(client, pick(other));
+    setSettings({ openrouter: { mayKeepCopy: [] } });
     const stopMarked = renewPiRoute(pick(other).model);
     stopMarked();
     expect(read()[other]).toBeUndefined();
@@ -858,10 +870,207 @@ test("Pi checks each override and cannot extend expiring evidence on a failed re
     } finally {
       stop();
     }
-    // Mid-turn, a newer catalog withdraws the host's promise: the grant goes then, not near its end.
+    setSystemTime(expires - 100);
+    offline = false;
+    await requireT3Selection(client, pick(id));
+    offline = true;
+    // Overlapping turns share one retry, even after the evidence expires.
+    const renewal = spyOn(globalThis, "setInterval");
+    const releaseOne = renewPiRoute(pick(id).model);
+    const releaseTwo = renewPiRoute(pick(id).model);
+    try {
+      const tick = renewal.mock.calls[0]?.[0];
+      if (typeof tick !== "function") throw new Error("Missing renewal tick");
+      await Bun.sleep(5);
+      const calls = fetcher.mock.calls.length;
+      releaseOne();
+      releaseOne();
+      setSystemTime(expires + 1);
+      tick();
+      await Bun.sleep(5);
+      expect(read()[id]).toBeUndefined();
+      expect(fetcher.mock.calls.length).toBe(calls);
+      offline = false;
+      setSystemTime(expires + 16_000);
+      const count = lookups;
+      tick();
+      tick();
+      await Bun.sleep(5);
+      expect(read()[id]?.until).toBe(expires + 16_000 + HOUR);
+      expect(lookups).toBe(count + 1);
+      expect(renewal.mock.calls).toHaveLength(1);
+
+      const secret = await import("../../../core/secret");
+      const writer = spyOn(secret, "writePrivate").mockImplementationOnce(
+        () => {
+          throw new Error("disk busy");
+        }
+      );
+      try {
+        setSystemTime(expires + HOUR);
+        tick();
+        await Bun.sleep(5);
+        const requests = fetcher.mock.calls.length;
+        expect(read()[id]?.until).toBe(expires + 16_000 + HOUR);
+        tick();
+        await Bun.sleep(5);
+        expect(read()[id]?.until).toBe(expires + 2 * HOUR);
+        expect(fetcher.mock.calls.length).toBe(requests);
+      } finally {
+        writer.mockRestore();
+      }
+
+      const late = Promise.withResolvers<void>();
+      gate = late.promise;
+      setSystemTime(expires + 2 * HOUR - 100);
+      tick();
+      await Bun.sleep(5);
+      releaseTwo();
+      late.resolve();
+      await Bun.sleep(5);
+      tick();
+      expect(read()[id]?.until).toBe(expires + 2 * HOUR);
+    } finally {
+      gate = undefined;
+      releaseTwo();
+      renewal.mockRestore();
+    }
+    // Withdrawal while expired also ends retries after connectivity returns.
+    setSettings({ openrouter: { mayKeepCopy: [other] } });
+    await requireT3Selection(client, pick(other));
+    const deadline = read()[other]?.until;
+    if (deadline === undefined) throw new Error("Missing grant");
+    setSystemTime(deadline - 100);
+    offline = true;
+    const timers = spyOn(globalThis, "setInterval");
+    const release = renewPiRoute(pick(other).model);
+    try {
+      const tick = timers.mock.calls[0]?.[0];
+      if (typeof tick !== "function") throw new Error("Missing renewal tick");
+      await Bun.sleep(5);
+      setSystemTime(deadline + 16_000);
+      const attempts = fetcher.mock.calls.length;
+      tick();
+      await Bun.sleep(5);
+      expect(read()[other]).toBeUndefined();
+      expect(fetcher.mock.calls.length).toBeGreaterThan(attempts);
+      const failed = fetcher.mock.calls.length;
+      tick();
+      setSettings({ openrouter: { mayKeepCopy: [] } });
+      tick();
+      offline = false;
+      setSystemTime(deadline + 32_000);
+      setSettings({ openrouter: { mayKeepCopy: [other] } });
+      tick();
+      await Bun.sleep(5);
+      expect(fetcher.mock.calls.length).toBe(failed);
+      expect(read()[other]).toBeUndefined();
+    } finally {
+      release();
+      timers.mockRestore();
+      setSettings({ openrouter: { mayKeepCopy: [] } });
+    }
+    setSystemTime(expires);
+    // A replacement catalog can arrive mid-turn.
     offline = false;
     await requireT3Selection(client, pick(id));
     expect(read()[id]?.until).toBe(expires + HOUR);
+    // Distinct snapshots can share an expiry. A removed host cannot serve
+    // retries during discovery, even if a second refresh overtakes the first.
+    tag = "next";
+    await readOpenRouterCatalog(undefined, true);
+    const deferred = Promise.withResolvers<void>();
+    gate = deferred.promise;
+    const intervals = spyOn(globalThis, "setInterval");
+    const stopRenew = renewPiRoute(pick(id).model);
+    try {
+      const tick = intervals.mock.calls[0]?.[0];
+      if (typeof tick !== "function") throw new Error("Missing renewal tick");
+      expect(read()[id]).toBeUndefined();
+      await Bun.sleep(5);
+      tag = "final";
+      await readOpenRouterCatalog(undefined, true);
+      tick();
+      deferred.resolve();
+      await Bun.sleep(5);
+      tick();
+      await Bun.sleep(5);
+      expect(read()[id]?.provider).toMatchObject({
+        only: ["final"],
+        zdr: true,
+      });
+
+      // A late failure cannot clear a newer selection.
+      const late = Promise.withResolvers<void>();
+      gate = late.promise;
+      tag = "late";
+      await readOpenRouterCatalog(undefined, true);
+      tick();
+      await Bun.sleep(5);
+      gate = undefined;
+      tag = "current";
+      await readOpenRouterCatalog(undefined, true);
+      await requireT3Selection(client, pick(id));
+      late.resolve();
+      await Bun.sleep(5);
+      expect(read()[id]?.provider).toMatchObject({ only: ["current"] });
+
+      withdrawn = true;
+      await readOpenRouterCatalog(undefined, true);
+      tick();
+      await Bun.sleep(5);
+      expect(read()[id]).toBeUndefined();
+      const count = lookups;
+      tick();
+      await Bun.sleep(5);
+      expect(lookups).toBe(count);
+    } finally {
+      stopRenew();
+      intervals.mockRestore();
+    }
+    setSettings({ openrouter: { mayKeepCopy: [id] } });
+    await requireT3Selection(client, pick(id));
+    expect(read()[id]?.provider.zdr).toBeUndefined();
+    // A failed removal must not tie a newly admitted turn to a revoked timer.
+    const writes = spyOn(await import("../../../core/secret"), "writePrivate");
+    const ticks = spyOn(globalThis, "setInterval");
+    const old = renewPiRoute(pick(id).model);
+    try {
+      const first = ticks.mock.calls[0]?.[0];
+      if (typeof first !== "function") throw new Error("Missing first tick");
+      setSettings({ openrouter: { mayKeepCopy: [] } });
+      writes.mockImplementationOnce(() => {
+        throw new Error("disk busy");
+      });
+      first();
+      await Bun.sleep(5);
+      setSettings({ openrouter: { mayKeepCopy: [id] } });
+      await requireT3Selection(client, pick(id));
+      const fresh = renewPiRoute(pick(id).model);
+      try {
+        expect(ticks.mock.calls).toHaveLength(2);
+        old();
+        first();
+        expect(read()[id]).toBeDefined();
+      } finally {
+        fresh();
+      }
+    } finally {
+      old();
+      ticks.mockRestore();
+      writes.mockRestore();
+    }
+    withdrawn = false;
+    await readOpenRouterCatalog(undefined, true);
+    const stopUpgrade = renewPiRoute(pick(id).model);
+    try {
+      expect(read()[id]).toBeUndefined();
+      await Bun.sleep(5);
+      expect(read()[id]?.provider.zdr).toBe(true);
+    } finally {
+      stopUpgrade();
+    }
+    setSettings({ openrouter: { mayKeepCopy: [] } });
     withdrawn = true;
     setSystemTime(expires + 1000);
     await readOpenRouterCatalog(undefined, true);

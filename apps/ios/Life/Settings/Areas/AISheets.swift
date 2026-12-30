@@ -37,7 +37,8 @@ extension OutsideThreadDoor {
         }
         switch SettingsMap.aiPage(of: key) {
         case .limits: open(.aiSheet(.limit(key)), zoom: zoom)
-        case let page? where key != SettingsMap.memoryEffort: openSettings(.ai(page), zoom: zoom)
+        case let page? where key != SettingsMap.memoryEffort && key != SettingsMap.agentAccess:
+            openSettings(.ai(page), zoom: zoom)
         default: return false
         }
         return true

@@ -13,7 +13,7 @@ import SwiftUI
 /// the `open` mark when it opens the message (his ask of 7 Dec 2026).
 
 /// The UIKit faces of one passage's inline runs, and its colour.
-struct InlineFaces {
+struct InlineFaces: Equatable {
     var body: UIFont
     var bold: UIFont
     var italic: UIFont

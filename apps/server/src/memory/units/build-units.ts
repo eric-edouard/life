@@ -115,7 +115,7 @@ function chatDay(list: SourceEvent[], resolve: Resolve): Built {
       text: e.text,
       transaction: e.transaction,
     })),
-    text: `${title}\n${lines.join("\n")}`,
+    text: `${redact(title)}\n${lines.join("\n")}`,
     unit: {
       date: localDate(first.at),
       end: last.at,

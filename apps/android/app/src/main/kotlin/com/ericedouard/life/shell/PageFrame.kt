@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -41,12 +42,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.pendant.PendantPage
-import com.ericedouard.life.pendant.PendantState
 import com.ericedouard.life.pendant.pendantInShort
-import com.ericedouard.life.pendant.pendantState
+import com.ericedouard.life.pendant.ReportedPendant
+import com.ericedouard.life.pendant.pendantPlace
 import com.ericedouard.life.settings.SettingsPage
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DesignBasic
@@ -137,14 +139,33 @@ fun PageFrame(
     }
 }
 
-/** The pendant once one is paired, and Settings, one tap from every tab. */
+/** The pendant once one is paired here or held by another paired phone, and Settings, one tap from every tab. */
 @Composable
 private fun PhoneActions(app: App) {
     val brand = Brand.current
-    if (pendantState(app) == PendantState.Paired) {
-        val pendant = pendantInShort(app)
-        val tone = if (pendant.needsHim) brand.flag else if (pendant.isOn) brand.ok else brand.muted
-        IconButton({ app.pages.open(PendantPage) }, Modifier.semantics { stateDescription = pendant.words }) {
+    val place = pendantPlace(app)
+    if (place !is ReportedPendant.Place.None) {
+        val tone: Color
+        val words: String
+        when (place) {
+            is ReportedPendant.Place.Elsewhere -> {
+                val reportedState by app.store.reportedPendant.state.collectAsStateWithLifecycle()
+                val now = System.currentTimeMillis()
+                val facts = place.reported.facts(
+                    now,
+                    isHostAway = reportedState.isHostAway || app.thread.outOfReachReason != null,
+                )
+                tone = if (facts.isRecording == true) brand.ok else brand.muted
+                words = ReportedPendant.stateLine(facts, now)
+            }
+            ReportedPendant.Place.Here -> {
+                val pendant = pendantInShort(app)
+                tone = if (pendant.needsHim) brand.flag else if (pendant.isOn) brand.ok else brand.muted
+                words = pendant.words
+            }
+            ReportedPendant.Place.None -> return
+        }
+        IconButton({ app.pages.open(PendantPage) }, Modifier.semantics { stateDescription = words }) {
             Icon(painterResource(R.drawable.ic_pendant), contentDescription = "Pendant", tint = tone)
         }
     }

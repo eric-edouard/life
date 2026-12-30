@@ -8,9 +8,20 @@ On Windows, Life cannot stop descendants through a plugin process that has alrea
 
 Each plugin lives in its own immediate subdirectory named after its `PluginId`:
 
-- `plugin.json` — manifest validated by `PluginManifest` (`contract.ts`): `{ id, name }` and at least one of `command` or `chat`.
+- `plugin.json` — manifest validated by `PluginManifest` (`contract.ts`): `{ id, name }`, optional `description` and `appearance`, and at least one of `command` or `chat`.
   - `chat` supplies the model host for one separate conversation. A chat alone starts no subprocess.
+  - `live_voice` supplies two-way spoken conversations with Life (`capabilities: ["live_voice"]` alone, no `events` or `memoryRead`, one enabled at a time). The loader never starts a `live_voice` plugin; the HTTP gateway spawns one subprocess per conversation and stops it at the end.
   - `command` — out-of-process stdio JSON-RPC 2.0 command argv (e.g. `["bun", "server.mjs"]`), with optional `permissions` (`dataDir`, informational `network` metadata such as `["api.example.com"]` — not OS-enforced, `secrets`) and `timeoutMs` (500–60,000 ms, default 10,000 ms).
+
+## Status in the open top pill
+
+Declare `"pill"` in the command’s `capabilities`. Send a JSON-RPC request after initialization and whenever the status changes.
+
+```json
+{"jsonrpc":"2.0","id":"status","method":"host.setPillBlock","params":{"block":{"headline":"18:24","detail":"Focus timer, second round","accent":"ok","progress":0.5}}}
+```
+
+Only `headline` is required (1 to 48 characters). Optional fields are `detail` (1 to 100 characters), `accent` (`default`, `ok`, `ai`, `flag`), `progress` (0 to 1) and `action` (`openChat`, requires the same plugin’s `chat`). Text is literal. Send `{"block":null}` as params to clear it. Each process owns one block, replaced on update and cleared on exit. The owner’s `read_agent_work` includes up to three in `pillBlocks` with host-assigned `pluginId`. No plugin runs on the read path.
 
 ## Files
 
@@ -44,9 +55,11 @@ Owner-only lifecycle commands (`plugin` write verbs are in `OWNER_WRITES`, refus
 - Built-in sources and built-in MCP tools cannot be overwritten; payments require exactly one registered provider. Plugin payment payloads are parsed through `Payment`/`PaymentsSync`, plugin source events are parsed through `SourceEvent` with `event.source === plugin.id` enforced at the boundary, and both plugin MCP `tools` and card-gated `actions` (`actions.propose`, validated by `PluginActionProposalSchema`) are strictly read-only, namespaced `<plugin_id>_<name>`, and data-wrapped (`asDataOf`). Executable proposals mint a single-use server token (`pp_…`) bound via `submit_request_for_owner` (`onSilence: null`, no draft/sendNow/privileged marks) into `<pluginsDir>/pending-actions.json` and run `actions.execute` strictly once (deleted before execution, never retried) only when the owner taps `allow` over the connector.
 - Life never fetches plugins over the network. Plugins run with the user's permissions without an OS sandbox.
 
-## Reference example
+## Reference examples
 
-See [examples/plugins/github/README.md](../../../../examples/plugins/github/README.md) for a runnable, zero-dependency subprocess plugin implementing `source`, `tools`, `actions`, and declarative `settings`.
+- [examples/plugins/github/README.md](../../../../examples/plugins/github/README.md) — zero-dependency subprocess plugin implementing `source`, `tools`, `actions`, and declarative `settings`.
+- [examples/plugins/gemini-live/README.md](../../../../examples/plugins/gemini-live/README.md) — zero-dependency Bun `live_voice` plugin using Google Gemini Live (`gemini-live-1`).
+- [examples/plugins/chatgpt-live/README.md](../../../../examples/plugins/chatgpt-live/README.md) — zero-dependency Bun `live_voice` plugin using OpenAI Realtime (`gpt-realtime-2.1`).
 
 ## Chat manifest
 

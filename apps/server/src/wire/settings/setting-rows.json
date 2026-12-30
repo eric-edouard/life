@@ -26,7 +26,7 @@
       "title": "Share error reports",
       "what": "Life sends the kind of crash or error. AI errors can include the provider family and whether sign-in, an update, a limit or a backup was involved. Account details, model names, reset times, messages, recordings, error text and call stacks stay private.",
       "effect": "PostHog sees your connection address and a random ID for this switch. Turn it off to stop future reports and forget the ID.",
-      "default": "On. You can turn this off independently."
+      "default": "Off for new installations. Earlier versions turned this on by default."
     }
   },
   {
@@ -42,7 +42,7 @@
       "title": "Share feature usage",
       "what": "Life tells its developer when you ask Life a question or search messages, and how phone setup, pairing, voice training, sync and computer updates went. It includes the phone app build, the versions before and after an update, time spent, whether audio is dated in the future and how recent the latest transcript is. Your words, results and devices stay private.",
       "effect": "PostHog sees your connection address and a random ID for this switch. Turn it off to stop future reports and forget the ID.",
-      "default": "On. You can turn this off independently."
+      "default": "Off for new installations. Earlier versions turned this on by default."
     }
   },
   {
@@ -52,13 +52,13 @@
     "section": "general",
     "rules": ["leaves"],
     "kept": {
-      "consent": "untilRefused"
+      "consent": true
     },
     "info": {
       "title": "Share setup progress",
       "what": "While setup is unfinished, Life tells its developer which step you are on, whether a setup step finished, failed or stalled, and how long it took. Your name, answers, accounts and messages stay private.",
       "effect": "PostHog sees your connection address and a random ID for this switch. Life stops on its own once Life is set up and a phone is paired. Turn it off to stop and forget the ID.",
-      "default": "On until setup is done, with an off switch on setup's first screen."
+      "default": "Off. You can turn it on before starting setup."
     }
   },
   {
@@ -701,6 +701,19 @@
     }
   },
   {
+    "key": "voice.speechModelsConsent",
+    "label": "Local speech models",
+    "section": "pendant",
+    "default": false,
+    "rules": ["leaves"],
+    "info": {
+      "title": "Local speech models",
+      "what": "Allows Life to download local speech transcription and voice recognition models onto this Mac.",
+      "effect": "When on, Life downloads the speech models from Hugging Face and GitHub (no personal data leaves, though those hosts see your IP address). Computers that already have the models keep using them without asking again.",
+      "default": "Off until you agree to download the models."
+    }
+  },
+  {
     "key": "voiceNaming",
     "label": "Voice naming",
     "section": "pendant",
@@ -999,10 +1012,6 @@
         "value": "codex"
       },
       {
-        "label": "allmodels.io",
-        "value": "allmodels"
-      },
-      {
         "label": "OpenRouter",
         "value": "openrouter"
       }
@@ -1203,10 +1212,6 @@
         "value": "codex"
       },
       {
-        "label": "allmodels.io",
-        "value": "allmodels"
-      },
-      {
         "label": "OpenRouter",
         "value": "openrouter"
       }
@@ -1375,6 +1380,28 @@
       "what": "Allows the embedded T3 server to install newer versions of your provider CLIs (such as Codex or Claude Code) automatically when idle.",
       "effect": "Updates your native provider CLI installs in the background without prompting.",
       "default": "Off."
+    }
+  },
+  {
+    "key": "agentAccess",
+    "label": "Access for new agent work",
+    "section": "agents",
+    "default": "full",
+    "choices": [
+      {
+        "label": "Full Access",
+        "value": "full"
+      },
+      {
+        "label": "Isolated",
+        "value": "isolated"
+      }
+    ],
+    "info": {
+      "title": "Access for new agent work",
+      "what": "Chooses what new agent work can reach when it starts.",
+      "effect": "Full Access uses your computer, connected services and paired devices with your existing permissions. Isolated uses Life tools in a protected workspace and needs a supported OpenRouter model.",
+      "default": "Full Access."
     }
   },
   {

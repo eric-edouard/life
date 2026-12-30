@@ -1,6 +1,11 @@
 import { expect, test } from "bun:test";
 
-import { parseIban, redact } from "./redact";
+import {
+  parseIban,
+  redact,
+  redactSpokenSecrets,
+  redactSpokenTurns,
+} from "./redact";
 
 test("card numbers, IBANs and password lines are removed; long ids pass", () => {
   const text = [
@@ -114,3 +119,249 @@ test("unambiguous prefixed credentials, Bearer tokens and URL credentials are re
     expect(redact(line)).toBe(line);
   }
 });
+
+test("source credentials and access codes leave adjacent context and no matching value", () => {
+  for (const [label, value] of [
+    ["WIFI:T:WPA;S:Cafe;P:", "tulip123;;"],
+    ["Door code is ", "7491#"],
+    ["Safe combination: ", "35-28-67"],
+    ["Code d’accès : ", "4789"],
+    ["Wi-Fi key:\r\n", "lilac-42"],
+    ["OPENAI_API_KEY=", "example-lilac"],
+    ["DB_PASSWORD=", "example-lilac"],
+    ["PRIVATE_KEY=", "example-lilac"],
+    ['"clientSecret": ', '"example-lilac"'],
+    ["ACCESS_TOKEN=", "example-lilac"],
+    ["Verification code is ", "273991"],
+    ["Your sign-in code\nPlease use this to continue\n", "7 2 4 9 2 5"],
+    ["Your login code\n", "123456"],
+    ["", "github_pat_1234567890abcdefghij_1234"],
+    ["", "glpat-1234567890abcdefghij"],
+    ["Recovery phrase:\nalpha bravo delta\n", "juniper amber lilac"],
+  ] as const) {
+    const safe = redact(`Arrive Tuesday\n${label}${value}\nBring lunch`);
+    expect(safe).not.toContain(value);
+    expect(safe).toStartWith("Arrive Tuesday\n");
+    expect(safe).toEndWith("\nBring lunch");
+    expect(redact(safe)).toBe(safe);
+  }
+});
+
+test("discussion of access, Wi-Fi and ordinary codes keeps its meaning", () => {
+  const prose = [
+    "Ask for the door code tomorrow",
+    "Wi-Fi: ask reception",
+    "Review the access code policy",
+    "Order code 123456",
+    "Your train leaves at 18:25",
+    "Rotate the private key next week",
+    "Model version v2 and receipt ref A-4873",
+    "Inspect the API documentation",
+  ].join("\n");
+  expect(redact(prose)).toBe(prose);
+});
+
+test("speech keeps surrounding sentences, references and harmless label mentions", () => {
+  for (const text of [
+    "pin this message",
+    "token budget",
+    "I forgot my password",
+    "order #1234567890123456",
+    "Order 112-3456789-1234567",
+    "Tracking US26ABCD1234EFGH5678",
+    "I never got the OTP.\n2026",
+    "https://example.test/receipt?number=1234567890123",
+  ])
+    expect(redactSpokenSecrets(text)).toBe(text);
+  for (const secret of [
+    "OTP: 123456",
+    "PIN is 4829",
+    "CVV: 412",
+    "passcode 7491",
+    "code secret 1234",
+    "Door code: 4029",
+    "Code d’accès : 7501",
+    "safe combination: 13-27-55",
+    "WIFI:T:WPA;S:Cafe;P:tulip\\;\\;123;;",
+    "ghp_1234567890abcdefghij",
+    "4111 1111 1111 1111",
+    "BE68 5390 0754 7034",
+  ]) {
+    const safe = redactSpokenSecrets(`Meet Sam. ${secret}. Meet at noon.`);
+    expect(safe).toStartWith("Meet Sam. ");
+    expect(safe).toEndWith(". Meet at noon.");
+    expect(safe).not.toContain(secret);
+    expect(redactSpokenSecrets(safe)).toBe(safe);
+  }
+  for (const label of [
+    "password is",
+    "passphrase:",
+    "API key =",
+    "mot de passe est",
+    "mdp:",
+    "Wi-Fi key is",
+    "seed phrase:",
+    "recovery key:",
+  ]) {
+    const safe = redactSpokenSecrets(
+      `Before. ${label} dotted.value other words.\nAfter.`
+    );
+    expect(safe).toStartWith("Before. ");
+    expect(safe).not.toMatch(/dotted|value|other words/);
+    expect(safe).toEndWith("\nAfter.");
+  }
+});
+
+test("speech masks each credential in one turn", () => {
+  const safe = redactSpokenSecrets("PIN 1732 and CVV 654. Call tomorrow.");
+  expect(safe).not.toMatch(/1732|654/);
+  expect(safe).toEndWith("Call tomorrow.");
+});
+
+test("speech is protected across windows before slicing, without changing turn positions", () => {
+  for (const prompt of ["Here is my OTP:", "Your login code", "PIN is"]) {
+    const input = Object.freeze([
+      prompt,
+      "",
+      "  ",
+      "7 2 4 9 2 5. Meet at noon",
+    ]);
+    const out = redactSpokenTurns(input);
+    expect(out.slice(1)).toEqual(["", "  ", "[secret removed]. Meet at noon"]);
+    expect(redactSpokenTurns([prompt, "Never mind"])).toEqual([
+      prompt,
+      "Never mind",
+    ]);
+  }
+  expect(redactSpokenTurns(["OTP:", "123456. Meet at noon"])[1]).toBe(
+    "[secret removed]. Meet at noon"
+  );
+  expect(redactSpokenTurns(["Password is", "", "alpha bravo"])[2]).toBe(
+    "[secret removed]"
+  );
+  expect(
+    redactSpokenTurns([
+      "Recovery phrase:",
+      "alpha bravo charlie",
+      "delta echo foxtrot",
+      "Meet at noon",
+    ])
+  ).toEqual([
+    "Recovery phrase:",
+    "[secret removed]",
+    "[secret removed]",
+    "Meet at noon",
+  ]);
+});
+
+test("speech protects complete and unterminated key blocks including silent turns", () => {
+  const begin = "-----BEGIN " + "PRIVATE KEY-----";
+  const end = "-----END PRIVATE KEY-----";
+  const out = redactSpokenTurns([
+    `Before ${begin}`,
+    "",
+    "fakeMaterial",
+    `${end} after`,
+    `${begin}fake${end}`,
+    "Keep",
+    begin,
+    "more",
+  ]);
+  expect(out).toEqual([
+    "Before [secret removed]",
+    "",
+    "[secret removed]",
+    "[secret removed] after",
+    "[secret removed]",
+    "Keep",
+    "[secret removed]",
+    "[secret removed]",
+  ]);
+});
+
+test("spoken assignments and code prompts span turns and Windows lines", () => {
+  for (const prompt of [
+    "Password is:",
+    "Mot de passe est :",
+    "Wi-Fi key is:",
+    "API key is =",
+    "Recovery key is:",
+  ]) {
+    expect(redactSpokenTurns([prompt, "fixture"])[1]).toBe("[secret removed]");
+    expect(redactSpokenSecrets(`${prompt}\r\nfixture`)).not.toContain(
+      "fixture"
+    );
+  }
+  for (const prompt of ["Your login code", "OTP:"]) {
+    const safe = redactSpokenSecrets(`${prompt}\r\n123456. Meet at noon`);
+    expect(safe).not.toContain("123456");
+    expect(safe).toEndWith("Meet at noon");
+  }
+});
+
+test("recovery headers of any case protect consecutive word lists", () => {
+  for (const label of ["Recovery Phrase", "SEED PHRASE", "Mnemonic Phrase"]) {
+    const text = `${label}:\r\nalpha bravo delta\r\njuniper amber lilac\r\nKeep this sentence.`;
+    for (const safe of [redact(text), redactSpokenSecrets(text)]) {
+      expect(safe).not.toMatch(/alpha|juniper/);
+      expect(safe).toEndWith("Keep this sentence.");
+    }
+  }
+});
+
+test("assignment spacing stays horizontal and preserves unrelated words", () => {
+  for (const space of [" ", "\u00a0", "\u202f", "\u2009"]) {
+    const prompt = `Gate code${space}:${space}`;
+    const benign = `Order${space}: 12345678`;
+    expect(redact(`${prompt}9274\n${benign}`)).toBe(
+      `[line removed: looked like a secret]\n${benign}`
+    );
+    expect(redactSpokenSecrets(`${prompt}9274. ${benign}`)).toBe(
+      `${prompt}[secret removed]. ${benign}`
+    );
+    expect(redactSpokenTurns([prompt, "9274. Meet at noon"])).toEqual([
+      prompt,
+      "[secret removed]. Meet at noon",
+    ]);
+    expect(redactSpokenSecrets(`${prompt}92${space}74`)).toBe(
+      `${prompt}[secret removed]`
+    );
+    expect(redact(`Gate code is${space}9274`)).not.toContain("9274");
+    for (const label of ["Private key", "Passphrase", "Wi-Fi key"]) {
+      expect(redact(`${label}${space}is syntheticvalue`)).not.toContain(
+        "syntheticvalue"
+      );
+    }
+    const grouped = ["9", "2", "7", "4"].join(space);
+    expect(
+      redact(`Verification code${space}:${space}${grouped}`)
+    ).not.toContain(grouped);
+    expect(
+      redact(`Your verification code is\n${space}482${space}913\n${benign}`)
+    ).toEndWith(`[line removed: looked like a secret]\n${benign}`);
+    expect(
+      redactSpokenSecrets(`Card number${space}:${space}1234 5678 9012 3456`)
+    ).not.toContain("3456");
+    const key = `Private key${space}:${space}`;
+    expect(redactSpokenTurns([key, "syntheticvalue"])).toEqual([
+      key,
+      "[secret removed]",
+    ]);
+    const unrelated = `Ask about the gate code${space}\n: 12345678`;
+    expect(redact(unrelated)).toBe(unrelated);
+    expect(redactSpokenSecrets(unrelated)).toBe(unrelated);
+  }
+});
+
+for (const label of ["Gate code", "Private key", "Password", "PIN"]) {
+  test(`source protects ${label} values across spaced line breaks`, () => {
+    for (const space of ["\u00a0", "\u202f"]) {
+      const after = `Order${space}: 12345678`;
+      const value = label === "PIN" ? "4826" : "syntheticvalue";
+      const split = label === "PIN" ? `\n${space}` : `${space}\r\n`;
+      const safe = redact(`${label}:${split}${value}\n${after}`);
+      expect(safe).not.toContain(value);
+      expect(safe.endsWith(`\n${after}`)).toBe(true);
+    }
+  });
+}

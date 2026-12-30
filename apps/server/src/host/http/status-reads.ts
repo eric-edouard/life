@@ -1,17 +1,33 @@
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { except } from "hono/combine";
 import { z } from "zod";
 
+import { readAgentServiceStore } from "../../agent-service-reads/agent-service-read";
+import {
+  isGoneOf,
+  threadEntriesShownOf,
+} from "../../agent-service-reads/thread-reads";
+import { sha256Hex } from "../../core/hash";
 import { off } from "../../core/outputs";
 import { isAbortError } from "../../core/proc";
 import { notDone, Refused } from "../../core/refused";
 import { same } from "../../core/secret";
+import { deletionsNow } from "../../memory/corrections/corrections";
 import { readCurrentSituation } from "../../memory/pages/situation-reads";
+import { activityAnswerLineOf } from "../../phone-push/voice-server-push";
 import { isoDate } from "../../records/fields";
 import {
   readVoiceSecrets,
   secretOf,
 } from "../../voice-server/voice-server-call";
+import { MatterListQuery } from "../../wire/matter-list-query";
 import { NetworkSignIn, signInToNetwork } from "../bridges/network-sign-in";
+import {
+  ActivityAttempt,
+  recordActivityAttempt,
+  recordActivityDeletion,
+} from "../connector/activity-binding";
 import {
   connector,
   HEADERS,
@@ -25,7 +41,11 @@ import {
   RELAY,
 } from "../connector/mac-link";
 import { mintMacAppLink } from "../connector/oauth";
-import { isPairedPhoneClient } from "../connector/oauth-store";
+import {
+  isPairedPhoneClient,
+  withOAuthState,
+  isPairedToken,
+} from "../connector/oauth-store";
 import { dialPeerPair, PeerFrame, sendPeerFrame } from "../connector/peer-link";
 import { PEER_ENDPOINT_ID } from "../connector/peer-store";
 import { askSecondMac, SecondMacAsk } from "../connector/second-mac";
@@ -33,6 +53,7 @@ import { HALF_STARTED, hasGatewayStartFailed } from "../health/gateway-start";
 import type { Integration } from "../integrations/integrations";
 import { integrationsNow } from "../integrations/integrations";
 import {
+  latestCallsOf,
   latestMessagesOf,
   LatestMessagesQuery,
 } from "../messaging/latest-messages";
@@ -43,7 +64,10 @@ import {
 } from "../platform/computer-handoffs";
 import { hostPlatform } from "../platform/host-platform";
 import { readEmbedderModelStatus } from "../processes/embedder-model";
-import { runningMattersInWorker } from "../search/search-in-worker";
+import {
+  matterListInWorker,
+  runningMattersInWorker,
+} from "../search/search-in-worker";
 import { changeSetting } from "../settings/settings-gate";
 import { openComputerHandoffAction } from "../setup/open-computer-handoff";
 import { readSignedInSite } from "../site-sign-in/sign-in-by-his-word";
@@ -106,7 +130,7 @@ const EmbedderToggleBody = z.object({ enabled: z.boolean() }).strict();
 // - `GET /running-matters`: the agent service's read of the running matters (`callRunningMatters`), in a worker
 //   (`runningMattersInWorker`): read cold on this thread they freeze every request of his phone for seconds.
 // - `GET /owner-situation`: its read of his situation (`callOwnerSituation`), as his own page shows it now.
-// - `POST /latest-messages`: its read of the newest chat messages (`callLatestMessages`), on the shared warm `liveFold`.
+// - `POST /latest-messages`: its read of the newest chat messages and phone calls (`callLatestMessages`), on the shared warm `liveFold`.
 // Every route is admitted by `localAdmission` first: the loopback `Host`, no browser `Origin`, and the local key. Sign-in answers are never echoed in errors or logged.
 
 const ActivityContentQuery = z
@@ -155,6 +179,9 @@ const isOwnLoopbackHost = (host: string | undefined, port: number) => {
 const isOwnLoopbackOrigin = (origin: string | null, port: number) =>
   origin === `http://127.0.0.1:${port}` ||
   origin === `http://localhost:${port}`;
+
+/** Life's own bodies on either port. */
+export const BODY = 256 * 1024;
 
 const isOverviewStatusPath = (path: string) =>
   path === "/status/overview" ||
@@ -229,7 +256,62 @@ export function createStatusReads(
       "*",
       async (c, next) => (await pairedAdmit(c.req.raw)) ?? (await next())
     )
-    .get("/:clientId", (c) =>
+    .post("/dismiss/:askId", (c) => {
+      if (isBeforeBoundary()) return text("update in progress", 503);
+      const id = z.uuid().safeParse(c.req.param("askId"));
+      if (!id.success) return text("invalid activity", 400);
+      try {
+        withOAuthState(() => ({ result: recordActivityDeletion(id.data) }));
+        return new Response(null, { status: 204, headers: HEADERS });
+      } catch {
+        return text("activity delivery unavailable", 503);
+      }
+    })
+    .post("/:clientId", async (c) => {
+      if (isBeforeBoundary()) return text("update in progress", 503);
+      const clientId = c.req.param("clientId");
+      const parsed = ActivityAttempt.safeParse(
+        await c.req.json<unknown>().catch(() => null)
+      );
+      if (!parsed.success) return text("not an activity destination", 400);
+      try {
+        return withOAuthState((s) => {
+          const pairingId = s.grants?.[clientId]?.id;
+          const paired = isPairedToken(clientId, { phone: true, pairingId }, s);
+          const { entry, askId, dismiss, answerDigest } = parsed.data;
+          if (paired && entry !== undefined && !dismiss) {
+            // A late token can arrive after the host has closed its delivery cursor.
+            const visible = readAgentServiceStore(
+              (db) => {
+                const shown = threadEntriesShownOf(db, [entry])[0];
+                const gone = deletionsNow().refs;
+                if (!shown || isGoneOf(gone, shown.entry)) return false;
+                if (answerDigest === undefined) return true;
+                const { reply } = shown;
+                if (!reply || isGoneOf(gone, reply)) return false;
+                const line = activityAnswerLineOf(reply.answer ?? "");
+                return line !== undefined && sha256Hex(line) === answerDigest;
+              },
+              null,
+              true
+            );
+            if (visible.state !== "ok" || visible.value === null)
+              return { result: text("activity entry unavailable", 503) };
+            if (!visible.value) recordActivityDeletion(askId);
+          }
+          const binding = paired
+            ? recordActivityAttempt(clientId, pairingId, parsed.data)
+            : undefined;
+          return {
+            result: Response.json({ paired, ...binding }, { headers: HEADERS }),
+          };
+        });
+      } catch {
+        return text("activity delivery unavailable", 503);
+      }
+    })
+    // Older voice workers treat the former GET as permission to send readable activity content.
+    .get("/status/:clientId", (c) =>
       Response.json(
         { paired: isPairedPhone(c.req.param("clientId")) },
         { headers: HEADERS }
@@ -392,6 +474,19 @@ export function createStatusReads(
           headers: { ...HEADERS, "content-type": "application/json" },
         })
     )
+    .post("/running-matters", async (c) => {
+      const query = MatterListQuery.safeParse(
+        await c.req.json().catch(() => null)
+      );
+      if (!query.success) return text("Invalid matter list", 400);
+      try {
+        return new Response(await matterListInWorker(query.data), {
+          headers: { ...HEADERS, "content-type": "application/json" },
+        });
+      } catch {
+        return text("Could not read that matter list", 400);
+      }
+    })
     .get("/owner-situation", async () =>
       Response.json(await readCurrentSituation(), { headers: HEADERS })
     )
@@ -401,8 +496,11 @@ export function createStatusReads(
       if (!parsed.success) {
         return text("not a latest messages query", 400);
       }
+      const { known } = parsed.data;
+      const { calls, seen } = latestCallsOf(known);
+      const latest = latestMessagesOf(await liveFold(), { known });
       return Response.json(
-        latestMessagesOf(await liveFold(), { known: parsed.data.known }),
+        { ...latest, calls, seen: { ...latest.seen, ...seen } },
         { headers: HEADERS }
       );
     })
@@ -603,7 +701,16 @@ export function createStatusReads(
     }
     return await next();
   });
+  // The listener takes any size, for an assistant's export, which is streamed to disk and counted there
+  // (`export-upload.ts`). Everything else is held here, known route or not.
   return new Hono()
+    .use(
+      "*",
+      except(
+        (c) => c.req.method === "POST" && c.req.path === "/overview/export",
+        bodyLimit({ maxSize: BODY })
+      )
+    )
     .route("/", sharedOverview)
     .route("/paired-phones", pairedPhones)
     .route("/", localRoutes);

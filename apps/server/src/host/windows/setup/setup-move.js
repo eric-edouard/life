@@ -13,6 +13,7 @@ import { esc, mark, whyLine } from "./setup-agents.js";
  *   activeHost: { hostId: string, platform: string, state: string, updatedAt: string, parkedAt?: string } | null,
  *   folder: string,
  *   hasConfig: boolean,
+ *   isActiveHere?: boolean,
  *   name: string,
  *   repository: string
  * }} MoveSource
@@ -66,7 +67,7 @@ const ARRIVE_STAGES = [
 const ACTIVE_POLL_MS = 4000;
 
 /** @param {string | undefined} iso */
-const formatSavedAt = (iso) => {
+export const formatSavedAt = (iso) => {
   if (iso === undefined || iso === "") {
     return "";
   }
@@ -102,17 +103,22 @@ export function effectiveMoveMode(S) {
 export function selectedMoveSource(S) {
   const sources = S.moveSources ?? [];
   const selected = (S.moveFolder ?? "").trim();
-  if (selected === "") {
+  if (S.moveFolder === undefined) {
     return sources[0] ?? null;
   }
   return sources.find((src) => src.folder === selected) ?? null;
+}
+
+/** @param {MoveSource | null} source */
+function activeElsewhereOn(source) {
+  return source?.activeHost?.state === "active" && source.isActiveHere !== true;
 }
 
 /** @param {MoveUiState} S */
 export function isMoveSourceActiveElsewhere(S) {
   return (
     S.moveErrorCode === "active_elsewhere" ||
-    selectedMoveSource(S)?.activeHost?.state === "active"
+    activeElsewhereOn(selectedMoveSource(S))
   );
 }
 
@@ -291,13 +297,21 @@ export function movePageHtml(S) {
 
   if (mode === "resting") {
     const busy = S.moveBusy === "resuming";
-    return `${mark()}<h2 class="q">Life is ready to move</h2>
-      <p class="lead">This PC is resting so your Life never runs in two places at once. Keep this PC on until your cloud drive finishes uploading.</p>
+    const repository = S.settings?.backup?.repository;
+    const here = S.moveSources?.find(
+      (src) =>
+        src.repository === repository &&
+        src.activeHost?.state === "active" &&
+        src.isActiveHere === true
+    );
+    const resume = `<button type="button" class="chip quiet" data-move-resume${busy ? " disabled" : ""}>${busy ? "Resuming…" : "Resume on this PC"}</button>`;
+    const back = `<button type="button" class="chip${here ? "" : " quiet"}" data-move-open="arrive"${here ? ` data-move-folder="${esc(here.folder)}"` : ""}${busy ? " disabled" : ""}>Move Life back here</button>`;
+    return `${mark()}<h2 class="q">${here ? "Life is resting on this PC" : "Life is ready to move"}</h2>
+      <p class="lead">${here ? "If your move was interrupted, choose Move Life back here and enter your recovery key." : "This PC is resting so your Life never runs in two places at once. Keep this PC on until your cloud drive finishes uploading."}</p>
       ${movePictureHtml("leave", 100)}
-      <div class="tile"><div class="say">Open Life on your other computer to pick up right where you left off. If you changed your mind, you can resume here instead.</div></div>
+      ${here ? "" : '<div class="tile"><div class="say">Open Life on your other computer to pick up right where you left off. If you changed your mind, you can resume here instead.</div></div>'}
       <div class="chips chips-start">
-        <button type="button" class="chip quiet" data-move-resume${busy ? " disabled" : ""}>${busy ? "Resuming…" : "Resume on this PC"}</button>
-        <button type="button" class="chip quiet" data-move-open="arrive">Move Life back here</button>
+        ${here ? back + resume : resume + back}
       </div>
       ${whyLine(S.moveError ?? "")}`;
   }
@@ -328,10 +342,7 @@ export function movePageHtml(S) {
 
   // Arrive / Restore mode
   const sources = S.moveSources ?? [];
-  const selected =
-    typeof S.moveFolder === "string" && S.moveFolder.length > 0
-      ? S.moveFolder
-      : (sources[0]?.folder ?? "");
+  const selected = S.moveFolder ?? selectedMoveSource(S)?.folder ?? "";
   const busy = S.moveBusy === "restoring";
   const stage = S.moveStage ?? 0;
   const pct = busy ? progressPct(stage) : 0;
@@ -339,11 +350,12 @@ export function movePageHtml(S) {
     sources.length > 0
       ? `<div class="opts">${sources
           .map((src) => {
-            const chosen = selected === src.folder;
+            const chosen = selected.trim() === src.folder;
             const saved = formatSavedAt(src.activeHost?.updatedAt);
-            const note =
-              src.activeHost?.state === "active"
-                ? "Still running on another computer"
+            const note = activeElsewhereOn(src)
+              ? "Still running on another computer"
+              : src.isActiveHere === true
+                ? "On this PC"
                 : src.activeHost?.state === "parked"
                   ? "Ready to move (parked)"
                   : saved !== ""
@@ -370,7 +382,7 @@ export function movePageHtml(S) {
     selected.trim().length > 0 && (S.moveKey ?? "").trim().length > 0;
 
   return `${mark()}<h2 class="q">Move your Life here</h2>
-    <p class="lead">Life brings back your memory, archive and voice recordings from your encrypted backup, then walks you through only what belongs to this PC.</p>
+    <p class="lead">Life restores your memory, archive and recordings on this PC. Choose the newest verified backup that includes your changes. Items you removed after that backup can return.</p>
     ${busy ? `${movePictureHtml("arrive", pct)}${stageListHtml(ARRIVE_STAGES, stage, S.moveStageDetail)}` : sourceCards}
     ${
       busy
@@ -567,6 +579,12 @@ export function createMoveActions({
     }, ACTIVE_POLL_MS);
   }
 
+  function discoverParked() {
+    const repo = S.settings?.backup?.repository;
+    if (repo !== undefined && repo !== "")
+      void discover(repo, { silent: true });
+  }
+
   function leaveArrive() {
     if ((S.moveBusy ?? "") !== "") {
       return;
@@ -577,6 +595,7 @@ export function createMoveActions({
     S.moveStageDetail = "";
     if (S.app?.moveParked === true) {
       S.moveMode = "resting";
+      discoverParked();
       draw();
       return;
     }
@@ -618,25 +637,23 @@ export function createMoveActions({
         : await command(args);
       const parsed = r.code === 0 ? parseMoveJson(r.out) : null;
       const list = Array.isArray(parsed) ? parsed : null;
-      const changed =
+      let changed =
         list !== null &&
         JSON.stringify(list) !== JSON.stringify(S.moveSources ?? []);
       if (list !== null) {
         S.moveSources = list;
-        if (
-          (S.moveFolder === undefined || S.moveFolder === "") &&
-          list.length > 0
-        ) {
+        if (S.moveFolder === undefined && list.length > 0) {
           const [first] = list;
           S.moveFolder = first.folder;
         }
         const selected = selectedMoveSource(S);
         if (
           S.moveErrorCode === "active_elsewhere" &&
-          selected?.activeHost?.state !== "active"
+          !activeElsewhereOn(selected)
         ) {
           S.moveError = "";
           S.moveErrorCode = "";
+          changed = true;
         }
       }
       S.moveSourcesLoaded = true;
@@ -715,6 +732,7 @@ export function createMoveActions({
             ? data.error
             : (r.error ?? "Life couldn’t resume on this PC.");
         S.moveErrorCode = typeof data?.code === "string" ? data.code : "";
+        discoverParked();
         return;
       }
       await readApp();
@@ -792,6 +810,7 @@ export function createMoveActions({
   return {
     continueAfterRestore,
     discover,
+    discoverParked,
     leaveArrive,
     prepare,
     restore,

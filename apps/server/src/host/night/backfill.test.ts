@@ -12,7 +12,7 @@ import { join } from "node:path";
 
 import { clock, MIN } from "../../core/clock";
 import { writeJson } from "../../core/files";
-import { setSettings } from "../../core/settings";
+import { settings, setSettings } from "../../core/settings";
 import { isLocked } from "../../memory/store/memory-lock";
 import { OUT } from "../../memory/store/memory-paths";
 import type { Evidence } from "../../memory/units/gather";
@@ -611,4 +611,27 @@ it("a pause mid-week survives repeated turns without a failed week, then resumes
   const resumed = madeUp();
   await backfill(NOW, resumed.steps);
   expect(resumed.heard[0]).toBe("2024-01-03");
+});
+
+it("waits for a missing history engine and resumes on its explicit replacement", async () => {
+  const saved = settings();
+  const prior = done(NEWEST_FIRST[0] ?? "");
+  writeJson(STATE, prior);
+  const run = madeUp();
+  const admission = spyOn(run.steps, "canStart");
+  try {
+    setSettings({ backfillEngine: "missing-plugin", backfillFrom: FROM });
+    await backfill(NOW, run.steps);
+    expect(admission).not.toHaveBeenCalled();
+    expect(readBackfillState()).toEqual(prior);
+    setSettings({ engine: "missing-plugin", backfillEngine: "claude" });
+    await backfill(NOW, run.steps);
+    expect(run.heard).toEqual(NEWEST_FIRST.slice(1));
+  } finally {
+    setSettings({
+      engine: saved.engine ?? null,
+      backfillEngine: saved.backfillEngine ?? null,
+      backfillFrom: saved.backfillFrom ?? null,
+    });
+  }
 });

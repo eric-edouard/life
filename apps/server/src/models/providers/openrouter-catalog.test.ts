@@ -10,6 +10,7 @@ import {
   settings,
 } from "../../core/settings";
 import fixture from "../../test-data/openrouter-catalog-fixture.json" with { type: "json" };
+import { readModelPrivacy } from "../ai-privacy";
 import { callCharsOf, llmFor, llmSpec, providerOf } from "../llm";
 import { OPENROUTER_MODELS, piRouteOf } from "./api-engines";
 import { askRoutes } from "./api-routes";
@@ -17,6 +18,7 @@ import type { OpenRouterCatalogSnapshot } from "./openrouter-catalog";
 import {
   DEFAULT_OPENROUTER_MODEL,
   ensureModelEndpoints,
+  isMemoryModelPaused,
   openRouterCatalogList,
   openRouterHostsOf,
   openRouterLimits,
@@ -109,9 +111,7 @@ describe("openrouter model pattern", (): void => {
       true
     );
     expect(
-      OPENROUTER_MODEL_PATTERN.test(
-        "allmodels:deepseek/deepseek-v4.1-flash-1214"
-      )
+      OPENROUTER_MODEL_PATTERN.test("other:deepseek/deepseek-v4.1-flash-1214")
     ).toBe(false);
     expect(
       OPENROUTER_MODEL_PATTERN.test("deepseek/deepseek-v4.1-flash-1214@evil")
@@ -235,7 +235,8 @@ describe("openrouter offline fallback", (): void => {
         "balanced",
         { fetcher: offline }
       );
-      expect(flash.provider?.zdr).toBe(true);
+      if (flash.pause) throw new Error(flash.pause);
+      expect(flash.provider.zdr).toBe(true);
       expect(flash.hosts).toStrictEqual(["deepinfra/fp8", "morph/fp8"]);
 
       const pro = await readOpenRouterRoute(
@@ -285,7 +286,7 @@ describe("openrouter route resolution", (): void => {
           expect(
             spec.startsWith(`openrouter:${DEFAULT_OPENROUTER_MODEL}@`)
           ).toBe(true);
-          expect(spec).not.toContain("allmodels");
+          expect(spec.split(" ")).toHaveLength(1);
         }
         expect(llmSpec(llmFor("judge", "openrouter"))).toBe(
           `openrouter/${OPENROUTER_MODELS.judge}`
@@ -338,6 +339,9 @@ it("rechecks a warm route, pins the exact provider, and waits without sending me
   const sent: unknown[] = [];
   let flags: (boolean | undefined)[] = [];
   let down = false;
+  let withdraw = false;
+  let retry = false;
+  const sibling = "example/sibling";
   let offline = false;
   // As OpenRouter does for some hosts (`google-vertex` answers as "Google"): the reply's name isn't the tag's.
   let servedBy = "Cloud ";
@@ -354,6 +358,10 @@ it("rechecks a warm route, pins the exact provider, and waits without sending me
             })
             .parse(JSON.parse(init.body));
           sent.push({ ...body.provider, max_tokens: body.max_tokens });
+          if (retry) {
+            setSettings({ openrouter: { model, mayKeepCopy: [] } });
+            return new Response("synthetic", { status: 429 });
+          }
           const data = JSON.stringify({
             choices: [{ delta: { content: "{}" }, finish_reason: "stop" }],
             provider: `${servedBy}${body.provider.only[0]}`,
@@ -372,17 +380,33 @@ it("rechecks a warm route, pins the exact provider, and waits without sending me
                 architecture: { input_modalities: ["text", "image"] },
                 supported_parameters: ["reasoning"],
               },
+              {
+                id: sibling,
+                name: "Sibling",
+                supported_parameters: ["reasoning"],
+                context_length: 300_000,
+                architecture: { input_modalities: ["text", "image"] },
+              },
             ],
           });
         const tags = ["anthropic", "openai"];
         if (url.endsWith("/zdr"))
           return Response.json({
-            data: flags.map((flag, i) => ({
-              model_id: model,
-              tag: tags[i],
-              safety_retention: flag,
-            })),
+            data: [
+              { model_id: sibling, tag: "anthropic", safety_retention: false },
+              ...flags.map((flag, i) => ({
+                model_id: model,
+                tag: tags[i],
+                safety_retention: flag,
+              })),
+            ],
           });
+        if (withdraw && url.includes(sibling)) {
+          await new Promise<void>((resolve) => {
+            setImmediate(resolve);
+          });
+          setSettings({ openrouter: { model, mayKeepCopy: [] } });
+        }
         return Response.json({
           data: {
             endpoints: tags.map((tag, i) => ({
@@ -479,14 +503,64 @@ it("rechecks a warm route, pins the exact provider, and waits without sending me
       down = true;
       sent.length = 0;
       setSystemTime(nextColdTime());
-      await expect(ask()).rejects.toMatchObject({ name: "no_host" });
+      expect(await isMemoryModelPaused("openrouter")).toBe(true);
+      const before = readModelPrivacy().events[0];
+      if (!before) throw new Error("Missing prior model attempt");
+      await expect(ask()).rejects.toMatchObject({ name: "model_paused" });
+      expect(sent).toEqual([]);
+      expect(readModelPrivacy().events.slice(0, 2)).toEqual([
+        {
+          at: new Date().toISOString(),
+          categories: ["text"],
+          outcome: "blocked",
+          recipient: "openrouter",
+        },
+        before,
+      ]);
+      await expect(
+        ask(`${llm.model} ${sibling}@anthropic`)
+      ).resolves.toMatchObject({ text: "{}" });
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatchObject({ only: ["anthropic"], zdr: true });
+      expect(readModelPrivacy().events[1]?.outcome).toBe("blocked");
       down = false;
+      setSystemTime(nextColdTime());
+      expect(await isMemoryModelPaused("openrouter")).toBe(false);
+      await expect(ask()).resolves.toMatchObject({ text: "{}" });
+      expect(sent[1]).toMatchObject({
+        only: ["openai"],
+        zdr: true,
+        allow_fallbacks: false,
+        data_collection: "deny",
+      });
+      sent.length = 0;
       offline = true;
       setSystemTime(nextColdTime());
       await expect(ask()).rejects.toMatchObject({ name: "model_paused" });
       expect(sent).toEqual([]);
       offline = false;
     }
+    flags = [true, true];
+    for (const first of [llm.model, `${model}@anthropic`]) {
+      setSystemTime(nextColdTime());
+      setSettings({ openrouter: { model, mayKeepCopy: [model] } });
+      withdraw = true;
+      await expect(ask(`${first} ${sibling}@anthropic`)).rejects.toMatchObject({
+        name: "model_paused",
+      });
+      expect(settings().openrouter?.mayKeepCopy).toEqual([]);
+      expect(sent).toEqual([]);
+    }
+    withdraw = false;
+    retry = true;
+    setSettings({ openrouter: { model, mayKeepCopy: [model] } });
+    await expect(ask()).rejects.toMatchObject({ name: "model_paused" });
+    expect(sent).toHaveLength(1);
+    const previous = await readOpenRouterRoute(sibling, "balanced");
+    if (previous.pause) throw new Error(previous.pause);
+    expect(previous.isCurrent()).toBe(true);
+    await readOpenRouterCatalog(fetch, true);
+    expect(previous.isCurrent()).toBe(false);
   } finally {
     fetcher.mockRestore();
     setSystemTime();
@@ -517,16 +591,14 @@ it("Flash uses only fixed hosts still explicitly allowed when the host read fail
                 }),
             })
           : mockFetcher(url);
-    expect(
-      (await readOpenRouterRoute(model, "balanced", { fetcher })).hosts
-    ).toEqual(["morph/fp8"]);
-    expect(
-      (
-        await readOpenRouterRoute(model, "balanced", {
-          fetcher,
-          pin: "deepinfra/fp8",
-        })
-      ).hosts
-    ).toEqual([]);
+    const automatic = await readOpenRouterRoute(model, "balanced", { fetcher });
+    if (automatic.pause) throw new Error(automatic.pause);
+    expect(automatic.hosts).toEqual(["morph/fp8"]);
+    const pinned = await readOpenRouterRoute(model, "balanced", {
+      fetcher,
+      pin: "deepinfra/fp8",
+    });
+    if (pinned.pause) throw new Error(pinned.pause);
+    expect(pinned.hosts).toEqual([]);
   });
 });

@@ -2,32 +2,38 @@
 
 ## Landing on main: read this before you hold anything back
 
-Main is the dev branch, gated on fast `Static checks (Linux)` (~90s: `lint`, `types`, `design types`, `fallow`, `dupes`, `identity test`, `naming retirement`, `openapi`, `py compile`, `what leaves`) for non-direct PRs so trivial breakages never pile into 4–6 promotion repair rounds (the owner, 26 Dec 2026). Before landing, ask one question: **does this change add value?** If yes and `Static checks (Linux)` is green, land it now.
+Read [how code moves](docs/workflow.md) first. Land useful work on main as soon as the outcome is shown, invariants hold, required review is clear and the publication tool accepts it.
 
-- Slow suites (Voice, Server, Swift, Windows), new or inherited, never hold a landing on main. Name any known failure in the proof and land; the promoter's repair cycle fixes it before production ([how code moves](docs/workflow.md)).
-- Only these hold a landing: an invariant broken (privacy, security, his data, sends), `Static checks (Linux)` not green on the exact head (unless `origin/main` itself is proven red and the PR carries `Static-check-inherited: <reason>`), the door refusing, a required review not clear, or the change not delivering its value.
-- Never stop to fix an unrelated slow failure, never wait on slow CI suites, never re-review for small things.
+- For non-direct PRs, dispatch `group=static` and require green `Static checks (Linux)` on the exact head. Only a proven red `origin/main` with `Static-check-inherited: <reason>` qualifies for the inherited failure exception.
+- Never wait on slow suites or fix unrelated failures. List known failures in the proof for repair before production. Skip repeat reviews for minor fixes.
+- If unsure, run `tools/merge-pr.sh NUMBER --check-only`.
+
+## Scope and follow-through
+
+- When asked only for an answer, audit, list, design or plan, deliver it and stop. Record adjacent findings without starting them. Respect a stop, handoff or test pause across delegated work too.
+- Before calling something a gap, check current main, the affected version, prior decisions and work already underway. Lead with what still needs action and why.
+- For an authorized fix, follow the reported action through to the result the owner asked for. Run available steps yourself. Distinguish merged, released, installed and verified on the affected device.
+- When coordinating threads, own one list of remaining outcomes. Check stalled work and reconcile overlapping fixes before handing anything back.
 
 ## Development phase
 
-Life is in its building phase: pilots have it, but much is broken, so speed of trying beats caution (the owner, 21 Dec 2026).
-There is no commitment to support earlier Life versions.
-Windows and macOS are first-class hosts. For shared host changes, check both paths and report any untested platform.
-**Three apps, one change (the owner, 28 Dec 2026):** iPhone, Mac and Android are all first-class. Design, build and check anything a person sees on all three together, or state an owner-approved difference. The merge door asks for one `iPhone:`, `Mac app:` and `Android:` line in the PR body.
-- `apps/ios/Life`, `LifeUI`, `LifeSettingsUI`, `LifeWire`, `Shared` and `Kit` change the iPhone **and** the Mac app: build both, and think wide window, pointer and keyboard as well as phone and Duo.
-- `Phone/`, widgets, notifications, sharing and the watch change the iPhone alone, `Mac/` the Mac app alone: say what the other does instead.
-- `apps/android` is its own code: port the change.
-- The server's wire, prompts and wording reach all three.
-`apps/ios/Life/` also builds the Mac desktop app (Mac Catalyst): keep shared logic and views in shared files, isolate platform-only code in `Phone/` vs `Mac/` (never `#if targetEnvironment(macCatalyst)` in `apps/ios/Life/`, enforced by `scripts/gates/ios-destinations.test.ts`).
-Keep platform differences explicit. See [the Windows host](docs/architecture.md#the-windows-host) and [pilot checks](docs/roadmap.md#the-pilot).
-Design for a fresh installation. A converted installation must run the same code.
+Life is in pilot. Prioritize fast iteration. Earlier app versions have no compatibility guarantee.
+Check shared host changes on Windows and macOS and report untested paths ([pilot checks](docs/roadmap.md#the-pilot)).
+
+**Three apps, one change.** Design and ship visible changes together on iPhone, Mac and Android unless the owner approves a difference. Inspect the changed screen once. In app PRs, give each platform a line (`iPhone:`, `Mac app:`, `Android:`) with the change and any gaps in verification.
+
+- Start from the working screen. Share components and state across iPhone and Mac where behavior matches. Adapt to Duo, wide windows, pointer and keyboard. Preserve gestures and motion.
+- `apps/ios/Life`, `LifeUI`, `LifeSettingsUI`, `LifeWire`, `Shared` and `Kit` reach both Apple apps. Isolate differences in `Phone/` and `Mac/`. Keep `#if targetEnvironment(macCatalyst)` out of `apps/ios/Life/`. Explain the counterpart for platform-only features, including phone widgets, notifications, sharing and watch changes.
+- Port changes to `apps/android`. Server contracts, prompts and wording reach all three.
+- For performance fixes, measure the same interaction before and after with representative content. Verify the feature still works and report the measurements.
+
+### Installations and upgrades
 
 - Test on the owner's current instance with real data whenever possible. Isolate experimental writes on a current copy, then verify live after landing. No shadow modes, dark launches, feature flags, staged rollouts or replay-only proof before it acts: measure live, fix forward.
-- No legacy code, shims or compatibility paths. Migrate the data that still has value, then delete the old path.
-- Remove superseded implementations and update all clients together. Prefer deletion even when the change is larger.
-- Before reporting, assigning or fixing a regression, ask whether a fresh installation needs that behavior. Identify any real work or data at risk separately.
-- Check what still has value before building a migration. Get the owner's approval before migrating or discarding data. An expired request can still represent an open obligation.
-- **Continuous upgrades (owner, 22 Dec 2026):** Keep all supported forward migration steps across releases; retire a generation only once a tested upgrade and restore path exists. Fresh installs and upgraded installs run the exact same code with zero runtime compatibility shims. Every durable stored-shape change follows the unified 5-category flow in `.claude/rules/memory.md` ("Changing stored data?") and must pass `scripts/gates/data-migration-gate.test.ts`. Keep backups before any destructive write.
+- Before calling a change a regression, check whether a fresh install needs the behavior. Identify work and data at risk separately. Expired requests can still represent open obligations.
+- Fresh and upgraded installs run the same code. Update all clients together and delete superseded paths and runtime shims.
+- Check what still has value. Get approval before migrating or discarding data and back up before destructive writes.
+- Follow the five categories in `.claude/rules/memory.md` for durable shape changes and pass `scripts/gates/data-migration-gate.test.ts`. Keep supported forward migrations until upgrade and restore are tested.
 
 ## Project
 
@@ -45,7 +51,7 @@ of Life's connector, paired like any app; it holds no second API. One gate, `bun
 
 ## Where Life's value is
 
-Life's value is what it captures, the memory it builds and the tools it gives agents. Running agents is not Life's job: the embedded T3 server does that (sessions, models, turns, tool loops), and Life stays out of it. Life's job is to give agents the right environment, context and tools to do whatever the owner's work needs across his computer and apps, limited only by the invariants below. This is the biggest unhobbling: put effort into capture, memory and tools, keep agent plumbing to a thin seam, and when agent machinery starts growing in Life, move it into T3 or delete it.
+Life owns capture, memory, Attention, Matters, tools, authority and commitments. Give agents the context and environment to work across the owner's computer and apps. The [embedded T3 server](docs/architecture.md#who-runs-an-agent) owns sessions, models, turns and tool loops. Move agent machinery into T3 or delete it.
 
 ## Model judgment
 
@@ -59,24 +65,22 @@ Load and apply the `unhobble` skill as soon as an investigation, plan, change or
 - Let models interpret meaning and choose how to reach the goal. Keep permissions, invariants, validation and rendering in deterministic code.
 - Expose verified capabilities of the user’s environment and registered agents. Leave unknowns explicit so agents can investigate.
 
-Follow [the runtime boundary](docs/architecture.md#who-runs-an-agent). Target one embedded T3 backend for all agentic judgment. Life supplies Attention, memory, Matters and tools, enforces authority and keeps commitments.
-
 ## Where to look
 
-| For                                                                                                              | Read                                                                                                                                                                                                                                                                                                                                                                                 |
-| ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Every concept's name                                                                                             | `docs/glossary.md`                                                                                                                                                                                                                                                                                                                                                                   |
-| Every prompt: when it runs, what a call shows, its latest text                                                   | `docs/prompts.md` (generated: `bun scripts/gen/prompts-doc.ts`)                                                                                                                                                                                                                                                                                                                      |
-| The shape and its reasons, the code's layers, pages                                                              | `docs/architecture.md`                                                                                                                                                                                                                                                                                                                                                               |
-| Every stored record                                                                                              | `docs/SCHEMA.md`                                                                                                                                                                                                                                                                                                                                                                     |
-| Sources; the agent, the connector, actions and sends                                                             | `docs/sources.md`, `docs/tasks.md`, `docs/agent-harness.md`                                                                                                                                                                                                                                                                                                                          |
-| Schedule, locks, backups, evals, measuring, audits, regression cases, reading the memory                         | `docs/operations.md`                                                                                                                                                                                                                                                                                                                                                                 |
-| The connector's status reads                                                                                     | `docs/status-reads.md`                                                                                                                                                                                                                                                                                                                                                               |
-| What any screen, notification or mail shows, and when                                                            | `docs/product.md`                                                                                                                                                                                                                                                                                                                                                                    |
-| What leaves the Mac; agents' powers                                                                              | `SECURITY.md`                                                                                                                                                                                                                                                                                                                                                                        |
-| Releasing; reopening the memory's layers                                                                         | `docs/releasing.md`, `docs/rethinking-memory.md`                                                                                                                                                                                                                                                                                                                                     |
-| User how-tos; how docs are written                                                                               | `docs/use/`, `docs/STYLE.md`                                                                                                                                                                                                                                                                                                                                                         |
-| Codebase folder maps (server, iPhone, Android, voice server)                                                     | `apps/server/src/README.md`, `apps/ios/Life/README.md`, `apps/android/README.md`, `apps/voice-server/src/README.md`                                                                                                                                                                                                                                                                  |
+| For | Read |
+| --- | --- |
+| Every concept's name | `docs/glossary.md` |
+| Every prompt: when it runs, what a call shows, its latest text | `docs/prompts.md` (generated: `bun scripts/gen/prompts-doc.ts`) |
+| The shape and its reasons, the code's layers, pages | `docs/architecture.md` |
+| Every stored record | `docs/SCHEMA.md` |
+| Sources; the agent, the connector, actions and sends | `docs/sources.md`, `docs/tasks.md`, `docs/agent-harness.md` |
+| Schedule, locks, backups, evals, measuring, audits, regression cases, reading the memory | `docs/operations.md` |
+| The connector's status reads | `docs/status-reads.md` |
+| What any screen, notification or mail shows, and when | `docs/product.md` |
+| What leaves the Mac; agents' powers | `SECURITY.md` |
+| Releasing; reopening the memory's layers | `docs/releasing.md`, `docs/rethinking-memory.md` |
+| User how-tos; how docs are written | `docs/use/`, `docs/STYLE.md` |
+| Codebase folder maps (server, iPhone, Android, voice server) | `apps/server/src/README.md`, `apps/ios/Life/README.md`, `apps/android/README.md`, `apps/voice-server/src/README.md` |
 | How each part of Life works today (public docs) | `docs-site/src/content/docs/`, live at `hostedbyme.app/docs`; edit them by `docs/STYLE.md` |
 | Specs | `openspec/README.md` |
 | Area rules (Claude Code loads each when you open a matching file; any other agent reads it before editing there) | `.claude/rules/`: `one-way.md` (server conventions; the helper for each job is in `docs/helpers.md`), `memory.md` (writers, deletions, migrations, reads), `agent-service.md` (agents, wakes), `acts-and-sends.md` (truth/, to-do list, calendar, sends, connector), `sources.md` (archive, imports), `models-and-prompts.md`, `surfaces.md` (product, brand, designs), `derived.md`, `docs.md` (docs wording) |
@@ -111,7 +115,7 @@ step with its regression case, never a `correct` line, even when he confirms it.
   `bun life memory requests-for-owner` before asking him anything. His word beats the memory.
 - A message in his name (any app, mail included) needs his OK on the exact text, and goes only as a card's draft he
   answers (see "Sends" below), never typed into another app.
-- He says something didn't work: audit it (`docs/operations.md`, "Audits"); its fix carries a regression case.
+- He says something didn't work: audit it (`docs/operations.md`, "Audits"). For a fix, address the shared cause. If it recurs, find why the previous proof missed it and cover that failure.
 - Rules for editing `truth/` are in the data repo's own `AGENTS.md`.
 
 ## Anything a person sees
@@ -241,13 +245,11 @@ normal publication rules would refuse it. Verify the remote result. The exceptio
 
 - Code, plans and reviews use two lenses: `ponytail` (ultra: question the ask, then the smallest complete change) and `unhobble` (give models judgment, keep invariants in code). Every review brief names both.
 - For agent behavior, reviewers check [Model judgment](#model-judgment), including whether a fix addresses the shared cause and preserves the model's discretion and safeguards.
-- Read [how code moves](docs/workflow.md) first: priorities, the path to his devices and to production, and who fixes what when main is red. Main may be red; value lands fast; production is verified.
-- After review and proof, land on main without waiting on pending Life CI. If unsure, run `tools/merge-pr.sh NUMBER --check-only`. Failing checks never block it (see the top of this file).
 - Keep one simulator per thread. Before booting a new interactive simulator run `bun scripts/e2e/simulator.ts` and respect its result. Leave other sessions alone.
 - Follow [Contributing](CONTRIBUTING.md). Choose your own tools and review strategy. Resolve blocking findings and preserve explicit approvals.
 - Cover fixes with regression cases. Measure prompt changes on relevant cases. Prove reprocessing on the smallest useful copy first.
 - Prefer a single implementation and preserve [layer boundaries](.claude/rules/one-way.md). Tests use fixtures independent of live remotes.
 - Keep automatic runner tests synthetic, read-only and secret-free on published main. Only the release workflow signs releases.
-- Land on main on review and a shown outcome, then move on; the promoter runs full suites before production (`docs/releasing.md`, "Promotion"). **Suites run on hosted CI, never on the Mac:** finish the change, then dispatch its groups once when you submit the PR, never while building; run only single test files locally ([What you can run](CONTRIBUTING.md#what-you-can-run)).
-- Style findings print as `listed:` for daily cleanup and never block merges or releases; builds, tests, privacy, security, invariants, risk-type lint, new past-due waivers and baseline/ceiling rises still block (`scripts/gates/finding-classes.ts`, [What blocks](CONTRIBUTING.md#what-blocks)).
+- Run only single test files locally. Dispatch additional hosted suites only for open questions ([what you can run](CONTRIBUTING.md#what-you-can-run)). [Promotion checks](CONTRIBUTING.md#what-blocks) are separate.
 - When pairing from a worktree set `LIFE_STATE_DIR="$HOME/Library/Application Support/Life/state"` so keys stay out of the worktree.
+- When a decision changes, replace the old rule and update its references in the same change. Keep project-wide decisions here and put area details in the matching rule file.

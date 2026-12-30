@@ -1,6 +1,7 @@
 package com.ericedouard.life.thread
 
 import com.ericedouard.life.blocks.AnswerPart
+import com.ericedouard.life.press.PressWording
 import com.ericedouard.life.spokenask.HeyLifeCueRouter
 import java.time.Instant
 import kotlinx.serialization.Serializable
@@ -96,7 +97,14 @@ object ThreadNotification {
         if (kind == "thread.failed") {
             return Preview("thread.failed", entry.id, FAILED_TITLE, FAILED_BODY)
         }
-        if (entry.pressId != null) return Preview("thread.heard", entry.id, "Life", "On it")
+        if (entry.pressId != null) {
+            return Preview(
+                "thread.heard",
+                entry.id,
+                PressWording.PRESSED,
+                if (entry.isPendantPaused) PressWording.PAUSED_NOTIFICATION else PressWording.WORKING,
+            )
+        }
         entry.progress?.let { progress ->
             return Preview("thread.heard", entry.id, "Life heard you", clipped("${progress.verb} ${progress.what}", PREVIEW_LIMIT), askKey = entry.askKey)
         }
@@ -151,6 +159,8 @@ data class Told(val entries: Set<String> = emptySet()) {
         val isHiddenRedacted: Boolean = false,
         /** Told without a sound (`WireEntry.isSoundless`). */
         val isSoundless: Boolean = false,
+        val entryId: Int? = null,
+        val startsLiveVoice: Boolean = false,
     )
 
     /** `page` told after this. Only the newest are kept: the page read is the thread's newest. */
@@ -178,6 +188,8 @@ data class Told(val entries: Set<String> = emptySet()) {
             context = Composer.replying(AskedFrom(tab = THREAD_TAB), it.id, it.words.orEmpty(), it.ending!!),
             kind = if (isError) "thread.failed" else "thread.answered",
             isSoundless = it.isSoundless,
+            entryId = it.id,
+            startsLiveVoice = it.startsLiveVoice,
         )
     }
 
@@ -201,6 +213,8 @@ data class Told(val entries: Set<String> = emptySet()) {
             kind = preview.kind,
             askKey = preview.askKey,
             isHiddenRedacted = preview.isHiddenRedacted,
+            entryId = preview.entryId,
+            startsLiveVoice = entry?.startsLiveVoice == true,
         )
     }
 
@@ -242,7 +256,7 @@ data class Told(val entries: Set<String> = emptySet()) {
         private val ThreadPage.answers
             get() = entries.filter {
                 it.reminder == null &&
-                    (it.words != null || it.follows != null) &&
+                    (it.words != null || it.follows != null || it.pressId != null) &&
                     it.ending != null &&
                     !(it.words.isNullOrBlank() && it.error?.let(HeyLifeCueRouter::isCalmWakeDismissal) == true)
             }

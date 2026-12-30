@@ -58,9 +58,11 @@ import com.ericedouard.life.cards.RequestCard
 import com.ericedouard.life.cards.RequestMediaPagerPage
 import com.ericedouard.life.cards.holdsStill
 import com.ericedouard.life.screen.ComputerScreenPage
+import com.ericedouard.life.cards.cardPage
 import com.ericedouard.life.cards.cardToAnswer
 import com.ericedouard.life.cards.copyCardTitle
 import com.ericedouard.life.cards.hisClock
+import com.ericedouard.life.cards.notSentLine
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.openSettings
@@ -190,7 +192,12 @@ internal fun GroupedThreadRequestRow(
         ThreadRequestPresentation.Row -> ask.title ?: ask.question ?: ask.ref
     }
     val deadline = card.deadline
+    val states by app.store.answers.states.collectAsStateWithLifecycle()
+    val unsure by app.store.answers.unsureSends.collectAsStateWithLifecycle()
+    val notSent = card.notSentLine(states[ask.ref], app.store.answers.answerGiven(ask.ref), unsure)
     val subtitle = when {
+        // What went wrong comes before when it is due.
+        notSent != null -> notSent
         deadline != null -> "Due ${clock.deadline(deadline)}"
         presentation is ThreadRequestPresentation.InlineDraft ->
             presentation.reason?.let(ThreadNotification::plainPreview) ?: "To ${presentation.recipientName} on ${presentation.channelName}"
@@ -205,7 +212,6 @@ internal fun GroupedThreadRequestRow(
     }
 
     val verb = ThreadRequestPresentation.verb(ask, presentation)
-    val states by app.store.answers.states.collectAsStateWithLifecycle()
     val isHeld = holdsStill(states[ask.ref], app.store.answers.answerGiven(ask.ref), card)
     val reducedMotion = isReducedMotion
     val expandProgress by animateFloatAsState(
@@ -240,7 +246,7 @@ internal fun GroupedThreadRequestRow(
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         BasicText(title, style = heading(brand.ink), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         if (!subtitle.isNullOrBlank()) {
-                            BasicText(subtitle, style = small(brand.muted), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            BasicText(subtitle, style = small(if (notSent != null) brand.flag else brand.muted), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     Box(contentAlignment = Alignment.CenterEnd) {
@@ -312,10 +318,12 @@ internal fun GroupedThreadRequestRow(
                     }
                 }
             } else {
+                val shortCall = (presentation as? ThreadRequestPresentation.InlineAction)?.takeIf { it.kind == ThreadRequestPresentation.InlineAction.Kind.CALL }
+                val shownAsk = shortCall?.let { ask.copy(card = card.copy(question = it.question.orEmpty(), context = null)) } ?: ask
                 RequestCard(
-                    ask = ask,
+                    ask = shownAsk,
                     answers = app.store.answers,
-                    cardNow = { app.thread.page.cardToAnswer(ask.ref) },
+                    cardNow = { app.thread.shownPage.cardToAnswer(ask.ref) },
                     check = { app.check(ask.ref) },
                     discard = { option -> app.discard(option, card) },
                     signIns = app.store.signIns,
@@ -333,12 +341,14 @@ internal fun GroupedThreadRequestRow(
                         app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(net, NetworkName.of(net)))))
                     },
                     draftEdits = app.draftEdits,
+                    remainderChain = app.thread.shownPage?.remainderChain(ask.ref),
                     onCommitEdit = { app.commitDraftEdit() },
                     dictationHost = app.dictationHost,
                     onLocalActivityChanged = { active -> hasLocalState = active },
                     showHeader = !showsCompactHeader,
                     framed = !showsCompactHeader,
                     isSentOnRecord = isSentOnRecord,
+                    openRequest = shortCall?.let { { app.pages.open(app.cardPage(ask.ref)) } },
                 )
                 if (onDismiss != null && !showsCompactHeader && !isBusy) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {

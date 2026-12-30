@@ -1,3 +1,4 @@
+import { clipWords } from "../../core/clip-words";
 import {
   HOW_ASKED,
   isListedRequest,
@@ -9,8 +10,11 @@ import { needsYouOf, openMatters } from "../../memory/needs-owner/matter-list";
 import { requestsOnMatterOf } from "../../memory/needs-owner/owner-request-model";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import { sentDraftsNow } from "../../memory/owner-requests/submitted-requests";
+import { readHiddenSubjectsNow } from "../../memory/reads/hidden-visibility";
 import { deepLinkOf } from "../../memory/refs/refs";
 import { readPerson } from "../../personal/person-parts";
+import { MatterListRow } from "../../wire/matter-list-query";
+import type { MatterListQuery } from "../../wire/matter-list-query";
 import {
   answerVersionOf,
   readOpenRequestsAndKey,
@@ -144,4 +148,28 @@ export async function readPeopleAndOrganizations(
         communicationStyle: mail.communicationStyle,
         communicationStyleState: mail.communicationStyleState,
       };
+}
+
+/** One visible list for both a compact tool read and the owner's linked answer. */
+export async function readMatterList(query: MatterListQuery) {
+  const { matters } = await readMatterRowsNow(query);
+  const visibility = await readHiddenSubjectsNow(undefined, undefined, {
+    mustBeCurrent: true,
+  });
+  return matters
+    .filter((row) => !visibility.isMatterHidden(row))
+    .map(({ areas, id, name, needsYou, nextStep, projects, status }) =>
+      MatterListRow.parse({
+        areas,
+        id,
+        name,
+        needsYou,
+        next:
+          needsYou && nextStep?.text !== undefined
+            ? clipWords(nextStep.text, 12)
+            : undefined,
+        projects,
+        status,
+      })
+    );
 }

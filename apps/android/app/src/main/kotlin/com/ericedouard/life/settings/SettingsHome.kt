@@ -25,6 +25,8 @@ import com.ericedouard.life.settings.agents.RegisteredAgents
     @Serializable(with = AccentSerializer::class)
     val accent: Accent? = null,
     val symbol: String? = null,
+    val path: String? = null,
+    val iconPaths: List<String>? = null,
 ) {
     sealed interface Accent {
         data class Solid(val hex: String) : Accent
@@ -112,6 +114,7 @@ fun pluginSymbolDrawable(raw: String?): Int? = when (raw?.trim()) {
     "tag" -> R.drawable.ic_pinned
     "exclamationmark.triangle" -> R.drawable.ic_stop
     "checkmark.seal" -> R.drawable.ic_tick
+    "ghost", "phantom" -> R.drawable.ic_ghost
     else -> null
 }
 
@@ -130,6 +133,7 @@ fun pluginSymbolDrawable(raw: String?): Int? = when (raw?.trim()) {
     val bridgeLinked: Boolean? = null, val isHiddenInSetup: Boolean? = null,
     /** A messaging app the computer can add on his tap here, nothing being there yet. */
     val canAddFromPhone: Boolean? = null,
+    val canRemove: Boolean? = null,
     /** History range choices offered during setup for `ai`. */
     val howFarBack: HowFarBack? = null,
     /** Optional visual metadata for built-in or plugin sources. */

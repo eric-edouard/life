@@ -39,7 +39,11 @@ import {
 } from "../store/agent-service-writes";
 import { deliverHandedWork, openCardsAtEndOf } from "../store/handed-results";
 import { endWaitingNotificationAsks } from "../store/thread-writes";
-import { activeTurnOf, isWatchedTurn } from "./active-turns";
+import {
+  activeTurnOf,
+  closeTurnToolAccess,
+  isWatchedTurn,
+} from "./active-turns";
 import {
   closeTurnInTx,
   logTurnEnded,
@@ -75,6 +79,7 @@ export async function cancelOpenTurn(
   if (!turn) {
     return;
   }
+  closeTurnToolAccess(agentService.db, turn.id);
   await activeTurnOf(agentService.db, turn.id)?.cancel?.();
   await stopOpenRun(agentService, agentId, turn);
 }
@@ -94,6 +99,7 @@ export async function stopAndSettleOpenTurn(
   if (!turn) {
     return;
   }
+  closeTurnToolAccess(agentService.db, turn.id);
   await activeTurnOf(agentService.db, turn.id)?.cancel?.();
   await settleAgentTurn(agentService, turn.id, end);
   await stopOpenRun(agentService, agentId, turn);

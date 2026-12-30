@@ -18,6 +18,7 @@ import { errorOf } from "../../core/log-line";
 import { attachToPage, pipeOf } from "../platform/browser-pipe";
 import type { Listen, Send } from "../platform/browser-pipe";
 import { hostPlatform } from "../platform/host-platform";
+import { isRetainedSessionSignedIn } from "./retained-session-check";
 import type { SignedInPage } from "./signed-in-page";
 
 // A card's site sign-in (the Vault plan, "Sign-in"; his rulings D1 and D2 of 17 Dec 2026): Chrome in a fresh profile of
@@ -63,11 +64,20 @@ interface SiteSignIn {
   chromePath?: string | undefined;
   /** Browser discovery hook for tests (defaults to `findSignInBrowser`). */
   findBrowser?: (options: { windows: boolean }) => SignInBrowser | undefined;
+  /** Keep `profileDir` on disk when the browser closes (opt-in retained session; default `false` deletes it). */
+  keepProfile?: boolean | undefined;
+  /** Called immediately after Chrome launches with its memoized `close` handle (for live revocation). */
+  onBrowserLaunched?: (close: () => Promise<void>) => void;
   /** Called once when the browser closes, on any path: its deadline, a failure or `close`. */
   onClosed?: () => void;
   password: string;
-  /** How long the browser lives before it closes itself. */
+  /** Existing profile directory leased from `BrowserProfileStore` (default creates a fresh temp dir). */
+  profileDir?: string | undefined;
+  reusedProfile?: boolean | undefined;
+  /** How long the live browser task lease lasts before closing itself (defaults to 30 minutes for both modes). */
   sessionMs?: number;
+  /** Checked right before spawning Chrome so a revoke during publisher verification never spawns a browser. */
+  shouldAbort?: () => boolean;
   url: string;
   /** Publisher verification hook (defaults to `verifyChrome`). */
   verify?: (
@@ -564,6 +574,9 @@ const launch = async (
   options: {
     chromePath?: string | undefined;
     findBrowser: (opts: { windows: boolean }) => SignInBrowser | undefined;
+    keepProfile?: boolean | undefined;
+    profileDir?: string | undefined;
+    shouldAbort?: (() => boolean) | undefined;
     verify: (path: string, name: "Chrome" | "Edge") => Promise<void> | void;
     windows: boolean;
   }
@@ -580,8 +593,13 @@ const launch = async (
     );
   }
   await options.verify(browser.path, browser.name);
+  if (options.shouldAbort?.() === true) {
+    throw new Error("sign-in session was revoked");
+  }
   const chrome = browser.path;
-  const profile = await mkdtemp(join(tmpdir(), "life-sign-in-"));
+  const keepProfile = options.keepProfile === true;
+  const profile =
+    options.profileDir ?? (await mkdtemp(join(tmpdir(), "life-sign-in-")));
   let isGone = false;
   let closing: Promise<void> | undefined;
   let proc: ChildProcess | undefined;
@@ -596,7 +614,11 @@ const launch = async (
           await hasExitedWithin(exited, KILL_MS);
         }
       } finally {
-        await cleanupProfileAndNotify(profile, onClosed);
+        if (keepProfile) {
+          onClosed();
+        } else {
+          await cleanupProfileAndNotify(profile, onClosed);
+        }
       }
     })();
     return closing;
@@ -683,9 +705,14 @@ const signInOnSite = async ({
   chromeArgs = [],
   chromePath,
   findBrowser = findSignInBrowser,
+  keepProfile = false,
+  onBrowserLaunched,
   onClosed = (): void => undefined,
   password,
+  profileDir,
+  reusedProfile = false,
   sessionMs = SESSION_MS,
+  shouldAbort,
   url,
   verify,
   windows = hostPlatform.windows,
@@ -706,14 +733,25 @@ const signInOnSite = async ({
       clearTimeout(deadline);
       onClosed();
     },
-    { chromePath, findBrowser, verify: verifyBrowser, windows }
+    {
+      chromePath,
+      findBrowser,
+      keepProfile,
+      profileDir,
+      shouldAbort,
+      verify: verifyBrowser,
+      windows,
+    }
   );
+  onBrowserLaunched?.(b.close);
+  // Every live browser task lease stays short (30 minutes at most); `keepProfile` preserves the folder on disk.
   deadline = setTimeout((): void => {
     b.close().catch((): undefined => undefined);
   }, sessionMs);
   try {
     await open(b, url);
-    if (originOf((await readPage(b)).url) !== origin) {
+    const landed = await readPage(b);
+    if (originOf(landed.url) !== origin) {
       await b.close();
       return {
         outcome: "unknown",
@@ -721,8 +759,10 @@ const signInOnSite = async ({
       };
     }
     const result =
-      (await fillAndSubmit(b, origin, account, password)) ??
-      (await settleOutcome(b, origin, afterPassword));
+      reusedProfile && (await isRetainedSessionSignedIn(b, origin, url, landed))
+        ? ({ outcome: "signedIn", why: "already signed in" } as const)
+        : ((await fillAndSubmit(b, origin, account, password)) ??
+          (await settleOutcome(b, origin, afterPassword)));
     if (result.outcome === "failed" || result.outcome === "unknown") {
       await b.close();
       return result;

@@ -1,13 +1,15 @@
 import { z } from "zod";
 
 import { notDone } from "../../../core/refused";
-import { settings } from "../../../core/settings";
+import { settings, withSettingsSnapshot } from "../../../core/settings";
 import { readAgentScopeNames } from "../../../memory/identity/read-truth";
+import { readModelPrivacy } from "../../../models/ai-privacy";
 import {
   SettingChange,
   settingDefinitionOf,
 } from "../../../wire/settings/setting-definitions";
 import { isOwnersApp } from "../../connector/tool-call";
+import { estimateHistoryForDate } from "../../integrations/backfill-estimate";
 import { chatFiltersOf } from "../../messaging/chat-filter-change";
 import { readChatMarks } from "../../messaging/chat-marks";
 import {
@@ -17,7 +19,11 @@ import {
 } from "../../messaging/hidden-in-life";
 import { readListedRequests } from "../../open-requests/open-requests";
 import { readYesterdayNotifications } from "../../owner-requests/yesterday-notifications";
-import { changeSettingOf } from "../../settings/settings-gate";
+import {
+  changeSettingOf,
+  reportingPeriodsOf,
+  reportingUnanswered,
+} from "../../settings/settings-gate";
 import { openMacSetupStep } from "../../setup/mac-steps";
 import { readSettingsView, SettingsQuery } from "../../setup/settings-view";
 import { readSetupSteps } from "../../status/setup-steps";
@@ -34,7 +40,28 @@ export const READ_SETTINGS = connectorTool({
   input: SettingsQuery,
   name: "read_settings",
   run: async (q, caller) => {
-    const view = await readSettingsView(q);
+    const settingsView = await withSettingsSnapshot(async (current) => ({
+      ...(await readSettingsView(q)),
+      ...(q.key === undefined && q.section === undefined && isOwnersApp(caller)
+        ? {
+            reportingUnanswered: reportingUnanswered(current),
+            ...reportingPeriodsOf(current.reporting),
+          }
+        : {}),
+    }));
+    const view =
+      settingsView.aiOverview &&
+      caller.can.isHisRead &&
+      caller.isBudgeted === false &&
+      isOwnersApp(caller)
+        ? {
+            ...settingsView,
+            aiOverview: {
+              ...settingsView.aiOverview,
+              privacy: readModelPrivacy(),
+            },
+          }
+        : settingsView;
     // Compact summary of Life-only chat notification overrides, mutes, draft levels, and filters (`chat-marks.json`).
     let cachedMarks: ReturnType<typeof readChatMarks> | undefined;
     const marksNow = () => {
@@ -172,11 +199,12 @@ export const CHANGE_SETTING = sharedWrite({
   access: "reversible",
   agentTool: {
     fields: { said: z.string().min(1).max(2000) },
-    omit: ["confirmed", "acceptsRetention"],
+    omit: ["confirmed", "acceptsRetention", "initialReporting"],
   },
   allowedAgentRoles: ["main", "worker"],
   input: z.object({
     acceptsRetention: z.string().min(1).optional(),
+    initialReporting: z.literal(true).optional(),
     changes: z
       .array(SettingChange)
       .max(20)
@@ -199,24 +227,42 @@ export const CHANGE_SETTING = sharedWrite({
   }),
   isHisOnly: true,
   name: "change_setting",
-  run: async ({ changes, confirmed, said, acceptsRetention }, caller) => {
+  run: async (
+    { changes, confirmed, said, acceptsRetention, initialReporting },
+    caller
+  ) => {
     if (
       acceptsRetention !== undefined &&
       (!isOwnersApp(caller) || said !== undefined)
     )
       throw notDone("Choose this model in Settings.");
     const authorization = writeAuthorizationOf(caller, said, confirmed);
+    if (initialReporting && authorization.confirmed?.by !== "tap")
+      throw notDone("Confirm reporting choices in Life.");
     if (changes.length === 0 && acceptsRetention === undefined) {
       throw notDone("name a setting in `changes`.");
     }
+    const hasPluginChange = changes.some((c) => c.key.startsWith("plugin."));
+    const isFromConnectedAssistant =
+      hasPluginChange &&
+      ((caller.askedVia.via === "connector" && !isOwnersApp(caller)) ||
+        (caller.askedVia.via === "session" &&
+          caller.can.word === "his" &&
+          caller.isAssistantWords?.(authorization.words) === true));
+    const isPairedOwnerTap =
+      isOwnersApp(caller) && authorization.from === "tap";
     const kept = await changeSettingOf(
       changes,
       authorization.words,
       authorization.from,
-      authorization.confirmed,
+      initialReporting
+        ? { by: "tap", initialReporting }
+        : authorization.confirmed,
       undefined,
       acceptsRetention,
-      authorization.isPhoneTap
+      authorization.isPhoneTap,
+      isFromConnectedAssistant,
+      isPairedOwnerTap
     );
     // A setting set to the value it had changed nothing: no receipt for it.
     const moved = kept.filter((s) => s.changed);
@@ -243,7 +289,22 @@ export const CHANGE_SETTING = sharedWrite({
   ],
 });
 
-export const SETTING_TOOLS = [READ_SETTINGS];
+export const ESTIMATE_HISTORY = connectorTool({
+  access: "read",
+  input: z
+    .object({
+      from: z.iso
+        .date()
+        .describe("Start date (YYYY-MM-DD) to estimate older history from"),
+    })
+    .strict(),
+  name: "estimate_history",
+  run: ({ from }) => estimateHistoryForDate(from),
+  says: "Estimates time and AI cost for reading older history starting at `from` (YYYY-MM-DD), matching setup's calculation.",
+  surfaces: ["connector"],
+});
+
+export const SETTING_TOOLS = [READ_SETTINGS, ESTIMATE_HISTORY];
 
 // A Mac step opened on his Mac (`openMacSetupStep`), his token only: Mac setup is one of his settings. It never takes a key or a
 // sign-in: those are Mac steps, taken on the Mac.
@@ -251,7 +312,7 @@ export const SETTING_TOOLS = [READ_SETTINGS];
 export const OPEN_MAC_SETUP_STEP = sharedWrite({
   access: "reversible",
   agentTool: { fields: { said: z.string().min(1).max(2000) } },
-  allowedAgentRoles: ["main"],
+  allowedAgentRoles: ["main", "worker"],
   input: z.object({
     said: z
       .string()

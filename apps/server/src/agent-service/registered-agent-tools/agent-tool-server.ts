@@ -14,6 +14,7 @@ import {
 } from "../../core/trace";
 import { text } from "../../host/connector/connector-http";
 import type { LifeServer } from "../../host/http/mcp-tool";
+import { activeTurnOf } from "../agent-turns/active-turns";
 import { spendingStopInTurn } from "../owner-requests/spending-stop";
 import { portBodyOf } from "../runtimes/agent-tool-port-requests";
 import { isReadingThisLife } from "../runtimes/connector-reads";
@@ -56,7 +57,7 @@ async function spendingFetch(
 }
 
 /** Authenticates a bearer token for agent `id`: requires a live turn-scoped grant (`trn_…`). */
-function authenticateAgentRequest(
+export function authenticateAgentRequest(
   agentService: AgentService,
   id: string,
   given: string
@@ -169,6 +170,10 @@ export function agentToolRequestHandler(agentService: AgentService) {
     const auth = authenticateAgentRequest(agentService, id, given);
     if (
       !auth.ok ||
+      (auth.grant.isolated === true && path !== "spending") ||
+      (path !== "spending" &&
+        activeTurnOf(agentService.db, auth.grant.turnId)?.isToolAccessClosed ===
+          true) ||
       (path !== "reads" && isReadsDoorOnly(agentOf(agentService.db, id)))
     ) {
       return text("unauthorized", 401);
@@ -177,7 +182,8 @@ export function agentToolRequestHandler(agentService: AgentService) {
     // plus `x-t3-child-thread`; bind its request to a child credential revoked with the root turn.
     const childThread = req.headers.get("x-t3-child-thread")?.trim();
     let effectiveGrant = auth.grant;
-    if (childThread !== undefined && childThread !== "") {
+    if (childThread !== undefined) {
+      if (!childThread) return text("unauthorized", 401);
       const childKey = issueChildTurnCredential(agentService.db, given);
       const childAuth =
         childKey === undefined

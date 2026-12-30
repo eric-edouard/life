@@ -1,6 +1,10 @@
 // What a run reads of one conversation (intelligence.ts): its turns numbered, each speaker a
 // token with a legend, and the owner's people.
 
+import {
+  redactSpokenSecrets,
+  redactSpokenTurns,
+} from "@life/server/src/core/redact";
 import type { Db } from "@voice/db";
 import type { TurnRef } from "@voice/db/schema";
 
@@ -98,6 +102,8 @@ export function loadInput(db: Db, conversationId: string): Input | null {
   if (heard.length === 0) {
     return null;
   }
+  // A label and its value can fall on opposite sides of a rolling window.
+  const texts = redactSpokenTurns(heard.map((t) => t.text));
   const everyone = readPeopleByName(db);
   const owner = everyone.find((p) => p.isOwner);
   const { recognized, speakers, turnTokens, unnamed } = tokenize(
@@ -107,7 +113,10 @@ export function loadInput(db: Db, conversationId: string): Input | null {
   return {
     languages: loaded.languages,
     owner: owner ?? null,
-    ownerTitle: loaded.ownerTitle,
+    ownerTitle:
+      loaded.ownerTitle === null
+        ? null
+        : redactSpokenSecrets(loaded.ownerTitle),
     people: everyone
       .filter((p) => !p.isOwner)
       .map((p) => ({ aliases: p.aliases, id: p.id, name: p.name })),
@@ -117,7 +126,7 @@ export function loadInput(db: Db, conversationId: string): Input | null {
     turns: heard.map((t, id) => ({
       id,
       speaker: turnTokens[id] ?? "someone",
-      text: t.text,
+      text: texts[id] ?? "",
       time: t.ref.capturedAt,
     })),
     unnamed,

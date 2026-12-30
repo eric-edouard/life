@@ -33,12 +33,14 @@ class SettingsHomeTest {
 
     @Test fun aPendantsSettingsShowOnlyWithOne() {
         val view = wireSettings()
-        assertTrue(view.listed.any { it.key == "phone.pendantLight" })
+        val none = com.ericedouard.life.pendant.ReportedPendant.Place.None
+        assertTrue(view.listed(none).any { it.key == "phone.pendantLight" })
         val without = view.copy(
             settings = view.settings.map { if (it.key == PhoneSettings.NO_PENDANT) it.copy(value = JsonPrimitive(true)) else it },
         )
-        assertTrue(without.listed.none { it.needs == "pendant" } && without.listed.any { it.key == "engine" })
-        assertEquals(setOf("phone.messagingRows", "phone.siri", PhoneSettings.NO_PENDANT), (view.settings - view.listed.toSet()).map { it.key }.toSet())
+        assertTrue(without.listed(none).none { it.needs == "pendant" } && without.listed(none).any { it.key == "engine" })
+        assertTrue(without.listed(com.ericedouard.life.pendant.ReportedPendant.Place.Here).any { it.key == "phone.pendantLight" })
+        assertEquals(setOf("phone.messagingRows", "phone.siri", PhoneSettings.NO_PENDANT), (view.settings - view.listed(none).toSet()).map { it.key }.toSet())
     }
 
     /** The areas' lines on the home, from what Life holds; one it can't tell says nothing. */
@@ -57,9 +59,9 @@ class SettingsHomeTest {
 
     @Test fun severalReadAsOneSayWhatIsSet() {
         val view = wireSettings()
-        assertEquals("not-on-Android upload alert is excluded", "Low battery, full storage", lineOf(asRead(SettingsMap.pendantAlerts.mapNotNull(view::setting))))
+        assertNull("unavailable upload alert makes the combined line unknown", lineOf(asRead(SettingsMap.pendantAlerts.mapNotNull(view::setting))))
         val alerts = SettingsMap.pendantAlerts.mapNotNull(designSettings()::setting)
-        assertEquals("Low battery, full storage", lineOf(asRead(alerts)))
+        assertEquals("Low battery, full storage, upload", lineOf(asRead(alerts)))
         assertNull("one whose change was lost", lineOf(asRead(alerts) + (alerts[0] to null)))
         assertEquals("Off", lineOf(alerts.associateWith { JsonPrimitive(0) }))
         assertEquals("Not set", lineOf(asRead(listOf("appointmentsCalendar", "pastCalendar").mapNotNull(view::setting))))

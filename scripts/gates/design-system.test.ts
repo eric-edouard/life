@@ -567,3 +567,67 @@ test("Mac style literals cannot hide in expressions or unmatched visual modifier
     )
   ).toEqual([]);
 });
+
+// One place to type (A3): card answers use the composer. Android message drafts keep their own editor.
+const CARD_FORM_FILES = new Set([
+  "HandEditDraftBar.kt",
+  "AdminForm.swift",
+  "SignInField.swift",
+  "SignInForm.swift",
+  "VoicesFullScreenContent.swift",
+  "SignInPart.kt",
+  "AdminPart.kt",
+  "VoicesPage.kt",
+]);
+const CARD_FIELD_PATTERN =
+  /\b(?:Outlined|Basic|Landing)?TextField\b|(?<![A-Za-z0-9_])Field\(|(?<![A-Za-z0-9_])DictationField\(/g;
+
+function cardTextFieldsOf(file: string, source: string): string[] {
+  if (CARD_FORM_FILES.has(basename(file))) {
+    return [];
+  }
+  const code = file.endsWith(".swift")
+    ? swiftCodeOf(source)
+    : source.replaceAll(/\/\/[^\n]*/g, "").replaceAll(/\/\*[\s\S]*?\*\//g, "");
+  return [...code.matchAll(CARD_FIELD_PATTERN)].map((m) => `${file}: ${m[0]}`);
+}
+
+test("one place to type: no text field for card answers", () => {
+  const iosCardFiles = repoFiles(LIFE_CODE_DIR, [`${APP}/Items`], [".swift"]);
+  const androidCardFiles = [
+    ...repoFiles(
+      LIFE_CODE_DIR,
+      ["apps/android/app/src/main/kotlin/com/ericedouard/life/cards"],
+      [".kt"]
+    ),
+  ];
+  const violations = [...iosCardFiles, ...androidCardFiles].flatMap((file) =>
+    cardTextFieldsOf(file, readFileSync(join(LIFE_CODE_DIR, file), "utf8"))
+  );
+  expect(violations).toEqual([]);
+
+  // Self-check: catches TextField, Field(, DictationField(, BasicTextField, OutlinedTextField in non-exempt card files.
+  for (const bad of [
+    'TextField("Your words", text: $words)',
+    'Field(prompt: "Your words", text: $words) {}',
+    "DictationField(value = words)",
+    "OutlinedTextField(value = words, onValueChange = {})",
+    "BasicTextField(value = words, onValueChange = {})",
+  ]) {
+    expect(
+      cardTextFieldsOf(`${APP}/Items/BadCard.swift`, bad).length
+    ).toBeGreaterThan(0);
+  }
+  expect(
+    cardTextFieldsOf(
+      `${APP}/Items/SignInForm.swift`,
+      'TextField("Email", text: $t)'
+    )
+  ).toEqual([]);
+  expect(
+    cardTextFieldsOf(
+      `${APP}/Items/VoicesFullScreenContent.swift`,
+      'TextField("Name", text: $q)'
+    )
+  ).toEqual([]);
+});

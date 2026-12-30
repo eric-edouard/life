@@ -16,6 +16,7 @@ import type { AIAccountChanged } from "../host/http/tools/ai-account-tools";
 import type { IntegrationState } from "../host/integrations/integration-health";
 import type { Integration } from "../host/integrations/integrations";
 import type { NetworkSetup } from "../host/integrations/network-setup";
+import { REPLY_ABOUT_KINDS } from "../host/life-thread/reply-about";
 import type { ChatChange } from "../host/messaging/chat-changes";
 import type { UnreadFrom } from "../host/messaging/chat-fold";
 import type { ChatRow } from "../host/messaging/chat-list";
@@ -337,6 +338,7 @@ const ENUMS: Record<string, readonly string[]> = {
     text: true,
   }),
   "Sticker.Format": StickerFormat.options,
+  "ThreadWireEntry.About.Kind": REPLY_ABOUT_KINDS,
   "ThreadWireEntry.Handed.Kind": valuesOf<HandedKind>({
     booking: true,
     lookup: true,

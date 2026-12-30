@@ -22,12 +22,17 @@ import {
 } from "../../../memory/people/read-people";
 import { dayNow } from "../../../memory/time/zone-store";
 import { annotationsForEntities } from "../../../plugins/plugin-annotations";
+import { MatterListQuery } from "../../../wire/matter-list-query";
 import {
   readActiveAgentOf,
   readAgentsOnMatter,
 } from "../../agents/registered-agents";
 import { matterBriefingPartsOf } from "../../matters/matter-briefing-inputs";
-import { matterRowsNowOf, readMatterRowsNow } from "../../matters/matter-rows";
+import {
+  readMatterList,
+  matterRowsNowOf,
+  readMatterRowsNow,
+} from "../../matters/matter-rows";
 import { readMatterTalk } from "../../matters/matter-talk-read";
 import {
   hasAnyHidden,
@@ -73,6 +78,12 @@ export const MATTER_TOOLS = [
   connectorTool({
     access: "read",
     input: z.object({
+      view: z
+        .literal("compact")
+        .optional()
+        .describe(
+          "For open or running lists: short visible rows and total. Omit for details."
+        ),
       area: optionalFilter.describe("Area id or name"),
       before: optionalFilter.describe(
         "Closed only: the last page's nextBefore, or an instant"
@@ -92,8 +103,41 @@ export const MATTER_TOOLS = [
         .optional()
         .describe("running (the default), open or closed"),
     }),
+    mainSessionHelp:
+      'For a complete linked list with counts, use a life:items fence with {"matters":{"state":"open"}} or state "running". For filters, use view "compact" to check names and get the matching fence.',
     name: "read_matters",
-    run: async ({ ifNot, includeHidden, ...q }, { can, reader }) => {
+    run: async (
+      { ifNot, includeHidden, view, ...q },
+      { can, reader, server }
+    ) => {
+      if (view === "compact") {
+        const query = MatterListQuery.safeParse({
+          ...q,
+          state: q.state ?? "running",
+        });
+        if (!query.success || includeHidden === true)
+          throw new Refused(
+            "invalid_arguments",
+            "Compact lists cover visible open or running matters only."
+          );
+        const rows = await readMatterList(query.data);
+        const matters = rows.map(({ next: _next, ...row }) => row);
+        const version = answerVersionOf(JSON.stringify([query.data, matters]));
+        if (version === ifNot) return unchangedOf(version);
+        return {
+          matters,
+          total: matters.length,
+          version,
+          ...(server.isMainSession && {
+            show: [
+              "To display the entire live list, return this fence on its own lines. Life supplies the count and links.",
+              "```life:items",
+              JSON.stringify({ matters: query.data }),
+              "```",
+            ].join("\n"),
+          }),
+        };
+      }
       const answer = await readMatterRowsNow(q, readActiveAgentOf());
       if (can.isHisRead && includeHidden !== true) {
         const visibility = await readHiddenSubjectsNow();
@@ -125,7 +169,7 @@ export const MATTER_TOOLS = [
         : answer;
     },
     says: [
-      "For what runs in {{owner}}'s life (an errand for someone, a purchase, a repair, a trip being arranged): the running matters, most pressing first (JSON): status, whether it needs {{owner}}, goal, next step, people, icon, dates, agent. `state` `open` adds dormant and asleep; `closed` lists ended, paged by `before`. Of one person, project (with its `situation`) or area. `read_matter` opens one. Steps on no Matter: `read_day`, section `open`.",
+      "Short visible rows: `view: compact`. For what runs in {{owner}}'s life (an errand for someone, a purchase, a repair, a trip being arranged): the running matters, most pressing first (JSON): status, whether it needs {{owner}}, goal, next step, people, icon, dates, agent. `state` `open` adds dormant and asleep; `closed` lists ended, paged by `before`. Of one person, project (with its `situation`) or area. `read_matter` opens one. Steps on no Matter: `read_day`, section `open`.",
       [
         `For what is open in {{owner}}'s life as running things (an errand for someone, a purchase, a repair, a trip being arranged): the running matters (open, not dormant, not asleep until a date), most pressing first (JSON, \`matters\`). \`state\` \`open\` adds the quiet ones (status dormant) and the asleep ones, after the running ones, parked last; \`state\` \`closed\` lists the ended ones instead, newest ended first, ${CLOSED_PAGE} a page (\`nextBefore\`: pass it as \`before\` for the next). Each: \`id\`, \`name\`, matter`,
         "`status` (waiting_on_someone, moving, stuck; dormant; done, closing), `pendingOwnerRequestCount` (how many open requests about it wait on {{owner}} now; `read_matter` lists every one), `needsYou` (whether it needs {{owner}}: its next step is {{owner}}'s answer or something only {{owner}} does, unless it is stuck, or `pendingOwnerRequestCount` is above 0), `goal` and `nextStep` (`kind` `do`, or a wait: `wait_event`, `wait_owner`, `wait_owner_request`; `waitsOn`; `by` is always `life`),",

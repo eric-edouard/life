@@ -12,14 +12,12 @@ When two goals pull apart, the higher one wins.
 1. **The invariants.** Nothing of the owner's is lost, leaked or acted on wrongly ([AGENTS.md, Invariants](../AGENTS.md#invariants)).
    Privacy, security, data and send gates always block, on main as everywhere.
 2. **Value reaches the owner fast.** Reviewed work with a shown outcome lands on main now and he has it within minutes.
-   A builder never waits on CI, a cache, cleanup, promotion or devices.
+   Only the required static check can hold a merge for CI. Slow suites, cleanup, promotion and devices run separately.
 3. **Production is verified.** Only a main snapshot that passed every check, in full, becomes production. That is where
    correctness is enforced, after the fact, in batches.
 4. **Tidiness comes later.** Style findings are listed, never blocking. A daily cleanup works them down.
 
-**The landing question is only: does this change add value?** A failing test, build, lint or hosted run on a PR, new
-or inherited, never holds a landing on main: name it in the proof and land. Only an invariant gate, the door, a
-required review or a change that doesn't deliver holds it.
+Follow the [landing rules](../AGENTS.md#landing-on-main-read-this-before-you-hold-anything-back). The merge tool checks the exact PR head against the [static gate](../scripts/doors/static-gate.ts). Record slow suite failures in the proof for repair before production.
 
 Main is the dev branch, and it is allowed to be red. A failing gate on main is normal traffic: the tests lane finds it
 within about 20 minutes, else the promoter in its next batch, and a repair lands through main. What main must never do is ship a broken app to the owner's devices, and
@@ -67,13 +65,14 @@ sequenceDiagram
 
   B->>B: worktree from origin/main, bun install --ignore-scripts
   B->>Mac: single test files
-  opt a repo-wide gate, a suite, or a finished Swift change
-    B->>GH: gh workflow run portable.yml -f group=...
-    GH-->>B: Life CI / group on the head (never waited on)
+  opt non-direct PR
+    B->>GH: dispatch group=static on the PR head
   end
+
   B->>Rv: the exact head
   Rv-->>B: Result: clear (strict paths: an independent Reviewer)
   B->>Door: tools/merge-pr.sh NUMBER
+  Door->>GH: verify static gate for non-direct PRs
   Door->>Door: holds, conflicts, privacy scan, retirement, lock
   Door->>Main: squash with Reviewed-landing and Shown-outcome
   Door-->>B: done, move on (post-land measurement runs detached)
@@ -86,13 +85,13 @@ What the door wants is in [Contributing, Owner publication](../CONTRIBUTING.md#o
 - **Strict paths** (the `strict` list in `.work-on-code.json`: agent service, connector, prompts, doors, gates,
   workflows, release) name one `Reviewer:` who neither built nor directed the change.
 - **A fix carries its regression case;** a boundary change shows its rejection too.
-- **Pending Life CI never blocks a landing.** Neither does a failed one, new or inherited: name it in the proof,
-  and it is repaired on main.
+- Slow suites run separately and never delay a merge.
+
 - **Routine, reversible changes** (docs, `directToMain` paths) can go straight up with `tools/push-main.sh`. Anything
   touching access, private data, sends, persistence, migrations, prompts, dependencies, gates, signing or release
   takes a PR.
 
-Once the change is on main, the builder stops. Nothing it did waits for production. To see it on the owner's Mac now,
+Landing ends a merge-only task. If the owner requested delivery or live verification, continue to that outcome. To see it on the owner's Mac now,
 ask once with `tools/release-main.sh now mac` ([Releasing](releasing.md)).
 
 ## Where to run a check
@@ -106,7 +105,7 @@ flowchart TD
 ```
 
 The shared Mac runs the owner's live services, so suites go to hosted CI whether it is busy or not
-([What you can run](../CONTRIBUTING.md#what-you-can-run)). Dispatch once per PR, when it is submitted, not while building. One dispatch per branch and group at a time: a new one of
+([What you can run](../CONTRIBUTING.md#what-you-can-run)). Dispatch `group=static` when the PR is submitted, and another group only when it answers a question the change still has. One dispatch per branch and group at a time: a new one of
 the same group cancels the running one; other groups keep running.
 
 ## Promotion: how production earns its tip
@@ -135,7 +134,8 @@ stateDiagram-v2
 ```
 
 Main stages the Windows T3 on Linux when its inputs change (`windows-t3-stage.yml`), so a promotion finds it built.
-A healthy batch costs no model call except the verifier approval. Swift checks GitHub gave no Mac may be answered by the owner's own build Mac ([Promotion](releasing.md#promotion)); other
+A healthy batch costs no model call except the verifier approval. Swift checks GitHub gave no Mac may be answered by the owner's own build Mac, and a packaged Mac check that got none is asked for
+again at once in a run of its own ([Promotion](releasing.md#promotion)); other
 jobs that never got a runner rerun alone, up to six times,
 then mail. A hung job or a failed dispatch retries the same snapshot without a model, twice at most, then mails. A failed batch stops tracking main: its recheck takes its own
 snapshot plus only its fixes, picked from main, so main's newer breakage waits for the next batch. A regression case
@@ -183,7 +183,8 @@ flowchart TD
   C1 --> C2["One repair builder per signature per 6 hours,<br/>and a short mail to him"]
   F -->|"a style finding"| S1["Printed as listed:, never blocks"]
   S1 --> S2["Daily cleanup lowers the ceilings<br/>(at most 3 small PRs)"]
-  F -->|"a check on your PR"| H1{"Does the change add value?"}
+  F -->|"a required static check"| G["Follow the landing rules above"]
+  F -->|"a slow suite on your PR"| H1{"Does the change add value?"}
   H1 -->|"yes"| H2["Name the failure in the proof and land:<br/>the repair cycle fixes it"]
   H1 -->|"it breaks an invariant"| H3["Fix it first:<br/>privacy, security, data, sends"]
 ```
@@ -252,14 +253,15 @@ in its final message, and the thread settles.
 | 28 Dec | Reverse #5872 scoped repair prechecks (repaired candidates run full 4-group proof immediately), split promotion Mac slots into `mac-slot-promote-apple` (`xcode-27`) and `mac-slot-promote-packaged` (`macos-26`), lower batch cadence to 10m with 60s active polling (idle fast-exit), let release-owned pause hold only `production` pushes while checks keep running, and add coordinator flake `retry` (1 per candidate SHA) plus `repair-history.md`. | `scripts/doors/promotion*.ts`, `scripts/gates/hosted-plan.ts`, `tools/promote.sh` |
 | 28 Dec | Speculative sign & notarize during proof (`promote.sh ship`): once a verifier-approved candidate enters `hosted`, run privacy audit + canonical notes + `vX.Y.0-rc.<short8>` signing/attestation in parallel with proof, then reuse on `vX.Y.0` only after cryptographic producer attestation + manifest + SHA-256 verification (clean `fresh` fallback on any mismatch or repair). | `scripts/release/speculative-manifest.ts`, `scripts/release/release-{cut,run,ship,notes}.ts`, `.github/workflows/release.yml` |
 | 28 Dec | The owner: main's Linux tests run all day in the background, red ones are repaired, no merge waits. He refused a gate on each merge: 7 minutes is too slow at 270 merges a day. One run at a time, never cancelled: at a merge every 5 minutes a cancelled run would never finish. | `tools/release-main.sh` `watch_tests`, `plan/2026-12-28-main-tests-watch.md` |
+| 29 Dec | The owner: one automatic iPhone build an hour at most, and one at once when he asks (`tools/release-main.sh now phone`). Replaces the 15 minutes of 17 Dec: 38 builds in a day each took a Mac from other work. | `plan/2026-12-29-hourly-phone-builds.md` |
 | 29 Dec | The owner: every promoted version reaches his Mac without waiting for a public release, one tap each. Built and signed by CI, installed by Life's own updater: a local swap could put an older app over migrated data and needs the release key on his Mac. | `scripts/release/mac-feed.ts`, `plan/2026-12-29-mac-follows-production.md` |
 
 ## Approved, not built yet
 
 Check here before telling the owner something is in place. Delete a line when it is live.
 
-- **The packaged Mac checks as their own run** (28 Dec): a job GitHub gave no Mac can be rerun only once its whole run
-  ends, which cost 1.6.0 about 50 minutes.
+- **The packaged Mac check asked for again in its own run** (28 Dec): built, not yet seen on a real promotion. It works
+  once a promotion has brought it to production, whose code the promoter runs.
 
 Next: [Contributing](../CONTRIBUTING.md) for the exact door rules, [Releasing](releasing.md) for promotion and
 releases, [the maintainer reference](builders.md) for locks and uncertain writes.

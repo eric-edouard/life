@@ -36,8 +36,10 @@ import com.ericedouard.life.pairing.PairingRoute
 import com.ericedouard.life.pendant.PairPendantPage
 import com.ericedouard.life.pendant.PendantPage
 import com.ericedouard.life.pendant.PendantState
+import com.ericedouard.life.pendant.ReportedPendant
 import com.ericedouard.life.pendant.hasBluetoothLe
 import com.ericedouard.life.pendant.pendantInShort
+import com.ericedouard.life.pendant.pendantPlace
 import com.ericedouard.life.pendant.pendantState
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
@@ -55,7 +57,9 @@ import kotlinx.coroutines.awaitCancellation
 import com.ericedouard.life.settings.ai.AccountShare
 import com.ericedouard.life.settings.agents.AgentsModel
 import com.ericedouard.life.settings.privacy.BACKUP
+import com.ericedouard.life.settings.privacy.BackupKeyRows
 import com.ericedouard.life.settings.privacy.BackupPage
+import com.ericedouard.life.settings.privacy.HistoryPage
 import com.ericedouard.life.settings.phone.ComputerAlertsPage
 import com.ericedouard.life.settings.phone.NotificationWordingPage
 import com.ericedouard.life.settings.phone.computerState
@@ -95,7 +99,13 @@ data object SettingsPage : SettingsPlace {
 /** What this phone is paired with, and the ways to pair it. */
 data object PairPage : Page {
     @Composable override fun Content(app: App) = PageFrame(app, "Pairing") { padding ->
-        ScrollingColumn(padding) { PairingRoute(app.store.pairing, app.pairing, app::offerPairing, close = { app.pages.closeAll(Tab.Life) }) }
+        ScrollingColumn(padding) {
+            PairingRoute(app.store.pairing, app.pairing, app::offerPairing, close = { app.pages.closeAll(Tab.Life) })
+            val pairing by app.store.pairing.status.collectAsStateWithLifecycle()
+            if (pairing.life == null) {
+                BackupKeyRows(app)
+            }
+        }
     }
 }
 
@@ -114,6 +124,8 @@ private fun Home(app: App) {
         }
     }
     val state = pendantState(app)
+    val place = pendantPlace(app)
+    val isElsewhere = place is ReportedPendant.Place.Elsewhere
     val context = LocalContext.current
     val hasBle = remember(context) { context.hasBluetoothLe() }
     val pendant = pendantInShort(app)
@@ -134,6 +146,7 @@ private fun Home(app: App) {
                     line?.let { Said(it, isLarge = true) }
                 }
             }
+            if (view == null && model.failure != null) BackupKeyRows(app)
             // Under what needs him, which leads: an update stopped nothing that worked, so it is no `SettingsAlert`.
             Box(Modifier.inset) {
                 UpdateRow(
@@ -152,9 +165,13 @@ private fun Home(app: App) {
             }
             val marked = needs.alerts.firstOrNull()?.thing
             for (area in SettingsArea.entries) {
-                if (area == SettingsArea.Pendant && state == PendantState.None) continue
+                if (area == SettingsArea.Pendant && state == PendantState.None && !isElsewhere) continue
                 val line = when (area) {
-                    SettingsArea.Pendant -> if (state == PendantState.Paired) pendant.words else "Pair a pendant"
+                    SettingsArea.Pendant -> when {
+                        place is ReportedPendant.Place.Elsewhere -> place.reported.linkedLine(ReportedPendant.Viewer.Android)
+                        state == PendantState.Paired -> pendant.words
+                        else -> "Pair a pendant"
+                    }
                     SettingsArea.Computer -> app.computerState.line(app.isLifeReached)
                     SettingsArea.Automation -> automationHomeLine(view?.automation?.title, app.store.agents.work)
                     SettingsArea.AiUsage -> view?.let { AccountShare.line(app.shares(it)) ?: it.homeLine(area, model::shown) }
@@ -163,10 +180,16 @@ private fun Home(app: App) {
                     else -> view?.homeLine(area, model::shown)
                 }
                 val isMarked = marked == area && (area != SettingsArea.Pendant || state == PendantState.Paired)
-                val openArea: () -> Unit = when {
-                    area == SettingsArea.Pendant && state == PendantState.Undecided -> { { app.pages.open(PairPendantPage) } }
-                    area == SettingsArea.Pendant && pendant.needsHim -> { { app.pages.open(PendantPage) } }
-                    else -> { { app.openSettings(SettingsOpening(listOf(SettingsPath.Area(area)))) } }
+                val openArea: () -> Unit = when (
+                    if (area == SettingsArea.Pendant) {
+                        pendantSettingsRowAction(state, needsHim = pendant.needsHim, isElsewhere = isElsewhere)
+                    } else {
+                        PendantSettingsRowAction.OpenSettings
+                    }
+                ) {
+                    PendantSettingsRowAction.OpenPairing -> { { app.pages.open(PairPendantPage) } }
+                    PendantSettingsRowAction.OpenPendant -> { { app.pages.open(PendantPage) } }
+                    PendantSettingsRowAction.OpenSettings -> { { app.openSettings(SettingsOpening(listOf(SettingsPath.Area(area)))) } }
                 }
                 PlainRow(
                     area.title,
@@ -179,13 +202,18 @@ private fun Home(app: App) {
                         { Box(Modifier.size(8.dp).background(Brand.current.flag, CircleShape)) }
                     } else null,
                 )
-                if (area == SettingsArea.Computer && state == PendantState.None && hasBle) {
+                if (area == SettingsArea.Computer && showsAddPendantRow(state, isElsewhere = isElsewhere, hasBle = hasBle)) {
                     PlainRow(
                         "Add a pendant",
                         null,
                         Modifier.clickable(role = Role.Button) { app.pages.open(PairPendantPage) },
                     )
                 }
+            }
+            val plugins = view?.plugins.orEmpty()
+            if (plugins.isNotEmpty()) {
+                val pluginsLine = plugins.joinToString(", ") { it.name }
+                SettingsRow(app, SettingsPath.Plugins, "Plugins", pluginsLine)
             }
             SettingsRow(
                 app,
@@ -198,6 +226,25 @@ private fun Home(app: App) {
         }
     }
 }
+
+internal enum class PendantSettingsRowAction { OpenSettings, OpenPairing, OpenPendant }
+
+internal fun pendantSettingsRowAction(
+    state: PendantState,
+    needsHim: Boolean,
+    isElsewhere: Boolean,
+): PendantSettingsRowAction = when {
+    isElsewhere -> PendantSettingsRowAction.OpenSettings
+    state == PendantState.Undecided -> PendantSettingsRowAction.OpenPairing
+    needsHim -> PendantSettingsRowAction.OpenPendant
+    else -> PendantSettingsRowAction.OpenSettings
+}
+
+internal fun showsAddPendantRow(
+    state: PendantState,
+    isElsewhere: Boolean,
+    hasBle: Boolean,
+): Boolean = state == PendantState.None && !isElsewhere && hasBle
 
 /** Every read the first page's title rests on, the update's too: without it "All good" shows before a failed one is heard. */
 internal suspend fun readHome(model: SettingsModel, updates: HostUpdates, agents: AgentsModel? = null) {
@@ -248,7 +295,9 @@ fun App.openSettings(opening: SettingsOpening) {
                 SettingsPath.Phone(PhonePage.Pair) -> PairPage
                 SettingsPath.Value(SettingsMap.NOTIFICATION_WORDING) -> NotificationWordingPage
                 SettingsPath.Value(SettingsMap.NIGHTLY_REPORT) -> ComputerAlertsPage
-                is SettingsPath.Value -> SettingDetailPage(store.settingsModel.view?.setting(it.key)?.label.orEmpty(), listOf(it.key))
+                is SettingsPath.Value ->
+                    if (it.key == "backfillFrom") HistoryPage
+                    else SettingDetailPage(store.settingsModel.view?.setting(it.key)?.label.orEmpty(), listOf(it.key))
                 else -> SettingsPathPage(it)
             },
         )

@@ -22,17 +22,34 @@ export type VoiceSample = Pick<
 >;
 
 // Per-model profiles from each person's evidence and the strangers' references.
+// Once the owner has at least one >=3 s sample for a model, their confirmed >=1.5 s clips count too.
 export function weighProfiles(
   rows: EvidenceRow[],
   strangers: Clip[]
 ): ProfilesByModel {
-  const byModel = <T extends Clip>(clips: T[]) =>
-    Map.groupBy(
-      clips.filter((r) => r.durationSeconds >= RECOGNITION.minEvidenceSeconds),
-      modelKey
-    );
-  const known = byModel(rows);
-  const unknown = byModel(strangers);
+  const establishedOwners = new Set(
+    rows
+      .filter(
+        (r) => r.isOwner && r.durationSeconds >= RECOGNITION.minEvidenceSeconds
+      )
+      .map((r) => `${modelKey(r)}\0${r.personId}`)
+  );
+  const known = Map.groupBy(
+    rows.filter(
+      (r) =>
+        r.durationSeconds >= RECOGNITION.minEvidenceSeconds ||
+        (r.isOwner &&
+          r.durationSeconds >= RECOGNITION.minTurnSeconds &&
+          establishedOwners.has(`${modelKey(r)}\0${r.personId}`))
+    ),
+    modelKey
+  );
+  const unknown = Map.groupBy(
+    strangers.filter(
+      (r) => r.durationSeconds >= RECOGNITION.minEvidenceSeconds
+    ),
+    modelKey
+  );
   return new Map(
     [...new Set([...known.keys(), ...unknown.keys()])].map((model) => {
       const references = exemplarsOf(unknown.get(model) ?? []);

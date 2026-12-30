@@ -67,7 +67,10 @@ export const sendStepsOf = (
 ): CardStep[] =>
   draft
     ? [
-        ...(isChat(sources.find((x) => x.name === draft.channel))
+        ...(isThreadChecked(
+          draft,
+          sources.find((x) => x.name === draft.channel)
+        )
           ? [STEP.chatChecked]
           : []),
         STEP.handed,
@@ -94,9 +97,15 @@ export type CardStep =
 /** Hears each step of a card's answer as it passes. */
 export type OnStep = (step: CardStep, detail?: Record<string, unknown>) => void;
 
-/** Whether a send goes into a chat (checked for writing since), not a mail: the one test the steps and the check share. */
+/** Whether a send goes into a chat, not a mail. */
 export const isChat = (s?: Descriptor): s is Descriptor & { kind: "chat" } =>
   s?.kind === "chat";
+
+/** Whether a send checks "someone wrote since": any chat, or a mail reply into an existing thread (`onMessage`). */
+export const isThreadChecked = (
+  draft: Pick<StoredDraft, "onMessage">,
+  s?: Descriptor
+): boolean => isChat(s) || (s?.kind === "mail" && Boolean(draft.onMessage));
 
 /** The gap between two draft bubbles: the later of it and the freshen probe (`Freshen`). */
 export const BUBBLE_GAP_MS = 1000;
@@ -334,5 +343,11 @@ export interface ChatSource {
 }
 
 /** A send path's raw read of `s` (no deletions applied: it sends exactly what he approved), never past a replayed copy's clock. */
-export const readRaw = (s: ChatSource, since: Date) =>
-  s.read(since, readEndOf());
+export const readRaw = (s: ChatSource, since: Date, before?: Date) => {
+  const end = readEndOf();
+  const limit =
+    before && end
+      ? new Date(Math.min(before.getTime(), end.getTime()))
+      : (before ?? end);
+  return s.read(since, limit);
+};

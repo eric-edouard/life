@@ -132,14 +132,14 @@ class DataRecipientsTest {
     /** Older history and imports go to the AI he picked for them, else to the memory's (SECURITY.md). */
     @Test fun whoReadsOlderHistoryIsNeverLeftOut() {
         fun history(value: String, engine: String, driver: String = "claudeAgent") =
-            all(view(row(DataRecipient.HISTORY, value, ""","choices":[{"label":"allmodels.io","value":"allmodels"}]"""), overview = overview(engine, driver, "Work")))
+            all(view(row(DataRecipient.HISTORY, value, ""","choices":[{"label":"Example AI","value":"example-plugin"}]"""), overview = overview(engine, driver, "Work")))
         fun reader(everyone: DataRecipient.Everyone) = everyone.recipients.single { it.readsHistory }
         assertTrue("not picked, the memory's own", reader(history("null", "openrouter")).buildsMemory)
         assertTrue("picked, and the same", reader(history("\"claude\"", "claude")).buildsMemory)
         val alone = reader(history("\"codex\"", "openrouter"))
         assertEquals(listOf("ChatGPT", "Older messages and imports"), listOf(alone.name, alone.gets))
         assertEquals("Set by your plan", DataRecipient.dataKept(alone, overview("openrouter", "claudeAgent", "Work")))
-        assertEquals("allmodels.io", reader(history("\"allmodels\"", "claude")).name)
+        assertEquals("Example AI", reader(history("\"example-plugin\"", "claude")).name)
         val merged = reader(history("\"claude\"", "openrouter"))
         assertEquals(listOf("Claude", "Older messages, questions and tasks"), listOf(merged.name, merged.gets))
         val unread = all(view(row(DataRecipient.HISTORY, "null", ""","isUnavailable":true"""), overview = overview("openrouter", "claudeAgent", "Work")))

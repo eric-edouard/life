@@ -7,7 +7,7 @@ import {
   isAgentRows,
   isAgentStep,
 } from "./setup-agents.js";
-import { reportStep } from "./setup-run.js";
+import { reportStep, runCommand, stopQueuedReports } from "./setup-run.js";
 import {
   enterPair,
   hasEnabledSources,
@@ -15,6 +15,7 @@ import {
   invalidateYouConfirmation,
   isAnswerOff,
   keepAfterSources,
+  picked,
   sources,
   stepAt,
   stepNow,
@@ -48,6 +49,7 @@ import {
  *   langs: Record<string, boolean>,
  *   moveError?: string,
  *   moveErrorCode?: string,
+ *   lost?: boolean,
  *   moveFolder?: string,
  *   moveKey?: string,
  *   moveMode?: "arrive" | "leave" | "resting" | "restored",
@@ -57,12 +59,14 @@ import {
  *   phone: string,
  *   picked: Record<string, boolean>,
  *   qrFailed?: boolean,
+ *   reportFailed: boolean,
+ *   reportSaving: boolean,
  *   reportWanted?: boolean | null,
  *   returnStep: string,
  *   rowWhy: Record<string, string | undefined>,
  *   saveWhy: string,
  *   savingOpenRouterKey?: boolean,
- *   settings: { reporting?: { setup?: boolean } },
+ *   settings: { reporting?: { setup?: boolean | [string, number] } },
  *   isCloudForOthers: boolean,
  *   speechChoice: string,
  *   speechProgress: string,
@@ -94,6 +98,7 @@ import {
  *     runFlow: (id: string) => Promise<void>,
  *     saveOrigin: () => Promise<void>,
  *     showCode: () => Promise<void>,
+ *     activityScanTap: (action:string) => Promise<void>,
  *     startBackup: () => Promise<void>,
  *     startVoiceFlow: () => void,
  *     stopBackup: () => void,
@@ -111,6 +116,9 @@ import {
  *   draw: () => void,
  *   finish: () => void,
  *   go: (by: number) => void,
+ *   saveCursor?: (step: string | null) => Promise<boolean>,
+ *   skipApps?: () => void,
+ *   retryFar?: () => void,
  *   move?: {
  *     continueAfterRestore: () => Promise<void>,
  *     discover: (extraFolder?: string, opts?: { silent?: boolean }) => Promise<void>,
@@ -133,7 +141,7 @@ import {
  */
 
 const TAP_SELECTOR =
-  "[data-accounts],[data-ai-change],[data-defer-ai],[data-check-far],[data-check-pair],[data-clear-phone],[data-edit-details],[data-close-page],[data-copy-text],[data-move-continue],[data-move-discover],[data-move-line],[data-move-list],[data-move-open],[data-move-pick],[data-move-prepare],[data-move-restore],[data-move-resume],[data-move-start-fresh],[data-move-takeover],[data-open-step],[data-openrouter-key-save],[data-reload-qr],[data-retry-computer],[data-retry-report],[data-retry-web],[data-web],[data-agent-add-account],[data-agent-backup-account],[data-agent-backup-back],[data-agent-backup-cancel],[data-agent-backup-clear],[data-agent-backup-confirm],[data-agent-backup-model],[data-agent-backup-open],[data-agent-backup-review],[data-agent-cancel],[data-agent-drop],[data-agent-finish],[data-agent-install],[data-agent-keep],[data-agent-off],[data-agent-leave],[data-agent-remove],[data-agent-stay],[data-agent-on],[data-agent-sign-in],[data-agent-sign-out],[data-agent-update],[data-add-google],[data-ai-cancel-confirm],[data-ai-confirm],[data-check-agents],[data-refresh-folders],[data-resume-ai],[data-review],[data-ai],[data-bk],[data-cancel],[data-code],[data-codex-cancel],[data-codex-model],[data-codex-models],[data-codex-remove],[data-codex-retry],[data-codex-update],[data-copy],[data-far],[data-lang],[data-speech],[data-retry],[data-save-origin],[data-skip],[data-skip-sources],[data-stop-backup],[data-src],[data-voice-openrouter]";
+  "[data-accounts],[data-activity-scan],[data-ai-change],[data-defer-ai],[data-check-far],[data-check-pair],[data-clear-phone],[data-edit-details],[data-close-page],[data-copy-text],[data-move-continue],[data-move-discover],[data-move-line],[data-move-list],[data-move-open],[data-move-pick],[data-move-prepare],[data-move-restore],[data-move-resume],[data-move-start-fresh],[data-move-takeover],[data-open-step],[data-openrouter-key-save],[data-reload-qr],[data-retry-computer],[data-retry-report],[data-retry-web],[data-web],[data-agent-add-account],[data-agent-backup-account],[data-agent-backup-back],[data-agent-backup-cancel],[data-agent-backup-clear],[data-agent-backup-confirm],[data-agent-backup-model],[data-agent-backup-open],[data-agent-backup-review],[data-agent-cancel],[data-agent-drop],[data-agent-finish],[data-agent-install],[data-agent-keep],[data-agent-off],[data-agent-leave],[data-agent-remove],[data-agent-stay],[data-agent-on],[data-agent-sign-in],[data-agent-sign-out],[data-agent-update],[data-add-google],[data-ai-cancel-confirm],[data-ai-confirm],[data-check-agents],[data-refresh-folders],[data-resume-ai],[data-review],[data-ai],[data-bk],[data-cancel],[data-code],[data-codex-cancel],[data-codex-model],[data-codex-models],[data-codex-remove],[data-codex-retry],[data-codex-update],[data-copy],[data-far],[data-lang],[data-speech],[data-retry],[data-save-origin],[data-skip],[data-skip-sources],[data-stop-backup],[data-src],[data-voice-openrouter]";
 
 /** Each plain control's T3 ask, by the data attribute its chip carries. */
 const PLAIN_AGENT_TAPS = [
@@ -166,7 +174,10 @@ export function createSetupHandlers(rawCtx) {
     readAgents,
     readApp,
     readState,
+    retryFar,
+    saveCursor,
     setSignIn,
+    skipApps,
     startVoice,
   } = ctx;
 
@@ -537,19 +548,28 @@ export function createSetupHandlers(rawCtx) {
   function handleStepControlTap(data) {
     if (data.review !== undefined) {
       S.done = false;
+      S.recoveringKey = false;
+      S.recoveryReturn = "";
       sessionStorage.removeItem("done");
       S.explicitStep = "";
       S.current = "computer";
       abortStreamsOutside("computer");
       sessionStorage.setItem("step", S.current);
-      reportStep(stepNow());
+      if (S.app?.started !== true) {
+        void saveCursor?.(null);
+      }
+      reportStep(String(stepNow()));
       draw();
       return true;
     }
     if (data.skipSources !== undefined) {
-      S.picked = {};
-      S.rowWhy = {};
-      go(1);
+      if (skipApps) {
+        skipApps();
+      } else {
+        S.picked = {};
+        S.rowWhy = {};
+        go(1);
+      }
       return true;
     }
     if (data.skip !== undefined) {
@@ -637,12 +657,39 @@ export function createSetupHandlers(rawCtx) {
 
   /** @param {boolean} wanted */
   function saveReporting(wanted) {
+    if (S.reportSaving) return;
     S.reportWanted = wanted;
-    void busy("Saving…", async () => {
-      if (await actions.writeSetting("reporting.setup", wanted)) {
-        S.reportWanted = null;
-      }
-    });
+    S.reportFailed = false;
+    if (!wanted) void writeReporting(false);
+    else draw();
+  }
+
+  // This bounded write belongs to setup, not the page Start is leaving.
+  /** @param {boolean} on */
+  async function writeReporting(on) {
+    if (S.reportSaving) return;
+    stopQueuedReports();
+    S.reportSaving = true;
+    draw();
+    try {
+      const result = await runCommand(
+        ["settings", "set", "reporting.setup", String(on), "--setup"],
+        undefined,
+        () => undefined,
+        AbortSignal.timeout(20000)
+      );
+      S.reportFailed = result.code !== 0;
+    } catch {
+      S.reportFailed = true;
+    } finally {
+      S.reportSaving = false;
+    }
+    if (!S.reportFailed) {
+      S.settings.reporting = { ...S.settings.reporting, setup: on };
+      S.reportWanted = null;
+      if (on) reportStep("computer", true);
+    }
+    if (stepNow() === "computer") draw();
   }
 
   /** @param {DOMStringMap} data
@@ -664,11 +711,7 @@ export function createSetupHandlers(rawCtx) {
       return;
     }
     if (data.retryReport !== undefined) {
-      const wanted =
-        typeof S.reportWanted === "boolean"
-          ? S.reportWanted
-          : S.settings.reporting?.setup !== false;
-      saveReporting(wanted);
+      void writeReporting(S.reportWanted === true);
       return;
     }
     if (data.retryWeb !== undefined) {
@@ -683,12 +726,17 @@ export function createSetupHandlers(rawCtx) {
       return;
     }
     if (data.checkFar !== undefined) {
-      S.checkingFar = true;
-      draw();
-      void readState().finally(() => {
-        S.checkingFar = false;
+      if (retryFar) {
+        retryFar();
+      } else {
+        S.checkingFar = true;
+        S.farTimedOut = false;
         draw();
-      });
+        void readState().finally(() => {
+          S.checkingFar = false;
+          draw();
+        });
+      }
       return;
     }
     if (data.checkPair !== undefined) {
@@ -733,8 +781,10 @@ export function createSetupHandlers(rawCtx) {
   }
 
   function startComputer() {
-    if (S.reportWanted !== false) {
-      reportStep("computer", true);
+    if (!S.reportSaving && !S.reportFailed) {
+      if (S.reportWanted === true) void writeReporting(true);
+      else if (S.reportWanted !== false && Boolean(S.settings.reporting?.setup))
+        reportStep("computer", true);
     }
     go(1);
   }
@@ -748,6 +798,10 @@ export function createSetupHandlers(rawCtx) {
       return;
     }
     const data = el.dataset;
+    if (data.activityScan !== undefined) {
+      void actions.activityScanTap(data.activityScan);
+      return;
+    }
     if (data.closePage !== undefined) {
       closePage();
       return;
@@ -763,7 +817,7 @@ export function createSetupHandlers(rawCtx) {
       }
       openExplicitStep("move");
       if (data.moveOpen === "arrive") {
-        void ctx.move?.discover();
+        void ctx.move?.discover(S.moveFolder);
       }
       return;
     }
@@ -772,6 +826,7 @@ export function createSetupHandlers(rawCtx) {
       return;
     }
     if (data.movePick !== undefined) {
+      S.drawn = "";
       S.moveFolder = data.movePick;
       S.moveError = "";
       S.moveErrorCode = "";
@@ -890,30 +945,41 @@ export function createSetupHandlers(rawCtx) {
 
   /** @param {HTMLElement} body */
   function wireWebInput(body) {
+    const restore = body.querySelector("[data-move-restore]");
+    const syncRestore = () => {
+      if (restore instanceof HTMLButtonElement) {
+        restore.disabled =
+          S.lost === true ||
+          !(S.moveFolder ?? "").trim() ||
+          !(S.moveKey ?? "").trim();
+      }
+    };
     const moveFolderInput = body.querySelector("[data-move-folder-input]");
     if (moveFolderInput instanceof HTMLInputElement) {
+      // patch() can reuse an edited input when the original tile is selected again.
+      const folder = S.moveFolder ?? moveFolderInput.value;
+      if (moveFolderInput.value !== folder) moveFolderInput.value = folder;
+      const warning = body.querySelector("[data-move-active-elsewhere]");
+      if (warning instanceof HTMLElement) warning.hidden = false;
+      const originalFolder = folder.trim();
+      if (folder !== "") S.moveFolder = folder;
+      syncRestore();
       moveFolderInput.oninput = () => {
-        S.moveFolder = moveFolderInput.value;
-        const btn = body.querySelector("[data-move-restore]");
-        if (btn instanceof HTMLButtonElement) {
-          btn.disabled = !(
-            moveFolderInput.value.trim().length > 0 &&
-            (S.moveKey ?? "").trim().length > 0
-          );
+        const changed = moveFolderInput.value.trim() !== originalFolder;
+        if (changed && S.moveErrorCode === "active_elsewhere") {
+          S.moveErrorCode = "";
+          S.moveError = "";
         }
+        if (warning instanceof HTMLElement) warning.hidden = changed;
+        S.moveFolder = moveFolderInput.value;
+        syncRestore();
       };
     }
     const moveKeyInput = body.querySelector("[data-move-key-input]");
     if (moveKeyInput instanceof HTMLInputElement) {
       moveKeyInput.oninput = () => {
         S.moveKey = moveKeyInput.value;
-        const btn = body.querySelector("[data-move-restore]");
-        if (btn instanceof HTMLButtonElement) {
-          btn.disabled = !(
-            (S.moveFolder ?? "").trim().length > 0 &&
-            moveKeyInput.value.trim().length > 0
-          );
-        }
+        syncRestore();
       };
     }
     const openRouterKeyInput = body.querySelector(
@@ -1171,6 +1237,9 @@ export function createSetupHandlers(rawCtx) {
     far: async () => {
       if (hasEnabledSources() !== true) {
         go(1);
+        return;
+      }
+      if (picked() === null) {
         return;
       }
       await busy("Saving…", actions.readFrom);

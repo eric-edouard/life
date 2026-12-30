@@ -348,6 +348,11 @@ private fun AgentChoice(app: App, view: SettingsView) {
         }
     }
 
+    view.setting(SettingsMap.AGENT_ACCESS)?.let { access ->
+        SettingsRow(access.label, access.now(model.shown(access))) {
+            app.openSettings(SettingsMap.openingOf(access))
+        }
+    }
     SettingsRow(
         app,
         SettingsPath.AiScopes,

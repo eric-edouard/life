@@ -192,8 +192,8 @@ private let screen = MainSessionScreen(tab: "thread")
             return await iterator.next() ?? #"{"kind":"reply","entry":5,"text":"Done.","refs":[],"acts":[]}"#
         }
         // Steered reply finishes immediately with empty text and points to root entry 5.
-        progress(Data(#"{"kind":"thinking","entry":6,"replyEntry":5}"#.utf8))
-        return #"{"kind":"reply","entry":6,"text":"","refs":[],"acts":[]}"#
+        progress(Data(#"{"kind":"thinking","entry":6}"#.utf8))
+        return #"{"kind":"reply","entry":6,"replyEntry":5,"text":"","refs":[],"acts":[]}"#
     }
     let thread = LifeThread(api: life)
     thread.adopt([try record(4, words: "Move", answer: severalAsked)])

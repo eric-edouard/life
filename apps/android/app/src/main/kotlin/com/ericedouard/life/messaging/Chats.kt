@@ -279,7 +279,7 @@ class Chats(
         if (api()?.pairingId != startApi.pairingId) return ChatAnswerEnd.OutOfReach
         val card = buildForwardCard(message, into, seen, bytes)
         val end = sendDoor.askAndSend(card = card, isReachable = canGo)
-        if (api()?.pairingId == startApi.pairingId && end is ChatAnswerEnd.Answered && DraftDelivery.of(end.state) == DraftDelivery.MayHaveGone) {
+        if (api()?.pairingId == startApi.pairingId && end is ChatAnswerEnd.Answered && DraftDelivery.of(end.state) is DraftDelivery.MayHaveGone) {
             val reason = "May have gone. Check ${NetworkName.of(into.source)}."
             unsureForwards[key] = reason
             unsureForwardsStore.save(startApi.pairingId, unsureForwards.toMap())
@@ -293,8 +293,12 @@ class Chats(
     internal fun resolvedChatPage(target: ChatTarget, around: String? = null): ChatPageModel? =
         if (target.chat == null && target.person == null && around != null) messagePages[around] else pages[target]
 
+    internal var invalidateCode: (suspend (Set<String>) -> Unit)? = null
+    internal var vaultSession: VaultSession? = null
+
     private fun newPageModel(target: ChatTarget) =
         ChatPageModel(api, target, showsHiddenInLife = showsHiddenInLife, hiddenEpoch = hiddenEpoch) { media.dropChat(chatTempKey(it)) }
+            .also { it.vaultCapture = { vaultSession?.capture() } }
 
     fun page(target: ChatTarget, around: String? = null): ChatPageModel {
         if (target.chat == null && target.person == null) {
@@ -474,6 +478,7 @@ class Chats(
         page.setHidden(message.id, isHidden)
         return try {
             api.changeChatMarks(listOf(ReadTo(message.chat, null)), if (isHidden) "hide" else "unhide", JsonArray(listOf(JsonPrimitive(message.id))))
+            if (isHidden) invalidateCode?.invoke(setOf(message.id))
             null
         } catch (e: LifeError) {
             page.setHidden(message.id, !isHidden)

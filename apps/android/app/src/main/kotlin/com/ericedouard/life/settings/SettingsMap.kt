@@ -65,6 +65,7 @@ object SettingsMap {
     const val CUSTOM_WORDS = "vocabulary"
     const val AGENT_AI = "agentService.defaultSelection"
     const val ASK_LIFE_AI = "agentService.roleSelections"
+    const val AGENT_ACCESS = "agentAccess"
     const val MEMORY_AI = "engine"
     const val MEMORY_EFFORT = "memoryTier"
     const val OPENROUTER_MODEL = "openrouter.model"
@@ -114,7 +115,7 @@ object SettingsMap {
     /** The settings changed right on an AI usage page, in its order. */
     fun keysOn(page: AiPage): List<String> = when (page) {
         AiPage.Memory -> listOf(MEMORY_AI, MEMORY_EFFORT, OPENROUTER_MODEL, OPENROUTER_SPEED)
-        AiPage.Agents -> listOf(AGENT_AI, ASK_LIFE_AI)
+        AiPage.Agents -> listOf(AGENT_AI, ASK_LIFE_AI, AGENT_ACCESS)
         AiPage.SpendingLimit -> listOf(SPENDING_LIMIT)
         AiPage.Limits -> limits
         AiPage.Models -> listOf(ACCOUNT_DEFAULTS)
@@ -227,7 +228,7 @@ object SettingsMap {
         more.forEach { (area, groups) -> groups.keys.forEach { put(it, Home.More(area)) } }
         privacy.forEach { (page, groups) -> groups.keys.forEach { put(it, Home.Privacy(page)) } }
         privacyInPlace.forEach { (key, page) -> put(key, Home.Privacy(page)) }
-        (listOf(MEMORY_AI, MEMORY_EFFORT, OPENROUTER_MODEL, OPENROUTER_SPEED, AGENT_AI, ASK_LIFE_AI, SPENDING_LIMIT) + limits)
+        (listOf(MEMORY_AI, MEMORY_EFFORT, OPENROUTER_MODEL, OPENROUTER_SPEED, AGENT_AI, ASK_LIFE_AI, AGENT_ACCESS, SPENDING_LIMIT) + limits)
             .forEach { put(it, Home.Page(SettingsArea.AiUsage)) }
         developer.keys.forEach { put(it, Home.Developer) }
     }
@@ -256,19 +257,28 @@ object SettingsMap {
                 if (kept.isEmpty()) null else Group(group.title, kept)
             }
         } else raw
-        val named = sent(filtered, view)
+        val place = if (hasPendant) com.ericedouard.life.pendant.ReportedPendant.Place.Here else com.ericedouard.life.pendant.ReportedPendant.Place.None
+        val named = sent(filtered, view, place)
         val shown = named.keys.toSet()
         val hiddenKeys = if (area == SettingsArea.Interruptions && !hasPendant) pendantAlerts.toSet() else emptySet()
         val here = if (area == null) Home.Developer else Home.More(area)
-        val rest = view.listed.filter { it.key !in shown && it.key !in hiddenKeys && home(it.key, it.section) == here }
+        val rest = view.listed(place).filter { it.key !in shown && it.key !in hiddenKeys && home(it.key, it.section) == here }
         return if (rest.isEmpty()) named else named + Group("Other", rest.map { Entry(listOf(it.key)) })
     }
 
     /** The settings listed on one of Privacy's pages. */
-    fun groups(page: PrivacyPage, view: SettingsView): List<Group> = sent(privacy[page].orEmpty(), view)
+    fun groups(
+        page: PrivacyPage,
+        view: SettingsView,
+        place: com.ericedouard.life.pendant.ReportedPendant.Place,
+    ): List<Group> = sent(privacy[page].orEmpty(), view, place)
 
-    private fun sent(groups: List<Group>, view: SettingsView): List<Group> {
-        val known = view.listed.map { it.key }.toSet()
+    private fun sent(
+        groups: List<Group>,
+        view: SettingsView,
+        place: com.ericedouard.life.pendant.ReportedPendant.Place,
+    ): List<Group> {
+        val known = view.listed(place).map { it.key }.toSet()
         return groups.mapNotNull { group ->
             val entries = group.entries.mapNotNull { entry ->
                 entry.keys.filter(known::contains).ifEmpty { null }?.let { Entry(it, entry.title) }
@@ -282,7 +292,11 @@ object SettingsMap {
         view.sections.filter { homeOfSection(it.id) == Home.Section(it.id) }
 
     /** What he changed in `area`, for its Defaults page. Developer's are Developer's to show. */
-    fun changed(area: SettingsArea, view: SettingsView): List<Setting> = view.listed.filter {
+    fun changed(
+        area: SettingsArea,
+        view: SettingsView,
+        place: com.ericedouard.life.pendant.ReportedPendant.Place,
+    ): List<Setting> = view.listed(place).filter {
         val home = home(it.key, it.section)
         it.isChanged && !it.isUnavailable && home != Home.Developer && home.inArea == area
     }
@@ -321,7 +335,7 @@ object SettingsMap {
             SettingsArea.AiUsage -> {
                 val page = aiPage(key)
                 // Opened over its page when the page only leads to it.
-                val isOver = page == AiPage.Limits || key == MEMORY_EFFORT || key == ASK_LIFE_AI
+                val isOver = page == AiPage.Limits || key == MEMORY_EFFORT || key == ASK_LIFE_AI || key == AGENT_ACCESS
                 val under = if (page == AiPage.Limits) listOf(More(SettingsArea.AiUsage)) else emptyList()
                 Place(listOf(Area(SettingsArea.AiUsage)) + under + listOfNotNull(page?.let(::Ai)), key.takeIf { isOver })
             }
@@ -357,7 +371,7 @@ object SettingsMap {
             key == MESSAGE_NOTIFICATIONS || key == GROUP_NOTIFICATIONS -> SettingsOpening(listOf(MessageNotifications))
             key in ownSheets -> SettingsOpening(sheet = SettingsSheet.Own(key))
             key in recordingPrivacy -> SettingsOpening(listOf(RecordingPrivacy))
-            page != null && key != MEMORY_EFFORT -> SettingsOpening(listOf(Ai(page)))
+            page != null && key != MEMORY_EFFORT && key != AGENT_ACCESS -> SettingsOpening(listOf(Ai(page)))
             setting.changesInOneTap -> SettingsOpening(sheet = SettingsSheet.Detail(setting.label, listOf(key)))
             else -> SettingsOpening(listOf(Value(key)))
         }
@@ -381,6 +395,11 @@ object SettingsMap {
         if (raw == "pendant/recording-privacy") return SettingsOpening(listOf(Area(SettingsArea.Pendant), RecordingPrivacy))
         if (raw == "pendant/new-voices") return SettingsOpening(listOf(Area(SettingsArea.Pendant), NewVoices))
         if (raw == "interruptions/messages") return SettingsOpening(listOf(Area(SettingsArea.Interruptions), MessageNotifications))
+        if (raw == "plugins") return SettingsOpening(listOf(SettingsPath.Plugins))
+        if (raw.startsWith("plugins/")) {
+            val id = raw.removePrefix("plugins/").trim()
+            if (id.isNotEmpty()) return SettingsOpening(listOf(SettingsPath.Plugins, SettingsPath.Plugin(id)))
+        }
         PhonePage.entries.firstOrNull { it.id == raw }?.let { return SettingsOpening(listOf(Phone(it))) }
         return null
     }
@@ -389,6 +408,7 @@ object SettingsMap {
      * it so back leads up; null when Life has none of that name, for Settings' home. */
     fun openingOfLink(raw: String, view: SettingsView?): SettingsOpening? {
         openingOfStaticLink(raw)?.let { return it }
+        if (view == null && raw == "backup") return SettingsOpening(computerPages.getValue(raw), SettingsSheet.Own(raw))
         val loaded = view ?: return null
         val place = place(raw, loaded) ?: return null
         val over = place.setting?.let(loaded::setting)?.let(::openingOf) ?: return SettingsOpening(place.path)

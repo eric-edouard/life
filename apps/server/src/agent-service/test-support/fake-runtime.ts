@@ -131,7 +131,9 @@ export function fakeRuntime() {
           return Promise.reject(new Error("cannot start"));
         }
         startedCount += 1;
-        const ref = `${agent.id}-${startedCount}`;
+        const ref = agent.isolated
+          ? `life-isolated-worker-${startedCount}`
+          : `${agent.id}-${startedCount}`;
         sessions.set(ref, { running: true });
         fake.said.push({
           message: brief,
@@ -186,7 +188,11 @@ export function fakeRuntime() {
         if (!ref) {
           startedCount += 1;
         }
-        const r = ref ?? `${agent.id}-${startedCount}`;
+        const r =
+          ref ??
+          (agent.isolated
+            ? `life-isolated-main-${startedCount}`
+            : `${agent.id}-${startedCount}`);
         sessions.set(r, { running: true });
         hearers.set(r, onUpdate);
         fake.said.push({ message, ref: r, rules: agent.rules });

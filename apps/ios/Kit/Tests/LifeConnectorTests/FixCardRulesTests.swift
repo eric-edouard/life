@@ -70,8 +70,7 @@ private func decodeFixCard(
     #expect(
         AnswerOutcome.of(
             .running(steps: [], limit: nil), option: msgShow, needs: msgMissing.needs,
-            doneSeenBy: msgMissing.doneSeenBy)
-            == AnswerOutcome(state: .looking, line: "Waiting for your computer…"))
+            doneSeenBy: msgMissing.doneSeenBy) == nil)
 
     // Messages automation fix (permissions ready) carries `role: "run-check"` with explicit test-message effect,
     // is never queued offline, and takes `"Checking your computer…"` while running (bound strictly to role, never label).
@@ -84,7 +83,7 @@ private func decodeFixCard(
     #expect(
         AnswerOutcome.of(
             .running(steps: [], limit: nil), option: runCheck, needs: msgReady.needs, doneSeenBy: msgReady.doneSeenBy)
-            == AnswerOutcome(state: .looking, line: "Checking your computer…"))
+            == nil)
 
     // Opaque label on `role: "run-check"` still binds cleanly by role; label "Check Messages again" without role does not.
     let opaqueRunCheck = try decodeFixCard(

@@ -170,23 +170,23 @@ test("never claims All good when an enabled helper, agent CLI, Chrome connection
   expect(missingCli.headline).toBe("Agent CLI not installed");
   expect(missingCli.needsHim).toBe("agents");
 
-  // Disconnected Chrome / Playwriter.
-  const noChrome = headlineOf({
+  // Broken isolated browser.
+  const noBrowser = headlineOf({
     isNew: false,
     isWatcherStopped: false,
     life: LIFE.map((id) =>
       id === "agents"
         ? node("agents", "broken", {
-            line: "Connect Chrome",
+            line: "Browser broken",
             name: "Agents",
-            status: "Chrome isn’t connected to Life.",
+            status: "Life’s isolated browser failed verification.",
           })
         : node(id, "ok")
     ),
     sources: SOURCES.map((id) => node(id, "ok")),
     today: {},
   });
-  expect(noChrome.headline).toBe("Chrome isn’t connected");
+  expect(noBrowser.headline).toBe("Life’s browser failed verification");
 
   // Nightly memory ok + report email failed.
   const mailFailed = headlineOf({

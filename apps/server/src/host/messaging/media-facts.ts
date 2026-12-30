@@ -1,7 +1,7 @@
 import { statSync } from "node:fs";
 
 import { oneAtATimePer } from "../../core/lock";
-import { exec } from "../../core/proc";
+import { binaryPathOf, exec } from "../../core/proc";
 
 // What a chat page says of a media file beside its bytes: a photo's or video's size as shown (its rotation applied), a
 // video's or voice note's length. Read off the file itself, so every network and every stored message has them.
@@ -78,7 +78,7 @@ const inLane = oneAtATimePer();
 /** A photo's, video's or voice note's facts; none for any other file, one not on this Mac or one that can't be read. */
 export function readMediaFacts(
   { mime, path }: { mime: string; path?: string },
-  ffmpeg = "ffmpeg",
+  ffmpeg = binaryPathOf("ffmpeg"),
   timeout = PROBE_MS
 ): Promise<MediaFacts> {
   if (path === undefined || !/^(?:audio|image|video)\//.test(mime)) {

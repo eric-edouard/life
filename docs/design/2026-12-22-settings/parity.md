@@ -51,7 +51,7 @@ Taps start on the first screen of Settings. A range means the main choice first,
 | `describePhotos.from` | Privacy > Data sources > Photo descriptions | 3 | Any date, or a quick choice |
 | `deviceNames` | Privacy > Data sources > Device names | 3 | Name for each device |
 | `agentReportSenders` | Computer > More > Developer > Agent report mail | 4 * | Add, change, remove |
-| `engine` | AI usage > Memory AI | 2 | Pick one: OpenRouter, Claude, ChatGPT, allmodels.io |
+| `engine` | AI usage > Memory AI | 2 | Pick one: OpenRouter, Claude, ChatGPT |
 | `subscriptionReservePercent` | AI usage > More > Limits > Background work limit | 4 | Any value, 0 to 100 |
 | `memoryTier` | AI usage > Memory AI > Memory thinking effort | 3 | Pick one: Economy, Balanced, High |
 | `openrouter.speed` | Computer > More > Developer > OpenRouter routing | 4 * | Pick one: Balanced, Cheapest, Fastest |
@@ -60,7 +60,7 @@ Taps start on the first screen of Settings. A range means the main choice first,
 | `preferences.importantWorkStopTimes` | AI usage > More > Limits > Important task limit | 4 | Any value, 1 to 10 |
 | `preferences.pastMonthWakeDelayMinutes` | AI usage > More > Limits > Slowdown at the limit | 4 | Any value, 0 to 1440 |
 | `preferences.callsPastSpendingStop` | AI usage > More > Limits > Steps after the limit | 4 | Any value, 0 to 50 |
-| `backfillEngine` | AI usage > More > History AI | 3 | Pick one: Same as Memory AI, OpenRouter, Claude, ChatGPT, allmodels.io |
+| `backfillEngine` | AI usage > More > History AI | 3 | Pick one: Same as Memory AI, OpenRouter, Claude, ChatGPT |
 | `portraitEngine` | AI usage > More > Portrait AI | 3 | Pick one: Same as Memory AI, Claude |
 | `memoryLanguage` | Privacy > About you > Language | 3 | Type it |
 | `agentService.claudeLogin` | Computer > More > Developer > Claude login | 4 * | Folder of the Claude sign-in |

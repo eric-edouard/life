@@ -24,7 +24,7 @@ import {
   SOURCES,
 } from "../../memory/units/sources";
 import {
-  providerOf,
+  providerStatusOf,
   readEngine,
   readEngineCheck,
   readPortraitEngine,
@@ -51,7 +51,7 @@ import type {
 } from "../../wire/integration";
 import { takesOwnKeys } from "../bridges/app-keys";
 import { latestBridgeChecks } from "../bridges/bridge-check";
-import { isHomeserverInstalled } from "../bridges/bridges";
+import { hasBridgeFiles, isHomeserverInstalled } from "../bridges/bridges";
 import { readPairedApps } from "../connector/oauth-store";
 import { wantsSignIn } from "../health/networks-to-sign-in";
 import { safe } from "../health/safe-read";
@@ -141,7 +141,11 @@ export async function readNetworkIntegrationReads(now: Date) {
     cached("integration mac", 5000, () => {
       const fullDiskAccess = readFullDiskAccess();
       const on = new Set(enabledSources().map((d) => d.name));
+      const bridgeFiles = new Set(
+        NETWORKS.filter((n) => hasBridgeFiles(n)).map((n) => n.name)
+      );
       return {
+        bridgeFiles,
         fullDiskAccess,
         missing: new Map(SOURCES.map((d) => [d.name, missingOf(d)])),
         on,
@@ -184,15 +188,21 @@ export async function readIntegrationReads(now: Date) {
     : [];
   return { ...network, accountsShortOfGrant, google, life, turn };
 }
-export type IntegrationReads = Awaited<ReturnType<typeof readIntegrationReads>>;
+export type IntegrationReads = Omit<
+  Awaited<ReturnType<typeof readIntegrationReads>>,
+  "bridgeFiles"
+> & {
+  bridgeFiles?: ReadonlySet<Network["name"]>;
+};
 /**
  * What an integration's facts read: a messaging network's need only `readNetworkIntegrationReads`; Google's accounts
  * and the voice server's reads, absent there, read as not signed in and not heard.
  */
 export type FactReads = Omit<
   Awaited<ReturnType<typeof readNetworkIntegrationReads>>,
-  "storeAbsent"
+  "bridgeFiles" | "storeAbsent"
 > & {
+  bridgeFiles?: ReadonlySet<Network["name"]>;
   storeAbsent?: Map<string, boolean>;
 } & Partial<Pick<IntegrationReads, "google" | "life" | "turn">>;
 
@@ -434,6 +444,8 @@ export interface Integration {
   canAddFromPhone?: true;
   /** On a messaging integration: true when its added bridge needs signing in and can reconnect from his phone (`reconnect_messaging_network`). */
   canReconnectFromPhone?: true;
+  /** On a messaging integration: true when its bridge folder exists on disk and can be removed from the app (`remove_messaging_network`). */
+  canRemove?: true;
   group: "ai" | "voice" | "sources" | "messaging";
   /** What a source holds, as one line: "48,000 messages since 2014". */
   holds?: string;
@@ -485,6 +497,7 @@ export function integrationOf(
     ...(o.backfill ? { backfill: o.backfill } : {}),
     ...(o.bridgeLinked === undefined ? {} : { bridgeLinked: o.bridgeLinked }),
     ...(o.canAddFromPhone ? { canAddFromPhone: true } : {}),
+    ...(o.canRemove ? { canRemove: true } : {}),
     ...(o.facts.kind === "source" && o.facts.canReconnectFromPhone
       ? { canReconnectFromPhone: true }
       : {}),
@@ -895,6 +908,7 @@ export const networkIntegrationsOf = (
         return integrationOf({
           ...lines,
           ...(setup === "offered" && { canAddFromPhone: true }),
+          ...(reads.bridgeFiles?.has(n.name) === true && { canRemove: true }),
           bridgeLinked: b?.signedIn === true,
           facts,
           group: "messaging",
@@ -918,6 +932,9 @@ export function aiFactsOf(
 ): IntegrationFacts {
   return {
     host: check.host,
+    ...(check.isUnavailable && {
+      missing: "Choose an AI account in Settings.",
+    }),
     isKeyRefused: check.isKeyRefused,
     kind: "ai",
     on: true,
@@ -958,9 +975,11 @@ export function portraitTermsOf(
   if (portraitEngine === engine || check === undefined) {
     return undefined;
   }
-  const { integration, label } = providerOf(portraitEngine);
+  const { integration, label } = providerStatusOf(portraitEngine);
   return {
-    privacy: `For the portraits on people’s pages, the summaries, quotes and descriptions Life holds of each person go to ${label}.`,
+    privacy: check.isUnavailable
+      ? "Choose a portrait provider in Settings."
+      : `For the portraits on people’s pages, the summaries, quotes and descriptions Life holds of each person go to ${label}.`,
     // Only what is missing: memory works without it, so the AI's own state never waits on it.
     requirements: aiFactsOf(check, integration).requirements.filter(
       (r) => !r.done
@@ -998,7 +1017,7 @@ export async function integrationsNow(
 ): Promise<Integration[]> {
   const engine = readEngine();
   const portraitEngine = readPortraitEngine();
-  const { integration: aiTerms, label } = providerOf(engine);
+  const { integration: aiTerms, label } = providerStatusOf(engine);
   const today = localDate(now.toISOString());
   const from = settings().backfillFrom;
   const [reads, engineCheck, portraitCheck, state, paused, paymentsRead, v] =

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { z } from "zod";
 
+import { localHttp } from "../../../core/local-http";
 import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
 import { bootstrapTokenOf } from "./t3-server";
@@ -90,7 +91,7 @@ function socketOf(ws: WebSocket): T3Socket {
 }
 
 export const REAL_T3_CLIENT_DEPS: T3ClientDeps = {
-  fetch: (url, init) => fetch(url, { redirect: "error", ...init }),
+  fetch: (url, init) => fetch(url, { ...init, ...localHttp(new URL(url)) }),
   now: Date.now,
   openSocket: (url) => socketOf(new WebSocket(url)),
 };
@@ -178,6 +179,21 @@ export interface T3Client {
   ) => Promise<{ hadStrayWhileDisarmed: boolean; inFlightAtDisarm: number }>;
   /** Life's patch 0015: strictly unloads `threadId` across all active provider sessions, revoking MCP credentials and propagating errors. */
   unloadThread?: (threadId: string) => Promise<void>;
+  /** Life's patch 0022: registers Life's loopback claim-and-arm URLs and per-launch shared bearer secret. */
+  registerTurnAdmission?: (input: {
+    claimUrl: string;
+    releaseUrl: string;
+    secret: string;
+  }) => Promise<void>;
+  /** Uploads raw attachment bytes to a signed T3 upload `relativeUrl`. */
+  upload?: (
+    relativeUrl: string,
+    bytes: Uint8Array,
+    mimeType: string,
+    signal?: AbortSignal
+  ) => Promise<void>;
+  /** Reads bytes from a signed T3 asset `relativeUrl`. */
+  fetchAsset?: (relativeUrl: string, signal?: AbortSignal) => Promise<Response>;
   /**
    * Watches `threadId`'s ephemeral prompt suggestion (`orchestration.subscribePromptSuggestion`). Does not reconnect on
    * socket loss: notifies `{ kind: "ended" }` instead so a post-turn wait gives up and detaches cleanly.
@@ -209,6 +225,24 @@ export function t3ClientOf(
   endpoint: T3Endpoint,
   deps: T3ClientDeps = REAL_T3_CLIENT_DEPS
 ): T3Client {
+  const attachmentRequest = async (relativeUrl: string, init: RequestInit) => {
+    const target = URL.parse(relativeUrl, endpoint.url);
+    if (
+      !relativeUrl.startsWith("/") ||
+      !target ||
+      target.origin !== new URL(endpoint.url).origin ||
+      target.username ||
+      target.password
+    ) {
+      throw new T3CallFailed("Invalid attachment address", "refused");
+    }
+    try {
+      return await deps.fetch(target.href, init);
+    } catch {
+      init.signal?.throwIfAborted();
+      throw new T3CallFailed("Attachment transfer failed");
+    }
+  };
   let token: Promise<string> | undefined;
   let socket: Promise<T3Socket> | undefined;
   let isClosed = false;
@@ -274,7 +308,7 @@ export function t3ClientOf(
       method: "POST",
     });
 
-  const post = async (path: string, body?: unknown) => {
+  const post = async (path: string, body?: Record<string, unknown>) => {
     const used = accessToken();
     let r = await sendPost(path, body, await used);
     if (r.status === 401) {
@@ -284,10 +318,13 @@ export function t3ClientOf(
       r = await sendPost(path, body, await accessToken());
     }
     if (!r.ok) {
-      throw new T3CallFailed(
-        `${path}: ${r.status} ${(await r.text()).slice(0, 300)}`,
-        "refused"
-      );
+      // T3 reports an already-created project as invalid_command. Keep it without echoing the refusal.
+      if (
+        body?.type === "project.create" &&
+        (await r.text()).slice(0, 300).includes("invalid_command")
+      )
+        return null;
+      throw new T3CallFailed(`${path}: ${r.status}`, "refused");
     }
     const answer: unknown = await r.json();
     return answer;
@@ -515,14 +552,6 @@ export function t3ClientOf(
         title,
         type: "project.create",
         workspaceRoot,
-      }).catch((error: unknown) => {
-        // T3 refuses a second create of an id as an invalid command: the project Life made before, kept (a launch on
-        // a project that is truly missing fails on its own).
-        if (
-          !(error instanceof Error && error.message.includes("invalid_command"))
-        ) {
-          throw error;
-        }
       });
       // T3 takes no icon on create: set after it, on a kept project too. A refused icon never fails the launch.
       await post("/api/projects/mutate", {
@@ -597,6 +626,34 @@ export function t3ClientOf(
     },
     async unloadThread(threadId) {
       await call(T3_METHODS.unloadThread, { threadId });
+    },
+    async registerTurnAdmission(input) {
+      await call(T3_METHODS.registerTurnAdmission, input);
+    },
+    async upload(relativeUrl, bytes, mimeType, signal) {
+      const timeout = AbortSignal.timeout(30_000);
+      const r = await attachmentRequest(relativeUrl, {
+        body: new Uint8Array(bytes),
+        headers: {
+          "content-length": String(bytes.byteLength),
+          "content-type": mimeType,
+        },
+        method: "POST",
+        signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
+      });
+      if (!r.ok) {
+        throw new T3CallFailed(
+          `Attachment upload refused (HTTP ${r.status})`,
+          "refused"
+        );
+      }
+    },
+    async fetchAsset(relativeUrl, signal) {
+      const timeout = AbortSignal.timeout(30_000);
+      return await attachmentRequest(relativeUrl, {
+        method: "GET",
+        signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
+      });
     },
     async projection(threadId) {
       return T3Projection.parse(

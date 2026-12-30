@@ -180,8 +180,10 @@ internal fun ConnectionAndSetupPage(app: App) {
             }
         }
 
+        val place = com.ericedouard.life.pendant.pendantPlace(app)
+        val visible = view.listed(place)
         val waiting = TILE_DRAWN_KEYS.mapNotNull(view::setting).filter {
-            it in view.listed && it.notYet == null && model.shown(it)?.isOn == true && view.missingStep(it, model.shown(it)) != null
+            it in visible && it.notYet == null && model.shown(it)?.isOn == true && view.missingStep(it, model.shown(it)) != null
         }
         val firstStep = waiting.firstOrNull()?.let { view.missingStep(it, model.shown(it)) }
         if (firstStep != null) {
@@ -194,7 +196,7 @@ internal fun ConnectionAndSetupPage(app: App) {
         }
 
         SettingsMap.newSections(view).forEach { SettingsRow(app, SettingsPath.Section(it.id), it.title) }
-        val changed = SettingsMap.changed(SettingsArea.Computer, view).size
+        val changed = SettingsMap.changed(SettingsArea.Computer, view, place).size
         SettingsRow(
             app, SettingsPath.Defaults(SettingsArea.Computer), "Defaults",
             when (changed) {

@@ -262,7 +262,11 @@ private fun SearchRoute(app: App) {
     val search = app.store.search
     PageFrame(app, "Search", isRoot = true, field = { SearchField(search, app.dictationHost, app.pages, Tab.Search) }) { padding ->
         SearchList(
+            { query ->
+                com.ericedouard.life.settings.InlineCodes(app.codes, app.codes.matching(query), search = true) { app.openFromWords(it) }
+            },
             search, app.thread, app.people, app.hiddenInLife, app.store.settingsModel.view, app.chats.pictures, app.toasts, padding,
+            pendantPlace = com.ericedouard.life.pendant.pendantPlace(app),
             open = app::openFind,
             ask = { words ->
                 app.pages.closeAll(Tab.Life)
@@ -308,6 +312,7 @@ private fun KeepUpToDate(app: App, life: String?, cameForward: suspend () -> Uni
     LaunchedEffect(owner, life) {
         owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             app.thread.isInFront = true
+            app.store.isAppInFront = true
             app.store.isThreadVisible = app.pages.isThreadInFront && !app.setup.isShowing
             try {
                 launch { came() }
@@ -322,6 +327,7 @@ private fun KeepUpToDate(app: App, life: String?, cameForward: suspend () -> Uni
                 awaitCancellation()
             } finally {
                 app.thread.isInFront = false
+                app.store.isAppInFront = false
                 app.store.isThreadVisible = false
             }
         }
@@ -336,7 +342,10 @@ private fun KeepUpToDate(app: App, life: String?, cameForward: suspend () -> Uni
             var failures = 0
             while (true) {
                 failures = if (app.thread.refresh()) 0 else failures + 1
-                if (life != null && app.pages.isThreadOnTop) launch { app.pluginChat.refreshAvailability() }
+                if (life != null && app.pages.isThreadOnTop) {
+                    launch { app.pluginChat.refreshAvailability() }
+                    launch { app.store.liveVoice.refreshAvailability() }
+                }
                 delay(if (failures == 0 && app.thread.isFollowing) FOLLOWED_MILLIS else nextReadMillis(failures))
             }
         }

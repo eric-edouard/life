@@ -13,7 +13,12 @@ import {
   PROJECT_WORK_FOLDERS,
 } from "../../../core/paths";
 import { exec } from "../../../core/proc";
-import type { Agent, RunEnd, Usage } from "../../contracts/contract";
+import type {
+  Agent,
+  ChatAttachment,
+  RunEnd,
+  Usage,
+} from "../../contracts/contract";
 import { PrePromptCancelled, SessionLive } from "../../contracts/contract";
 import { isReadingThisLife } from "../connector-reads";
 import { TURN_CREDENTIAL_PREFIX } from "../session-tool-credentials";
@@ -45,6 +50,7 @@ const nextRevision = () => {
 };
 
 export type HostMcpDoors = {
+  isolated_provider?: { bearer: string; url: string };
   agent_service?: { bearer: string; url: string };
   life_connector?: { bearer: string; url: string };
 };
@@ -53,11 +59,28 @@ export type HostMcpDoors = {
 // tools alone (`readsRefusalOf`), or a main-session thread (`MAIN_THREAD`), which T3's patch 0010 allows prompt
 // suggestions on; a new one of either kind is named so.
 export function resolveT3ThreadId(
-  agent: Pick<Agent, "isMainSession" | "power" | "pluginChat">,
+  agent: Pick<Agent, "isMainSession" | "power" | "pluginChat" | "isolated">,
   ref: string | null,
   isNew: boolean | undefined,
   newId: () => string
 ): string {
+  if (agent.isolated) {
+    if (agent.pluginChat || ref !== null)
+      throw new PrePromptCancelled("Start a fresh isolated turn.", {
+        reason: "isolated_unavailable",
+      });
+    const kind =
+      agent.power === "reads"
+        ? "reads"
+        : agent.isMainSession === true
+          ? "main"
+          : "worker";
+    return `life-isolated-${kind}-${newId()}`;
+  }
+  if (ref?.startsWith("life-isolated-") === true)
+    throw new PrePromptCancelled("Start a fresh session.", {
+      reason: "isolated_unavailable",
+    });
   if (agent.pluginChat) {
     const { access, threadId } = agent.pluginChat;
     if (
@@ -185,6 +208,7 @@ export async function prepareT3TurnHost(
   },
   params: {
     agent: Agent;
+    isolatedDoor?: HostMcpDoors["isolated_provider"];
     signal: AbortSignal | undefined;
     threadId: string;
   }
@@ -213,7 +237,19 @@ export async function prepareT3TurnHost(
   }
   armManagedT3Turn(deps, agent, threadId);
 
-  const hostDoors = hostDoorsOf(agent);
+  if (
+    agent.isolated &&
+    (!params.isolatedDoor ||
+      !client.armMcpDoors ||
+      !client.disarmMcpDoors ||
+      !client.unloadThread)
+  )
+    throw new PrePromptCancelled("Isolated worker support is unavailable.", {
+      reason: "isolated_unavailable",
+    });
+  const hostDoors: HostMcpDoors | undefined = params.isolatedDoor
+    ? { isolated_provider: params.isolatedDoor }
+    : hostDoorsOf(agent);
   const checkNotCancelled = () => {
     if (active.has(threadId)) {
       throw new SessionLive(`session ${threadId} runs a turn`);
@@ -244,7 +280,7 @@ export async function prepareT3TurnHost(
       const needsUnload =
         reason.includes("unload required") ||
         reason.includes("stray MCP traffic while disarmed");
-      if (needsUnload && (await unload(client, threadId))) {
+      if (!agent.isolated && needsUnload && (await unload(client, threadId))) {
         checkNotCancelled();
         try {
           await client.setInstructions({
@@ -327,6 +363,7 @@ export async function dispatchT3TurnMessage(
   params: {
     stillAllowed?: () => boolean;
     agentFolder: string;
+    attachments?: readonly ChatAttachment[];
     messageId: string;
     modelSelection: ModelSelection;
     ref: string | null;
@@ -336,13 +373,14 @@ export async function dispatchT3TurnMessage(
 ): Promise<void> {
   const { agentFolder, messageId, modelSelection, ref, text, threadId } =
     params;
+  const attachments = params.attachments ?? [];
   ensureAgentFolder(agentFolder);
   if (threadId === ref) {
     if (params.stillAllowed && !params.stillAllowed())
       throw new PrePromptCancelled("Chat unavailable.");
     ctx.retitle(ctx.client, threadId, ctx.title);
     await ctx.client.dispatch({
-      attachments: [],
+      attachments,
       createdBy: "user",
       creationSource: "server",
       dispatchMode: { type: "start_immediately" },
@@ -367,7 +405,7 @@ export async function dispatchT3TurnMessage(
     throw new PrePromptCancelled("Chat unavailable.");
   await ctx.client.launch({
     generateTitle: false,
-    initialMessage: { attachments: [], messageId, text },
+    initialMessage: { attachments, messageId, text },
     interactionMode: "default",
     modelSelection,
     projectId: ctx.projectId,

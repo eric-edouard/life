@@ -40,7 +40,7 @@ private struct MacSettingsPageColumnModifier: ViewModifier {
 }
 
 /// Desktop two-column pair: equal columns separated by 56 pt and top-aligned when content width is at least 700 pt
-/// and both sides have content; otherwise collapses to one column capped at 560 pt. Uses `AnyLayout` so switching
+/// and both sides have content; a lone group uses the first column. Uses `AnyLayout` so switching
 /// between one and two columns (e.g. when a picture loads) preserves view identity and local state.
 func settingsColumns<First: View, Second: View>(
     firstGap: CGFloat = Metrics.Spacing.l,
@@ -83,7 +83,7 @@ private struct MacSettingsColumns<First: View, Second: View>: View {
                     }
                 }
                 .frame(
-                    maxWidth: isTwo ? SettingsPageLayout.twoColumnMaxWidth : SettingsPageLayout.singleColumnMaxWidth,
+                    maxWidth: isTwo ? SettingsPageLayout.twoColumnMaxWidth : resolved.columnWidth,
                     alignment: .leading
                 )
             }

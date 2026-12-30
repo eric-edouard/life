@@ -9,6 +9,8 @@ code:
   - apps/server/src/agent-service/store/handed-results.ts
   - apps/server/src/core/preferences.ts
   - apps/server/src/host/messaging/chat-marks.ts
+  - apps/server/src/host/messaging/message-notify.ts
+  - apps/server/src/host/messaging/message-notify-decision.ts
   - apps/server/src/host/owner-requests/owner-request-push.ts
   - apps/server/src/host/owner-requests/owner-state.ts
   - apps/server/src/host/owner-requests/yesterday-at-levels.ts
@@ -89,9 +91,9 @@ The default level is “Life decides”. Busy signals delay a notification by at
 
    iOS has the last word: the owner can forbid time-sensitive notifications in the settings of the iPhone.
 
-10. **Phone notification dispatch** (Phone): Records and sends each request notification once, removing it when answered, edited or withdrawn.
+10. **Phone notification dispatch** (Phone): Sends each request notification and retries failed deliveries until the push leaves the computer or the request closes, removing it when answered, edited or withdrawn.
 
-   Life remembers which requests were already notified, so a restart does not repeat them. That memory is written before the notification is sent. The price is that a request whose notification fails to leave the computer is not notified a second time; it stays visible in the app.
+   Life records a request as notified only after the push is accepted, so a request whose notification fails to leave the computer is retried on later checks while the request remains open.
 
    If the owner edits the draft in the app, the old notification is removed too, because it shows the previous words. See [Notification privacy](notification-privacy.md).
 
@@ -108,6 +110,10 @@ The default level is “Life decides”. Busy signals delay a notification by at
    Choosing a level from its name is a guess. So Life runs the same rules again on yesterday's stored decisions, once for each level, and shows which requests would have notified.
 
    It does not invent what it cannot know. After the first moment where a level would have decided differently, the rest of the day might have gone differently too, so the result is marked as approximate. If the stored facts no longer explain the real decision, no comparison is shown for that request.
+
+- **Incoming message notifications** (Computer): Evaluates new chat messages and reactions with deterministic rules (no AI) and coalesces bursts per chat over 3 seconds.
+
+   Precedence is fixed: per-network switch in **Settings**, **Interruptions**, **Message notifications**, then hidden, archived, filtered and muted state, then chat, person and group notification defaults (**All**, **Quiet**, **Off**), then standing quiet and interrupt instructions. Reading, muting, archiving, hiding or disabling a chat sends a silent removal push (`chat.messages.removed`) to clear the notification on other devices.
 
 Privacy and security: [Notifications](../../matters-and-plans/notifications.md#privacy-and-security).
 

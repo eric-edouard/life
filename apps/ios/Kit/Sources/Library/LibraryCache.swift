@@ -135,21 +135,21 @@ extension LibraryStore {
         try db.query("SELECT json FROM feed_state") { $0.blob(0) }.first
     }
 
-    /// Whether a pull ever reached the feed's end. Until one does, a restored phone may lack quiet ranges the server
-    /// holds for it (#802).
+    /// Whether a pull ever reached the feed's end. Until one does, a restored phone may lack playback quiet ranges the
+    /// server holds for it.
     public func hasPulledWholeFeed() throws -> Bool {
         let state = try feedState().flatMap { try JSONSerialization.jsonObject(with: $0) as? [String: Any] }
         return state?["pulledAt"] != nil
     }
 
-    /// Clears all server-owned feed state (rows, cursor, readiness, and pending server edits) when
-    /// switching to a different paired Voice server, while keeping local phone-owned data (phone quiet ranges, location
-    /// history marked unsent for the new server, and imported recordings).
+    /// Clears server-owned feed state (rows, cursor, readiness) when switching to a different paired Voice server,
+    /// while keeping phone-owned data (playback quiet ranges, pending outbox items cleared of prior refusals so they
+    /// replay to the new server, location history marked unsent for the new server, and imported recordings).
     public func resetServerState() throws {
         try db.transaction {
             try db.run("DELETE FROM feed_rows")
             try db.run("DELETE FROM feed_state")
-            try db.run("DELETE FROM outbox")
+            try db.run("UPDATE outbox SET refused = NULL")
             try db.run("UPDATE observations SET sent = 0")
             try db.run("UPDATE visits SET sent = 0")
         }

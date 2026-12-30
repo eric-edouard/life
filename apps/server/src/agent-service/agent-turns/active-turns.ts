@@ -1,10 +1,15 @@
-import { revokeTurnCredential } from "../runtimes/session-tool-credentials";
+import {
+  closeIsolatedAccess,
+  revokeTurnCredential,
+} from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 
 // The turns this process claimed or drives, in memory only: a restart cuts them (`endLostTurns`).
 
 /** In-process state for a turn this process claimed and drives. */
 export interface ActiveTurn {
+  /** Stop has closed new tool requests while the runtime drains. Spending and settlement still use the grant. */
+  isToolAccessClosed?: boolean;
   /** Cancels an opening or running turn (used by Stop, move fencing, unbegun timeout, agent stop). */
   cancel?: () => Promise<void> | void;
   /** True while `tryRemind` is awaiting `runtime.send` for this turn's reminder continuation. */
@@ -46,6 +51,12 @@ export function trackActiveTurn(
 
 export const activeTurnOf = (db: AgentService["db"], turn: number) =>
   activeByDb.get(db)?.get(turn);
+
+export function closeTurnToolAccess(db: AgentService["db"], turn: number) {
+  const active = activeTurnOf(db, turn);
+  if (active) active.isToolAccessClosed = true;
+  closeIsolatedAccess(db, turn);
+}
 
 export const isWatchedTurn = (db: AgentService["db"], turn: number) =>
   drivenTurnOf(db, turn) !== undefined;

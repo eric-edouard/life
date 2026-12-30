@@ -35,13 +35,12 @@ const isNonReleasePath = (path: string): boolean => {
 const platformTargetsOf = (
   path: string
 ): { ios?: boolean; mac?: boolean; windows?: boolean } | "all" => {
-  if (path.startsWith("apps/ios/LifeWire/")) {
+  // The Mac app's window is built from the iPhone app's folder.
+  if (path.startsWith("apps/ios/")) {
     return { ios: true, mac: true };
   }
   if (
-    /^(?:apps\/ios\/|scripts\/release\/(?:phone-|install-phone|testflight|ota-))/u.test(
-      path
-    )
+    /^scripts\/release\/(?:phone-|install-phone|testflight|ota-)/u.test(path)
   ) {
     return { ios: true };
   }

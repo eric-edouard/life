@@ -1,11 +1,14 @@
 import { afterAll, expect, spyOn, test } from "bun:test";
 
-import type { Browser, Page } from "playwright-core";
-import { chromium } from "playwright-core";
 import { z } from "zod";
 
 import { NO_SIGN_IN_BROWSER } from "../../core/chrome";
 import { networkNamed } from "../../sources/shared/networks";
+import type {
+  TestBrowser as Browser,
+  TestPage as Page,
+} from "../../test-data/test-browser";
+import { launchTestBrowser } from "../../test-data/test-browser";
 import { SETUP_CATALOG } from "../../wire/settings/mac-step-catalog";
 import * as bridgeChecks from "../bridges/bridge-check";
 import { NetworkSignIn } from "../bridges/network-sign-in";
@@ -138,15 +141,9 @@ const setup = serveSetup(
     gateway: `http://127.0.0.1:${gateway.port}`,
   }
 );
-const browser: Browser | null = await chromium
-  .launch({ channel: "chrome", headless: true })
-  .catch((error: unknown) => {
-    // Hosted CI has Chrome: a page nobody opened there would pass unseen.
-    if (process.env.GITHUB_ACTIONS === "true") {
-      throw error;
-    }
-    return null;
-  });
+const browser: Browser | null = await launchTestBrowser({
+  throwOnMissing: process.env.GITHUB_ACTIONS === "true",
+});
 afterAll(async () => {
   await browser?.close();
   setup.close();
@@ -303,7 +300,7 @@ inChrome(
     await detail("telegram").waitFor({ state: "detached" });
     // Older WhatsApp import expands export instructions before file picker.
     await page.getByRole("button", { name: "Import chat" }).click();
-    await page.getByRole("button", { name: "Choose .txt file" }).waitFor();
+    await page.getByRole("button", { name: "Choose export file" }).waitFor();
     expect(await page.locator("#whatsapp").innerText()).toContain(
       "Export a chat without media in WhatsApp"
     );

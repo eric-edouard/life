@@ -27,6 +27,12 @@ test("fetch gives an imported conversation back whole, dropped ones too, both si
     join(dir, "conversations.json"),
     JSON.stringify([
       {
+        chat_messages: [turn(0, "human", "Meet at the cabin")],
+        name: "Door code: 8271",
+        updated_at: "2026-03-02T10:00:00.000Z",
+        uuid: "w2",
+      },
+      {
         chat_messages: [
           turn(0, "human", "Fix this:\n```\nls\n```"),
           turn(1, "assistant", "Run it twice.\nThen check."),
@@ -54,6 +60,9 @@ test("fetch gives an imported conversation back whole, dropped ones too, both si
       why: "Only code.",
     },
   ]);
+  const hidden = await readFetch("claude:w2", 0, 2);
+  expect(hidden).toContain("Meet at the cabin");
+  expect(hidden).not.toContain("8271");
   const first = await readFetch("claude:w1", 0, 2);
   expect(first).toContain(
     'Conversation with Claude: "A shell bug" (claude:w1), not kept: Only code.: 1–2 of 4'

@@ -73,16 +73,13 @@ public actor AppleThenHost {
     }
 
     /// The check before the microphone opens: a phone language or device Apple can't hear still records when his paired
-    /// computer can.
+    /// computer can, so a paired phone skips the check and opens the microphone at once.
     public static func preflight(
         isPaired: Bool, check: @escaping @Sendable () async throws -> Void
     ) -> @Sendable () async throws -> Void {
         {
-            do {
-                try await check()
-            } catch let failure as AppleDictationError {
-                if !isPaired { throw failure }
-            }
+            guard !isPaired else { return }
+            try await check()
         }
     }
 

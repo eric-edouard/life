@@ -67,7 +67,7 @@ class SettingsMapTest {
             when (val home = SettingsMap.home(key, section)) {
                 is SettingsMap.Home.Page -> {}
                 is SettingsMap.Home.Privacy ->
-                    assertTrue("$key is on no page", (key in SettingsMap.groups(home.page, view).keys()) != SettingsMap.isInPlace(key))
+                    assertTrue("$key is on no page", (key in SettingsMap.groups(home.page, view, com.ericedouard.life.pendant.ReportedPendant.Place.Here).keys()) != SettingsMap.isInPlace(key))
                 is SettingsMap.Home.More, SettingsMap.Home.Developer -> assertTrue("$key is on no page", key in listed)
                 is SettingsMap.Home.Section -> throw AssertionError("$key's section ${home.id} is in no area")
             }
@@ -117,7 +117,14 @@ class SettingsMapTest {
     }
 
     @Test fun speechAndAiSettingsOpenOnTheirOwnPages() {
-        val view = view("voice.transcriber" to "developer", "transcription" to "pendant", "engine" to "ai", "memoryTier" to "ai", SettingsMap.limits[1] to "ai")
+        val view = view(
+            "voice.transcriber" to "developer",
+            "transcription" to "pendant",
+            "engine" to "ai",
+            "memoryTier" to "ai",
+            SettingsMap.AGENT_ACCESS to "agents",
+            SettingsMap.limits[1] to "ai",
+        )
         val speech = listOf(Area(SettingsArea.Pendant), SpeechToText)
         assertEquals(Place(speech), SettingsMap.place("voice.transcriber", view))
         assertEquals(Place(speech, "transcription"), SettingsMap.place("transcription", view))
@@ -136,6 +143,10 @@ class SettingsMapTest {
         val ai = Area(SettingsArea.AiUsage)
         assertEquals(Place(listOf(ai, Ai(AiPage.Memory))), SettingsMap.place("engine", view))
         assertEquals(Place(listOf(ai, Ai(AiPage.Memory)), "memoryTier"), SettingsMap.place("memoryTier", view))
+        assertEquals(
+            Place(listOf(ai, Ai(AiPage.Agents)), SettingsMap.AGENT_ACCESS),
+            SettingsMap.place(SettingsMap.AGENT_ACCESS, view),
+        )
         assertEquals(
             Place(listOf(ai, More(SettingsArea.AiUsage), Ai(AiPage.Limits)), SettingsMap.limits[1]),
             SettingsMap.place(SettingsMap.limits[1], view),
@@ -177,6 +188,28 @@ class SettingsMapTest {
         assertNull(SettingsMap.openingOfLink("vocabulary", null))
     }
 
+    @Test fun backupOpensOfflineBeforeSettingsLoad() {
+        val backup = SettingsOpening(listOf(Area(SettingsArea.Computer)), SettingsSheet.Own("backup"))
+        assertEquals(backup, SettingsMap.openingOfLink("backup", null))
+        assertEquals(backup, SettingsMap.openingOfLink("backup", wireSettings()))
+        assertNull(SettingsMap.openingOfLink("backup", view()))
+        assertNull(SettingsMap.openingOfLink("unknown", null))
+    }
+
+    @Test fun agentAccessOpensTheSamePickerInBothModes() {
+        val access = wireSettings().setting(SettingsMap.AGENT_ACCESS)!!
+        val modes = listOf(JsonPrimitive("full") to "Full Access", JsonPrimitive("isolated") to "Isolated")
+        assertEquals(modes, access.choices?.map { it.value to it.label })
+        for ((value, label) in modes) {
+            val current = access.copy(value = value)
+            assertEquals(label, current.now(current.value))
+            assertEquals(
+                SettingsOpening(sheet = SettingsSheet.Detail("Access for new agent work", listOf(SettingsMap.AGENT_ACCESS))),
+                SettingsMap.openingOf(current),
+            )
+        }
+    }
+
     @Test fun aTapOpensASheetForOneTapAndAPageForTheRest() {
         val view = wireSettings()
         fun tap(key: String) = SettingsMap.openingOf(view.setting(key)!!)
@@ -199,30 +232,32 @@ class SettingsMapTest {
 
     @Test fun whatHeChangedIsListedInItsArea() {
         val view = designSettings()
-        val changed = SettingsArea.entries.associateWith { area -> SettingsMap.changed(area, view) }
+        val none = com.ericedouard.life.pendant.ReportedPendant.Place.None
+        val changed = SettingsArea.entries.associateWith { area -> SettingsMap.changed(area, view, none) }
         assertTrue(changed.getValue(SettingsArea.Phone).any { it.key == "phone.appearance" })
         assertTrue(changed.values.flatten().all { it.isChanged && !it.isUnavailable && it.section != "developer" })
     }
 
     @Test fun aSearchFindsSettingsAndPagesByAnyName() {
         val view = wireSettings()
-        fun titles(words: String) = SettingsFind.matching(words, view).map { it.title }
+        val none = com.ericedouard.life.pendant.ReportedPendant.Place.None
+        fun titles(words: String) = SettingsFind.matching(words, view, none).map { it.title }
         assertTrue("New to-dos" in titles("to-dos i mention"))
         assertTrue("Saved logins" in titles("1password"))
-        assertTrue("found, and its page is there", SettingsFind.matching("1password", view).single().isBuilt)
+        assertTrue("found, and its page is there", SettingsFind.matching("1password", view, none).single().isBuilt)
         assertTrue("Developer settings are found hidden or not", "Hey Life sensitivity" in titles("sensitivity"))
-        val all = SettingsFind.all(view, withDeveloper = false)
+        val all = SettingsFind.all(view, withDeveloper = false, place = none)
         assertFalse(all.any { it.detail == "Developer" })
         assertEquals(all.map { it.title.lowercase() }.sorted(), all.map { it.title.lowercase() })
         assertTrue(all.all { it.openingIn(view) != null })
         // Before Settings was ever read, its pages are still there.
-        assertTrue(SettingsFind.all(null, withDeveloper = false).any { it.title == "Permissions" })
+        assertTrue(SettingsFind.all(null, withDeveloper = false, place = none).any { it.title == "Permissions" })
     }
 
     /** Until a page is drawn no row, search or link to a setting may end on it. */
     @Test fun everySettingOpensOnAPageThisAppDraws() {
         val view = view(*rows.map { it.key to it.section }.toTypedArray())
-        for (setting in view.listed) {
+        for (setting in view.listed(com.ericedouard.life.pendant.ReportedPendant.Place.None)) {
             val openings = listOfNotNull(
                 SettingsMap.openingOf(setting), SettingsMap.openingOfFound(setting.key, view), SettingsMap.openingOfLink(setting.key, view),
             )

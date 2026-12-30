@@ -16,9 +16,12 @@ import com.ericedouard.life.pairing.AppPairDoor
 import com.ericedouard.life.pairing.FlipSeal
 import com.ericedouard.life.pairing.PairOffer
 import com.ericedouard.life.pairing.PairingStore
+import com.ericedouard.life.pendant.LinkState
 import com.ericedouard.life.pendant.OmiFacts
+import com.ericedouard.life.pendant.PendantKind
 import com.ericedouard.life.pendant.PendantLink
 import com.ericedouard.life.pendant.PendantStatus
+import com.ericedouard.life.pendant.RecordingState
 import com.ericedouard.life.shell.Tab
 import com.ericedouard.life.shell.TabbedPages
 import com.ericedouard.life.settings.phone.AndroidDeviceSignals
@@ -220,6 +223,107 @@ class ChecksReportsAndCrashesTest {
         }
     }
 
+    @Test fun aLevelFromTheEarlierLinkIsLeftOutAndTheNewReadingSendsOneReport() {
+        val t0 = 1_700_000_000_000L
+        fun beat(status: PendantStatus) = AndroidDeviceSignals.buildHeartbeat(
+            reason = HeartbeatReason.Periodic, status = status, phone = HeartbeatPhone(lowPowerMode = false),
+            focus = null, onCall = null, nowMillis = t0, zoneId = "UTC",
+            build = HeartbeatBuild("1.0", "1", "Android 15", "Pixel 9"),
+        ).pendant
+        var schedule = HeartbeatSchedule()
+        fun due(status: PendantStatus, at: Long): HeartbeatReason? {
+            val decision = schedule.evaluate(
+                status.link.isUp, status.reportedRecording(PendantKind.Omi), false, false, t0 + at, "UTC", status.hasLinkBattery,
+            ) ?: return null
+            schedule = decision.next
+            return decision.reason
+        }
+
+        val read = PendantStatus(
+            link = PendantLink.Held, omi = OmiFacts(battery = 64, isCharging = true, batteryAt = t0), isBatteryReadOnLink = true,
+        )
+        assertEquals(64, beat(read).batteryPercent)
+        due(read, 0)
+        val away = read.after(LinkState.Waiting, t0 + 1_000L)
+        assertNull(beat(away).batteryPercent)
+        assertEquals(HeartbeatReason.Disconnect, due(away, 1_000L))
+
+        // Back five minutes later: the level and the charge are the earlier link's.
+        val back = away.copy(link = PendantLink.Held)
+        assertNull(beat(back).batteryPercent)
+        assertNull(beat(back).charging)
+        assertEquals(HeartbeatReason.Disconnect, due(back, 300_000L))
+
+        val reread = back.copy(omi = back.omi.copy(battery = 41, batteryAt = t0 + 301_000L), isBatteryReadOnLink = true)
+        assertEquals(41, beat(reread).batteryPercent)
+        assertEquals(HeartbeatReason.Disconnect, due(reread, 301_000L))
+        assertNull(due(reread, 302_000L))
+
+        // An older Omi, let go of after each copy: its level arriving sends nothing of its own.
+        val resting = reread.after(LinkState.LetGo, t0 + 303_000L)
+        due(resting, 303_000L)
+        val copying = resting.copy(link = PendantLink.Copying)
+        due(copying, 600_000L)
+        assertNull(due(copying.copy(isBatteryReadOnLink = true), 601_000L))
+    }
+
+    @Test fun eachRealChangeOfALimitlessPendantSendsOneReport() {
+        val t0 = 1_700_000_000_000L
+        var schedule = HeartbeatSchedule()
+        var now = t0
+        fun due(status: PendantStatus, storageLow: Boolean = false): HeartbeatReason? {
+            now += 1_000L
+            val decision = schedule.evaluate(
+                status.link.isUp, status.recordingSaid(PendantKind.Limitless), false, storageLow, now, "UTC", status.hasLinkBattery,
+            ) ?: return null
+            schedule = decision.next
+            return decision.reason
+        }
+        fun held(recording: RecordingState) = PendantStatus(link = PendantLink.Held, recording = recording)
+
+        // The first word after a report that had none is a change.
+        due(held(RecordingState.Unknown))
+        assertEquals(HeartbeatReason.Recording, due(held(RecordingState.Recording)))
+
+        // Pause: the ask sends nothing, the answer sends one.
+        assertNull(due(held(RecordingState.Asked(false))))
+        assertEquals(HeartbeatReason.Recording, due(held(RecordingState.Paused)))
+        assertNull(due(held(RecordingState.Paused)))
+
+        // Resume, with another reason sending meanwhile: what was last said is kept.
+        assertNull(due(held(RecordingState.Asked(true))))
+        assertEquals(HeartbeatReason.StorageIncident, due(held(RecordingState.Asked(true)), storageLow = true))
+        assertEquals(HeartbeatReason.Recording, due(held(RecordingState.Recording)))
+
+        // An ask it never confirmed is reported as unknown.
+        assertNull(due(held(RecordingState.Asked(false))))
+        assertEquals(HeartbeatReason.Recording, due(held(RecordingState.Failed(false))))
+        assertEquals(HeartbeatReason.Recording, due(held(RecordingState.Recording)))
+
+        // A lost link forgets the recording state before the link is seen down: one report, once it is.
+        assertNull(due(held(RecordingState.Unknown)))
+        val away = held(RecordingState.Unknown).after(LinkState.Waiting, now)
+        assertEquals(HeartbeatReason.Disconnect, due(away))
+        assertNull(due(away))
+    }
+
+    @Test fun aLimitlessPendantIsReportedRecordingOnlyWhenItSaidSo() {
+        val held = PendantStatus(link = PendantLink.Held)
+        assertEquals("unknown", held.reportedRecording(PendantKind.Limitless))
+        assertEquals("unknown", held.copy(recording = RecordingState.Asked(true)).reportedRecording(PendantKind.Limitless))
+        assertEquals("recording", held.copy(recording = RecordingState.Recording).reportedRecording(PendantKind.Limitless))
+        assertEquals("paused", held.copy(recording = RecordingState.Paused).reportedRecording(PendantKind.Limitless))
+        assertEquals("recording", held.reportedRecording(PendantKind.Omi))
+        assertEquals(
+            "unknown",
+            AndroidDeviceSignals.buildHeartbeat(
+                reason = HeartbeatReason.Periodic, status = held, phone = HeartbeatPhone(lowPowerMode = false),
+                focus = null, onCall = null, nowMillis = 0, zoneId = "UTC",
+                build = HeartbeatBuild("1.0", "1", "Android 15", "Pixel 9"), kind = PendantKind.Limitless,
+            ).recording.state,
+        )
+    }
+
     @Test fun firstPairingAndComputerMoveSendImmediateHeartbeatToNewVoiceServer() = runBlocking {
         // Real PairOffer -> AppPairDoor order (proof, life, thread, voice): on a first pairing and on a move to
         // another computer, the post-pairing heartbeat must fire from PairingStore.paired (after pairVoice stores
@@ -396,14 +500,52 @@ class ChecksReportsAndCrashesTest {
             assertTrue(outbox.list().isEmpty())
 
             var clock = 2_000L
-            val consent = DiagnosticConsent(FakePreferences(), outbox, nowMillis = { clock })
-            consent.update(isDiagnosticsOn = true, isAnalyticsOn = false)
+            val prefs = FakePreferences()
+            val consent = DiagnosticConsent(prefs, outbox) { clock }
+            consent.update(true, null, true, 500L)
+            assertFalse(consent.isDiagnosticsOn)
+            val usage = consent.usagePeriod
+            consent.update(true, 100L, true, 500L)
+            val first = requireNotNull(consent.diagnosticsPeriod)
             assertEquals(2_000L, consent.diagnosticsSinceMs)
             outbox.enqueue("queued", "/diagnostics", """{"q":1}""", occurredAtMillis = 2_100L)
             assertEquals(1, outbox.list().size)
-            consent.update(isDiagnosticsOn = false, isAnalyticsOn = false)
+            consent.choosing(DiagnosticConsent.ERRORS, false)
+            consent.update(true, 100L, true, 500L)
+            consent.enqueue(first, "late", "{}", 2_200L)
+            assertTrue(usage === consent.usagePeriod)
+            consent.answered(DiagnosticConsent.ERRORS, false)
             assertEquals(0L, consent.diagnosticsSinceMs)
             assertTrue(outbox.list().isEmpty())
+
+            clock = 3_000L
+            val reopened = DiagnosticConsent(prefs, outbox) { clock }
+            reopened.update(true, 100L, true, 500L)
+            assertFalse(reopened.isDiagnosticsOn)
+            reopened.update(true, 200L, true, 500L)
+            val next = requireNotNull(reopened.diagnosticsPeriod)
+            reopened.enqueue(next, "gap", "{}", 2_500L)
+            assertTrue(outbox.list().isEmpty())
+            clock = 4_000L
+            reopened.update(true, 200L, true, 500L)
+            assertTrue(next === reopened.diagnosticsPeriod)
+            val continuous = DiagnosticConsent(prefs, outbox) { clock }
+            continuous.update(true, 200L, true, 500L)
+            assertEquals(3_000L, continuous.diagnosticsSinceMs)
+            continuous.update(true, 300L, true, 500L)
+            assertEquals(4_000L, continuous.diagnosticsSinceMs)
+            continuous.choosing(DiagnosticConsent.USAGE, false)
+            continuous.answered(DiagnosticConsent.USAGE, false)
+            continuous.update(true, 300L, true, 500L)
+            assertFalse(continuous.isAnalyticsOn)
+            assertTrue(continuous.isDiagnosticsOn)
+            continuous.choosing(DiagnosticConsent.USAGE, true)
+            continuous.answered(DiagnosticConsent.USAGE, true)
+            continuous.update(false, null, true, 500L)
+            assertTrue(continuous.isAnalyticsOn)
+            assertFalse(continuous.isDiagnosticsOn)
+            continuous.clear()
+            assertFalse(continuous.isAnalyticsOn)
 
             // Crash summary includes exception class + top frame file/line and redacts secrets.
             val err = IllegalStateException("bad life://pair?life=https://a&code=ABC123")
@@ -574,7 +716,9 @@ class ChecksReportsAndCrashesTest {
         // TabbedPages dwell callback
         var clockMs = 1_000L
         val dwells = mutableListOf<Triple<String, String?, Double>>()
+        var period: Any? = Any()
         val pages = TabbedPages(
+            usagePeriod = { period },
             nowMillis = { clockMs },
             onDwell = { surface, prev, sec -> dwells += Triple(surface, prev, sec) },
         )
@@ -584,6 +728,15 @@ class ChecksReportsAndCrashesTest {
         clockMs = 9_000L
         pages.wentAway(clockMs)
         assertEquals(Triple("chat_list", "ask_life", 3.0), dwells.last())
+
+        period = null
+        pages.tap(Tab.Life)
+        period = Any()
+        pages.tap(Tab.Messaging)
+        assertEquals(2, dwells.size)
+        clockMs += 2000
+        pages.tap(Tab.Life)
+        assertEquals(Triple("chat_list", null, 2.0), dwells.last())
 
         // PermissionRefusals outcome callback
         val outcomes = mutableListOf<Pair<String, String>>()

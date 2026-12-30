@@ -125,6 +125,7 @@ fun providerShortLabel(driver: String?): String = when {
     driver.contains("claude", ignoreCase = true) -> "C"
     driver.contains("codex", ignoreCase = true) || driver.contains("openai", ignoreCase = true) -> "O"
     driver.contains("gemini", ignoreCase = true) || driver.contains("antigravity", ignoreCase = true) -> "G"
+    driver.equals("pi", ignoreCase = true) -> "π"
     else -> driver.take(1).uppercase()
 }
 
@@ -133,24 +134,20 @@ fun providerShortLabel(driver: String?): String = when {
     val version: String? = null,
     val running: List<Turn> = emptyList(),
     val finished: List<Turn> = emptyList(),
+    val pillBlocks: List<PillBlock> = emptyList(),
 ) {
-    /** Compact label shown on the pill above the Life tab's field (`AgentWorkNow.pillLabel`). */
-    val pillLabel: String?
-        get() {
-            if (running.size != 1) return label
-            val work = running.first()
-            val limit = 20
-            val subjects = listOfNotNull(work.doing, work.title.ifBlank { null })
-                .map { it.split(Regex("\\s+")).filter(String::isNotEmpty).joinToString(" ") }
-                .filter { it.isNotEmpty() }
-            subjects.firstOrNull { it.length <= limit }?.let { return it }
-            val title = subjects.lastOrNull() ?: return null
-            val tail = title.takeLast(limit - 2)
-            val space = tail.indexOf(' ')
-            return if (space >= 0) "…${tail.substring(space)}" else "…${title.takeLast(limit - 1)}"
-        }
+    @Serializable data class PillBlock(
+        val pluginId: String,
+        val headline: String,
+        val detail: String? = null,
+        val accent: String? = null,
+        val progress: Float? = null,
+        val action: String? = null,
+    ) {
+        fun opensChat(chatId: String?): Boolean = action == "openChat" && pluginId == chatId
+    }
 
-    /** Full description for TalkBack and multi-agent counts. */
+    /** The session pill's second row: how many work, or what the one is on. */
     val label: String?
         get() = when (running.size) {
             0 -> null
@@ -166,6 +163,14 @@ fun providerShortLabel(driver: String?): String = when {
         val model: String? = null,
     ) {
         val words: String get() = listOfNotNull(label.ifBlank { null }, model?.ifBlank { null }).joinToString(" · ")
+
+        /** Concise model name for the open pill: prefers `model` alone, falls back to `label`, and returns null when matching the main thread. */
+        fun displayModel(mainModel: String?): String? {
+            val chosen = model?.trim()?.ifEmpty { null } ?: label.trim().ifEmpty { null } ?: return null
+            val main = mainModel?.trim()?.ifEmpty { null }
+            if (main != null && chosen.equals(main, ignoreCase = true)) return null
+            return chosen
+        }
     }
 
     @Serializable data class Turn(

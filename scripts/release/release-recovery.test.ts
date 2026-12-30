@@ -2,7 +2,6 @@ import { describe, expect, test as it } from "bun:test";
 
 import { FIXTURE_NOW, release } from "./release-main-fixture";
 
-const SHORT_SHA = 9;
 const REPAIR_WINDOW_S = 21_600;
 
 describe("release-recovery", () => {
@@ -91,7 +90,7 @@ describe("release-blocked", () => {
       hasRepairAgent: true,
     });
     expect(result.calls).toContain(
-      `repair-agent Unblock the push relay release at ${result.head.slice(0, SHORT_SHA)} | coordinate`
+      "repair-agent Unblock the push relay release | coordinate"
     );
     expect(result.calls).toContain("Fix it on main through a");
     expect(result.read("relay.repair-at")).not.toBe("");

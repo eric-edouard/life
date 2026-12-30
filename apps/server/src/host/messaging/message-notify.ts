@@ -18,11 +18,11 @@ import type { SourceName } from "../../core/source-name";
 import { chatMessagesShownOf } from "../../memory/corrections/chat-deletions";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import type { Deletions } from "../../memory/corrections/deletions";
-import {
+import type {
   effectOf,
-  type InstructionSubject,
-  instructionsFor,
+  InstructionSubject,
 } from "../../memory/matters/instructions";
+import { instructionsFor } from "../../memory/matters/instructions";
 import { readPeople } from "../../memory/people/read-people";
 import { chatRefOf } from "../../memory/refs/refs";
 import {
@@ -58,10 +58,10 @@ import {
   candidateCursorOf,
   isNetworkMutedAt,
   isNewerThan,
-  type MessageNotifyDecision,
   messageNotifyDecisionOf,
   newestReactionAfter,
 } from "./message-notify-decision";
+import type { MessageNotifyDecision } from "./message-notify-decision";
 
 export {
   isNetworkMutedAt,

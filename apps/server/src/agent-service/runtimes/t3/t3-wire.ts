@@ -20,6 +20,8 @@ export const T3_METHODS = {
   armMcpDoors: "host.armMcpDoors",
   disarmMcpDoors: "host.disarmMcpDoors",
   unloadThread: "host.unloadThread",
+  /** Life's patch 0022: host-gated registration of Life's native turn claim-and-arm callback. */
+  registerTurnAdmission: "host.registerTurnAdmission",
   subscribePromptSuggestion: "orchestration.subscribePromptSuggestion",
   subscribeThread: "orchestration.subscribeThread",
 } as const;
@@ -214,7 +216,17 @@ export type T3TurnItem = z.infer<typeof T3TurnItem>;
 
 export type T3ProviderThread = z.infer<typeof T3ProviderThread>;
 
+export const T3Attachment = z.object({
+  id: z.string(),
+  mimeType: z.string(),
+  name: z.string(),
+  sizeBytes: z.number(),
+  type: z.string(),
+});
+export type T3Attachment = z.infer<typeof T3Attachment>;
+
 export const T3Message = z.object({
+  attachments: z.array(T3Attachment).optional(),
   id: z.string(),
   role: z.string(),
   runId: z.string().nullable().optional(),

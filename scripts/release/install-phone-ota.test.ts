@@ -7,6 +7,7 @@ import {
   bootstrapJob,
   launchdDomain,
 } from "@life/server/src/host/platform/launchd-mac";
+import { z } from "zod";
 
 import project from "../../apps/ios/project.yml";
 import { withScratchDir } from "../shared/script-cli";
@@ -22,6 +23,8 @@ import {
   publishOtaFeed,
   verifyOtaFeed,
 } from "./install-phone-ota";
+import { retainPhoneBuilds } from "./ota-feeds";
+import type { HostReader } from "./ota-host";
 import { otaHandlerOf } from "./ota-server";
 import {
   checkOtaServerFolder,
@@ -263,6 +266,94 @@ it("otaHandlerOf serves only its routes, logs a whole download, and leaves HEAD 
   const status = await (await get("/status.json")).json();
   expect(status.lastDownload.build).toBe("1.2");
   expect(status.progress).toBeNull();
+});
+
+it("keeps serving the newest compatible IPA through repeated publishes, rollback and partial host catch-up", async () => {
+  await withScratchDir("ota-compatible-", async (dir) => {
+    const publicDir = join(dir, "public");
+    let host = "a";
+    const readHost: HostReader = (required) =>
+      Promise.resolve({
+        state:
+          required === undefined || host === ""
+            ? "unknown"
+            : required <= host
+              ? "compatible"
+              : "too_old",
+      });
+    const handle = otaHandlerOf(
+      {
+        eventsPath: join(dir, "events.jsonl"),
+        ipaPrefix: "Life",
+        port: 0,
+        publicDir,
+        title: "Life",
+      },
+      undefined,
+      undefined,
+      readHost
+    );
+    const get = (path: string) => handle(new Request(target.baseUrl + path));
+    const status = async () =>
+      z
+        .object({
+          latest: z.object({ build: z.string() }),
+          lastDownload: z.object({ build: z.string() }).nullable(),
+          host: z.object({ state: z.string() }),
+        })
+        .parse(await (await get("/status.json")).json());
+    const publish = (build: string, requiredHostCommit: string, fail = false) =>
+      publishOtaFeed(
+        publicDir,
+        async (staged) => {
+          await retainPhoneBuilds(
+            publicDir,
+            staged,
+            "Life",
+            requiredHostCommit,
+            readHost
+          );
+          const ipa = `Life-${build}.ipa`;
+          await Bun.write(join(staged, ipa), build.repeat(1000).slice(0, 1000));
+          await Bun.write(
+            join(staged, "manifest.plist"),
+            `<string>${target.baseUrl}/${ipa}</string>`
+          );
+          await Bun.write(
+            join(staged, "build.json"),
+            JSON.stringify({ build, commit: "abc", requiredHostCommit })
+          );
+        },
+        async (restored) => {
+          if (fail && !restored) throw new Error("failed check");
+          if (build === "1.2" || restored) await verifyFixture(handle);
+        }
+      );
+    await publish("1.0", "a");
+    await publish("1.1", "b");
+    await publish("1.2", "b");
+    expect((await status()).latest.build).toBe("1.0");
+    expect((await get("/manifest.plist?v=1.2")).status).toBe(404);
+    expect((await get("/Life-1.2.ipa")).status).toBe(404);
+    expect(await (await get("/manifest.plist?v=1.0")).text()).toContain(
+      "Life-1.0.ipa"
+    );
+    expect(await (await get("/Life-1.0.ipa")).text()).toStartWith("1.0");
+    expect((await status()).lastDownload?.build).toBe("1.0");
+    await expect(publish("1.3", "c", true)).rejects.toThrow("OTA_ROLLBACK_OK");
+    expect((await status()).latest.build).toBe("1.0");
+    host = "";
+    await publish("1.4", "c");
+    expect((await status()).host.state).toBe("unknown");
+    host = "a";
+    expect((await status()).latest.build).toBe("1.0");
+    host = "b";
+    expect((await status()).latest.build).toBe("1.2");
+    expect(await (await get("/Life-1.2.ipa")).text()).toStartWith("1.2");
+    expect(await (await get("/Life-1.0.ipa")).text()).toStartWith("1.0");
+    host = "c";
+    expect((await status()).latest.build).toBe("1.4");
+  });
 });
 
 describe("install-phone-ota 13", () => {

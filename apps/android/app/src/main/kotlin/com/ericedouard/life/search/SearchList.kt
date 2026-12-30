@@ -41,8 +41,14 @@ import java.time.Instant
 
 @Composable
 internal fun SearchList(
+    lockedCodes: @Composable (String) -> Unit,
     store: SearchStore, thread: ThreadModel, contacts: People, hidden: HiddenInLife?, settings: SettingsView?, pictures: ChatPictures,
-    toasts: Toasts, padding: PaddingValues, open: (Find) -> Unit, ask: (String) -> Unit, searchChats: (String) -> Unit,
+    toasts: Toasts,
+    padding: PaddingValues,
+    pendantPlace: com.ericedouard.life.pendant.ReportedPendant.Place,
+    open: (Find) -> Unit,
+    ask: (String) -> Unit,
+    searchChats: (String) -> Unit,
 ) {
     val typed = store.field.text.toString().trim().take(500)
     val away = thread.outOfReachSince != null
@@ -57,7 +63,7 @@ internal fun SearchList(
     // What is up stays until this phone's own is looked through: his typing never waits for it.
     fun search(retry: Boolean) {
         val entries = thread.entries.toList()
-        store.search(typed, away, retry, directoryIs) { words, turns -> GlobalSearch.held(words, people.values, settings, entries, turns) }
+        store.search(typed, away, retry, directoryIs) { words, turns -> GlobalSearch.held(words, people.values, settings, entries, turns, pendantPlace) }
     }
     fun tryAgain() {
         if (directory == null) directoryReads += 1
@@ -83,12 +89,12 @@ internal fun SearchList(
     val board = store.board
     val words = board.words
     val history = store.recents
-    val recent = remember(history, hidden, settings) {
+    val recent = remember(history, hidden, settings, pendantPlace) {
         history.copy(opened = history.opened.filter {
             when (it.kind) {
                 Kind.People -> it.ref !in hidden?.personRefs.orEmpty()
                 Kind.Matters -> it.ref !in hidden?.allHiddenMatterIDs.orEmpty()
-                Kind.Settings -> SettingsFind.all(settings, true).any { item -> item.searchID == it.ref && item.isBuilt }
+                Kind.Settings -> SettingsFind.all(settings, true, pendantPlace).any { item -> item.searchID == it.ref && item.isBuilt }
                 else -> true
             }
         })
@@ -110,9 +116,8 @@ internal fun SearchList(
     }
     Box(Modifier.fillMaxSize().padding(padding).padding(top = toastRoom), contentAlignment = Alignment.Center) {
         // Words are in the field and nothing is up yet: what stands before a search is for an empty field.
-        if (words.isEmpty() && typed.isNotEmpty()) return@Box
         val before = if (words.isEmpty()) recent.opened.isEmpty() && recent.searched.isEmpty() else board.tokens.isEmpty()
-        if (before) {
+        if (before && typed.isEmpty()) {
             Statement("Search your life", "People, projects, matters, mail, notes, photos and what was said out loud.")
             return@Box
         }
@@ -136,6 +141,8 @@ internal fun SearchList(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = if (words.isNotEmpty() && board.sections.isEmpty()) Arrangement.Center else Arrangement.Top,
                 ) {
+                    if (typed.isNotEmpty()) item { lockedCodes(typed) }
+                    if (words.isEmpty() && typed.isNotEmpty()) return@LazyColumn
                     if (words.isEmpty()) {
                         if (recent.opened.isNotEmpty()) item { Heading("Opened last", "Clear", store::clearHistory) }
                         items(recent.opened) { opened ->

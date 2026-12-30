@@ -13,7 +13,11 @@ import {
 } from "./matrix-login";
 
 test("a bridge that isn't set up or running is a reason it is blocked, never a throw", async () => {
-  expect(await readBlock("nowhere")).toContain("nowhere bridge not answering");
+  expect(await readBlock("nowhere")).toBe("nowhere isn't connected right now");
+  // In the words of the app he knows, never a connection error.
+  expect(await readBlock("whatsapp")).toBe(
+    "WhatsApp isn't connected right now"
+  );
 });
 
 test("a bridge is blocked only when never linked or in a state it won't leave by itself", () => {

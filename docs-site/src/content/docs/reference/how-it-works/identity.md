@@ -72,7 +72,7 @@ To decide who receives a person page, code counts contact days, an AI model assi
 
 5. **Duplicate detection** (Computer): Flags two records with the same full name and no shared number without merging them automatically.
 
-   Two people can have the same name, so a name is only a hint. A pair is a candidate when a guessed person has the same full name as somebody else Life knows. A guess with a confidence of 0.85 or more is not a candidate: it stays a separate person, without a question. An equal first name is not enough. It also counts when the owner's word already connected that name to another person.
+   Two people can have the same name, so a name is only a hint. A pair is a candidate when an unconfirmed guessed person (at any confidence in use, including 0.85 or above) or an unfolded contact card has the same full name as somebody else Life knows, with no shared identifier. An equal first name is not enough. It also counts when the owner's word already connected that name to another person.
 
    Organizations are left out. A pair that the owner already judged is never proposed again. The list is worked out when the owner's requests are read and is not stored.
 
@@ -82,11 +82,11 @@ To decide who receives a person page, code counts contact days, an AI model assi
 
    An id that only the network understands is not shown. If the network has a link that opens the chat, the question carries it.
 
-7. **Owner confirmation** (You): Asks the owner “Same person” or “Different” only when an open matter or stored fact depends on it.
+7. **Owner confirmation** (You): Asks the owner “Same person” or “Different” once per duplicate-name pair, with distinguishing evidence.
 
-   There are several questions of this kind: whether two records are one person, whom an unclear contact card belongs to, who is meant by a name, and whether a guess is right.
+   There are several questions of this kind: whether two records are one person, whom an unclear contact card belongs to, who is meant by a name, and whether a guess is right. Duplicate-name pairs are asked even when no open matter or stored fact depends on them, and undated duplicate questions sort below dated requests.
 
-   A question about a guess is the most limited. Life asks it only while an open matter depends on this person. Otherwise it uses the guess without asking. The owner can answer yes, name somebody else, or choose “I don't care”, and is then not asked about this guess again.
+   A question about an ordinary guess is more limited: Life asks it only while an open matter depends on this person, and otherwise uses the guess without asking. The owner can answer yes, name somebody else, or choose “I don't care”, and is then not asked about this guess again.
 
 8. **Stored correction** (Stored on your computer): Appends the owner's answer as a correction line that applies to past and future reads.
 

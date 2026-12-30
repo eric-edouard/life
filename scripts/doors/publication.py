@@ -21,6 +21,8 @@ LAND_CHECK = ("bun", "run", "check", "--unless-passed")
 DOOR = ("bun", str(ROOT / "scripts/doors/merge-pr.ts"))
 DOOR_MEASURE = ("bun", str(ROOT / "scripts/doors/door-measure.ts"))
 VERIFIED_SQUASH = re.compile(r"\bVerified remote squash ([0-9a-f]{40})\b", re.IGNORECASE)
+# merge-pr.ts's MERGE_REFUSED_EXIT: GitHub answered the one merge request with a refusal and the PR is still unmerged.
+MERGE_REFUSED_EXIT = 86
 MERGEABLE_RETRIES = 2
 MERGEABLE_RETRY_DELAY = 2
 FETCH_TRIES = 5
@@ -360,6 +362,8 @@ def publish(pr, path, lock, branch="main"):
         if merged.stdout:
             sys.stdout.write(merged.stdout)
             sys.stdout.flush()
+        if merged.returncode == MERGE_REFUSED_EXIT:
+            path.unlink()
         if merged.returncode != 0:
             raise subprocess.CalledProcessError(merged.returncode, merged.args)
         path.unlink()

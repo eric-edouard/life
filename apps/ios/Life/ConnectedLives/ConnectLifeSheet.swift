@@ -169,7 +169,8 @@ struct ConnectLifeSheet: View {
                     LifeTrustChoice(name: who, trust: trust) { trust = $0 }
                     if trust == .direct {
                         LifeWordsField(
-                            prompt: "Anything to keep back? Say it here.", label: "Instructions", text: $rule
+                            prompt: "Anything to keep back? Say it here.", label: "Instructions", text: $rule,
+                            recoveryTarget: "life-instructions:new"
                         )
                         .transition(.opacity)
                     }
@@ -374,13 +375,16 @@ private struct LifeWordsField: View {
     let prompt: String
     let label: String
     @Binding var text: String
+    var recoveryTarget: String? = nil
 
     var body: some View {
-        DictationField(prompt: prompt, label: label, text: $text, axis: .vertical)
-            .font(.titleLight).foregroundStyle(Palette.fg)
-            .padding(.horizontal, Metrics.Spacing.content).padding(.vertical, Metrics.Spacing.s)
-            .frame(minHeight: Metrics.Settings.words, alignment: .top)
-            .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.block))
+        DictationField(
+            prompt: prompt, label: label, text: $text, axis: .vertical, recoveryTarget: recoveryTarget
+        )
+        .font(.titleLight).foregroundStyle(Palette.fg)
+        .padding(.horizontal, Metrics.Spacing.content).padding(.vertical, Metrics.Spacing.s)
+        .frame(minHeight: Metrics.Settings.words, alignment: .top)
+        .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.block))
     }
 }
 
@@ -410,7 +414,8 @@ struct LifeInstructionsSheet: View {
                         typed ?? life.rule ?? ""
                     } set: {
                         typed = $0
-                    })
+                    },
+                    recoveryTarget: "life-instructions:\(life.id)")
                 SettingsNoteLine(text: "When Life is unsure, it asks you first.")
             }
             SettingsFailure(text: failure)

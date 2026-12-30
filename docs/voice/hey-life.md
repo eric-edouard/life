@@ -33,7 +33,9 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
   The greeting must start in the first second, both words must belong to one unambiguous turn, and that turn itself
   must pass the owner check. In either mode the question runs with `isPartlyUnconfirmed` so messages need a tap.
   Passive recordings and continuations gain no new trigger.
-- When the live check misses the greeting, both phones say “Missed ‘Hey Life’. Checking the recording…” immediately.
+- When the final live check hears no "Hey Life" in his words, the wake was a false alarm: both phones close the ask at
+  once. While he still talks, two checks in a row must say so; one alone is sometimes wrong. The recording is still read,
+  so a real request missed here is asked late, never lost.
   Other unsuccessful checks say “Waiting for the recording…” while the recording can still answer. An upload or a late
   transcription update cannot overwrite the verdict. Speaking again starts a fresh check.
   On both phones an unsent wake with no result expires three minutes after its join window closes.
@@ -44,7 +46,7 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
   (`LifeThread.isStillListening`, read from the ask itself, no timer of its own). It goes with that window, and at once on
   ×, Stop, a close, a new "Hey Life", a lost pendant or Hey Life switched off; a dictation, sound this phone plays out loud or a paused pendant hides it.
   The Live Activity never says it: iOS can suspend the app and draw the end late.
-- × while his phone shows no request sent yet cancels the whole wake (every joined wake in the ask, persisted and retried until the computer acknowledges it), so the recording never follows up on it even when a diarized turn starts just before the phone's `wakeStart`. Once it shows one, sent by him or from the
+- × while his phone shows no request sent yet cancels the whole wake (every joined wake in the ask, persisted and retried until the computer acknowledges it), so the recording never follows up on it even when a diarized turn starts just before the phone's `wakeStart`. A "Hey Life" he was still saying at the × is a new wake and is asked. Once it shows one, sent by him or from the
   recording, × drops only the rest: what he said from the end of that request to the ×. The request keeps running and
   keeps its answer. The computer keeps a mark for that span alone, so neither a late follow-up nor a recording asks those
   words; a recording's other turns are still asked.

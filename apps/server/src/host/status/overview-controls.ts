@@ -14,10 +14,11 @@ import { isBackupOn, readSettings } from "../../core/settings";
 import { appHere, SOURCES } from "../../memory/units/sources";
 import {
   hasRequiredKeys,
-  providerOf,
+  providerStatusOf,
   PROVIDERS,
   readEngine,
 } from "../../models/llm";
+import { clearRevokedPhonePush } from "../../phone-push/voice-server-push";
 import type {
   OverviewAction,
   OverviewControl,
@@ -25,7 +26,9 @@ import type {
 } from "../../wire/overview";
 import type { SettingChange } from "../../wire/settings/setting-definitions";
 import {
+  hasPairedPhone,
   isPairedClient,
+  isPairedPhoneClient,
   readConnectedApps,
   readPairedApps,
   revokePairedApp,
@@ -511,7 +514,7 @@ export function aiControlsOf(r: ControlsRead): Control[] {
       : [
           plain({
             choices: engines.map((e) => {
-              const p = providerOf(e);
+              const p = providerStatusOf(e);
               return {
                 act: save("engine", e),
                 confirm:
@@ -786,7 +789,19 @@ export async function chooseOnOverview(
     for (const client of act.revokes) {
       // One that ended meanwhile is already what he asked for, and doesn't stop the rest.
       if (isPairedClient(client)) {
-        revokePairedApp(client, "his tap in Life's window", "tap");
+        const wasPhone = isPairedPhoneClient(client);
+        const revoked = revokePairedApp(
+          client,
+          "his tap in Life's window",
+          "tap"
+        );
+        if (wasPhone) {
+          await clearRevokedPhonePush(
+            revoked.removed,
+            revoked.forgottenTokens,
+            hasPairedPhone()
+          );
+        }
       }
     }
     return { done: true };

@@ -10,6 +10,7 @@ import SwiftUI
 enum PhoneSheet {
     case permissions
     case signIn(source: String, label: String)
+    case removeNetwork(source: String, label: String)
 }
 
 struct PhoneSheetView: View {
@@ -23,6 +24,7 @@ struct PhoneSheetView: View {
                 .sheetScroll { SheetHeader(title: "Permissions", close: close) }
                 .fittedSheet()
         case .signIn(let source, let label): NetworkSignIn(source: source, label: label, close: close)
+        case .removeNetwork(let source, let label): RemoveNetworkSheet(source: source, label: label, close: close)
         }
     }
 }
@@ -97,7 +99,7 @@ private struct PhonePermissionsView: View {
         let focus = focus
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             PhonePermissionsLook(
-                all: permissions.lines(hasNoPendant: onboarding.record.hasNoPendant),
+                all: permissions.lines(hasNoPendant: onboarding.effectiveHasNoPendant),
                 asks: { $0 == .focus ? focus : PermissionsStore.kind($0).flatMap { permissions.asks[$0] } ?? .known },
                 ask: ask
             ) {

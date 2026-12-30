@@ -26,6 +26,7 @@ const T3_ENTRIES = [
   "apps/server/src/agent-service/agent-service.ts",
   "apps/server/src/agent-service/agent-tool-port.ts",
   "apps/server/src/agent-service/main-session/main-session-health.ts",
+  "apps/server/src/agent-service/t3-turn-admission.ts",
 ];
 const T3_FOLDER = "runtimes/t3";
 // Named, so this file's made-up imports are none for the gates that read imports as text.

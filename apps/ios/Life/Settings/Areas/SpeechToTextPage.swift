@@ -67,7 +67,7 @@ private struct SpeechToTextContent: View {
                 hasNoPendant: settings.value?.phone.hasNoPendant == true)
     }
 
-    private var showsVoiceIdentity: Bool { pendantState == .paired }
+    private var showsVoiceIdentity: Bool { pendantState == .paired || onboarding?.pendantPlace.isElsewhere == true }
 
     var body: some View {
         let view = settings.value
@@ -176,7 +176,8 @@ private struct SpeechToTextContent: View {
         if let setup, setup.status != .done, setup.status != .unknown {
             return "Cloud transcription still needs setup on your computer."
         }
-        return "Microsoft keeps no recordings."
+        return
+            "Microsoft receives audio through OpenRouter, along with spelling hints that can include names and nicknames."
     }
 
     private func save(_ value: SettingValue, to setting: Setting) {

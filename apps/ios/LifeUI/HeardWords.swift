@@ -96,13 +96,46 @@ public struct LiveWords: View {
     }
 }
 
+extension View {
+    /// What stands under words being written: out of sight while they come in, then in from left to right like them. Its
+    /// room is kept, so nothing moves. `words` grows with them; 0 before the first.
+    public func comesAfter(words: Int) -> some View { modifier(AfterWords(words: words)) }
+}
+
+private struct AfterWords: ViewModifier {
+    let words: Int
+    @State private var isIn = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// The soft edge crossing it, in shares of its width.
+    private static let edge = 0.3
+
+    func body(content: Content) -> some View {
+        let isShown = isIn || words == 0 || reduceMotion
+        content
+            .mask {
+                LinearGradient(
+                    colors: [.black, .clear], startPoint: UnitPoint(x: isShown ? 1 : -Self.edge, y: 0.5),
+                    endPoint: UnitPoint(x: isShown ? 1 + Self.edge : 0, y: 0.5))
+            }
+            .onChange(of: words, initial: true) { if words > 0, !reduceMotion { isIn = false } }
+            .task(id: words) {
+                guard words > 0, !reduceMotion else { return }
+                do { try await Task.sleep(for: .seconds(RevealInk.duration)) } catch { return }
+                Motion.animate(.linear(duration: RevealInk.duration)) { isIn = true }
+            }
+    }
+}
+
 private struct NewSpeech: TextAttribute {}
 
 /// The ink of new words, heard or drafted: each glyph fades in over `fade`, one after another across at most `sweep`.
 struct RevealInk: TextRenderer {
     static let fade: TimeInterval = 0.125
     static let sweep: TimeInterval = 0.5
-    private static let glyphDelay: TimeInterval = 0.015625
+    static let glyphDelay: TimeInterval = 0.015625
+    /// Room for what a glyph draws outside its line.
+    static let overhang: CGFloat = 8
     /// From the first new glyph starting to the last one fully in.
     static let duration: TimeInterval = sweep + fade
     let elapsed: TimeInterval

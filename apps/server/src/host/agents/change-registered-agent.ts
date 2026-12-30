@@ -331,7 +331,13 @@ async function waitForChange(
 export type AgentChangeSource =
   | { via: "connector" }
   | { via: "session" }
-  | { entry?: number | undefined; ref: string; via: "ask-life" };
+  | {
+      entry?: number | undefined;
+      ref: string;
+      /** The agent that asked for it on his words: a start never lands on it. */
+      startedBy?: string | undefined;
+      via: "ask-life";
+    };
 
 /** Records his word as one ask of the agent service, its Life-side facts read. */
 async function recordAgentAsk(
@@ -370,6 +376,8 @@ async function recordAgentAsk(
       confidence: "high",
       ...(source.via === "ask-life" &&
         source.entry !== undefined && { entry: source.entry }),
+      ...(source.via === "ask-life" &&
+        source.startedBy !== undefined && { startedBy: source.startedBy }),
     },
     askSpec.via,
     askSpec.why
@@ -381,7 +389,7 @@ async function recordAgentAsk(
 export async function startOnOwnerAsk(
   change: RegisteredAgentChange & { action: "start" },
   call: ToolCall,
-  source: { entry: number; ref: string },
+  source: { entry: number; ref: string; startedBy?: string | undefined },
   limitMs = WAIT_MS
 ) {
   call.report({ limitSeconds: limitMs / 1000, plan: [START_STAGES[0]] });

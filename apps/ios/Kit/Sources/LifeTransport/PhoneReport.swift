@@ -5,6 +5,30 @@ import LifeWire
 /// (`POST /reporting/phone`), sent only under Share feature usage or Share error reports (Life refuses any other field
 /// or value): fixed names and enums, numeric versions, and whole seconds or attempt counts. Never a name, device ID, or text.
 public struct PhoneReport: Codable, Equatable, Sendable {
+    /// Only the paired host sees this instant. Preserve it across the asynchronous handoff.
+    public struct Submission: Encodable, Sendable {
+        public let at: Int64
+        public let report: PhoneReport
+
+        public init(_ report: PhoneReport, now: Date = .now) {
+            // Seconds rounded for display may undercount by half a second.
+            let elapsed = report.seconds.map { Double($0) + 1 } ?? 0
+            let start = min(report.began ?? now, now.addingTimeInterval(-elapsed))
+            at = Int64(start.timeIntervalSince1970 * 1000)
+            var payload = report
+            payload.began = nil
+            self.report = payload
+        }
+    }
+
+    fileprivate var began: Date?
+
+    private func since(_ started: Date) -> Self {
+        var copy = self
+        copy.began = started
+        return copy
+    }
+
     public let event: String
     public var seconds: Int?
     public var step: String?
@@ -35,7 +59,8 @@ public struct PhoneReport: Codable, Equatable, Sendable {
     /// Zero PII: only closed enum categories, coarse buckets, and normalized build strings.
     @preconcurrency @MainActor
     public final class UsageTracker {
-        public static let shared = UsageTracker()
+        public private(set) static var shared = UsageTracker()
+        public static func reset() { shared = UsageTracker() }
         private let build: String?
         private var sessionStartedAt: Date?
         private var sessionStartKind = "cold"
@@ -64,7 +89,8 @@ public struct PhoneReport: Codable, Equatable, Sendable {
             return PhoneReport.appSession(
                 startKind: sessionStartKind,
                 durationBucket: TelemetryBuckets.durationBucket(seconds: now.timeIntervalSince(started)),
-                build: build)
+                build: build
+            ).since(started)
         }
 
         public func enterSurface(_ surface: String, now: Date = .now) -> PhoneReport? {
@@ -75,7 +101,8 @@ public struct PhoneReport: Codable, Equatable, Sendable {
                         surface: prior,
                         prevSurface: prevSurface,
                         dwellBucket: TelemetryBuckets.durationBucket(seconds: now.timeIntervalSince(enteredAt)),
-                        build: build)
+                        build: build
+                    ).since(enteredAt)
                 } else {
                     nil
                 }
@@ -95,7 +122,8 @@ public struct PhoneReport: Codable, Equatable, Sendable {
                 surface: surface,
                 prevSurface: prior,
                 dwellBucket: TelemetryBuckets.durationBucket(seconds: now.timeIntervalSince(enteredAt)),
-                build: build)
+                build: build
+            ).since(enteredAt)
         }
 
         public func readLatency(surface: String, durationSeconds: TimeInterval, outcome: String) -> PhoneReport {
@@ -103,7 +131,8 @@ public struct PhoneReport: Codable, Equatable, Sendable {
                 surface: surface,
                 bucketMs: TelemetryBuckets.latencyBucket(ms: durationSeconds * 1000),
                 outcome: outcome,
-                build: build)
+                build: build
+            ).since(Date.now.addingTimeInterval(-durationSeconds))
         }
 
         public func recordNetworkState(_ state: String, now: Date = .now) -> PhoneReport? {
@@ -116,7 +145,7 @@ public struct PhoneReport: Codable, Equatable, Sendable {
             let bucket = TelemetryBuckets.durationBucket(seconds: now.timeIntervalSince(since))
             networkState = state
             networkStateAt = now
-            return PhoneReport.networkStateChanged(state: state, durationBucket: bucket, build: build)
+            return PhoneReport.networkStateChanged(state: state, durationBucket: bucket, build: build).since(since)
         }
 
         public func recordPermission(_ permission: String, state: String) -> PhoneReport? {
@@ -143,7 +172,8 @@ public struct PhoneReport: Codable, Equatable, Sendable {
                 outcome: outcome,
                 attemptBucket: attemptBucket,
                 durationBucket: durationSeconds.map { TelemetryBuckets.latencyBucket(ms: $0 * 1000) },
-                build: build)
+                build: build
+            ).since(Date.now.addingTimeInterval(-(durationSeconds ?? 0)))
         }
 
         public func pushEvent(kind: String, outcome: String) -> PhoneReport {
@@ -154,7 +184,8 @@ public struct PhoneReport: Codable, Equatable, Sendable {
     /// Tracks post-setup UI failure states and repeated "Try again" taps in memory (capped at 20 per surface).
     @preconcurrency @MainActor
     public final class FailureTracker {
-        public static let shared = FailureTracker()
+        public private(set) static var shared = FailureTracker()
+        public static func reset() { shared = FailureTracker() }
         private let build: String?
         private var attempts: [String: Int] = [:]
         private var lastSurface: String?

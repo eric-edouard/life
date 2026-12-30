@@ -710,7 +710,8 @@ class DictatePriorityAndSlicing(unittest.TestCase):
                 self.assertEqual(res.status, 200)
                 body = json.loads(res.read())
             self.assertEqual(len(body["embeddings"]), 1)
-            self.assertEqual(seen[0], (False, 1))
+            # Regression (30 Dec 2026): each pause of a 50 s "Hey Life" compared every turn again, up to 5 s a check.
+            self.assertEqual(seen[0], (True, 1))
             self.assertEqual(app.interactive_active, 0)
 
             # CallerGone closes cleanly (RemoteDisconnected, never HTTP 500) and releases interactive_active.
@@ -1653,6 +1654,22 @@ class TranscribeSpeedups(unittest.TestCase):
         ):
             with self.assertRaisesRegex(RuntimeError, "mlx oom"):
                 app.transcribe(FakeRuntimeModels(), Audio(), languages=False)
+
+    @unittest.skipUnless(sys.platform == "darwin", "macOS alone has these classes")
+    def test_interactive_work_runs_urgent_and_the_thread_gets_its_class_back(self):
+        """Regression (29 Dec 2026): beside three booting simulators a "Hey Life" voice check took 9 to 28 s."""
+        read = app._qos[0]
+        before = read() or 0x15
+        with app.interactive_gate():
+            self.assertEqual(read(), app.USER_INTERACTIVE)
+            with app.urgent():  # a voice print inside the gate
+                self.assertEqual(read(), app.USER_INTERACTIVE)
+            self.assertEqual(read(), app.USER_INTERACTIVE)
+        self.assertEqual(read(), before)
+        with self.assertRaises(ValueError), app.interactive_gate():
+            raise ValueError
+        self.assertEqual(read(), before)
+        self.assertEqual(app.interactive_active, 0)
 
     def test_parallel_mlx_both_threads_pause_and_resume_under_interactive_gate(self):
         class Audio:

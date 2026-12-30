@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ericedouard.life.answers.WireInstant
 import com.ericedouard.life.files.ThreadFile
+import com.ericedouard.life.press.PressWording
 import com.ericedouard.life.settings.lives.PeerDirect
 import com.ericedouard.life.voice.VoiceTurn
 import kotlinx.serialization.Serializable
@@ -44,8 +45,8 @@ data class ThreadEntry(
     /** A try under its key may have reached Life, which has not said how it ended: true from before a call leaves, and
      * until Life's own result. Asked again it keeps its key, and it can be stopped, never let go. */
     val mayHaveGone: Boolean = false,
-    /** He stopped it while its call was out: ended here at the call's end, or at the app's. */
-    val isStopping: Boolean = false,
+    /** Consumed on restore for asks stopped before Stops were saved separately. */
+    internal val isStopping: Boolean = false,
     /** His tap on a question another phone of his had answered with other words: Life never took it, and its key is spent. */
     val isSpent: Boolean = false,
     val screen: AskedFrom? = null,
@@ -55,6 +56,8 @@ data class ThreadEntry(
     val handed: List<Handed> = emptyList(),
     val progress: WireEntry.Progress? = null,
     val pressId: String? = null,
+    val isPendantPaused: Boolean = false,
+    val isTimedOutPress: Boolean = false,
     val isSpoken: Boolean = false,
     /** Voice turn ref attached to a voice-refused spoken entry (rows A036 & C68). */
     val spokenTurn: VoiceTurn? = null,
@@ -64,8 +67,12 @@ data class ThreadEntry(
     val reminders: List<Reminder> = emptyList(),
     /** Confirmed writes for this exchange (`MemoryReceipt`, row A080). */
     val memoryReceipt: MemoryReceipt? = null,
+    /** What his words were about: the header over them in his bubble. */
+    val about: WireEntry.About? = null,
     /** Structured metadata for a direct peer answer (`peer_direct`). */
     val peerDirect: PeerDirect? = null,
+    /** Structured metadata for an exchange the live voice answered without asking Life (`voice_exchange`). */
+    val voiceExchange: VoiceExchange? = null,
     /** Structured metadata for a computer update announcement (`host_update:<target>`). */
     val hostUpdate: WireEntry.HostUpdateNotice? = null,
     /** Life's reaction to the owner's bubble (row A079). */
@@ -74,6 +81,7 @@ data class ThreadEntry(
     val ownerReaction: String? = null,
     /** Entry number whose `life:question` block this ask answers, if any. */
     val answersQuestionsOf: Int? = null,
+    val startsLiveVoice: Boolean = false,
 ) {
     /** `Sending` from its tap to its end, a cut one included; `Waiting`: it never reached Life and goes once Life is back. */
     enum class Phase { Sending, Waiting, Answered, Failed, Stopped }
@@ -87,7 +95,9 @@ data class ThreadEntry(
     val isBlocked: Boolean get() = phase == Phase.Failed && code == AskCode.BLOCKED && entry != null
 
     val pressStep: String? get() =
-        if (pressId != null && words.isEmpty() && phase == Phase.Sending && replyEntry == null) "On it" else null
+        if (pressId != null && !isPendantPaused && !isTimedOutPress && words.isEmpty() && phase == Phase.Sending && replyEntry == null) {
+            PressWording.WORKING
+        } else null
 
     /** He asked it, with words, files or both. */
     val isAsked: Boolean get() = words.isNotEmpty() || files.isNotEmpty()
@@ -110,12 +120,13 @@ data class ThreadEntry(
     companion object {
         fun of(w: WireEntry, id: String) = ThreadEntry(
             id = id, at = w.at, timeZone = w.timeZone, words = w.words.orEmpty(), files = w.files,
-            phase = if (w.error != null) Phase.Failed else if (w.answer == null) Phase.Sending else Phase.Answered,
+            phase = if (w.error == LIFE_STOPPED) Phase.Stopped else if (w.error != null) Phase.Failed else if (w.answer == null) Phase.Sending else Phase.Answered,
             entry = w.id, replyEntry = w.replyEntry, answer = w.answer, answeredAt = w.answeredAt, why = w.error,
             code = if (w.canContinue) AskCode.INTERRUPTED else if (w.isBlocked) AskCode.BLOCKED else null,
-            action = w.failureAction, follows = w.follows, handed = w.handed, progress = w.progress, pressId = w.pressId, isSpoken = w.spoken != null || w.pressId != null, spokenTurn = w.spoken?.turn, isFromWake = w.wakeStart != null, reminder = w.reminder, reminders = w.reminders,
-            memoryReceipt = w.memoryReceipt, peerDirect = w.peerDirect, hostUpdate = w.hostUpdate, lifeReaction = w.lifeReaction, ownerReaction = w.ownerReaction,
+            action = w.failureAction, follows = w.follows, handed = w.handed, progress = w.progress, pressId = w.pressId, isPendantPaused = w.isPendantPaused, isSpoken = w.spoken != null || w.pressId != null, spokenTurn = w.spoken?.turn, isFromWake = w.wakeStart != null, reminder = w.reminder, reminders = w.reminders,
+            memoryReceipt = w.memoryReceipt, about = w.about, peerDirect = w.peerDirect, voiceExchange = w.voiceExchange, hostUpdate = w.hostUpdate, lifeReaction = w.lifeReaction, ownerReaction = w.ownerReaction,
             answersQuestionsOf = AskKey.parseQuestion(w.askKey)?.entry,
+            startsLiveVoice = w.startsLiveVoice,
         )
     }
 }

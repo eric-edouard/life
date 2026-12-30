@@ -1,0 +1,32 @@
+[
+  {
+    "kind": "mail",
+    "line": "Draft mail",
+    "ref": "dec_0000000000a1",
+    "title": "Send the garden plan to Nora"
+  },
+  {
+    "kind": "message",
+    "line": "Draft message",
+    "ref": "dec_0000000000a1",
+    "title": "Send the garden plan to Nora"
+  },
+  {
+    "kind": "request",
+    "line": "Request",
+    "ref": "dec_0000000000a1",
+    "title": "Send the garden plan to Nora"
+  },
+  {
+    "kind": "matter",
+    "line": "Matter",
+    "ref": "matter_0000000000a1",
+    "title": "Send the garden plan to Nora"
+  },
+  {
+    "kind": "person",
+    "line": "Person",
+    "ref": "person:test-nora",
+    "title": "Send the garden plan to Nora"
+  }
+]

@@ -209,6 +209,7 @@ test("search survives an absent or broken voice store without creating or modify
     {
       capturedFrom: null,
       conversationId: "conversation-test",
+      exact: true,
       firstTurn: 0,
       jobId: "job-test",
       lastTurn: 0,
@@ -278,6 +279,7 @@ test("a voice hit is shown under a ref that opens its moment, never a turn's num
     {
       capturedFrom: "2026-10-14T10:01:00.000Z",
       conversationId: "c1",
+      exact: true,
       firstTurn: 1,
       jobId: "job-1",
       lastTurn: 1,
@@ -294,6 +296,28 @@ test("a voice hit is shown under a ref that opens its moment, never a turn's num
     expect(parseRef(ref)).toMatchObject({ kind: "turn", turnIndex: 1 });
     expect(line).toContain(" in c1: ");
     expect(line).not.toMatch(/\bturn \d/u);
+    for (const text of [
+      "[secret removed]\nthe blue sofa",
+      "Password: syntheticviolet\nthe blue sofa",
+    ]) {
+      voice.mockResolvedValue([
+        {
+          capturedFrom: null,
+          conversationId: "c1",
+          jobId: "job-1",
+          firstTurn: 1,
+          lastTurn: 1,
+          speakers: [],
+          exact: true,
+          text,
+        },
+      ]);
+      expect(await searchPlain("syntheticviolet")).not.toContain(ref);
+      expect(await searchPlain("removed")).not.toContain(ref);
+      const visible = await searchPlain("sofa");
+      expect(visible).toContain(ref);
+      expect(visible).not.toContain("syntheticviolet");
+    }
   } finally {
     voice.mockRestore();
     embed.mockRestore();

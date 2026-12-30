@@ -423,6 +423,46 @@ const checkSquashParent = (base: string, s: string, raw: string): string[] => {
       ];
 };
 
+/** What a commit changes, exactly: each path with its old and new mode and blob. Undefined when Git can't say. */
+const deltaOf = (cwd: string, from: string, to: string): string | undefined => {
+  const r = runGitProc(cwd, [
+    "diff-tree",
+    "-r",
+    "-z",
+    "--raw",
+    "--no-abbrev",
+    "--no-renames",
+    "--ignore-submodules=none",
+    from,
+    to,
+  ]);
+  // One character per byte: UTF-8 would read two different odd path names as the same one.
+  return r.exitCode === 0 ? r.stdout.toString("latin1") : undefined;
+};
+
+/**
+ * Main only: another computer landed first, and GitHub put this squash on top of that newer main. It is this PR exactly
+ * when it has one parent, that parent descends from the admitted base, and it changes the same blobs as the admitted
+ * tree: a path the newer main also changed has another old blob, so it never matches.
+ */
+const isOnNewerMain = (
+  t: MergeTarget,
+  cwd: string,
+  tree: string,
+  parent: string
+): boolean => {
+  if (
+    t.baseRefName !== "main" ||
+    !isFullSha(parent) ||
+    parent === t.admittedBaseOid.toLowerCase() ||
+    !isBaseInHead(t.admittedBaseOid, parent, cwd)
+  ) {
+    return false;
+  }
+  const admitted = deltaOf(cwd, t.admittedBaseOid, t.expectedTree);
+  return admitted !== undefined && admitted === deltaOf(cwd, parent, tree);
+};
+
 const checkSquashCommit = (
   t: MergeTarget,
   cwd: string,
@@ -441,12 +481,13 @@ const checkSquashCommit = (
     (x: RegExpExecArray): string => x[0].trimEnd()
   );
   const want = doorTrailerOf(t.headRefOid, t.passedTree, t.baseRefName);
+  const isMoved = isOnNewerMain(t, cwd, tr.trim(), p.trim().toLowerCase());
   return [
     ...(c.trim().toLowerCase() === squash
       ? []
       : [`inspected commit ${shortSha(c.trim())} != reported squash ${s}`]),
-    ...checkSquashParent(t.admittedBaseOid, s, p),
-    ...(tr.trim().toLowerCase() === wantTree
+    ...(isMoved ? [] : checkSquashParent(t.admittedBaseOid, s, p)),
+    ...(isMoved || tr.trim().toLowerCase() === wantTree
       ? []
       : [
           `squash ${s} tree ${shortSha(tr.trim())} != ${t.passedTree === undefined ? "expected merged tree" : "tested tree"} ${shortSha(wantTree)}`,
@@ -501,11 +542,28 @@ export const verifyRemoteSquash = (t: MergeTarget, sha: string): string[] => {
   ];
 };
 
+/** The exit code for a merge GitHub refused with nothing landed: publication.py then clears its own record. */
+export const MERGE_REFUSED_EXIT = 86;
+const REFUSED_STATUS = new Set(["405", "409"]);
+const STATUS_LINE = /^HTTP\/[\d.]+ (?<status>\d{3})\b/u;
+const HEADERS_END = /\r?\n\r?\n/u;
+
+/** `gh api --include` prints the status line and headers first, so the status is read, never guessed from error text. */
+const splitResponse = (raw: string): { body: string; status: string } => {
+  const status = STATUS_LINE.exec(raw)?.groups?.status ?? "";
+  const end = status === "" ? null : HEADERS_END.exec(raw);
+  return {
+    body: end === null ? raw : raw.slice(end.index + end[0].length),
+    status,
+  };
+};
+
 const resolveMergeSquash = (
   t: MergeTarget,
   m: ReturnType<ExecFn>,
+  status: string,
   deps: MergePullRequestDeps
-): [boolean, string] | string => {
+): [boolean, string] | string | { refused: string } => {
   const put = m.code === 0 ? parseJson(m.stdout) : undefined;
   if (m.code === 0 && put?.merged === true && isFullSha(put.sha)) {
     return [false, put.sha];
@@ -517,6 +575,11 @@ const resolveMergeSquash = (
   const obj = pr.code === 0 ? parseJson(pr.stdout) : undefined;
   if (typeof obj?.merged !== "boolean") {
     return `Unresolved post-merge state for ${t.label}: merge exit ${m.code} and PR state unreadable (${pr.stderr.trim().length > 0 ? pr.stderr.trim() : String(pr.code)}).`;
+  }
+  if (!obj.merged && m.code !== 0 && REFUSED_STATUS.has(status)) {
+    return {
+      refused: `GitHub refused the merge of ${t.label} (HTTP ${status}) and nothing landed, most often because ${t.baseRefName} just moved. Run tools/merge-pr.sh ${t.number} again.`,
+    };
   }
   if (!obj.merged) {
     return `Merge of ${t.label} did not land (PR state: ${typeof obj.state === "string" ? obj.state : "unknown"}, merged: false).`;
@@ -547,6 +610,7 @@ export const mergeArgs = (t: MergeTarget): string[] => {
         ...(t.credits ?? []),
       ].join("\n")}`,
     ].flatMap((x: string): string[] => ["-f", x]),
+    "--include",
   ];
 };
 
@@ -562,13 +626,27 @@ export interface MergePullRequestOutcome {
   stdout: string;
 }
 
+const isOnAdmittedBase = (t: MergeTarget, squash: string): boolean =>
+  runGitProc(t.cwd ?? ".", ["rev-parse", `${squash}^`])
+    .stdout.toString()
+    .trim() === t.admittedBaseOid.toLowerCase();
+
 /** Single-shot REST squash merge (never blindly retried) with remote squash verification on normal and lost-response paths. */
 export const mergeAndVerifyPullRequest = (
   t: MergeTarget,
   deps: MergePullRequestDeps = {}
 ): MergePullRequestOutcome => {
-  const m = (deps.execMerge ?? runGhOnce)(mergeArgs(t));
-  const res = resolveMergeSquash(t, m, deps);
+  const raw = (deps.execMerge ?? runGhOnce)(mergeArgs(t));
+  const { body, status } = splitResponse(raw.stdout);
+  // Only a refusal read here may use its code, whatever gh itself exits with.
+  const code = raw.code === MERGE_REFUSED_EXIT ? 1 : raw.code;
+  const m = { ...raw, code, stdout: body };
+  const res = resolveMergeSquash(t, m, status, deps);
+  if (typeof res === "object" && "refused" in res) {
+    const stderr = `${[m.stderr.trim(), res.refused].filter(Boolean).join("\n")}\n`;
+    const exitCode = MERGE_REFUSED_EXIT;
+    return { exitCode, isReconciled: true, stderr, stdout: "" };
+  }
   if (typeof res === "string") {
     return failMerge(t, m, res, { isReconciled: true });
   }
@@ -577,7 +655,8 @@ export const mergeAndVerifyPullRequest = (
   if (errs.length > 0) {
     return failMerge(t, m, errs, { exitCode: 1, isReconciled, squashSha });
   }
-  const verified = `Verified remote squash ${squashSha} on origin/${t.baseRefName} for ${t.label}\n`;
+  const isOnBase = isOnAdmittedBase(t, squashSha);
+  const verified = `Verified remote squash ${squashSha} on origin/${t.baseRefName} for ${t.label}${isOnBase ? "" : ` (on a newer main than ${shortSha(t.admittedBaseOid)}: another landing came first)`}\n`;
   const sep = m.stdout.endsWith("\n") ? "" : "\n";
   const stdout =
     m.code === 0 && m.stdout.length > 0

@@ -19,7 +19,7 @@ import {
   seedTranscript,
   testDb,
 } from "../test-support/testing";
-import { readProfiles, speakerVoice } from "./profiles";
+import { readProfiles, speakerVoice, weighProfiles } from "./profiles";
 
 const vec = (axis: number) =>
   Array.from({ length: 192 }, (_, i) => (i === axis ? 1 : 0));
@@ -309,5 +309,63 @@ describe("speakerVoice model selection", () => {
     expect(voice.model).toBe("new@2");
     expect(voice.samples).toHaveLength(2);
     expect(voice.vector).not.toBeNull();
+  });
+
+  it("weighProfiles counts >=1.5 s owner clips only once the owner has a >=3 s sample, never for others or strangers", () => {
+    const row = (
+      personId: string,
+      isOwner: boolean,
+      conversationId: string,
+      durationSeconds: number,
+      slot: number
+    ) => ({
+      conversationId,
+      durationSeconds,
+      embedding: vec(slot),
+      isOwner,
+      modelId: "m",
+      modelRevision: "r",
+      personId,
+      sampleId: `s-${conversationId}`,
+    });
+
+    // Without a >=3 s owner sample, 2.4 s owner clip does not build a profile.
+    const unestablished = weighProfiles(
+      [row("owner", true, "c1", 2.4, 0)],
+      [
+        {
+          conversationId: "s1",
+          durationSeconds: 2.4,
+          embedding: vec(1),
+          modelId: "m",
+          modelRevision: "r",
+        },
+      ]
+    );
+    expect(unestablished.size).toBe(0);
+
+    // With a >=3 s owner sample, owner's 2.4 s clip counts, while 1.4 s, non-owner 2.4 s, and stranger 2.4 s stay out.
+    const established = weighProfiles(
+      [
+        row("owner", true, "c0", 4, 0),
+        row("owner", true, "c1", 2.4, 1),
+        row("owner", true, "c2", 1.4, 2),
+        row("friend", false, "c3", 2.4, 3),
+      ],
+      [
+        {
+          conversationId: "s1",
+          durationSeconds: 2.4,
+          embedding: vec(4),
+          modelId: "m",
+          modelRevision: "r",
+        },
+      ]
+    );
+    const model = established.get("m@r");
+    expect(model?.people).toHaveLength(1);
+    expect(model?.people[0]?.personId).toBe("owner");
+    expect(model?.people[0]?.conversations).toEqual(["c0", "c1"]);
+    expect(model?.strangers).toHaveLength(0);
   });
 });

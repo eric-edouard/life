@@ -63,7 +63,7 @@ const MACOS_TARGET = {
 async function checkMacOSMinimum(file: string, maximum = MACOS_MINIMUM) {
   // One per chip in a universal file; `LC_VERSION_MIN_MACOSX` is how programs built for macOS 10.13 and older say it.
   const needs = [
-    ...(await execOk(["otool", "-l", file])).matchAll(
+    ...(await execOk(["otool", "-ml", file])).matchAll(
       /\bminos (\S+)|LC_VERSION_MIN_MACOSX\n.*\n\s*version (\S+)/gu
     ),
   ].map((m) => m[1] ?? m[2] ?? "");

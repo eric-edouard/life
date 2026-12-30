@@ -243,4 +243,70 @@ describe("ask_life transport", () => {
       jest.useRealTimers();
     }
   });
+
+  test("answer_request_for_owner keeps a quiet stream alive without reporting a fictional step", async () => {
+    const server = lifeServerOf(
+      "connector",
+      new McpServer({ name: "test", version: "1" })
+    );
+    tool(server, {
+      access: "write",
+      input: z.object({}),
+      name: "answer_request_for_owner",
+      run: (_a: unknown, call: ToolCall): Promise<"ok"> => {
+        call.report({ plan: ["recorded", "confirmed"], limitSeconds: 60 });
+        const quietMs = 6000;
+        jest.advanceTimersByTime(quietMs);
+        return Promise.resolve<"ok">("ok");
+      },
+      says: "A made-up tool.",
+    });
+    jest.useFakeTimers();
+    try {
+      const response = await createMcpHandler(() => server.mcp).fetch(
+        new Request("https://life.example.test/mcp", {
+          body: JSON.stringify({
+            id: 1,
+            jsonrpc: "2.0",
+            method: "tools/call",
+            params: {
+              _meta: { ...META, progressToken: "p-answer" },
+              arguments: {},
+              name: "answer_request_for_owner",
+            },
+          }),
+          headers: {
+            accept: "application/json, text/event-stream",
+            "content-type": "application/json",
+            "mcp-method": "tools/call",
+            "mcp-name": "answer_request_for_owner",
+            "mcp-protocol-version": "2026-07-28",
+          },
+          method: "POST",
+        })
+      );
+      const events = (await response.text())
+        .split("\n")
+        .filter((l) => l.startsWith("data:"))
+        .map((line): unknown => JSON.parse(line.slice("data:".length)));
+      const totalFrames = 5;
+      expect(events).toHaveLength(totalFrames);
+      expect(events[0]).toMatchObject({
+        params: {
+          message: JSON.stringify({
+            plan: ["recorded", "confirmed"],
+            limitSeconds: 60,
+          }),
+        },
+      });
+      expect(events[1]).toStrictEqual({
+        jsonrpc: "2.0",
+        method: "notifications/progress",
+        params: { progressToken: "p-answer", progress: 2 },
+      });
+      expect(events.at(-1)).toHaveProperty("result");
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });

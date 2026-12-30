@@ -272,7 +272,12 @@ const isWakeStillActive = (
   }
   const active = activeWaitsOfMatter(stored);
   const found = active.find(([key]) => key === (w.waitId ?? "default"))?.[1];
-  return found !== undefined && (w.why !== "until" || found.until === w.until);
+  return (
+    found !== undefined &&
+    (w.why !== "until" ||
+      found.until === w.until ||
+      (found.schedule !== undefined && found.firedUntil === w.until))
+  );
 };
 
 const isFreshWake = (w: MatterWake, start: string): boolean => {

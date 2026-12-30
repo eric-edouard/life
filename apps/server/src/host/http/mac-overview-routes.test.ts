@@ -69,6 +69,7 @@ const DISALLOWED_PATHS: readonly { method: "GET" | "POST"; path: string }[] = [
   { method: "POST", path: "/overview/export" },
   { method: "POST", path: "/overview/import" },
   { method: "POST", path: "/overview/satellite/pair-link" },
+  { method: "POST", path: "/overview/satellite/app-link" },
   { method: "GET", path: "/status/integrations" },
   { method: "GET", path: "/status/activity" },
   { method: "GET", path: "/live-flow" },

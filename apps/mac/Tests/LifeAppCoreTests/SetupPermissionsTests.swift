@@ -201,7 +201,10 @@ internal struct SetupPermissionsTests {
         await first.setup.actOnPermission(.fullDiskAccess)
         #expect(first.asked == [.fullDiskAccess])
         #expect(first.setup.permissionState(.fullDiskAccess) == .waiting)
-        #expect(ud.string(forKey: Setup.keptStep) == "permissions")
+        // A page opened by itself keeps its return apart from the first run's place.
+        #expect(ud.string(forKey: Setup.returningPage) == "permissions")
+        #expect(ud.string(forKey: Setup.returningOrigin) == PermissionReturnOrigin.explicit.rawValue)
+        #expect(ud.string(forKey: Setup.keptStep) == nil)
         #expect(ud.bool(forKey: Setup.returningFromSettings))
         #expect(ud.string(forKey: Setup.returningPermissionRow) == "full_disk_access")
         #expect(first.setup.isAnyPermissionPolling)
@@ -904,5 +907,16 @@ internal struct SetupPermissionsTests {
         #expect(h.reopened)
         await h.setup.repairPermission(.accessibility)
         #expect(h.cleared == [.accessibility])
+    }
+
+    @Test("the second Mac's Allow clears a refused screen entry once per launch, never one that works or can't be read")
+    func screenAllowOnSecondMac() {
+        #expect(ScreenAllowStep(missing: ["screen_recording"], hasAsked: false) == .clearThenAsk)
+        #expect(ScreenAllowStep(missing: ["screen_recording"], hasAsked: true) == .openSettings)
+        for hasAsked in [false, true] {
+            #expect(ScreenAllowStep(missing: nil, hasAsked: hasAsked) == .openSettings)
+            #expect(ScreenAllowStep(missing: [], hasAsked: hasAsked) == .nothing)
+            #expect(ScreenAllowStep(missing: ["full_disk_access"], hasAsked: hasAsked) == .nothing)
+        }
     }
 }

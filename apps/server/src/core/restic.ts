@@ -20,6 +20,15 @@ export const RESTIC_INCOMPLETE_ERROR =
 
 export const RESTIC_CHECK_ARGS = ["check", "--read-data-subset=5%"];
 
+/** A repository restic reads from a path on this computer, not a backend (`s3:`, `b2:`, `rest:`…). Pure. */
+export const isLocalRepository = (repository: string): boolean =>
+  repository.startsWith("/") ||
+  repository.startsWith("./") ||
+  repository.startsWith("../") ||
+  /^[A-Za-z]:[\\/]/.test(repository) ||
+  repository.startsWith("\\\\") ||
+  !repository.includes(":");
+
 /**
  * Whether `restic cat config` found no repository at `RESTIC_REPOSITORY`: it has to be made (`restic init`) before the
  * first snapshot. Any other failure is a real one, kept and reported like the rest.

@@ -7,7 +7,11 @@
 # Each step runs production's own promoter from a clean production checkout, never the code it verifies. The live
 # checkout follows main (personal delivery), so every subcommand runs production's code: the LaunchAgent runs a copy of
 # production's promote.sh ($ST/promote.sh), and status, approve, claim, report and mail run from that trusted checkout.
+# Loading the shell keys spends 1Password requests, and the account has 1,000 a day for everything. Only `mail` needs one,
+# so it alone loads them.
+KEYS_WERE_LOADED=$AGENT_KEYS_LOADED; AGENT_KEYS_LOADED=1
 source ~/.zshrc >/dev/null 2>&1; set -o pipefail; setopt POSIX_TRAPS
+[[ -n $KEYS_WERE_LOADED ]] || unset AGENT_KEYS_LOADED
 REPO=${LIFE_RELEASE_REPO:-$HOME/Work/life}
 ST=${LIFE_PROMOTION_STATE:-$HOME/.local/state/life-promotion}; mkdir -p $ST
 LABEL=com.ericedouard.life-promotion
@@ -259,6 +263,7 @@ release-notes)
   ;;
 mail)
   [[ -s $HOME/.local/state/life-release/mail-to ]] || exit 1
+  [[ -n $AGENT_KEYS_LOADED ]] || source ~/.zshrc >/dev/null 2>&1
   RESEND_API_KEY=$RESEND_PERSONAL_API_KEY resend emails send --from "Claude <alerts@send.ericedouard.com>" \
     --to "$(<$HOME/.local/state/life-release/mail-to)" --subject "$2" --text "$(print -r -- $3 | (ready && cd $TRUSTED && bun scripts/gates/scrub-check.ts --mask))" >/dev/null ;;
 install)

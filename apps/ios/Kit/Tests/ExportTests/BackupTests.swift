@@ -52,7 +52,7 @@ private func backup() async throws -> URL {
     return root
 }
 
-@Test func backupRestoresIntoAFreshFolderAndAReplayWritesNothing() async throws {
+@Test func backupRestoresIntoAFreshFolderAndSecondPassWritesNothing() async throws {
     let root = temporaryDirectory()
     let manifest = try await Backup.write(from: try await liveStores(), to: root, appVersion: "test", createdAt: .now)
     #expect(manifest.kind == .backup)

@@ -32,6 +32,7 @@ import {
   PROMOTION_GROUPS,
   readJobs,
 } from "./promotion-run";
+import { withdrawSpare } from "./promotion-spare";
 import type {
   PromotionState,
   Repair,
@@ -48,9 +49,9 @@ import {
   shortOf,
   writeState,
 } from "./promotion-state";
+import { promotionThreadTitleOf } from "./promotion-version";
 
 const MINUTE = 60_000;
-const TITLE_SHA = 9;
 /** Unsuccessful attempts on one cause before the loop stops and mails. */
 const MAX_REPAIR_ATTEMPTS = 2;
 /** Coordinator rounds for one batch, whatever the causes: a safety cap (main's later work never enters a batch). */
@@ -222,7 +223,7 @@ const coordinatorBriefOf = (
     "Never weaken a test or gate, raise a ceiling, add a suppression, drop a regression case or change intended behavior to get green. A behaviour change the gates flag that only the owner can approve: report it as needing him.",
     "Track unrelated failures separately. Only report fixes needed by this batch, including fixes already landed by others. Ask the owner only for his own decisions (loosening a gate, spend, irreversible acts), as one ask with your recommended default, and keep working.",
     "Landing: land fixes through tools/merge-pr.sh with focused proof; main keeps moving. You may group tightly coupled fixes in one PR when their files or verification overlap, as long as strict and non-strict paths stay in separate PRs and you report the landed SHA under each cause it fixes. Mechanical fixes outside strict paths need no review (the worker writes its own Focused review, citing bun run lint:changed clear on its branch for a TypeScript or Swift change; the recheck proves it). Tell every worker to reproduce the exact failed lint/test command where supported before landing, and paste that passing output in its Proof (for a repo-wide gate or Swift build: its file-scoped run plus the hosted run link, listed as pending); a bare clean proves nothing. A PR that changes app code needs `iPhone:`, `Mac app:` and `Android:` lines in its body. A lint fix prunes only the entries of its own files in lint-suppressions.json in the same commit (if several workers touch that file, its owner in the scope map lands the prune). You check any fix touching tests or behaviour for an expectation bent to fit a bug.",
-    "tools/merge-pr.sh enforces and waits on the fast ~90s Static checks (Linux) merge gate for non-direct PRs; never wait on slow suites (Voice, Server, Swift, Windows) before landing—list any slow hosted runs as pending.",
+    "tools/merge-pr.sh enforces and waits on the fast ~90s Static checks (Linux) merge gate for non-direct PRs; never wait on slow suites (Voice, Server, Swift, Windows) before landing—list any slow hosted runs as pending. Run it as soon as the PR is open and never watch the PR instead (watch_pull_request waits for every hosted run, slow ones included). Tell every worker so.",
     "Before landing, each fix adds no type or lint error in the files it touches: bun check --no-script --no-pretty (the whole repo in about a second) and bun lint on those files. Errors elsewhere on main are not yours to fix. Tell every worker so.",
     "Strict paths (.work-on-code.json) and prompts also get a strict review by a separate reviewer, never you or the worker (route via model-router --task review-strict with live availability). Its PR names that reviewer on one Reviewer: line; the door refuses a strict PR whose reviewer is the builder or the coordinator. One reviewer may cover several fixes in one pass, reviewing each PR's own diff; name it on each PR.",
     "Confirm each original failure is fixed. Report every main squash SHA that fixes a cause of this batch, including one another builder landed. If investigation proves the failure is a transient flake/infra blip with no code defect, report outcome `retry` (allowed at most once per exact candidate SHA, and never for an exhausted cause) to run a fresh full 4-group proof on the exact candidate without counting a cause failure. If a cause cannot be repaired cleanly on the frozen pinned snapshot (for example, already fixed on main inside a multi-hunk feature commit that cannot be picked without conflicts or post-batch dependencies, or requiring an owner decision), report outcome `escalate` with that cause marked `unfixed` to notify the owner immediately without burning another round. Do not dispatch full CI yourself: the promoter runs ONE combined recheck after your report.",
@@ -255,7 +256,7 @@ const launchCoordinator = async (
         io.repository,
         io.common
       ),
-      `Repair Life promotion ${repair.batch.slice(0, TITLE_SHA)}`,
+      promotionThreadTitleOf(pending, `repair round ${repair.rounds + 1}`),
       "coordinate"
     )
     .catch((error: unknown): string => `failed: ${String(error)}`);
@@ -406,6 +407,7 @@ const failCandidate = async (
   heldCaseFixes: string[] = []
 ): Promise<PromotionState> => {
   deleteBranch(io, state.branch);
+  await withdrawSpare(io, state.candidate);
   await io.log(`FAILED ${shortOf(state.candidate)} (${kind}): ${why}`);
   if (kind === "infra") {
     const infra = (state.infra ?? 0) + 1;

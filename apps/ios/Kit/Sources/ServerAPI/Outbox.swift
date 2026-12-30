@@ -32,28 +32,19 @@ public enum Outbox {
     }
 }
 
-/// Something the owner did that the server must apply: a quiet range of this phone. (His settings go through Life's
-/// `change_setting`.)
+/// Something the owner did that the server must apply: a playback quiet range of this phone. (His settings go through
+/// Life's `change_setting`.)
 public enum OwnerIntent: Sendable, Equatable, Codable {
     /// A stretch this app played a recording out loud, padded: never transcription. Its id is the edit's.
     case playbackQuiet(from: Date, to: Date)
-    /// A stretch the owner dictated to this phone, padded, in capture time: the phone drops the Pendant's audio of it
-    /// (#802), and the server's copy brings it back to a reinstalled phone through the feed. Its id is the edit's.
-    case dictationQuiet(from: Date, to: Date)
 
     /// The request it becomes. `id` is the edit's uuid (a playback range's id).
     func request(id: UUID) throws -> (method: String, path: String, body: Data?) {
-        let source =
-            switch self {
-            case .playbackQuiet: "playback"
-            case .dictationQuiet: "dictation"
-            }
-        let (from, to) =
-            switch self {
-            case .playbackQuiet(let from, let to), .dictationQuiet(let from, let to): (from, to)
-            }
-        let body = QuietBody(id: lower(id), startedAt: from, endedAt: to, source: source)
-        return ("POST", "quiet-ranges", try ServerClient.encode(body))
+        switch self {
+        case .playbackQuiet(let from, let to):
+            let body = QuietBody(id: lower(id), startedAt: from, endedAt: to, source: "playback")
+            return ("POST", "quiet-ranges", try ServerClient.encode(body))
+        }
     }
     private struct QuietBody: Encodable {
         var id: String
@@ -84,32 +75,6 @@ public struct OutboxEntry: Sendable, Equatable {
 
 /// The outbox, in `library.sqlite`: durable, in the order the edits were made.
 extension LibraryStore {
-    /// A dictation's stretch at its end (#802), stored and queued for the server in one write, so a reinstalled phone
-    /// gets it back from the feed whatever happens after.
-    public func closeDictation(_ range: Range<CaptureInstant>, at now: Date = .now) throws {
-        defer {
-            do { try refreshLocalQuietMirror() } catch { report(error) }
-        }
-        try db.transaction {
-            try writeQuiet(.dictation, range)
-            try enqueue(.dictationQuiet(from: range.lowerBound.date, to: range.upperBound.date), at: now)
-        }
-    }
-
-    /// Closes the dictations a crash left open, clamping any future provisional cap to `now` so a restart mid-dictation
-    /// never mutes "Hey Life" or uploads into the future. Run at launch, before any dictation of this process opens.
-    public func closeInterruptedDictations(at now: Date = .now) throws {
-        let ceiling = CaptureInstant(now)
-        for range in try openDictations() {
-            let end = min(range.upperBound, ceiling)
-            if range.lowerBound < end {
-                try closeDictation(range.lowerBound..<end, at: now)
-            } else {
-                try deleteOpenDictation(startingAt: range.lowerBound)
-            }
-        }
-    }
-
     /// Queues an edit under `id`. The same id twice is one edit.
     public func enqueue(_ intent: OwnerIntent, id: UUID = UUID(), at now: Date = .now) throws {
         try db.run(

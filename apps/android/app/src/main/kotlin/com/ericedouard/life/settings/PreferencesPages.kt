@@ -250,15 +250,32 @@ internal fun SecurityArea(app: App) {
             1 -> "1 on this phone"
             else -> "$count on this phone"
         }
+        val place = com.ericedouard.life.pendant.pendantPlace(app)
         if (pendantState(app) == PendantState.Paired) {
-            view.listed.firstOrNull { it.key == SettingsMap.HEY_LIFE_CHECK }?.let { setting ->
+            view.listed(place).firstOrNull { it.key == SettingsMap.HEY_LIFE_CHECK }?.let { setting ->
                 SettingEditorOf(app, view, setting, isNamed = true)
             }
         }
         SettingsRow("Unlock from phone", unlockDetail) { app.pages.open(UnlockPage) }
+        SettingsRow(app, SettingsPath.Codes, "Codes and passwords", "From your messages")
         SettingsRow(app, SettingsPath.Vault, "Saved logins", savedLoginsDetail)
         SettingsRow(app, SettingsPath.Privacy(PrivacyPage.ConnectedApps), "Connected apps", connectedAppsLine(view.pairedApps))
-        val changed = SettingsMap.changed(SettingsArea.Security, view).size
+        val plugins = view.plugins
+        val pendingPlugins = plugins.count { it.needsApproval == true || it.isPendingApproval }
+        val brokenPlugins = plugins.count { it.error != null }
+        val pluginsDetail = when {
+            plugins.isEmpty() -> "None"
+            pendingPlugins == 1 -> "1 needs review"
+            pendingPlugins > 1 -> "$pendingPlugins need review"
+            brokenPlugins == 1 -> "1 can’t run"
+            brokenPlugins > 1 -> "$brokenPlugins can’t run"
+            else -> {
+                val onCount = plugins.count { it.isEnabled }
+                if (onCount == 0) "${plugins.size} off" else "$onCount of ${plugins.size} on"
+            }
+        }
+        SettingsRow(app, SettingsPath.Plugins, "Plugins", pluginsDetail)
+        val changed = SettingsMap.changed(SettingsArea.Security, view, place).size
         SettingsRow(
             app,
             SettingsPath.Defaults(SettingsArea.Security),

@@ -18,12 +18,19 @@ data class SiteSignInAnswer(val outcome: Outcome = Outcome.Unknown, val why: Str
 
 /** His card's sign-in form, to his computer alone, which signs in on the card's site and keeps nothing. `account`: only
  * one he changed. `cardVersion`: of the card his form was opened on. */
-suspend fun LifeAPI.signIn(ref: String, cardVersion: String, account: String?, password: String): SiteSignInAnswer =
+suspend fun LifeAPI.signIn(
+    ref: String,
+    cardVersion: String,
+    account: String?,
+    password: String,
+    staySignedIn: Boolean = false,
+): SiteSignInAnswer =
     signInStep("/sign-in", buildJsonObject {
         put("ref", ref)
         put("cardVersion", cardVersion)
         account?.let { put("account", it) }
         put("password", password)
+        if (staySignedIn) put("staySignedIn", true)
     })
 
 /** The one-use code a sign-in waits on. */
@@ -51,14 +58,52 @@ suspend fun LifeAPI.signInMatches(ref: String, refresh: Boolean): OnePasswordMat
         .let { found -> found.copy(matches = found.matches.filter { it.source == "1password" }) }
 
 /** Signs in with the login he tapped: his computer reads it from 1Password itself. */
-suspend fun LifeAPI.signInWithOnePassword(ref: String, cardVersion: String, match: OnePasswordMatch): SiteSignInAnswer =
+suspend fun LifeAPI.signInWithOnePassword(
+    ref: String,
+    cardVersion: String,
+    match: OnePasswordMatch,
+    staySignedIn: Boolean = false,
+): SiteSignInAnswer =
     signInStep("/sign-in/1password", buildJsonObject {
         put("ref", ref)
         put("cardVersion", cardVersion)
         put("vaultId", match.vaultId)
         put("itemId", match.itemId)
         put("itemVersion", match.itemVersion)
+        if (staySignedIn) put("staySignedIn", true)
     })
+
+/** One explicitly opted-in retained browser session kept on his computer (`GET /sign-in/sessions`). */
+@Serializable
+data class RetainedSession(
+    val id: String,
+    val origin: String,
+    val account: String,
+    val state: String,
+) {
+    val siteLabel: String
+        get() = siteOf(origin) ?: origin
+}
+
+@Serializable
+data class RetainedSessionsAnswer(val sessions: List<RetainedSession> = emptyList())
+
+/** Wire outcome of revoking a retained browser session (`POST /sign-in/sessions/revoke`). */
+@Serializable
+enum class RevokeSessionOutcome {
+    @SerialName("revoked") Revoked,
+    @SerialName("pending") Pending,
+    Unknown,
+}
+
+@Serializable
+data class RevokeSessionAnswer(val outcome: RevokeSessionOutcome = RevokeSessionOutcome.Unknown)
+
+suspend fun LifeAPI.readRetainedSessions(): List<RetainedSession> =
+    readable<RetainedSessionsAnswer>(phoneOnly("/sign-in/sessions", null, OP_SECONDS)).sessions
+
+suspend fun LifeAPI.revokeRetainedSession(id: String): RevokeSessionOutcome =
+    readable<RevokeSessionAnswer>(phoneOnly("/sign-in/sessions/revoke", buildJsonObject { put("id", id) }, OP_SECONDS)).outcome
 
 /** 1Password on his computer: its command-line tool, and the one vault he granted. */
 @Serializable

@@ -98,6 +98,7 @@ struct ComputerConnectionPage: View {
                             zooming: { door.openSettings(.privacy(.connectedApps), zoom: .from($0)) }
                         )
                     }
+                    ActivityConfirmationRow()
                     SettingsRowButton(
                         title: GlanceCopy.pairAgain, zooming: { door.openSettings(.phone(.pair), zoom: .from($0)) }
                     )

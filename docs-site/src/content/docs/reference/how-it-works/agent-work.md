@@ -18,6 +18,7 @@ code:
   - apps/server/src/agent-service/moves/moved-lines.ts
   - apps/server/src/agent-service/registered-agent-tools/agent-tool-mcp.ts
   - apps/server/src/agent-service/registered-agent-tools/work-tools.ts
+  - apps/server/src/agent-service/runtimes/isolated-access.ts
   - apps/server/src/agent-service/runtimes/t3/t3-server.ts
   - apps/server/src/agent-service/runtimes/t3/t3-turn.ts
   - apps/server/src/agent-service/runtimes/t3/t3-warm-session.ts
@@ -51,7 +52,7 @@ Life does not run the models itself. It includes its own copy of the T3 server, 
 
    A new session starts when the old one is lost, full, or may contain words the owner deleted. It then receives the last 12 exchanges and the open work.
 
-   Other agents and read-only turns are always unloaded after a turn. See [Question answering](answer.md).
+   Full-power worker turns that end cleanly also stay loaded for about 2 minutes under the same checks, so a quick follow-up or card answer resumes faster. Read-only turns, turns that delegated a task, and any failed, stopped or non-quiet turn are always unloaded. See [Question answering](answer.md).
 
 2. **Assignment** (Stored on your computer): Stores one piece of work, the agent that has it, and the words that started it.
 
@@ -75,7 +76,7 @@ Life does not run the models itself. It includes its own copy of the T3 server, 
 
    Life starts its own T3 server, reachable only from the same computer. The agent program runs there, while the model answers from the chosen provider.
 
-   The agent can search memory, read chats, write notes, submit a request to the owner, and give part of the work to helper agents. Life includes its own copies of tools for projects (Node, Bun, npm, pnpm), browsers (Playwriter) and desktop apps (agent-desktop), so these need no separate installation. The turn stays open until every helper has answered.
+   The agent can search memory, read chats, write notes, submit a request to the owner, and give part of the work to helper agents. Life includes its own copies of tools for projects (Node, Bun, npm, pnpm) and desktop apps (agent-desktop), and provides `life browser` (launching Stagehand with Life's self-signed Chrome for Testing over a private CDP pipe when installed) for isolated public web reads. The turn stays open until every helper has answered. When **Access for new agent work** is set to **Isolated**, supported OpenRouter Pi turns run in a fresh OS-sandboxed worker with approved Life lookups only and no delegation.
 
    News that arrives meanwhile is added to the running turn. If the owner writes, the agent must read those words before it can finish. See [Agent permissions](agent-limits.md).
 

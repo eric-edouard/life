@@ -36,6 +36,15 @@ final class LifeActivityHost {
             unsent = []
         }
     }
+    /// Tells Life to clear this phone's Live Activity push tokens when Live Activities are turned off in iPhone Settings.
+    var clearTokens: (@MainActor () async -> Void)? {
+        didSet {
+            if pendingClear {
+                pendingClear = false
+                requestClearTokens()
+            }
+        }
+    }
 
     /// The activity that shows, by ActivityKit's id (`Activity` isn't `Sendable`, so each change finds it again off the
     /// main actor), and its content as last written or pushed: ActivityKit's own copy lags.
@@ -51,6 +60,7 @@ final class LifeActivityHost {
     /// When what shows was asked, or taken up here.
     private var since = Date.distantPast
     private var unsent: [(ask: UUID?, hex: String)] = []
+    private var pendingClear = false
     private var watched: Set<String> = []
     private var logged: String?
     private let changes: AsyncStream<Job>.Continuation
@@ -62,8 +72,8 @@ final class LifeActivityHost {
 
     /// What the app does to an activity, off the main actor.
     fileprivate enum Change: Sendable {
-        case update(ActivityContent<LifeActivityState>, alert: AlertConfiguration?)
-        case end(ActivityContent<LifeActivityState>?, ActivityUIDismissalPolicy)
+        case update(ActivityContent<LifeActivityAttributes.ContentState>, alert: AlertConfiguration?)
+        case end(ActivityContent<LifeActivityAttributes.ContentState>?, ActivityUIDismissalPolicy)
     }
 
     init() {
@@ -76,19 +86,50 @@ final class LifeActivityHost {
         where running.activityState == .stale || (running.content.staleDate.map { $0 < .now } ?? false) {
             endNow(running.id)
         }
+        let authInfo = ActivityAuthorizationInfo()
+        if !authInfo.areActivitiesEnabled {
+            requestClearTokens()
+        }
+        Task { [weak self] in
+            for await enabled in ActivityAuthorizationInfo().activityEnablementUpdates {
+                guard let self else { return }
+                if enabled {
+                    for (ask, hex) in registrationTokens() ?? [] { send(hex, ask: ask) }
+                } else {
+                    endAll(except: nil)
+                    unsent = []
+                    requestClearTokens()
+                }
+            }
+        }
         Task { [weak self] in
             for await data in Activity<LifeActivityAttributes>.pushToStartTokenUpdates {
+                self?.pendingClear = false
                 self?.send(Self.hex(data), ask: nil)
+            }
+            if !ActivityAuthorizationInfo().areActivitiesEnabled {
+                self?.requestClearTokens()
             }
         }
         for running in Activity<LifeActivityAttributes>.activities { watch(running) }
         Task { [weak self] in
             for await activity in Activity<LifeActivityAttributes>.activityUpdates {
                 guard let self else { return }
-                appeared(activity.id, state: activity.content.state, isLive: Self.isLive(activity.activityState))
+                appeared(activity.id, state: activity.content.state.value, isLive: Self.isLive(activity.activityState))
                 watch(activity)
             }
         }
+    }
+
+    /// The system owns these tokens across restarts. A disabled phone must clear the binding even after an offline launch.
+    func registrationTokens() -> [(askId: UUID?, hex: String)]? {
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return nil }
+        var result: [(UUID?, String)] = []
+        if let start = Activity<LifeActivityAttributes>.pushToStartToken { result.append((nil, Self.hex(start))) }
+        for running in Activity<LifeActivityAttributes>.activities where Self.isLive(running.activityState) {
+            if let token = running.pushToken { result.append((running.content.state.value.id, Self.hex(token))) }
+        }
+        return result
     }
 
     /// The ask or send that shows now.
@@ -99,7 +140,7 @@ final class LifeActivityHost {
     /// What runs now, started by an earlier run of the app or by his computer included.
     var live: [LifeActivityState] {
         let active = Activity<LifeActivityAttributes>.activities.filter { $0.activityState == .active }.map(
-            \.content.state)
+            \.content.state.value)
         guard let pendingAsk, !active.contains(where: { $0.id == pendingAsk.state.id }) else { return active }
         return active + [pendingAsk.state]
     }
@@ -109,8 +150,8 @@ final class LifeActivityHost {
     func start(_ id: UUID, _ lead: LifeActivityState.Lead, alert: AlertConfiguration? = nil) -> Start {
         if let pendingAsk, pendingAsk.state.id == id { return .adopted(pendingAsk.state) }
         if let pushed = endAll(except: id) {
-            if current?.activity != pushed.id { take(pushed.id, pushed.content.state, asked: .now) }
-            return .adopted(current?.state ?? pushed.content.state)
+            if current?.activity != pushed.id { take(pushed.id, pushed.content.state.value, asked: .now) }
+            return .adopted(current?.state ?? pushed.content.state.value)
         }
         let state = LifeActivityState(id: id, lead: lead)
         if case .asked = lead, alert == nil {
@@ -159,7 +200,7 @@ final class LifeActivityHost {
     }
 
     @concurrent nonisolated private static func requestAsk(
-        _ initial: ActivityContent<LifeActivityState>
+        _ initial: ActivityContent<LifeActivityAttributes.ContentState>
     ) async throws -> String {
         try Activity.request(attributes: LifeActivityAttributes(), content: initial, pushType: .token).id
     }
@@ -207,13 +248,21 @@ final class LifeActivityHost {
         }
         var kept: Activity<LifeActivityAttributes>?
         for running in Activity<LifeActivityAttributes>.activities {
-            if running.content.state.id != id {
+            if running.content.state.value.id != id {
                 endNow(running.id)
             } else if kept == nil, Self.isLive(running.activityState) {
                 kept = running
             }
         }
         return kept
+    }
+
+    private func requestClearTokens() {
+        guard let clearTokens else {
+            pendingClear = true
+            return
+        }
+        Task { await clearTokens() }
     }
 
     // MARK: What iOS says
@@ -251,12 +300,12 @@ final class LifeActivityHost {
     /// Follows one activity once, however often it shows up: its tokens, his computer's states, its end.
     private func watch(_ activity: Activity<LifeActivityAttributes>) {
         guard watched.insert(activity.id).inserted else { return }
-        let (id, ask) = (activity.id, activity.content.state.id)
+        let (id, ask) = (activity.id, activity.content.state.value.id)
         Task { [weak self] in
             for await data in activity.pushTokenUpdates { self?.send(Self.hex(data), ask: ask) }
         }
         Task { [weak self] in
-            for await content in activity.contentUpdates { self?.changed(id, to: content.state) }
+            for await content in activity.contentUpdates { self?.changed(id, to: content.state.value) }
         }
         Task { [weak self] in
             for await state in activity.activityStateUpdates {
@@ -287,6 +336,7 @@ final class LifeActivityHost {
     private func tell(_ event: Event) { for follow in onEvent { follow(event) } }
 
     private func send(_ hex: String, ask: UUID?) {
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         guard let sendToken else {
             unsent.removeAll { $0.ask == ask }
             unsent.append((ask, hex))
@@ -299,8 +349,8 @@ final class LifeActivityHost {
 
     private func endNow(_ activity: String) { changes.yield(Job(change: .end(nil, .immediate), id: activity)) }
 
-    private func content(_ state: LifeActivityState) -> ActivityContent<LifeActivityState> {
-        ActivityContent(state: state, staleDate: state.staleAt(now: .now))
+    private func content(_ state: LifeActivityState) -> ActivityContent<LifeActivityAttributes.ContentState> {
+        ActivityContent(state: .init(local: state), staleDate: state.staleAt(now: .now))
     }
 
     @concurrent nonisolated private static func drain(_ stream: AsyncStream<Job>) async {

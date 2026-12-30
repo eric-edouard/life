@@ -67,14 +67,14 @@ class HeyLifeLiveTest {
                     pairingId = { "p1" },
                     nowMs = { now },
                     audioWindow = { _, _ -> HeyLifeAudioWindow(byteArrayOf(1), 1_000L, 1_600L) },
-                    fetchVerified = { HeyLifeVerified(why = "no_wake") },
+                    fetchVerified = { HeyLifeVerified(why = "not_his") },
                 )
                 coord.onWake(1_000L, 1_300L)
                 coord.onSpeechFrame(1_000L, true, 600L)
                 // Simulate a delayed last frame, 40 ms before the recording deadline.
                 now = 16_600L + 180_000L - 40L
                 coord.onSpeechFrame(1_600L, false, 1_300L)
-                assertEquals(HeyLifeWait.MissedWake, coord.state.value?.waitingOn)
+                assertEquals(HeyLifeWait.Recording, coord.state.value?.waitingOn)
                 when (action) {
                     "resumed" -> coord.onSpeechFrame(3_000L, true, 600L)
                     "replaced" -> coord.onWake(now, now + 300L)
@@ -98,6 +98,8 @@ class HeyLifeLiveTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
             var verifyCalls = 0
+            var now = 1_700L
+            val cancelled = mutableListOf<Long>()
             val sent = mutableListOf<HeyLifeVerifiedSend>()
             val capturedThrough = mutableListOf<Long?>()
             val cues = mutableListOf<HeyLifeCueRouter.Output>()
@@ -116,7 +118,8 @@ class HeyLifeLiveTest {
                 onAskHeard = { heard += it },
                 sendVerified = { send, _ -> sent += send; HeyLifeSendOutcome.Accepted },
                 emitCue = { cues += it },
-                nowMs = { 1_700L },
+                nowMs = { now },
+                cancelTurn = { _, at, _ -> cancelled += at; true },
                 livePollMs = 60_000L,
                 quietEndMs = 60L,
                 maxListeningMs = 60_000L,
@@ -143,6 +146,10 @@ class HeyLifeLiveTest {
             assertFalse(sent.single().isClosed)
             assertEquals(1_000L, sent.single().wakeStartMs)
             assertEquals(1_000L, sent.single().speechStartMs)
+            now = 301_000L
+            assertTrue(coord.stopAsk(sent.single().askId))
+            assertTrue(coord.flushPendingCancelsNow())
+            assertEquals(listOf(2_200L), cancelled)
             assertTrue(cues.any { it == HeyLifeCueRouter.Output.Sound(HeyLifeCueRouter.Kind.WAKE) })
             assertTrue(cues.any { it == HeyLifeCueRouter.Output.Sound(HeyLifeCueRouter.Kind.SENT) })
         } finally {
@@ -335,7 +342,7 @@ class HeyLifeLiveTest {
                 scope = scope,
                 pairingId = { "p1" },
                 audioWindow = { _, _ -> HeyLifeAudioWindow(byteArrayOf(1), 2_000L, 2_600L) },
-                fetchVerified = { HeyLifeVerified(why = "no_wake") },
+                fetchVerified = { HeyLifeVerified(why = "not_his") },
                 emitCue = { fallbackCues += it },
                 nowMs = { 1_000L },
                 livePollMs = 60_000L,
@@ -345,7 +352,7 @@ class HeyLifeLiveTest {
             fallbackCoord.onSpeechFrame(2_000L, isVoice = true, frameMs = 600L)
             delay(60L)
             assertEquals(SpokenAskState.Phase.Transcribing, fallbackCoord.state.value?.phase)
-            assertEquals(HeyLifeWait.MissedWake, fallbackCoord.state.value?.waitingOn)
+            assertEquals(HeyLifeWait.Recording, fallbackCoord.state.value?.waitingOn)
             assertNull(fallbackCoord.state.value?.sent)
             fallbackCoord.onThreadEntries(
                 listOf(HeyLifeThreadUpdate(wakeStartMs = 2_100L, entry = 99, answer = null, error = "Couldn’t run.", canContinue = true, step = null)),
@@ -353,6 +360,56 @@ class HeyLifeLiveTest {
             )
             assertEquals(SpokenAskState.Phase.EntryEnded(99, "Couldn’t run.", canContinue = true), fallbackCoord.state.value?.phase)
             assertTrue(fallbackCues.any { it == HeyLifeCueRouter.Output.Sound(HeyLifeCueRouter.Kind.FAILURE) })
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun noHeyLifeInHisWordsClosesTheAskAtOnce() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            var checks = 0
+            val coord = HeyLifeLiveCoordinator(
+                scope = scope,
+                pairingId = { "p1" },
+                audioWindow = { _, _ -> HeyLifeAudioWindow(byteArrayOf(1), 1_000L, 2_200L) },
+                fetchVerified = { checks++; HeyLifeVerified(why = "no_wake") },
+                nowMs = { 1_500L },
+                livePollMs = 60_000L,
+                quietEndMs = 20L,
+            )
+            coord.onWake(1_000L, 1_300L)
+            coord.onSpeechFrame(1_000L, isVoice = true, frameMs = 600L)
+            delay(60L)
+            assertNull(coord.state.value)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun aFalseAlarmClosesWhileHeStillTalksAtTheSecondNo() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            var checks = 0
+            val coord = HeyLifeLiveCoordinator(
+                scope = scope,
+                pairingId = { "p1" },
+                audioWindow = { _, _ -> HeyLifeAudioWindow(byteArrayOf(1), 1_000L, 2_200L) },
+                fetchVerified = { checks++; HeyLifeVerified(why = "no_wake") },
+                nowMs = { 1_500L },
+                livePollMs = 60_000L,
+                quietEndMs = 60_000L,
+                speculativeQuietMs = 10L,
+            )
+            coord.onWake(1_000L, 1_300L)
+            coord.onSpeechFrame(1_000L, isVoice = true, frameMs = 600L)
+            delay(60L)
+            assertEquals(1, checks)
+            assertEquals(SpokenAskState.Phase.Listening, coord.state.value?.phase)
+            coord.onSpeechFrame(1_600L, isVoice = true, frameMs = 600L)
+            delay(60L)
+            assertEquals(2, checks)
+            assertNull(coord.state.value)
         } finally {
             scope.cancel()
         }
@@ -445,10 +502,42 @@ class HeyLifeLiveTest {
         }
     }
 
-    @Test fun verifyTimeoutLeavesAskInTranscribingWithoutRetryAndStopClearsStoppingState() = runBlocking {
+    @Test fun earlierStopDoesNotCancelTheNextWakesVerification() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            var online = false
+            val verified = CompletableDeferred<Unit>()
+            val coord = HeyLifeLiveCoordinator(
+                scope = scope,
+                pairingId = { "p1" },
+                audioWindow = { _, _ -> HeyLifeAudioWindow(byteArrayOf(1), 20_000L, 21_000L) },
+                fetchVerified = { verified.complete(Unit); HeyLifeVerified(text = "New question") },
+                cancelTurn = { _, _, _ -> online },
+                nowMs = { 20_000L },
+                livePollMs = 60_000L,
+                quietEndMs = 100L,
+            )
+            val first = coord.onWake(1_000L, 1_300L)!!
+            coord.sync { onAnswering(first.id, entry = 7, step = "Thinking", pairingId = "p1") }
+            assertTrue(coord.stopAsk(first.id))
+            val second = coord.onWake(20_000L, 20_300L)!!
+            coord.onSpeechFrame(20_000L, isVoice = true, frameMs = 600L)
+            online = true
+            assertTrue(coord.flushPendingCancelsNow())
+            assertEquals(second.id, coord.state.value?.id)
+            kotlinx.coroutines.withTimeout(2_000L) { verified.await() }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun verifyTimeoutLeavesAskInTranscribingWithoutRetryAndItsStopIsKeptUntilLifeTakesIt() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
             var attempts = 0
+            var isLifeUp = false
+            val cancels = mutableListOf<Pair<Long, Long>>()
+            var stored = emptyList<PendingWakeCancel>()
             val coord = HeyLifeLiveCoordinator(
                 scope = scope,
                 pairingId = { "p1" },
@@ -458,7 +547,8 @@ class HeyLifeLiveTest {
                     delay(500L)
                     HeyLifeVerified(text = "Late")
                 },
-                stopTurn = { _, _ -> true to null },
+                cancelTurn = { ws, at, _ -> cancels += ws to at; isLifeUp },
+                savePendingCancels = { stored = it },
                 nowMs = { 1_000L },
                 livePollMs = 60_000L,
                 quietEndMs = 20L,
@@ -472,11 +562,18 @@ class HeyLifeLiveTest {
 
             coord.sync { onAnswering(ask.id, entry = 7, step = "Thinking", pairingId = "p1") }
             assertTrue(coord.stopAsk(ask.id))
-            // `done == true` clears "Stopping…" right away.
-            assertNull(coord.stopState.value)
+            // Life did not take it: kept on disk, and still "Stopping…".
+            assertTrue(coord.isStopping.value)
+            assertEquals(listOf(1_000L), stored.map { it.wakeStartMs })
+            isLifeUp = true
+            assertTrue(coord.flushPendingCancelsNow())
+            assertTrue(stored.isEmpty())
+            assertEquals(listOf(1_000L to 1_000L, 1_000L to 1_000L), cancels)
+            // Its entry says how it ended.
+            assertTrue(coord.isStopping.value)
             coord.onPairingChanged("p2")
             assertNull(coord.state.value)
-            assertNull(coord.stopState.value)
+            assertFalse(coord.isStopping.value)
         } finally {
             scope.cancel()
         }

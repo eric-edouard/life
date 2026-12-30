@@ -163,7 +163,7 @@
   "const:BETWEEN_WORDS": ["\"/\\\\?=\\\\s+=\\\\?/g\""],
   "const:BIAS": ["-0.6942"],
   "const:BIG": ["5"],
-  "const:BILLED_ENGINES": ["[\"openrouter\",\"allmodels\"]"],
+  "const:BILLED_ENGINES": ["[\"openrouter\"]"],
   "const:BIN": ["\"/Applications/Tailscale.app/Contents/MacOS/Tailscale\""],
   "const:BIRTHDAY_DAYS": ["7"],
   "const:BLANK": ["\"/\\\\S/g\""],
@@ -399,9 +399,6 @@
   "const:DECISION_REVISION_ASKED": ["\"decision.revision_asked\""],
   "const:DECISION_SELF_CHECK": ["sha256:b3e79f9b5fafadf8"],
   "const:DECISION_WITHDRAWN": ["\"decision.withdrawn\""],
-  "const:DEEPSEEK_FLASH": [
-    "\"deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper\""
-  ],
   "const:DEFAULTS": [
     "{\"ai\":false,\"dictationHeard\":\"mac\",\"engine\":\"claude\",\"openAppAfterMinutes\":15,\"transcriber\":\"scribe\",\"transcription\":true}"
   ],
@@ -1820,7 +1817,7 @@
   "const:SPENDING_STOP": ["\"spending_stop\""],
   "const:SPENDING_STOPS_ENV": ["\"LIFE_SPENDING_STOPS\""],
   "const:SPEND_PROVIDERS": [
-    "[\"openrouter\",\"allmodels\",\"elevenlabs\",\"claude\",\"codex\",\"describer\",\"apple\",\"speech\",\"apify\",\"web_search\"]"
+    "[\"openrouter\",\"elevenlabs\",\"claude\",\"codex\",\"describer\",\"apple\",\"speech\",\"apify\",\"web_search\"]"
   ],
   "const:SPENT": ["sha256:3638d8768b34749e"],
   "const:SPOKEN": [

@@ -1,6 +1,5 @@
 // What every model step shares: run one headless call, getting back its JSON reply, with no tools, on the owner's
-// engine (its provider in `providers/`: `claude -p` or `codex exec` on his subscriptions, or an API router: OpenRouter,
-// allmodels); and how full his Codex quota is.
+// engine (its provider in `providers/`: `claude -p` or `codex exec` on his subscriptions, or OpenRouter); and how full his Codex quota is.
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -23,13 +22,19 @@ import type {
   AskOnceOptions,
   Llm,
   Provider,
+  ProviderCheck,
   Quota,
   Tier,
 } from "./contract/model-call";
-import { extractJson, failureOf, leftMs } from "./contract/model-call";
+import {
+  AI_VALUE,
+  extractJson,
+  failureOf,
+  leftMs,
+} from "./contract/model-call";
 import { fetchMockCompletion, resolveMockLlmUrl } from "./mock-url";
 import { promptNameOf, promptText } from "./prompt-parts";
-import { allmodels, openrouter } from "./providers/api-engines";
+import { openrouter } from "./providers/api-engines";
 import { MAX_TOKENS, readRouterKey, routesOf } from "./providers/api-routes";
 import { claude, claudeInstalled, claudeProgram } from "./providers/claude";
 import { codex } from "./providers/codex/codex";
@@ -153,7 +158,6 @@ export const stamp = (
 
 /** Every model provider, one entry each. */
 export const PROVIDERS: Record<BuiltinEngine, Provider> = {
-  allmodels,
   claude,
   codex,
   openrouter,
@@ -163,6 +167,9 @@ const providerFor = (engine: string): Provider | undefined =>
   Object.hasOwn(PROVIDERS, engine)
     ? (PROVIDERS as Record<string, Provider>)[engine]
     : undefined;
+
+export const hasModelProvider = (engine = readEngine()) =>
+  providerFor(engine) !== undefined;
 
 const requireProvider = (engine: Engine): Provider => {
   const p = providerFor(engine);
@@ -334,6 +341,23 @@ export const providerOf = (engine: Engine) => {
   };
 };
 
+/** Saved choices can outlive a provider. Settings must still open so the owner can replace it. */
+export function providerStatusOf(
+  engine: Engine
+): Partial<ReturnType<typeof providerOf>> &
+  Pick<Provider, "label" | "integration"> {
+  if (providerFor(engine)) return providerOf(engine);
+  return {
+    label: "Unavailable",
+    defaultMemoryStatus: "Choose an AI account",
+    integration: {
+      privacy: "This account is unavailable. Choose an AI account in Settings.",
+      requirements: [],
+      value: AI_VALUE,
+    },
+  };
+}
+
 /** A model engine's billing basis; an unknown log provider is not a model engine. */
 export const billingBasisOf = (name: string) => providerFor(name)?.basis;
 
@@ -360,13 +384,16 @@ export function callCharsOf(llm: Llm) {
  * Whether Life is online: `engine`'s provider (his main engine's, unless said) answers at all (any HTTP status) within
  * 5 s. Offline (travelling, a VPN down) nothing Life schedules can work. The request carries no key and no text.
  */
-export const isModelProviderReachable = (engine = llmFor("main").engine) =>
-  settings().aiDeferred
+export const isModelProviderReachable = (engine?: Engine) =>
+  settings().aiDeferred || (engine === undefined && !hasModelProvider())
     ? Promise.resolve(false)
-    : fetch(`https://${requireProvider(engine).host}`, {
-        method: "HEAD",
-        signal: AbortSignal.timeout(5000),
-      }).then(
+    : fetch(
+        `https://${requireProvider(engine ?? llmFor("main").engine).host}`,
+        {
+          method: "HEAD",
+          signal: AbortSignal.timeout(5000),
+        }
+      ).then(
         () => true,
         () => false
       );
@@ -377,8 +404,25 @@ export const isModelProviderReachable = (engine = llmFor("main").engine) =>
  * balance is above zero (only when its terms ask for it) and that its host answers. The credits call carries only the
  * key, to the provider already in use.
  */
-export async function readEngineCheck(engine = readEngine()) {
-  const p = requireProvider(engine);
+export async function readEngineCheck(engine = readEngine()): Promise<
+  ProviderCheck & {
+    host: string;
+    keys: (Provider["keys"][number] & { set: boolean })[];
+    online: boolean;
+    isUnavailable?: true;
+  }
+> {
+  const p = providerFor(engine);
+  if (!p)
+    return {
+      credits: null,
+      host: engine,
+      installed: false,
+      signedIn: false,
+      keys: [],
+      online: false,
+      isUnavailable: true as const,
+    };
   const { check, host } = p;
   const met: Awaited<ReturnType<NonNullable<typeof check>>> | undefined =
     settings().aiDeferred
@@ -412,6 +456,7 @@ export const engineKeys = () =>
  */
 export const hasQuota = (engine?: Engine) =>
   !settings().aiDeferred &&
+  hasModelProvider(engine) &&
   requireProvider(llmFor("main", engine).engine).quota !== undefined;
 
 /**

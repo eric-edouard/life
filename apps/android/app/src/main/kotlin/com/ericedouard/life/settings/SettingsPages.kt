@@ -14,6 +14,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.answers.Party
 import com.ericedouard.life.pendant.PendantState
+import com.ericedouard.life.pendant.ReportedPendant
+import com.ericedouard.life.pendant.pendantPlace
 import com.ericedouard.life.pendant.pendantState
 import com.ericedouard.life.people.PartyFace
 import com.ericedouard.life.settings.lives.ConnectLifeSteps
@@ -49,6 +51,12 @@ import com.ericedouard.life.settings.phone.ConnectionContent
 import com.ericedouard.life.settings.phone.DiagnosticsContent
 import com.ericedouard.life.settings.phone.HeyLifeContent
 import com.ericedouard.life.settings.privacy.DataSharing
+import com.ericedouard.life.settings.privacy.RecentAIActivity
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import com.ericedouard.life.settings.privacy.DataSourcesRows
 import com.ericedouard.life.settings.privacy.DiagnosticsRows
 import com.ericedouard.life.settings.phone.InterruptionsArea
@@ -94,11 +102,26 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.Area(SettingsArea.Automation) -> AutomationArea(app)
     SettingsPath.Area(SettingsArea.Security) -> SecurityArea(app)
     SettingsPath.Area(SettingsArea.AiUsage) -> AiUsageArea(app)
+    SettingsPath.Area(SettingsArea.Privacy) -> key(app.store.api()?.pairingId) {
+        val model = app.store.settingsModel
+        val offline by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
+        var attempt by remember { mutableIntStateOf(0) }
+        val retry = { attempt += 1 }
+        val fresh = rememberPrivacyFreshness(offline, attempt) {
+            (!offline || model.view == null) && model.refresh() != null
+        }
+        SettingsFrame(app, SettingsArea.Privacy.title, ask = SettingsAsk.of(SettingsArea.Privacy), retry = retry) { view ->
+            DataSharing(app, view)
+            val live = fresh && model.failure == null && view.readFrom == app.store.api()?.pairingId
+            RecentAIActivity(if (live) view.aiOverview?.privacy else null, retry)
+            AreaRows(app, view, SettingsArea.Privacy)
+        }
+    }
     is SettingsPath.Area -> SettingsFrame(app, path.area.title, ask = SettingsAsk.of(path.area)) { AreaRows(app, it, path.area) }
     SettingsPath.More(SettingsArea.Computer) -> ConnectionAndSetupPage(app)
     is SettingsPath.More -> SettingsFrame(app, path.area.placeTitle, ask = SettingsAsk.of(path.area)) { MoreRows(app, it, path.area) }
     is SettingsPath.Defaults -> SettingsFrame(app, "Defaults", path.area.title, SettingsAsk.of(path.area)) { view ->
-        val changed = SettingsMap.changed(path.area, view)
+        val changed = SettingsMap.changed(path.area, view, com.ericedouard.life.pendant.pendantPlace(app))
         if (changed.isEmpty()) Said(view.unreadLine ?: "Everything here is as Life came.")
         changed.forEach { SettingEditorOf(app, view, it, isNamed = true) }
     }
@@ -132,11 +155,15 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.Privacy(PrivacyPage.Receipts) -> ReadReceiptsContent(app)
     is SettingsPath.Privacy -> SettingsFrame(app, path.page.title, ask = SettingsAsk.of(SettingsArea.Privacy)) {
         Editors(app, it, SettingsMap.keysOn(path.page))
-        SettingGroups(app, it, SettingsMap.groups(path.page, it))
+        SettingGroups(app, it, SettingsMap.groups(path.page, it, com.ericedouard.life.pendant.pendantPlace(app)))
     }
     is SettingsPath.Section -> {
         val title = app.store.settingsModel.view?.sections?.firstOrNull { it.id == path.id }?.title.orEmpty()
-        SettingsFrame(app, title) { view -> view.listed.filter { it.section == path.id }.forEach { SettingLine(app, view, it) } }
+        SettingsFrame(app, title) { view ->
+            view.listed(com.ericedouard.life.pendant.pendantPlace(app))
+                .filter { it.section == path.id }
+                .forEach { SettingLine(app, view, it) }
+        }
     }
     SettingsPath.SpeechToText -> SettingsFrame(app, "Speech to text", "Where are recordings transcribed?", SettingsAsk.of(SettingsArea.Pendant)) {
         SpeechToTextRows(app, it)
@@ -179,6 +206,9 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
             }
         }
     SettingsPath.Updates -> UpdatesPage(app)
+    SettingsPath.Codes -> PageFrame(app, "Codes and passwords", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Security)) }) { padding ->
+        OwnerCodesPage(app.codes, padding) { app.openFromWords(it) }
+    }
     SettingsPath.Vault -> SavedLoginsPage(app)
     SettingsPath.Phone(PhonePage.Connection) -> ConnectionContent(app)
     SettingsPath.Phone(PhonePage.Diagnostics) -> DiagnosticsContent(app)
@@ -199,8 +229,100 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     }
     is SettingsPath.Preference -> PreferenceDetailContent(app, path.key)
     is SettingsPath.LearnedSkill -> LearnedSkillContent(app, path.id)
+    SettingsPath.Plugins -> SettingsFrame(app, "Plugins", "Extra things Life can do", SettingsAsk.of(SettingsArea.Security)) { view ->
+        PluginsAreaRows(
+            view = view,
+            model = app.store.settingsModel,
+            onOpenPlugin = { id -> app.openSettings(SettingsOpening(listOf(SettingsPath.Plugin(id)))) },
+        )
+    }
+    is SettingsPath.Plugin -> {
+        val plugin = app.store.settingsModel.view?.plugin(path.id)
+        val title = when {
+            plugin?.error != null -> "${plugin.name} can’t run"
+            plugin?.needsApproval == true -> "Turn on ${plugin.name}?"
+            else -> plugin?.name ?: "Plugin"
+        }
+        SettingsFrame(app, title) { view ->
+            PluginDetailRows(
+                view = view,
+                pluginId = path.id,
+                model = app.store.settingsModel,
+                api = app.store::api,
+                onOpenVoicePicker = { settingKey ->
+                    app.openSettings(SettingsOpening(listOf(SettingsPath.PluginVoice(path.id, settingKey))))
+                },
+                onOpenSetting = { setting -> app.openSettings(SettingsMap.openingOf(setting)) },
+                onClose = { app.pages.back() },
+            )
+        }
+    }
+    is SettingsPath.PluginVoice -> {
+        PluginVoicePickerPage(
+            app = app,
+            pluginId = path.pluginId,
+            settingKey = path.settingKey,
+        )
+    }
     SettingsPath.Developer -> SettingsFrame(app, "Developer", "For building and testing Life") { DeveloperRows(app, it) }
     else -> SettingsFrame(app, "Settings") { Said("This page isn’t on Android yet.", isLarge = true) }
+}
+
+/** Full-page voice picker for `SettingControl.Kind.Voice`: language button, horizontal filter chips, and LazyColumn up to 2,150+ voices. */
+@Composable
+internal fun PluginVoicePickerPage(
+    app: App,
+    pluginId: String,
+    settingKey: String,
+) {
+    val model = app.store.settingsModel
+    WhileInFront { model.refresh() }
+    val view = model.view
+    val setting = view?.setting(settingKey)
+    val titleText = setting?.label ?: "Voice"
+
+    PageFrame(app, titleText, field = { AskForChange(app, SettingsAsk.home) }) { padding ->
+        if (view == null) {
+            SettingsColumn(padding) {
+                val problem = model.problem
+                Said(problem ?: "One moment", isProblem = problem != null)
+                if (problem != null) TryAgain(app, "Try again")
+            }
+        } else {
+            PluginVoicePickerBody(
+                view = view,
+                pluginId = pluginId,
+                settingKey = settingKey,
+                model = model,
+                api = app.store::api,
+                contentPadding = padding,
+                onOpenLanguages = { options, currentLanguage ->
+                    app.pages.open(
+                        PluginVoiceLanguagePage(
+                            options = options,
+                            selectedCode = currentLanguage,
+                            onPick = { picked ->
+                                PluginVoiceCache.setFilter(pluginId, VoiceFilter(language = picked))
+                                app.pages.back()
+                            },
+                        ),
+                    )
+                },
+            )
+        }
+    }
+}
+
+/** Language selection subpage opened from the voice picker's top language button. */
+internal class PluginVoiceLanguagePage(
+    private val options: List<VoiceLanguageOption>,
+    private val selectedCode: String?,
+    private val onPick: (String?) -> Unit,
+) : SettingsPlace {
+    @Composable
+    override fun Content(app: App) {
+        PageFrame(app, "Language") { padding -> PluginVoiceLanguageRows(options, selectedCode, padding, onPick) }
+    }
 }
 
 /** What the pages of connected Lives read and open, from the app. */
@@ -236,7 +358,8 @@ private val PrivacyPage.title
 /** Settings changed right on the page, each under its name when there are several. */
 @Composable
 private fun Editors(app: App, view: SettingsView, keys: List<String>) {
-    val settings = keys.mapNotNull(view::setting).filter { it in view.listed }
+    val visible = view.listed(com.ericedouard.life.pendant.pendantPlace(app))
+    val settings = keys.mapNotNull(view::setting).filter { it in visible }
     settings.forEach { SettingEditorOf(app, view, it, isNamed = settings.size > 1) }
     if (settings.isEmpty()) Said("Your computer doesn’t have these settings.")
 }
@@ -244,7 +367,8 @@ private fun Editors(app: App, view: SettingsView, keys: List<String>) {
 @Composable
 internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
     val model = app.store.settingsModel
-    val listed = view.listed.filter { SettingsMap.home(it.key, it.section) == SettingsMap.Home.Page(area) }
+    val visible = view.listed(com.ericedouard.life.pendant.pendantPlace(app))
+    val listed = visible.filter { SettingsMap.home(it.key, it.section) == SettingsMap.Home.Page(area) }
 
     @Composable
     fun lines(vararg inPlace: String, except: List<String> = emptyList()) {
@@ -269,7 +393,7 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
                 view, model, app.store.screenToday,
                 open = { app.openSettings(SettingsOpening(listOf(SettingsPath.RememberedScreen))) },
             ) { close -> ComputerStepSheet(app, COMPUTER_SCREEN_STEP, opensAtOnce = true, close = close) }
-            view.setting(SettingsMap.TRANSCRIBER)?.takeIf { it in view.listed }?.let { SpeechRow(app, it) }
+            view.setting(SettingsMap.TRANSCRIBER)?.takeIf { it in visible }?.let { SpeechRow(app, it) }
             lines(except = SettingsMap.sleep + SettingsMap.updates + SettingsMap.connection + SettingsMap.rememberedScreen)
         }
         SettingsArea.Interruptions -> lines(
@@ -278,7 +402,6 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
         // Its choice, drawn by `AutomationArea`.
         SettingsArea.Automation -> {}
         SettingsArea.Privacy -> {
-            DataSharing(app, view)
             PrivacyPage.entries.filter { it != PrivacyPage.ConnectedApps }.forEach {
                 val line = when (it) {
                     PrivacyPage.Sources -> sourcesLine(view, model)
@@ -299,14 +422,15 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
         // Its rows stand under the picture of `AiUsageArea`.
         SettingsArea.AiUsage -> {}
     }
-    if (area != SettingsArea.Pendant || pendantState(app) == PendantState.Paired) {
+    val showsPendantSettings = pendantState(app) == PendantState.Paired || pendantPlace(app) is ReportedPendant.Place.Elsewhere
+    if (area != SettingsArea.Pendant || showsPendantSettings) {
         SettingsRow(app, SettingsPath.More(area), area.placeTitle)
     }
 }
 
 @Composable
 private fun MoreRows(app: App, view: SettingsView, area: SettingsArea) {
-    val isPaired = pendantState(app) == PendantState.Paired
+    val isPaired = pendantState(app) == PendantState.Paired || pendantPlace(app) is ReportedPendant.Place.Elsewhere
     if (area == SettingsArea.Pendant && isPaired) PendantMoreRows(app, view)
     if (area == SettingsArea.Phone) {
         SettingsRow(app, SettingsPath.TextAndSpacing, TEXT_AND_SPACING, TextPart.summary(app.look.shown(app.design)))
@@ -331,7 +455,8 @@ private fun MoreRows(app: App, view: SettingsView, area: SettingsArea) {
         SettingsMap.newSections(view).forEach { SettingsRow(app, SettingsPath.Section(it.id), it.title) }
         if (app.store.settings.isDeveloperShown) SettingsRow(app, SettingsPath.Developer, "Developer", "For building and testing Life")
     }
-    val changed = SettingsMap.changed(area, view).size
+    val place = com.ericedouard.life.pendant.pendantPlace(app)
+    val changed = SettingsMap.changed(area, view, place).size
     SettingsRow(
         app, SettingsPath.Defaults(area), "Defaults",
         when (changed) {
@@ -349,8 +474,10 @@ private fun AllRows(app: App, view: SettingsView) {
     SettingField(search, "Search settings", isOneLine = true)
     val words = search.text.trim().toString()
     val withDeveloper = app.store.settings.isDeveloperShown
-    val found = remember(view, words, withDeveloper) {
-        if (words.isEmpty()) SettingsFind.all(view, withDeveloper).filter { it.isBuilt } else SettingsFind.matching(words, view)
+    val place = com.ericedouard.life.pendant.pendantPlace(app)
+    val found = remember(view, words, withDeveloper, place) {
+        if (words.isEmpty()) SettingsFind.all(view, withDeveloper, place).filter { it.isBuilt }
+        else SettingsFind.matching(words, view, place)
     }
     view.unreadLine?.let { Said(it, isProblem = true) }
     Found(app, view, found)
@@ -398,3 +525,22 @@ private fun MessageNotificationsScreen(app: App) {
         )
     }
 }
+
+/** Only the foreground read for this connection and attempt can reveal activity. */
+@Composable
+internal fun rememberPrivacyFreshness(offline: Boolean, attempt: Int, read: suspend () -> Boolean): Boolean =
+    key(offline, attempt) {
+        var fresh by remember { mutableStateOf(false) }
+        WhileInFront {
+            if (read() && !offline) {
+                currentCoroutineContext().ensureActive()
+                try {
+                    fresh = true
+                    awaitCancellation()
+                } finally {
+                    fresh = false
+                }
+            }
+        }
+        fresh
+    }

@@ -13,6 +13,7 @@ struct ModalSheetEnvironment: DynamicProperty {
     @Environment(PlaybackStore.self) private var playback: PlaybackStore?
     @Environment(AppleHealthReader.self) private var appleHealth: AppleHealthReader?
     @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
+    @Environment(ReportedPendantStore.self) private var reportedPendant: ReportedPendantStore?
     @Environment(\.facePictures) private var facePictures
     @Environment(\.designCatalog) private var designCatalog
     @Environment(\.draftFileOpening) private var draftFileOpening
@@ -33,6 +34,7 @@ struct ModalSheetEnvironment: DynamicProperty {
             .environment(playback)
             .environment(appleHealth)
             .environment(onboarding)
+            .environment(reportedPendant)
             .environment(\.facePictures, facePictures)
             .stores(in: life)
             .environment(door)

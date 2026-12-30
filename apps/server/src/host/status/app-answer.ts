@@ -8,8 +8,11 @@ import { readOwner, readOwnerEntry } from "../../memory/identity/read-truth";
 import { readStore, storeFiles } from "../../voice-server/voice-store";
 import { conversationsHeldIn } from "../../voice-server/voice-turns";
 import { SETUP_CATALOG } from "../../wire/settings/mac-step-catalog";
-import { isBackupKeyUnsaved } from "../backups/backup";
-import { isMoveInProgress, isMoveParked } from "../backups/move-lease";
+import {
+  checkHostTakeover,
+  isMoveInProgress,
+  isMoveParked,
+} from "../backups/move-lease";
 import { readMoveReceipt } from "../backups/move-receipt";
 import { HOMESERVER_YAML } from "../bridges/bridges";
 import {
@@ -21,6 +24,7 @@ import { localKey } from "../connector/local-key";
 import { hasPairedPhone } from "../connector/oauth-store";
 import { isUpdateChecksAllowed } from "../health/update-checks-policy";
 import { runningImport } from "../integrations/unfinished-imports";
+import { isBackupKeyUnsaved } from "../platform/backup-target";
 import { setupLanguageNamesOf } from "../platform/computer";
 import { speechModeOf } from "../platform/computer-facts";
 import { hostPlatform } from "../platform/host-platform";
@@ -43,6 +47,7 @@ import {
   voicePathsHere,
 } from "../processes/voice";
 import { readAIAccountsOverview } from "../settings/ai-accounts-overview";
+import { reportingPeriodsOf } from "../settings/settings-gate";
 import { isSetUp } from "../setup/init";
 import { transcriptionStepStatus } from "../setup/mac-steps";
 
@@ -139,7 +144,7 @@ export const hasExportableRecordings = (): boolean => {
 export function appAnswer() {
   const current = settings();
   const agentService = isOn("agentService");
-  const moveParked = isMoveParked();
+  const moveParked = checkHostTakeover().stopped || isMoveParked();
   const moveSuppressed = moveParked || isMoveInProgress();
   const phonePaired = hasPairedPhone();
   return {
@@ -158,6 +163,7 @@ export function appAnswer() {
       64
     ),
     importRunning: runningImport() !== null,
+    ...reportingPeriodsOf(current.reporting),
     moveParked,
     // A move's list is still open (`move-summary.ts`): what "Finish setup" opens.
     moveUnfinished: readMoveReceipt() !== null,

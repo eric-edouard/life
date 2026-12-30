@@ -87,7 +87,7 @@ No later step rewrites the words. A misheard word stays in the transcript, and t
 
    Pauses under 3 seconds stay, so sentences are not cut apart. Sound no detector has reached counts as speech.
 
-   The iPhone leaves marked dictation and playback out of its speech upload. The raw recording still contains them, and speech that gets through can be transcribed. For the Android app, the voice server does this selection itself.
+   The iPhone leaves out-loud playback out of its speech upload. The raw recording still contains it. For the Android app, the voice server does this selection itself.
 
 4. **Speech upload** (Phone): Sends pieces of at most about 90 seconds of speech to the voice server, each ending at a pause if possible.
 

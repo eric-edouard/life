@@ -423,9 +423,15 @@ const KNOWN_V0_14_0_TOOL_GAPS: Record<string, string> = {
     "added in #4349 (owner voice teaching); an older host answers an unknown tool and the phone hides the clip teaching flow.",
   read_hey_life_request_end:
     "added in #4664; an older host answers an unknown tool, the phone reads that as no answer, and quiet alone ends the ask.",
+  estimate_history:
+    "added for Settings history time/cost preview; an older host answers an unknown tool and History shows the no-estimate state.",
+  remove_messaging_network:
+    "added for removing a messaging network from Settings; an older host answers an unknown tool and the app shows the failure.",
 };
 
 const KNOWN_V0_14_0_ARG_GAPS: Record<string, string> = {
+  "change_setting.initialReporting":
+    "Only sent after the host advertises reportingUnanswered on a fresh owner app read.",
   "change_setting.acceptsRetention":
     "Only sent for a model the host marked as potentially keeping a copy. Older hosts do not advertise retention.",
   "answer_request_for_owner.approvedEdit":

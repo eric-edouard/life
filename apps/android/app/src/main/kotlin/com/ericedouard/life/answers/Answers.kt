@@ -64,10 +64,24 @@ class Answers(
     val isOutOfReach: StateFlow<Boolean> get() = outOfReach
     val outOfReachReason: StateFlow<OutOfReachReason?> get() = outOfReachReasonFlow
     val unsureSends: StateFlow<Map<String, UnsureSend>> get() = unsure
+    /** Local remainder pairs (parentRef -> closedParent to openRemainder) synthesized between a stop and the host read. */
+    private val localRemaindersFlow = MutableStateFlow(emptyMap<String, Pair<RequestThreadItem, RequestThreadItem>>())
+    val localRemainders: StateFlow<Map<String, Pair<RequestThreadItem, RequestThreadItem>>> get() = localRemaindersFlow
     /** A card's answer ended: Life's read is due. */
     val settled: SharedFlow<String> get() = ended
 
-    fun answerGiven(ref: String): AnswerRequest? = given[ref]
+    val cardAnswers: StateFlow<Map<String, ActionRuns.CardAnswer>> get() = runs.cardAnswers
+
+    fun answerGiven(ref: String, version: String? = null): AnswerRequest? = runs.cardAnswer(ref, version)?.request ?: given[ref]
+    fun cardAnswer(ref: String, version: String? = null): ActionRuns.CardAnswer? = runs.cardAnswer(ref, version)
+    fun runningAnswer(ref: String): AnswerRequest? = runs.runningAnswer(ref)
+    fun heardAt(ref: String): Instant? = runs.heardAt(ref)
+    fun forget(ref: String) {
+        val failed = (runs[ref] as? ActionState.Failed)?.failure
+        if (failed?.mayHaveHappened == true || failed?.stopped != null) return
+        runs.forget(ref)
+        runs.forgetAnswer(ref)
+    }
 
     /** Whether an unresolved tap key for `request` under the current pairing had an attempt that may have reached Life. */
     fun isTapMayBeLost(request: AnswerRequest): Boolean = taps.isMayBeLost(request, pairing())
@@ -97,12 +111,13 @@ class Answers(
         ) return null
         val delivery = if (queueIfOutOfReach) SendTap.delivery(request, card) else DeliveryMode.SEND_NOW
         if (delivery == DeliveryMode.SEND_NOW && outOfReach.value) return null
-        if (card.mayHaveGone(request, runs[request.ref], given[request.ref], unsure.value)) return null
-        if (card.isSentInPart(runs[request.ref], given[request.ref])) return null
+        val state = runs[request.ref]
+        if (card.mayHaveGone(request, state, given[request.ref], unsure.value)) return null
+        if (card.isSentInPart(state, given[request.ref])) return null
         // Never asks for his finger for an answer that already runs.
-        if (card.verifiesOwner(request) && runs[request.ref]?.isRunning == true) return null
+        if (card.verifiesOwner(request) && state?.isRunning == true) return null
         val target = pairing()
-        return leave(request, delivery, isSend) {
+        return leave(request, delivery, isSend, card = card) {
             when {
                 card.unlocksHost(request) -> when (val outcome = unlock.unlock()) {
                     is HostUnlock.Outcome.Unlocked -> request.copy(ownerVerified = OwnerProof.from(outcome))
@@ -184,13 +199,32 @@ class Answers(
         return scope.launch { fail(last, ActionFailure.neverCame) }
     }
 
+    private val readStartedAt = mutableMapOf<Long, Instant>()
+
     /** Marks the start of a read of Life's cards; pass the number it returns to `saw`. */
-    fun beginRead(): Long = ++readTurn
+    fun beginRead(): Long {
+        val turn = ++readTurn
+        readStartedAt[turn] = runs.currentTime()
+        return turn
+    }
 
     /** The cards as Life read them last, from a read started at `readStarted` (`beginRead`). One closed by its record of
-     * his send or of his discard says so by itself; one open again in a read started after his discard succeeded was
-     * undone elsewhere: this phone's own copy goes, so the card is open here too. */
+     * his send or of his discard says so by itself; one open again in a read started after his answer finished drops
+     * the finished answer (never a running one, and never "may have gone" / "partly sent" for the same version). */
     fun saw(asks: Collection<RequestThreadItem>, readStarted: Long? = null) {
+        val refsInRead = asks.mapTo(mutableSetOf()) { it.ref }
+        if (localRemaindersFlow.value.isNotEmpty()) {
+            localRemaindersFlow.value = localRemaindersFlow.value.filterValues { (_, rem) -> rem.ref !in refsInRead }
+        }
+        val readAt = readStarted?.let { readStartedAt.remove(it) }
+        if (readAt != null) {
+            val openCards = asks.filter { it.isOpen && it.isAnswerable }.map { it.ref to it.card?.cardVersion }
+            val dropped = runs.reconcileOpenCards(openCards, readAt) { it }
+            for (ref in dropped) {
+                given -= ref
+                succeededAt -= ref
+            }
+        }
         for (ask in asks) {
             val last = given[ask.ref] ?: continue
             if (runs[ask.ref] !is ActionState.Succeeded || ask.ref in leaving) continue
@@ -207,6 +241,7 @@ class Answers(
             given -= ask.ref
             succeededAt -= ask.ref
             runs.forget(ask.ref)
+            runs.forgetAnswer(ask.ref)
         }
     }
 
@@ -267,7 +302,13 @@ class Answers(
     }
 
     /** The answer `ready` gives (null: none), sent to the pairing held at the tap and no other. One at a time per card. */
-    private fun leave(request: AnswerRequest, delivery: DeliveryMode, isSend: Boolean = false, ready: suspend () -> AnswerRequest?): Job? {
+    private fun leave(
+        request: AnswerRequest,
+        delivery: DeliveryMode,
+        isSend: Boolean = false,
+        card: RequestForOwner? = null,
+        ready: suspend () -> AnswerRequest?,
+    ): Job? {
         val target = pairing()
         if (!leaving.add(request.ref)) return null
         return scope.launch {
@@ -276,7 +317,9 @@ class Answers(
             } finally {
                 leaving -= request.ref
             }
-            if (answer != null) send(answer, target, delivery, isSend)
+            if (answer != null) {
+                send(answer, target, delivery, isSend, card = card)
+            }
         }
     }
 
@@ -348,7 +391,7 @@ class Answers(
         val priorGiven = given[request.ref]
         val alreadyUnsure = (isSend && unsure.value[request.ref]?.let { it.cardVersion == request.cardVersion } == true) ||
             (priorState is ActionState.Failed && priorGiven?.copy(ownerVerified = null) == request &&
-                (priorState.failure.mayHaveHappened || (isSend && DraftDelivery.of(priorState) == DraftDelivery.MayHaveGone)))
+                (priorState.failure.mayHaveHappened || (isSend && DraftDelivery.of(priorState) is DraftDelivery.MayHaveGone)))
         val alreadySentInPart = priorState != null && priorGiven != null && priorGiven.ref == request.ref &&
             priorGiven.cardVersion == request.cardVersion && DraftDelivery.of(priorState) is DraftDelivery.PartlySent
         if (alreadyUnsure || alreadySentInPart) {
@@ -359,11 +402,23 @@ class Answers(
         return ChatAnswerEnd.Answered(request.ref, state)
     }
 
-    private suspend fun send(request: AnswerRequest, target: String?, delivery: DeliveryMode, isSend: Boolean) {
-        sendAndWait(request, target, delivery, isSend)
+    private suspend fun send(
+        request: AnswerRequest,
+        target: String?,
+        delivery: DeliveryMode,
+        isSend: Boolean,
+        card: RequestForOwner? = null,
+    ) {
+        sendAndWait(request, target, delivery, isSend, card = card)
     }
 
-    private suspend fun sendAndWait(request: AnswerRequest, target: String?, delivery: DeliveryMode, isSend: Boolean): ActionState {
+    private suspend fun sendAndWait(
+        request: AnswerRequest,
+        target: String?,
+        delivery: DeliveryMode,
+        isSend: Boolean,
+        card: RequestForOwner? = null,
+    ): ActionState {
         follow()
         val isRunning = runs[request.ref]?.isRunning == true
         val route = AnswerRoute.of(
@@ -392,9 +447,18 @@ class Answers(
                 }
                 val state = run(request, key, route.pairingId)
                 if (runs.pairing != route.pairingId) return state
-                if (isSend && DraftDelivery.of(state) == DraftDelivery.MayHaveGone) {
+                if (isSend && DraftDelivery.of(state) is DraftDelivery.MayHaveGone) {
                     val failure = (state as? ActionState.Failed)?.failure
                     unsure.value += request.ref to UnsureSend(request.cardVersion, isLifesWord = failure?.kind == ActionFailure.LIFES_WORD)
+                }
+                val stopped = (state as? ActionState.Failed)?.failure?.stopped
+                if (isSend && stopped?.remainder != null && card != null) {
+                    val parentItem = RequestThreadItem(
+                        ref = card.ref, at = card.at, state = RequestThreadItem.State.NEEDS_YOU, isOpen = true, card = card,
+                    )
+                    parentItem.stopped(stopped, request, card.draft?.bubbleWords.orEmpty(), runs.currentTime())?.let { pair ->
+                        localRemaindersFlow.value += (card.ref to pair)
+                    }
                 }
                 ended.tryEmit(request.ref)
                 state
@@ -402,12 +466,19 @@ class Answers(
         }
     }
 
-    private suspend fun run(request: AnswerRequest, key: String, pairingId: String): ActionState {
+    private suspend fun run(
+        request: AnswerRequest,
+        key: String,
+        pairingId: String,
+    ): ActionState {
         given[request.ref] = request
         succeededAt -= request.ref
-        val run = runs.performAnswer(request, request.ref, key, succeeded = {
-            if (runs.pairing == pairingId) succeededAt[request.ref] = readTurn
-        }) { emit ->
+        val run = runs.performAnswer(
+            request, request.ref, key,
+            succeeded = {
+                if (runs.pairing == pairingId) succeededAt[request.ref] = readTurn
+            },
+        ) { emit ->
             actions.answer(request, key, pairingId, isPaired = { pairing() == pairingId }, emit)
         }
         follow()
@@ -424,7 +495,7 @@ class Answers(
     private suspend fun fail(request: AnswerRequest, failure: ActionFailure) {
         given[request.ref] = request
         succeededAt -= request.ref
-        runs.perform(request.ref) { emit ->
+        runs.performAnswer(request, request.ref, tap = null) { emit ->
             emit(ActionEvent.Started)
             emit(ActionEvent.Failed(failure))
         }
@@ -441,5 +512,6 @@ class Answers(
         given.clear()
         succeededAt.clear()
         unsure.value = emptyMap()
+        localRemaindersFlow.value = emptyMap()
     }
 }

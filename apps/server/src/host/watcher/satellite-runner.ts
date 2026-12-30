@@ -20,6 +20,8 @@ import {
   screenWords,
 } from "../processes/remember-screen";
 import { describePhotos } from "./describe-photos";
+import type { LifeApp } from "./satellite-follow";
+import { LIFE_APP, lookAfterLifeApp } from "./satellite-follow";
 import type {
   PendingCollect,
   SatelliteFetch,
@@ -35,6 +37,7 @@ import {
   markPendingPhotoBatch,
   purgeScreenSpool,
   readFilesAccess,
+  readHelperFollow,
   readHelperUpdateState,
   readHostVersion,
   readNextScreenSeq,
@@ -63,6 +66,7 @@ const FLUSH_BASE_MS = 5 * SECOND;
 const FLUSH_MAX_BACKOFF_MS = 5 * MIN;
 const CONFIG_EVERY_MS = 5 * SECOND;
 const HEARTBEAT_EVERY_MS = 5 * MIN;
+const LIFE_APP_EVERY_MS = MIN;
 const PHOTOS_EVERY_MS = 10 * MIN;
 const HTTP_TIMEOUT_MS = 15 * SECOND;
 
@@ -1044,6 +1048,18 @@ interface HelperVersionOpts {
   root?: string;
 }
 
+/** The version its host last said it runs, however long ago: what the owner's own check in the menu looks for. */
+export function satelliteHostVersion(
+  root = SATELLITE_ROOT
+): string | undefined {
+  const token = readSatelliteToken(root);
+  const host = readHostVersion(root);
+  // Also while its sign-in has to be renewed: it is still that host's helper.
+  return token !== undefined && host?.clientId === token.clientId
+    ? host.version
+    : undefined;
+}
+
 /** What the host of this very pairing said in the last 15 minutes, while its update checks are on. */
 function freshHostVersion({
   now = clock,
@@ -1084,9 +1100,19 @@ function updateFieldsOf(opts: HelperVersionOpts) {
       ? { updateState: "current" as const }
       : {};
   }
+  const clientId = readSatelliteToken(opts.root)?.clientId;
+  const watch = readHelperFollow(opts.root);
+  if (
+    watch?.isStuck === true &&
+    watch.clientId === clientId &&
+    watch.target === target
+  ) {
+    return { availableVersion: target, updateState: "needsClick" as const };
+  }
   const said = readHelperUpdateState(opts.root);
   const isCurrent =
     said?.target === target &&
+    said.clientId === clientId &&
     (said.state !== "updating" ||
       (opts.now ?? clock)().getTime() - Date.parse(said.at) <
         UPDATING_LASTS_MS);
@@ -1247,6 +1273,7 @@ export async function sendSatelliteUnpair(
 export async function runSatelliteLoop(
   signal: AbortSignal,
   opts: {
+    app?: LifeApp;
     fetchFn?: SatelliteFetch;
     now?: () => Date;
     root?: string;
@@ -1407,6 +1434,7 @@ export async function runSatelliteLoop(
     });
 
   let nextHeartbeatAt = 0;
+  let nextLifeAppAt = 0;
   let nextFlushAt = 0;
   let photoPassInFlight: Promise<void> | undefined;
   let nextConfigAt = nowOf().getTime() + CONFIG_EVERY_MS;
@@ -1476,6 +1504,20 @@ export async function runSatelliteLoop(
         });
       }
       const loopCfg = readSatelliteConfig(root);
+      if (t >= nextLifeAppAt) {
+        nextLifeAppAt = t + LIFE_APP_EVERY_MS;
+        await lookAfterLifeApp({
+          app: opts.app ?? LIFE_APP,
+          now: nowOf,
+          readTarget: () =>
+            readSatelliteConfig(root)?.paused === true
+              ? undefined
+              : satelliteUpdateTo({ now: nowOf, root }),
+          root,
+        }).catch((error: unknown) => {
+          log("run.error", { ...errorOf(error), step: "satellite.lifeApp" });
+        });
+      }
       if (
         loopCfg?.collectors.photos === true &&
         loopCfg.paused !== true &&

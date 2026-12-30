@@ -12,7 +12,9 @@
   ],
   "answers": [],
   "items": [],
-  "text": "Here is a first look at your week. Monday is light, with one call in the morning and the afternoon free. Tuesday has the dentist at ten and lunch with Morgan. Wednesday is the long day at the shop. Thursday is open.",
+  "text": "Here is a first look at your week.",
   "steerWords": "Skip Friday",
-  "pace": 1
+  "steerAnswer": "Friday is free now.",
+  "pace": 1,
+  "stepsAfterWords": 12
 }

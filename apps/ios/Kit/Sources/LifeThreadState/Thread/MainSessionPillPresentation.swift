@@ -12,16 +12,24 @@ public struct MainSessionPillPresentation: Equatable, Sendable {
             if let totalText { return "\(usedText) / \(totalText)" }
             return "\(usedText) tokens"
         }
+
+        /// How full it is, or what it holds where no limit is known.
+        public var share: String {
+            fraction.map { "\(Int(($0 * 100).rounded()))% full" } ?? "\(usedText) used"
+        }
     }
 
     public let driver: String?
     public let providerName: String?
     public let modelTitle: String
     public let effort: String?
+    public let effortFraction: Double?
     public let isCompacting: Bool
     public let context: ContextDisplay?
     public var contextText: String { context?.summary ?? "Unknown" }
     public let cacheText: String
+    /// Life's warmth and how full its context is, on one line.
+    public var standing: String { [cacheText, context?.share].compactMap { $0 }.joined(separator: " · ") }
     public let pendingSwitchText: String?
     public let hasKnownModel: Bool
 
@@ -68,6 +76,7 @@ public struct MainSessionPillPresentation: Equatable, Sendable {
 
         let rawEffort = status?.effort?.trimmingCharacters(in: .whitespacesAndNewlines)
         self.effort = rawEffort?.isEmpty == false ? rawEffort : nil
+        self.effortFraction = MainSessionPickerModel(status: status, settings: settings).currentEffortFraction
 
         if let ctx = status?.context {
             let usedText = Self.formatTokens(ctx.usedTokens)

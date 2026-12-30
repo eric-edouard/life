@@ -259,16 +259,18 @@ class DictationCoreTest {
             assertTrue(clip.pcmFile.exists())
             val host = DictationHost(engine, scope)
             host.onPairingChanged()
+            assertNull(engine.state.value.problem)
+            assertNull(engine.state.value.activeRecoveryId)
             host.restorePendingRecovery(recovery)
             assertEquals(1, attempts)
             assertEquals(id, engine.state.value.activeRecoveryId)
-            assertEquals(Dictation.Problem.NotWrittenRetry(encoded), engine.state.value.problem)
+            assertEquals(Dictation.Problem.NotWrittenRetry(prefix + byteArrayOf(2)), engine.state.value.problem)
             assertFalse(engine.state.value.isSending)
             assertArrayEquals(prefix + byteArrayOf(2), recovery.loadPcm(id))
             engine.fix { error("unexpected settings") }
             val landed = engine.state.value.landed!!
             assertFalse(landed.sends)
-            assertEquals("first few words and the rest", landed.words)
+            assertEquals("first few words", landed.words)
             assertEquals(prefix.size + 1L, clip.pcmFile.length())
             engine.confirmLanded(landed.recoveryId)
             assertFalse(clip.pcmFile.exists())
@@ -443,5 +445,12 @@ class DictationCoreTest {
         } finally {
             testScope.cancel()
         }
+    }
+
+    @Test fun dictationMicSemanticsMarksWritingDisabled() {
+        assertEquals(DictationMicSemantics("Dictate", isDisabled = false), dictationMicSemantics(Dictation.Phase.Rest))
+        assertEquals(DictationMicSemantics("Stop dictation", isDisabled = false), dictationMicSemantics(Dictation.Phase.Starting))
+        assertEquals(DictationMicSemantics("Stop dictation", isDisabled = false), dictationMicSemantics(Dictation.Phase.Listening))
+        assertEquals(DictationMicSemantics("Dictate", isDisabled = true), dictationMicSemantics(Dictation.Phase.Writing))
     }
 }

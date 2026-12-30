@@ -129,6 +129,9 @@ const github = (
     if (args[1] === "watch" && ends !== "success") {
       throw new Error("run failed");
     }
+    if (args.includes("--log-failed")) {
+      return "Archive  Chat too slow: 450000000000 instructions, main thread: Rows.lookup\n";
+    }
     if (args.includes("conclusion,jobs")) {
       if (ends === "unreadable") {
         throw new Error("network");
@@ -342,6 +345,32 @@ await runCompileCommand([${JSON.stringify(command)}], ${JSON.stringify(dir)});
     });
   });
 
+  it("exit 65 carries only the speed summary, even between noisy build and cleanup output", async () => {
+    await withScratchDir("life-slow-", async (dir) => {
+      const reason =
+        "Chat too slow: 450000000000 instructions, over 2x good (166000000000). Main thread: 40 Rows.lookup";
+      const command = await script(
+        join(dir, "slow"),
+        `#!/bin/sh\nprintf '%20000s\\n' x >&2\necho '${reason}' >&2\nprintf '%20000s\\n' y >&2\nexit 65\n`
+      );
+      const hub = github("success");
+      await expect(away(dir, command, hub).run()).rejects.toThrow(
+        new LaunchCheckFailed(reason)
+      );
+      expect(hub.calls).toStrictEqual([]);
+    });
+  });
+
+  it("carries the hosted archive slowdown into the failure too", async () => {
+    await withScratchDir("hosted-slow-", async (dir) => {
+      await expect(
+        away(dir, "/usr/bin/false", github("Archive failed")).run()
+      ).rejects.toThrow(
+        "Chat too slow: 450000000000 instructions, main thread: Rows.lookup"
+      );
+    });
+  });
+
   it("a command whose 1 MB launch check failed (exit 65) fails the commit and never falls back to GitHub", async () => {
     await withScratchDir("life-launch-fail-", async (dir) => {
       const command = await script(
@@ -350,7 +379,7 @@ await runCompileCommand([${JSON.stringify(command)}], ${JSON.stringify(dir)});
       );
       const hub = github("success");
       await expect(away(dir, command, hub).run()).rejects.toThrow(
-        LaunchCheckFailed
+        "1 MB launch check failed"
       );
       expect(hub.calls).toStrictEqual([]);
     });

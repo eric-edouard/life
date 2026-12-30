@@ -23,7 +23,7 @@ Each QR code works once for 5 minutes. Keep the screen private while it is shown
 
 ## Pair a Mac
 
-Opening the Mac app on the same Mac running Life pairs it locally without a QR code. For a second Mac that sends photos and screen words, see [Add a second Mac](add-a-second-mac.md).
+Opening the Mac app on the same Mac running Life pairs it locally without a QR code. For a second Mac that sends photos and screen words, and for the app there, see [Add a second Mac](add-a-second-mac.md).
 
 ## Remove a device or lost phone
 
@@ -31,7 +31,7 @@ Opening the Mac app on the same Mac running Life pairs it locally without a QR c
 2. Tap the device, then tap **Revoke** and confirm.
 3. If you lost a phone, lock or erase it with Find My or Find My Device, and change your Mac password if you saved it for Unlock.
 
-Removing a phone ends its access to Life, including screen control and recordings. Notifications without your text can still reach it for a while. Reconnecting requires a new QR code.
+Removing a phone ends its access to Life, including screen control and recordings. Life deletes its notification tokens and stops sending it notifications. If the voice server is not running, Life deletes them before it sends its next notification. Reconnecting requires a new QR code.
 
 ## What can go wrong
 

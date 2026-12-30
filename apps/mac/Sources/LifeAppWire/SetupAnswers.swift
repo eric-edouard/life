@@ -26,6 +26,8 @@ public enum SetupReportStatus: String, Decodable, Sendable {
 public struct SetupSettings: Decodable, Sendable {
     /// Configured AI engine (`claude`, `codex`, `openrouter`), when set.
     public let engine: String?
+    /// Whether the owner explicitly deferred AI setup (`init --engine later`).
+    public let aiDeferred: Bool?
     /// Enabled source names.
     public let sources: [String]?
     public let host: Host?

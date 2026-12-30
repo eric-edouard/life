@@ -111,8 +111,15 @@ class LifeActions(
         private fun stoppedFailure(stopped: AnswerResult.Stopped): ActionFailure {
             val went = "${stopped.sent} of ${stopped.of} sent."
             val isSure = stopped.remainder != null
+            val why = stopped.why.trim()
+            val whySentence = if (why.isEmpty()) "" else if (why.last() in ".!?") why else "$why."
+            val reason = if (isSure) {
+                if (whySentence.isEmpty()) went else "$went $whySentence"
+            } else {
+                if (why.isEmpty()) "$went The next may have gone." else "$went The next may have gone ($why)."
+            }
             return ActionFailure(
-                if (isSure) "$went Not sent: ${stopped.why}" else "$went The next may have gone (${stopped.why}).",
+                reason,
                 isRetryAllowed = isSure, mayHaveHappened = !isSure, stopped = stopped,
             )
         }

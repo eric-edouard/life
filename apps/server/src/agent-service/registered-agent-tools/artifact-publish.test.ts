@@ -26,6 +26,7 @@ import type { TestAgentService } from "../test-support/test-agent-service";
 import {
   advance,
   agentToolRpcOf,
+  ahead,
   callAgentToolOf,
   flush,
   setup,
@@ -228,10 +229,10 @@ test("the main session publishes on his words of this turn; an update keeps the 
 
 test("a worker publishes on an ask the main session handed it, and on nothing else", async () => {
   const { t, worker } = opened();
-  const other = register(t.agentService, { brief: "Other", runtime: "claude" });
   const { artifactId } = draft("<p>game</p>");
-  const otherAsk = await handed(t, other, OTHER_ASK);
   const ask = await handed(t, worker, ASK);
+  const other = register(t.agentService, { brief: "Other", runtime: "claude" });
+  const otherAsk = await handed(t, other, OTHER_ASK);
   const publish = (args: object) =>
     call(t, worker, "publish_web_page", { artifactId, ...args });
 
@@ -254,6 +255,25 @@ test("a worker publishes on an ask the main session handed it, and on nothing el
     { ref: "start-held:made-up" }
   );
   await receiveSpokenAndForwardedOwnerAsks(t.agentService);
+  // Newer words wait for the worker's next turn before it can publish.
+  expect(await publish({ ask })).toContain(
+    "he said more since this turn began"
+  );
+  await call(t, worker, "set_assignment_wake_conditions", {
+    events: [],
+    reason: "read newer words",
+    until: ahead(30 * MIN),
+  });
+  const session =
+    t.agentService.db
+      .query<{ session: string }, [string]>(
+        "select session from agent where id = ?"
+      )
+      .get(worker)?.session ?? "";
+  t.fake.exit(session);
+  await flush();
+  await wakeDue(t.agentService);
+  await flush();
   expect(
     await call(t, worker, "read_forwarded_owner_ask", { ask: tapped })
   ).toContain("A game to play");

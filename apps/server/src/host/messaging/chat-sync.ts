@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { clock, MIN, realTime } from "../../core/clock";
 import { isSameStamp, readFileStamp } from "../../core/file-stamp";
 import { fileAt, foldersOf, onFileChange } from "../../core/file-trigger";
+import { checkHostTakeover } from "../../core/host-lease";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import {
@@ -39,10 +40,12 @@ import {
 } from "../../sources/matrix/matrix-service";
 import type { Descriptor } from "../../sources/shared/contract";
 import type { ReadThrough } from "../../wire/chat-message";
+import { healBridges } from "../bridges/bridges";
 import {
   isPortalJoinGateOpen,
   PORTAL_JOINS,
   readPortalJoins,
+  recordPortalJoinProof,
 } from "../bridges/portal-joins";
 import { supervisedJob } from "../health/job-status";
 import { readNetworkIntegrationReads } from "../integrations/integrations";
@@ -79,6 +82,8 @@ export interface ChatSyncDeps {
     refs: ReadonlySet<string>
   ) => { chat: string; source: SourceName }[];
   copyNowDir: string;
+  /** Milliseconds on a clock no correction moves, for spacing the joins. */
+  elapsed: () => number;
   /** Whether someone types in iMessage chat `chat` (`readImessageTyping`): undefined when it can't be read. */
   imessageTyping: (chat: string) => Promise<boolean | undefined>;
   /** What Life read off files, by ref (`readFiles`). */
@@ -96,6 +101,8 @@ export interface ChatSyncDeps {
   /** The names `users` show in `room`. */
   namesOf: (room: string, users: string[]) => string[];
   now: () => number;
+  /** Runs after an automatic one-room join proof records pass or fail (`healBridges`). */
+  onProofChanged?: () => Promise<unknown> | void;
   owner: string;
   path: string;
   portalJoins: string;
@@ -158,6 +165,7 @@ export const chatSyncDepsNow = (): ChatSyncDeps => ({
       return d && "read" in d ? (d.read?.(filesReadSince()) ?? []) : [];
     }),
   copyNowDir: COPY_NOW_DIR,
+  elapsed: () => performance.now(),
   files: readFiles,
   imessageTyping: (chat) =>
     typingSource()?.messaging?.readTyping?.(chat) ?? Promise.resolve(false),
@@ -175,6 +183,7 @@ export const chatSyncDepsNow = (): ChatSyncDeps => ({
   ),
   namesOf: (room, users) => memberNamesOf(room, users),
   now: (): number => clock().getTime(),
+  onProofChanged: () => healBridges(),
   owner: OWNER,
   path: CHAT_CHANGES,
   portalJoins: PORTAL_JOINS,
@@ -504,10 +513,10 @@ export function expireTyping(db: Database, deps: ChatSyncDeps): void {
 }
 
 /**
- * Joins his invited portals (an invite some source's `chatOfRoom` claims; a bot's DM, a space or any other invite is
- * never joined) once the portal joins gate is open, tried once while still invited (`tried`); none, ever, while it is
- * closed. The invites are read at the homeserver, so those from before the gate opened are joined too. A failed join
- * is skipped for that room alone and not retried while it is still an invite (a stale invite to a torn-down portal
+ * Joins the next of his invited portals (an invite some source's `chatOfRoom` claims; a bot's DM, a space or any other
+ * invite is never joined) once the portal joins gate is open, tried once while still invited (`tried`); none, ever,
+ * while it is closed. One a call: a first pass can hold hundreds, and the homeserver refuses joins sent together. The
+ * invites are read at the homeserver, so those from before the gate opened are joined too. A failed join is skipped for that room alone and not retried while it is still an invite (a stale invite to a torn-down portal
  * keeps failing); the gate and double puppeting stay as they are for every other room. A restart forgets `tried`, so
  * such a room is tried once more per run.
  */
@@ -517,25 +526,84 @@ const pruneTriedInvites = (tried: Set<string>, invited: Set<string>): void => {
   }
 };
 
+const proofInFlightFor = new WeakSet<Set<string>>();
+
 export function joinInvitedPortals(
-  deps: Pick<ChatSyncDeps, "invited" | "join" | "portalJoins" | "sources">,
+  deps: Pick<
+    ChatSyncDeps,
+    "invited" | "join" | "now" | "onProofChanged" | "portalJoins" | "sources"
+  >,
   tried: Set<string>
 ): void {
-  if (!isPortalJoinGateOpen(readPortalJoins(deps.portalJoins))) {
+  if (checkHostTakeover().stopped) {
+    return;
+  }
+  const gate = readPortalJoins(deps.portalJoins);
+  if (gate.failedWhy !== null) {
     return;
   }
   const sources = deps.sources();
   const invited = new Set(deps.invited());
   pruneTriedInvites(tried, invited);
-  const portals = [...invited].filter(
+  const room = [...invited].find(
     (r) => !tried.has(r) && chatOfRoom(sources, r) !== undefined
   );
-  for (const room of portals) {
-    tried.add(room);
-    deps.join(room).catch((error: unknown) => {
-      log("run.error", { ...errorOf(error), room, step: "chat-sync.join" });
-    });
+  if (room === undefined) {
+    return;
   }
+  if (!isPortalJoinGateOpen(gate)) {
+    if (proofInFlightFor.has(tried)) {
+      return;
+    }
+    tried.add(room);
+    proofInFlightFor.add(tried);
+    void (async () => {
+      let changed = false;
+      try {
+        await deps.join(room);
+        // Re-read immediately before recording pass so a concurrent manual --fail or --pass is never overwritten.
+        const current = readPortalJoins(deps.portalJoins);
+        if (current.failedWhy === null && current.passedAt === null) {
+          recordPortalJoinProof({ kind: "proof-room", room }, deps.portalJoins);
+          recordPortalJoinProof(
+            { at: new Date(deps.now()).toISOString(), kind: "pass" },
+            deps.portalJoins
+          );
+          changed = true;
+        }
+      } catch (error: unknown) {
+        const why = error instanceof Error ? error.message : String(error);
+        recordPortalJoinProof(
+          { kind: "fail", why: why || "join failed" },
+          deps.portalJoins
+        );
+        changed = true;
+        log("run.error", {
+          ...errorOf(error),
+          room,
+          step: "chat-sync.join-proof",
+        });
+      } finally {
+        proofInFlightFor.delete(tried);
+      }
+      if (changed && deps.onProofChanged) {
+        try {
+          await deps.onProofChanged();
+        } catch (error: unknown) {
+          log("run.error", {
+            ...errorOf(error),
+            room,
+            step: "chat-sync.join-proof-heal",
+          });
+        }
+      }
+    })();
+    return;
+  }
+  tried.add(room);
+  deps.join(room).catch((error: unknown) => {
+    log("run.error", { ...errorOf(error), room, step: "chat-sync.join" });
+  });
 }
 
 /**
@@ -741,6 +809,8 @@ export const IMESSAGE_TYPING_EVERY_MS = 5000;
 const REACH_EVERY_MS = 30_000;
 /** How long the `/sync` loop waits after a failed call, or while he has no homeserver account. */
 const SYNC_RETRY_MS = 30_000;
+/** How often one portal is joined at most: Synapse takes one join per 10 s of a user (`rc_joins.local`). */
+const JOIN_EVERY_MS = 12_000;
 /** How often an in-place store's files are stat'ed, and the fallback beside it. */
 const IN_PLACE_STAT_MS = 500;
 const IN_PLACE_FALLBACK_MS = 5000;
@@ -788,6 +858,7 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
 
   // The service lock owns this producer; each long poll publishes its own outcome.
   const tried = new Set<string>();
+  let joinedAt = Number.NEGATIVE_INFINITY;
   const syncJob = supervisedJob({
     every: SYNC_RETRY_MS,
     isQuietWhileFailing: true,
@@ -796,7 +867,10 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
       const answer = await deps.sync(cursorOf(db, MATRIX_SYNC));
       if (!isStopped && answer) {
         applySyncAnswer(db, deps, answer);
-        joinInvitedPortals(deps, tried);
+        if (deps.elapsed() - joinedAt >= JOIN_EVERY_MS) {
+          joinInvitedPortals(deps, tried);
+          joinedAt = deps.elapsed();
+        }
       }
       return Boolean(answer);
     },

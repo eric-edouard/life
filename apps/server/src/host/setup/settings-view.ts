@@ -19,7 +19,11 @@ import {
 } from "../../core/settings";
 import { hiddenSourcesLineOf } from "../../memory/corrections/hidden-sources";
 import { readMeSync, readOwnerEntry } from "../../memory/identity/read-truth";
-import { llmFor, providerBySetupInstance, providerOf } from "../../models/llm";
+import {
+  llmFor,
+  providerBySetupInstance,
+  providerStatusOf,
+} from "../../models/llm";
 import {
   DEFAULT_OPENROUTER_MODEL,
   ensureModelEndpoints,
@@ -29,7 +33,10 @@ import {
   retentionLabel,
 } from "../../models/runtime-auth";
 import type { OpenRouterCatalogModel } from "../../models/runtime-auth";
-import { listPluginSettingRows } from "../../plugins/plugin-settings";
+import {
+  listPluginSettingRows,
+  listSettingsPlugins,
+} from "../../plugins/plugin-settings";
 import { goalPartsOf } from "../../records/owner-text";
 import { ownerNameOf } from "../../records/people-file";
 import {
@@ -59,6 +66,7 @@ import type { HostComputer } from "../platform/computer-facts";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import { readHostPower } from "../platform/never-sleep";
 import { readUnlock } from "../platform/unlock-mac";
+import { readVoiceRecognition } from "../processes/voice-recognition";
 import type { AIAccountsOverview } from "../settings/ai-accounts-overview";
 import {
   activeAccountLimitOf,
@@ -232,7 +240,7 @@ const readOpenRouterOverlay = (
 ): Promise<OpenRouterOverlay> | undefined => {
   const usesMemory = [current.engine, current.backfillEngine].some(
     (engine) =>
-      engine !== undefined && providerOf(engine).hasSpeedRouting === true
+      engine !== undefined && providerStatusOf(engine).hasSpeedRouting === true
   );
   const isOpenRouterActive = usesMemory || selectedPiModels(current).size > 0;
   const hasPiAccount =
@@ -283,11 +291,18 @@ const overlayRowOf = (
     | undefined;
 } => {
   const service = current.agentService;
+  if (d.key === "agentAccess") {
+    return {
+      caption:
+        "Applies to new work only. Prior work, including on another computer, can still be running; use Stop in Agents or check a disconnected computer. Isolated needs OpenRouter connected and selected for Ask Life and agents. Tasks with another AI or project override will not start until their AI uses a supported OpenRouter model.",
+      choices: d.choices,
+    };
+  }
   if (d.key === "memoryTier") {
     const lines: string[] = [];
     for (const engine of new Set([current.engine, current.backfillEngine])) {
       if (engine === undefined) continue;
-      const p = providerOf(engine);
+      const p = providerStatusOf(engine);
       if (!p.hasSubscriptionTier) continue;
       const { model, effort } = llmFor("main", engine);
       lines.push(
@@ -566,6 +581,10 @@ async function readSettingsViewBody(
       (q.key === undefined || r.key === q.key) &&
       (q.section === undefined || r.section === q.section)
   );
+  const plugins =
+    q.key === undefined && (q.section === undefined || q.section === "plugins")
+      ? listSettingsPlugins()
+      : [];
   if (q.key !== undefined && defs.length === 0 && pluginRows.length === 0) {
     throw new Error(
       `Not done: no setting \`${q.key}\`. Settings: ${keysNear(q.key)}.`
@@ -728,16 +747,25 @@ async function readSettingsViewBody(
         ?.myConversationsNeeds,
     }),
     ...(includes("profile") && { profile: readProfile() }),
+    ...(plugins.length > 0 && { plugins }),
     // The sources he hid from memory, as the fact an agent reads (`hiddenSourcesLineOf`).
     ...(includes("sources") &&
       hiddenFromMemory !== undefined && { hiddenFromMemory }),
     // What never sleep is doing now (Your Mac / Your PC's live line); unlock stays uncached.
     ...(includes("host") &&
       (readHost ? await readHost() : await readDefaultHost(windows, scopeKey))),
+    // Mac-only local speech model consent & download state (Windows asks via its own setup installer).
+    ...(!windows &&
+      (includes("host") || includes("pendant")) &&
+      (await (async () => {
+        const speechModels = await readVoiceRecognition().catch(() => null);
+        return speechModels ? { speechModels } : {};
+      })())),
     sections: SETTING_SECTIONS.filter(
       (s) =>
         defs.some((d) => d.section === s.id) ||
         pluginRows.some((r) => r.section === s.id) ||
+        (s.id === "plugins" && plugins.length > 0) ||
         steps.some((m) => m.section === s.id)
     ).map((section) => ({
       ...section,

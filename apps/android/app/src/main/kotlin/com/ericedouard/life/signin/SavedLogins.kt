@@ -4,8 +4,11 @@ import android.content.SharedPreferences
 import com.ericedouard.life.answers.OwnerCheck.Outcome
 import com.ericedouard.life.toasts.Toast
 import com.ericedouard.life.toasts.Toasts
+import java.security.SecureRandom
 import java.util.Base64
 import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,9 +24,11 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
-/** One login saved on this phone: `site` is its `siteOf`; `sealed` its password, which only his check opens. */
+/** One login saved on this phone: `site` is its `siteOf`; `sealed` its password, which only his check opens.
+ * Batch-imported logins wrap an ephemeral batch AES key under `LoginKey` in `wrappedKey` so one unlock saves the
+ * whole batch while every read still requires a fresh per-use Keystore unlock. */
 @Serializable
-data class SavedLogin(val site: String, val account: String, val sealed: String) {
+data class SavedLogin(val site: String, val account: String, val sealed: String, val wrappedKey: String? = null) {
     val words: String get() = "Sign in with saved login · $account"
 
     fun isFor(site: String, account: String) = this.site == site && this.account == account
@@ -120,14 +125,37 @@ class SavedLogins(
 
     /** One login's password, after his check. */
     suspend fun read(login: SavedLogin): Read = try {
-        val sealed = Base64.getDecoder().decode(login.sealed)
-        val cipher = withContext(Dispatchers.IO) { key.cipher(sealed.copyOf(LoginKey.IV)).also { if (it == null) lose() } }
-        if (cipher == null) Read.Not(LOST)
-        else when (val outcome = check("Sign in to ${login.site}", cipher)) {
-            is Outcome.NotPassed -> Read.Not(outcome.why)
-            is Outcome.Passed -> withContext(Dispatchers.IO) {
-                cipher.updateAAD(boundTo(login.site, login.account))
-                Read.Password(cipher.doFinal(sealed, LoginKey.IV, sealed.size - LoginKey.IV).decodeToString())
+        val wrapped = login.wrappedKey
+        if (wrapped == null) {
+            val sealed = Base64.getDecoder().decode(login.sealed)
+            val cipher = withContext(Dispatchers.IO) { key.cipher(sealed.copyOf(LoginKey.IV)).also { if (it == null) lose() } }
+            if (cipher == null) Read.Not(LOST)
+            else when (val outcome = check("Sign in to ${login.site}", cipher)) {
+                is Outcome.NotPassed -> Read.Not(outcome.why)
+                is Outcome.Passed -> withContext(Dispatchers.IO) {
+                    cipher.updateAAD(boundTo(login.site, login.account))
+                    Read.Password(cipher.doFinal(sealed, LoginKey.IV, sealed.size - LoginKey.IV).decodeToString())
+                }
+            }
+        } else {
+            val wrappedBytes = Base64.getDecoder().decode(wrapped)
+            val wrapCipher = withContext(Dispatchers.IO) { key.cipher(wrappedBytes.copyOf(LoginKey.IV)).also { if (it == null) lose() } }
+            if (wrapCipher == null) Read.Not(LOST)
+            else when (val outcome = check("Sign in to ${login.site}", wrapCipher)) {
+                is Outcome.NotPassed -> Read.Not(outcome.why)
+                is Outcome.Passed -> withContext(Dispatchers.IO) {
+                    wrapCipher.updateAAD(BATCH_WRAP_AAD)
+                    val batchKeyBytes = wrapCipher.doFinal(wrappedBytes, LoginKey.IV, wrappedBytes.size - LoginKey.IV)
+                    try {
+                        val sealed = Base64.getDecoder().decode(login.sealed)
+                        val dataCipher = Cipher.getInstance("AES/GCM/NoPadding")
+                        dataCipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(batchKeyBytes, "AES"), GCMParameterSpec(128, sealed, 0, LoginKey.IV))
+                        dataCipher.updateAAD(boundTo(login.site, login.account))
+                        Read.Password(dataCipher.doFinal(sealed, LoginKey.IV, sealed.size - LoginKey.IV).decodeToString())
+                    } finally {
+                        batchKeyBytes.fill(0)
+                    }
+                }
             }
         }
     } catch (e: CancellationException) {
@@ -153,6 +181,89 @@ class SavedLogins(
     /** Whether it is gone. */
     suspend fun delete(login: SavedLogin): Boolean =
         withContext(Dispatchers.IO) { change { kept -> kept.filterNot { it.isFor(login.site, login.account) } } }
+
+    /** Saves a bounded batch of validated imported logins with ONE biometric unlock and ONE atomic commit.
+     * Each password is sealed with an ephemeral 256-bit AES-GCM batch key wrapped under Keystore `LoginKey`,
+     * so every subsequent `read()` still requires a fresh per-use hardware unlock. */
+    suspend fun importBatch(
+        candidates: List<ImportCandidate>,
+        conflictPolicy: ImportConflictPolicy = ImportConflictPolicy.KeepExisting,
+    ): ImportBatchResult {
+        if (candidates.isEmpty()) return ImportBatchResult(0, 0, 0, 0)
+        if (!hasScreenLock()) return ImportBatchResult(0, 0, 0, candidates.size)
+        val existingIds = list().map { "${it.site}|${it.account}" }.toSet()
+        val seen = mutableSetOf<String>()
+        val toWrite = mutableListOf<ImportCandidate>()
+        var preSkipped = 0
+
+        for (candidate in candidates) {
+            if (!seen.add(candidate.id)) {
+                preSkipped += 1
+                continue
+            }
+            if (candidate.id in existingIds && conflictPolicy == ImportConflictPolicy.KeepExisting) {
+                preSkipped += 1
+                continue
+            }
+            toWrite += candidate
+        }
+        if (toWrite.isEmpty()) return ImportBatchResult(saved = 0, updated = 0, skipped = preSkipped, failed = 0)
+
+        val batchKeyBytes = ByteArray(32).also(SecureRandom()::nextBytes)
+        return try {
+            val wrapCipher = withContext(Dispatchers.IO) { cipherToSave() }
+            val prompt = if (toWrite.size == 1) "Save your login for ${toWrite[0].site}" else "Save ${toWrite.size} logins on this phone"
+            if (check(prompt, wrapCipher) !is Outcome.Passed) {
+                return ImportBatchResult(saved = 0, updated = 0, skipped = preSkipped, failed = toWrite.size)
+            }
+            withContext(Dispatchers.IO) {
+                wrapCipher.updateAAD(BATCH_WRAP_AAD)
+                val wrappedKey = Base64.getEncoder().encodeToString(wrapCipher.iv + wrapCipher.doFinal(batchKeyBytes))
+                val batchSpec = SecretKeySpec(batchKeyBytes, "AES")
+                val rng = SecureRandom()
+                val sealedEntries = toWrite.map { candidate ->
+                    val iv = ByteArray(LoginKey.IV).also(rng::nextBytes)
+                    val dataCipher = Cipher.getInstance("AES/GCM/NoPadding")
+                    dataCipher.init(Cipher.ENCRYPT_MODE, batchSpec, GCMParameterSpec(128, iv))
+                    dataCipher.updateAAD(boundTo(candidate.site, candidate.account))
+                    val sealed = Base64.getEncoder().encodeToString(iv + dataCipher.doFinal(candidate.password.toByteArray()))
+                    SavedLogin(candidate.site, candidate.account, sealed, wrappedKey)
+                }
+                var saved = 0
+                var updated = 0
+                var skipped = preSkipped
+                val committed = change { kept ->
+                    val current = kept.toMutableList()
+                    for (entry in sealedEntries) {
+                        val idx = current.indexOfFirst { it.isFor(entry.site, entry.account) }
+                        if (idx >= 0) {
+                            if (conflictPolicy == ImportConflictPolicy.KeepExisting) {
+                                skipped += 1
+                            } else {
+                                current[idx] = entry
+                                updated += 1
+                            }
+                        } else {
+                            current += entry
+                            saved += 1
+                        }
+                    }
+                    current
+                }
+                if (committed) {
+                    ImportBatchResult(saved = saved, updated = updated, skipped = skipped, failed = 0)
+                } else {
+                    ImportBatchResult(saved = 0, updated = 0, skipped = preSkipped, failed = toWrite.size)
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            ImportBatchResult(saved = 0, updated = 0, skipped = preSkipped, failed = toWrite.size)
+        } finally {
+            batchKeyBytes.fill(0)
+        }
+    }
 
     /** Whether what he saved went with the phone's screen lock, until he saves again. */
     val wereLost: Boolean get() = prefs.getBoolean(WERE_LOST, false)
@@ -192,6 +303,7 @@ class SavedLogins(
 
         /** Sealed into each password, so it opens as that login's alone. */
         private fun boundTo(site: String, account: String) = "$site\n$account".toByteArray()
+        private val BATCH_WRAP_AAD = "saved-logins-batch-wrap".toByteArray()
     }
 }
 

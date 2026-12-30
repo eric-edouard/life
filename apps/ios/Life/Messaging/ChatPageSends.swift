@@ -174,7 +174,9 @@ struct ChatPageSends: View {
                     message(
                         part, look: look, opensRun: part.id == 0 && !joins, closesRun: part.id == parts.count - 1,
                         quote: part.id == 0 ? quote(in: one.card) : nil,
-                        formatting: chat.takes(in: one.card.chat)?.formatting
+                        formatting: chat.takes(in: one.card.chat)?.formatting,
+                        translation: sentTranslation(
+                            for: one.card.draft, bubble: part.bubble, original: part.words, look: look)
                     )
                     .opacity(isPending ? Metrics.Opacity.pending : 1)
                     .sendingBubble(part.words.isEmpty ? part.file?.name ?? "" : part.words, isPending: isPending)
@@ -193,7 +195,7 @@ struct ChatPageSends: View {
     /// One message he sends, in the bubbles and at the size `MessageRow` gives it: its file, its quote, its words.
     private func message(
         _ part: OwnerComposedMessage.Part, look: ChatLook, opensRun: Bool, closesRun: Bool, quote: MessageQuote?,
-        formatting: [String]? = nil
+        formatting: [String]? = nil, translation: ChatTranslation? = nil
     ) -> some View {
         let isCaptioned = !look.isCaptionApart && !part.words.isEmpty && part.file?.isPictured == true
         return VStack(alignment: .trailing, spacing: Metrics.Spacing.optical) {
@@ -204,12 +206,27 @@ struct ChatPageSends: View {
                 TextBubble(
                     text: part.words, look: look, isMine: true,
                     isFirstOfRun: opensRun && (part.file == nil || isCaptioned),
-                    isLastOfRun: closesRun, quote: quote, formatting: formatting
+                    isLastOfRun: closesRun, quote: quote, formatting: formatting,
+                    translation: translation
                 ) {
                     if isCaptioned, let file = part.file { fileBubble(file, look: look, isCaptioned: true) }
                 }
             }
         }
+    }
+
+    private func sentTranslation(
+        for draft: OwnerComposedMessage.Draft, bubble i: Int, original: String, look: ChatLook
+    ) -> ChatTranslation? {
+        let raw =
+            draft.translations.flatMap { $0.indices.contains(i) ? $0[i] : nil }
+            ?? (i == 0 ? draft.translation : nil)
+        guard let text = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty, text != original else {
+            return nil
+        }
+        let into = messaging.list.read.value?.owner.translateInto ?? "en"
+        return ChatTranslation(
+            translation: ChatMessage.Translation(into: into, text: text), original: original, ink: look.ink(.sent))
     }
 
     private func fileBubble(
@@ -241,18 +258,23 @@ struct ChatPageSends: View {
         _ one: ChatSends.Outgoing, words: [String], look: ChatLook, failure: ActionFailure
     ) -> some View {
         let delivery = DraftDelivery(.failed(failure, steps: []))
-        let went: Int = if case .partlySent(let sent, _) = delivery { sent } else { 0 }
+        let went: Int =
+            switch delivery {
+            case .partlySent(let sent, _), .mayHaveGone(let sent): sent
+            default: 0
+            }
         // Those the page shows are not drawn twice; the one that says what went wrong always stays.
-        let first = min(sends.landed(one.ref), delivery == .mayHaveGone ? words.count - 1 : went)
+        let first = min(sends.landed(one.ref), delivery.isMayHaveGone ? words.count - 1 : went)
         VStack(alignment: .trailing, spacing: Metrics.Spacing.optical) {
             ForEach(max(first, 0)..<words.count, id: \.self) { i in
                 if i < went {
                     TextBubble(
                         text: words[i], look: look, isMine: true, isFirstOfRun: i == 0,
                         isLastOfRun: i == words.count - 1,
-                        formatting: chat.takes(in: one.card.chat)?.formatting
+                        formatting: chat.takes(in: one.card.chat)?.formatting,
+                        translation: sentTranslation(for: one.card.draft, bubble: i, original: words[i], look: look)
                     ) { EmptyView() }
-                } else if delivery == .mayHaveGone {
+                } else if delivery.isMayHaveGone {
                     NotSentBubble(
                         text: words[i],
                         outcome: i == words.count - 1
@@ -281,10 +303,11 @@ struct ChatPageSends: View {
             return proof.isSent ? total : 0
         case .failed(let failure, _):
             if let stopped = failure.stopped { return stopped.sent }
-            let isAllConfirmed: Bool = state.steps.contains { step in
-                step.kind == .confirmed && step.passedAt != nil && step.detail["part"] == step.detail["of"]
+            guard let step = state.steps.first(where: { $0.kind == .confirmed && $0.passedAt != nil }) else {
+                return 0
             }
-            return isAllConfirmed ? total : 0
+            if step.detail["part"] == step.detail["of"] { return total }
+            return step.detail["part"].flatMap(Int.init) ?? 1
         case .idle, .running:
             guard let step = state.steps.first(where: { $0.kind == .confirmed && $0.passedAt != nil }) else {
                 return 0

@@ -349,18 +349,33 @@ test("agents: missing CLI executable, unsigned-in provider, and disconnected Chr
   expect(notReady.status).toContain("Codex");
   expect(notReady.status).toContain("Ask Life");
 
-  const disconnected = agentsNodeOf({
-    browserConnection: "disconnected",
+  const idleBrowser = agentsNodeOf({
+    browserReadiness: "idle",
     now,
     tools: "ok",
     work: onWork,
   });
-  expect(looks(disconnected)).toEqual(["broken", "Connect Chrome", null]);
-  expect(disconnected.status).toContain("Chrome");
-  expect(disconnected.status).toContain("Playwriter");
+  expect(looks(idleBrowser)[0]).toBe("ok");
+
+  const notInstalled = agentsNodeOf({
+    browserReadiness: "not_installed",
+    now,
+    tools: "ok",
+    work: onWork,
+  });
+  expect(looks(notInstalled)[0]).toBe("ok");
+
+  const brokenBrowser = agentsNodeOf({
+    browserReadiness: "unavailable",
+    now,
+    tools: "ok",
+    work: onWork,
+  });
+  expect(looks(brokenBrowser)).toEqual(["broken", "Browser broken", null]);
+  expect(brokenBrowser.status).toContain("browser");
 
   const unchecked = agentsNodeOf({
-    browserConnection: "unknown",
+    browserReadiness: "unknown",
     now,
     tools: "ok",
     work: onWork,

@@ -21,7 +21,7 @@ import { join } from "node:path";
 
 import { DAY, SECOND } from "../../core/clock";
 import { LOG_DIR } from "../../core/log";
-import { readSettings } from "../../core/settings";
+import { readSettings, settings, setSettings } from "../../core/settings";
 import {
   isCitedOnlyByFrozen,
   standingReadings,
@@ -807,14 +807,12 @@ it("a paused model spends no nightly attempt, while the day's backup and bridge 
   setSystemTime(new Date(2028, 3, 4, 12));
   const tick = scheduleAt(new Date());
   const before = readState(tick);
+  const saved = settings();
   const routes = spyOn(
     await import("../../models/runtime-auth"),
     "isMemoryModelPaused"
   ).mockResolvedValue(true);
-  const online = spyOn(
-    await import("../../models/llm"),
-    "isModelProviderReachable"
-  ).mockResolvedValue(true);
+  const online = spyOn(globalThis, "fetch").mockResolvedValue(new Response());
   const backup = spyOn(
     await import("../backups/backup"),
     "backup"
@@ -832,12 +830,26 @@ it("a paused model spends no nightly attempt, while the day's backup and bridge 
     "snapshot"
   ).mockRejectedValue(new Error("not read here"));
   try {
+    setSettings({ engine: "missing-plugin" });
+    for (let n = 0; n < 6; n += 1) expect(await runNightlyCommand(7)).toBe(0);
+    expect(online).not.toHaveBeenCalled();
+    expect(routes).not.toHaveBeenCalled();
+    expect(past).toHaveBeenCalledTimes(6);
+    expect(readState(tick)).toEqual(before);
+    expect(backup).toHaveBeenCalledTimes(1);
+    expect(bridges).toHaveBeenCalledTimes(1);
+
+    setSettings({ engine: "claude" });
+    online.mockRejectedValueOnce(new Error("offline"));
+    expect(await runNightlyCommand(7)).toBe(0);
+    expect(past).toHaveBeenCalledTimes(6);
     for (let n = 0; n < 6; n += 1) expect(await runNightlyCommand(7)).toBe(0);
     expect(readState(tick)).toEqual(before);
     expect(routes).toHaveBeenCalledTimes(6);
     expect(backup).toHaveBeenCalledTimes(1);
     expect(bridges).toHaveBeenCalledTimes(1);
   } finally {
+    setSettings({ engine: saved.engine ?? null });
     for (const mock of [routes, online, backup, bridges, past, health])
       mock.mockRestore();
     setSystemTime();

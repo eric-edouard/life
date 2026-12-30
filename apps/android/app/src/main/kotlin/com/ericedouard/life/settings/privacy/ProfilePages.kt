@@ -77,7 +77,7 @@ internal fun AboutYouRows(app: App, view: SettingsView) {
     } else {
         ProfilePart.entries.forEach { SettingsRow(it.title, it.summary(profile)) { app.pages.open(ProfilePage(it)) } }
     }
-    SettingGroups(app, view, SettingsMap.groups(PrivacyPage.AboutYou, view))
+    SettingGroups(app, view, SettingsMap.groups(PrivacyPage.AboutYou, view, com.ericedouard.life.pendant.pendantPlace(app)))
 }
 
 private const val NO_PROFILE = "Life can’t say what it knows about you now."

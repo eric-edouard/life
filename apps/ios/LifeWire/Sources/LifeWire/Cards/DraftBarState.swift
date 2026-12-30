@@ -11,8 +11,8 @@ public enum DraftBarState: Sendable, Equatable {
     case open(failure: String?)
     /// Nothing went: why, and Try again in Send's place.
     case notSent(String)
-    /// Some messages went and the rest surely did not: says how far it went; the rest goes from the new remainder card.
-    case partlySent(String)
+    /// Some messages went and the rest surely did not: says how far it went. Only the open remainder card offers Send.
+    case partlySent(String, canSend: Bool = false)
     /// Life changes its words: the old ones stand until then.
     case redrafting
     /// His Later holds it: when it comes back, and no answer until then.
@@ -27,25 +27,30 @@ public enum DraftBarState: Sendable, Equatable {
     case mayHaveGone
 
     /// The bar's state: `tapped` is the option he tapped on this screen (nil: none yet), `send` the card's outgoing
-    /// option, `action` the card's answer action as it stands.
+    /// option, `action` the card's answer action as it stands, `notSent` his last Send as Life holds it, for a card
+    /// nothing was tapped on here since.
     public static func of(
         action: ActionState<ActionProof>, tapped: String?, send: String?, isRedrafting: Bool,
-        laterUntil: Date? = nil, isAnswerable: Bool = true
+        laterUntil: Date? = nil, isAnswerable: Bool = true, stopLine: String? = nil,
+        notSent: RequestForOwner.NotSent? = nil
     ) -> Self {
         let isSend = tapped != nil && tapped == send
         if let tapped {
+            let delivery = DraftDelivery(action)
             switch action {
-            case .running: return isSend ? .sending : .busy(option: tapped)
+            case .running:
+                if isSend, delivery == .sent { return .done }
+                return isSend ? .sending : .busy(option: tapped)
             case .idle: return isSend ? .sending : .busy(option: tapped)
             case .succeeded:
-                if isSend { return DraftDelivery(action) == .sent ? .done : .mayHaveGone }
+                if isSend { return delivery == .sent ? .done : .mayHaveGone }
                 return tapped == OwnerRequestNotification.later ? .later(until: laterUntil) : .done
             case .failed(let failure, _):
                 if isSend {
-                    switch DraftDelivery(action) {
+                    switch delivery {
                     case .sent: return .done
                     case .mayHaveGone: return .mayHaveGone
-                    case .partlySent: return .partlySent(failure.reason)
+                    case .partlySent: return .partlySent(failure.reason, canSend: false)
                     case .handed, .notSent: break
                     }
                 }
@@ -56,7 +61,10 @@ public enum DraftBarState: Sendable, Equatable {
         }
         if let laterUntil { return .later(until: laterUntil) }
         if !isAnswerable { return .done }
-        return isRedrafting ? .redrafting : .open(failure: nil)
+        if let stopLine { return .partlySent(stopLine, canSend: true) }
+        if isRedrafting { return .redrafting }
+        guard let notSent, notSent.wrote == nil else { return .open(failure: nil) }
+        return notSent.canRetry ? .notSent(notSent.line) : .open(failure: notSent.line)
     }
 
     /// What the row under the draft offers, in order.
@@ -70,8 +78,9 @@ public enum DraftBarState: Sendable, Equatable {
         case .suggesting: [.dismiss, .somethingElse]
         case .open, .busy: [.discard, .edit, .change, .send]
         case .notSent: [.discard, .edit, .change, .tryAgain]
+        case .partlySent(_, let canSend): canSend ? [.send] : []
         case .mayHaveGone: [.check]
-        case .partlySent, .later, .sending, .done: []
+        case .later, .sending, .done: []
         }
     }
 }

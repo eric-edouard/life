@@ -190,19 +190,25 @@ fun ConfirmPill(
     count: Int,
     enabled: Boolean = true,
     isBusy: Boolean = false,
-    busyLabel: String = "Confirming…",
+    busyStatus: String? = null,
+    isConfirmed: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val brand = Brand.current
-    val active = enabled && count > 0 && !isBusy
+    val active = enabled && count > 0 && !isBusy && !isConfirmed
     val interactionSource = remember { MutableInteractionSource() }
-    Row(
+    val fill = when {
+        isConfirmed -> brand.ok
+        active || isBusy -> brand.ink
+        else -> brand.tint
+    }
+    Box(
         modifier
             .springPress(interactionSource, enabled = active)
             .clip(RoundedCornerShape(50))
-            .background(if (active || isBusy) brand.ink else brand.tint)
-            .alpha(if (active || isBusy) 1f else 0.4f)
+            .background(fill)
+            .alpha(if (active || isBusy || isConfirmed) 1f else 0.4f)
             .clickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
@@ -212,23 +218,34 @@ fun ConfirmPill(
             )
             .heightIn(min = MIN_TOUCH_TARGET_DP.dp)
             .padding(horizontal = 18.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
+        contentAlignment = Alignment.Center,
     ) {
+        BasicText(
+            confirmChoiceLabel(count),
+            modifier = Modifier.alpha(if (isBusy || isConfirmed) 0f else 1f),
+            style = TextStyle(
+                fontWeight = FontWeight.SemiBold, fontSize = 16.sp, textAlign = TextAlign.Center,
+                color = if (active || isBusy || isConfirmed) brand.page else brand.ink,
+            ),
+        )
         if (isBusy) {
-            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = brand.page)
-            BasicText(
-                busyLabel,
-                style = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, textAlign = TextAlign.Center, color = brand.page),
-            )
-        } else {
-            BasicText(
-                confirmChoiceLabel(count),
-                style = TextStyle(
-                    fontWeight = FontWeight.SemiBold, fontSize = 16.sp, textAlign = TextAlign.Center,
-                    color = if (active) brand.page else brand.ink,
-                ),
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = brand.page)
+                if (!busyStatus.isNullOrEmpty()) {
+                    BasicText(
+                        busyStatus,
+                        style = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, textAlign = TextAlign.Center, color = brand.page),
+                    )
+                }
+            }
+        } else if (isConfirmed) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(R.drawable.ic_tick), contentDescription = null, tint = brand.page, modifier = Modifier.size(16.dp))
+                BasicText(
+                    "Done",
+                    style = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, textAlign = TextAlign.Center, color = brand.page),
+                )
+            }
         }
     }
 }

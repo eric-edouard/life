@@ -17,7 +17,7 @@ import openrouterMark from "../../../../../assets/marks/products/openrouter.svg"
 import claudeMark from "../../../../../assets/marks/providers/claude.svg" with { type: "file" };
 import deepseekMark from "../../../../../assets/marks/providers/deepseek.svg" with { type: "file" };
 import openaiMark from "../../../../../assets/marks/providers/openai.svg" with { type: "file" };
-import { MIN, SECOND } from "../../core/clock";
+import { clock, MIN, SECOND } from "../../core/clock";
 import {
   reportToDeveloper,
   UiFailureEvent,
@@ -26,14 +26,20 @@ import { ENGINE_CHOICES } from "../../core/engine";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import { MACHINE_DIR } from "../../core/platform";
 import { isObject, settings } from "../../core/settings";
 import { forgetBridgeChecks } from "../bridges/bridge-check";
+import {
+  issueActivityConfirmation,
+  readActivityConfirmations,
+} from "../connector/activity-confirmation";
 import {
   connectorOrigin,
   phonePairProblemOf,
   text,
 } from "../connector/connector-http";
 import { keyRefusal, localKey } from "../connector/local-key";
+import { PAIRING_MS } from "../connector/oauth-store";
 import { integrationsNow } from "../integrations/integrations";
 import type { SetupRunner } from "../platform/children";
 import {
@@ -57,6 +63,11 @@ import {
 } from "../status/overview/overview-page";
 import type { OverviewPageHost } from "../status/overview/overview-page";
 import pageClockJs from "./page-clock.js" with { type: "file" };
+import {
+  isSetupCursor,
+  readSetupCursor,
+  writeSetupCursor,
+} from "./setup-cursor";
 import type { NetworkSignInHost } from "./setup-network-sign-in";
 import {
   NETWORK_SIGN_IN_HOST,
@@ -548,6 +559,7 @@ async function runStreamedCommand(opts: {
   input: string | undefined;
   onMutate: (() => void) | undefined;
   reporter: SetupReporter;
+  reportingSaved?: (saved: boolean) => void;
   run: SetupRunner;
   send: (line: string) => void;
   signal: AbortSignal;
@@ -576,6 +588,7 @@ async function runStreamedCommand(opts: {
         ? await opts.aroundMove(execRun)
         : await execRun();
   } finally {
+    opts.reportingSaved?.(ended.code === 0);
     reported.end({
       ...ended,
       isAborted: opts.signal.aborted,
@@ -608,7 +621,11 @@ const createCommandStream = (opts: {
   turns: ReturnType<typeof createTurns>;
 }): ReadableStream<Uint8Array> => {
   const [command = ""] = opts.args;
-  const limit = LIMITS_MS.get(command);
+  const reportingSaved =
+    isSetupSetting(opts.args) && opts.args[2] === "reporting.setup"
+      ? opts.reporter.choosing(opts.args[3] === "true")
+      : undefined;
+  const limit = reportingSaved ? 15 * SECOND : LIMITS_MS.get(command);
   const isKept = !(
     STOPS_WITH_PAGE.has(command) || isReadOnlyCommand(opts.args)
   );
@@ -636,6 +653,7 @@ const createCommandStream = (opts: {
           ? opts.turns(command, () =>
               runStreamedCommand({
                 ...opts,
+                reportingSaved,
                 send,
                 signal:
                   limit !== undefined
@@ -724,10 +742,40 @@ export function serveSetup(
   isAdmitted: () => boolean = () => true,
   overviewHost?: OverviewPageHost,
   signInHost: NetworkSignInHost = NETWORK_SIGN_IN_HOST,
-  aroundMove?: <T>(task: () => Promise<T>) => Promise<T>
+  aroundMove?: <T>(task: () => Promise<T>) => Promise<T>,
+  cursorDir: string = MACHINE_DIR
 ): SetupServer {
   let startupRegistration: StartupRegistration = "checking";
   const key = keyRefusal();
+  // Never send the QR proofs as text to the page or let them enter a request URL.
+  let qr: { handle: string; svg: string; expires: number } | undefined;
+  let expiry: ReturnType<typeof setTimeout> | undefined;
+  const setupRun: SetupRunner = (args, input, onLine, signal) => {
+    if (args.join(" ") !== "pair --link")
+      return run(args, input, onLine, signal);
+    const expires = clock().getTime() + PAIRING_MS;
+    return run(
+      args,
+      input,
+      (line) => {
+        if (!line.startsWith("life://pair?")) return;
+        const code = new URL(line).searchParams.get("code");
+        if (code === null || code === "") return;
+        const handle = crypto.randomUUID();
+        const svg = renderSVG(line, {
+          blackColor: "black",
+          whiteColor: "transparent",
+        });
+        qr = { handle, svg, expires };
+        clearTimeout(expiry);
+        expiry = setTimeout(() => {
+          qr = undefined;
+        }, PAIRING_MS);
+        onLine(`life://pair?${new URLSearchParams({ code, qr: handle })}`);
+      },
+      signal
+    );
+  };
   const speech = speechInstallation(run, reporter, onMutate, () => {
     openAt("langs").catch((error: unknown) => {
       log("run.error", { ...errorOf(error), step: "open_page" });
@@ -764,6 +812,11 @@ export function serveSetup(
         return text("Life is still updating its data. Try again shortly.", 503);
       }
       await next();
+      if (c.req.path === "/status/overview") {
+        const consent = settings().reporting?.diagnostics;
+        if (Array.isArray(consent))
+          c.header("Life-Diagnostics-Since", String(consent[1]));
+      }
       return undefined;
     })
     // What the page asks is small. An upload counts its own bytes (`whatsapp-import.ts`, `export-upload.ts`).
@@ -772,6 +825,8 @@ export function serveSetup(
       [
         "/run",
         "/event",
+        "/setup-cursor",
+        "/activity-confirm",
         "/ui-failure",
         "/network/sign-in",
         "/overview/press",
@@ -799,9 +854,11 @@ export function serveSetup(
     })
     .get("/app", async () => {
       const answer = appAnswer();
+      const activityConfirmations = readActivityConfirmations();
       reporter.progress();
       return Response.json({
         ...answer,
+        activityConfirmations,
         startupRegistration,
         speechJob: speech.status(),
         phonePairProblem: phonePairProblemOf(connectorOrigin(), {
@@ -810,23 +867,66 @@ export function serveSetup(
         }),
       });
     })
+    .post("/activity-confirm", async (c) => {
+      if (!isOwnOrigin(c.req.header("origin") ?? null, port))
+        return text("not our page", 403);
+      const asked = z
+        .strictObject({ clientId: z.string().min(1) })
+        .safeParse(await c.req.json().catch(() => null));
+      if (!asked.success) return text("not a phone", 400);
+      try {
+        const qr = issueActivityConfirmation(asked.data.clientId);
+        if (!qr) return text("confirmation unavailable", 409);
+        const svg = renderSVG(qr.link, {
+          blackColor: "black",
+          whiteColor: "transparent",
+        });
+        return Response.json(
+          { svg, expiresAt: qr.expiresAt },
+          { headers: { "cache-control": "no-store" } }
+        );
+      } catch {
+        return text("confirmation unavailable", 503);
+      }
+    })
     .get("/settings", () => Response.json(settings()))
+    .get("/setup-cursor", () =>
+      Response.json({ step: readSetupCursor(cursorDir) })
+    )
+    .post("/setup-cursor", async (c) => {
+      if (!isOwnOrigin(c.req.header("origin") ?? null, port)) {
+        return text("not our page", 403);
+      }
+      const asked: unknown = await c.req.json().catch(() => null);
+      if (!isObject(asked) || !("step" in asked)) {
+        return text("not a setup cursor", 400);
+      }
+      const { step } = asked;
+      if (step !== null && !isSetupCursor(step)) {
+        return text("not a setup cursor", 400);
+      }
+      writeSetupCursor(step, cursorDir);
+      return new Response(undefined, { status: 204 });
+    })
     .get("/integrations", async () => Response.json(await integrationsNow()))
     .get("/qr", (c) => {
-      const code = c.req.query("text") ?? "";
-      return new Response(
-        renderSVG(code, {
-          blackColor: "black",
-          // The page's cream shows between the squares, and stays the quiet zone a camera needs.
-          whiteColor: "transparent",
-        }),
-        { headers: { "content-type": "image/svg+xml" } }
-      );
+      if (
+        !qr ||
+        qr.expires <= clock().getTime() ||
+        c.req.header("Life-QR") !== qr.handle
+      )
+        return text("pairing code unavailable", 404);
+      return new Response(qr.svg, {
+        headers: {
+          "content-type": "image/svg+xml",
+          "cache-control": "no-store",
+        },
+      });
     })
     .post("/run", (c) =>
       runSetupCommand(
         c.req.raw,
-        run,
+        setupRun,
         port,
         speech,
         reporter,
@@ -857,13 +957,14 @@ export function serveSetup(
         return text("not our page", 403);
       }
       const asked: unknown = await c.req.json().catch(() => null);
-      const parsed = UiFailureEvent.safeParse(
-        isObject(asked) ? { ...asked, platform: "windows" } : null
-      );
-      if (!parsed.success) {
+      const parsed = UiFailureEvent.extend({
+        at: z.int().nonnegative(),
+      }).safeParse(isObject(asked) ? { ...asked, platform: "windows" } : null);
+      if (!parsed.success || parsed.data.at > clock().getTime()) {
         return text("not a ui failure", 400);
       }
-      reportToDeveloper(LIFE_STATE_DIR, parsed.data);
+      const { at, ...report } = parsed.data;
+      reportToDeveloper(LIFE_STATE_DIR, report, at);
       return new Response(undefined, { status: 204 });
     })
     .route("/", overview.app)
@@ -884,6 +985,8 @@ export function serveSetup(
   const openAt = (step?: string) => openInBrowser(setupPageUrlOf(url, step));
   return {
     close: () => {
+      clearTimeout(expiry);
+      qr = undefined;
       speech.cancel();
       overview.close();
       return server.stop(true);

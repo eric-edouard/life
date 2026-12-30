@@ -4,6 +4,7 @@ description: "Hides what the owner deletes everywhere in Life, by adding one rec
 code:
   - apps/server/src/core/settings.ts
   - apps/server/src/host/acts/deletion-door.ts
+  - apps/server/src/host/acts/pending-deletions.ts
   - apps/server/src/host/backups/backup.ts
   - apps/server/src/host/http/tools/memory-correction-tools.ts
   - apps/server/src/host/processes/archive.ts
@@ -36,7 +37,7 @@ Life's memory logs are append-only, though generated files can be replaced as th
 
 This is not an erasure of the original. The words remain in the app they came from, in Life's message archive, in the recordings, and in the history and backups of the data folder. No part of Life removes them there.
 
-Nothing is deleted without a preview first. The owner or a connected assistant can preview and confirm an ordinary deletion; only the owner's phone can remove a line saved directly, and a request from a paired agent is refused.
+Nothing is deleted without a preview first. The owner can preview and confirm an ordinary deletion in Life or through Ask Life. A connected assistant can preview and ask (directly or through Ask Life), and the owner confirms the card in the Life app on a phone or Mac within 10 minutes. Only the owner's phone can remove a line saved directly, and a request from a paired agent is refused.
 
 ## Steps
 

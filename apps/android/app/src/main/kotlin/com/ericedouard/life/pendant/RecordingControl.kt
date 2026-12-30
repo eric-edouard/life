@@ -1,5 +1,7 @@
 package com.ericedouard.life.pendant
 
+import kotlinx.serialization.Serializable
+
 /** Whether a Limitless Pendant records, as far as it said so itself. */
 sealed interface RecordingState {
     data object Unknown : RecordingState
@@ -21,6 +23,7 @@ enum class RecordingReport { NotRecording, Recording, Listening, Unknown;
 }
 
 /** The newest sign of its mode on its pages: on, or switched to idle. `at`: epoch ms. */
+@Serializable
 data class RecordingSign(val isOn: Boolean, val at: Long)
 
 /**
@@ -28,7 +31,10 @@ data class RecordingSign(val isOn: Boolean, val at: Long)
  * detector stops storing (`docs/voice/research/pendant-vad.md`). So that alone is never a pause: it is one only when he
  * asked for it here, a long press was just seen, or the newest sign of its mode says idle.
  */
-class RecordingControl {
+class RecordingControl(
+    initialBefore: RecordingSign? = null,
+    private val onBeforeChanged: (RecordingSign?) -> Unit = {},
+) {
     var state: RecordingState = RecordingState.Unknown
         private set
 
@@ -44,7 +50,7 @@ class RecordingControl {
     private var sign: RecordingSign? = null
 
     /** `sign` as the last link left it: what pages that say nothing fall back to. A long press out of reach is on its pages. */
-    private var before: RecordingSign? = null
+    private var before: RecordingSign? = initialBefore
 
     /** What he asked and it hasn't confirmed. */
     val asked: Boolean? get() = (state as? RecordingState.Asked)?.toRecord
@@ -95,11 +101,15 @@ class RecordingControl {
         isToggled = false
         report = null
         before = sign ?: before
+        onBeforeChanged(before)
         sign = null
     }
 
     private fun note(next: RecordingSign) {
-        if ((sign?.at ?: Long.MIN_VALUE) <= next.at) sign = next
+        if ((sign?.at ?: Long.MIN_VALUE) <= next.at) {
+            sign = next
+            onBeforeChanged(next)
+        }
     }
 
     private fun interpret(isDeliberate: Boolean) {

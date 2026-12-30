@@ -1,9 +1,10 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 
 import { z } from "zod";
 
 import type { T3Socket } from "./t3-client";
 import { T3CallFailed, t3ClientOf } from "./t3-client";
+import { REAL_T3_SERVER_DEPS } from "./t3-server";
 
 // Life's T3 client over a scripted server: its sign-in, its RPC frames, a refusal, a lost socket (calls fail, never
 // retried) and a followed thread resuming after its last sequence on the next socket. No network.
@@ -145,6 +146,46 @@ test("a stream the server ends is heard as ended and not followed again", async 
     requestId: sub?.id,
   });
   expect(heard).toEqual(["ended"]);
+  c.close();
+});
+
+test("pairing, ticket and project refusals omit the response body and the next launch can succeed", async () => {
+  const f = fakeServer();
+  let refused = true;
+  const c = t3ClientOf(
+    { bootstrapSecret: "s", url: "http://t3.test" },
+    {
+      ...f.deps,
+      fetch: (url) =>
+        url.endsWith("/oauth/token") || !refused
+          ? f.deps.fetch(url)
+          : Promise.resolve(new Response("private-canary", { status: 403 })),
+    }
+  );
+  for (const [path, request] of [
+    [
+      "auth/pairing-token",
+      () => c.pairingCredential(["orchestration:read"], "fixture"),
+    ],
+    ["auth/websocket-ticket", () => c.rpc("fixture", {})],
+    [
+      "projects/mutate",
+      () => c.createProject("fixture", "Example", "/tmp/example"),
+    ],
+  ] as const) {
+    await expect(request()).rejects.toMatchObject({
+      kind: "refused",
+      message: `/api/${path}: 403`,
+    });
+  }
+  expect(f.sockets).toHaveLength(0);
+  refused = false;
+  await c.createProject("fixture", "Example", "/tmp/example");
+  expect(f.posts).toEqual([
+    "/oauth/token",
+    "/api/projects/mutate",
+    "/api/projects/mutate",
+  ]);
   c.close();
 });
 
@@ -306,4 +347,84 @@ test("second 401 after token refresh throws T3CallFailed without looping", async
   expect(err instanceof Error ? err.message : "").toContain("401");
   expect(tokenCalls).toBe(2);
   expect(postCalls).toBe(2);
+});
+
+test("signed attachment transfers stay on the embedded origin and errors omit the signed path and body", async () => {
+  const f = fakeServer();
+  const endpoint = { bootstrapSecret: "made-up", url: "http://127.0.0.1:1234" };
+  const marker = "synthetic-private";
+  const bytes = new Uint8Array([1, 2, 3]);
+  const seen: RequestInit[] = [];
+  let status = 200;
+  const client = t3ClientOf(endpoint, {
+    ...f.deps,
+    fetch: (_url, init) => {
+      seen.push(init);
+      if (status === 0) return Promise.reject(new Error(marker));
+      return Promise.resolve(new Response(marker, { status }));
+    },
+  });
+  if (!client.upload || !client.fetchAsset)
+    throw new Error("Missing attachment methods");
+  for (const path of [
+    "https://example.invalid",
+    "//example.invalid/a",
+    "@example.invalid/a",
+    "/\\example.invalid/a",
+    "//user:pass@127.0.0.1:1234/a",
+  ]) {
+    await expect(client.upload(path, bytes, "image/png")).rejects.toMatchObject(
+      { kind: "refused" }
+    );
+    await expect(client.fetchAsset(path)).rejects.toMatchObject({
+      kind: "refused",
+    });
+  }
+  expect(seen).toHaveLength(0);
+  const path = `/api/attachments/upload/${marker}`;
+  await client.upload(path, bytes, "image/png");
+  expect(seen[0]?.body).toEqual(bytes);
+  expect(await (await client.fetchAsset(`/api/assets/${marker}`)).text()).toBe(
+    marker
+  );
+  status = 403;
+  await expect(
+    client.upload(path, bytes, "application/pdf")
+  ).rejects.toMatchObject({
+    kind: "refused",
+    message: "Attachment upload refused (HTTP 403)",
+  });
+  status = 0;
+  await expect(
+    client.upload(path, bytes, "application/pdf")
+  ).rejects.toMatchObject({
+    kind: "lost",
+    message: "Attachment transfer failed",
+  });
+  const aborted = AbortSignal.abort();
+  await expect(client.fetchAsset(path, aborted)).rejects.toMatchObject({
+    name: "AbortError",
+  });
+});
+
+test("embedded readiness and HTTP transfers use a direct loopback connection", async () => {
+  const sent = spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response("ready")
+  );
+  try {
+    const url = "http://127.0.0.1:1234";
+    await REAL_T3_SERVER_DEPS.askReadiness(url, "challenge");
+    const client = t3ClientOf({ url, bootstrapSecret: "made-up" });
+    await client.upload?.(
+      "/api/attachments/upload/token",
+      new Uint8Array([1]),
+      "image/png"
+    );
+    await client.fetchAsset?.("/api/assets/token");
+    expect(sent.mock.calls).toHaveLength(3);
+    for (const [, init] of sent.mock.calls)
+      expect(init).toMatchObject({ proxy: false, redirect: "error" });
+  } finally {
+    sent.mockRestore();
+  }
 });

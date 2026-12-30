@@ -128,9 +128,9 @@ import Testing
     #expect(accessOutcome.word == "Still open")
     #expect(accessOutcome.line == "Asked on your Mac")
 
-    // Running "I'm at my Mac" access check shows access progress, never "Looking in your bank…".
-    let runningAccess = ActionState<ActionProof>.running(steps: [], limit: nil)
-        .notificationOutcome(for: accessRequest, request: AnswerRequest(ref: "dec_access", options: ["at-mac"]))
-    #expect(runningAccess.word == "Under way")
-    #expect(runningAccess.line == "Checking your computer…")
+    // Running "I'm at my Mac" access check produces no header outcome (button spins in place).
+    let runningAccess = AnswerOutcome.of(
+        .running(steps: [], limit: nil), option: accessRequest.options.first, needs: accessRequest.needs,
+        doneSeenBy: accessRequest.doneSeenBy)
+    #expect(runningAccess == nil)
 }

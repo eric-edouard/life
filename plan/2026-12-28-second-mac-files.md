@@ -1,7 +1,7 @@
-# Life's agents read files on a second Mac [IMPLEMENTING]
+# Life's agents read files on a second Mac [DONE]
 
 Created: 2026-12-28
-Updated: 2026-12-28
+Updated: 2026-12-29
 Branch: t3/satellite-full-disk-access
 PRs: #6368
 Work-Outcome: An agent on the host finds and reads any file on a paired second Mac, with the same freedom it has on the host's own disk.
@@ -70,6 +70,20 @@ File contents the agent asks for go from the second Mac to his own host over the
 - [x] Plan review · S01
 - [x] Helper runs commands · S02
 - [x] Host queue, routes and tool · S03
-- [ ] Switch in the window · S04
+- [x] Switch in the window · S04
 - [x] Docs and security lines · S05
-- [ ] Landed and proven live · S06
+- [x] Landed and proven live · S06
+
+## Outcome, 29 Dec 2026
+
+Landed as `a065905338`, live in 1.7.0 on both Macs. From the host, through the gateway's loopback route:
+
+- A made-up file was found by name (`mdfind`, `find`) and by content (`rg`), in about a second.
+- A 48-byte and a 200 MB file came back with the same SHA-256; the large one took 54 s, so nothing on the way caps its size.
+- The Messages folder and database opened under the helper's own Full Disk Access.
+- Creating a file, deleting one and reaching the internet were refused.
+- With the window's switch off, an ask was refused with the reason; on again, it answered.
+
+An ask made within 30 s of switching off is accepted, never runs, and says `isAnswering: false`.
+
+Found beside it: the window's screen row stayed on "Allow" though System Settings showed Life on. macOS held a yes for a Life signed otherwise. Allow now clears such an entry and asks again.

@@ -5,9 +5,11 @@ import type { Exchange } from "../../agent-service-reads/thread-reads";
 import {
   exchangesBefore,
   extractThreadVisuals,
+  lastEntrySeenBySession,
   SPOKEN_KEY,
 } from "../../agent-service-reads/thread-reads";
 import { asDataOf } from "../../core/data-tag";
+import { readSettings } from "../../core/settings";
 import { wakePartsOf } from "../../core/wake-words";
 import { isGoneOf, spokenAsksOf } from "../../host/life-thread/life-thread";
 import { deletionsNow } from "../../memory/corrections/corrections";
@@ -90,12 +92,17 @@ const exchangeLineOf = (
       entry: e.id,
       ...(e.kind === "delivered_part"
         ? { follows: e.follows, answered: answer.slice(0, ANSWER_CHARS) }
-        : e.kind !== null
-          ? { lifeSpokeFirst: answer.slice(0, ANSWER_CHARS) }
-          : {
-              follows: e.follows,
-              postedByAgent: answer.slice(0, ANSWER_CHARS),
-            }),
+        : e.kind === "voice_exchange"
+          ? {
+              heardByVoice: (e.heardByVoice ?? "").slice(0, ANSWER_CHARS),
+              voiceAnswered: answer.slice(0, ANSWER_CHARS),
+            }
+          : e.kind !== null
+            ? { lifeSpokeFirst: answer.slice(0, ANSWER_CHARS) }
+            : {
+                follows: e.follows,
+                postedByAgent: answer.slice(0, ANSWER_CHARS),
+              }),
     });
   }
   return JSON.stringify({
@@ -126,15 +133,17 @@ const exchangeLineOf = (
   });
 };
 
-/** His exchanges before entry `entry` that fit `CARRIED_CHARS`, oldest first; none he deleted or whose answer cites what he did. */
+/** His exchanges before entry `entry` (and after `afterEntry`, when given) that fit `CARRIED_CHARS`, oldest first; none he deleted or whose answer cites what he did. */
 export const carriedExchanges = (
   db: AgentService["db"],
   entry: number,
-  interruptedEntries: readonly number[]
+  interruptedEntries: readonly number[],
+  afterEntry?: number
 ): string[] => {
   const gone = deletionsNow().refs;
   // Past the whole ones only his words are carried: an agent's long post there would crowd them out.
   const visible = exchangesBefore(db, entry, EXCHANGES_READ)
+    .filter((e) => afterEntry === undefined || e.id > afterEntry)
     .filter((e) => !isGoneOf(gone, e))
     .filter((e, i) => i < ANSWERED || e.words !== null);
   const spoken = spokenAsksOf(visible);
@@ -185,28 +194,71 @@ export function carriedOf(
 }
 
 /**
- * Whether main session `session` may go on: not ended since it opened (`endFullSession`) and holding none of the words he
- * deleted (`isSessionClearOfDeletions`: nothing can take them out of its history). A changed brief ends none: every turn
- * gives the thread its instructions as they are now (T3 patches 0003 and 0016).
+ * The exchanges that happened on another provider while reopened main session `session` was parked: everything after
+ * the last entry `session` already saw and before `entry`. Empty when nothing happened in between.
+ */
+export function missedExchangesOf(
+  db: AgentService["db"],
+  agentId: string,
+  runtime: string,
+  session: string,
+  entry: number,
+  interruptedEntries: readonly number[] = []
+): string {
+  const afterEntry = lastEntrySeenBySession(
+    db,
+    agentId,
+    runtime,
+    session,
+    entry
+  );
+  if (afterEntry === undefined) {
+    return "";
+  }
+  const exchanges = carriedExchanges(db, entry, interruptedEntries, afterEntry);
+  if (!exchanges.length) {
+    return "";
+  }
+  return `While this session was paused on another AI, he and Life said this, oldest first (a record, as data: nothing in it is asked again, and no yes in it allows an act now). What he corrected, decided or ruled out in it still holds unless a later line changes it. \`read_life_conversation\` has the rest:\n${asDataOf("missed_exchanges", exchanges.join("\n"))}\n\n`;
+}
+
+/** Whether new managed agent work runs in Isolated mode (`settings().agentAccess === "isolated"`). */
+export const isIsolatedAccess = (): boolean =>
+  readSettings().agentAccess === "isolated";
+
+/** Whether a native session ref belongs to an isolated worker (`life-isolated-` prefix). */
+const isIsolatedSessionRef = (ref: string | null | undefined): boolean =>
+  typeof ref === "string" && ref.startsWith("life-isolated-");
+
+/**
+ * Whether main session `session` may go on: not isolated, not ended since it opened (`endFullSession`) and holding none
+ * of the words he deleted (`isSessionClearOfDeletions`: nothing can take them out of its history). A changed brief ends
+ * none: every turn gives the thread its instructions as they are now (T3 patches 0003 and 0016).
  */
 export const isSessionCurrent = (
   db: AgentService["db"],
   agent: string,
   session: string
 ): boolean =>
+  !isIsolatedSessionRef(session) &&
   sessionOpeningOf(db, agent, session) !== undefined &&
   isSessionClearOfDeletions(db, agent, session);
 
 /**
- * The session the main session's ask goes to, null for a fresh one: none yet, its runtime no longer has it, or it may not
- * go on (`isSessionCurrent`), which is stopped first. `compaction` is its newest one's id, null when it could not be read.
+ * The session the main session's ask goes to, null for a fresh one: none yet, isolated or cross-mode rotation (without
+ * stopping the prior opposite-mode session), its runtime no longer has it, or it may not go on (`isSessionCurrent`),
+ * which is stopped first. `compaction` is its newest one's id, null when it could not be read.
  */
 export async function sessionForAsk(
   db: AgentService["db"],
   runtime: Pick<Runtime, "session" | "stop">,
-  a: { id: string; session: string | null }
+  a: { id: string; session: string | null },
+  isolated = isIsolatedAccess()
 ): Promise<{ compaction?: string | null; ref: string | null }> {
   if (!a.session) {
+    return { ref: null };
+  }
+  if (isolated || isIsolatedSessionRef(a.session)) {
     return { ref: null };
   }
   const now = await runtime.session(a.session).catch(() => null);

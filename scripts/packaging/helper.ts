@@ -1,5 +1,6 @@
 import { cp, mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { execOk } from "@life/server/src/core/proc";
 
@@ -89,6 +90,13 @@ export async function buildResources(resources: string) {
     cp(join(ROOT, "prompts"), join(resources, "prompts"), { recursive: true }),
     cp(join(ROOT, "assets"), join(resources, "assets"), { recursive: true }),
   ]);
+  await cp(
+    fileURLToPath(
+      new URL("extension", import.meta.resolve("@browserbasehq/stagehand"))
+    ),
+    join(resources, "assets", "stagehand-extension"),
+    { recursive: true }
+  );
   return resources;
 }
 

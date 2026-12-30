@@ -3,7 +3,9 @@ import { expect, test } from "bun:test";
 import { Person } from "../../records/people-file";
 import { about, inputs } from "../../test-data/owner-requests-test-inputs";
 import { inferred, said } from "../../test-data/record-fixtures";
+import { requestOrderOf } from "../asks/what-waits";
 import { requestsForOwnerOf } from "../needs-owner/owner-request-model";
+import { knownTestOf } from "../refs/ref-kinds";
 import {
   samePersonAsksOf,
   samePersonPairOf,
@@ -27,7 +29,7 @@ const pairsOf = (
     corrections?: ReturnType<typeof said>[];
     directory?: Person[];
     guesses?: (typeof kit)[];
-    isGuess?: (ref: string) => boolean;
+    isKnownToHim?: (ref: string) => boolean;
   } = {}
 ) => {
   const directory = over.directory ?? [cousin];
@@ -40,7 +42,7 @@ const pairsOf = (
     contacts,
     corrections,
     inferred: guesses,
-    isGuess: over.isGuess ?? ((r) => r.startsWith("person:inf_")),
+    isKnownToHim: over.isKnownToHim ?? knownTestOf(corrections),
     isOrganization: () => false,
     readingNow: folds.readingNow,
     relationOf: () => null,
@@ -74,7 +76,12 @@ test("never asked: one name, a guess with no handle, a guess Life is sure of, a 
   expect(
     pairsOf({ guesses: [{ ...kit, namesAndHandles: ["Kit Lee"] }] })
   ).toEqual([]);
-  expect(pairsOf({ isGuess: () => false })).toEqual([]);
+  // Already confirmed by his word (`isKnownToHim`): not paired as a guess.
+  expect(pairsOf({ isKnownToHim: () => true })).toEqual([]);
+  // Confident inferred person (>= 0.85, unconfirmed) sharing a full name IS paired (gap 94).
+  expect(pairsOf({ guesses: [{ ...kit, confidence: 0.92 }] })).toEqual([
+    "person:inf_kit ~ person:kit-lee",
+  ]);
   // A description is no name: two guesses described alike are not asked about.
   const plumber = { ...kit, name: "the shop plumber" };
   const plumber2 = {
@@ -158,7 +165,7 @@ test("a guess whose one name another of Life's readings links to someone he know
       contacts: [],
       corrections: [],
       inferred: guesses,
-      isGuess: (r) => r.startsWith("person:inf_"),
+      isKnownToHim: knownTestOf([]),
       isOrganization: () => false,
       relationOf: () => null,
       truth: { people: directory } as never,
@@ -189,11 +196,25 @@ test("a guess whose one name another of Life's readings links to someone he know
         }),
       ],
       inferred: [account, heard],
-      isGuess: (r) => r.startsWith("person:inf_"),
+      isKnownToHim: knownTestOf([]),
       isOrganization: () => false,
       relationOf: () => null,
       truth: { people: [sun] } as never,
     })
+  ).toEqual([]);
+  // Two unconfirmed confident guesses sharing a single-word name are NOT paired via `called`.
+  expect(
+    pairs(
+      [],
+      [
+        { ...account, confidence: 0.92 },
+        {
+          ...inferred("inf_sunny-sure", ["Sunny", "_wa_99"]),
+          confidence: 0.95,
+          name: "Sunny",
+        },
+      ]
+    )
   ).toEqual([]);
   // A name two of his people share, linked to one of them, asks nothing.
   const sunnyToo = Person.parse({
@@ -235,7 +256,58 @@ test("two guesses going by one whole name are one card whichever comes first, as
   ).toEqual(["person:inf_kit ~ person:con_kit"]);
 });
 
-test("a guess and someone going by its whole name are asked once, bound to both, and only while a kept line rides on the guess", () => {
+test("two unfolded Contacts cards sharing a full name and different handles are paired once and suppressed after his answer; ambiguous cards are skipped", () => {
+  const c1 = {
+    card: "c1",
+    handles: ["+33600000011"],
+    id: "con_kit_1",
+    name: "Kit Lee",
+  };
+  const c2 = {
+    card: "c2",
+    handles: ["kit@example.com"],
+    id: "con_kit_2",
+    name: "Kit Lee",
+  };
+  expect(pairsOf({ contacts: [c1, c2], directory: [], guesses: [] })).toEqual([
+    "person:con_kit_1 ~ person:con_kit_2",
+  ]);
+  // After "Different" (`not-this-person` on c1's handle): never asked again.
+  expect(
+    pairsOf({
+      contacts: [c1, c2],
+      corrections: [
+        said({
+          kind: "not-this-person",
+          nameOrHandle: "+33600000011",
+          person: "person:con_kit_2",
+        }),
+      ],
+      directory: [],
+      guesses: [],
+    })
+  ).toEqual([]);
+  // After "Same person": never asked again.
+  expect(
+    pairsOf({
+      contacts: [c1, c2],
+      corrections: [
+        said({
+          from: "person:con_kit_1",
+          kind: "same-person",
+          to: "person:con_kit_2",
+        }),
+      ],
+      directory: [],
+      guesses: [],
+    })
+  ).toEqual([]);
+  // Two truth/ entries with the same full name are owner-authored and never paired.
+  const cousin2 = Person.parse({ id: "kit-lee-2", name: "Kit Lee" });
+  expect(pairsOf({ directory: [cousin, cousin2], guesses: [] })).toEqual([]);
+});
+
+test("a same-person pair is asked once even with no kept line or matter riding on it, and undated pairs sort after dated cards", () => {
   const pair = {
     called: null,
     guess: "person:inf_a",
@@ -258,9 +330,34 @@ test("a guess and someone going by its whole name are asked once, bound to both,
   expect(asked[0]?.question).toBe(
     "Is person:inf_a (the plumber, +33600000001) the same person as Dana (his cousin)?"
   );
-  expect(
-    requestsForOwnerOf(
-      inputs([about("person:x")], { samePersons: [pair] })
-    ).filter((x) => x.group === "same person")
-  ).toEqual([]);
+  // Asked even when no kept observation or matter rides on either person (gap 78).
+  const withoutLines = requestsForOwnerOf(
+    inputs([about("person:x")], { samePersons: [pair] })
+  ).filter((x) => x.group === "same person");
+  expect(withoutLines.map((x) => x.ref)).toEqual([
+    samePersonRefOf("person:inf_a", "person:dana"),
+  ]);
+  // Undated (`day: ""`) sorts AFTER dated cards, never jumping ahead of them.
+  const ordered = requestOrderOf(
+    [
+      {
+        day: "",
+        deadline: null,
+        group: "same person",
+        matter: null,
+        ref: "same:a~b",
+        ridesOn: { matterIds: [] },
+      },
+      {
+        day: "2026-12-28",
+        deadline: null,
+        group: "name",
+        matter: null,
+        ref: "name:dated",
+        ridesOn: { matterIds: [] },
+      },
+    ],
+    new Date("2026-12-29T00:00:00Z")
+  );
+  expect(ordered.map((x) => x.ref)).toEqual(["name:dated", "same:a~b"]);
 });

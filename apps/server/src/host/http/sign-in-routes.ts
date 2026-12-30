@@ -8,7 +8,9 @@ import type { OpRunner } from "../site-sign-in/one-password-op";
 import { defaultOpRunner, scrubOpText } from "../site-sign-in/one-password-op";
 import {
   enterCodeByHisWord,
+  listRetainedSessions,
   listSignInMatchesByHisWord,
+  revokeRetainedSession,
   signInByHisWord,
   signInWithOnePasswordByHisWord,
 } from "../site-sign-in/sign-in-by-his-word";
@@ -32,6 +34,7 @@ const SignInBody = z
     cardVersion: z.string().min(1).max(MAX_FIELD),
     password: z.string().min(1).max(MAX_FIELD),
     ref: z.string().min(1).max(MAX_FIELD),
+    staySignedIn: z.boolean().optional(),
   })
   .strict();
 const CodeBody = z
@@ -52,7 +55,13 @@ const OnePasswordSignInBody = z
     itemId: z.string().min(1).max(MAX_FIELD),
     itemVersion: z.string().min(1).max(MAX_FIELD),
     ref: z.string().min(1).max(MAX_FIELD),
+    staySignedIn: z.boolean().optional(),
     vaultId: z.string().min(1).max(MAX_FIELD),
+  })
+  .strict();
+const RevokeSessionBody = z
+  .object({
+    id: z.string().regex(/^prof_[0-9a-f]{24}$/u),
   })
   .strict();
 
@@ -153,6 +162,32 @@ const signInRoutes = (op: OpRunner = defaultOpRunner): Hono<Admitted> => {
       try {
         return Response.json(
           await signInWithOnePasswordByHisWord(body.data, op),
+          { headers: HEADERS }
+        );
+      } catch (error: unknown) {
+        return signInRefusalOf(error);
+      }
+    })
+    .get("/sign-in/sessions", async (c: Context<Admitted>) => {
+      if (!isOwnersApp(c)) {
+        return text("his phone or Mac app only", FORBIDDEN);
+      }
+      return Response.json(
+        { sessions: await listRetainedSessions() },
+        { headers: HEADERS }
+      );
+    })
+    .post("/sign-in/sessions/revoke", limit, async (c: Context<Admitted>) => {
+      if (!isOwnersApp(c)) {
+        return text("his phone or Mac app only", FORBIDDEN);
+      }
+      const body = RevokeSessionBody.safeParse(await signInJsonOf(c));
+      if (!body.success) {
+        return text("not a session id", BAD_REQUEST);
+      }
+      try {
+        return Response.json(
+          { outcome: await revokeRetainedSession(body.data.id) },
           { headers: HEADERS }
         );
       } catch (error: unknown) {

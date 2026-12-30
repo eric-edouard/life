@@ -33,6 +33,7 @@ import type { MainSessionLine } from "../../wire/main-session-wire";
 import type { Update } from "../contracts/contract";
 import type { AgentService } from "../store/agent-service-writes";
 import { holdThreadEntryRefs } from "../store/thread-writes";
+import { matterListAnswer } from "./matter-list-answer";
 
 // What a main session's turn shows his phone beside its words (`main-session.ts`): a step for each tool call, written by
 // code from the tool and its arguments, and each block once it passed its checks.
@@ -252,6 +253,7 @@ const ACTIVITIES = new Map<string, [string, string]>([
   ["remove_or_restore_life_appointment", ["Updating", "your calendar"]],
   ["answer_follow_up", ["Answering", "your other question"]],
   ["deliver_part", ["Sending", "part of your answer"]],
+  ["start_live_voice", ["Starting", "live voice"]],
   ["change_registered_agent", ["Arranging", "the work"]],
   ["change_reminder", ["Updating", "your reminders"]],
   ["change_todo_item", ["Updating", "your list"]],
@@ -416,11 +418,14 @@ export function hearAnswer(
   );
   let parts: string[] = [];
   let refs: string[] = [];
+  /** What it had said before its last tool call: its answer, if his next message then takes the turn on. */
+  let before: { refs: string[]; text: string } = { refs: [], text: "" };
   let reaction: string | undefined;
   let generation = 0;
   let pending = 0;
   /** The last step said, until words or a block are said after it. */
   let lastStep: string | undefined;
+  let isSaid = false;
   const active = new Map<string, ReturnType<typeof stepOf>>();
   const say = (l: MainSessionLine) => {
     if (l.kind === "step") {
@@ -475,6 +480,13 @@ export function hearAnswer(
       say({ kind: "thinking" });
     }
   };
+  /** Its words so far, kept when a tool call starts them again. */
+  const keepSaid = () => {
+    const text = parts.join("").trim();
+    if (text) {
+      before = { refs, text };
+    }
+  };
   let out: Promise<void> = Promise.resolve();
   /** Runs `f` now when nothing heard before it is still checked, else after it, unless a step started the words again since. */
   const inOrder = (f: (g: number) => void | Promise<void>) => {
@@ -497,6 +509,16 @@ export function hearAnswer(
   const splitter = blockSplitter({
     block: (f, isOpen) =>
       inOrder(async (g) => {
+        const list = matterListAnswer(f, isOpen);
+        if (list) {
+          const text = await list;
+          if (g === generation) {
+            parts.push(text);
+            isSaid = true;
+            say({ kind: "words", text });
+          }
+          return;
+        }
         const started = performance.now();
         const c = await checkedBlockOf(
           agentService.db,
@@ -554,7 +576,9 @@ export function hearAnswer(
       }),
     words: (text) =>
       inOrder(() => {
-        let t = text;
+        // A later message starts with a blank line: none over the first words of an answer.
+        let t = isSaid ? text : text.trimStart();
+        isSaid ||= t !== "";
         const r = parts.length === 0 && !reaction && LIFE_REACTION.exec(t);
         if (r) {
           const [all, emoji = ""] = r;
@@ -587,6 +611,7 @@ export function hearAnswer(
           // A new call bounds the final answer. A completion cannot erase its first words.
           splitter.end();
           generation += 1;
+          keepSaid();
           parts = [];
           refs = [];
         }
@@ -601,6 +626,13 @@ export function hearAnswer(
     get refs() {
       return refs;
     },
+    /** What it had said when the turn went on with his next message. */
+    async left() {
+      splitter.end();
+      await out;
+      keepSaid();
+      return before;
+    },
     async text() {
       splitter.end();
       await out;
@@ -613,7 +645,11 @@ export function hearAnswer(
  * Markdown `text` as his thread may show it (an agent's late reply): its words, and only its blocks that pass
  * `checkedBlockOf`, in order; with the refs it cites.
  */
-export async function checkedTextOf(db: AgentService["db"], text: string) {
+export async function checkedTextOf(
+  db: AgentService["db"],
+  text: string,
+  { isMainSession = false } = {}
+) {
   const reads = readsOnce(undefined, (entryId, index) =>
     readThreadVisual(db, entryId, index)
   );
@@ -621,6 +657,11 @@ export async function checkedTextOf(db: AgentService["db"], text: string) {
   const refs: string[] = [];
   const splitter = blockSplitter({
     block: (f, isOpen) => {
+      const list = isMainSession ? matterListAnswer(f, isOpen) : undefined;
+      if (list) {
+        parts.push(list);
+        return;
+      }
       parts.push(
         checkedBlockOf(db, f, isOpen, undefined, reads).then((c) => {
           if ("why" in c) {

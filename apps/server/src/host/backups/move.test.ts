@@ -1,20 +1,27 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { createDecipheriv, createHmac } from "node:crypto";
 import {
   chmodSync,
   cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import * as files from "../../core/files";
+import { sha256Of } from "../../core/hash";
 import { releasePath, takeOwned } from "../../core/lock";
-import { MACHINE_DIR } from "../../core/platform";
+import { MACHINE_DIR, WINDOWS } from "../../core/platform";
+import * as secret from "../../core/secret";
+import { setSettings, settings } from "../../core/settings";
 import { OWNER_WRITES } from "../../core/write-allowlists";
 import { nightly } from "../night/nightly";
 import {
@@ -25,6 +32,8 @@ import {
 } from "../processes/voice";
 import { appAnswer } from "../status/app-answer";
 import { supervisorOf } from "../windows/supervisor-loop";
+import { backup } from "./backup";
+import { changeCodeSaves, codeSavesPath, readCodeSaves } from "./code-saves";
 import { stage } from "./export";
 import type { MoveDeps } from "./move";
 import {
@@ -40,10 +49,14 @@ import {
   waitForSupervisedStop,
 } from "./move";
 import {
+  checkHostTakeover,
+  clearMoveGate,
+  hostIdPath,
   isMoveParked,
   isMovePreparing,
   isMoveRestoring,
   leasePathOf,
+  parkedStatePath,
   readActiveHostLease,
   readOrCreateHostId,
   writeActiveHostLease,
@@ -53,6 +66,7 @@ import {
 import { readMoveReceipt } from "./move-receipt";
 import { restoreFromMove } from "./move-restore";
 import { beginMoveSwap } from "./move-swap";
+import { restore } from "./restore";
 import type { Install } from "./restore";
 
 const temps: string[] = [];
@@ -172,6 +186,41 @@ function handleFakeRestore(
   return { code: 1, stderr: "snapshot not found", stdout: "" };
 }
 
+function blockRestic(
+  repo: string,
+  command: string,
+  pid: number,
+  execute: NonNullable<MoveDeps["exec"]>
+) {
+  const dir = join(repo, "locks");
+  mkdirSync(dir, { recursive: true });
+  const lock = join(dir, Bun.SHA256.hash("lock", "hex"));
+  writeFileSync(lock, "lock");
+  const calls: string[][] = [];
+  const run: NonNullable<MoveDeps["exec"]> = (cmd, opts) => {
+    calls.push(cmd);
+    const probe = cmd[1] === "cat" && cmd[2] === "lock";
+    if (!probe && (cmd[1] !== command || !existsSync(lock))) {
+      return execute(cmd, opts);
+    }
+    return Promise.resolve({
+      code: probe ? 0 : 11,
+      stderr: "locked",
+      killed: null,
+      timedOut: false,
+      stdout: probe
+        ? JSON.stringify({
+            hostname: hostname(),
+            pid,
+            time: "2026-01-01T00:00:00Z",
+            exclusive: true,
+          })
+        : "",
+    });
+  };
+  return { run, calls, lock };
+}
+
 /** Builds a fake `exec` stub that simulates `restic` cat config, snapshots, backup, tag, and restore. */
 function makeFakeResticExec(opts: {
   validKey?: string;
@@ -214,6 +263,12 @@ function makeFakeResticExec(opts: {
           stderr: "",
           stdout: `${JSON.stringify({ message_type: "summary", snapshot_id: "raw-voice-snap-1" })}\n`,
         });
+      case "check":
+        return execRes({
+          code: 0,
+          stderr: "",
+          stdout: "",
+        });
       case "tag":
         return execRes({
           code: 0,
@@ -235,6 +290,58 @@ function makeFakeResticExec(opts: {
 
   return { calls, fakeExec };
 }
+
+// Release the simulated writer only when Move actually waits for it under its gate.
+function holdSave(machine: string, gated: (dir: string) => boolean) {
+  const path = join(machine, "code-saves.lock");
+  const owner = takeOwned(path);
+  if (owner === null) throw new Error("Missing test lock");
+  let drained = false;
+  const wait = spyOn(Atomics, "wait").mockImplementation(() => {
+    drained = gated(machine);
+    releasePath(path, owner);
+    wait.mockRestore();
+    return "ok";
+  });
+  return () => {
+    wait.mockRestore();
+    expect(drained).toBe(true);
+  };
+}
+
+test("a restoring, parked or taken-over host refuses new saves", () => {
+  const state = makeTemp();
+  const machine = makeTemp();
+  const repo = join(makeTemp(), "restic");
+  const save = () =>
+    changeCodeSaves(
+      { vault: "a".repeat(64), remove: "b".repeat(32) },
+      state,
+      machine
+    );
+  writeMoveGate("restoring", machine);
+  expect(save).toThrow();
+  clearMoveGate("restoring", machine);
+  writeFileSync(parkedStatePath(machine), "damaged");
+  expect(save).toThrow();
+  rmSync(parkedStatePath(machine));
+  const before = settings().backup;
+  try {
+    setSettings({ backup: { password: "printf synthetic", repository: repo } });
+    writeActiveHostLease(repo, {
+      hostId: "other-computer-9999",
+      platform: "win32",
+      state: "active",
+      updatedAt: "2026-12-25T17:00:00.000Z",
+      version: 1,
+    });
+    expect(save).toThrow();
+    expect(isMoveParked(machine)).toBe(true);
+    expect(readCodeSaves(state)).toBeNull();
+  } finally {
+    setSettings({ backup: before ?? null });
+  }
+});
 
 describe("discoverMoveSources & locateExportRoot", () => {
   test("discovers existing restic repos across cloud + custom folders and reads lease without password", () => {
@@ -259,6 +366,44 @@ describe("discoverMoveSources & locateExportRoot", () => {
     expect(found[0]?.hasConfig).toBe(true);
     expect(found[0]?.activeHost?.state).toBe("parked");
     expect(found[0]?.activeHost?.hostId).toBe("host-mac-mini-1234");
+  });
+
+  test("discovery identifies only a matching active lease without creating or repairing identity", () => {
+    const machineDir = makeTemp("life-machine-");
+    const path = hostIdPath(machineDir);
+    const cloud = makeTemp("life-cloud-");
+    const repo = repositoryPathOf(cloud);
+    mkdirSync(repo, { recursive: true });
+    const discover = () =>
+      discoverMoveSources([cloud], { cloudFolders: () => [], machineDir })[0];
+    const lease = {
+      hostId: "this-computer",
+      platform: "win32",
+      state: "active",
+      updatedAt: "2026-12-25T17:00:00.000Z",
+      version: 1,
+    } as const;
+    writeActiveHostLease(repo, lease);
+    expect(discover()).not.toHaveProperty("isActiveHere");
+    expect(existsSync(path)).toBe(false);
+    for (const id of ["bad", "another-computer"]) {
+      writeFileSync(path, id);
+      expect(discover()).not.toHaveProperty("isActiveHere");
+      expect(readFileSync(path, "utf8")).toBe(id);
+    }
+    writeFileSync(path, `${lease.hostId}\n`);
+    expect(discover()).toMatchObject({ activeHost: lease, isActiveHere: true });
+    rmSync(path);
+    mkdirSync(path);
+    expect(discover()).not.toHaveProperty("isActiveHere");
+    expect(lstatSync(path).isDirectory()).toBe(true);
+    rmSync(path, { recursive: true });
+    const target = join(machineDir, "target");
+    if (WINDOWS) mkdirSync(target);
+    else writeFileSync(target, lease.hostId);
+    symlinkSync(target, path, WINDOWS ? "junction" : "file");
+    expect(discover()).not.toHaveProperty("isActiveHere");
+    expect(lstatSync(path).isSymbolicLink()).toBe(true);
   });
 
   test("locateExportRoot picks shallowest valid manifest and ignores nested project manifests", () => {
@@ -289,6 +434,44 @@ describe("discoverMoveSources & locateExportRoot", () => {
 });
 
 describe("prepareMove & resumeMove", () => {
+  test("locked Move preflight recovers a dead local owner before stopping helpers and refuses a live one", async () => {
+    for (const live of [true, false]) {
+      const repo = makeTemp();
+      const machineDir = makeTemp();
+      writeFileSync(join(repo, "config"), "config");
+      const blocked = blockRestic(
+        repo,
+        "cat",
+        live ? process.pid : 2147483647,
+        makeFakeResticExec({ validKey: "pw" }).fakeExec
+      );
+      let stopped = false;
+      await expect(
+        prepareMove({
+          machineDir,
+          exec: blocked.run,
+          resticBin: "bundled-restic",
+          readBackupTarget: () =>
+            Promise.resolve({ repository: repo, password: "pw" }),
+          notifyPhoneHostMoving: () => Promise.resolve(false),
+          stopHelpers: () => {
+            stopped = true;
+            return Promise.resolve();
+          },
+          restartHelpers: () => Promise.resolve(),
+          backup: () =>
+            Promise.resolve({ state: "failed", error: "stop here", at: "now" }),
+        })
+      ).rejects.toMatchObject({
+        code: live ? "backup_not_ready" : "backup_failed",
+      });
+      expect(stopped).toBe(!live);
+      expect(existsSync(blocked.lock)).toBe(live);
+      expect(blocked.calls[0]).toEqual(["bundled-restic", "cat", "config"]);
+      expect(blocked.calls).toHaveLength(live ? 2 : 3);
+    }
+  });
+
   test("refuses prepareMove when no backup is configured or unreachable", async () => {
     const machineDir = makeTemp("life-machine-");
     await expect(
@@ -356,13 +539,16 @@ describe("prepareMove & resumeMove", () => {
     let voiceStopped = false;
     const { fakeExec } = makeFakeResticExec({ validKey: "pw" });
 
+    const drained = holdSave(machineDir, isMovePreparing);
     const prepared = await prepareMove({
-      backup: () =>
-        Promise.resolve({
+      backup: () => {
+        drained();
+        return Promise.resolve({
           at: "2026-12-25T17:00:00.000Z",
           snapshotId: "life-snap-999",
           state: "ok",
-        }),
+        });
+      },
       exec: fakeExec,
       isBackupReady: () => Promise.resolve(true),
       machineDir,
@@ -428,7 +614,12 @@ describe("recordings that wait in the holding store", () => {
   const prepareOver = (support: string, isBackedUp: boolean) => {
     const machineDir = makeTemp("life-machine-");
     const repository = join(makeTemp("life-repo-"), "Life backup", "restic");
+    const restarts: boolean[] = [];
     const prepared = prepareMove({
+      restartHelpers: () => {
+        restarts.push(isMovePreparing(machineDir));
+        return Promise.resolve();
+      },
       backup: () =>
         Promise.resolve(
           isBackedUp
@@ -464,7 +655,7 @@ describe("recordings that wait in the holding store", () => {
         support,
       },
     });
-    return { machineDir, prepared, repository };
+    return { machineDir, prepared, repository, restarts };
   };
   const voiceFolder = () => {
     const support = makeTemp("life-voice-");
@@ -482,6 +673,39 @@ describe("recordings that wait in the holding store", () => {
     }
     return support;
   };
+
+  test("holding cleanup failure restarts writers only after successful Resume", async () => {
+    for (const claimed of [false, true]) {
+      const { machineDir, repository, prepared, restarts } = prepareOver(
+        voiceFolder(),
+        true
+      );
+      using failure = spyOn(files, "onceReleased").mockImplementationOnce(
+        () => {
+          if (claimed) {
+            writeActiveHostLease(repository, {
+              hostId: "remote-host",
+              state: "active",
+              platform: "win32",
+              updatedAt: "2026-12-29T00:00:00Z",
+              version: 1,
+            });
+          }
+          return Promise.reject(new Error("holding cleanup failed"));
+        }
+      );
+      await expect(prepared).rejects.toMatchObject(
+        claimed ? { code: "active_elsewhere" } : { code: "voice_backup_failed" }
+      );
+      expect(readActiveHostLease(repository)?.hostId).toBe(
+        claimed ? "remote-host" : readOrCreateHostId(machineDir)
+      );
+      expect(isMovePreparing(machineDir)).toBe(false);
+      expect(isMoveParked(machineDir)).toBe(claimed);
+      expect(failure).toHaveBeenCalledTimes(1);
+      expect(restarts).toEqual(claimed ? [] : [false]);
+    }
+  });
 
   test("a parked computer keeps none of them, and all else", async () => {
     const support = voiceFolder();
@@ -548,6 +772,388 @@ describe("recordings that wait in the holding store", () => {
     writeFileSync(join(support, "holding", "notes.txt"), "x");
     await prepareOver(support, true).prepared;
     expect(readdirSync(join(support, "holding"))).toEqual(["notes.txt"]);
+  });
+});
+
+describe("Move recovery key rollback", () => {
+  function fixture(previous?: Buffer, blockedCommand?: string) {
+    const folder = makeTemp();
+    const repo = repositoryPathOf(folder);
+    mkdirSync(repo, { recursive: true });
+    const lifeExportDir = makeTemp();
+    makeFakeLifeExport(lifeExportDir);
+    const { fakeExec, calls } = makeFakeResticExec({
+      lifeExportDir,
+      validKey: "incoming",
+    });
+    const machineDir = makeTemp();
+    const install = {
+      archive: makeTemp(),
+      data: makeTemp(),
+      state: makeTemp(),
+    };
+    const blocked =
+      blockedCommand !== undefined
+        ? blockRestic(repo, blockedCommand, 2147483647, fakeExec)
+        : undefined;
+    const key = join(install.state, "backup.key");
+    const marker = join(install.data, "marker.txt");
+    if (previous !== undefined) {
+      writeFileSync(key, previous);
+      writeFileSync(marker, "prior");
+      writeParkedState(
+        {
+          hostId: readOrCreateHostId(machineDir),
+          parkedAt: "2026-12-25T16:00:00.000Z",
+          repository: repo,
+          version: 1,
+        },
+        machineDir
+      );
+    }
+    const run = (duringRestore?: () => void, takeover = false) =>
+      restoreFromMove(
+        { folder, key: "incoming", takeover },
+        {
+          exec: blocked?.run ?? fakeExec,
+          install,
+          machineDir,
+          isSetUp: () => previous !== undefined,
+          resticBin: "restic",
+          restore: () => {
+            mkdirSync(install.data, { recursive: true });
+            writeFileSync(marker, "restored");
+            duringRestore?.();
+            return Promise.resolve({
+              files: 1,
+              kept: null,
+              leftOut: EMPTY_LEFT_OUT,
+              notRestored: null,
+            });
+          },
+        }
+      );
+    return {
+      blocked,
+      calls,
+      key,
+      repo,
+      marker,
+      machineDir,
+      run,
+      stateDir: install.state,
+    };
+  }
+
+  test("Move restore recovers a dead lock during config or unpack", async () => {
+    for (const command of ["cat", "restore"]) {
+      const { blocked, run, marker } = fixture(undefined, command);
+      await run();
+      expect(readFileSync(marker, "utf8")).toBe("restored");
+      expect(blocked?.calls.filter((cmd) => cmd[2] === "lock")).toHaveLength(1);
+    }
+  });
+
+  test("lease refusal restores prior bytes or absence and permits retry", async () => {
+    for (const previous of [
+      undefined,
+      Buffer.alloc(0),
+      Buffer.from([255, 32, 13, 10]),
+    ]) {
+      const { key, repo, marker, machineDir, run } = fixture(previous);
+      const lease = leasePathOf(repo);
+      const write = secret.writePrivate;
+      const spy = spyOn(secret, "writePrivate").mockImplementation(
+        (path, value) => {
+          write(path, value);
+          if (path === key && value === "incoming") mkdirSync(lease);
+        }
+      );
+      try {
+        await expect(run()).rejects.toThrow();
+      } finally {
+        spy.mockRestore();
+      }
+      expect(isMoveRestoring(machineDir)).toBe(false);
+      expect(existsSync(key) ? readFileSync(key) : undefined).toEqual(previous);
+      expect(
+        existsSync(marker) ? readFileSync(marker, "utf8") : undefined
+      ).toBe(previous === undefined ? undefined : "prior");
+      expect(isMoveParked(machineDir)).toBe(previous !== undefined);
+      rmSync(lease, { recursive: true });
+      await run();
+      expect(readFileSync(key, "utf8")).toBe("incoming");
+      expect(readFileSync(marker, "utf8")).toBe("restored");
+    }
+  });
+
+  test("failed unpark restores the local key even after the host claimed the lease", async () => {
+    const { key, repo, machineDir, marker, run } = fixture(
+      Buffer.from("prior-key")
+    );
+    const parked = parkedStatePath(machineDir);
+    rmSync(parked);
+    mkdirSync(parked);
+    await expect(run()).rejects.toThrow();
+    expect(readActiveHostLease(repo)?.state).toBe("active");
+    expect(readFileSync(key, "utf8")).toBe("prior-key");
+    expect(readFileSync(marker, "utf8")).toBe("prior");
+    expect(isMoveRestoring(machineDir)).toBe(false);
+  });
+
+  test("same snapshots after failed unpark require an offline key check and unchanged ownership", async () => {
+    const { machineDir, key, stateDir, repo, run } = fixture(
+      Buffer.from("bad")
+    );
+    const path = parkedStatePath(machineDir);
+    const hostId = readOrCreateHostId(machineDir);
+    const settings = join(stateDir, "settings.json");
+    const backup = { repository: repo };
+    writeFileSync(settings, JSON.stringify({ backup }));
+    writeFileSync(join(repo, "config"), "config");
+    rmSync(path);
+    mkdirSync(path);
+    await expect(run()).rejects.toThrow("Move Life back here");
+    const claimed = readActiveHostLease(repo);
+    expect(claimed?.lifeSnapshotId).toBe("1111aaaa2222bbbb");
+    rmSync(path, { recursive: true });
+    writeParkedState(
+      {
+        hostId,
+        repository: repo,
+        version: 1,
+        lifeSnapshotId: "1111aaaa2222bbbb",
+        parkedAt: "2026-12-25T16:00:00.000Z",
+      },
+      machineDir
+    );
+    let checks = 0;
+    let timedOut = false;
+    let changed = false;
+    const exec: NonNullable<MoveDeps["exec"]> = (args, options) => {
+      checks++;
+      expect(args).toEqual([
+        "restic",
+        "--no-cache",
+        "--no-lock",
+        "cat",
+        "config",
+      ]);
+      expect(options?.timeout).toBe(10000);
+      expect(options?.stdin).toBeUndefined();
+      expect(options?.env?.RESTIC_REPOSITORY).toBe(repo);
+      expect(
+        Object.keys(options?.env ?? {})
+          .filter((k) => k.startsWith("RESTIC_"))
+          .sort()
+      ).toEqual(["RESTIC_PASSWORD", "RESTIC_REPOSITORY"]);
+      if (changed)
+        writeActiveHostLease(repo, {
+          hostId: "new-owner",
+          platform: "win32",
+          version: 1,
+          state: "active",
+          updatedAt: "2026-12-29T00:00:00Z",
+        });
+      return Promise.resolve({
+        code: options?.env?.RESTIC_PASSWORD === "incoming" ? 0 : 1,
+        killed: null,
+        timedOut,
+        stdout: "",
+        stderr: "",
+      });
+    };
+    const resume = () =>
+      resumeMove({ machineDir, stateDir, exec, resticBin: "restic" });
+    await expect(resume()).rejects.toThrow("Move Life back here");
+    expect(readFileSync(key, "utf8")).toBe("bad");
+    writeFileSync(key, "incoming\n");
+    for (const invalid of [
+      { ...backup, password: "never-run" },
+      { repository: stateDir },
+      { ...backup, off: true },
+    ]) {
+      writeFileSync(settings, JSON.stringify({ backup: invalid }));
+      await expect(resume()).rejects.toThrow("Move Life back here");
+    }
+    expect(checks).toBe(1);
+    writeFileSync(settings, JSON.stringify({ backup }));
+    timedOut = true;
+    await expect(resume()).rejects.toThrow("Move Life back here");
+    expect(readActiveHostLease(repo)).toEqual(claimed);
+    timedOut = false;
+    changed = true;
+    await expect(resume()).rejects.toThrow();
+    expect(readActiveHostLease(repo)?.hostId).toBe("new-owner");
+    expect(isMoveParked(machineDir)).toBe(true);
+    changed = false;
+    if (!claimed) throw new Error("Missing test claim");
+    writeActiveHostLease(repo, claimed);
+    await resume();
+    expect(checks).toBe(4);
+    expect(isMoveParked(machineDir)).toBe(false);
+  });
+
+  test("failed unpark blocks stale Resume on both computers but permits restore retry", async () => {
+    const { repo, machineDir, run, marker } = fixture(Buffer.from("prior"));
+    const other = makeTemp();
+    const hostId = readOrCreateHostId(other);
+    const parkedAt = "2026-12-26T00:00:00.000Z";
+    writeParkedState({ hostId, parkedAt, repository: repo, version: 1 }, other);
+    writeActiveHostLease(repo, {
+      hostId,
+      platform: "win32",
+      state: "parked",
+      updatedAt: parkedAt,
+      version: 1,
+    });
+    const path = parkedStatePath(machineDir);
+    const saved = readFileSync(path);
+    rmSync(path);
+    mkdirSync(path);
+    await expect(run()).rejects.toThrow();
+    const claimed = readActiveHostLease(repo);
+    expect(claimed?.hostId).toBe(readOrCreateHostId(machineDir));
+    expect(
+      checkHostTakeover({ machineDir: other, repository: repo }).stopped
+    ).toBe(true);
+    await expect(resumeMove({ machineDir: other })).rejects.toMatchObject({
+      code: "active_elsewhere",
+    });
+    expect(
+      checkHostTakeover({ machineDir: makeTemp(), repository: repo })
+    ).toMatchObject({ reason: "taken_over", stopped: true });
+    rmSync(path, { recursive: true });
+    for (const contents of ["damaged", saved]) {
+      writeFileSync(path, contents);
+      await expect(
+        resumeMove({ machineDir, readBackupRepository: () => repo })
+      ).rejects.toMatchObject({ code: "parked_damaged" });
+      expect(checkHostTakeover({ machineDir, repository: repo }).stopped).toBe(
+        true
+      );
+      expect(readActiveHostLease(repo)).toEqual(claimed);
+    }
+    await run();
+    expect(readFileSync(marker, "utf8")).toBe("restored");
+    expect(checkHostTakeover({ machineDir, repository: repo }).stopped).toBe(
+      false
+    );
+  });
+
+  test("Resume preserves matching retries and refuses a different Voice snapshot", async () => {
+    const { repo, machineDir } = fixture(Buffer.from("prior"));
+    const active = {
+      hostId: readOrCreateHostId(machineDir),
+      platform: "darwin",
+      state: "active",
+      updatedAt: "2026-12-26T00:00:00.000Z",
+      version: 1,
+    } as const;
+    writeActiveHostLease(repo, { ...active, voiceSnapshotId: "new-voice" });
+    await expect(resumeMove({ machineDir })).rejects.toMatchObject({
+      code: "parked_damaged",
+    });
+    writeActiveHostLease(repo, active);
+    await resumeMove({ machineDir, stateDir: makeTemp() });
+    expect(isMoveParked(machineDir)).toBe(false);
+  });
+
+  test("unreadable ownership cannot be replaced by Resume or restore", async () => {
+    const { repo, machineDir, run } = fixture(Buffer.from("prior"));
+    for (const invalid of ["{", '{"version":2}']) {
+      writeFileSync(leasePathOf(repo), invalid);
+      await expect(resumeMove({ machineDir })).rejects.toMatchObject({
+        code: "restore_failed",
+      });
+      await expect(run()).rejects.toMatchObject({ code: "restore_failed" });
+      expect(readFileSync(leasePathOf(repo), "utf8")).toBe(invalid);
+    }
+  });
+
+  test("takeover cannot overwrite a lease that changed during restore", async () => {
+    const { repo, marker, key, run } = fixture(Buffer.from("prior"));
+    const lease = leasePathOf(repo);
+    const active = {
+      hostId: "previous-host",
+      platform: "win32",
+      state: "active",
+      updatedAt: "2026-12-26T00:00:00.000Z",
+      version: 1,
+    } as const;
+    for (const state of ["active", "parked", "lost", "unreadable"] as const) {
+      writeActiveHostLease(repo, active);
+      const change = () => {
+        if (state === "lost") return rmSync(lease);
+        if (state === "unreadable") return writeFileSync(lease, "{");
+        writeActiveHostLease(repo, { ...active, hostId: "newer-owner", state });
+      };
+      const spy = spyOn(secret, "writePrivate");
+      try {
+        await expect(run(change, true)).rejects.toMatchObject({
+          code: "restore_failed",
+        });
+        expect(spy).not.toHaveBeenCalledWith(key, "incoming");
+      } finally {
+        spy.mockRestore();
+      }
+      expect(readActiveHostLease(repo)?.hostId).toBe(
+        state === "lost" || state === "unreadable" ? undefined : "newer-owner"
+      );
+      expect(readFileSync(marker, "utf8")).toBe("prior");
+    }
+  });
+
+  test("refuses a directory, link or dangling link without touching its target", async () => {
+    const { calls, key, marker, run } = fixture();
+    mkdirSync(key);
+    await expect(run()).rejects.toThrow("regular file");
+    rmSync(key, { recursive: true });
+    const target = makeTemp();
+    const sentinel = join(target, "sentinel");
+    writeFileSync(sentinel, "untouched");
+    symlinkSync(target, key, "junction");
+    await expect(run()).rejects.toThrow("regular file");
+    expect(readFileSync(sentinel, "utf8")).toBe("untouched");
+    rmSync(target, { recursive: true });
+    await expect(run()).rejects.toThrow("regular file");
+    expect(calls).toHaveLength(0);
+    expect(lstatSync(key).isSymbolicLink()).toBe(true);
+    expect(existsSync(marker)).toBe(false);
+  });
+
+  test("restore rechecks a key path replaced while unpacking", async () => {
+    const { key, repo, run } = fixture();
+    await expect(run(() => mkdirSync(key))).rejects.toThrow("backup.key");
+    expect(lstatSync(key).isDirectory()).toBe(true);
+    expect(readActiveHostLease(repo)).toBeUndefined();
+  });
+
+  test("a key rollback error preserves the lease failure and still rolls back data", async () => {
+    const { key, repo, marker, machineDir, run } = fixture(
+      Buffer.from("prior-key")
+    );
+    const write = secret.writePrivate;
+    const failure = new Error("rollback blocked");
+    const spy = spyOn(secret, "writePrivate").mockImplementation(
+      (path, value) => {
+        if (path === key && typeof value !== "string") throw failure;
+        write(path, value);
+        if (path === key) mkdirSync(leasePathOf(repo));
+      }
+    );
+    try {
+      const error = await run().catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(AggregateError);
+      if (!(error instanceof AggregateError)) throw error;
+      expect(error.errors).toEqual([expect.any(Error), failure]);
+      expect(error.message).not.toContain("prior-key");
+      expect(error.message).not.toContain("incoming");
+      expect(readFileSync(marker, "utf8")).toBe("prior");
+      expect(isMoveRestoring(machineDir)).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 
@@ -755,6 +1361,12 @@ describe("restoreFromMove", () => {
       voiceExportDir: voiceExport,
     });
 
+    const originalSaves = JSON.stringify(
+      { records: [], deleted: [], vault: "a".repeat(64) },
+      null,
+      2
+    );
+    secret.writePrivate(codeSavesPath(install.state), originalSaves);
     // 1. Simulate failure AFTER partial state write & during Voice import -> full rollback.
     await expect(
       restoreFromMove(
@@ -794,6 +1406,9 @@ describe("restoreFromMove", () => {
       )
     ).rejects.toThrow(/simulated voice import boom/);
 
+    expect(readFileSync(codeSavesPath(install.state), "utf8")).toBe(
+      originalSaves
+    );
     // Verify complete rollback: old data, old state, old voice, AND all nested secrets intact.
     expect(readFileSync(join(install.data, "marker.txt"), "utf8")).toBe(
       "old-macbook-data"
@@ -994,14 +1609,193 @@ describe("restoreFromMove", () => {
     expect(readActiveHostLease(repo)?.state).toBe("active");
   });
 
-  test("real stage() -> restoreFromMove() with production restore() preserves nested secrets on parked return", async () => {
+  test("a native encrypted save survives export, fresh Move and divergent parked return", async () => {
+    const sourceMachine = makeTemp();
+    const key = Buffer.alloc(32, 7);
+    const vault = createHmac("sha256", key)
+      .update("life-vault-id-v1")
+      .digest("hex");
+    // Swift VaultRecovery.seal output from the synthetic interoperability test.
+    const save = {
+      id: "a096d76a3874428b89cedd6d5e01b653",
+      sealed:
+        "K6uIyKOQwoHZLyPNIPWvrGSbw932Ct9fQFhC07/WIV8WwlTy+TnBNBRhQduSj00TYPozrq3NoE0rxoKjzkmd4WZbUpUFOc0c/X6gNk2TpZmt+aJTE8r1nj0Lu7nCxjSGUKasx55EE0NdtgbyHyISFhZHFki43fIM2ltJooarNLPb5jQtdYUGImcFQiLdOCuG0MXeQJxq4Qj9xEr+EbFBuXtbI8veYtR3Kz4XoHIS02KbmmpTQ3jTfF4KKeZk19JK8IQ0Wu6rsgXbj+3D4+/oCjST/6A=",
+    };
+    const deletedHere = "1".repeat(32);
+    const deletedThere = "2".repeat(32);
+    const staged = makeTemp();
+    const older = makeTemp();
+    await stage(older);
+    try {
+      changeCodeSaves({ vault, save }, undefined, sourceMachine);
+      changeCodeSaves(
+        { vault, save: { ...save, id: deletedHere } },
+        undefined,
+        sourceMachine
+      );
+      changeCodeSaves(
+        { vault, remove: deletedThere },
+        undefined,
+        sourceMachine
+      );
+      await stage(staged);
+    } finally {
+      rmSync(codeSavesPath(), { force: true });
+    }
+    const stagedText = readFileSync(
+      codeSavesPath(join(staged, "state")),
+      "utf8"
+    );
+    for (const text of [
+      "synthetic802",
+      "wifi",
+      "msg:",
+      key.toString("base64url"),
+    ])
+      expect(stagedText).not.toContain(text);
+    function fresh() {
+      const root = makeTemp();
+      return {
+        archive: join(root, "archive"),
+        data: join(root, "data"),
+        state: join(root, "state"),
+      };
+    }
+    function open(state: string, recipient: Buffer) {
+      const record = readCodeSaves(state)?.records.find(
+        (r) => r.id === save.id
+      );
+      if (!record) throw new Error("Missing synthetic record");
+      const data = Buffer.from(record.sealed, "base64");
+      const cipher = createDecipheriv(
+        "aes-256-gcm",
+        recipient,
+        data.subarray(0, 12)
+      );
+      cipher.setAAD(Buffer.from(`life-vault-v1/${record.id}`));
+      cipher.setAuthTag(data.subarray(-16));
+      return Buffer.concat([
+        cipher.update(data.subarray(12, -16)),
+        cipher.final(),
+      ]).toString("utf8");
+    }
+    const target = fresh();
+    await restore(staged, target);
+    expect(open(target.state, key)).toContain("synthetic802");
+    expect(() => open(target.state, Buffer.alloc(32, 1))).toThrow();
+    const leftover = fresh();
+    changeCodeSaves({ vault, save }, leftover.state, sourceMachine);
+    await expect(restore(older, leftover)).rejects.toThrow(
+      "holds another file"
+    );
+    expect(open(leftover.state, key)).toContain("synthetic802");
+    for (const parked of [false, true]) {
+      const cloud = makeTemp();
+      const repo = repositoryPathOf(cloud);
+      mkdirSync(repo, { recursive: true });
+      writeFileSync(join(repo, "config"), "{}");
+      const machineDir = makeTemp();
+      const install = fresh();
+      const local = "3".repeat(32);
+      if (parked) {
+        changeCodeSaves(
+          { vault, save: { ...save, id: local } },
+          install.state,
+          machineDir
+        );
+        changeCodeSaves(
+          { vault, save: { ...save, id: deletedThere } },
+          install.state,
+          machineDir
+        );
+        changeCodeSaves(
+          { vault, remove: deletedHere },
+          install.state,
+          machineDir
+        );
+        writeParkedState(
+          {
+            hostId: readOrCreateHostId(machineDir),
+            parkedAt: "2026-12-25T16:00:00.000Z",
+            repository: repo,
+            version: 1,
+          },
+          machineDir
+        );
+      }
+      const { fakeExec } = makeFakeResticExec({
+        lifeExportDir: staged,
+        validKey: "synthetic-backup",
+      });
+      const retry = () =>
+        restoreFromMove(
+          { folder: cloud, key: "synthetic-backup" },
+          {
+            exec: fakeExec,
+            install,
+            isSetUp: () => parked,
+            machineDir,
+            platform: "darwin",
+            resticBin: "restic",
+            startVoiceAfterRestore: false,
+          }
+        );
+      const checkConflict = async () => {
+        changeCodeSaves({ vault, save }, install.state, machineDir);
+        const original = readFileSync(codeSavesPath(install.state));
+        await expect(retry()).rejects.toThrow("Cannot combine encrypted saves");
+        expect(readFileSync(codeSavesPath(install.state))).toEqual(original);
+      };
+      const aside = join(dirname(install.state), ".importing-stopped");
+      if (parked) {
+        cpSync(install.state, aside, { recursive: true });
+        rmSync(codeSavesPath(install.state));
+      } else {
+        await checkConflict();
+        rmSync(codeSavesPath(install.state));
+        secret.writePrivate(codeSavesPath(aside), stagedText);
+      }
+      const drained = holdSave(machineDir, isMoveRestoring);
+      await retry();
+      drained();
+      expect(open(install.state, key)).toContain("synthetic802");
+      expect(() => open(install.state, Buffer.alloc(32, 1))).toThrow();
+      const merged = readCodeSaves(install.state);
+      expect(merged?.records.map((r) => r.id).sort()).toEqual(
+        [parked ? local : deletedHere, save.id].sort()
+      );
+      expect(merged?.deleted.sort()).toEqual(
+        parked ? [deletedHere, deletedThere] : [deletedThere]
+      );
+    }
+  });
+
+  async function parkedReturn(withVoice: boolean) {
     const cloud = makeTemp("life-cloud-real-");
     const repo = repositoryPathOf(cloud);
     mkdirSync(repo, { recursive: true });
     writeFileSync(join(repo, "config"), "{}", "utf8");
 
     const stagedDir = makeTemp("life-real-stage-");
-    await stage(stagedDir);
+    const manifest = await stage(stagedDir);
+    const files = [...manifest.files];
+    const records = ["synthetic", "direct-synthetic", "dismissed"];
+    for (const name of records) {
+      const path = `state/activity-bindings/${name}`;
+      const file = join(stagedDir, path);
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, "stale");
+      files.push({
+        path,
+        mtime: Date.now(),
+        sha256: await sha256Of(file),
+        size: 5,
+      });
+    }
+    writeFileSync(
+      join(stagedDir, "manifest.json"),
+      JSON.stringify({ ...manifest, files })
+    );
 
     const machineDir = makeTemp("life-machine-real-");
     const hostId = readOrCreateHostId(machineDir);
@@ -1024,7 +1818,9 @@ describe("restoreFromMove", () => {
     mkdirSync(install.archive, { recursive: true });
     mkdirSync(join(install.state, "oauth"), { recursive: true });
     mkdirSync(join(install.state, "peers"), { recursive: true });
-    mkdirSync(join(install.state, "agent-service", "t3"), { recursive: true });
+    mkdirSync(join(install.state, "agent-service", "t3"), {
+      recursive: true,
+    });
     writeFileSync(join(install.data, "stale.txt"), "stale", "utf8");
     writeFileSync(
       join(install.state, "oauth", "state.json"),
@@ -1042,25 +1838,67 @@ describe("restoreFromMove", () => {
       "utf8"
     );
 
+    const bindings = join(install.state, "activity-bindings");
+    mkdirSync(bindings, { recursive: true });
+    for (const name of records)
+      writeFileSync(join(bindings, name), `current-${name}`);
+    const checkCurrent = () => {
+      for (const name of records)
+        expect(readFileSync(join(bindings, name), "utf8")).toBe(
+          `current-${name}`
+        );
+    };
+    const voiceExportDir = makeTemp("voice-export-");
+    makeFakeVoiceExport(voiceExportDir);
+    const support = makeTemp("voice-support-");
     const { fakeExec } = makeFakeResticExec({
       lifeExportDir: stagedDir,
+      ...(withVoice ? { voiceExportDir } : {}),
       validKey: "real-key",
     });
+    const restoreParked = (fail: boolean) =>
+      restoreFromMove(
+        { folder: cloud, key: "real-key" },
+        {
+          exec: fakeExec,
+          install,
+          isSetUp: () => true,
+          machineDir,
+          platform: "darwin",
+          resticBin: "restic",
+          startVoiceAfterRestore: false,
+          stopVoice: () => Promise.resolve(),
+          voicePaths: {
+            helpers: support,
+            resources: support,
+            serverEnv: join(support, "server.env"),
+            support,
+          },
+          voiceImport: () => {
+            checkCurrent();
+            if (fail) return Promise.reject(new Error("interrupted import"));
+            writeFileSync(join(support, "archive.sqlite"), "synthetic");
+            return Promise.resolve();
+          },
+        }
+      );
+    return { restoreParked, checkCurrent, install };
+  }
 
-    // Uses production `restore()` (no deps.restore stub).
-    const res = await restoreFromMove(
-      { folder: cloud, key: "real-key" },
-      {
-        exec: fakeExec,
-        install,
-        isSetUp: () => true,
-        machineDir,
-        platform: "darwin",
-        resticBin: "restic",
-        startVoiceAfterRestore: false,
-      }
-    );
+  test("real stage() -> restoreFromMove() rolls back a failed voice import and preserves activity state on retry", async () => {
+    const { restoreParked, checkCurrent, install } = await parkedReturn(true);
+    await expect(restoreParked(true)).rejects.toThrow("interrupted import");
+    checkCurrent();
+    expect(existsSync(join(install.data, "stale.txt"))).toBe(true);
+    expect((await restoreParked(false)).preservedLocalSecrets).toBe(true);
+    checkCurrent();
+    expect(existsSync(join(install.data, "stale.txt"))).toBe(false);
+  });
 
+  test("real stage() -> restoreFromMove() with production restore() preserves nested secrets on parked return", async () => {
+    const { restoreParked, checkCurrent, install } = await parkedReturn(false);
+    const res = await restoreParked(false);
+    checkCurrent();
     expect(res.preservedLocalSecrets).toBe(true);
     expect(res.lifeFiles).toBeGreaterThan(0);
     expect(existsSync(join(install.data, "stale.txt"))).toBe(false);
@@ -1240,7 +2078,15 @@ describe("restoreFromMove", () => {
         },
       });
       expect(voiceStates.server).toBe("parked");
-      expect(stoppedJobs.length).toBeGreaterThanOrEqual(3);
+      expect(WINDOWS ? stoppedJobs.length === 0 : stoppedJobs.length >= 3).toBe(
+        true
+      );
+      const exec = spyOn(
+        { run: () => Promise.reject(new Error("unexpected backup")) },
+        "run"
+      );
+      expect(await backup({ exec })).toMatchObject({ state: "failed" });
+      expect(exec).not.toHaveBeenCalled();
 
       const ran = await voiceRun("server");
       expect(ran.state).toBe("refused");
@@ -1587,11 +2433,13 @@ describe("B1: quiesce-before-snapshot, crash-safe gates, layer-clean voice resto
   test("stale move-preparing / move-restoring gate is ignored by Windows supervisor-loop while live gate stops children", async () => {
     const machineDir = makeTemp("life-b1-win-");
     let suppressed = false;
+    let moveParked = false;
     const started: string[] = [];
     const stopped: string[] = [];
     const sup = supervisorOf({
       app: () =>
         Promise.resolve({
+          moveParked,
           nightlyEveryMinutes: 30,
           phonePaired: true,
           restartAfterSeconds: 5,
@@ -1643,6 +2491,16 @@ describe("B1: quiesce-before-snapshot, crash-safe gates, layer-clean voice resto
     expect(suppressed).toBe(false);
     await sup.reconcile();
     expect(started).toEqual(["gateway", "watch", "gateway", "watch"]);
+
+    const beforePark = started.length;
+    const running = stopped.length;
+    moveParked = true;
+    await sup.reconcile();
+    sup.nightly();
+    expect(stopped).toHaveLength(running + 2);
+    expect(started).toHaveLength(beforePark);
+    moveParked = false;
+    await sup.reconcile();
 
     // whileAllStopped stops every supervised child before running a move task, then reconciles after.
     const countBefore = stopped.length;

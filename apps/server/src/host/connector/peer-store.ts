@@ -112,6 +112,9 @@ export const PeerExchangeEvent = z.discriminatedUnion("kind", [
 ]);
 export type PeerExchangeEvent = z.infer<typeof PeerExchangeEvent>;
 
+export const PeerDeclineReason = z.enum(["declined", "delivery_failed"]);
+export type PeerDeclineReason = z.infer<typeof PeerDeclineReason>;
+
 export const PeerInboxItem = z.discriminatedUnion("kind", [
   z
     .object({
@@ -133,6 +136,17 @@ export const PeerInboxItem = z.discriminatedUnion("kind", [
       peerId: z.string().regex(PEER_ENDPOINT_ID),
       peerName: z.string().min(1).max(120),
       text: z.string().min(1).max(32_000),
+    })
+    .strict(),
+  z
+    .object({
+      at: z.string(),
+      exchangeId: z.string().min(1).max(120),
+      id: z.string().min(1).max(120),
+      kind: z.literal("declined"),
+      peerId: z.string().regex(PEER_ENDPOINT_ID),
+      peerName: z.string().min(1).max(120),
+      reason: PeerDeclineReason,
     })
     .strict(),
 ]);
@@ -535,6 +549,27 @@ export function findOpenOutboundExchange(
         e.kind === "declined")
   );
   return settled ? undefined : ask;
+}
+
+export function openOutboundExchanges(
+  dir = peersDirOf()
+): Extract<PeerExchangeEvent, { kind: "ask" }>[] {
+  const events = readPeerExchanges(dir);
+  const settled = new Set(
+    events
+      .filter(
+        (e) =>
+          (e.kind === "reply" && e.direction === "inbound") ||
+          e.kind === "declined"
+      )
+      .map((e) => `${e.peerId}|${e.exchangeId}`)
+  );
+  return events.filter(
+    (e): e is Extract<PeerExchangeEvent, { kind: "ask" }> =>
+      e.kind === "ask" &&
+      e.direction === "outbound" &&
+      !settled.has(`${e.peerId}|${e.exchangeId}`)
+  );
 }
 
 export function findInboundExchange(

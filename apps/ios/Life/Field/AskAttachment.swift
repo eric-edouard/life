@@ -30,7 +30,31 @@ nonisolated struct AskAttachment: Identifiable, Equatable {
     @MainActor var failure: String? { upload.failure }
     @MainActor var isUploading: Bool { sent == nil && failure == nil }
     var mime: String { type.preferredMIMEType ?? "application/octet-stream" }
+    var isImage: Bool { type.conforms(to: .image) }
     var size: String { ByteCountFormatter.string(fromByteCount: Int64(upload.byteCount), countStyle: .file) }
+    var outboundFile: PluginChat.OutboundFile? {
+        upload.file.map { PluginChat.OutboundFile(url: $0, name: name, type: mime) }
+    }
+
+    /// Marks this attachment ready locally without uploading ahead of time (side chat sends it as multipart).
+    @MainActor func markReadyLocal() {
+        upload.markReady(as: ThreadFile(id: upload.id.uuidString, name: name, type: mime, size: upload.byteCount))
+    }
+
+    #if DEBUG
+        @MainActor static func demo(name: String, type: UTType, byteCount: Int, thumbnail: UIImage? = nil) -> Self {
+            let mime = type.preferredMIMEType ?? "application/octet-stream"
+            let file = ThreadFile(id: UUID().uuidString, name: name, type: mime, size: byteCount)
+            return Self(
+                name: name, type: type, upload: Upload(sent: file, byteCount: byteCount),
+                thumbnail: thumbnail, picture: thumbnail)
+        }
+    #endif
+
+    private init(name: String, type: UTType, upload: Upload, thumbnail: UIImage?, picture: UIImage?) {
+        (self.name, self.type, self.upload) = (name, type, upload)
+        (self.thumbnail, self.picture) = (thumbnail, picture)
+    }
 
     private init(name: String, type: UTType, file: URL, thumbnail: UIImage?, picture: UIImage?) {
         (self.name, self.type, self.upload) = (name, type, Upload(file: file))
@@ -185,14 +209,24 @@ struct SentFileTile: View {
 
     let file: ThreadFile
     var siblings: [ThreadFile] = []
+    var source: SentFiles.Source = .ask
     @Environment(LifeStore.self) private var life: LifeStore?
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     /// With its file's id: a tile reused for another file never keeps the last one's photo.
     @State private var loaded: (id: String, image: UIImage)?
     @State private var zoomScope = UUID()
-    /// Decoded once while the app runs (`Thumbnails`): a tile scrolled back into view draws its photo at once.
+    /// Decoded once while the app runs (`Thumbnails`) for Life's thread; side chat keeps thumbs only in memory here.
     private var thumbnail: UIImage? {
-        loaded.flatMap { $0.id == file.id ? $0.image : nil } ?? Thumbnails.image(file.id)
+        if let hit = loaded.flatMap({ $0.id == file.id ? $0.image : nil }) { return hit }
+        if case .ask = source { return Thumbnails.image(file.id) }
+        return nil
+    }
+
+    private func itemSource(for target: ThreadFile) -> FileItem.Source {
+        switch source {
+        case .ask: .ask(target)
+        case .pluginChat: .pluginChat(target)
+        }
     }
 
     var body: some View {
@@ -204,16 +238,17 @@ struct SentFileTile: View {
                     let items = images.map { sibling in
                         FileItem(
                             name: sibling.name,
-                            source: .ask(sibling),
-                            preview: sibling.id == file.id ? thumbnail : Thumbnails.image(sibling.id)
+                            source: itemSource(for: sibling),
+                            preview: sibling.id == file.id
+                                ? thumbnail : (source.isAsk ? Thumbnails.image(sibling.id) : nil)
                         )
                     }
                     presentation = FilePresentation(items: items, initialIndex: initialIndex)
                 } else {
-                    presentation = FilePresentation(name: file.name, source: .ask(file), preview: thumbnail)
+                    presentation = FilePresentation(name: file.name, source: itemSource(for: file), preview: thumbnail)
                 }
             } else {
-                presentation = FilePresentation(name: file.name, source: .ask(file))
+                presentation = FilePresentation(name: file.name, source: itemSource(for: file))
             }
             door?.open(.file(presentation), zoom: .from(zoomID(zoomScope, file.id)))
         } label: {
@@ -257,12 +292,20 @@ struct SentFileTile: View {
         .pageZoomSource(zoomID(zoomScope, file.id))
         .accessibilityLabel(file.name)
         .task(id: file.id) {
-            guard file.isImage, thumbnail == nil, let kept = await life?.fileOnPhone(file),
-                let image = await ImageDecoding.image(
-                    at: kept, maxPixels: Int(Metrics.attachTile * Metrics.Attachment.sentThumbMultiplier))
-            else { return }
-            Thumbnails.keep(image, for: file.id)
-            loaded = (file.id, image)
+            guard file.isImage, thumbnail == nil else { return }
+            switch source {
+            case .ask:
+                guard let kept = await life?.fileOnPhone(file),
+                    let image = await ImageDecoding.image(
+                        at: kept, maxPixels: Int(Metrics.attachTile * Metrics.Attachment.sentThumbMultiplier))
+                else { return }
+                Thumbnails.keep(image, for: file.id)
+                loaded = (file.id, image)
+            case .pluginChat(let loadImage):
+                if let image = await loadImage(file) {
+                    loaded = (file.id, image)
+                }
+            }
         }
     }
 }

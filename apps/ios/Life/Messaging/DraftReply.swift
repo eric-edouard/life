@@ -153,15 +153,8 @@ import SwiftUI
         sends.endAsk(isStopped: true)
         life.thread.drop(waiting: entry.id)
         guard entry.phase == .sending else { return }
-        let isFirst: Bool = life.thread.entries.first { $0.phase == .sending }?.id == entry.id
-        let (thread, api) = (life.thread, life.api)
-        Task {
-            // The thread's Stop ends its first ask; behind another, this one is stopped by its own key.
-            if isFirst { return await thread.stop() }
-            do {
-                _ = try await api.askLife(.stop, answerKey: entry.key) { _ in /* its progress shows nowhere */ }
-            } catch { /* not stopped: the draft comes, and he can discard it */  }
-        }
+        let thread = life.thread
+        Task { await thread.stop(entry.id) }
     }
 }
 

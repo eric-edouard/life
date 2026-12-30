@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { expect, spyOn, test } from "bun:test";
+import { expect, mock, spyOn, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,11 +14,15 @@ import {
   isPhoneGroup,
   readEndedPhoneCalls,
   readPhone,
+  readPhoneCallAt,
   readPhoneCallsWith,
 } from "../../sources/phone/phone";
 import { copyPhone } from "../../sources/phone/phone-copy";
 import { toAppleS } from "../../sources/shared/normalize";
 import { chatDays } from "../../test-data/closeness-oracle";
+import * as corrections from "../corrections/corrections";
+import { messageRefOf, NO_DELETIONS } from "../corrections/deletions";
+import { findMessageIn } from "../units/message-by-id";
 import { chatPerson, textOf } from "../units/units";
 
 function fixture() {
@@ -106,6 +110,38 @@ test("phone archives versions once, rescans old calls, and survives Apple prunin
       chatPerson(calls, (s) => (s === "+15550000001" ? "person:friend" : null))
     ).toBe("person:friend");
   } finally {
+    db.close();
+  }
+});
+
+test("a call opens by its id, and no longer once deleted", () => {
+  const { add, db, dir, source } = fixture();
+  try {
+    add(1);
+    copyPhone(source, dir);
+    const contacts = new Map<string, string>();
+    const phone = {
+      kind: "chat" as const,
+      label: "Phone & FaceTime",
+      messageAt: (id: string) => readPhoneCallAt(id, dir),
+      name: "phone",
+      read: (from: Date, before?: Date) =>
+        readPhone(from, before, { contacts, dir }),
+    };
+    const id = "phone:+15550000001/call-1";
+    const opened = findMessageIn(phone, id);
+    expect(opened.found && opened.event).toMatchObject({
+      id,
+      phoneCall: { seconds: 13 },
+    });
+    expect(findMessageIn(phone, "phone:+15550000001/none").found).toBe(false);
+    spyOn(corrections, "deletionsNow").mockReturnValue({
+      ...NO_DELETIONS,
+      refs: new Set([messageRefOf("phone", id)]),
+    });
+    expect(findMessageIn(phone, id).found).toBe(false);
+  } finally {
+    mock.restore();
     db.close();
   }
 });

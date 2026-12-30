@@ -210,7 +210,8 @@
       "reference/plugin-api",
       "reference/memory-files",
       "reference/architecture",
-      "reference/contributing"
+      "reference/contributing",
+      "reference/hosting-services-for-a-fork"
     ]
   }
 ]

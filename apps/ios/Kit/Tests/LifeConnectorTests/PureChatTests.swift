@@ -34,7 +34,7 @@ private func makeAskJSON(ref: String, state: String, isOpen: Bool, group: String
 
 // MARK: - Pure Timeline & CardRow
 
-@Test func pureTimelinePreservesLateRepliesSharedAnswersAndTravelDayBoundaries() throws {
+@Test func pureTimelinePreservesLateRepliesAnswersAndTravelDayBoundaries() throws {
     let calendar = Calendar(identifier: .gregorian)
     let tokyo = ThreadEntry(
         id: UUID(), at: Date(timeIntervalSince1970: 1_797_782_400), timeZone: "Asia/Tokyo",
@@ -64,15 +64,15 @@ private func makeAskJSON(ref: String, state: String, isOpen: Bool, group: String
         Issue.record("Expected first turn")
     }
     if case .turn(let t1, let day1, let dayApart1, let apart1) = timeline.lines[1] {
-        // Shared answer moved to the steered entry (#3).
         #expect(
-            t1.id == paris.id && t1.response == nil && day1 == .day(paris.at, zone: "Europe/Paris") && dayApart1
+            t1.id == paris.id && t1.entry.answer == "Yesterday in Paris" && day1 == .day(paris.at, zone: "Europe/Paris")
+                && dayApart1
                 && apart1)
     } else {
         Issue.record("Expected second turn")
     }
     if case .turn(let t2, let day2, _, _) = timeline.lines[2] {
-        #expect(t2.id == steered.id && t2.response?.answer == "Yesterday in Paris" && day2 == nil)
+        #expect(t2.id == steered.id && t2.entry.answer == nil && day2 == nil)
     } else {
         Issue.record("Expected steered turn")
     }

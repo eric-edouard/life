@@ -13,7 +13,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
@@ -31,7 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -72,10 +70,13 @@ import com.ericedouard.life.cards.RequestReviewFilesView
 import com.ericedouard.life.cards.hisClock
 import com.ericedouard.life.settings.pluginSymbolDrawable
 import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.LandingTextField
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.PluginAnnotationPills
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.dashedOutline
+import com.ericedouard.life.ui.isReducedMotion
+import com.ericedouard.life.ui.rememberLandedWords
 import com.ericedouard.life.ui.small
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -135,6 +136,7 @@ internal fun ChatPageSends(
         }
 
         // Outgoing typed sends
+        val translateInto = list?.translateInto ?: "en"
         for (one in sends.standing) {
             val card = one.card
             val isPending = one.phase == ChatSends.Phase.Held || one.phase == ChatSends.Phase.Going
@@ -145,7 +147,11 @@ internal fun ChatPageSends(
             Pending(
                 sends.left(one).map { part ->
                     val file = part.file?.let { it.asPending(app.chats.media.cachedThumb(it.upload)?.run { width to height }) }
-                    part.bubble to pendingMessage(card.chat.description, one.sentAtMs, part.words, part.id, listOfNotNull(file), quote.takeIf { part.id == 0 })
+                    val rawTranslation = card.draft.translations?.getOrNull(part.bubble)
+                        ?: card.draft.translation.takeIf { part.bubble == 0 }
+                    val translation = rawTranslation?.trim()?.takeIf { it.isNotEmpty() && it != part.words }
+                        ?.let { ChatMessage.Translation(into = translateInto, text = it) }
+                    part.bubble to pendingMessage(card.chat.description, one.sentAtMs, part.words, part.id, listOfNotNull(file), quote.takeIf { part.id == 0 }, translation)
                 },
                 sends.sentBefore(one.id), isPending = { isPending && it >= confirmed },
                 label = { bubble, message ->
@@ -196,8 +202,13 @@ internal fun ChatPageSends(
                     val sent = slot.active
                     val delivery = DraftDelivery.of(answerStates[sent.activeRef] ?: ActionState.Idle)
                     val channel = sent.draft.draft?.channel.orEmpty()
+                    val draftTranslations = sent.draft.draft?.bubbleTranslations.orEmpty()
                     Pending(
-                        sent.words.withIndex().drop(sends.landed(sent.activeRef)).map { (i, words) -> i to pendingMessage(channel, sent.sentAtMs, words, i) },
+                        sent.words.withIndex().drop(sends.landed(sent.activeRef)).map { (i, words) ->
+                            val translation = draftTranslations.getOrNull(i)?.trim()?.takeIf { it.isNotEmpty() && it != words }
+                                ?.let { ChatMessage.Translation(into = translateInto, text = it) }
+                            i to pendingMessage(channel, sent.sentAtMs, words, i, translation = translation)
+                        },
                         before, delivery::isDrafted,
                         label = { bubble, message -> "${if (delivery.isDrafted(bubble)) "Sending" else delivery.spoken(bubble)}: ${message.text}" },
                     )
@@ -219,7 +230,7 @@ internal fun ChatPageSends(
                     }
                     val barState = chatDraftBarState(slot, action, tapped, answers.send?.id, sends, isUnsure = isUnsure)
                     val delivery = when {
-                        isUnsure -> DraftDelivery.MayHaveGone
+                        isUnsure -> DraftDelivery.MayHaveGone()
                         slot.active != null || (tapped != null && tapped == answers.send?.id) -> DraftDelivery.of(action)
                         else -> DraftDelivery.NotSent
                     }
@@ -606,8 +617,13 @@ private fun ReviseInlineBar(
 ) {
     val brand = Brand.current
     var words by remember { mutableStateOf("") }
+    val landedWords = rememberLandedWords(words)
+    val fadesWords = !isReducedMotion
     val fieldDictation = bindFieldDictation(dictationHost, dictationTarget) { dictation, landed, target ->
-        applyLandedText(dictation, landed, target, words, onApply = { words = it })
+        applyLandedText(
+            dictation, landed, target, words, onApply = { words = it },
+            onInserted = { range, text -> landedWords.land(range, text, fadesWords) },
+        )
     }
     val isOwnerActive = fieldDictation.isOwnerActive
     Column(
@@ -630,15 +646,14 @@ private fun ReviseInlineBar(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Box(Modifier.weight(1f).padding(horizontal = 4.dp)) {
                 if (words.isEmpty()) BasicText("What should Life change?", style = small(brand.muted))
-                BasicTextField(
-                    value = words,
-                    onValueChange = { words = it },
-                    textStyle = body(brand.ink),
-                    cursorBrush = SolidColor(brand.ink),
+                LandingTextField(
+                    words,
+                    onTextChange = { words = it },
+                    landedWords,
                     maxLines = 3,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = { if (enabled && words.isNotBlank()) onSubmit(words) }),
-                    modifier = Modifier.fillMaxWidth().then(fieldDictation.modifier),
+                    fieldModifier = fieldDictation.modifier,
                 )
             }
             if (dictationHost != null && isOwnerActive) {

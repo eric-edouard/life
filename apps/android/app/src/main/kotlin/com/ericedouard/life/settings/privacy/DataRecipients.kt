@@ -260,7 +260,6 @@ enum class Product(val id: String, val company: String? = null, val dark: Long? 
     Claude("claude", "Claude", 0xFFD97757, 0xFFC15F3C),
     Chatgpt("chatgpt", "ChatGPT"),
     OpenRouter("openrouter", "OpenRouter", 0xFFA9B7CE, 0xFF56657D),
-    AllModels("allmodels"),
     Antigravity("antigravity", "Antigravity", 0xFF6F9BD3, 0xFF3F74B5),
     Cursor("cursor", "Cursor"),
     OpenCode("opencode", "OpenCode"),

@@ -51,10 +51,11 @@ struct UsageAndDiagnosticsPage: View {
 
     private func note(_ settings: [Setting]) -> String {
         if settings.contains(where: { !$0.isUnavailable && $0.value.isOn }) {
-            return "Never names, messages or recordings. Your internet address and a random ID go with it."
+            return
+                "Earlier versions turned these switches on automatically. Reports go to Life’s developer through PostHog EU, which sees your IP address and a random ID per switch. No names, messages or recordings."
         }
         let isKnown = settings.count == DataRecipient.reportKeys.count && !settings.contains(where: \.isUnavailable)
-        return isKnown ? "Nothing is sent." : "Life couldn’t say what is sent."
+        return isKnown ? "Developer reporting is off." : "Life couldn’t say what is sent."
     }
 }
 

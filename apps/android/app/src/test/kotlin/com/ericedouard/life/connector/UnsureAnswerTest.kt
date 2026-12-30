@@ -43,7 +43,7 @@ class UnsureAnswerTest {
         val tap = card.answer(card.option("send"))!!
         answers.answer(tap, card, DRAWN_DRAFT_FIELDS)!!.join()
         val state = answers.states.value.getValue(card.ref) as ActionState.Failed
-        assertEquals(DraftDelivery.MayHaveGone, DraftDelivery.of(state))
+        assertEquals(DraftDelivery.MayHaveGone(0), DraftDelivery.of(state))
         assertNull(answers.answer(tap, card, DRAWN_DRAFT_FIELDS))
         state.failure
     }

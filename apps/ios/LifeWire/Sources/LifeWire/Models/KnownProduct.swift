@@ -4,7 +4,7 @@
 public enum KnownProduct: String, CaseIterable, Sendable {
     case whatsapp, imessage, line, telegram, messenger, instagram, linkedin, phone, mail, gmail, notes, photos,
         health = "apple-health", screenTime = "screen", github, git
-    case claude, chatgpt, openRouter = "openrouter", allModels = "allmodels", antigravity, cursor, openCode =
+    case claude, chatgpt, openRouter = "openrouter", antigravity, cursor, openCode =
         "opencode",
         pi, kiro, grok, gemini, perplexity, vsCode = "vscode"
     case microsoft, apple, google, facebook, onePassword = "1password"
@@ -26,8 +26,8 @@ public enum KnownProduct: String, CaseIterable, Sendable {
     private static let appNames: [String: Self] = [
         "life": .life, "life for iphone": .life, "life for android": .life, "claude": .claude, "claude.ai": .claude,
         "claude code": .claude, "claude desktop": .claude, "chatgpt": .chatgpt, "openai": .chatgpt,
-        "codex": .chatgpt, "codex cli": .chatgpt, "openrouter": .openRouter, "allmodels": .allModels,
-        "allmodels.io": .allModels, "antigravity": .antigravity, "cursor": .cursor, "opencode": .openCode,
+        "codex": .chatgpt, "codex cli": .chatgpt, "openrouter": .openRouter,
+        "antigravity": .antigravity, "cursor": .cursor, "opencode": .openCode,
         "kiro": .kiro, "grok": .grok, "gemini": .gemini, "gemini cli": .gemini, "perplexity": .perplexity,
         "visual studio code": .vsCode,
     ]
@@ -41,7 +41,7 @@ public enum KnownProduct: String, CaseIterable, Sendable {
 
     private static let sites: [String: Self] = [
         "claude.ai": .claude, "claude.com": .claude, "anthropic.com": .claude, "chatgpt.com": .chatgpt,
-        "openai.com": .chatgpt, "openrouter.ai": .openRouter, "allmodels.io": .allModels, "cursor.com": .cursor,
+        "openai.com": .chatgpt, "openrouter.ai": .openRouter, "cursor.com": .cursor,
         "kiro.dev": .kiro, "grok.com": .grok, "x.ai": .grok, "perplexity.ai": .perplexity, "github.com": .github,
         "google.com": .google,
         "microsoft.com": .microsoft, "microsoftonline.com": .microsoft, "live.com": .microsoft, "apple.com": .apple,
@@ -65,7 +65,7 @@ public enum KnownProduct: String, CaseIterable, Sendable {
         case .life, .pendant, .toldLife, .agentReports: nil
         case .claude: "claude.mark"
         case .chatgpt: "openai.mark"
-        case .openRouter, .allModels, .antigravity, .cursor, .openCode, .pi, .kiro, .grok, .gemini:
+        case .openRouter, .antigravity, .cursor, .openCode, .pi, .kiro, .grok, .gemini:
             "provider.\(rawValue)"
         case .whatsapp, .messenger, .telegram, .linkedin: "network.\(rawValue)"
         case .health: "product.health"
@@ -112,7 +112,7 @@ public enum KnownProduct: String, CaseIterable, Sendable {
         case .onePassword: .init(dark: 0x5b91ff, light: 0x145fe4)
         case .pendant: .init(dark: 0xc4c7cf, light: 0x555963)
         case .agentReports: .init(dark: 0x9aa8ec, light: 0x33468f)
-        case .chatgpt, .github, .allModels, .cursor, .openCode, .pi, .grok, .apple, .life, .toldLife: Self.ink
+        case .chatgpt, .github, .cursor, .openCode, .pi, .grok, .apple, .life, .toldLife: Self.ink
         }
     }
 }

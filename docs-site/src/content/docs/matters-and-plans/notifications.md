@@ -10,7 +10,12 @@ code:
   - apps/server/src/host/health/broken-setup.ts
   - apps/server/src/host/outputs/report-mail.ts
   - apps/push-relay/push.ts
+  - apps/server/src/host/messaging/message-notify.ts
+  - apps/server/src/host/messaging/message-notify-decision.ts
+  - apps/server/src/host/messaging/chat-notification-read.ts
   - apps/ios/Life/Settings/Areas/InterruptionsPage.swift
+  - apps/ios/Life/Settings/Areas/MessageNotificationsPage.swift
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/settings/networks/MessageNotificationsPage.kt
   - apps/ios/NotificationService/NotificationService.swift
 ---
 
@@ -28,6 +33,15 @@ Choose a level in **Settings**, **Interruptions**:
 
 A notification for a request can carry buttons that answer it without opening Life. For widgets and Live Activities, see [Siri, widgets and Live Activities](../ask-life/siri-widgets-and-live-activities.md).
 
+## Incoming message notifications
+
+Life can notify you directly about new messages and reactions from your connected messaging networks on iPhone, Mac and Android.
+
+- Turn notifications on per messaging app in **Settings**, **Interruptions**, **Message notifications**.
+- Choose a default for **Group chats**: **All**, **Quiet** (no sound) or **Off** (silent unless turned on for a specific group).
+- Life skips hidden, archived, filtered and muted chats, and respects standing quiet and interrupt instructions without calling an AI model. Follow-up messages in the same chat within 3 seconds coalesce into one notification.
+- Notifications carry only an opaque chat ID through Apple or Google; your phone fetches the sender, message text and recent messages over the encrypted link, and lets you reply, mark as read or mute from the notification. Reading, muting or archiving the chat clears the notification on your other devices.
+
 ## Timing, holds and wording
 
 - Quiet rules hold pushes until the quiet period ends, even past a deadline.
@@ -41,14 +55,14 @@ A notification for a request can carry buttons that answer it without opening Li
 ## Access by party
 
 - Regular pushes (iPhone and Android): Life's push relay, Apple and Google see device tokens, priority, type and an ID. Your phone fetches text over an end-to-end encrypted link.
-- Live Activities (iPhone): Your question, progress step, first line of the answer and agent titles pass in plain text through Life's push relay and Apple.
+- Live Activities (iPhone): Your question, progress step, first line of the answer and agent titles are compressed and encrypted with a per-phone AES-256-GCM key before leaving your computer. Life's push relay and Apple see only ciphertext, delivery metadata and a fixed start alert; only that iPhone decrypts them.
 - Ongoing notifications (Android): Built locally on the phone from ID-only pushes.
 
 ## Privacy and security
 
 - Reads: Open cards, deadlines, standing instructions, calendar and Focus state.
 - Stored: Preferences and delivery records stay on your computer. Shown notifications stay on your phone until cleared.
-- Leaves your computer: Tokens, types, priorities and IDs go to Life's push relay, Apple and Google. iPhone Live Activities leave in plain text. The nightly report goes through your own Google account if you turned its email on. See [What leaves your computer](../privacy-and-security/what-leaves-your-computer.md).
+- Leaves your computer: Tokens, types, priorities, IDs and encrypted iPhone Live Activity snapshots go to Life's push relay, Apple and Google. The nightly report goes through your own Google account if you turned its email on. See [What leaves your computer](../privacy-and-security/what-leaves-your-computer.md).
 - Who approves: You choose the interruption level and OS permissions. Code enforces delivery rules; the AI suggests urgency.
 - Turn it off: Pick **Only what I ask** in **Settings**, **Interruptions**, disable notifications in OS Settings, or turn off Live Activities for Life in iPhone Settings.
 - Limits: Anyone with your unlocked phone can read shown notifications. On Android, notification-listener apps can read text and tap actions.

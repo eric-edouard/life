@@ -3,9 +3,9 @@ title: MCP tools
 description: Life’s MCP tools and their read or write access. Generated from code.
 ---
 
-An assistant connected with owner access, such as ChatGPT or Claude, counts as you: it can read your memory, change settings, answer cards, and use `ask_life` to start agents or send a message in your name. It cannot call the tools under Life apps only, or approve unlocking, administrator commands or website sign-ins. See [Agent limits and approvals](../privacy-and-security/agent-limits-and-approvals.md).
+An assistant connected with owner access, such as ChatGPT or Claude, counts as you: it can read your memory, change most settings, answer ordinary draft cards, and use `ask_life` to start agents or send a message in your name. It cannot call the tools under Life apps only, approve unlocking, administrator commands, website sign-ins, plugins or plugin actions, turn a plugin on, widen a plugin's allowed chats, or confirm a memory deletion without your confirmation in the Life app. See [Agent limits and approvals](../privacy-and-security/agent-limits-and-approvals.md).
 
-Life defines 67 built-in connector tools on `/mcp`; your pairing and enabled sources determine which are available, and "registered agent" here means an app paired as an agent (Life's own workers have separate role limits).
+Life defines 69 built-in connector tools on `/mcp`; your pairing and enabled sources determine which are available, and "registered agent" here means an app paired as an agent (Life's own workers have separate role limits).
 
 ## Search and read
 
@@ -26,7 +26,7 @@ Life defines 67 built-in connector tools on `/mcp`; your pairing and enabled sou
 | `read_payments` | Read recorded bank and wallet payments with totals by category, event and person. | Reads | Owner's assistant, registered agent, Life apps |
 | `read_events_since_cursor` | Poll for new messages, calls, payments, arrivals or card answers since your last cursor. | Reads | Owner's assistant, registered agent, Life apps |
 | `correct_memory` | Correct facts or speaker names. Agent pairings cannot reopen, defer or dismiss a whole matter. | Writes | Owner's assistant, registered agent, Life apps |
-| `delete_from_memory` | Preview and confirm a deletion; originals remain. Only your phone can remove a line you saved directly. | Writes | Owner's assistant, Life apps |
+| `delete_from_memory` | Preview and confirm a deletion; originals remain. A connected assistant can preview and ask, and you confirm in the Life app on a phone or Mac within 10 minutes. Only your phone can remove a line you saved directly. | Writes | Owner's assistant, Life apps |
 | `save_owner_words_to_memory` | Append words you asked Life to remember; partly reversible, only hideable later. | Writes | Owner's assistant, Life apps |
 
 ## Matters and to-dos
@@ -36,7 +36,7 @@ Life defines 67 built-in connector tools on `/mcp`; your pairing and enabled sou
 | `read_matters` | List your running matters in priority order, with status, goal and next step. | Reads | Owner's assistant, registered agent, Life apps |
 | `read_matter` | Read one matter's timeline, open requests, linked people and agent activity. | Reads | Owner's assistant, registered agent, Life apps |
 | `read_pending_owner_requests` | List cards currently waiting for your decision, reply or approval. | Reads | Owner's assistant, registered agent, Life apps |
-| `answer_request_for_owner` | Answer a pending card. A connected assistant can approve ordinary drafts. Messages you typed in Life need your Life app. Unlock needs your phone. | Writes | Owner's assistant, Life apps |
+| `answer_request_for_owner` | Answer a pending card. A connected assistant can approve ordinary drafts. Messages you typed in Life, plugin approval cards, plugin action cards and an assistant's deletion cards need your Life app. Unlock needs your phone. | Writes | Owner's assistant, Life apps |
 | `read_open_todo_items` | List your open to-do items and sections from your linked to-do list. | Reads | Owner's assistant, registered agent, Life apps |
 | `submit_request_for_owner` | Create an approval card in your app; sends nothing until you answer it. | Writes | Owner's assistant, registered agent, Life apps |
 | `change_todo_item` | Change a linked to-do on your request. A paired agent can pass along your words; Life's own ordinary agents cannot. | Writes | Owner's assistant, registered agent, Life apps |
@@ -69,6 +69,7 @@ Life defines 67 built-in connector tools on `/mcp`; your pairing and enabled sou
 | `read_system_resource_samples` | Read the last hour of CPU, memory, power and thermal samples on your computer. | Reads | Owner's assistant, Life apps |
 | `read_screen_words_today` | List the apps and window titles Life read on your screen today, without page text. | Reads | Owner's assistant, Life apps |
 | `read_settings` | Read settings and defaults. Setup steps are unavailable to agent pairings. | Reads | Owner's assistant, registered agent, Life apps |
+| `estimate_history` | Estimate how long reading older history from a date takes and what it costs. It starts nothing. | Reads | Owner's assistant, registered agent, Life apps |
 | `read_design_catalog` | Read current display settings for thread text, spacing and message bubbles. | Reads | Owner's assistant, registered agent, Life apps |
 | `read_model_spending` | Read your AI usage and spending for a month by day, provider and matter. | Reads | Owner's assistant, Life apps |
 | `read_connected_lives` | Read other people's Life instances connected to yours and their exchanges. | Reads | Owner's assistant, Life apps |
@@ -98,6 +99,7 @@ Life defines 67 built-in connector tools on `/mcp`; your pairing and enabled sou
 | `read_hey_life_request_end` | Check where a live Hey Life spoken request ends while your phone listens. | Reads | Life phone app only |
 | `act_in_chat` | Unreact, unsend, mark read or send typing status in a chat from your app. | Writes | Life apps only |
 | `reconnect_messaging_network` | Reconnect a messaging network bridge from your phone or Mac app. | Writes | Life apps only |
+| `remove_messaging_network` | Remove a messaging network from Life. Messages Life already has stay. | Writes | Life apps only |
 | `mint_pairing_code` | Create a one-use code for connecting an assistant. A phone needs the QR code on the computer. | Writes | Life apps only |
 | `manage_connected_life` | Connect, pause, unlink or send exchanges with another person's Life. | Writes | Life apps only |
 | `sleep_host` | Put your computer to sleep immediately from your phone or Mac app. | Writes | Life apps only |

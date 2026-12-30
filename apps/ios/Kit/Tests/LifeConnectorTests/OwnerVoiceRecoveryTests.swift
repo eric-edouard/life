@@ -333,6 +333,11 @@ private func assertPlainCopy(_ text: String, sourceLocation: SourceLocation = #_
     #expect(OwnerVoiceRecovery.confirmPrompt == "Is this you?")
     #expect(OwnerVoiceRecovery.confirmButtonLabel == "Me")
     #expect(OwnerVoiceRecovery.addedMessage == "Voice updated")
+    #expect(
+        OwnerVoiceRecovery.isNoVoiceProfileMessage(
+            "Life doesn’t know your voice yet. Teach it in Life’s setup on your computer."))
+    #expect(OwnerVoiceRecovery.isNoVoiceProfileMessage("Life doesn't know your voice yet."))
+    #expect(!OwnerVoiceRecovery.isNoVoiceProfileMessage(OwnerVoiceRecovery.refusalMessage))
     assertPlainCopy(OwnerVoiceRecovery.refusalMessage)
     assertPlainCopy(OwnerVoiceRecovery.confirmPrompt)
     assertPlainCopy(OwnerVoiceRecovery.addedMessage)

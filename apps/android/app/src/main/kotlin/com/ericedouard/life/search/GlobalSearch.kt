@@ -126,9 +126,14 @@ object GlobalSearch {
 
     /** What this phone holds that matches `words`, looked through away from the main thread. `turns` keeps what it read. */
     internal suspend fun held(
-        words: String, people: Collection<Party>, view: SettingsView?, entries: List<ThreadEntry>, turns: MutableMap<String, HeldTurn>,
+        words: String,
+        people: Collection<Party>,
+        view: SettingsView?,
+        entries: List<ThreadEntry>,
+        turns: MutableMap<String, HeldTurn>,
+        place: com.ericedouard.life.pendant.ReportedPendant.Place,
     ): List<Find> = withContext(Dispatchers.Default) {
-        local(words, people, view, entries) { entry ->
+        local(words, people, view, entries, place) { entry ->
             ensureActive()
             turns[entry.id]?.takeIf { it.answer == entry.answer } ?: HeldTurn(entry).also { turns[entry.id] = it }
         }.also {
@@ -138,7 +143,12 @@ object GlobalSearch {
     }
 
     internal fun local(
-        words: String, people: Collection<Party>, view: SettingsView?, entries: List<ThreadEntry>, read: (ThreadEntry) -> HeldTurn = ::HeldTurn,
+        words: String,
+        people: Collection<Party>,
+        view: SettingsView?,
+        entries: List<ThreadEntry>,
+        place: com.ericedouard.life.pendant.ReportedPendant.Place,
+        read: (ThreadEntry) -> HeldTurn = ::HeldTurn,
     ): List<Find> {
         val tokens = tokens(words)
         if (tokens.isEmpty()) return emptyList()
@@ -147,7 +157,7 @@ object GlobalSearch {
                 .sortedByDescending { matches(it.name, tokens) }.forEach {
                     add(Find(Kind.People, it.ref, it.name, it.line.orEmpty(), personRef = it.ref))
                 }
-            SettingsFind.matching(words, view).filter { it.isBuilt && it.openingIn(view) != null }
+            SettingsFind.matching(words, view, place).filter { it.isBuilt && it.openingIn(view) != null }
                 .sortedByDescending { matches(it.title, tokens) }.forEach {
                     add(Find(Kind.Settings, it.searchID, it.title, it.detail.orEmpty().takeUnless { d -> d == it.title }.orEmpty()))
                 }

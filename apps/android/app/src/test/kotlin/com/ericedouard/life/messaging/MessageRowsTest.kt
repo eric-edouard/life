@@ -137,6 +137,12 @@ class MessageRowsTest {
         assertEquals(emptyList<Any>(), links("life://card/1 tel:123 intent://x javascript:alert(1) ana@www.example.com"))
     }
 
+    @Test fun pendingMessageKeepsTranslationOnSentBubble() {
+        val tr = ChatMessage.Translation(into = "en", text = "Dinner tomorrow?")
+        val pending = pendingMessage("chat:whatsapp|a", Instant.parse("2026-12-09T09:00:00Z").toEpochMilli(), "พรุ่งนี้ไปกินข้าวกันไหม", translation = tr)
+        assertEquals(tr, pending.translation)
+    }
+
     @Test(timeout = 5_000) fun aHostileTailFreezesNothing() {
         assertEquals("https://example.com/a", webLinks("https://example.com/a" + ")".repeat(100_000)).single().second)
         assertEquals("https://example.com/a_(b)", webLinks("(https://example.com/a_(b)).").single().second)

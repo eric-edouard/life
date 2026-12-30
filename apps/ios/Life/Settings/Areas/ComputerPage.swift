@@ -58,7 +58,7 @@ struct ComputerPage: View {
         PicturePage(
             title: SettingsArea.computer.title,
             subtitle: isLost ? (hostUpdates.isUpdatingComputer ? "Updating" : "Not connected") : state.words,
-            isWide: true
+            isWide: true, place: .computer
         ) {
             // Asleep by his own tap, nothing is wrong.
             if !isAsleep { OwnAlertCard(thing: .computer, except: .leftTyped) }
@@ -320,6 +320,11 @@ struct ComputerRows: View {
             detail: sleep.line ?? "Unknown", id: AID.settingsRow("host.neverSleep"),
             zooming: { door.openSettings(.computerSleep, zoom: .from($0)) }
         )
+        if let speechModels = view?.speechModels {
+            SpeechModelsRow(state: speechModels) {
+                door.open(.computerSpeechModels, zoom: .system)
+            }
+        }
         let backup = ComputerBackup(view)
         SettingsRowButton(
             title: "Backup", detail: backup.words, isFlagged: backup.needsHim, id: AID.settingsRow("backup"),
@@ -339,12 +344,14 @@ struct ComputerRows: View {
                 zooming: { door.openSettings(.speechToText, zoom: .from($0)) }
             )
         }
-        let setup = ComputerSetup(view, integrations: integrations.value)
-        SettingsRowButton(
-            title: SettingsArea.computer.placeTitle, detail: setup.summary, isFlagged: setup.hasStopped,
-            id: AID.connectionAndSetup,
-            zooming: { door.openSettings(.connectionAndSetup, zoom: .from($0)) }
-        )
+        namedPlaceRow {
+            let setup = ComputerSetup(view, integrations: integrations.value)
+            SettingsRowButton(
+                title: SettingsArea.computer.placeTitle, detail: setup.summary, isFlagged: setup.hasStopped,
+                id: AID.connectionAndSetup,
+                zooming: { door.openSettings(.connectionAndSetup, zoom: .from($0)) }
+            )
+        }
     }
 }
 

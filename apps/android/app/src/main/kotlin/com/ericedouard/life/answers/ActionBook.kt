@@ -34,15 +34,27 @@ class ActionBook<Key : Any>(pairing: String?) {
         return true
     }
 
-    /** How long the action has run with no word from his computer; null once it ended. */
-    fun silence(key: Key, now: Instant): Duration? =
-        if (this[key]?.isRunning == true) heard[key]?.let { Duration.between(it, now) } else null
+    /** When the running action last heard from Life; null once it ended. */
+    fun heardAt(key: Key): Instant? = if (this[key]?.isRunning == true) heard[key] else null
 
-    /** Ends the action not done once his computer has said nothing for `MacSilence.NO_ANSWER_AFTER`: true when it did.
-     * Its call may still run; the same tap repeats with the same key, so Life acts once. */
+    /** How long the action has run with no word from his computer; null once it ended. */
+    fun silence(key: Key, now: Instant): Duration? = heardAt(key)?.let { Duration.between(it, now) }
+
+    /** True once a running action has had no news from Life for `MacSilence.STILL_WORKING_AFTER` (5 s). */
+    fun isStillWorking(key: Key, now: Instant): Boolean =
+        (silence(key, now) ?: return false) >= MacSilence.STILL_WORKING_AFTER
+
+    /** Ends the action when the server's own limit passes (if one was given), or when no word arrived within
+     * `MacSilence.NO_ANSWER_AFTER` (20 s). */
     fun endIfSilent(key: Key, now: Instant): Boolean {
+        val state = this[key] as? ActionState.Running ?: return false
+        if (state.limit != null) {
+            if (!state.isLate(now)) return false
+            set(key, state.applying(ActionEvent.Failed(ActionFailure.noAnswer)))
+            return true
+        }
         if ((silence(key, now) ?: return false) < MacSilence.NO_ANSWER_AFTER) return false
-        set(key, held.value.getValue(key).applying(ActionEvent.Failed(ActionFailure.noAnswer)))
+        set(key, state.applying(ActionEvent.Failed(ActionFailure.noAnswer)))
         return true
     }
 

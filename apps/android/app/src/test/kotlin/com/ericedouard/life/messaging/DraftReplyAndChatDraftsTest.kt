@@ -166,17 +166,6 @@ class DraftReplyAndChatDraftsTest {
         assertEquals("Agent off", DraftReply.failure(failed))
     }
 
-    @Test fun stopActionMatchesWaitingFirstOrBehindAnother() {
-        val w = entry(id = "w", phase = ThreadEntry.Phase.Waiting)
-        val s1 = entry(id = "s1", phase = ThreadEntry.Phase.Sending, key = "k1")
-        val s2 = entry(id = "s2", phase = ThreadEntry.Phase.Sending, key = "k2")
-        val done = entry(id = "d", phase = ThreadEntry.Phase.Answered)
-        assertEquals(DraftReply.StopAction.DropWaiting("w"), DraftReply.stopAction(listOf(w, s1, s2), w))
-        assertEquals(DraftReply.StopAction.StopFirst, DraftReply.stopAction(listOf(s1, s2), s1))
-        assertEquals(DraftReply.StopAction.StopByKey("k2"), DraftReply.stopAction(listOf(s1, s2), s2))
-        assertEquals(DraftReply.StopAction.Nothing, DraftReply.stopAction(listOf(done), done))
-    }
-
     // --- Part B: ChatSends "Life's drafts on this page" ---
 
     @Test fun firstReadIsBaselineNeverSweeps() {
@@ -419,6 +408,16 @@ class DraftReplyAndChatDraftsTest {
         )
         assertTrue(handEditedState is DraftBarState.NotSent)
         assertTrue(DraftBarState.Control.TRY_AGAIN in handEditedState.controls)
+    }
+
+    @Test fun aFailedSendLifeHoldsOffersTryAgainAfterARestart() {
+        val failed = draft().copy(failedSend = RequestForOwner.NotSent("2026-12-29T18:34:22Z", canRetry = true, reason = "WhatsApp isn't connected right now"))
+        fun bar(d: ChatPageDraft, action: ActionState = ActionState.Idle, tapped: String? = null, isUnsure: Boolean = false) =
+            chatDraftBarState(DraftFootSlot("dec_1", draft = d), action, tapped, "send", ChatSends(FakeDoor()), isUnsure = isUnsure)
+        assertEquals(DraftBarState.NotSent("Not sent: WhatsApp isn't connected right now"), bar(failed))
+        assertEquals(DraftBarState.Open(), bar(draft()))
+        assertEquals("never beside a send that may have gone", DraftBarState.MayHaveGone, bar(failed, isUnsure = true))
+        assertEquals(DraftBarState.Sending, bar(failed, ActionState.Running(), "send"))
     }
 
     @Test fun uncertainDraftStaysMayHaveGoneAfterStopHoldingAndReopen() {

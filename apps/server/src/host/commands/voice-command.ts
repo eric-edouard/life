@@ -3,6 +3,8 @@ import { z } from "zod";
 
 import { SECOND } from "../../core/clock";
 import { IS_COMPILED_HELPER } from "../../core/helper-environment";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import type { Settings } from "../../core/settings";
 import { settings } from "../../core/settings";
 import { SOURCES } from "../../memory/units/sources";
@@ -10,7 +12,8 @@ import {
   confirmOwnerVoice,
   readOwnerVoiceClip,
 } from "../../voice-server/teach-owner-voice";
-import { isMoveParked } from "../backups/move-lease";
+import { checkHostTakeover, isMoveParked } from "../backups/move-lease";
+import { stopBridges } from "../bridges/bridges";
 import { readBackupTarget } from "../platform/backup-target";
 import { effectiveVoiceTranscriberOf } from "../platform/computer";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
@@ -67,9 +70,15 @@ export const shouldStartVoiceOnRefreshOf = (
 export async function startCommand(refresh: boolean): Promise<number> {
   // Before the early return: a Mac may hold only the retired job.
   await removeRetiredVoiceJob();
-  if (isMoveParked() || nonHostRole() !== undefined) {
-    if (nonHostRole() === "helper" && hasVoiceJobs()) {
+  const isParked = checkHostTakeover().stopped || isMoveParked();
+  if (isParked || nonHostRole() !== undefined) {
+    if (hasVoiceJobs()) {
       await voiceStop();
+    }
+    if (isParked || nonHostRole() === "parked") {
+      await stopBridges().catch((e: unknown) => {
+        log("run.error", { ...errorOf(e), step: "voice.takeover" });
+      });
     }
     process.stdout.write("voice: parked for move\n");
     return 0;

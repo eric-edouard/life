@@ -19,6 +19,17 @@ internal final class LifeSettingsActions {
 
     deinit {}
 
+    func readActivityOffer() async throws -> ActivityOffer? {
+        try await life?.api.readActivityOffer()
+    }
+
+    func confirmActivity(_ code: ActivityConfirmation) async throws {
+        guard let life else { throw URLError(.cancelled) }
+        try await life.api.confirmActivity(code)
+        guard !Task.isCancelled else { return }
+        Task { await life.sendLiveActivityTokens() }
+    }
+
     internal func refreshSettings() async {
         await life?.refreshSettings()
     }
@@ -80,6 +91,16 @@ internal final class LifeSettingsActions {
         await life?.turnOnScreenOnPhone()
     }
 
+    internal func removeMessagingNetwork(_ network: String) async throws -> NetworkRemoveReply {
+        guard let life else { throw URLError(.cancelled) }
+        return try await life.removeMessagingNetwork(network)
+    }
+
+    internal func estimateHistory(from: String) async throws -> HistoryEstimate {
+        guard let life else { throw URLError(.cancelled) }
+        return try await life.estimateHistory(from: from)
+    }
+
     internal func unlockState(for view: SettingsView?) -> UnlockState {
         life?.unlock.state(view) ?? .unknown
     }
@@ -108,7 +129,15 @@ internal final class LifeSettingsActions {
         await life?.inviteLife(change) ?? (nil, nil)
     }
 
-    internal func setReporting(_ isOn: Bool) async -> String? {
-        await life?.setReporting(isOn)
+    internal func reportingInvitation() async -> String? {
+        guard let life, let client = life.pairedClientID, await life.rereadSettings(),
+            life.pairedClientID == client, life.settings.value?.canInviteReporting == true
+        else { return nil }
+        return client
+    }
+
+    internal func setReporting(client: String, usage: Bool, errors: Bool) async -> Bool {
+        guard let life, life.pairedClientID == client else { return false }
+        return await life.setReporting(usage: usage, errors: errors)
     }
 }

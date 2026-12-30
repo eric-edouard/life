@@ -141,6 +141,7 @@ const MAP = [
 export const LIFE = [
   ...CORRECTIONS,
   "DELETE /notifications/live-activity-tokens",
+  "DELETE /notifications/push-tokens",
   "GET /apple-health",
   "GET /naming-queue",
   // Teaching the owner's voice from the computer: one offered clip, never a whole block's audio.
@@ -179,6 +180,7 @@ const UNSEARCHED = new Set([
   "/notifications/live-activity",
   "/notifications/live-activity-token",
   "/notifications/live-activity-tokens",
+  "/notifications/push-tokens",
   // Nothing of it is kept.
   "/dictation/composer",
   "/dictation/hey-life",

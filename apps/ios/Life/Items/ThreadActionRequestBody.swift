@@ -16,7 +16,6 @@ struct ThreadActionRequestBody: View {
     let requiresExpandGate: Bool
     let isBusy: Bool
     @Binding var rowState: ThreadRequestRowState
-    @Binding var words: String
     @Binding var tapped: String?
     @Binding var isConfirmingUndo: Bool
     @Binding var inProgress: AskInProgressState
@@ -32,7 +31,9 @@ struct ThreadActionRequestBody: View {
 
     private var look: AskLook { AskLook(requestForOwner: card) }
     private var title: String { look.title(fallback: info.title) }
-    private var action: ActionState<ActionProof> { life.state(of: .answer(ref: ask.ref)) }
+    private var action: ActionState<ActionProof> {
+        life.cardActionState(for: ask.ref, version: card.cardVersion)
+    }
     private var showsFullBody: Bool { !requiresExpandGate }
 
     private var isInteractive: Bool {
@@ -189,6 +190,13 @@ struct ThreadActionRequestBody: View {
                 MarkdownView(text: lead, isAnswer: true)
             }
             RichVisualView(visual: visual)
+        } else if info.kind == .call {
+            if let line = info.question, !line.isEmpty {
+                Text(line)
+                    .font(.line)
+                    .foregroundStyle(Palette.muted)
+                    .accessibleLineLimit(1)
+            }
         } else {
             if let lead = card.leadQuestion(beside: title, drawsPeople: true) {
                 MarkdownView(text: lead, isAnswer: true)
@@ -203,20 +211,11 @@ struct ThreadActionRequestBody: View {
         look.body { _ in }
             .disabled(!isInteractive)
 
-        if let wordsOption = look.answers.first(where: { $0.takes == .note }) {
-            Field(prompt: GlanceCopy.yourWords, text: $words) {
-                if !words.trimmingCharacters(in: .whitespaces).isEmpty { answer(wordsOption.id) }
-            }
-            .disabled(!isInteractive)
-            .appears(Motion.fade)
-        }
-
         AskActionsSection(
             ask: ask,
             requestForOwner: card,
             action: action,
             tapped: tapped,
-            words: words,
             isRedoing: false,
             isEditingThisDraft: false,
             drawsAnswers: true,
@@ -261,7 +260,7 @@ struct ThreadActionRequestBody: View {
             return
         }
         let isLater = option.role == .later || option.role == .putOff
-        let note: String? = option.takes == .note ? words : (card.isHandOver(option) ? card.goal : nil)
+        let note: String? = card.isHandOver(option) ? card.goal : nil
         tap(
             AnswerRequest(
                 ref: ask.ref,
@@ -286,6 +285,7 @@ struct ThreadActionRequestBody: View {
 
     private func tap(_ request: AnswerRequest, showing pill: String? = nil) {
         let pill = pill ?? request.options.first
+        life.forget(.answer(ref: request.ref))
         tapped = pill
         let target = life.pairedLife
         let ref = ask.ref
@@ -304,6 +304,7 @@ struct ThreadActionRequestBody: View {
     }
 
     private func later() {
+        life.forget(.answer(ref: ask.ref))
         tapped = AnswerPills.later
         let target = life.pairedLife
         Task { await life.later(ask.ref, for: target) }

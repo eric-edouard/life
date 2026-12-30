@@ -11,6 +11,7 @@ import { readStore, withCaughtUpStore } from "../../voice-server/voice-store";
 import {
   parseTurnRef,
   turnRef,
+  turnsBefore,
   turnsBetween,
   turnsOverlapping,
 } from "../../voice-server/voice-turns";
@@ -38,7 +39,7 @@ import { localDate, time } from "../time/zone-store";
 import { readJudgments } from "../units/read-units";
 import type { Within } from "../units/recording-cut";
 import {
-  clipTurns,
+  pageTranscript,
   headOf,
   isEmptySpan,
   moreOf,
@@ -200,7 +201,7 @@ function wholeConversation(
   }
   return pageOf(
     {
-      head: `Conversation with ${source.label}: "${whole.title}" (${id}), ${verdict}`,
+      head: `Conversation with ${source.label}: "${redact(whole.title)}" (${id}), ${verdict}`,
       id,
       lines: turns.slice(from, from + limit).map((m) => ({
         at: m.at,
@@ -220,7 +221,7 @@ function wholeConversation(
  * voice unit (who spoke and when from Life's store, the words from the voice server), or of a chat or mail unit (from the
  * archive), `limit` at a time. A turn ref (`<job>:<turn>@<at>`, an ask's `ref`) opens its conversation as it is now, LEAD
  * turns before the turn. `within` cuts a recording to a span (inside a unit's own): its turns that overlap it, a turn
- * kept to visible words wholly inside (`clipTurns`); a turn ref then opens at the span's first turn.
+ * kept to visible words wholly inside (`pageTranscript`); a turn ref then opens at the span's first turn.
  * Anything but a recording refuses a span.
  */
 export async function readFetch(
@@ -447,6 +448,7 @@ async function spokenPage(
     span && isEmptySpan(span)
       ? {
           pending: false,
+          prior: [],
           turns: [] as ReturnType<typeof turnsBetween>,
           unavailable: false,
         }
@@ -455,6 +457,7 @@ async function spokenPage(
           if (meta !== null && !meta.isLive) {
             return {
               pending: false,
+              prior: [],
               turns: [] as ReturnType<typeof turnsBetween>,
               unavailable: false,
             };
@@ -478,15 +481,25 @@ async function spokenPage(
             meta !== null &&
             meta.isLive &&
             (meta.state === "uploaded" || meta.state === "transcribing");
-          return { pending, turns, unavailable: false };
+          const first = turns[from];
+          const prior =
+            span && first && limit > 0
+              ? turnsBefore(store, key, first, LEAD + 1, unit?.start, unit?.end)
+              : turns.slice(Math.max(0, from - LEAD - 1), from);
+          return { pending, turns, prior, unavailable: false };
         }, open).catch(() => ({
           pending: false,
+          prior: [],
           turns: [] as ReturnType<typeof turnsBetween>,
           unavailable: true,
         }));
   const { pending, turns, unavailable } = read;
   const shown = turns.slice(from, from + limit);
-  const said = await transcripts(shown, { withTiming: span !== null });
+  const prior = shown.length ? read.prior : [];
+  const lead = turnsOnUnitDay(prior.slice(-LEAD), unit);
+  const jobs = await transcripts([...lead, ...shown], {
+    withTiming: span !== null,
+  });
   // Re-read visibility & deletions after awaiting the voice server so turns deleted or cut mid-flight never reappear.
   if (isSourceHidden("voice") || !listening()) {
     return {
@@ -510,13 +523,18 @@ async function spokenPage(
   const visibleTurns = shown.filter(
     (t) => !isGone(turnRef(t.jobId, t.turnIndex, t.at), latestDeletions)
   );
-  if (span) {
-    clipTurns(visibleTurns, said, span, latestDeletions);
-  }
+  const said = pageTranscript(
+    visibleTurns,
+    jobs,
+    span,
+    latestDeletions,
+    lead,
+    prior.length > LEAD
+  );
   // A voice guess is shown here, in the display alone: the lines extraction and the episodes read never carry it.
   // Each line keeps its turn's place, so a page on starts after the last turn shown, not the last line.
   const place = new Map(
-    visibleTurns.map((t, n) => [turnRef(t.jobId, t.turnIndex, t.at), from + n])
+    shown.map((t, n) => [turnRef(t.jobId, t.turnIndex, t.at), from + n])
   );
   const heard = voiceLines(visibleTurns, said, people.resolve);
   const lines = (
@@ -528,7 +546,10 @@ async function spokenPage(
       latestDeletions.cuts.get(refKeyOf(l.ref))?.length ?? 0,
     ])
   );
-  return !span && visibleTurns.length > 0 && lines.length === 0
+  return !span &&
+    visibleTurns.length > 0 &&
+    lines.length === 0 &&
+    from + shown.length >= turns.length
     ? null
     : { cutCounts, lines, pending, total: turns.length, unavailable };
 }

@@ -328,7 +328,6 @@ const checks: Record<string, () => void> = {
       "Thread/ThreadView",
       "DesignSystem/PageShell",
       "Messaging/ChatListScreen",
-      "Messaging/ChatPage",
     ]) {
       expect(app(screen)).toContain(
         ".scrollEdgeEffectStyle(.soft, for: .vertical)"
@@ -337,7 +336,7 @@ const checks: Record<string, () => void> = {
     }
     // What an edge blur does on each way of holding the phone is one table, `EdgeBlur`: no screen decides its own.
     const edges = app("Root/EdgeBlur");
-    for (const value of ["top(", "bottom(", "isBehindWorkPill("]) {
+    for (const value of ["top(", "bottom("]) {
       expect(edges).toContain(`static func ${value}`);
     }
     for (const screen of [
@@ -351,8 +350,14 @@ const checks: Record<string, () => void> = {
       );
       expect(app(screen)).not.toContain("PureBackdropBlur");
     }
-    // A chat's top is the system's own edge, as on Life, with nothing drawn (the owner, 27 Dec 2026).
-    expect(app("Messaging/ChatPage")).not.toContain("TopScrollBlurOverlay");
+    // Nothing softens a chat's top (owner, 30 Dec 2026): iOS drops its edge during a zoom and pops it back after.
+    const chat = app("Messaging/ChatPage");
+    expect(chat).toContain(".scrollEdgeEffectStyle(.soft, for: .bottom)");
+    expect(chat).toContain(".scrollEdgeEffectHidden(true, for: .top)");
+    for (const file of ["Messaging/ChatPage", "Messaging/ChatPageBar"]) {
+      expect(app(file)).not.toContain("TopScrollBlurOverlay");
+      expect(app(file)).not.toContain("ScrollEdgePocket(edge: .top)");
+    }
     for (const screen of [
       "Settings/SettingsScroll",
       "Settings/Areas/SettingsPageScaffold",
@@ -536,7 +541,9 @@ const checks: Record<string, () => void> = {
     expect(words).toContain(
       "attributes[.foregroundColor] = UIColor(Palette.ai)"
     );
-    expect(words).toContain("Text(c.styled(bodyFaces).forText)");
+    expect(words).toContain("let cells = bodyFaces");
+    expect(words).toContain("TableCell(runs: c, faces: cells)");
+    expect(words).toContain("Text(runs.styled(faces).forText)");
   },
   "inline-qr-pairing": () => {
     const primitives = ["OnboardingPairStage", "PairOtherOptionsSheet"]
@@ -663,6 +670,21 @@ const checks: Record<string, () => void> = {
     }
     expect(app("Items/GroupedThreadRowShell")).toContain(
       ".threadRequestCard(isOnCard)"
+    );
+  },
+  "reply-names-its-page": () => {
+    expect(app("Thread/ThreadTurnQuestion")).toContain("ReplyHeader(about:");
+    expect(app("Thread/ReplyHeader")).toContain("URL.lifeOpen(about.ref");
+  },
+  "request-page-ends-with-draft": () => {
+    const page = app("Items/CardFullScreenView");
+    const [context = "", actions = ""] = page.split("func askActionsPane");
+    expect(context).toContain("matter: matterLine");
+    expect(actions).not.toContain("matterLink(");
+    const header = app("Items/AskHeader");
+    expect(header.indexOf("Text(title)")).toBeGreaterThan(-1);
+    expect(header.indexOf('lead: "Part of"')).toBeGreaterThan(
+      header.indexOf("Text(title)")
     );
   },
   "thread-catch-up-pill": () => {

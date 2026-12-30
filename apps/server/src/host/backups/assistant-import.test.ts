@@ -628,9 +628,9 @@ test("the usage is the engine's own price, his plan, or unknown", () => {
       model: "openrouter:other/model@host=low",
     })
   ).toBe("Unknown");
-  expect(importUsageOf(counts, models.llmFor("fast", "allmodels"))).toBe(
-    "Unknown"
-  );
+  expect(
+    importUsageOf(counts, { engine: "example-plugin", model: "example/model" })
+  ).toBe("Unknown");
   expect(importUsageOf(counts, models.llmFor("fast", "codex"))).toBe(
     "Included in your ChatGPT plan"
   );

@@ -444,6 +444,7 @@ test("every kind of line the main session streams, and the acts its answer repor
           { agent: "Planner", kind: "agent", told: "Ask Kit about Friday" },
           { kind: "requestForOwner", requestForOwner: "dec_000000000001" },
           { kind: "fix" },
+          { kind: "liveVoice" },
           { kind: "setting" },
         ],
         entry: 1,

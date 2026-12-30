@@ -33,7 +33,7 @@ class MainActivity : ComponentActivity() {
     private var sessionStartedAtMs: Long = 0L
     private var sessionStartKind: String = "cold"
     private var pendingStartKind: String? = null
-    private var hasStartedOnce: Boolean = false
+    private var sessionPeriod: Any? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -99,10 +99,12 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         Shortcuts.offer(this)
         val now = SystemClock.elapsedRealtime()
-        sessionStartKind = pendingStartKind ?: if (hasStartedOnce) "warm" else "cold"
+        val period = app.store.diagnosticConsent.usagePeriod
+        val sharing = period != null
+        if (sharing) sessionStartKind = pendingStartKind ?: if (sessionPeriod === period) "warm" else "cold"
         pendingStartKind = null
-        hasStartedOnce = true
-        sessionStartedAtMs = now
+        sessionPeriod = period
+        sessionStartedAtMs = if (sharing) now else 0L
         app.pages.cameBack(now)
     }
 
@@ -114,16 +116,18 @@ class MainActivity : ComponentActivity() {
     /** Back from Android's own question too: he may just have let Life notify. */
     override fun onResume() {
         super.onResume()
+        app.dictationHost.dictation.pruneExpiredProblem()
         app.store.settlePushToken()
         app.store.proveWebAddress()
         app.store.refreshExactAlarmState()
         app.store.syncHealthIfDue(this)
+        app.store.refreshReportedPendantIfNotConnected()
     }
 
     override fun onStop() {
         super.onStop()
         val now = SystemClock.elapsedRealtime()
-        if (!isChangingConfigurations && sessionStartedAtMs > 0L) {
+        if (!isChangingConfigurations && sessionStartedAtMs > 0L && sessionPeriod === app.store.diagnosticConsent.usagePeriod) {
             val seconds = ((now - sessionStartedAtMs).coerceAtLeast(0L)) / 1000.0
             app.store.reportProgress(
                 PhoneReport.appSession(sessionStartKind, seconds, phoneBuild = app.store.phoneBuild),

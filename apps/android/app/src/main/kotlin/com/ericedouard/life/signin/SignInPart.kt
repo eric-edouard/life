@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.semantics
 import com.ericedouard.life.answers.Need
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestForOwner.Option
+import com.ericedouard.life.settings.SwitchRow
 import com.ericedouard.life.signin.SiteSignIns.Flow
 import com.ericedouard.life.signin.SiteSignIns.Step
 import com.ericedouard.life.ui.Brand
@@ -44,6 +45,7 @@ fun SignInPart(
     val picks = found.matches.size + kept.size
     // A login he taps ends the one he was typing.
     var taps by remember(card.ref) { mutableIntStateOf(0) }
+    var staySignedIn by remember(card.ref) { mutableStateOf(false) }
     if (isChoosing) {
         // Their names are his, offered before any form is open.
         if (picks > 0 && flow == null) OutOfRecents()
@@ -58,13 +60,18 @@ fun SignInPart(
         kept.forEach { login ->
             Pill(login.words, primary = isPick && flow == null && picks == 1, Modifier.fillMaxWidth()) {
                 taps++
-                signIns.signInWith(card, need, login)
+                signIns.signInWith(card, need, login, staySignedIn)
             }
         }
         found.matches.forEach { match ->
             Pill(match.words, primary = isPick && flow == null && picks == 1, Modifier.fillMaxWidth()) {
                 taps++
-                signIns.signInWith(card, match)
+                signIns.signInWith(card, match, staySignedIn)
+            }
+        }
+        if (picks > 0 && flow == null) {
+            SwitchRow("Stay signed in on your computer", isOn = staySignedIn, isEnabled = !isOutOfReach, isInset = false) {
+                staySignedIn = it
             }
         }
         found.error?.let {
@@ -72,7 +79,18 @@ fun SignInPart(
             Pill("Try again", primary = false) { tries++ }
         }
     }
-    if (flow != null) key(taps) { SignInForm(card.ref, need, flow, signIns, isOutOfReach, refresh) }
+    if (flow != null) key(taps) {
+        SignInForm(
+            card.ref,
+            need,
+            flow,
+            signIns,
+            isOutOfReach,
+            refresh,
+            staySignedIn = staySignedIn,
+            onStaySignedInChange = { staySignedIn = it },
+        )
+    }
     else if (!isOutOfReach) {
         Pill(option.label, primary = isPick && picks == 0, Modifier.fillMaxWidth()) { signIns.open(card) }
     }

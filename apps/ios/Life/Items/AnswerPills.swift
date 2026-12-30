@@ -51,6 +51,8 @@ struct AnswerPills: View {
     var summaryEffect: String?
     /// Evidence-backed recommendation id; cream only when non-nil and not in `disabled` (SHARED-RULES §3).
     var recommended: String?
+    /// An option currently open in the composer (e.g. "I called" or "Something else"): stays lit until sent or cancelled.
+    var active: String? = nil
     /// The answer that sends a draft: its words, then the send arrow.
     var sends: String?
     var hasLater = true
@@ -59,8 +61,8 @@ struct AnswerPills: View {
     /// A yes/no question: answers share a row, the likelier one filled and last.
     var isOneRow = false
     var busy: String?
-    /// Live progress text shown in place of the busy pill's label (e.g. "Sending…", "Confirming…").
-    var busyLabel: String?
+    /// Optional status shown beside the centred spinner ("Still working" after 5 s, or "On your computer").
+    var busyStatus: String?
     /// Confirmed pill that morphed to calm sage (`Palette.ok`) with a checkmark (e.g. `(id: "send", label: "Sent")`).
     var confirmed: (id: String, label: String)?
     /// His pick stays ticked without the success colour: what it started has not succeeded.
@@ -87,7 +89,7 @@ struct AnswerPills: View {
         // One shared row only for a true 2-option yes/no pair; 3+ options use PairsOrStack (never 3 squeezed in a row).
         let oneRow = isOneRow && !size.isAccessibilitySize && totalCount <= 2
         VStack(spacing: Metrics.Spacing.s) {
-            if let summaryEffect, !summaryEffect.isEmpty, confirmed == nil {
+            if let summaryEffect, !summaryEffect.isEmpty {
                 Text(summaryEffect)
                     .font(.line)
                     .foregroundStyle(Palette.muted)
@@ -95,6 +97,7 @@ struct AnswerPills: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity)
                     .padding(.bottom, Metrics.Spacing.xs)
+                    .heldOutOfSight(busy != nil || confirmed != nil)
             }
             if !oneRow, let recommendedAnswer {
                 pillWithCaption(recommendedAnswer, recommendedKind, isPrimarySlot: true)
@@ -113,16 +116,20 @@ struct AnswerPills: View {
                 }
             }
         }
+        // Follow the whole answer row as the field grows. Stacked large text may fit only the tapped answer.
+        .isEditedDraft(active != nil && !size.isAccessibilitySize)
         .allowsHitTesting(busy == nil && confirmed == nil)
     }
 
     private func pillWithCaption(_ answer: Answer, _ kind: PillStyle.Kind, isPrimarySlot: Bool) -> some View {
         let isDisabled = disabled.contains(answer.id)
-        let isBusy = answer.id == busy
+        let effectiveKind: PillStyle.Kind = active != nil ? (answer.id == active ? .filled : .quiet) : kind
+        let pillSize: PillStyle.Size = isPrimarySlot && kind == .filled ? .large : .row
         let caption = captionContent(for: answer, isDisabled: isDisabled)
         return VStack(spacing: Metrics.Spacing.xs) {
-            pill(answer, kind, isPrimarySlot: isPrimarySlot)
-            if let caption, confirmed == nil, !isBusy {
+            pill(answer, effectiveKind, size: pillSize)
+                .isEditedDraft(size.isAccessibilitySize && active == answer.id)
+            if let caption {
                 caption
                     .font(.threadCaption)
                     .multilineTextAlignment(.center)
@@ -130,6 +137,7 @@ struct AnswerPills: View {
                     // Ideal width 0 so PairsOrStack measures only the pill label’s width, never forcing premature stacking.
                     .frame(minWidth: Metrics.Spacing.zero, idealWidth: Metrics.Spacing.zero, maxWidth: .infinity)
                     .padding(.horizontal, Metrics.Spacing.xs)
+                    .heldOutOfSight(busy != nil || confirmed != nil)
             }
             if !isPrimarySlot { Spacer(minLength: 0) }
         }
@@ -157,18 +165,18 @@ struct AnswerPills: View {
         return nil
     }
 
-    private func pill(_ answer: Answer, _ kind: PillStyle.Kind, isPrimarySlot: Bool) -> some View {
+    private func pill(_ answer: Answer, _ kind: PillStyle.Kind, size pillSize: PillStyle.Size) -> some View {
         let isDisabled = disabled.contains(answer.id)
         let isBusy = answer.id == busy
         let isConfirmed = answer.id == confirmed?.id
         let isDimmed = (busy != nil && !isBusy) || (confirmed != nil && !isConfirmed)
-        let pillSize: PillStyle.Size = isPrimarySlot && kind == .filled ? .large : .row
         return answerButton(answer, isBusy: isBusy, isConfirmed: isConfirmed)
             .identified(identify(answer.id))
             .disabled(isDisabled || isDimmed)
             .accessibilityHint(isDisabled ? (answer.accessibilityDisabledReason ?? "") : "")
             .answerPill(
                 isConfirmed && isUnproven ? .quiet : kind, size: pillSize, isBusy: isBusy,
+                busyStatus: isBusy ? busyStatus : nil,
                 isDone: isConfirmed && !isUnproven, isDimmed: isDimmed)
     }
 
@@ -176,14 +184,19 @@ struct AnswerPills: View {
         Button {
             say(answer.id)
         } label: {
-            HStack(spacing: Metrics.Spacing.s) {
+            ZStack {
+                HStack(spacing: Metrics.Spacing.s) {
+                    if let icon = answer.icon { Glyph(icon, size: 16).accessibilityHidden(true) }
+                    Text(answer.label)
+                    if answer.id == sends { Glyph(.send, size: 14).accessibilityHidden(true) }
+                }
+                .opacity(isBusy || isConfirmed ? 0.001 : 1)
                 if isConfirmed {
-                    Glyph(.tick, size: 14).accessibilityHidden(true)
-                    Text(confirmed?.label ?? answer.label)
-                } else {
-                    if !isBusy, let icon = answer.icon { Glyph(icon, size: 16).accessibilityHidden(true) }
-                    Text(isBusy ? (busyLabel ?? answer.label) : answer.label)
-                    if !isBusy, answer.id == sends { Glyph(.send, size: 14).accessibilityHidden(true) }
+                    HStack(spacing: Metrics.Spacing.s) {
+                        Glyph(.tick, size: 14).accessibilityHidden(true)
+                        Text(confirmed?.label ?? answer.label)
+                    }
+                    .transition(.opacity)
                 }
             }
         }

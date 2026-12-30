@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -53,6 +54,7 @@ import com.ericedouard.life.health.HealthStep
 import com.ericedouard.life.location.LocationStep
 import com.ericedouard.life.pendant.DayPendantPage
 import com.ericedouard.life.pendant.PendantStep
+import com.ericedouard.life.pendant.ReportedPendant
 import com.ericedouard.life.pendant.hasBluetoothLe
 import com.ericedouard.life.settings.Integration
 import com.ericedouard.life.settings.SettingsView
@@ -63,9 +65,6 @@ import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.small
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -83,10 +82,12 @@ fun SetupScreen(app: App) {
     val reduceMotion = isReducedMotion
     val pairingStatus by app.store.pairing.status.collectAsStateWithLifecycle()
     val omiUpdateStep by app.store.omiUpdater.step.collectAsStateWithLifecycle()
+    val reportedPendantState by app.store.reportedPendant.state.collectAsStateWithLifecycle()
     val isUpdatingPendant = omiUpdateStep.isRunning
 
     val flow = remember(setup) { OnboardingFlowMachine(setup.dayStage, scope) }
-    val walk = buildWalk(app, settingsModel.view, settingsModel.integrations)
+    var hasSavedLogins by remember { mutableStateOf<Boolean?>(null) }
+    val walk = buildWalk(app, settingsModel.view, settingsModel.integrations, reportedPendantState, hasSavedLogins)
     var previousWalk by remember { mutableStateOf(walk) }
     var isResuming by remember { mutableStateOf(false) }
 
@@ -104,16 +105,15 @@ fun SetupScreen(app: App) {
     }
     val undo: () -> Unit by rememberUpdatedState(activePhoneStep?.onLeave(app) ?: {})
 
-    suspend fun reread() = coroutineScope {
+    suspend fun reread() {
         val granted = runCatching {
             HealthConnectReader.grantedPermissions(app.getApplication<Application>())
         }.getOrDefault(emptySet())
         app.store.setHealthGranted(granted)
+        hasSavedLogins = app.store.savedLogins.list().isNotEmpty()
         setup.refresh()
-        val settingsJob = async { settingsModel.refresh() }
-        val integrationsJob = async { settingsModel.refreshIntegrations() }
-        settingsJob.await()
-        integrationsJob.await()
+        scope.launch { settingsModel.refresh() }
+        scope.launch { settingsModel.refreshIntegrations() }
     }
 
     fun moveTo(target: DayStage, direction: Int, beforeEnter: (() -> Unit)? = null) {
@@ -148,26 +148,15 @@ fun SetupScreen(app: App) {
         }
         isResuming = true
         reread()
-        var tries = 0
-        while (tries < 20 && (settingsModel.view == null || settingsModel.integrations == null)) {
-            delay(100L)
-            tries++
-        }
-        val currentWalk = buildWalk(app, settingsModel.view, settingsModel.integrations)
-        val landed: DayStage = if (currentWalk.standing(saved) == SetupWalk.Standing.Open && saved !in setup.laterSetupPages) {
+        val currentWalk = buildWalk(app, settingsModel.view, settingsModel.integrations, app.store.reportedPendant.state.value, hasSavedLogins)
+        val resumed = currentWalk.resume(saved, setup.laterSetupPages)
+        val landed: DayStage = if (resumed != null) {
             visited.clear()
-            visited += saved
-            DayStage.Moment(saved)
+            visited += resumed
+            setup.stands(resumed)
+            DayStage.Moment(resumed)
         } else {
-            val next = currentWalk.next(saved, setup.laterSetupPages)
-            if (next != null) {
-                visited.clear()
-                visited += next
-                setup.stands(next)
-                DayStage.Moment(next)
-            } else {
-                DayStage.Finale
-            }
+            DayStage.Finale
         }
         setup.dayStage = landed
         flow.reset(landed)
@@ -177,10 +166,7 @@ fun SetupScreen(app: App) {
 
     LaunchedEffect(walk) {
         val notificationsLit = walk.lights(SetupPage.Notifications, since = previousWalk)
-        val celebrated = listOf(
-            SetupPage.Health, SetupPage.Notifications, SetupPage.Place,
-            SetupPage.Past, SetupPage.Pendant, SetupPage.Voice, SetupPage.Chats,
-        ).any { walk.lights(it, since = previousWalk) }
+        val celebrated = walk.phoneDayPages.any { walk.lights(it, since = previousWalk) }
         if (celebrated) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
         if (notificationsLit) app.store.scope.launch {
             showFirstNotification(
@@ -193,10 +179,10 @@ fun SetupScreen(app: App) {
         previousWalk = walk
     }
 
-    // If the computer finally answered while on the finale, surface anything still open before ending.
-    LaunchedEffect(stage, walk.canEnd) {
-        if (stage == DayStage.Finale && walk.canEnd && !isFromDay) {
-            val next = walk.next(visited.lastOrNull(), setup.laterSetupPages)
+    // A late voice or pendant fact can make one more phone question available.
+    val next = walk.next(visited.lastOrNull(), setup.laterSetupPages)
+    LaunchedEffect(stage, next, isFromDay) {
+        if (stage == DayStage.Finale && !isFromDay) {
             if (next != null) {
                 flow.whenSettled {
                     moveTo(DayStage.Moment(next), direction = 1) {
@@ -275,7 +261,7 @@ fun SetupScreen(app: App) {
     // Phone permission steps already render their own exit control in the page body; an active Omi update has none.
     val canLeaveLater = activePage != null &&
         !isUpdatingPendant &&
-        activePage !in setOf(SetupPage.Health, SetupPage.Notifications, SetupPage.Place) &&
+        activePage !in setOf(SetupPage.Health, SetupPage.Notifications, SetupPage.Place, SetupPage.RecordingPrivacy, SetupPage.Logins) &&
         walk.standing(activePage) != SetupWalk.Standing.Lit
 
     BackHandler(canGoBack, goBack)
@@ -295,7 +281,7 @@ fun SetupScreen(app: App) {
                                     enter = fadeIn(),
                                     exit = fadeOut(),
                                 ) {
-                                    if (activePage != null) DayTrack(activePage, walk.dayPages)
+                                    if (activePage != null) DayTrack(activePage, walk.phoneDayPages)
                                 }
                             },
                             navigationIcon = {
@@ -333,130 +319,98 @@ fun SetupScreen(app: App) {
                 CompositionLocalProvider(
                     LocalDayPresence provides DayPresence(isShown = flow.isVisible, direction = flow.direction),
                 ) {
-                    ScrollingColumn(padding) {
-                        key(stage) {
-                            when (val current = stage) {
-                                DayStage.Intro -> DayIntro { advance(null) }
-                                is DayStage.Moment -> {
-                                    val page = current.page
-                                    val isLit = walk.standing(page) == SetupWalk.Standing.Lit
-                                    val onLeave: (DayLeave) -> Unit = { leave(page, it) }
-                                    when (page) {
-                                        SetupPage.Awake -> ComputerMomentPage(
-                                            app = app,
-                                            words = ComputerMomentWords(
-                                                title = "Keep your computer awake",
-                                                lead = "Choose when your computer stays awake so Life can work at night.",
-                                                doneTitle = "Sleep settings saved",
-                                                doneLead = "You can change this in Computer sleep.",
-                                            ),
-                                            stepId = "power",
-                                            isLit = isLit,
-                                            leave = onLeave,
-                                            picture = { NightPicture(isAwake = true) },
-                                        )
-                                        SetupPage.Backup -> BackupPage(app, isLit, onLeave)
-                                        SetupPage.Past -> PastPage(app, walk, isLit, onLeave)
-                                        SetupPage.Answers -> ComputerMomentPage(
-                                            app = app,
-                                            words = ComputerMomentWords(
-                                                title = "Let Life answer you",
-                                                lead = "Use the plan you already pay for.\nSign in right here.",
-                                                doneTitle = "Life can answer you",
-                                                doneLead = "Ask it anything, out loud or in writing.",
-                                            ),
-                                            stepId = "agents",
-                                            isLit = isLit,
-                                            leave = onLeave,
-                                            picture = { AnswerPicture(isAnswered = it) },
-                                        )
-                                        SetupPage.Google -> ComputerMomentPage(
-                                            app = app,
-                                            words = ComputerMomentWords(
-                                                title = "Mail that becomes a plan",
-                                                lead = "Life reads Gmail and your calendar.\nIt drafts, you send.",
-                                                doneTitle = "Mail and calendar are in",
-                                                doneLead = "Plans show up by themselves.",
-                                            ),
-                                            stepId = "google",
-                                            isLit = isLit,
-                                            leave = onLeave,
-                                            picture = { MailPicture() },
-                                        )
-                                        SetupPage.Health -> PhoneStepInDay(
-                                            app = app,
-                                            step = HealthStep,
-                                            isLit = isLit,
-                                            leave = onLeave,
-                                            picture = { SleepPicture() },
-                                        )
-                                        SetupPage.Notifications -> {
-                                            val refusalRevision by app.store.refusals.revision.collectAsStateWithLifecycle()
-                                            val isRefused = remember(refusalRevision, isLit) {
-                                                !NotificationsStep.isDone(app) &&
-                                                    app.store.refusals.wasRefused(Manifest.permission.POST_NOTIFICATIONS)
-                                            }
-                                            PhoneStepInDay(
+                    Box(Modifier.padding(padding)) {
+                        ScrollingColumn(PaddingValues(0.dp)) {
+                            key(stage) {
+                                when (val current = stage) {
+                                    DayStage.Intro -> DayIntro { advance(null) }
+                                    is DayStage.Moment -> {
+                                        val page = current.page
+                                        val isLit = walk.standing(page) == SetupWalk.Standing.Lit
+                                        val onLeave: (DayLeave) -> Unit = { leave(page, it) }
+                                        when (page) {
+                                            SetupPage.Health -> PhoneStepInDay(
                                                 app = app,
-                                                step = NotificationsStep,
+                                                step = HealthStep,
                                                 isLit = isLit,
                                                 leave = onLeave,
-                                                picture = {
-                                                    DayLockPicture(
-                                                        isOn = !isRefused,
-                                                        modifier = Modifier.alpha(if (isRefused) 0.55f else 1f),
-                                                    )
-                                                },
+                                                picture = { SleepPicture() },
                                             )
-                                        }
-                                        SetupPage.Place -> {
-                                            val refusalRevision by app.store.refusals.revision.collectAsStateWithLifecycle()
-                                            val isRefused = remember(refusalRevision, isLit) {
-                                                !LocationStep.isDone(app) &&
-                                                    app.store.refusals.wasRefused(Manifest.permission.ACCESS_FINE_LOCATION)
+                                            SetupPage.Notifications -> {
+                                                val refusalRevision by app.store.refusals.revision.collectAsStateWithLifecycle()
+                                                val isRefused = remember(refusalRevision, isLit) {
+                                                    !NotificationsStep.isDone(app) &&
+                                                        app.store.refusals.wasRefused(Manifest.permission.POST_NOTIFICATIONS)
+                                                }
+                                                PhoneStepInDay(
+                                                    app = app,
+                                                    step = NotificationsStep,
+                                                    isLit = isLit,
+                                                    leave = onLeave,
+                                                    picture = {
+                                                        DayLockPicture(
+                                                            isOn = !isRefused,
+                                                            modifier = Modifier.alpha(if (isRefused) 0.55f else 1f),
+                                                        )
+                                                    },
+                                                )
                                             }
-                                            PhoneStepInDay(
-                                                app = app,
-                                                step = LocationStep,
+                                            SetupPage.Place -> {
+                                                val refusalRevision by app.store.refusals.revision.collectAsStateWithLifecycle()
+                                                val isRefused = remember(refusalRevision, isLit) {
+                                                    !LocationStep.isDone(app) &&
+                                                        app.store.refusals.wasRefused(Manifest.permission.ACCESS_FINE_LOCATION)
+                                                }
+                                                PhoneStepInDay(
+                                                    app = app,
+                                                    step = LocationStep,
+                                                    isLit = isLit,
+                                                    leave = onLeave,
+                                                    picture = {
+                                                        MapPicture(
+                                                            isOn = !isRefused,
+                                                            modifier = Modifier.alpha(if (isRefused) 0.55f else 1f),
+                                                        )
+                                                    },
+                                                )
+                                            }
+                                            SetupPage.Pendant -> DayPendantPage(app, isLit, onLeave)
+                                            SetupPage.Voice -> VoicePage(app, walk, isLit, onLeave)
+                                            SetupPage.RecordingPrivacy -> RecordingPrivacyOnboardingPage(app, onLeave)
+                                            SetupPage.Logins -> DayLoginsPage(
+                                                savedLogins = app.store.savedLogins,
                                                 isLit = isLit,
-                                                leave = onLeave,
-                                                picture = {
-                                                    MapPicture(
-                                                        isOn = !isRefused,
-                                                        modifier = Modifier.alpha(if (isRefused) 0.55f else 1f),
-                                                    )
+                                                onImported = {
+                                                    scope.launch {
+                                                        hasSavedLogins = app.store.savedLogins.list().isNotEmpty()
+                                                    }
                                                 },
+                                                leave = onLeave,
                                             )
+                                            else -> Unit
                                         }
-                                        SetupPage.Pendant -> DayPendantPage(app, isLit, onLeave)
-                                        SetupPage.Voice -> VoicePage(app, walk, isLit, onLeave)
-                                        SetupPage.RecordingPrivacy -> RecordingPrivacyOnboardingPage(app, onLeave)
-                                        SetupPage.Chats -> ChatsPage(app, walk, isLit, onLeave)
-                                        SetupPage.Plate -> Unit
                                     }
-                                }
-                                DayStage.Finale -> DayFinale(
-                                    api = app.store::api,
-                                    walk = walk,
-                                    hasPlayed = setup.hasPlayedDay,
-                                    onPlayed = { setup.hasPlayedDay = true },
-                                    onSetUp = { page ->
-                                        flow.whenSettled {
-                                            moveTo(DayStage.Moment(page), direction = 1) {
-                                                setup.isFromDay = true
+                                    DayStage.Finale -> DayFinale(
+                                        api = app.store::api,
+                                        walk = walk,
+                                        hasPlayed = setup.hasPlayedDay,
+                                        isAgain = setup.record.isAgain,
+                                        onRetry = { scope.launch { reread() } },
+                                        onPlayed = { setup.hasPlayedDay = true },
+                                        onSetUp = { page ->
+                                            flow.whenSettled {
+                                                moveTo(DayStage.Moment(page), direction = 1) {
+                                                    setup.isFromDay = true
+                                                }
                                             }
-                                        }
-                                    },
-                                    onFinish = {
-                                        setup.completeFlow()
-                                        app.finishSetup()
-                                    },
-                                    onFinishLater = {
-                                        setup.isPutOff = true
-                                    },
-                                    onReread = { reread() },
-                                    pairedKind = app.store.pendant.kind,
-                                )
+                                        },
+                                        onFinish = {
+                                            setup.completeFlow()
+                                            app.finishSetup()
+                                        },
+                                        pairedKind = app.store.pendant.kind,
+                                    )
+                                }
                             }
                         }
                     }
@@ -502,6 +456,8 @@ private fun buildWalk(
     app: App,
     view: SettingsView?,
     integrations: List<Integration>?,
+    reportedState: com.ericedouard.life.pendant.ReportedPendantState = app.store.reportedPendant.state.value,
+    hasSavedLogins: Boolean? = null,
 ): SetupWalk {
     val steps = view?.setupSteps
     val list = when {
@@ -512,24 +468,32 @@ private fun buildWalk(
     // Unconditionally observe all phone steps so permission grants and pendant pairing trigger recomposition.
     val hasNotifications = app.setup.has(NotificationsStep)
     val hasPendant = app.setup.has(PendantStep)
+    val hasPendantElsewhere = reportedState.place(
+        isConnectedHere = app.store.pendant.status.value.link.isConnectedHere,
+        hasKnownPendant = app.store.pendant.chosen.value != null,
+    ) is ReportedPendant.Place.Elsewhere
     val hasLocationStep = app.setup.has(LocationStep)
     val hasHealthStep = app.setup.has(HealthStep)
     val application = app.getApplication<Application>()
     val healthAvailability = HealthConnectReader.availability(application)
     // Interview runs in the thread once setup finishes.
-    // Omit Health when unavailable on this device; Place is shown to everyone.
+    // Omit Health when unavailable on this device; omit logins until the device store has been read.
     val phone = buildMap {
         put("notifications", hasNotifications)
         if (healthAvailability != HealthAvailability.Unavailable) {
             put("health", hasHealthStep)
         }
         put("location", hasLocationStep)
+        if (hasSavedLogins != null) {
+            put("logins", hasSavedLogins)
+        }
     }
     return SetupWalk(
         list = list,
         integrations = integrations,
         phone = phone,
         hasPendantHere = hasPendant,
+        hasPendantElsewhere = hasPendantElsewhere,
         hasNoPendant = app.setup.record.hasNoPendant || !application.hasBluetoothLe(),
         myConversationsNeeds = view?.myConversationsNeeds,
         hasCustomRecordingPrivacy = hasCustomRecordingPrivacy(view),

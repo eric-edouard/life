@@ -13,8 +13,10 @@ import {
 import { readAssignmentPower } from "../../agent-service-reads/assignment-power";
 import type { AgentPower } from "../../core/agent-role";
 import { clock } from "../../core/clock";
+import { checkHostTakeover } from "../../core/host-lease";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { readSettings } from "../../core/settings";
 import {
   readScopeOfMatter,
   scopeRefusalOf,
@@ -48,7 +50,11 @@ import {
   recordTurnInputEvents,
   rollbackUnbegunTurn,
 } from "../store/turn-writes";
-import { trackActiveTurn, unwatchTurn } from "./active-turns";
+import {
+  closeTurnToolAccess,
+  trackActiveTurn,
+  unwatchTurn,
+} from "./active-turns";
 import { readFailedStandingAsk } from "./failed-standing-ask";
 import {
   hasRunBegun,
@@ -109,6 +115,7 @@ export function claimAgentTurn(
   db: AgentService["db"],
   input: ClaimTurnInput
 ): number | null {
+  const isolated = readSettings().agentAccess === "isolated";
   const turn = db.transaction(() => {
     const startedAt = now();
     if (openTurn(db, input.agent.id)) {
@@ -143,6 +150,7 @@ export function claimAgentTurn(
   })();
   if (turn !== null) {
     issueTurnCredential(db, {
+      ...(isolated && { isolated: true }),
       agentId: input.agent.id,
       assignmentId: input.assignmentId,
       power: input.power ?? "reads",
@@ -457,15 +465,19 @@ export async function runAgentTurn(
   agentService: AgentService,
   options: RunAgentTurnOptions
 ): Promise<RunAgentTurnResult> {
+  if (checkHostTakeover().stopped) {
+    return {
+      isMoot: true,
+      kind: "refused",
+      reason: "cancelled",
+      why: "Another computer took over Life.",
+    };
+  }
   const { db } = agentService;
   const { context } = options;
   const controller = new AbortController();
-  const onExternalAbort = () => controller.abort();
-  if (options.signal) {
-    if (options.signal.aborted) {
-      return { kind: "refused", reason: "cancelled", why: "cancelled" };
-    }
-    options.signal.addEventListener("abort", onExternalAbort, { once: true });
+  if (options.signal?.aborted ?? false) {
+    return { kind: "refused", reason: "cancelled", why: "cancelled" };
   }
   // Read before the claim's transaction: the matter index may wait on its lock.
   const scope = readScopeOfMatter(
@@ -482,17 +494,31 @@ export async function runAgentTurn(
       : { threadEntryId: context.entry }),
   });
   if (turn === null) {
-    options.signal?.removeEventListener("abort", onExternalAbort);
     return { kind: "busy" };
   }
+  const onExternalAbort = () => {
+    closeTurnToolAccess(db, turn);
+    controller.abort();
+  };
+  options.signal?.addEventListener("abort", onExternalAbort, { once: true });
   trackActiveTurn(db, turn, {
     cancel: () => {
       controller.abort();
     },
   });
+  if (options.signal?.aborted ?? false) onExternalAbort();
   try {
     // Claimed at `reads`, then its assignment's own power, read now, before anything is dispatched; a read that
     // fails leaves it at `reads`.
+    const isolated = activeTurnCredentialOf(db, turn)?.isolated === true;
+    if (
+      isolated !== (readSettings().agentAccess === "isolated") ||
+      (isolated && options.agent.role !== null && options.agent.role !== "main")
+    )
+      throw new PrePromptCancelled(
+        "This work cannot start with the selected access.",
+        { reason: "isolated_unavailable" }
+      );
     const held = assignmentOf(db, options.assignmentId);
     // His own work is full at once (nothing to read), so a turn of his keeps its timing.
     setTurnCredentialPower(

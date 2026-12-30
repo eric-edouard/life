@@ -177,7 +177,11 @@ export function runFollowerOf(
       published.set(id, text);
       const apart = lastWords !== undefined && lastWords !== id ? "\n\n" : "";
       lastWords = id;
-      on.update({ kind: "words", text: apart + text.slice(before.length) });
+      on.update({
+        kind: "words",
+        message: id,
+        text: apart + text.slice(before.length),
+      });
     }
   };
 

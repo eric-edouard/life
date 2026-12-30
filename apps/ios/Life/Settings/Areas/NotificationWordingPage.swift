@@ -282,7 +282,7 @@ private struct WordingCard: View {
     ) -> some View {
         DictationField(
             prompt: edit.kind.usual(part) ?? "Usual \(label.lowercased())", label: label, text: words, axis: .vertical,
-            focused: focused, heldRun: run
+            focused: focused, heldRun: run, recoveryTarget: "notification-wording:\(edit.kind.id):\(label)"
         )
         .foregroundStyle(Palette.fg)
         .padding(.leading, Metrics.Spacing.row).padding(.trailing, Metrics.Spacing.xs)

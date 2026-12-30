@@ -23,3 +23,6 @@ export const ASK_JOIN_GAP_MS = 15_000;
  * follow-up of it (`thread-entries.ts`).
  */
 export const WAKE_TOLERANCE_MS = 1000;
+
+/** How long his phone's mark on a "Hey Life" is: it knows the wake only once the mark ends. */
+export const WAKE_MARK_MS = 1500;

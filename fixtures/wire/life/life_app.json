@@ -16,8 +16,10 @@
       "status": "Remaining allowance unknown"
     }
   },
+  "analyticsSince": null,
   "backupKeyUnsaved": false,
   "connectorAddress": "https://life.example.test/mcp",
+  "diagnosticsSince": null,
   "fullDiskAccess": true,
   "gatewayCommand": ["gateway"],
   "gatewayFingerprint": "11da94e23ce5f7794de5ef91eceaf71de30523e1ffb0a698b63f5092063e047e",
@@ -89,7 +91,16 @@
       }
     ],
     "farAnswers": ["Read 3 months", "Read the last year", "Read everything"],
-    "firstRunPages": ["computer", "permissions", "ai", "pair"],
+    "firstRunPages": [
+      "computer",
+      "permissions",
+      "ai",
+      "sources",
+      "messaging",
+      "far",
+      "backup",
+      "pair"
+    ],
     "languages": [
       {
         "code": "en",

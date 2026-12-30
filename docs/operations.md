@@ -59,6 +59,7 @@ sources, `describePhotos` (the local photo describer), the agents' report sender
 - It is strict: a new key lands in code first; a bad file stops the watcher and the nightly, like a bad `truth/`.
   `settings()` reads again when the file changes. Values captured when modules load (units, email, git) still need
   a service restart (the app restarts them).
+- `agentAccess` (`"isolated"`) is stored only while Isolated is chosen; reverting to Full Access deletes the key from `settings.json`. Revert `agentAccess` to Full Access before downgrading to an older host whose strict schema does not recognize `agentAccess`.
 - `bun life settings` prints it; `bun life settings list [<section>] | get <key> | set <key> <value> [<key> <value>]…
   --said '…' [--yes] | reset <key> --said '…'` reads and changes his settings through the gate (`changeSetting`,
   `host/settings/settings-gate.ts`), the screen's and Ask Life's one writer, keeping an owner change each; `--yes` is his "Are
@@ -100,7 +101,7 @@ The Mac’s **Older WhatsApp chats** action uses `bun life archive whatsapp-hist
 
 ## The check
 
-[Synthetic checks](../.github/workflows/portable.yml) run on manual dispatch and promotion; a push to main only refreshes the Swift cache, and [stages the Windows T3](../.github/workflows/windows-t3-stage.yml) when its inputs change. Linux runs static, voice and application checks. macOS runs unsigned Apple builds and tests. The local gate and runners share [commands](../scripts/gates/check-commands.ts). Unfiltered, untitled non-protected branch dispatches scope steps against the merge base with `main` (`Life CI [scoped-branch]`), fall back to reading full proof caches, save only `-scoped-` proof keys (never credited by local `--unless-passed`), and compare failed Linux groups against the merge base with matching scope signatures. A failed Mac group is reported as not compared, so it never takes a second Mac. A scoped run can reuse a successful Apple result across base changes when its [inputs](../scripts/gates/hosted-digest.ts) and [selected steps](../scripts/gates/hosted-check.ts) match. Application and voice results stay tied to the base because their test selection can depend on it. Promotion and titled dispatches always run all groups in full without base comparison. Hosted macOS jobs across `portable.yml`, `phone-build.yml` and `release.yml` start on the next Mac GitHub has free, up to 5 at once. Only these wait their turn in a `queue: max` concurrency group, one each: main (`mac-slot-main`), phone builds (`mac-slot-phone`), releases (`mac-slot-release`) and a promotion's Swift checks (`mac-slot-promote`; its packaged Mac job takes the next free Mac). The Windows T3 is staged on Linux and takes no Mac. No Mac is held back: when all are busy, a release or a promotion waits in GitHub's line with the branch jobs already in it. A phone build that gets no Mac in 15 minutes compiles on the owner's Mac, or waits when the [compile command](releasing.md) is set. For a matching PR head and base, the application job covers the extra static tests selected by the shared scope. The static lint job alone cannot cover them. Both selectors count the old and new paths of a rename. Filtered runs never save proof. Baselines, cases, privacy scans and live evaluations stay local.
+[Synthetic checks](../.github/workflows/portable.yml) run on manual dispatch and promotion; a push to main only refreshes the Swift cache, and [stages the Windows T3](../.github/workflows/windows-t3-stage.yml) when its inputs change. Linux runs static, voice and application checks. macOS runs unsigned Apple builds and tests. The local gate and runners share [commands](../scripts/gates/check-commands.ts). Unfiltered, untitled non-protected branch dispatches scope steps against the merge base with `main` (`Life CI [scoped-branch]`), fall back to reading full proof caches, save only `-scoped-` proof keys (never credited by local `--unless-passed`), and compare failed Linux groups against the merge base with matching scope signatures. A failed Mac group is reported as not compared, so it never takes a second Mac. A scoped run can reuse a successful Apple result across base changes when its [inputs](../scripts/gates/hosted-digest.ts) and [selected steps](../scripts/gates/hosted-check.ts) match. Application and voice results stay tied to the base because their test selection can depend on it. Promotion and titled dispatches always run all groups in full without base comparison. Hosted macOS jobs across `portable.yml`, `phone-build.yml` and `release.yml` start on the next Mac GitHub has free, up to 5 at once. Only these wait their turn in a `queue: max` concurrency group, one each: main (`mac-slot-main`), phone builds (`mac-slot-phone`), releases (`mac-slot-release`; each trial build has its own) and a promotion's Swift checks (`mac-slot-promote`; its packaged Mac job takes the next free Mac). The Windows T3 is staged on Linux and takes no Mac. No Mac is held back: when all are busy, a release or a promotion waits in GitHub's line with the branch jobs already in it. A phone build that gets no Mac in 15 minutes compiles on the owner's Mac, or waits when the [compile command](releasing.md) is set. For a matching PR head and base, the application job covers the extra static tests selected by the shared scope. The static lint job alone cannot cover them. Both selectors count the old and new paths of a rename. Filtered runs never save proof. Baselines, cases, privacy scans and live evaluations stay local.
 
 [Windows install & Codex proof](../.github/workflows/windows-codex.yml) runs inside Life CI on promotion, full dispatches and branch dispatches touching Windows, or alone. It builds with local speech and verifies the pinned executable's Authenticode signature, stages it through Life, probes tool refusals on loopback, and rejects an unsigned file and a different signed publisher. It then compares a silent installation with the unsigned build; both must exclude Codex. Installed Life starts without Codex, installs the current stable version, checks its signature and signed-out status, and removes it. It also installs a separate pinned Codex outside the checkout to check discovery, staging, both models and signed-out status, cold reuse of the staged identity, and refusal of junctions, occupied paths and permissive ACLs. It uses no repository secrets, signs nothing and publishes nothing.
 
@@ -190,7 +191,7 @@ The night, backup and bridge restart use the Mac's civil date and hour for their
 - **Backup:** once the night is done, or from 09:00 (`afterNightDue`, its tries in `LIFE_STATE_DIR/memory/backup.json`).
 - **Bridges:** restarted once a day by the same rule (`healBridges`, its tries in `LIFE_STATE_DIR/memory/bridges.json`),
   before the source alert: a restart heals a hung bridge and makes each check its login anew, so a dead session shows
-  red and the alert emails it.
+  red and the alert emails it. Missing from launchd altogether, they are started again within seconds (`watch.bridges`).
 - **Offline** (his model provider unreachable, `isModelProviderReachable`: travelling, a VPN down): a tick runs nothing and logs
   `offline`; a run that fails while offline spends no try and sends no mail (three in a row show the background-tasks card red, which is mailed).
 - Everything looks back 7 days.
@@ -334,7 +335,7 @@ late with harm), or spoken asks above about one a day for a month.
 ## Model engines
 
 - Calls go through `apps/server/src/models/llm.ts`, to its provider in `models/providers/` (an API engine's through `providers/api-routes.ts`): `claude -p` or the pinned `codex` on the owner's subscription, or
-  an API engine with his keys (allmodels since 28 Oct 2026, openrouter since 8 Nov), chosen with
+  OpenRouter with the owner’s key, chosen with
   `bun life settings set engine <engine> --said '…' --yes`, his Settings or by asking Life. A new install's engine is his pick in the Mac's setup (`init --engine`: Claude,
   OpenRouter, or both, memory on OpenRouter and agents on Claude; changed later with `bun life ai <pick>`, which also moves
   the agent service's runtime, while the `engine` setting never touches the agent service); OpenRouter's key comes from its sign-in in the setup window
@@ -351,7 +352,7 @@ late with harm), or spoken asks above about one a day for a month.
   model before each request. When hosts promise no retention, Life uses only those. Otherwise only a tap on that
   model allows a copy, for both memory and agents. A missing catalog pauses other models. The nightly and history
   jobs spend no attempt on a pause. Voice waits and Ask Life offers Continue. The evaluation judge and development
-  replay stay on Flash. An error never sends a request to allmodels.
+  replay stay on Flash. An error never sends a request to another provider.
   Other models use the smallest applicable context and reply limits for batching, starting at 200,000 and
   16,384 tokens until host details arrive. Each request also checks its host’s reply limit.
   If a saved instruction cannot be checked against open matters, `paused-rule-matches.json` in the state folder
@@ -426,6 +427,10 @@ until he says he saved it, after a restart too (`backup unsaved-key`, then `back
 Whichever runs first makes the repository: both read "no repository there" with `isNoResticRepository`
 (`apps/server/src/core/restic.ts`) and run `restic init`.
 
+If restic refuses a lock (exit 11), Life and Voice inspect up to eight locks in a local repository.
+They remove a lock only after checking its contents, matching the computer name and confirming that its process no longer exists.
+They then retry the command once with locking enabled. Age alone never justifies removal. A timeout does not trigger a retry.
+
 Voice's daily snapshot goes into that same repository whenever `backup` is set, with that same password.
 
 Each snapshot holds one export (`stage`, `apps/server/src/host/backups/export.ts`, the same as `bun life export` and the app's Export
@@ -494,7 +499,7 @@ first.
 - **Model choice:** `bun bench [--models <model>]… [--runs n] [--judge engine/model/effort]` runs the real episodes and
   extract over the truth set's days, once per candidate, on an empty copy of the data, and grades each run's facts and
   timeline (about 40 minutes;
-  writes nothing of the owner's). `--models` takes one model per flag (an allmodels host list has commas of its own);
+  writes nothing of the owner's). `--models` takes one model per flag (a host list has commas of its own);
   `--judge` keeps one judge across benches when his engine changes; a store a run could not read fails that run.
 - **Voice naming score:** `bun scripts/evals/voice-naming-score.ts` scores the stored voice guesses against the voices he
   answered (`basis: owner` in the voice server's `GET /speakers/voices`: a person, `not_relevant` or "A stranger", `ownAnswerOf`); the voice server gives no date, but a

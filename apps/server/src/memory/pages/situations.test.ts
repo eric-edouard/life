@@ -219,21 +219,29 @@ test("each source has its own reading: only what is told anew, or loses a fact, 
       situationInputOf([first, other], (ref) => ref, text, [], facts).episodes
     );
   const before = readingsOf();
-  const changedIn = (after: ReadonlyMap<string, string>) =>
-    [...before.keys()].filter((ref) => after.get(ref) !== before.get(ref));
+  const changedIn = (after: ReturnType<typeof readingsOf>) =>
+    [...before.keys()].filter(
+      (ref) => String(after.get(ref)) !== String(before.get(ref))
+    );
   expect(changedIn(readingsOf({ ...m }))).toEqual([]);
   expect(changedIn(readingsOf({ ...m, what: "They called." }))).toEqual([m.id]);
   expect(changedIn(readingsOf(m, new Map()))).toEqual([m.id]);
   expect(
     changedIn(readingsOf(m, new Map([[m.id, [paid]]]), "Ana moved."))
   ).toEqual(["person:me"]);
+  // A line added to the page leaves the readings of its other lines.
+  expect(
+    readingsOf(m, undefined, "Ana moves on Friday.\nAna called.").get(
+      "person:me"
+    )
+  ).toEqual([...(before.get("person:me") ?? []), expect.any(String)]);
   // Two episodes told in the same words never share a reading: swapped wordings are still seen to have changed.
   const twins = [
     ...wordsReadByRefOf(
       { ref: "person:me", text: "" },
       situationInputOf([m, { ...m, id: other.id }], (ref) => ref).episodes
     ).values(),
-  ];
+  ].flat();
   expect(new Set(twins).size).toBe(3);
 });
 

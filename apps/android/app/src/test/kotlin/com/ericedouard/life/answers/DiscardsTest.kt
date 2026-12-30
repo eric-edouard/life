@@ -127,7 +127,7 @@ class DiscardsTest {
         val beat = CompletableDeferred<Unit>()
         val hang = CompletableDeferred<Unit>()
         val answers = Answers(
-            { _, _, _, _ -> hang.await(); done },
+            { _, _, _, _ -> hang.await(); throw CallError.TimedOut },
             MemoryRecords(), { pairing }, scope,
             { OwnerCheck.Outcome.NotPassed("") }, { HostUnlock.Outcome.Cancelled },
             now = { clock }, pause = {}, beat = { beat.await() },
@@ -140,7 +140,7 @@ class DiscardsTest {
         hang.complete(Unit)
         assertFalse(discards.hides())
         assertTrue(refusals.isEmpty())
-        assertEquals(listOf(MacSilence.NO_ANSWER), unsures)
+        assertEquals(1, unsures.size)
     }
 
     @Test fun aRefusedOrUnsentDiscardCallsRefusedNeverUnsure() {

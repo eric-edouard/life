@@ -8,6 +8,7 @@ import SwiftUI
 struct SecurityPage: View {
     @Environment(LifeStore.self) private var life
     @Environment(CaptureStore.self) private var capture
+    @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
     @Environment(ReadStore<SettingsView>.self) private var settingsRead
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -22,8 +23,9 @@ struct SecurityPage: View {
             ask: .security
         ) {
             if let view = settingsRead.value {
+                let place = onboarding?.pendantPlace ?? (capture.hasKnownPendant ? .here : .none)
                 if capture.hasKnownPendant, let setting = view.setting(SettingsMap.heyLifeCheck),
-                    isVisibleSetting(setting, view: view)
+                    isVisibleSetting(setting, view: view, place: place)
                 {
                     heyLifeCard(setting)
                 }
@@ -111,6 +113,11 @@ struct SecurityPage: View {
             id: AID.settingsRow(SettingsMap.unlockFromPhone),
             zooming: { door.open(.computerUnlock, zoom: .from($0)) }
         )
+        SettingsRowButton(
+            title: "Codes and passwords", detail: "From your messages",
+            mark: .key, id: AID.settingsRow("codes"),
+            zooming: { door.openSettings(.codes, zoom: .from($0)) }
+        )
         let logins = life.savedLogins.list().count + (life.isMacPasswordKept ? 1 : 0)
         SettingsRowButton(
             title: "Saved logins",
@@ -127,7 +134,29 @@ struct SecurityPage: View {
             mark: .apps, id: AID.settingsSection("privacy.connectedApps"),
             zooming: { door.openSettings(.privacy(.connectedApps), zoom: .from($0)) }
         )
-        ChangedByYouRow(area: .security)
+        let plugins = view.plugins
+        let pendingCount = plugins.filter { $0.needsApproval == true || $0.isPendingApproval }.count
+        let brokenCount = plugins.filter { $0.error != nil }.count
+        let onCount = plugins.filter(\.isEnabled).count
+        let pluginsDetail: String =
+            if plugins.isEmpty {
+                "None"
+            } else if pendingCount > 0 {
+                pendingCount == 1 ? "1 needs review" : "\(pendingCount) need review"
+            } else if brokenCount > 0 {
+                brokenCount == 1 ? "1 can’t run" : "\(brokenCount) can’t run"
+            } else if onCount == 0 {
+                "\(plugins.count) off"
+            } else {
+                "\(onCount) of \(plugins.count) on"
+            }
+        SettingsRowButton(
+            title: "Plugins",
+            detail: pluginsDetail,
+            mark: .sparkle, id: AID.settingsSection("plugins"),
+            zooming: { door.openSettings(.plugins, zoom: .from($0)) }
+        )
+        changedByYouRow { ChangedByYouRow(area: .security) }
     }
 }
 

@@ -14,6 +14,7 @@ import org.junit.Test
 class SetupWalkTest {
     private val allIds = listOf(
         "power", "backup", "how_far_back", "agents", "google", "pendant", "transcription", "owner_voice", "messaging",
+        "health", "notifications", "location",
     )
     private val allPhone = mapOf("health" to true, "notifications" to true, "location" to true, "interview" to true)
 
@@ -70,8 +71,9 @@ class SetupWalkTest {
     @Test fun noUnlockStepExists() {
         assertFalse(SetupPage.entries.any { it.id == "unlock" })
         assertNull(SetupPage.of("unlock"))
-        assertEquals(13, SetupPage.entries.size)
+        assertEquals(14, SetupPage.entries.size)
         assertEquals(SetupPage.entries.indexOf(SetupPage.Voice) + 1, SetupPage.entries.indexOf(SetupPage.RecordingPrivacy))
+        assertEquals(SetupPage.entries.indexOf(SetupPage.RecordingPrivacy) + 1, SetupPage.entries.indexOf(SetupPage.Logins))
     }
 
     @Test fun recordingPrivacyOpensOnlyAfterVoiceIsTaughtWhenComputerSupportsItAndDefaultsStand() {
@@ -113,6 +115,25 @@ class SetupWalkTest {
             walk(steps(), myConversationsNeeds = MyConversationsNeeds.Nothing, hasAnsweredRecordingPrivacy = true)
                 .standing(SetupPage.RecordingPrivacy),
         )
+    }
+
+    @Test fun loginsStepSitsRightAfterRecordingPrivacyAndSkipsCleanly() {
+        val openLogins = walk(
+            steps(),
+            phone = mapOf("health" to true, "notifications" to true, "location" to true, "logins" to false),
+            myConversationsNeeds = MyConversationsNeeds.Nothing,
+            hasAnsweredRecordingPrivacy = true,
+        )
+        assertEquals(SetupWalk.Standing.Open, openLogins.standing(SetupPage.Logins))
+        assertEquals(SetupPage.Logins, openLogins.next(after = SetupPage.RecordingPrivacy, later = emptySet()))
+        assertNull(openLogins.next(after = SetupPage.RecordingPrivacy, later = setOf(SetupPage.Logins)))
+        assertTrue(SetupPage.Logins in openLogins.phoneDayPages)
+
+        val savedLogins = walk(
+            steps(),
+            phone = mapOf("health" to true, "notifications" to true, "location" to true, "logins" to true),
+        )
+        assertEquals(SetupWalk.Standing.Lit, savedLogins.standing(SetupPage.Logins))
     }
 
     @Test fun nothingDoneAtTheComputerIsAskedAgain() {
@@ -157,6 +178,10 @@ class SetupWalkTest {
         for ((id, page) in pairs) {
             val missing = allPhone.toMutableMap().apply { put(id, false) }
             assertEquals(listOf(page), open(walk(steps(), phone = missing)))
+            if (page != SetupPage.Plate) {
+                val declined = walk(steps(mapOf(id to ListedSetupStep.State.Skipped)), phone = missing)
+                assertFalse(page in open(declined))
+            }
             val unknown = allPhone.toMutableMap().apply { remove(id) }
             assertTrue("$id can't be told: not asked", open(walk(steps(), phone = unknown)).isEmpty())
         }
@@ -216,25 +241,46 @@ class SetupWalkTest {
         assertEquals(SetupWalk.Standing.Lit, walk(steps(), listOf(integration("source:notes", "off", isAllowed = false))).standing(SetupPage.Past))
     }
 
-    @Test fun anUnreadListNeverEndsSetupAndAsksNothingOfTheComputers() {
+    @Test fun anUnreadListDoesNotBlockPhoneSetup() {
         val facts = allPhone.toMutableMap().apply { put("health", false) }
         val unread = SetupWalk(list = SetupWalk.StepList.Unread, phone = facts, hasPendantHere = true)
         assertEquals(listOf(SetupPage.Health), open(unread))
-        assertFalse(unread.canEnd)
-        assertTrue(SetupWalk(list = SetupWalk.StepList.Older, phone = facts, hasPendantHere = true).canEnd)
-        assertFalse(SetupWalk(list = SetupWalk.StepList.Steps(emptyList()), phone = facts, hasPendantHere = true).canEnd)
-        assertTrue(SetupWalk(list = SetupWalk.StepList.Steps(emptyList()), integrations = emptyList(), phone = facts, hasPendantHere = true).canEnd)
+        assertEquals(SetupPage.Health, unread.next(null, emptySet()))
+        assertNull(unread.next(null, setOf(SetupPage.Health)))
     }
 
     @Test fun theNextPageIsTheNextOfTheDayAndLaterIsNotAskedAgain() {
         val facts = allPhone.toMutableMap().apply { put("health", false) }
         val current = walk(steps(mapOf("backup" to ListedSetupStep.State.Needed, "google" to ListedSetupStep.State.Needed)), phone = facts)
-        assertEquals(SetupPage.Backup, current.next(after = null, later = emptySet()))
-        assertEquals(SetupPage.Health, current.next(after = SetupPage.Backup, later = emptySet()))
-        assertEquals(SetupPage.Google, current.next(after = SetupPage.Backup, later = setOf(SetupPage.Backup, SetupPage.Health)))
-        // Wrapped around to earlier page not marked later.
-        assertEquals(SetupPage.Backup, current.next(after = SetupPage.Google, later = setOf(SetupPage.Health)))
-        assertNull(current.next(after = SetupPage.Google, later = setOf(SetupPage.Backup, SetupPage.Health)))
+        assertEquals(SetupPage.Health, current.next(null, emptySet()))
+        for (host in listOf(SetupPage.Backup, SetupPage.Past, SetupPage.Google, SetupPage.Chats)) {
+            assertTrue(host in current.dayPages)
+            assertFalse(host in current.phoneDayPages)
+            assertEquals(SetupPage.Health, current.resume(host, emptySet()))
+            assertEquals(SetupPage.Health, current.next(host, emptySet()))
+            assertNull(current.next(host, setOf(SetupPage.Health)))
+        }
+        val elsewhere = current.copy(hasPendantHere = false, hasPendantElsewhere = true)
+        assertFalse(SetupPage.Voice in elsewhere.dayPages)
+        assertFalse(SetupPage.RecordingPrivacy in elsewhere.dayPages)
+    }
+
+    @Test fun theComputersMomentsAreStatusOnly() {
+        val done = walk(steps())
+        assertTrue(listOf(SetupPage.Awake, SetupPage.Backup, SetupPage.Google, SetupPage.Chats).all { it in done.dayPages })
+        assertTrue(done.phoneDayPages.all { it.isPhonePage })
+        // SetupScreen leaves the interview to the thread after the walk.
+        val unread = SetupWalk(list = SetupWalk.StepList.Unread, phone = allPhone - "interview")
+        assertTrue(unread.dayPages.all { it.isPhonePage })
+    }
+
+    @Test fun anInterruptedWalkResumesOnAPhonePageStillToDo() {
+        val facts = allPhone + mapOf("health" to false, "location" to false)
+        val current = walk(steps(mapOf("backup" to ListedSetupStep.State.Needed)), phone = facts)
+        assertEquals(SetupPage.Place, current.resume(SetupPage.Place, emptySet()))
+        assertEquals(SetupPage.Health, current.resume(SetupPage.Place, setOf(SetupPage.Place)))
+        assertEquals(SetupPage.Health, current.resume(SetupPage.Backup, emptySet()))
+        assertNull(walk(steps()).resume(SetupPage.Health, emptySet()))
     }
 
     @Test fun lightsDetectsOpenToLitTransition() {

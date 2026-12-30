@@ -4,6 +4,56 @@ import Testing
 @testable import LifeAppCore
 
 @MainActor @Suite struct SetupProgressTests {
+    @Test("An uncertain setup choice stays paused until an explicit retry saves it")
+    func uncertainChoice() async {
+        var writes: [String] = []
+        var events: [String] = []
+        let progress = SetupProgress { args in
+            if args.last == "status" { return (0, #""on""#, "") }
+            if args[1] == "set" {
+                writes.append(args[3])
+                return (writes.count < 3 ? 1 : 0, "", "")
+            }
+            events.append(args[2])
+            return (0, "", "")
+        }
+        await progress.read()
+        progress.set(false)
+        await progress.pending?.value
+        await progress.read()
+        progress.reached(.computer)
+        #expect(progress.failed && !progress.isOn && events.isEmpty)
+        progress.set(true)
+        #expect(writes == ["false"])
+        progress.reached(.computer)
+        await progress.pending?.value
+        #expect(progress.failed && !progress.isOn && events.isEmpty)
+        progress.retry()
+        await progress.pending?.value
+        #expect(writes == ["false", "true", "true"])
+        #expect(progress.isOn && !progress.failed)
+    }
+
+    @Test("The setup switch grants nothing until Start")
+    func enableAtStart() async {
+        var calls: [[String]] = []
+        let progress = SetupProgress { args in
+            calls.append(args)
+            return (0, #""off""#, "")
+        }
+        await progress.read()
+        progress.set(true)
+        progress.reached(.sources)
+        #expect(calls.count == 1)
+        progress.reached(.computer)
+        await progress.pending?.value
+        #expect(
+            Array(calls.dropFirst()) == [
+                ["settings", "set", "reporting.setup", "true", "--setup"],
+                ["settings", "setup-report", "computer"],
+            ])
+    }
+
     @Test(
         "Start precedes the next step, waits stall, finish closes reporting cleanly, and opt-out stops immediately"
     )

@@ -35,7 +35,10 @@ interface Page {
 class TabbedPages(
     private val nowMillis: () -> Long = { System.nanoTime() / 1_000_000L },
     private val surfaceOf: (Shown) -> String = ::defaultSurfaceOf,
+    private val usagePeriod: () -> Any? = { null },
     private val onDwell: (surface: String, prevSurface: String?, dwellSeconds: Double) -> Unit = { _, _, _ -> },
+    private val onPageRemoved: (Page) -> Unit = {},
+    private val onTopChanged: () -> Unit = {},
 ) {
     /** One opening of a page: the same page opened twice is two, and so is one opened after the app was stopped. A tab's root has no page. */
     data class Shown(val id: String, val tab: Tab, val page: Page?)
@@ -45,21 +48,42 @@ class TabbedPages(
 
     private val stacks = Tab.entries.associateWith { mutableStateListOf(Shown("root-$it", it, null)) }
     private var awaySince: Long? = null
-    private var currentSurface: String = surfaceOf(stacks.getValue(Tab.Life).last())
+    private var period = usagePeriod()
+    private var currentSurface = period?.let { surfaceOf(stacks.getValue(Tab.Life).last()) }
     private var prevSurface: String? = null
-    private var enteredSurfaceAtMs: Long = nowMillis()
+    private var enteredSurfaceAtMs = if (period != null) nowMillis() else 0L
 
     /** The tab a link selected while the app was away: it wins over the clock when he comes back. */
     private var linked: Tab? = null
 
-    private fun trackTransition(at: Long = nowMillis()) {
-        val next = surfaceOf(top)
-        if (next == currentSurface) return
-        val dwellSeconds = ((at - enteredSurfaceAtMs).coerceAtLeast(0L)) / 1000.0
-        onDwell(currentSurface, prevSurface, dwellSeconds)
-        prevSurface = currentSurface
+    private var topId = top.id
+
+    private fun trackTop() {
+        if (top.id == topId) return
+        topId = top.id
+        onTopChanged()
+    }
+
+    private fun trackTransition(resuming: Boolean = false) {
+        trackTop()
+        val active = usagePeriod()
+        val next = active?.let { surfaceOf(top) }
+        if (!resuming && active === period && next == currentSurface) return
+        val at = if (active == null) 0L else nowMillis()
+        if (active !== period) {
+            prevSurface = null
+        } else if (!resuming) {
+            recordDwell(at)
+            prevSurface = currentSurface
+        }
+        period = active
         currentSurface = next
         enteredSurfaceAtMs = at
+    }
+
+    private fun recordDwell(at: Long) {
+        val surface = currentSurface ?: return
+        onDwell(surface, prevSurface, (at - enteredSurfaceAtMs).coerceAtLeast(0L) / 1000.0)
     }
 
     /** `tab`'s root, then its pages, the last on top. */
@@ -91,7 +115,9 @@ class TabbedPages(
     /** A link: its tab's pages close, then it opens there; the other tabs keep theirs. */
     fun replace(page: Page) {
         val tab = page.tab ?: Tab.Life
+        val removed = stacks.getValue(tab).drop(1).mapNotNull { it.page }
         stacks.getValue(tab).run { removeRange(1, size) }
+        removed.filter { it != page }.forEach(onPageRemoved)
         selected = tab
         linked = tab
         if (stack(tab).last().page != page) stacks.getValue(tab) += Shown(UUID.randomUUID().toString(), tab, page)
@@ -100,7 +126,9 @@ class TabbedPages(
 
     /** Back to `tab`'s root. */
     fun closeAll(tab: Tab) {
+        val removed = stacks.getValue(tab).drop(1).mapNotNull { it.page }
         stacks.getValue(tab).run { removeRange(1, size) }
+        removed.forEach(onPageRemoved)
         selected = tab
         linked = tab
         trackTransition()
@@ -109,7 +137,9 @@ class TabbedPages(
     /** Another pairing, or none: nothing of the last one stays open, but `kept` if he had it open. */
     fun closeAll(kept: Page? = null) {
         val wasOpen = kept != null && isOpen(kept)
+        val removed = Tab.entries.flatMap { tab -> stacks.getValue(tab).drop(1).mapNotNull { it.page } }
         Tab.entries.forEach { tab -> stacks.getValue(tab).run { removeRange(1, size) } }
+        removed.filter { !(wasOpen && it == kept) }.forEach(onPageRemoved)
         selected = Tab.Life
         linked = null
         if (wasOpen) open(kept) else trackTransition()
@@ -136,15 +166,17 @@ class TabbedPages(
     /** Back: the page on top, then the Life tab; from Life's root the system leaves the app. */
     fun back() {
         val stack = stacks.getValue(selected)
-        if (stack.size > 1) stack.removeAt(stack.lastIndex) else selected = Tab.Life
+        if (stack.size > 1) {
+            val popped = stack.removeAt(stack.lastIndex)
+            popped.page?.let(onPageRemoved)
+        } else {
+            selected = Tab.Life
+        }
         trackTransition()
     }
 
     fun wentAway(now: Long) {
-        if (awaySince == null) {
-            val dwellSeconds = ((nowMillis() - enteredSurfaceAtMs).coerceAtLeast(0L)) / 1000.0
-            onDwell(currentSurface, prevSurface, dwellSeconds)
-        }
+        if (awaySince == null && period != null && usagePeriod() === period) recordDwell(nowMillis())
         awaySince = awaySince ?: now
         linked = null
     }
@@ -154,8 +186,7 @@ class TabbedPages(
         selected = launchTab(selected, away, now, linked)
         awaySince = null
         linked = null
-        currentSurface = surfaceOf(top)
-        enteredSurfaceAtMs = nowMillis()
+        trackTransition(resuming = true)
     }
 }
 

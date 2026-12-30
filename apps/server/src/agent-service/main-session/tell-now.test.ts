@@ -48,11 +48,13 @@ import {
   unit as unitFixture,
 } from "../../test-data/record-fixtures";
 import { matterNowFixture } from "../../test-data/test-matters";
+import { runPhases, TICK_PHASES } from "../agent-service-cycle";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore, writing } from "../store/agent-service-writes";
 import { readUnsentThreadPushes } from "../store/thread-push-queue";
 import { insertThreadEntryWithFiles } from "../store/thread-writes";
 import { setup, startMainTurn } from "../test-support/test-agent-service";
+import { readPeopleOnce } from "../wakes/agent-service-polls";
 import { changeReminder } from "./change-reminder";
 import { speakFirstOnOpen } from "./first-message-on-open";
 import { ringDueReminders } from "./reminders";
@@ -555,10 +557,53 @@ test("tell-now-yesterdays: one chosen yesterday and never delivered is dropped",
   expect(told()).toEqual([]);
 });
 
-test("tell-now-past-hour: an hour already gone is never kept", async () => {
-  reply(null, TOLD, "08:00");
+test.each([
+  ["08:00", "09:00"],
+  ["09:00", "21:00"],
+])(
+  "tell-now-past-hour: %s, already gone at %s, is never kept",
+  async (until, now) => {
+    reply(null, TOLD, until);
+    await prepareFirstMessage(at(now));
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(readPreparedFirstMessage()?.tell).toBeNull();
+  }
+);
+
+test("tell-now-after-midnight: an hour that comes again tonight is still ahead", async () => {
+  reply(null, TOLD, "00:59");
+  await run("17:47");
+  expect(told()).toHaveLength(1);
+  expect(push).toHaveBeenCalledTimes(1);
+});
+
+test("tell-now-across-midnight: held past midnight, it is still told before its hour", async () => {
+  reply(null, TOLD, "04:00");
+  badUntil = dayStart("2026-12-17", undefined, "00:05").getTime();
+  await run("23:30");
+  expect(told()).toEqual([]);
+  badUntil = undefined;
+  setSystemTime(dayStart("2026-12-17", undefined, "00:06"));
+  await tick();
+  expect(told()).toHaveLength(1);
+});
+
+test("tell-now-requests-only: agents that work only when asked never keep Life's own word from him", async () => {
+  setSettings({
+    agentService: {
+      defaultSelection: { instanceId: "claude", model: "default" },
+      requestedWorkSince: "2026-12-14T09:00:00.000Z",
+    },
+  });
   await prepareFirstMessage(at("09:00"));
-  expect(readPreparedFirstMessage()?.tell).toBeNull();
+  await runPhases(
+    TICK_PHASES.filter((p) => p.name === "tell_now"),
+    service,
+    { isPollDue: false, people: readPeopleOnce() }
+  );
+  await Bun.sleep(0);
+  expect(told()).toHaveLength(1);
+  expect(push).toHaveBeenCalledTimes(1);
 });
 
 test.each(["asked", "changed"] as const)(

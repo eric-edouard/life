@@ -25,9 +25,12 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.ericedouard.life.connector.OutOfReachReason
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pairing.PairingStatus
 import com.ericedouard.life.pendant.BatteryLife.millisLeft
+import com.ericedouard.life.settings.phone.JustHeardSection
+import com.ericedouard.life.settings.phone.LatestTurns
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Line
 import com.ericedouard.life.ui.Panel
@@ -127,6 +130,62 @@ fun PendantSheet(
     Pill("Replace pendant", primary = false, onClick = replace)
     Pill("Forget pendant", primary = false, onClick = forget)
     BasicText(HEY_LIFE_NOTE, style = small(brand.muted))
+}
+
+/** Shared reported-pendant view when another paired phone holds the pendant. */
+@Composable
+fun ReportedPendantSheet(
+    reported: ReportedPendant,
+    now: Long,
+    heyLife: String?,
+    outOfReachReason: OutOfReachReason?,
+    hasNoPendant: Boolean,
+    latest: LatestTurns?,
+    pairHere: () -> Unit,
+) {
+    val brand = Brand.current
+    val context = LocalContext.current
+    val is24Hour = DateFormat.is24HourFormat(context)
+    val facts = reported.facts(now, isHostAway = outOfReachReason != null)
+    val stateText = ReportedPendant.stateLine(facts, now, is24Hour = is24Hour)
+    BasicText(
+        stateText,
+        Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite },
+        style = title(brand.ink),
+    )
+    if (outOfReachReason != null) {
+        BasicText(outOfReachReason.shortLine, style = small(brand.muted))
+    }
+    BasicText(
+        if (hasNoPendant) reported.stillLinkedLine(ReportedPendant.Viewer.Android)
+        else reported.linkedLine(ReportedPendant.Viewer.Android),
+        style = body(brand.muted),
+    )
+    Panel {
+        val batteryText = facts.battery?.let { pct ->
+            when {
+                !facts.isBatteryCurrent -> "$pct% ${ReportedPendant.whenPhrase(facts.batteryAtMillis, now, is24Hour = is24Hour)}"
+                facts.isCharging -> "$pct%, charging"
+                else -> "$pct%"
+            }
+        } ?: "Unknown"
+        val batteryColor = when {
+            facts.isCharging -> brand.ok
+            facts.isLow -> brand.flag
+            else -> brand.muted
+        }
+        Line("Battery", batteryColor, batteryText)
+        if (facts.isLow) BasicText("Charge it soon.", style = heading(brand.flag))
+        if (heyLife != null) {
+            Line("Hey Life", brand.muted, heyLife)
+        }
+    }
+    ReportedPendant.pairHereTitle(ReportedPendant.Viewer.Android)?.let { title ->
+        Wide(title, primary = false, pairHere)
+    }
+    if (latest != null) {
+        JustHeardSection(latest, formatTime = { ms -> moment(context, ms) })
+    }
 }
 
 @Composable

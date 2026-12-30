@@ -35,6 +35,8 @@ import com.ericedouard.life.settings.agents.AISelection
         @SerialName("multi") Multi,
         /** A value with parts, on its own page. */
         @SerialName("page") Page,
+        /** A live voice choice from `GET /live-voice/voices` with sample playback. */
+        @SerialName("voice") Voice,
         @SerialName("unknown") Unknown,
     }
 }

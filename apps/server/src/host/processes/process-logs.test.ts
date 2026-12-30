@@ -132,3 +132,18 @@ test("a log folder that isn't there yet is nothing to rotate, not an error every
   expect(rotateProcessLogs(gone)).toEqual([]);
   expect(wrongs()).toBe(before);
 });
+
+test("t3/server.log past 10 MB is rotated into server.old.log and truncated in place", () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-t3-log-"));
+  try {
+    const t3Log = join(dir, "server.log");
+    writeFileSync(t3Log, Buffer.alloc(10_000_005, 0x78));
+    expect(rotateProcessLogs(join(dir, "empty-logs"), [t3Log])).toEqual([
+      "server.log",
+    ]);
+    expect(statSync(t3Log).size).toBe(0);
+    expect(statSync(join(dir, "server.old.log")).size).toBe(10_000_005);
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
+});

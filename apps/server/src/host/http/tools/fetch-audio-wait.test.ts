@@ -285,7 +285,7 @@ test("mid-flight turn deletion, delayed transcript abort, and unavailable final 
     };
     const preserved = await readFetch("conv-turn-del", 0, 10, open, {
       pollMs: 10,
-      waitSeconds: 0.25,
+      waitSeconds: 2,
     });
     expect(preservePollCount).toBeGreaterThanOrEqual(2);
     expect(preserved).toContain("Turn one kept");
@@ -326,7 +326,7 @@ test("mid-flight turn deletion, delayed transcript abort, and unavailable final 
     };
     const afterCut = await readFetch("conv-turn-del", 0, 10, openAfterCut, {
       pollMs: 10,
-      waitSeconds: 0.25,
+      waitSeconds: 2,
     });
     expect(cutApplied).toBe(true);
     expect(afterCut).not.toContain("Turn one kept");

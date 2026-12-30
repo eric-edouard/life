@@ -74,7 +74,7 @@ class SignInPictures : Pictures() {
                 see("Sign in to accounts.example.com")
             }
         }
-        at("saved-logins-gone", "Settings, Saved logins", "The screen lock was removed: the saved logins are gone, and why.", "privacy", life = {
+        at("saved-logins-gone", "Settings, Saved logins", "The screen lock was removed: the saved logins are gone, and why.", "security", life = {
             vault(NO_VAULT)
         }) {
             scrollTo("Saved logins")
@@ -88,8 +88,8 @@ class SignInPictures : Pictures() {
             save()
             tapIcon("Back")
             tapIcon("Settings")
-            scrollTo("Privacy")
-            tap("Privacy")
+            scrollTo("Security")
+            tap("Security")
             scrollTo("Saved logins")
         tap("Saved logins")
             tap("Show logins")
@@ -98,7 +98,7 @@ class SignInPictures : Pictures() {
         }
     }
 
-    @Test fun onePasswordConnected() = at("saved-logins", "Settings, Saved logins", "1Password connected to one vault, and Disconnect.", "privacy", Light, Dark, life = {
+    @Test fun onePasswordConnected() = at("saved-logins", "Settings, Saved logins", "1Password connected to one vault, and Disconnect.", "security", Light, Dark, life = {
         vault("""{"connected":true,"opFound":true,"opSupported":true,"opVersion":"2.30.0","vaultName":"For Life"}""")
     }) {
         scrollTo("Saved logins")
@@ -106,7 +106,7 @@ class SignInPictures : Pictures() {
         see("Disconnecting deletes")
     }
 
-    @Test fun onePasswordConnecting() = at("saved-logins-connect", "Settings, Saved logins", "Connect tapped: the three steps and the field for the token.", "privacy", Light, LargeText, life = {
+    @Test fun onePasswordConnecting() = at("saved-logins-connect", "Settings, Saved logins", "Connect tapped: the three steps and the field for the token.", "security", Light, LargeText, life = {
         vault("""{"connected":false,"opFound":true,"opSupported":true,"opVersion":"2.30.0"}""")
     }) {
         scrollTo("Saved logins")
@@ -115,7 +115,7 @@ class SignInPictures : Pictures() {
         see("Put the logins")
     }
 
-    @Test fun onePasswordWithoutItsTool() = at("saved-logins-no-tool", "Settings, Saved logins", "1Password’s tool is missing on the computer: what to install.", "privacy", life = {
+    @Test fun onePasswordWithoutItsTool() = at("saved-logins-no-tool", "Settings, Saved logins", "1Password’s tool is missing on the computer: what to install.", "security", life = {
         vault("""{"connected":false,"opFound":false,"opSupported":false}""")
     }) {
         scrollTo("Saved logins")

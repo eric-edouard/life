@@ -34,6 +34,7 @@ public struct MarkdownView: View {
         )
     }
     @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.designCatalog) private var catalog
 
     private static let blockCache: NSCache<NSString, CachedBlocks> = {
@@ -89,12 +90,6 @@ public struct MarkdownView: View {
         isAnswer ? catalog.number("answer.body.lineSpacing") : (paragraph ?? .body15).lineSpacing ?? 0
     }
 
-    /// The blocks in runs: text blocks together, each quote, code block and table alone; each with its space before.
-    private enum Run {
-        case words([(ContextBlock, CGFloat)])
-        case alone(ContextBlock, CGFloat)
-    }
-
     private enum RenderedRun {
         case words(NSAttributedString, CGFloat)
         case code(NSAttributedString, CGFloat)
@@ -103,41 +98,38 @@ public struct MarkdownView: View {
     }
 
     private func runs(_ blocks: [ContextBlock]) -> [RenderedRun] {
-        var runs: [Run] = []
+        var result: [RenderedRun] = []
+        var passage: [(ContextBlock, CGFloat)] = []
         var extra: CGFloat = 0
+        // Scoped to this style and render. A live table or code block needs no prose fonts.
+        lazy var prose = bodyFaces
+        lazy var codeFont = (isAnswer ? TypeStep.answerCode : .monoDetail).resolved(catalog).uiFont(at: size)
+        func flush() {
+            guard let first = passage.first else { return }
+            result.append(.words(words(passage, body: prose), first.1))
+            passage.removeAll(keepingCapacity: true)
+        }
         for (i, block) in blocks.enumerated() {
             let gap = (i == 0 ? 0 : spacing(from: blocks[i - 1], to: block)) + extra
             extra = 0
             switch block {
             case .space: extra = Metrics.Spacing.s
-            case .code, .table, .quote: runs.append(.alone(block, gap))
-            default:
-                if case .words(let words)? = runs.last {
-                    runs[runs.count - 1] = .words(words + [(block, gap)])
-                } else {
-                    runs.append(.words([(block, gap)]))
-                }
+            case .code(let code):
+                flush()
+                let text = NSAttributedString(
+                    string: code, attributes: [.font: codeFont, .foregroundColor: UIColor(tone)])
+                result.append(.code(text, gap))
+            case .quote:
+                flush()
+                result.append(.quote(paragraphs(of: block, body: prose), block, gap))
+            case .table:
+                flush()
+                result.append(.alone(block, gap))
+            default: passage.append((block, gap))
             }
         }
-        let codeFont = (isAnswer ? TypeStep.answerCode : .monoDetail).resolved(catalog).uiFont(at: size)
-        return runs.map { run in
-            switch run {
-            case .words(let blocks): .words(words(blocks), blocks.first?.1 ?? 0)
-            case .alone(let block, let gap):
-                switch block {
-                case .code(let code):
-                    .code(
-                        NSAttributedString(
-                            string: code,
-                            attributes: [.font: codeFont, .foregroundColor: UIColor(tone)]),
-                        gap)
-                case .quote:
-                    .quote(paragraphs(of: block), block, gap)
-                default:
-                    .alone(block, gap)
-                }
-            }
-        }
+        flush()
+        return result
     }
 
     private func cachedRuns(for source: String) -> (blocks: [ContextBlock], runs: [RenderedRun])? {
@@ -183,7 +175,8 @@ public struct MarkdownView: View {
     }
 
     private struct LiveChunk {
-        let id: String
+        /// Its place: the block being written keeps its view, and its words' fade, once the next one starts.
+        let id: Int
         let runs: [RenderedRun]
         let topGap: CGFloat
     }
@@ -193,6 +186,15 @@ public struct MarkdownView: View {
         let (settled, active) = ContextMarkdown.splitStreamingBlocks(source)
         var chunks: [LiveChunk] = []
         var previousBlock: ContextBlock?
+        var previousRun: RenderedRun?
+        // The finished answer draws text beside text as one passage: its line spacing stands between them there too, so
+        // nothing moves once it is written.
+        func gap(before block: ContextBlock, _ run: RenderedRun?) -> CGFloat {
+            guard let previousBlock else { return 0 }
+            let apart = gapBetween(previousBlock, and: block)
+            guard case .words? = previousRun, case .words? = run else { return apart }
+            return apart + lineSpacing
+        }
 
         for (index, chunk) in settled.enumerated() {
             let key = chunk as NSString
@@ -202,17 +204,19 @@ public struct MarkdownView: View {
                 Self.blockCache.setObject(CachedBlocks(parsed), forKey: key)
             }
             guard let resolved = cachedRuns(for: chunk), !resolved.blocks.isEmpty else { continue }
-            let topGap = previousBlock.map { gapBetween($0, and: resolved.blocks[0]) } ?? 0
-            chunks.append(LiveChunk(id: "settled-\(index)", runs: resolved.runs, topGap: topGap))
+            let topGap = gap(before: resolved.blocks[0], resolved.runs.first)
+            chunks.append(LiveChunk(id: index, runs: resolved.runs, topGap: topGap))
             previousBlock = resolved.blocks.last
+            previousRun = resolved.runs.last ?? previousRun
         }
 
         if !active.isEmpty {
             let activeBlocks = await Self.parseStreaming(active)
             guard !Task.isCancelled else { return [] }
             if !activeBlocks.isEmpty {
-                let topGap = previousBlock.map { gapBetween($0, and: activeBlocks[0]) } ?? 0
-                chunks.append(LiveChunk(id: "active-tail", runs: runs(activeBlocks), topGap: topGap))
+                let written = runs(activeBlocks)
+                let topGap = gap(before: activeBlocks[0], written.first)
+                chunks.append(LiveChunk(id: settled.count, runs: written, topGap: topGap))
             }
         }
 
@@ -224,14 +228,27 @@ public struct MarkdownView: View {
         return spacing(from: previous, to: next)
     }
 
+    /// Completed passages keep the same immutable attributed string while the tail grows.
+    /// Environment changes still reach the native view, including selection actions and Reduce Motion.
+    nonisolated private struct Passage: View, Equatable {
+        let text: NSAttributedString
+        let isWriting: Bool
+
+        nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+            lhs.text === rhs.text && lhs.isWriting == rhs.isWriting
+        }
+
+        var body: some View { SelectableText(text: text, revealsNewWords: isWriting) }
+    }
+
     @ViewBuilder private func runStack(_ items: [RenderedRun]) -> some View {
-        ForEach(Array(items.enumerated()), id: \.offset) { _, run in
+        ForEach(items.enumerated(), id: \.offset) { _, run in
             switch run {
             case .words(let words, let gap):
-                SelectableText(text: words).padding(.top, gap)
+                Passage(text: words, isWriting: isWriting).equatable().padding(.top, gap)
             case .code(let code, let gap):
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                    SelectableText(text: code)
+                    SelectableText(text: code, revealsNewWords: isWriting)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if !isLive {
                         HStack {
@@ -250,19 +267,22 @@ public struct MarkdownView: View {
         }
     }
 
+    /// Drawn block by block as it is written, and until its last words are in.
+    private var isWriting: Bool { isLive || !liveRenderedChunks.isEmpty }
+
     public var body: some View {
         // Cache hits resolve synchronously so recycled LazyVStack rows keep their final height on frame 1;
         // cache misses keep the previous visible runs while parsing off the main actor.
-        let currentRuns = cachedRuns ?? renderedRuns
         let liveSource = throttledLiveText.isEmpty ? text : throttledLiveText
-        let showsLiveChunks = isLive || (currentRuns.isEmpty && !liveRenderedChunks.isEmpty)
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-            if showsLiveChunks {
+            if isWriting {
                 if liveRenderedChunks.isEmpty, !liveSource.isEmpty {
+                    // Its room alone: the words come in with their fade a moment later.
                     Text(verbatim: liveSource)
                         .font(bodyStep)
                         .foregroundStyle(tone)
                         .lineSpacing(lineSpacing)
+                        .opacity(reduceMotion ? 1 : 0)
                 }
                 ForEach(liveRenderedChunks, id: \.id) { chunk in
                     VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
@@ -271,6 +291,7 @@ public struct MarkdownView: View {
                     .padding(.top, chunk.topGap)
                 }
             } else {
+                let currentRuns = cachedRuns ?? renderedRuns
                 if currentRuns.isEmpty, !text.isEmpty {
                     // Give LazyVStack real height on frame 1 before off-main markdown parsing finishes.
                     Text(verbatim: text)
@@ -307,7 +328,14 @@ public struct MarkdownView: View {
             guard !isLive else { return }
             let source = text
             let key = source as NSString
-            if renderedSource == source, Self.blockCache.object(forKey: key) != nil { return }
+            // Its last words come with its end: they fade in like the others before it is drawn as a whole.
+            if !liveRenderedChunks.isEmpty, !reduceMotion {
+                do { try await fadeInLastWords(of: source) } catch { return }
+            }
+            if renderedSource == source, Self.blockCache.object(forKey: key) != nil {
+                liveRenderedChunks = []
+                return
+            }
             let blocks: [ContextBlock]
             if let cached = Self.blockCache.object(forKey: key) {
                 blocks = cached.blocks
@@ -332,6 +360,14 @@ public struct MarkdownView: View {
             liveRenderedChunks = []
             throttledLiveText = ""
         }
+    }
+
+    /// Returns once they are in; throws when the answer changes meanwhile.
+    private func fadeInLastWords(of source: String) async throws {
+        let chunks = await buildLiveChunks(for: source)
+        try Task.checkCancellation()
+        liveRenderedChunks = chunks
+        try await Task.sleep(for: .seconds(RevealInk.duration))
     }
 
     @concurrent nonisolated private static func parse(_ text: String) async -> [ContextBlock] {
@@ -362,10 +398,10 @@ public struct MarkdownView: View {
     }
 
     /// One run of text blocks as one string: each block's paragraphs, its first spaced from the block before.
-    private func words(_ blocks: [(ContextBlock, CGFloat)]) -> NSAttributedString {
+    private func words(_ blocks: [(ContextBlock, CGFloat)], body: InlineFaces) -> NSAttributedString {
         let out = NSMutableAttributedString()
         for (i, (block, gap)) in blocks.enumerated() {
-            let piece = paragraphs(of: block)
+            let piece = paragraphs(of: block, body: body)
             guard piece.length > 0 else { continue }
             if out.length > 0 { out.append(NSAttributedString(string: "\n")) }
             if i > 0 { piece.spaceBefore(gap) }
@@ -374,8 +410,7 @@ public struct MarkdownView: View {
         return out
     }
 
-    private func paragraphs(of block: ContextBlock) -> NSMutableAttributedString {
-        let body = bodyFaces
+    private func paragraphs(of block: ContextBlock, body: InlineFaces) -> NSMutableAttributedString {
         switch block {
         case .heading(let level, let runs):
             let step: TypeStep =
@@ -427,7 +462,7 @@ public struct MarkdownView: View {
         // A quote stands apart from Life's words: a quiet bar at its left, as on a matter's evidence; where it came
         // from under it, opening the message when Life links it.
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-            SelectableText(text: words)
+            SelectableText(text: words, revealsNewWords: isWriting)
                 .padding(.leading, Metrics.Spacing.content)
                 .overlay(alignment: .leading) {
                     Capsule().fill(Palette.muted).frame(width: Metrics.Spacing.optical).accessibilityHidden(true)
@@ -438,20 +473,30 @@ public struct MarkdownView: View {
         }
     }
 
+    /// As a table streams, only changed cells need to rebuild their attributed text.
+    private struct TableCell: View, Equatable {
+        let runs: [Inline]
+        let faces: InlineFaces
+
+        var body: some View { Text(runs.styled(faces).forText) }
+    }
+
     @ViewBuilder private func alone(_ block: ContextBlock) -> some View {
         switch block {
         case .table(let head, let rows):
+            let headStep: TypeStep = isAnswer ? .threadStrong : .heading
+            let header = faces(headStep)
+            let cells = bodyFaces
             Grid(alignment: .leading, horizontalSpacing: Metrics.Spacing.l, verticalSpacing: Metrics.Spacing.xs) {
                 GridRow {
-                    ForEach(Array(head.enumerated()), id: \.offset) { _, c in
-                        let headStep: TypeStep = isAnswer ? .threadStrong : .heading
-                        Text(c.styled(faces(headStep)).forText).font(headStep)
+                    ForEach(head.enumerated(), id: \.offset) { _, c in
+                        TableCell(runs: c, faces: header).equatable().font(headStep)
                     }
                 }
-                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                ForEach(rows.enumerated(), id: \.offset) { _, row in
                     GridRow {
-                        ForEach(Array(row.enumerated()), id: \.offset) { _, c in
-                            Text(c.styled(bodyFaces).forText)
+                        ForEach(row.enumerated(), id: \.offset) { _, c in
+                            TableCell(runs: c, faces: cells).equatable()
                         }
                     }
                 }

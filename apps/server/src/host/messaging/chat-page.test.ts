@@ -280,6 +280,16 @@ test("chat-ids-are-read-refs: a page's ids, readThrough, replyTo and around name
   expect(around.messages.map((m) => m.id)).toStrictEqual([
     `msg:whatsapp|${waId(1)}`,
   ]);
+  expect(around.later).not.toBeNull();
+  const aroundNewest = await page({
+    around: `msg:whatsapp|${waId(2)}`,
+    chat: `chat:whatsapp|${WA}`,
+    limit: 1,
+  });
+  expect(aroundNewest.messages.map((m) => m.id)).toStrictEqual([
+    `msg:whatsapp|${waId(2)}`,
+  ]);
+  expect(aroundNewest.later).toBeNull();
   await expect(
     page({ around: `msg:imessage|${imId(1)}`, chat: `chat:whatsapp|${WA}` })
   ).rejects.toThrow("is not a message of this chat");
@@ -359,6 +369,7 @@ test("chat-read-applies-deletions (page): gone messages leave, cuts blank, a rep
     cut,
   ]);
   expect(all.messages[2]?.text).not.toContain("Joe");
+  expect(all.messages.map((m) => m.cut)).toStrictEqual([false, false, true]);
   expect(all.messages[1]?.replyTo).toStrictEqual({ gone: true, id: gone });
   expect(all.messages[0]?.files.map((f) => f.part)).toStrictEqual([
     { file: 1 },

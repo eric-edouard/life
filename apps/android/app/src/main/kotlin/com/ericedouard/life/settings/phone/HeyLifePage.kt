@@ -86,7 +86,9 @@ internal fun HeyLifeContent(app: App) {
     val activeVoicePairingId by app.store.voicePairingIdFlow.collectAsStateWithLifecycle()
     val lifeStatus by app.store.pairing.status.collectAsStateWithLifecycle()
     val lifePairingId = lifeStatus.life
-    val hasPendant = chosenPendant != null
+    val place = com.ericedouard.life.pendant.pendantPlace(app)
+    val isElsewhere = place is com.ericedouard.life.pendant.ReportedPendant.Place.Elsewhere
+    val hasPendant = chosenPendant != null || isElsewhere
     val timeFormat = remember(context) { DateFormat.getTimeFormat(context) }
 
     var readiness by remember(activeVoicePairingId, lifePairingId) { mutableStateOf<HeyLifeReadiness?>(null) }
@@ -157,8 +159,8 @@ internal fun HeyLifeContent(app: App) {
     val heyLifeSetting = view?.setting(SettingsMap.HEY_LIFE)
     val isHeyLifeOn = heyLifeSetting?.let(model::shown)?.isOn
     val isComputerAway = app.isLifeReached == false
-    val betweenSyncs = hasPendant && pendant.link == PendantLink.Resting
-    val isPendantAway = hasPendant && !pendant.link.isUp && pendant.link != PendantLink.Resting
+    val betweenSyncs = chosenPendant != null && pendant.link == PendantLink.Resting
+    val isPendantAway = chosenPendant != null && !pendant.link.isUp && pendant.link != PendantLink.Resting
     val isAiSignedOut = HeyLifeSetup.isAiSignedOut(model.integrations?.firstOrNull { it.id == "ai" })
     val setup = HeyLifeSetup(
         needsWords = needsWords,
@@ -234,7 +236,7 @@ internal fun HeyLifeContent(app: App) {
 
             if (view != null) {
                 SettingsHeading("Settings")
-                heyLifeSetting?.takeIf { it in view.listed }?.let { SettingLine(app, view, it) }
+                heyLifeSetting?.takeIf { it in view.listed(place) }?.let { SettingLine(app, view, it) }
                 SettingsRow(
                     app,
                     SettingsPath.VoiceRecognition,
@@ -251,7 +253,7 @@ internal fun HeyLifeContent(app: App) {
 }
 
 @Composable
-private fun JustHeardSection(latest: LatestTurns?, formatTime: (Long) -> String) {
+internal fun JustHeardSection(latest: LatestTurns?, formatTime: (Long) -> String) {
     val brand = Brand.current
     val wordless = latest?.wordless
     if (wordless != null && wordless.seconds > 0.0 && wordless.blockedBy == null) {

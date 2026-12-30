@@ -263,7 +263,7 @@ function rig(change: Partial<ComputerScreenDeps> = {}) {
         },
       },
     };
-    const done = pipe(stream, port, undefined, () => link.isDirect);
+    const done = pipe(stream, port, undefined, () => link.isDirect, false);
     return {
       done,
       ends,

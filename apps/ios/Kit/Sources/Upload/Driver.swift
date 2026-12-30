@@ -122,7 +122,7 @@ public struct Driver: Sendable {
         var meter = BackgroundBudgetMeter(.sync, wall: wall)
         defer { event("background.budget", meter.fields) }
         // A failed pull doesn't hold the speech back once one whole pull brought the quiet ranges; before that (a
-        // restored phone), the server may hold ranges of this phone's dictation it lacks, so no speech goes.
+        // restored phone), the server may hold playback quiet ranges it lacks, so no speech goes.
         var unpulled: (any Error)?
         do {
             changed = try await pull(wait: 0, meter: &meter) || changed

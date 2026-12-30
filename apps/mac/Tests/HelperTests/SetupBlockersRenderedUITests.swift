@@ -10,39 +10,79 @@ import Testing
 @MainActor
 @Suite(.serialized)
 internal struct SetupBlockersRenderedUITests {
-    @Test("rendered-share-progress-line-follows-the-switch-and-the-retry-names-its-direction")
+    @Test("Both Start choices work while a setup opt-out is waiting")
+    internal func startsDuringSave() async throws {
+        for moving in [false, true] {
+            let (gate, release) = AsyncStream<Void>.makeStream()
+            defer { release.finish() }
+            let progress = SetupProgress { args in
+                if args.last == "status" { return (0, #""on""#, "") }
+                for await _ in gate { break }
+                return (1, "", "")
+            }
+            let page = try Page(
+                info: ["started": false], step: nil, progress: progress,
+                run: { args in
+                    if args == ["move", "discover"], moving {
+                        return (
+                            0,
+                            #"[{"name":"Cloud","folder":"/tmp/cloud","repository":"/tmp/cloud/Life backup/restic","hasConfig":true}]"#,
+                            ""
+                        )
+                    }
+                    return (0, "{}", "")
+                })
+            defer { page.close() }
+            await page.show { progress.isReady }
+            if moving { await page.setup.discoverMoveSources() }
+            progress.set(false)
+            await page.settle { progress.isSaving }
+            let start = moving ? page.cardElement("Start a new Life") : page.button("Start")
+            _ = try #require(start).accessibilityPerformPress?()
+            await page.settle { page.setup.step != .computer }
+            #expect(page.setup.step != .computer && progress.isSaving)
+        }
+    }
+
+    @Test("rendered-share-progress-explains-start-and-the-retry-names-its-direction")
     internal func shareProgress() async throws {
         let helper: FakeHelper = .init()
         let progress: SetupProgress = .init { args in
-            if args == ["settings", "setup-report", "status"] { return (0, #""on""#, "") }
+            if args == ["settings", "setup-report", "status"] { return (0, #""off""#, "") }
             return (args.contains("set") && helper.refuses ? 1 : 0, "", "")
         }
         let page: Page = try .init(info: ["started": false], step: .computer, progress: progress)
         defer { page.close() }
         await page.show { progress.isReady }
-        #expect(page.says("Until your phone is paired, Life sends"))
+        let disclosure = "Runs from Start until your phone is paired."
+        #expect(!progress.isOn && page.says(disclosure))
+        #expect(page.setupSharing == progress.isOn)
+        try await page.captureSwitch("mac-1-default-off")
+
+        progress.set(true)
+        await page.settle { progress.isOn }
+        #expect(progress.isOn && page.says(disclosure))
+        #expect(page.setupSharing == progress.isOn)
+        try await page.captureSwitch("mac-1-sharing-on")
 
         progress.set(false)
         await page.settle { !progress.isSaving }
-        #expect(!page.says("Until your phone is paired, Life sends") && page.says("When on, Life sends"))
-        try await page.capture("mac-1-sharing-off")
+        #expect(!progress.isOn && page.says(disclosure))
+        #expect(page.setupSharing == progress.isOn)
+        try await page.captureSwitch("mac-1-sharing-off")
 
-        helper.refuses = true
         progress.set(true)
-        await page.settle { progress.failed }
-        #expect(page.button("Turn on") != nil && page.button("Try again") == nil)
-
-        helper.refuses = false
-        _ = page.button("Turn on")?.accessibilityPerformPress?()
         await page.settle { progress.isOn }
-        #expect(progress.isOn && page.says("Until your phone is paired, Life sends"))
+        #expect(!progress.failed)
+        #expect(progress.isOn && page.says(disclosure))
 
         helper.refuses = true
         progress.set(false)
         await page.settle { progress.failed }
-        #expect(page.button("Turn off") != nil && page.says("Sharing is paused."))
-        #expect(!page.says("Until your phone is paired, Life sends"))
-        try await page.capture("mac-1-turn-off-failed")
+        #expect(page.button("Turn off") != nil && page.says("Sharing is paused here."))
+        #expect(!progress.isOn && page.says(disclosure))
+        #expect(page.setupSharing == progress.isOn)
+        try await page.captureSwitch("mac-1-turn-off-failed")
     }
 
     @Test("rendered-ai-cards-say-what-a-tap-does-and-a-failed-setup-is-never-in-use")
@@ -294,7 +334,7 @@ internal struct SetupBlockersRenderedUITests {
         defer { page.close() }
         page.setup.jump(to: .backup)
         await page.show { page.says("made-up-recovery-key") }
-        #expect(page.says("made-up-recovery-key") && page.says("Life shows it until you say you saved it."))
+        #expect(page.says("made-up-recovery-key") && page.says("Life shows it until you confirm."))
         try await page.capture("mac-p1-backup-key")
         _ = page.button("I saved it")?.accessibilityPerformPress?()
         await page.settle { page.setup.closingState != nil }
@@ -310,10 +350,11 @@ internal struct SetupBlockersRenderedUITests {
             defer { kept.close() }
             await kept.setup.readSettings()
             kept.setup.jump(to: .backup)
-            await kept.show { kept.says("Life already keeps a copy") }
-            #expect(kept.says("Life already keeps a copy") && kept.button("Continue") != nil)
+            let expectedTitle = ready ? "Backup is set up and verified" : "Backup is configured"
+            await kept.show { kept.says(expectedTitle) }
+            #expect(kept.says(expectedTitle) && kept.button("Continue") != nil)
             #expect(kept.button("Back up here") == nil && kept.button("Skip for now") == nil)
-            #expect(kept.says("Check that /fake/Life is still there.") == !ready)
+            #expect(kept.says("Check that the folder is available.") == !ready)
             try await kept.capture(ready ? "mac-p1-backup-again" : "mac-p1-backup-unreachable")
         }
     }
@@ -332,7 +373,9 @@ internal struct SetupBlockersRenderedUITests {
         await page.setup.refresh()
         await page.show { page.says("Life couldn’t show your recovery key. Trying again…") }
         #expect(page.says("Life couldn’t show your recovery key. Trying again…"))
-        #expect(!page.says("Life already keeps a copy") && page.button("Continue") == nil)
+        #expect(
+            !page.says("Backup is set up and verified") && !page.says("Backup is configured")
+                && page.button("Continue") == nil)
         #expect(page.button("Back up here") == nil && page.button("Skip for now") == nil)
         try await page.capture("mac-backup-key-unread")
     }
@@ -381,7 +424,7 @@ internal final class Page {
     private let suite: String = "test.rendered.blockers.\(UUID().uuidString)"
 
     init(
-        info: [String: Any], integrations: [Integration] = [], step: SetupStep,
+        info: [String: Any], integrations: [Integration] = [], step: SetupStep?,
         progress: SetupProgress = SetupProgress { _ in (0, "", "") },
         stream: @escaping @MainActor ([String], @escaping @MainActor (String) -> Void) async -> Int32 = { _, _ in 0 },
         sleep: @escaping @MainActor (Duration) async throws -> Void = {
@@ -439,6 +482,12 @@ internal final class Page {
     }
 
     func button(_ title: String) -> AnyObject? { RenderedSetupHarness.findButton(named: title, in: hosting) }
+    var setupSharing: Bool? {
+        let control = RenderedSetupHarness.accessibilityTree(of: hosting).first { $0.accessibilityRole?() == .checkBox }
+        let value: Any? = control?.accessibilityValue?()
+        return (value as? NSNumber)?.boolValue
+    }
+
     func buttonCount(_ title: String) -> Int {
         RenderedSetupHarness.accessibilityTree(of: hosting).filter { element in
             element.accessibilityRole?() == .button
@@ -466,13 +515,24 @@ internal final class Page {
         [element.accessibilityLabel?(), element.accessibilityTitle?()].compactMap { $0 }.joined()
     }
 
+    // AppKit’s bitmap cache keeps a switch’s initial thumb position after its accessibility value changes.
+    func captureSwitch(_ name: String) async throws {
+        guard ProcessInfo.processInfo.environment["LIFE_CAPTURE_SETUP_DIR"] != nil else { return }
+        let fresh = NSHostingView(rootView: SetupView(setup: setup))
+        window.contentView = fresh
+        defer { window.contentView = hosting }
+        try await capture(name, view: fresh)
+    }
+
     /// Writes the page in light and dark when `LIFE_CAPTURE_SETUP_DIR` names a folder outside the repo.
-    func capture(_ name: String) async throws {
+    func capture(_ name: String, view: NSView? = nil) async throws {
         guard let dir = ProcessInfo.processInfo.environment["LIFE_CAPTURE_SETUP_DIR"] else { return }
         for (look, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             window.appearance = NSAppearance(named: appearance)
             await settle { true }
-            try RenderedSetupHarness.savePNG(of: hosting, to: URL(filePath: dir).appending(path: "\(name)-\(look).png"))
+            if let view { await RenderedSetupHarness.pump(view) }
+            try RenderedSetupHarness.savePNG(
+                of: view ?? hosting, to: URL(filePath: dir).appending(path: "\(name)-\(look).png"))
         }
         window.appearance = nil
     }

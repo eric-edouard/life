@@ -1,13 +1,16 @@
 import { afterAll, expect, test } from "bun:test";
 
-import type { Browser, Page } from "playwright-core";
-import { chromium } from "playwright-core";
 import { z } from "zod";
 
 import {
   newSetupPage,
   PAST_ONE_READ_MS,
 } from "../../test-data/setup-page-browser";
+import type {
+  TestBrowser as Browser,
+  TestPage as Page,
+} from "../../test-data/test-browser";
+import { launchTestBrowser } from "../../test-data/test-browser";
 import { SETUP_CATALOG } from "../../wire/settings/mac-step-catalog";
 import type { OwnerVoiceNoticeId } from "../../wire/settings/teach-voice-words";
 import { OWNER_VOICE_REASONS } from "../../wire/settings/teach-voice-words";
@@ -69,19 +72,10 @@ const setup = serveSetup(
     write: () => undefined,
   })
 );
-const browser: Browser | null = await chromium
-  .launch({
-    args: ["--autoplay-policy=no-user-gesture-required", "--mute-audio"],
-    channel: "chrome",
-    headless: true,
-  })
-  .catch((error: unknown) => {
-    // Hosted CI has Chrome: a page nobody opened there would pass unseen.
-    if (process.env.GITHUB_ACTIONS === "true") {
-      throw error;
-    }
-    return null;
-  });
+const browser: Browser | null = await launchTestBrowser({
+  args: ["--autoplay-policy=no-user-gesture-required", "--mute-audio"],
+  throwOnMissing: process.env.GITHUB_ACTIONS === "true",
+});
 afterAll(async () => {
   await browser?.close();
   setup.close();
@@ -151,6 +145,9 @@ async function open(browserNow: Browser, step: string, life = lifeOf()) {
             out: life.turnsCode === 0 ? life.turns : {},
           },
         }[args[1] ?? ""] ?? answer;
+    }
+    if (args[0] === "backup" && args[1] === "key-saved") {
+      life.app.backupKeyUnsaved = false;
     }
     if (args[1] === "unsaved-key") {
       await route.fulfill({ body: "MADE-UP-KEY\nexit: 0" });
@@ -443,7 +440,6 @@ inChrome(
     // Saved, also after a reload: the page he had opened comes back.
     await tray.page.reload();
     await tray.page.getByText("MADE-UP-KEY").waitFor();
-    life.app.backupKeyUnsaved = false;
     await tray.press("I saved it");
     await tray.title(WORDS.listen.title);
     life.app.backupKeyUnsaved = true;

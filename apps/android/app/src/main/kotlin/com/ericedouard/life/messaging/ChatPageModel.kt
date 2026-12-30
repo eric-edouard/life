@@ -29,6 +29,8 @@ class ChatPageModel(
     private val hiddenEpoch: () -> Long = { 0L },
     private val onClose: (ChatTarget) -> Unit = {},
 ) {
+    internal var vaultCapture: () -> ((ChatPageRead) -> Unit)? = { null }
+
     /** Oldest message first, and the cursor of what comes before it. */
     private data class Held(val messages: List<ChatMessage>, val earlier: String?)
 
@@ -186,6 +188,7 @@ class ChatPageModel(
         }
         val saved = taps.saved()
         val includeHidden = showsHiddenInLife()
+        val capture = if (isOpen && !includeHidden && !showsHidden) vaultCapture() else null
         val epoch = hiddenEpoch()
         val (page, why) = read { readChatPage(queryTarget, around = around, includeHidden = includeHidden) } ?: return !isOpen
         if (epoch != hiddenEpoch() || includeHidden != showsHiddenInLife()) return !isOpen
@@ -201,6 +204,7 @@ class ChatPageModel(
             chat = page.chat
             return readAgain()
         }
+        if (isOpen && !showsHidden) capture?.invoke(page)
         if (around == null) fold(page) else replace(page)
         chat = page.chat
         drafts = if (around == null) page.drafts else drafts
@@ -237,11 +241,13 @@ class ChatPageModel(
                     return
                 }
                 val includeHidden = showsHiddenInLife()
+                val capture = if (isOpen && !includeHidden && !showsHidden) vaultCapture() else null
                 val epoch = hiddenEpoch()
                 val (page) = read { readChatPage(effectiveTarget, before = cursor, includeHidden = includeHidden) } ?: return
                 if (epoch != hiddenEpoch() || includeHidden != showsHiddenInLife()) return
                 isEarlierMissing = page == null
                 if (page == null) return
+                if (isOpen && !showsHidden) capture?.invoke(page)
                 val added = new(page)
                 val nextCursor = paginationNextCursor(cursor, page.earlier, added.size, seenEarlierCursors)
                 seenEarlierCursors += cursor
@@ -269,11 +275,13 @@ class ChatPageModel(
                     return
                 }
                 val includeHidden = showsHiddenInLife()
+                val capture = if (isOpen && !includeHidden && !showsHidden) vaultCapture() else null
                 val epoch = hiddenEpoch()
                 val (page) = read { readChatPage(effectiveTarget, after = cursor, includeHidden = includeHidden) } ?: return
                 if (epoch != hiddenEpoch() || includeHidden != showsHiddenInLife()) return
                 isLaterMissing = page == null
                 if (page == null) return
+                if (isOpen && !showsHidden) capture?.invoke(page)
                 val added = new(page)
                 val nextCursor = paginationNextCursor(cursor, page.later, added.size, seenLaterCursors)
                 seenLaterCursors += cursor

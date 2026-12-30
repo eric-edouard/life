@@ -65,9 +65,10 @@ private final class Box<T>: @unchecked Sendable {
     // Past Unsend's two minutes, inside Edit's fifteen.
     #expect(
         mine.acts(takes: window, isTranslated: false, now: now.addingTimeInterval(120)) == [.reply, .edit, .forward])
-    // Past both; a chat that takes no replies; a merged page (no takes).
+    // Past both; a chat that takes no replies; a merged page (no takes); Translate also shows on his own translated message.
     #expect(mine.acts(takes: takes(reply: false), isTranslated: false, now: now) == [.forward])
-    #expect(mine.acts(takes: nil, isTranslated: true, now: now) == [.forward])
+    #expect(mine.acts(takes: nil, isTranslated: true, now: now) == [.forward, .translate])
+    #expect(mine.translatable == mine.text)
     // Theirs: never Edit or Unsend; Translate only when translated for him.
     #expect(theirs.acts(takes: window, isTranslated: true, now: now) == [.reply, .forward, .translate])
     #expect(theirs.acts(takes: window, isTranslated: false, now: now) == [.reply, .forward])

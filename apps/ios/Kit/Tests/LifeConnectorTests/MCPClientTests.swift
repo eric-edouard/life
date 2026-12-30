@@ -1,6 +1,8 @@
 @testable import LifeTransport
 @testable import LifeWire
 import Foundation
+import Glance
+import MacLink
 import Synchronization
 import Testing
 import Wire
@@ -624,40 +626,109 @@ private func header(_ seen: Seen, _ name: String) -> String? {
     await #expect(throws: URLError.self) { _ = try await tamperedClient.readArtifactPreview(ref, for: target) }
 }
 
+private func activityClient(
+    host: String, _ handler: @escaping @Sendable (Seen) -> Reply
+) -> MCPClient {
+    let c = credentials(host: host)
+    let e = c.endpoint
+    let link = MacLinkAddress(mac: String(repeating: "a1", count: 32), relay: "https://relay.example")
+    let endpoint = LifeEndpoint(
+        origin: e.origin, clientID: e.clientID, tokenEndpoint: e.tokenEndpoint, resource: e.resource, macLink: link)
+    let session = Stub.session(host: host, handler)
+    let life = LifeSession(
+        store: MemoryStore(LifeCredentials(endpoint: endpoint, tokens: c.tokens)),
+        oauth: LifeOAuth(session: session, now: { epoch }), now: { epoch })
+    return MCPClient(session: life, urlSession: session, activityRegistration: isolatedActivityKeys().registration)
+}
+
 @Test func liveActivityTokenUsesPairedOAuthBearerAndFailsNotPairedOnRevoke() async throws {
-    let host = newHost()
-    let seen = Mutex<[(method: String, path: String, auth: String?, body: [String: String]?)]>([])
-    let mcp = client(host: host) { request in
-        let auth = request.headers.first { $0.key.lowercased() == "authorization" }?.value
-        seen.withLock {
-            $0.append((request.method, request.url.path, auth, request.json as? [String: String]))
-        }
+    let seen = Mutex<[Seen]>([])
+    let mcp = activityClient(host: newHost()) { request in
+        seen.withLock { $0.append(request) }
         return .json(#"{"stored":true}"#)
     }
     let api = MCPLifeAPI(client: mcp)
     let token = String(repeating: "ab", count: 32)
-    let askId = try #require(UUID(uuidString: "11111111-2222-4333-8444-555555555555"))
+    let askId = UUID()
     try await api.setLiveActivityToken(token, askId: nil)
     try await api.setLiveActivityToken(token, askId: askId)
+    try await api.clearLiveActivityTokens()
+    try await api.setLiveActivityToken(token, askId: nil)
 
     let calls = seen.withLock { $0 }
-    #expect(calls.count == 2)
-    #expect(calls[0].method == "PUT")
-    #expect(calls[0].path == "/live-activity-token")
-    #expect(calls[0].auth == "Bearer access-1")
-    #expect(calls[0].body == ["token": token])
-    #expect(calls[1].body == ["askId": askId.uuidString, "token": token])
+    try #require(calls.count == 4)
+    for call in calls {
+        #expect(call.url.path == "/live-activity-token")
+        #expect(call.headers.first { $0.key.lowercased() == "authorization" }?.value == "Bearer access-1")
+        #expect(call.macLink != nil)
+    }
+    #expect(calls.map(\.method) == ["PUT", "PUT", "DELETE", "PUT"])
+    let key = try #require(calls[0].json["activityKey"] as? String)
+    #expect(Data(base64Encoded: key)?.count == 32)
+    #expect(calls[0].json["token"] as? String == token)
+    #expect(calls[0].json["askId"] == nil)
+    #expect(calls[1].json["askId"] as? String == askId.uuidString)
+    #expect(calls[1].json["activityKey"] as? String == key)
+    #expect(calls[2].json["activityKey"] == nil)
+    #expect(calls[3].json["activityKey"] as? String != key)
+    let generations = calls.compactMap { $0.json["generation"] as? Int64 }
+    try #require(generations.count == 4)
+    #expect(generations[0] == generations[1])
+    #expect(generations[1] < generations[2])
+    #expect(generations[2] < generations[3])
 
-    // Revoked phone receives 401 on the route and invalid_grant on token refresh -> MCPError.unknownPhone.
-    let revokedHost = newHost()
-    let revokedMcp = client(host: revokedHost) { request in
+    let revoked = activityClient(host: newHost()) { request in
         request.url.path.hasSuffix("/token")
             ? Reply.json(#"{"error":"invalid_grant"}"#, status: 400)
             : Reply(status: 401)
     }
     await #expect(throws: MCPError.unknownPhone) {
-        try await MCPLifeAPI(client: revokedMcp).setLiveActivityToken(token, askId: nil)
+        try await revoked.setLiveActivityToken(token, askId: nil)
     }
+    await #expect(throws: MCPError.unknownPhone) { try await revoked.clearLiveActivityTokens() }
+}
+
+@Test func liveActivityKeyNeverLeavesWithoutMacLinkAndRenewsOnConflict() async throws {
+    let direct = client(host: newHost()) { _ in
+        Issue.record("unexpected direct registration")
+        return .json("{}")
+    }
+    let token = String(repeating: "ab", count: 32)
+    await #expect(throws: MCPError.notPaired) { try await direct.setLiveActivityToken(token, askId: nil) }
+    let seen = Mutex<[Seen]>([])
+    let linked = activityClient(host: newHost()) { request in
+        seen.withLock {
+            $0.append(request)
+            return $0.count == 1
+                ? .json(#"{"generation":4102444800000}"#, status: 409)
+                : .json(#"{"stored":true}"#)
+        }
+    }
+    await #expect(throws: ActivityKeyRenewed.self) { try await linked.setLiveActivityToken(token, askId: nil) }
+    try await linked.setLiveActivityToken(token, askId: nil)
+    let calls = seen.withLock { $0 }
+    try #require(calls.count == 2)
+    #expect(calls[0].json["activityKey"] as? String != calls[1].json["activityKey"] as? String)
+    #expect(calls[1].json["generation"] as? Int64 == 4102444800001)
+}
+
+@Test func liveActivityReconnectRetriesDisableWithoutReinstatingRetiredKey() async throws {
+    let calls = Mutex<[Seen]>([])
+    let mcp = activityClient(host: newHost()) { request in
+        calls.withLock {
+            $0.append(request)
+            return $0.count == 2 ? Reply(failure: .networkConnectionLost) : .json("{}")
+        }
+    }
+    let token = String(repeating: "ab", count: 32)
+    try await mcp.setLiveActivityToken(token, askId: nil)
+    await #expect(throws: MCPError.unreachable) { try await mcp.clearLiveActivityTokens() }
+    try await mcp.clearLiveActivityTokens()
+    try await mcp.setLiveActivityToken(token, askId: nil)
+    let requests = calls.withLock { $0 }
+    try #require(requests.count == 4)
+    #expect(requests[1].body == requests[2].body)
+    #expect(requests[0].json["activityKey"] as? String != requests[3].json["activityKey"] as? String)
 }
 
 /// Regression case (#5129): `reconnect_messaging_network` refuses to send passwords, codes, or cookies when the pairing
@@ -923,7 +994,7 @@ func nonAllowlistedAndInferenceToolsNeverRetryOnDrop(tool: String) async throws 
     // PUT /live-activity-token
     do {
         let attempts = Mutex(0)
-        let mcp = client(host: newHost()) { _ in
+        let mcp = activityClient(host: newHost()) { _ in
             attempts.withLock { $0 += 1 }
             return Reply(failure: .networkConnectionLost)
         }
@@ -1024,5 +1095,21 @@ func nonAllowlistedAndInferenceToolsNeverRetryOnDrop(tool: String) async throws 
     await #expect(throws: (any Error).self) {
         _ = try await api.overviewRequest(
             method: "GET", path: "/status/overview", query: [], body: nil, contentType: nil, timeout: 20, for: target)
+    }
+}
+
+@Test func messageVaultTransport() async throws {
+    let host = newHost()
+    let target = PairingTarget(origin: testURL("https://\(host)"), clientID: "client-1")
+    let api = client(host: host) { request in
+        if request.url.path.hasSuffix("/token") { return tokenReply(access: "access-2") }
+        guard request.url.path == "/code-saves" else { return Reply(status: 404) }
+        guard request.headers.values.contains("Bearer access-2") else { return Reply(status: 401) }
+        if request.method == "GET" { return .json("null") }
+        return Reply(status: 413, chunks: [Data("Encrypted saves are full".utf8)])
+    }
+    #expect(try await api.readCodeSaves(for: target) == nil)
+    await #expect(throws: MCPError.failed("Encrypted saves are full")) {
+        try await api.changeCodeSaves(.init(vault: "synthetic", save: nil, remove: "test"), for: target)
     }
 }

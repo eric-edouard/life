@@ -18,7 +18,7 @@ struct LifeActivityPushContractTests {
         let aps: APS
     }
 
-    private func pushed(_ key: String) throws -> LifeActivityState {
+    func pushed(_ key: String) throws -> LifeActivityState {
         let payloads = try JSONSerialization.jsonObject(with: Data(contentsOf: Self.fixture)) as? [String: Any]
         let data = try JSONSerialization.data(withJSONObject: try #require(payloads?[key]))
         return try JSONDecoder().decode(Payload.self, from: data).aps.contentState

@@ -395,13 +395,14 @@ export const isEventHandedToAssignment = (
 
 export const activeAgentIdForBrief = (
   db: Database,
-  brief: string
+  brief: string,
+  except = ""
 ): string | undefined =>
   db
-    .query<{ id: string }, [string]>(
-      "select id from agent where status = 'active' and brief = ? limit 1"
+    .query<{ id: string }, [string, string]>(
+      "select id from agent where status = 'active' and brief = ? and id != ? limit 1"
     )
-    .get(brief)?.id;
+    .get(brief, except)?.id;
 
 export const openAssignmentsOfStoppedAgents = (
   db: Database,

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 
 import { envSecret } from "../core/env-secret";
+import { isLocalHelper } from "../core/local-http";
 import { log } from "../core/log";
 import { isOwnLife, USER_PORT_OFFSET, WINDOWS } from "../core/platform";
 import { refuseOutwardInCopy } from "../core/replay";
@@ -102,6 +103,7 @@ export const VOICE_SERVER_WRITES = [
   "POST /owner-voice/confirm",
   "PUT /notifications/live-activity-token",
   "DELETE /notifications/live-activity-tokens",
+  "DELETE /notifications/push-tokens",
   "PUT /recording-choice",
   "PUT /switches",
   "PUT /vocabulary",
@@ -143,6 +145,8 @@ async function send(
         ? (body as BodyInit | undefined)
         : JSON.stringify(body),
     headers: reqHeaders,
+    ...(isLocalHelper(new URL(url)) && { proxy: false as const }),
+    redirect: "manual",
     method,
     signal: AbortSignal.timeout(timeoutS * 1000),
   });

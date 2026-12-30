@@ -352,7 +352,7 @@ class ChatSends(
                         val updated = current.copy(activeRef = end.ref)
                         val delivery = DraftDelivery.of(end.state)
                         // A send that may have gone stays drawn as sent: never cleared, never offers Try again.
-                        activeDrafts = if (delivery == DraftDelivery.Sent || delivery == DraftDelivery.MayHaveGone) {
+                        activeDrafts = if (delivery == DraftDelivery.Sent || delivery is DraftDelivery.MayHaveGone) {
                             activeDrafts + (ref to updated)
                         } else {
                             activeDrafts - ref
@@ -563,7 +563,7 @@ class ChatSends(
                         dropShown()
                         outgoing.firstOrNull { it.phase == Phase.Held }?.let { go(it.id) }
                     }
-                    delivery == DraftDelivery.MayHaveGone -> {
+                    delivery is DraftDelivery.MayHaveGone -> {
                         val failure = (failed ?: ActionFailure(
                             reason = "It wasn’t confirmed",
                             isRetryAllowed = false,

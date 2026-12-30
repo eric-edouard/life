@@ -451,7 +451,7 @@ import Timeline
     await fixture.worker.run { _ in }
 
     let dbURL = fixture.directory.appending(path: "timeline.sqlite")
-    let store = try TimelineStore(file: dbURL, derived: fixture.derived, deviceID: pendantA, flushes: false)
+    let store = try TimelineStore(file: dbURL, deviceID: pendantA, flushes: false)
 
     struct Fault: Error {}
     #expect(throws: Fault.self) {
@@ -492,7 +492,7 @@ import Timeline
     }
 
     let dbURL = dir.appending(path: "timeline.sqlite")
-    let store = try TimelineStore(file: dbURL, derived: derived, deviceID: pendantA, flushes: false)
+    let store = try TimelineStore(file: dbURL, deviceID: pendantA, flushes: false)
     let started = ContinuousClock.now
     let indexed = try store.indexUnlistedIfNeeded(derived, deviceID: pendantA)
     let elapsed = started.duration(to: .now)

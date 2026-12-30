@@ -63,16 +63,12 @@ Break one of these and audio is lost, paid for twice, leaked or acted on.
 - **A quiet range is stored, never processed.** The raw backup holds its audio; jobs leave it out, checked in the cutter
   and again in the worker's `claim` and at each send, so no provider, `apps/voice-identity` or model gets it. There is no
   exception: the Pendant's button asks nothing of an AI (`docs/voice/decisions.md`). A piece refused or failed resumes
-  there, the pieces before it kept, so nothing goes twice. Dictation on the phone: the iPhone excludes the padded
-  interval (#802). Dictation to the computer is ordinary speech (the owner's decision of 22 Dec 2026).
-  Omi has no clock anchors, so apply it to placed live and ring timestamps. An inaccurate stamp can miss overlap.
-  The phone stores the stretch on its own clock up to the 10-minute cap before the microphone
-  opens (a crash leaves at most 10 minutes of the Pendant's speech unprocessed), cut to what was recorded and queued
-  for the server in one write, so a reinstalled phone gets it back, and a restored phone sends no speech before one
-  whole pull of the feed. The phone microphone's own audio is persisted progressively to a local PCM recovery journal
-  (`lifelog/dictation-recovery/`, excluded from backup) until transcribed words land in the draft or the user discards it,
-  and the Pendant's raw backup still holds that stretch and reaches his server like any backup. The server's processing never reads the phone's copy
-  (`PHONE_DICTATION`).
+  there, the pieces before it kept, so nothing goes twice. Dictation on the phone and to the computer are ordinary speech
+  (the owner's decisions of 22 and 29 Dec 2026); quiet ranges cover only out-loud playback on the phone (and historical
+  Mac dictation rows from before 22 Dec 2026). A restored phone sends no speech before one whole pull of the feed so it
+  gets back playback quiet ranges. The phone microphone's own audio is persisted progressively to a local PCM recovery
+  journal (`lifelog/dictation-recovery/`, excluded from backup) until transcribed words land in the draft or the user
+  discards it.
 - **A recording his choice holds back never enters the archive or `AUDIO_DIR`, and only the speech service on this
   computer hears it.** It waits in the holding store (`store/holding.ts`), which no export or backup reads; its words are never
   stored. The audio of a recording he keeps only the words of is heard as usual and waits there until it was (`keeping/words-only.ts`). Settle `held_pages` before deleting any audio. With no choice stored nothing here runs and nothing is made

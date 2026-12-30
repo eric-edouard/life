@@ -62,8 +62,10 @@ class SiteSignIns(
     }
 
     /** `account`: only one he changed from the card's. */
-    fun signIn(ref: String, need: Need, account: String?, password: String) {
-        take(ref, before = { saved.began(ref, need.url, account ?: need.signInAccount, password) }) { signIn(ref, it.cardVersion, account, password) }
+    fun signIn(ref: String, need: Need, account: String?, password: String, staySignedIn: Boolean = false) {
+        take(ref, before = { saved.began(ref, need.url, account ?: need.signInAccount, password) }) {
+            signIn(ref, it.cardVersion, account, password, staySignedIn)
+        }
     }
 
     fun enterCode(ref: String, code: String) {
@@ -71,13 +73,13 @@ class SiteSignIns(
     }
 
     /** His tap on one of 1Password's logins for the card. */
-    fun signInWith(card: RequestForOwner, match: OnePasswordMatch) {
+    fun signInWith(card: RequestForOwner, match: OnePasswordMatch, staySignedIn: Boolean = false) {
         open(card)
-        take(card.ref, before = { saved.drop() }) { signInWithOnePassword(card.ref, it.cardVersion, match) }
+        take(card.ref, before = { saved.drop() }) { signInWithOnePassword(card.ref, it.cardVersion, match, staySignedIn) }
     }
 
     /** His tap on a login saved on this phone, for the card's very site: his check, then the form's own path. */
-    fun signInWith(card: RequestForOwner, need: Need, login: SavedLogin) {
+    fun signInWith(card: RequestForOwner, need: Need, login: SavedLogin, staySignedIn: Boolean = false) {
         if (siteOf(need.url) != login.site) return
         open(card)
         val opened = held.value[card.ref]?.takeIf { !it.isBusy } ?: return
@@ -88,7 +90,7 @@ class SiteSignIns(
             when (read) {
                 is SavedLogins.Read.Not -> change(card.ref) { it.copy(said = read.why) }
                 is SavedLogins.Read.Password -> take(card.ref, before = { saved.drop() }) {
-                    signIn(card.ref, it.cardVersion, login.account.takeIf { account -> account != need.signInAccount }, read.words)
+                    signIn(card.ref, it.cardVersion, login.account.takeIf { account -> account != need.signInAccount }, read.words, staySignedIn)
                 }
             }
         }

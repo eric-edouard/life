@@ -46,7 +46,7 @@ class ScreenInFrontTest {
     @Test fun aTurnIsNamedOnceLifeNumberedItAndAHeaderNever() {
         fun turn(entry: Int?) = Line.Turn(
             ThreadEntry(id = "row-$entry", at = Instant.EPOCH, phase = ThreadEntry.Phase.Answered, words = "Ask", key = "k", entry = entry),
-            null, null, null,
+            null, null,
         )
         val lines = listOf(turn(7), turn(null), turn(9))
         assertEquals(listOf("entry:7", "entry:9"), threadRefsInView(lines, listOf(-1, 0, 1, 2, 3)))

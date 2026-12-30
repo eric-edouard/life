@@ -4,6 +4,15 @@ import SwiftUI
 public enum Metrics {
     /// Side margin of a full page (the profile's 20); the thread, its wash and the field use `Spacing.l`, the prototype's 16.
     public static let gutter: CGFloat = 20
+    /// Distance below the visible top where the last owner bubble's bottom edge rests while an answer fits:
+    /// fits a one-line bubble (~48 pt) plus its top breathing gap (~20 pt). Scales with Dynamic Type.
+    public static let sentEndInset: CGFloat = 68
+    /// How much lower a last bubble with a reply header rests, so its header shows whole too. Scales with Dynamic Type.
+    public static let replyHeaderRoom: CGFloat = 56
+    /// The same for "Pendant button pressed" above it: its line and the gap under it.
+    public static let pressLineRoom: CGFloat = 28
+    /// The same for "Waiting for a connection" and "Don’t send" under it, so the words they are about show too.
+    public static let waitingRoom: CGFloat = 76
 
     /// The state dot beside a status word.
     public static let dot: CGFloat = 9
@@ -11,6 +20,8 @@ public enum Metrics {
     public static let countBadge: CGFloat = 18
     /// The smallest tap target.
     public static let tapTarget: CGFloat = 44
+    /// The system's round bar button on the Duo open and upright; a `tapTarget` in every other pose.
+    public static let wideBarButton: CGFloat = 48
     /// A quiet chip's capsule (`QuietChip`), inside its `tapTarget`.
     public static let chip: CGFloat = 32
     /// A round glass filter over the chat list.

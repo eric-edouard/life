@@ -61,7 +61,11 @@ class SystemThreadNotices(
         } else null
         val title = template?.titleOf(news.title) ?: news.title
         val words = template?.bodyOf(baseWords) ?: baseWords
-        val notification = builder(isReminder = reminder != null, isAlarm = news.isAlarm)
+        val notification = builder(
+            isReminder = reminder != null,
+            isAlarm = news.isAlarm,
+            openLink = if (news.startsLiveVoice && news.entryId != null) "life://open?screen=entry/${news.entryId}" else ScreenLink.THREAD_LINK,
+        )
             .setContentTitle(title)
             .setContentText(words)
             .setStyle(Notification.BigTextStyle().bigText(words))
@@ -122,7 +126,7 @@ class SystemThreadNotices(
 
     private fun clear(isOne: (String) -> Boolean) = manager.activeNotifications.filter { it.tag?.let(isOne) == true }.forEach { manager.cancel(it.tag, it.id) }
 
-    private fun builder(isReminder: Boolean, isAlarm: Boolean = false): Notification.Builder {
+    private fun builder(isReminder: Boolean, isAlarm: Boolean = false, openLink: String = ScreenLink.THREAD_LINK): Notification.Builder {
         val channel = when {
             isReminder && isAlarm -> ReminderChannelPolicy.ALARM_CHANNEL.also { id ->
                 val alarmChannel = NotificationChannel(id, "Alarms", NotificationManager.IMPORTANCE_HIGH).apply {
@@ -143,7 +147,7 @@ class SystemThreadNotices(
             else -> threadChannel(manager)
         }
         // The thread's own link: it closes what he left open over it. Whatever stands over the app goes too (the scanner).
-        val thread = Intent(Intent.ACTION_VIEW, ScreenLink.THREAD_LINK.toUri(), context, MainActivity::class.java)
+        val thread = Intent(Intent.ACTION_VIEW, openLink.toUri(), context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         return Notification.Builder(context, channel).setSmallIcon(R.drawable.ic_mark).setAutoCancel(true).setLocalOnly(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE)

@@ -9,7 +9,6 @@ What the phone's tiles (`ProductTile`, looked up by `KnownProduct`) draw beside 
 | `microsoft`, `vscode` | Simple Icons 9.21.0, the vendored version that still has them | CC0 |
 | `kiro` | T3 Code's `KiroIcon` (`apps/web/src/components/Icons.tsx`, commit 180b54c5), its tile left out | MIT |
 | `grok` | [Lobe Icons](https://github.com/lobehub/lobe-icons), `@lobehub/icons-static-svg` 1.107.0, its arc flags spaced out | MIT |
-| `allmodels` | The icon allmodels.io serves (`assets/favicon.png`, read 23 Dec 2026), its black made transparent | None stated; the company's own mark |
 | `gmail` | Google's own envelope, redrawn as five flat shapes for the [settings design](../../../docs/design/2026-12-23-settings-depth/README.md) | None stated; the company's own mark |
 | `instagram` | The mark in `../networks`, in a gradient | CC0 |
 | `phone` | [Feather](https://feathericons.com) 4.29.2 `phone`, filled | MIT |

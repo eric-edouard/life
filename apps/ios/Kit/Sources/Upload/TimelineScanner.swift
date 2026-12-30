@@ -112,7 +112,7 @@ public actor TimelineScanner {
         self.flushes = flushes
         self.deviceID = deviceID
         self.policy = policy
-        store = try TimelineStore(file: database, derived: derived, deviceID: deviceID, flushes: flushes)
+        store = try TimelineStore(file: database, deviceID: deviceID, flushes: flushes)
     }
 
     /// A sibling scanner over the same `timeline.sqlite` for another stored pendant.
@@ -319,20 +319,10 @@ public actor TimelineScanner {
             model.errorBound(deviceMillis: $0.interval.lowerBound.millis, pageIndex: $0.pages.lowerBound)
         }
         let slack = bounds.compactMap { $0 }.max() ?? 0
-        // A device that anchors no clock never will (Omi). Use its timeline placement for quiet ranges below, or the
-        // first phone dictation silences every later recording. Keep withholding unanchored Limitless speech (#802).
-        let placed: [CaptureSpan]
-        if DeviceKind(deviceID: deviceID)?.traits.anchorsClock != false, bounds.contains(nil),
-            try await library.hasPhoneDictation()
-        {
-            placed = zip(spans, bounds).compactMap { $1 == nil ? nil : $0 }
-        } else {
-            placed = spans
-        }
         let quiet = try await library.quietRanges(
             in: wide.lowerBound.advanced(by: -slack)..<wide.upperBound.advanced(by: slack))
         let widened = quiet.map { $0.lowerBound.advanced(by: -slack)..<$0.upperBound.advanced(by: slack) }
-        let kept = policy.keptAudio(spans: placed, windows: windows, quietRanges: widened).map { $0.clamped(to: range) }
+        let kept = policy.keptAudio(spans: spans, windows: windows, quietRanges: widened).map { $0.clamped(to: range) }
             .filter { !$0.isEmpty }
         return (kept, windows)
     }

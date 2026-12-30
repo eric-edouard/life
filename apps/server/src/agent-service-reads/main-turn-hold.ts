@@ -23,7 +23,7 @@ export function holdingTurnStart(db: Database, now = clock()): string | null {
 
 /**
  * The thread entries that wait for the main session's running turn: posted by Life since it began. Never his own words (a file sent alone has
- * empty ones), a part the turn itself delivers, a reminder's ring, nor news told now: that one waits before it is
+ * empty ones), a part the turn itself delivers, a reminder's ring, nor what a voice answered him by itself, nor news told now: that one waits before it is
  * written (`tellNow`), so what rang is always there.
  */
 export function entriesHeldByMainTurn(
@@ -36,7 +36,7 @@ export function entriesHeldByMainTurn(
       ? []
       : db
           .query<{ id: number }, [string]>(
-            "select id from thread_entry where asked_at >= ? and words is null and coalesce(kind, '') not in ('delivered_part', 'reminder', 'told_now')"
+            "select id from thread_entry where asked_at >= ? and words is null and coalesce(kind, '') not in ('delivered_part', 'reminder', 'told_now', 'voice_exchange')"
           )
           .all(since)
           .map((e) => e.id)

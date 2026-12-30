@@ -14,6 +14,7 @@ import com.ericedouard.life.answers.failed
 import com.ericedouard.life.answers.sendOutcome
 import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
 import com.ericedouard.life.thread.AskedFrom
+import com.ericedouard.life.thread.WireEntry
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.FakeLife.Companion.cutOff
@@ -337,6 +338,26 @@ class ThreadModelTest {
         val arguments = Json.parseToJsonElement(body).jsonObject["params"]!!.jsonObject["arguments"]!!.jsonObject
         assertEquals("About Ask Kit: Why him?", arguments["words"]!!.jsonPrimitive.content)
         assertEquals(Json.parseToJsonElement("""{"open":"dec_000000000001","title":"Ask Kit"}"""), arguments["screen"])
+    }
+
+    /** Its bubble names the card from the tap on, as Life's record does after, and never says the title twice. */
+    @Test fun aReplyShowsWhatItIsAbout() {
+        val abouts = Json.decodeFromString<List<WireEntry.About>>(fixture("reply_about.json"))
+        val mail = abouts.first()
+        assertEquals(listOf("mail", "message", "request", "matter", "person"), abouts.map { it.kind })
+        for (about in abouts.drop(2)) {
+            assertEquals(about, WireEntry.About.of(AskedFrom(open = about.ref, title = about.title)) { null })
+        }
+        assertNull(WireEntry.About.of(AskedFrom(open = mail.ref)) { null })
+        assertEquals("Send it to Sam", mail.own("About ${mail.title}: Send it to Sam"))
+        assertEquals("", mail.own("About ${mail.title}"))
+        assertEquals("Send it to Sam", mail.own("Send it to Sam"))
+        life.answer = { fixture("read_life_conversation.json") }
+        runBlocking {
+            val model = model(this)
+            model.ask("Why him?", AskedFrom(open = "dec_00000000aaaa", title = "Ask Kit"))
+            assertEquals("Ask Kit", model.entries.last().about?.title)
+        }
     }
 
     @Test fun askDispatchesProgressOnScopeThreadInOrderWithoutOverwritingCompletion() {

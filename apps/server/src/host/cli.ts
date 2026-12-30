@@ -1,5 +1,3 @@
-import { randomBytes } from "node:crypto";
-
 import { ProtocolError } from "@modelcontextprotocol/server";
 import { Command, CommanderError } from "commander";
 
@@ -55,6 +53,7 @@ import { stage } from "./backups/export";
 import { buildArchiveCommand } from "./commands/archive-command";
 import { buildBackupCommand } from "./commands/backup-command";
 import { buildBridgeCommand } from "./commands/bridge-command";
+import { buildBrowserCommand } from "./commands/browser-command";
 import { buildChatMarksCommand } from "./commands/chat-marks-command";
 import { buildChatSyncCommand } from "./commands/chat-sync-command";
 import type { ExitSlot } from "./commands/cli-output";
@@ -81,6 +80,7 @@ import { buildPluginCommand } from "./commands/plugin-command";
 import { runSatelliteCli } from "./commands/satellite-command";
 import { buildSettingsCommand } from "./commands/settings-command";
 import { buildSignInCommand } from "./commands/sign-in-command";
+import { buildVisualCommand } from "./commands/visual-command";
 import { buildVoiceCommand, voiceCommand } from "./commands/voice-command";
 import { buildWatchCommand } from "./commands/watch-command";
 import { buildWebAddressCommand } from "./commands/web-address-command";
@@ -89,7 +89,7 @@ import {
   phonePairProblemOf,
 } from "./connector/connector-http";
 import { macLinkAddress } from "./connector/mac-link";
-import { pair } from "./connector/oauth";
+import { pair, pairPhone } from "./connector/oauth-store";
 import { gateway } from "./gateway";
 import { waitForEvents } from "./http/event-poll";
 import { askLifeMainSession } from "./http/tools/agent-tools";
@@ -252,7 +252,7 @@ function buildPairCommand(slot: ExitSlot): Command {
         console.log(pair(agent));
         return 0;
       }
-      const origin = connectorOrigin();
+      const origin = connectorOrigin() ?? "";
       const mac = origin
         ? await hostPlatform.pairAddress(macLinkAddress)
         : undefined;
@@ -264,9 +264,12 @@ function buildPairCommand(slot: ExitSlot): Command {
         console.error(problem);
         return 2;
       }
-      const phoneProof = randomBytes(32).toString("base64url");
-      const code = pair(undefined, undefined, phoneProof);
-      console.log(pairLinkOf(origin as string, code, mac, phoneProof));
+      const direct = hostPlatform.windows && !mac;
+      const life = direct ? origin.replace(/\/+$/, "") : origin;
+      const { code, phoneProof, activityProof } = pairPhone(
+        direct ? life : undefined
+      );
+      console.log(pairLinkOf(life, code, mac, phoneProof, activityProof));
       return 0;
     },
     {
@@ -358,6 +361,7 @@ export function buildProgram(
     buildArchiveCommand,
     buildBackupCommand,
     buildBridgeCommand,
+    buildBrowserCommand,
     buildChatMarksCommand,
     buildChatSyncCommand,
     buildComputerCommand,
@@ -373,6 +377,7 @@ export function buildProgram(
     buildPluginCommand,
     buildSettingsCommand,
     buildSignInCommand,
+    buildVisualCommand,
     buildVoiceCommand,
     buildWebAddressCommand,
     ...extra,
@@ -963,6 +968,10 @@ export async function main(
       process.exit(code);
     }
     return;
+  }
+  // A card's own scripts run in its preview: before his keys and plugins are loaded.
+  if (rawArgs[0] === "visual") {
+    process.exit(await runCommander(buildVisualCommand, rawArgs.slice(1)));
   }
   // The keys the sign-in command made, over the environment's copies: a newer sign-in is never shadowed by an older one.
   loadSignInKeys();

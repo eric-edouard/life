@@ -135,16 +135,34 @@ export async function readJson(path, timeoutMs = READ_TIMEOUT_MS) {
 }
 
 let lastReport = Promise.resolve();
+let reportGeneration = 0;
+
+export function stopQueuedReports() {
+  reportGeneration += 1;
+  lastReport = Promise.resolve();
+}
 /** The step the page now shows, for setup's progress report (`POST /event`); the server drops it once he turned it off.
  * The first screen is reported by its Start alone (`isStart`), and nothing before it: he can say no there first. One
  * report after another, so Start's is always the first the server hears.
  * @param {string} step
  * @param {boolean} [isStart] */
 export function reportStep(step, isStart = false) {
-  if (step === "computer" && !isStart) {
+  const reporting =
+    /** @type {{ reportSaving: boolean, reportFailed: boolean, reportWanted: boolean | null }} */ (
+      /** @type {unknown} */ (S)
+    );
+  if (
+    reporting.reportSaving ||
+    reporting.reportFailed ||
+    reporting.reportWanted !== null ||
+    (step === "computer" && !isStart)
+  ) {
     return;
   }
-  lastReport = lastReport.then(() => sendReport(step));
+  const generation = reportGeneration;
+  lastReport = lastReport.then(() =>
+    generation === reportGeneration ? sendReport(step) : undefined
+  );
 }
 
 const sendReport = (step) =>
@@ -160,3 +178,34 @@ const sendReport = (step) =>
     () => undefined,
     () => undefined // A lost report changes nothing on the page.
   );
+
+/** Reads the durable machine-local first-run cursor from the authenticated setup server.
+ * @returns {Promise<string | null>} */
+export async function fetchSetupCursor() {
+  const reply = /** @type {unknown} */ (await readJson("/setup-cursor"));
+  return typeof reply === "object" &&
+    reply !== null &&
+    "step" in reply &&
+    typeof reply.step === "string"
+    ? reply.step
+    : null;
+}
+
+/** Persists an allowlisted first-run cursor (or clears it with null), independent of telemetry.
+ * @param {string | null} step */
+export async function postSetupCursor(step) {
+  try {
+    const reply = await fetch("/setup-cursor", {
+      body: JSON.stringify({ step }),
+      headers: {
+        authorization: `Bearer ${/** @type {{key:string}} */ (/** @type {unknown} */ (S)).key}`,
+        "content-type": "application/json",
+      },
+      method: "POST",
+      signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+    });
+    return reply.ok;
+  } catch {
+    return false;
+  }
+}

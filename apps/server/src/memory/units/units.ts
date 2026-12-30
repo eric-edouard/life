@@ -1,6 +1,7 @@
 import { sliceWellFormedOf } from "../../core/clip-words";
 import { digest } from "../../core/hash";
 import { readImessageAutomation } from "../../core/imessage-automation";
+import { redact } from "../../core/redact";
 import { settings } from "../../core/settings";
 import type { SourceName } from "../../core/source-name";
 import type { SourceEvent } from "../../records/source";
@@ -88,7 +89,7 @@ export const oneLineOf = (s: string, max: number) =>
 
 /** A reaction target quote, absent after every word was cut. */
 export const reactionQuoteOf = (onText?: string) =>
-  onText ? oneLineOf(onText, 120) : "";
+  onText ? oneLineOf(redact(onText), 120) : "";
 
 /** What a unit holding his marks adds to its text (`voiceText`, words.ts): kept, not weighed. */
 export const MARKED = "[He asked Life to keep what he says here.]";
@@ -106,7 +107,7 @@ export function oneToOne(b: Built) {
   );
   const chat = kindOf(b.unit.source) === "chat";
   return chat && others.size === 1 && b.unit.title !== b.unit.key
-    ? b.unit.title
+    ? redact(b.unit.title)
     : undefined;
 }
 

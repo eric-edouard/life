@@ -223,6 +223,63 @@ export const openAssignmentsOf = (db: Database, id: string) =>
     )
     .all(id);
 
+/** Resolves an active non-role worker agent and its open assignment for a T3 session `threadId`. */
+export function resolveActiveWorkerBySession(
+  db: Database,
+  threadId: string
+): { agent: AgentRow; assignment: AssignmentRow } | undefined {
+  const byTurn = db
+    .query<{ agent_id: string; assignment_id: string }, [string]>(
+      `select t.agent_id, t.assignment_id
+       from turn t
+       join agent a on a.id = t.agent_id
+       where t.session = ? and a.status = 'active'
+       order by t.id desc limit 1`
+    )
+    .get(threadId);
+  const direct = db
+    .query<AgentRow, [string]>(
+      "select * from agent where session = ? and status = 'active' limit 1"
+    )
+    .get(threadId);
+  const agent =
+    (byTurn
+      ? db
+          .query<AgentRow, [string]>(
+            "select * from agent where id = ? and status = 'active' limit 1"
+          )
+          .get(byTurn.agent_id)
+      : null) ?? direct;
+  if (!agent || agent.role !== null) {
+    return undefined;
+  }
+  const fromTurn =
+    byTurn && byTurn.agent_id === agent.id
+      ? assignmentOf(db, byTurn.assignment_id)
+      : null;
+  const assignment =
+    fromTurn && fromTurn.closed_at === null
+      ? fromTurn
+      : openAssignmentsOf(db, agent.id).at(0);
+  if (!assignment || assignment.closed_at !== null) {
+    return undefined;
+  }
+  return { agent, assignment };
+}
+
+/** How many matters agent `id` holds open besides `matterId`: the "+2" of its label and its session's title. */
+export function otherMatterCountOf(
+  db: Database,
+  id: string,
+  matterId: string | null | undefined
+): number {
+  const held = new Set(
+    openAssignmentsOf(db, id).flatMap((s) => s.matter_id ?? [])
+  );
+  held.delete(matterId ?? "");
+  return held.size;
+}
+
 /** Agent `agent`'s own open assignment (no matter_id and no anchors), the first opened: where its role's work goes. */
 export const ownAssignmentOf = (db: Database, agent: string) =>
   db
@@ -232,6 +289,13 @@ export const ownAssignmentOf = (db: Database, agent: string) =>
     .get(agent)?.id;
 
 /** An assignment's last turns, newest first: enough for its last one and a run of failures. */
+export const previousWorkerSessionOf = (db: Database, id: string) =>
+  db
+    .query<{ session: string | null }, [string]>(
+      `select session from turn where assignment_id = ? and begun_at is not null and ${AGENT_SERVICE_RUN} order by id desc limit 1`
+    )
+    .get(id)?.session;
+
 export const lastTurns = (db: Database, id: string, n = 4) =>
   db
     .query<TurnRow, [string, number]>(

@@ -90,7 +90,8 @@ private struct ProfileWordsEditor: View {
         SettingsPageScaffold(title: title, question: subtitle) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                 DictationField(
-                    prompt: prompt, label: title, text: $text, axis: .vertical, focused: $isWriting
+                    prompt: prompt, label: title, text: $text, axis: .vertical, focused: $isWriting,
+                    recoveryTarget: "profile:\(title)"
                 )
                 .font(.settingsFigure).foregroundStyle(Palette.fg)
                 .padding(.top, Metrics.Spacing.s)
@@ -289,7 +290,7 @@ private struct GoalEditPage: View {
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                 DictationField(
                     prompt: "What are you working towards?", label: "Goal", text: $text, axis: .vertical,
-                    focused: $isWriting
+                    focused: $isWriting, recoveryTarget: "goal:\(goal.map { String($0.number) } ?? "new")"
                 )
                 .font(.settingsFigure).foregroundStyle(Palette.fg)
                 .padding(.top, Metrics.Spacing.s)

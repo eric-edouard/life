@@ -33,7 +33,7 @@ extension ChatMessage {
         }
         if hasWords || !files.isEmpty, files.allSatisfy(\.present) { acts.append(.forward) }
         let isHeard = voice?.transcript.map { !$0.isEmpty } ?? false
-        if !fromMe, hasWords || isHeard, isTranslated { acts.append(.translate) }
+        if hasWords || isHeard, isTranslated { acts.append(.translate) }
         return acts
     }
 }

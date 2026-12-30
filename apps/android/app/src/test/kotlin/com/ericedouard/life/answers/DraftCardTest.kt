@@ -196,7 +196,7 @@ class DraftCardTest {
         val life = DraftProvenance.of(isHandEdited = false, isRedrafting = false)
         assertNull(life.note)
         assertEquals("Life’s draft · not sent", life.headerLine(DraftDelivery.NotSent))
-        for (went in listOf(DraftDelivery.Handed(1), DraftDelivery.Sent, DraftDelivery.MayHaveGone, DraftDelivery.PartlySent(1, 2))) {
+        for (went in listOf(DraftDelivery.Handed(1), DraftDelivery.Sent, DraftDelivery.MayHaveGone(), DraftDelivery.PartlySent(1, 2))) {
             assertEquals("Life’s draft" to "Your own words", life.headerLine(went) to edited.headerLine(went))
         }
         assertEquals("Life is redrafting…", DraftProvenance.of(isHandEdited = true, isRedrafting = true).headerLine(DraftDelivery.NotSent))

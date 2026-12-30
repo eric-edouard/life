@@ -136,12 +136,10 @@ class CardStandingTest {
         assertNull("own words MUST never be sent to a sign-in card", signInCard.answer("secret-password"))
     }
 
-    @Test fun binaryAnswersShareOneRowAndRunningLabelsDistinguishSendVsConfirm() {
+    @Test fun binaryAnswersShareOneRow() {
         val card = page(cardJson("b1")).card("b1")!!.card!!
         assertTrue(isYesNoRow(card.options, isMultiSelect = false))
         assertFalse(isYesNoRow(card.options, isMultiSelect = true))
-        assertEquals("Sending…", runningLabel(isSend = true))
-        assertEquals("Confirming…", runningLabel(isSend = false))
     }
 
     @Test fun silenceOrUnconfirmedSendSaysMayHaveGoneNeverNotSent() {
@@ -167,6 +165,11 @@ class CardStandingTest {
         assertFalse(submitOwnWords("hello", agentCard, isRunning = false) { false })
         assertFalse(submitOwnWords("   ", agentCard, isRunning = false) { true })
         assertTrue(submitOwnWords("hello", agentCard, isRunning = false) { true })
+        assertFalse(submitOwnWords("hello", agentCard, false, "missing") { true })
+        val note = page(cardJson("call", options = """[{"id":"called","label":"Called","takes":"note"}]""")).card("call")!!.card!!
+        assertTrue(submitOwnWords(" hello ", note, false, "called") {
+            it.options == listOf("called") && it.note == "hello" && it.cardVersion == "v1"
+        })
     }
 
     @Test fun completionTickAndAutoReturnNeverFireOnUncertainSend() {

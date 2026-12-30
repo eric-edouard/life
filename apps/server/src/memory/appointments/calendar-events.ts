@@ -149,10 +149,12 @@ export {
   ARRIVAL_APPOINTMENT_DAYS,
   arrivalIdOf,
   isSameMeeting,
+  isSuppressedByCancellation,
   meetingTimeOf,
   meetingTimingOf,
   messageOfKey,
   publishedMeetingOf,
   readArrivalAppointments,
+  readArrivalCancellations,
   readArrivalEvidence,
 } from "./arrival-appointments";

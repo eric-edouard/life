@@ -398,3 +398,237 @@ test("fetch keeps an instantaneous word at from and excludes a room word past a 
 });
 
 beforeAll(() => setSettings({ sources: [...settings().sources, "voice"] }));
+
+const instant = (n: number) =>
+  new Date(Date.parse(CALL.at) + n * 1000).toISOString();
+
+// One recording per turn so a page cannot inherit context from the same transcript by accident.
+function lookupScene(texts: (string | null)[], during?: (i: number) => void) {
+  const local = voiceServer(
+    Object.fromEntries(
+      texts.map((text, i) => [
+        `/transcription-jobs/proof-${i}/transcript`,
+        () => {
+          during?.(i);
+          if (text === null) return null;
+          const words = text
+            .split(/(?= )/u)
+            .map((word, n) => [n * 200, n * 200 + 100, word.length]);
+          return {
+            turns: [
+              {
+                speakerId: null,
+                text,
+                captureTiming: text.startsWith("untimed")
+                  ? null
+                  : { at: instant(i), text, words },
+              },
+            ],
+          };
+        },
+      ])
+    )
+  );
+  const read = () => {
+    const store = voiceStore();
+    apply(
+      store,
+      pageFixture({
+        conversations: [conversation("c-proof")],
+        turns: texts.map((_, i) => ({
+          ...turnFixture(0, instant(i), null, null, "c-proof"),
+          jobId: `proof-${i}`,
+          endAt: instant(i + 0.95),
+        })),
+      })
+    );
+    return store;
+  };
+  return { ...local, read };
+}
+
+test("fetch masks before paging and clipping without returning the lead or shifting source refs", async () => {
+  const s = lookupScene([
+    "Earlier login code",
+    "836201. Meet at noon",
+    "Password:",
+    "syntheticviolet",
+    "OTP: 915721. Coffee",
+    "🌿 Meet tomorrow.",
+  ]);
+  try {
+    const refs: string[] = [];
+    const page = await readFetch("c-proof", 1, 1, s.read, {
+      spokenEvidence: (_, ids) => {
+        refs.push(...ids);
+        return new Map();
+      },
+    });
+    expect(refs).toEqual([`proof-1:0@${instant(1)}`]);
+    expect(page).toContain("2–2 of 6");
+    expect(page).toContain("--from-turn 2");
+    const timed = await readFetch("c-proof", 0, 1, s.read, {
+      at: instant(1),
+      until: instant(2),
+    });
+    for (const result of [page, timed]) {
+      expect(result).not.toContain("836201");
+      expect(result).not.toContain("Earlier");
+      expect(result).toContain("Meet at noon");
+    }
+    const password = await readFetch("c-proof", 3, 1, s.read);
+    expect(password).not.toContain("syntheticviolet");
+    expect(password).toContain("[secret removed]");
+    const clip = await readFetch("c-proof", 0, 1, s.read, {
+      at: instant(4.15),
+      until: instant(5),
+    });
+    expect(clip).not.toContain("915721");
+    expect(clip).toContain("[line removed");
+    const benign = await readFetch("c-proof", 0, 1, s.read, {
+      at: instant(5.15),
+      until: instant(6),
+    });
+    expect(benign).toContain("Meet tomorrow.");
+    expect(benign).not.toContain("🌿");
+  } finally {
+    s.close();
+  }
+});
+
+test("fetch bounds prior jobs and carries prompts through silence and untimed turns", async () => {
+  for (const gap of [4, 5]) {
+    const s = lookupScene([
+      "Password:",
+      ...Array.from({ length: gap }, () => " "),
+      "untimed",
+      "violetsecret",
+      "Meet tomorrow",
+    ]);
+    try {
+      const page = await readFetch("c-proof", gap + 1, 1, s.read);
+      expect(page).not.toContain("untimed");
+      expect(s.seen.length).toBe(6);
+      const before = s.seen.length;
+      const clip = await readFetch("c-proof", 0, 3, s.read, {
+        at: instant(gap + 1),
+      });
+      expect(s.seen.length - before).toBe(8);
+      expect(clip).toContain(NOT_TIMED);
+      expect(clip).not.toContain("violetsecret");
+      expect(clip).toContain("Meet tomorrow");
+    } finally {
+      s.close();
+    }
+  }
+});
+
+test("fetch rechecks visibility and cuts after loading earlier context", async () => {
+  const sources = settings().sources;
+  let hide = false;
+  const s = lookupScene(["prior words", "visible removed"], (i) => {
+    if (i !== 0) return;
+    if (hide) setSettings({ sources: [] });
+    else
+      writeFileSync(
+        CORRECTIONS,
+        `${JSON.stringify({
+          at: instant(0),
+          cuts: [cutOf("proof-1:0", "visible removed", 8, 15)],
+          kind: "deleted",
+          refs: ["proof-0:0"],
+          said: "that goes",
+          schemaVersion: 1,
+          withSources: false,
+        })}\n`,
+        { flag: "a" }
+      );
+  });
+  try {
+    const page = await readFetch("c-proof", 1, 1, s.read);
+    expect(page).toContain("visible");
+    expect(page).not.toContain("removed");
+    expect(page).not.toContain("prior words");
+    hide = true;
+    expect(await readFetch("c-proof", 1, 1, s.read)).not.toContain("visible");
+  } finally {
+    s.close();
+    setSettings({ sources });
+    rmSync(CORRECTIONS, { force: true });
+  }
+});
+
+test("timed fetch protects values after untimed and partially cut prompts", async () => {
+  const prompt = "Aside Password:";
+  const s = lookupScene([
+    "untimed login code",
+    "836201. Meet at noon. 4111111111111111",
+    prompt,
+    "syntheticviolet. 4111111111111111",
+    "Meet tomorrow",
+  ]);
+  try {
+    writeFileSync(
+      CORRECTIONS,
+      `${JSON.stringify({
+        at: instant(0),
+        cuts: [cutOf("proof-2:0", prompt, 0, 5)],
+        kind: "deleted",
+        refs: [],
+        said: "that goes",
+        schemaVersion: 1,
+        withSources: false,
+      })}\n`,
+      { flag: "a" }
+    );
+    const code = await readFetch("c-proof", 0, 1, s.read, { at: instant(1) });
+    const password = await readFetch("c-proof", 0, 2, s.read, {
+      at: instant(3),
+    });
+    const together = await readFetch("c-proof", 0, 5, s.read, {
+      at: instant(0),
+    });
+    for (const result of [password, together]) {
+      expect(result).not.toContain("syntheticviolet");
+      expect(result).not.toContain("Aside");
+      expect(result).not.toContain("4111111111111111");
+      expect(result).toContain("Meet tomorrow");
+    }
+    for (const result of [code, together]) {
+      expect(result).not.toContain("836201");
+      expect(result).not.toContain("untimed login");
+      expect(result).toContain("Meet at noon");
+    }
+  } finally {
+    s.close();
+    rmSync(CORRECTIONS, { force: true });
+  }
+});
+
+test("blank, missing and fully cut pages advance to later speech without showing omitted turns", async () => {
+  const text = "Forgotten words";
+  const s = lookupScene(["", null, text, "Meet by the river", ""]);
+  try {
+    writeFileSync(
+      CORRECTIONS,
+      `${JSON.stringify({ at: instant(0), cuts: [cutOf("proof-2:0", text, 0, text.length)], kind: "deleted", refs: [], said: "that goes", schemaVersion: 1, withSources: false })}\n`,
+      { flag: "a" }
+    );
+    for (let i = 0; i < 3; i++) {
+      const page = await readFetch("c-proof", i, 1, s.read);
+      expect(page).toContain(`--from-turn ${i + 1})`);
+      expect(page).not.toContain(text);
+      expect(page).not.toContain("river");
+    }
+    const next = await readFetch("c-proof", 3, 1, s.read);
+    expect(next).toContain("Meet by the river");
+    expect(next).not.toContain(text);
+    expect(next).toContain("--from-turn 4");
+    const last = await readFetch("c-proof", 4, 1, s.read);
+    expect(last).toContain("no words");
+    expect(last).not.toContain("--from-turn");
+  } finally {
+    s.close();
+    rmSync(CORRECTIONS, { force: true });
+  }
+});

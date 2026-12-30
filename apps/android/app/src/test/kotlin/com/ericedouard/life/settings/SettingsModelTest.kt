@@ -84,12 +84,32 @@ class SettingsModelTest {
         return """{"sections":[],"settings":[${rows.joinToString(",")}]}"""
     }
 
-    private fun CoroutineScope.model(): SettingsModel {
+    private fun CoroutineScope.model(
+        picked: (String, Boolean) -> Unit = { _, _ -> },
+        answered: (String, Boolean) -> Unit = { _, _ -> },
+    ): SettingsModel {
         store.held = life.pair()
         // No connection is kept between calls: one to a Life that stopped never opens, so the call never leaves.
         val http = LifeOAuth.defaultHttp.newBuilder().connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS)).build()
         val client = MCPClient(store, http = { http })
-        return SettingsModel({ store.held?.let { LifeAPI(client, it.pairingId) } }, this, followed::add)
+        return SettingsModel({ store.held?.let { LifeAPI(client, it.pairingId) } }, this, followed::add, onReportingPick = picked, onReportingAnswer = answered)
+    }
+
+    @Test fun reportingStopsBeforeALostReplyAndFailedRead() = runBlocking<Unit> {
+        val key = "reporting.diagnostics"
+        val calls = mutableListOf<String>()
+        val model = model(
+            picked = { name, on -> calls += "pick $name $on" },
+            answered = { name, enabled -> calls += "answer $name $enabled" },
+        )
+        model.refresh()
+        isAnswerLost = true
+        isDown = true
+        val save = model.save(key, JsonPrimitive(false), confirmed = true)
+        assertTrue(save is SettingSave.Unknown)
+        assertEquals(JsonPrimitive(false), held[key])
+        assertEquals(listOf("pick $key false", "answer $key false"), calls)
+        assertEquals(1, followed.size)
     }
 
     /** Every change under way ended. */

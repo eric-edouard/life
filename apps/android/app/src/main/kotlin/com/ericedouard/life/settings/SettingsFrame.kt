@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,15 +50,20 @@ interface SettingsPlace : Page
 @Composable
 fun SettingsFrame(
     app: App, title: String, question: String? = null, ask: SettingsAsk = SettingsAsk.home,
+    retry: (() -> Unit)? = null,
+    withoutView: @Composable () -> Unit = {},
     content: @Composable ColumnScope.(SettingsView) -> Unit,
 ) {
     val model = app.store.settingsModel
-    WhileInFront { model.refresh() }
+    if (retry == null) WhileInFront { model.refresh() }
     PageFrame(app, title, field = { AskForChange(app, ask) }) { padding ->
         SettingsColumn(padding) {
             question?.let { Said(it, isLarge = true) }
             val view = model.view
-            if (view == null) NotRead(app) else content(view)
+            if (view == null) {
+                NotRead(app, retry ?: app::refreshSettings)
+                withoutView()
+            } else content(view)
         }
     }
 }
@@ -66,7 +72,8 @@ fun SettingsFrame(
 @Composable
 fun WhileInFront(read: suspend () -> Unit) {
     val owner = LocalLifecycleOwner.current
-    LaunchedEffect(owner) { owner.repeatOnLifecycle(Lifecycle.State.STARTED) { read() } }
+    val latest = rememberUpdatedState(read)
+    LaunchedEffect(owner) { owner.repeatOnLifecycle(Lifecycle.State.STARTED) { latest.value() } }
 }
 
 /** Rows bring their own 16 points at each side and their own room above and below; everything else takes `inset`. */
@@ -84,16 +91,16 @@ val Modifier.inset: Modifier get() = padding(horizontal = 16.dp)
 
 /** Life's settings were never read: why, or that they are being. */
 @Composable
-private fun NotRead(app: App) {
+private fun NotRead(app: App, retry: () -> Unit) {
     val problem = app.store.settingsModel.problem
     Said(problem ?: "One moment", isProblem = problem != null)
-    if (problem != null) TryAgain(app, "Try again")
+    if (problem != null) TryAgain(app, "Try again", retry)
 }
 
-/** Life asked for what it holds, in the app's own scope: leaving the page doesn't stop it. */
+/** Privacy retries in the page scope. Other pages use the app’s settings refresh. */
 @Composable
-fun TryAgain(app: App, words: String) =
-    Pill(words, primary = false, Modifier.inset.padding(vertical = 4.dp)) { app.refreshSettings() }
+fun TryAgain(app: App, words: String, retry: () -> Unit = app::refreshSettings) =
+    Pill(words, primary = false, Modifier.inset.padding(vertical = 4.dp), onClick = retry)
 
 /** A line of a page: quiet, or in `flag` when something needs him. */
 @Composable

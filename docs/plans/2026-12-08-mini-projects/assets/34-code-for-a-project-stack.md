@@ -81,8 +81,8 @@ simplicity, the honest second choice is "Vite for the page, `Bun.serve` serving 
 
 ## 3. Headless browser for self-checking
 
-- **Playwright** ([browsers](https://playwright.dev/docs/browsers)): macOS 14+ ([intro](https://playwright.dev/docs/intro)). Installed sizes in its own example: Chromium ~281 MB,
-  WebKit ~180 MB, Firefox ~187 MB, in `~/Library/Caches/ms-playwright` (shared across projects: download once per Mac).
+- **browser driver** ([browsers](https://docs.stagehand.dev/v4/configuration/browser)): macOS 14+ ([intro](https://docs.stagehand.dev/v4/first-steps/introduction)). Installed sizes in its own example: Chromium ~281 MB,
+  WebKit ~180 MB, Firefox ~187 MB, in `Life managed browser cache` (shared across projects: download once per Mac).
   `--only-shell` installs just `chromium-headless-shell` (smaller, headless only). WebKit is the closest to Safari, which the guests'
   iPhones run: use `webkit` for the check (180 MB, real Safari engine), Chromium only if a WebKit build is missing for a new macOS.
 - **agent-browser** ([vercel-labs/agent-browser](https://github.com/vercel-labs/agent-browser)): Rust CLI + daemon over CDP, downloads Chrome for Testing;
@@ -94,7 +94,7 @@ simplicity, the honest second choice is "Vite for the page, `Bun.serve` serving 
 - Token-cheap use, for the skill: after each build step, (1) accessibility tree / `snapshot -i` text first (hundreds of tokens) to check
   structure, labels, buttons; (2) one screenshot at phone width (390×844) and one at desktop, at low scale, only for visual review;
   (3) read the browser console (Bun's `console: true` already pipes it to the terminal). Never full-page screenshots in a loop.
-- Pick: Playwright WebKit through a 20-line `check.ts` (screenshot + `page.accessibility`/aria snapshot + console errors), or agent-browser
+- Pick: browser driver WebKit through a 20-line `check.ts` (screenshot + `page.accessibility`/aria snapshot + console errors), or agent-browser
   where Chromium is enough. Note the model's own vision limits: a mid-size open-weights model may not read screenshots well; the aria
   snapshot plus console errors is the dependable signal, the screenshot goes to a vision-capable reviewer or the owner.
 

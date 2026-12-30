@@ -1,6 +1,7 @@
 import LifeOnboarding
 import LifeReadState
 import LifeThreadState
+import LifeTransport
 import LifeWire
 import LifeUI
 import Sharing
@@ -71,20 +72,23 @@ extension ComposerOwner {
     }
 
     /// Stable destination identifier for crash-safe dictation recovery, isolating Ask Life, overlays, and each chat.
-    var recoveryTargetKey: String {
+    /// Nil for owners that never write dictation recovery audio to disk.
+    var recoveryTargetKey: String? {
+        guard keepsDictationRecovery else { return nil }
         switch self {
-        case .thread: "composer:thread"
-        case .ask(let id, ref: let ref): "composer:ask:\(ref ?? id.uuidString)"
-        case .voices(let id): "composer:voices:\(id.uuidString)"
-        case .settled(let id): "composer:settled:\(id.uuidString)"
-        case .matter(let id, _): "composer:matter:\(id.uuidString)"
-        case .profile(let id, _): "composer:profile:\(id.uuidString)"
-        case .naming(let id): "composer:naming:\(id)"
+        case .thread: return "composer:thread"
+        case .ask(let id, ref: let ref): return "composer:ask:\(ref ?? id.uuidString)"
+        case .voices(let id): return "composer:voices:\(id.uuidString)"
+        case .settled(let id): return "composer:settled:\(id.uuidString)"
+        case .matter(let id, _): return "composer:matter:\(id.uuidString)"
+        case .profile(let id, _): return "composer:profile:\(id.uuidString)"
+        case .naming(let id): return "composer:naming:\(id)"
         case .chat(let target):
             switch target {
-            case .chat(let chat): "composer:chat:\(chat.description)"
-            case .person(let person): "composer:person:\(person)"
+            case .chat(let chat): return "composer:chat:\(chat.description)"
+            case .person(let person): return "composer:person:\(person)"
             }
+        case .pluginChat: return nil
         }
     }
 }
@@ -105,6 +109,12 @@ struct AskField: View {
     var chat: ChatRef?
     /// Whether this send takes files: not his words into a matter's conversation, which takes words only.
     var canAttach = true
+    /// Whether the attach menu offers "Current screen".
+    var canCaptureScreen = true
+    /// True uploads picked files to Life immediately; false marks them ready locally to send with the message.
+    var uploadsAttachments = true
+    /// Extra reset token to cancel in-flight dictation (e.g. after deleting a side chat).
+    var resetSuffix = ""
     /// The main chat's field, in front of everything: it takes what he shared from another app.
     var canTakeShares = false
     /// Set once to start listening with no tap; the composer takes it back as it starts.
@@ -139,6 +149,10 @@ struct AskField: View {
     var network: ComposerNetwork?
     /// A chat's sparkle, in Send's slot while the field is empty.
     var sparkle: ComposerSparkle?
+    /// Live voice on Life's own thread field; nil everywhere else.
+    var liveVoice: ComposerLiveVoice? = nil
+    /// Active live voice session for Life's thread field; nil everywhere else.
+    var liveVoiceSession: LiveVoiceSession? = nil
     /// A translated chat's switch, inside the field.
     var translation: ComposerTranslation?
     /// His Send opens the review of its translation first.
@@ -159,21 +173,26 @@ struct AskField: View {
     @Environment(\.isTopLayer) private var isTopLayer
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @State private var dictationResetToken = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var frozenLiveBar = FrozenLiveBar()
     private var isAttaching: Bool { canAttach && draftEdit == nil }
 
     private var act: SendKey.Act {
         if reviewsFirst { return .review }
-        return draftEdit.map { $0.isByHand ? .save : .askLife } ?? .send
+        return draftEdit.map { $0.isByHand ? .save : ($0.isAnsweringCard ? .send : .askLife) } ?? .send
     }
-    /// What he writes about in the draft: one of its messages, or what to change.
-    private var draftKey: String? { draftEdit.map { "\($0.ref):\($0.isByHand ? "\($0.bubble)" : "change")" } }
+    /// What he writes about in the draft or card answer: one of its messages, what to change, or which option.
+    private var draftKey: String? { draftEdit?.composerKey }
 
     private var prompt: String {
+        if liveVoiceSession?.isOpen == true, draftEdit == nil {
+            return "Type while you talk"
+        }
         switch draftEdit?.kind {
         case .byHand: return "Your message"
         case .byWords: return "What should Life change?"
         case .toWrite: return "What should it be about?"
+        case .answeringCard: return "What should Life know?"
         case nil: break
         }
         return contextPrompt
@@ -186,6 +205,7 @@ struct AskField: View {
 
     /// Single unified animation key for all `AskField` chrome banners & attachments above `AskComposer`.
     private struct ChromeMotionState: Equatable {
+        let isLiveVoiceOpen: Bool
         let hasDraftEdit: Bool
         let messageTarget: FieldBar.Kind?
         let givenBackCount: Int
@@ -195,7 +215,9 @@ struct AskField: View {
 
     private var chromeMotionState: ChromeMotionState {
         ChromeMotionState(
-            hasDraftEdit: draftEdit != nil,
+            isLiveVoiceOpen: liveVoiceSession?.isOpen == true,
+            // Lay out the answer bar at its final height before the keyboard starts its single reveal.
+            hasDraftEdit: draftEdit != nil && draftEdit?.isAnsweringCard != true,
             messageTarget: messageTarget,
             givenBackCount: givenBack?.wrappedValue.count ?? 0,
             pendantNoticeID: pendantNotice?.id,
@@ -210,6 +232,24 @@ struct AskField: View {
 
     var body: some View {
         ComposerGlass {
+            if let session = liveVoiceSession {
+                let isLiveOpen = session.isOpen
+                LiveVoiceBarReveal(progress: isLiveOpen ? 1 : 0) {
+                    LiveVoiceBar(
+                        speaker: isLiveOpen ? session.speaker : frozenLiveBar.speaker,
+                        speaking: isLiveOpen ? session.speaking : .idle,
+                        words: isLiveOpen ? session.words : frozenLiveBar.words,
+                        level: isLiveOpen ? session.level : 0,
+                        isMuted: isLiveOpen ? session.isMuted : frozenLiveBar.isMuted,
+                        toggleMute: { session.toggleMute() },
+                        end: { session.end() }
+                    )
+                }
+                .opacity(isLiveOpen ? 1 : 0)
+                .clipped()
+                .allowsHitTesting(isLiveOpen)
+                .accessibilityHidden(!isLiveOpen)
+            }
             if let draftEdit {
                 // Quick edits are off once he writes his own change: a tap would drop his words.
                 FieldBar(
@@ -242,14 +282,27 @@ struct AskField: View {
                     text: text,
                     filesUp: attachments.map { $0.sent != nil }, takesFiles: isAttaching,
                     canSend: owner.canSend && !isDraftEditBusy && isSendReady),
-                send: send, onQueue: onQueue, stop: stop, plus: isAttaching ? attachMenu : nil, network: network,
-                sparkle: sparkle, translation: translation, act: act,
-                resetKey: "\(cards.pairing):\(draftKey ?? ""):\(dictationResetToken)",
+                send: { words, input in
+                    if draftEdit == nil, let session = liveVoiceSession, session.isOpen, attachments.isEmpty,
+                        session.sendText(words)
+                    {
+                        text = ""
+                    } else {
+                        send(words, input)
+                    }
+                },
+                onQueue: onQueue, stop: stop, plus: isAttaching ? attachMenu : nil, network: network,
+                sparkle: sparkle,
+                liveVoice: draftEdit == nil ? liveVoice : nil,
+                liveVoiceProblem: draftEdit == nil ? liveVoiceSession?.problem : nil,
+                dismissLiveVoiceProblem: { liveVoiceSession?.dismissProblem() },
+                translation: translation, act: act,
+                resetKey: "\(cards.pairing):\(draftKey ?? ""):\(resetSuffix)",
                 recoveryTarget: draftKey.map { "composer:draft:\($0)" } ?? owner.recoveryTargetKey,
                 textFieldID: draftEdit?.ref ?? "composer",
                 beganComposing: {
                     switch owner {
-                    case .chat, .naming: return
+                    case .chat, .naming, .pluginChat: return
                     default: break
                     }
                     guard draftEdit == nil, !isWorking, life.isPaired else { return }
@@ -265,21 +318,36 @@ struct AskField: View {
             .composerGlassRow(hasLeadingKey: isAttaching)
         }
         .motion(Motion.keyboardRoom, value: chromeMotionState)
+        .onAppear { bindLiveVoiceRestore() }
+        .onChange(of: liveVoiceSession?.isOpen) { _, _ in bindLiveVoiceRestore() }
+        .onChange(of: liveVoiceSnapshot) { _, next in
+            if let next { frozenLiveBar = next }
+        }
         .task(id: isTakingShares) { await takeShares() }
-        .onChange(of: draftEdit?.ref) { _, ref in focusDraftEdit(ref) }
-        .onChange(of: owner) { old, new in
-            if old.disarmsPendingSend(into: new) {
-                dictationRun?.dictation.disarmSend()
-            }
-            if !old.continuesComposer(into: new) {
-                let hadState = draftEdit != nil || !text.isEmpty || !attachments.isEmpty
-                if draftEdit == nil, !text.isEmpty { text = "" }
-                if !attachments.isEmpty {
-                    attachments.forEach { life.uploads.remove($0.upload) }
-                    attachments = []
-                }
-                if hadState { dictationResetToken += 1 }
-            }
+        .onChange(of: draftKey) { _, key in focusDraftEdit(key) }
+        .onKeyPress(.escape, phases: .down) { _ in
+            guard draftEdit != nil else { return .ignored }
+            cancelDraftEdit()
+            return .handled
+        }
+    }
+
+    private struct FrozenLiveBar: Equatable {
+        var speaker: LiveVoiceSession.Speaker = .idle
+        var words: String = ""
+        var isMuted: Bool = false
+    }
+
+    private var liveVoiceSnapshot: FrozenLiveBar? {
+        guard let session = liveVoiceSession, session.isOpen else { return nil }
+        return FrozenLiveBar(speaker: session.speaker, words: session.words, isMuted: session.isMuted)
+    }
+
+    private func bindLiveVoiceRestore() {
+        liveVoiceSession?.onRestoreUnsentTexts = { unsent in
+            let joined = unsent.joined(separator: "\n")
+            guard !joined.isEmpty else { return }
+            text = text.isEmpty ? joined : "\(joined)\n\(text)"
         }
     }
 
@@ -307,7 +375,7 @@ struct AskField: View {
             .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
             .overlay {
                 AttachMenuButton(
-                    hasCurrentScreen: settings.value?.isComposerScreenCaptureOn == true,
+                    hasCurrentScreen: canCaptureScreen && settings.value?.isComposerScreenCaptureOn == true,
                     onCamera: {
                         door.open(
                             .camera { image in
@@ -367,17 +435,20 @@ struct AskField: View {
         _ picked: [AskAttachment], pairing: Int, owner startOwner: ComposerOwner, target: PairedLife?
     ) -> Bool {
         let currentOwner: ComposerOwner =
-            if case .chat = startOwner {
-                startOwner
-            } else {
-                ComposerOwner.current(door: door, cards: cards, matters: matters, people: people)
+            switch startOwner {
+            case .chat, .pluginChat: startOwner
+            default: ComposerOwner.current(door: door, cards: cards, matters: matters, people: people)
             }
         guard pairing == cards.pairing, startOwner == currentOwner || startOwner.resolvedInto(currentOwner) else {
             return false
         }
+        if uploadsAttachments {
+            let isChat = if case .chat = startOwner { true } else { false }
+            picked.forEach { life.upload($0, for: target, isChat: isChat, chat: chat) }
+        } else {
+            picked.forEach { $0.markReadyLocal() }
+        }
         attachments.append(contentsOf: picked)
-        let isChat = if case .chat = startOwner { true } else { false }
-        picked.forEach { life.upload($0, for: target, isChat: isChat, chat: chat) }
         return true
     }
 
@@ -411,6 +482,37 @@ struct AskField: View {
 
     private func say(_ title: String) {
         toasts.post(Toast(mark: .clip, title: title), about: .notice("share"), stay: .seconds(5))
+    }
+}
+
+/// Reveals or collapses `LiveVoiceBar` by height and opacity (matching CSS `grid-template-rows: 0fr -> 1fr`)
+/// while keeping the bar's internal layout (words above, controls below) at full natural size from frame 0.
+private struct LiveVoiceBarReveal: Layout, Animatable {
+    var progress: CGFloat
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let child = subviews.first else { return .zero }
+        let width = proposal.width ?? 320
+        let t = min(max(progress, 0), 1)
+        if t == 0 { return CGSize(width: width, height: 0) }
+        let full = child.sizeThatFits(.init(width: width, height: nil))
+        return CGSize(width: width, height: full.height * t)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let child = subviews.first else { return }
+        let unconstrained = ProposedViewSize(width: bounds.width, height: nil)
+        let full = child.sizeThatFits(unconstrained)
+        child.place(
+            at: CGPoint(x: bounds.minX, y: bounds.maxY - full.height),
+            anchor: .topLeading,
+            proposal: unconstrained
+        )
     }
 }
 

@@ -93,21 +93,25 @@ describe("desk-spend-thread-reads-bounded", () => {
   });
 });
 
-describe("thread reply roots", () => {
-  it("resolves roots outside the page in one indexed query and excludes provisional and late rows", () => {
+describe("the entry holding an answer", () => {
+  it("is found outside the page through the turn's index, never a deleted, open or late row", () => {
     const db = dbOf();
     try {
-      db.run(`insert into thread_entry (id, asked_at, turn_id, answered_at, follows, deleted_at) values
-        (1,'a',1,'b',null,'c'), (2,'a',1,'b',null,null),
-        (3,'b',1,'c',null,null), (4,'b',1,null,null,null),
-        (5,'b',1,'c',3,null), (6,'b',2,'c',null,null)`);
+      db.run(`insert into thread_entry (id, asked_at, turn_id, answered_at, follows, deleted_at, answer) values
+        (1,'a',1,'b',null,'c','Gone'), (2,'a',1,'b',null,null,'Yes.'),
+        (3,'b',1,'c',null,null,''), (4,'b',1,null,null,null,null),
+        (5,'b',1,'c',3,null,'Late.'), (6,'b',2,'c',null,null,''),
+        (7,'b',3,'c',null,null,''), (8,'c',3,'c',null,null,'Next.'), (9,'c',3,'c',null,null,'Last.')`);
       const followUp = 3;
       const plans = explainedOf(() => {
         const entries = threadEntriesAskedIn(db, "b", "c");
         expect(entries[0]?.replyEntry).toBe(2);
-        for (const entry of entries.slice(1)) {
-          expect(entry.replyEntry).toBeNull();
-        }
+        expect(entries.slice(1).map((e) => e.replyEntry)).toEqual([
+          null,
+          null,
+          null,
+          8,
+        ]);
         const focused = threadEntryWithRepliesOf(db, followUp);
         expect(focused[0]?.replyEntry).toBe(2);
         expect(focused[1]?.replyEntry).toBeNull();
@@ -115,7 +119,7 @@ describe("thread reply roots", () => {
       expect(plans).toHaveLength(2);
       for (const { plan } of plans) {
         expect(plan.join(" ")).toContain("thread_entry_by_turn");
-        expect(plan.join(" ")).not.toContain("CORRELATED");
+        expect(plan.join(" ")).not.toContain("SCAN o");
       }
     } finally {
       db.close();

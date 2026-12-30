@@ -7,7 +7,7 @@ import { z } from "zod";
 import { digest } from "../core/hash";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
-import { exec } from "../core/proc";
+import { binaryPathOf, exec } from "../core/proc";
 import { call } from "./voice-server-call";
 import { TimedWords } from "./voice-server-transcript";
 
@@ -37,7 +37,7 @@ export const ffmpegInto = (
   args: string[],
   out: string,
   timeout: number,
-  ffmpeg = "ffmpeg"
+  ffmpeg = binaryPathOf("ffmpeg")
 ) =>
   exec([ffmpeg, "-loglevel", "error", "-y", "-i", input, ...args, out], {
     timeout,

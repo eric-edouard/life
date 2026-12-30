@@ -125,7 +125,7 @@ This page describes the iPhone app.
 
    New words do not wait behind the current answer. The model receives them during its work and decides: they either change the work or are a separate question, which can get its own answer at once. If the agent program cannot take them at that moment, Life offers them again after the next step.
 
-   Stop ends the exact request it was tapped on, never a later one. If the agent program does not stop within 10 seconds, Life stops its whole session. Actions already completed are not undone.
+   Stop ends the exact request it was tapped on, never a later one. If the computer cannot be reached, the phone keeps the stop, shows “Stopping…” and sends it before any other question. If the stop arrives before the question it ends, that question never runs. If the agent program does not stop within 10 seconds, Life stops its whole session. Actions already completed are not undone.
 
 - **Agent delegation** (Computer): Work that would keep the owner waiting more than 15 to 20 seconds is given to another agent.
 
@@ -143,7 +143,7 @@ This page describes the iPhone app.
 
    The notification service carries an id and the kind of event. The phone then reads the words from the computer. A failed delivery is tried again for up to a day.
 
-   The Live Activity on the Lock Screen is different: it shows the question and the first line of the answer, and these pass in plain text through Life's push relay and Apple. See [Notification privacy](notification-privacy.md).
+   The Live Activity on the Lock Screen shows the question, current step and the first line of the answer, compressed and encrypted with a per-phone AES-256-GCM key before leaving the computer so the push relay and Apple see only ciphertext and delivery metadata. See [Notification privacy](notification-privacy.md).
 
 - **Error handling and resume** (Computer): A failed request ends with a reason and a next step. Continue takes up the work without repeating it blindly.
 

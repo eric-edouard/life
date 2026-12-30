@@ -218,7 +218,7 @@ private actor Gateway {
     #expect(SetupStep.shown(reached: .ai, firstRun: firstRun, explicit: .ai, live: firstRun) == .ai)
     #expect(SetupStep.shown(reached: .computer, firstRun: firstRun, live: firstRun) == .computer)
     #expect(SetupStep.shown(reached: .ai, firstRun: firstRun, live: afterPermissions) == .ai)
-    #expect(SetupStep.shown(reached: .ai, firstRun: firstRun, live: afterPermissions.filter { $0 != .ai }) == .pair)
+    #expect(SetupStep.shown(reached: .ai, firstRun: firstRun, live: afterPermissions.filter { $0 != .ai }) == .sources)
     #expect(SetupStep.shown(reached: .backup, firstRun: firstRun, live: [.computer, .sources]) == .computer)
     #expect(SetupStep.shown(reached: .ai, firstRun: firstRun, live: []) == .pair)
     // An obsolete saved step outside `firstRun` (such as `.address` or `.power`) falls back cleanly.
@@ -312,7 +312,7 @@ func setupExplicitKnownStep() throws {
 internal func macMirrorsTheServersPairingAndPhoneRules() throws {
     let server: URL = .init(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../server/src/host")
         .standardized
-    let oauth: String = try .init(contentsOf: server.appending(path: "connector/oauth.ts"), encoding: .utf8)
+    let oauth: String = try .init(contentsOf: server.appending(path: "connector/oauth-store.ts"), encoding: .utf8)
     let match: Regex<(Substring, Substring)>.Match = try #require(
         oauth.firstMatch(of: /const PAIRING_MS = (\d+) \* MIN;/))
     let minutes: Int = try #require(Int(match.1))

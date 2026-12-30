@@ -9,6 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { voiceServer } from "../test-data/store-fixtures";
 import {
   call,
   readOwnerOnly,
@@ -56,5 +57,24 @@ test("every write to the voice server is one of its contract's routes, and a wri
     expect(fetched).not.toHaveBeenCalled();
   } finally {
     fetched.mockRestore();
+  }
+});
+
+test("voice reads bypass local proxies and reject redirects with their status", async () => {
+  const server = voiceServer({});
+  const sent = spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(null, { status: 307 })
+  );
+  try {
+    await expect(
+      call("/search", { body: { text: "synthetic" } })
+    ).rejects.toMatchObject({ status: 307 });
+    expect(sent.mock.calls[0]?.[1]).toMatchObject({
+      proxy: false,
+      redirect: "manual",
+    });
+  } finally {
+    sent.mockRestore();
+    server.close();
   }
 });

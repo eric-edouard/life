@@ -103,6 +103,7 @@ public enum SettingsMap {
 
     public static let agentAI = "agentService.defaultSelection"
     public static let askLifeAI = "agentService.roleSelections"
+    public static let agentAccess = "agentAccess"
     public static let memoryAI = "engine"
     public static let memoryEffort = "memoryTier"
     public static let openRouterModel = "openrouter.model"
@@ -118,7 +119,7 @@ public enum SettingsMap {
     public static func aiPage(of key: String) -> AIPage? {
         switch key {
         case memoryAI, memoryEffort, openRouterModel, openRouterSpeed: .memory
-        case agentAI, askLifeAI: .agents
+        case agentAI, askLifeAI, agentAccess: .agents
         case spendingLimit: .spendingLimit
         case accountDefaults: .models
         default: limits.contains(key) ? .limits : nil
@@ -244,7 +245,9 @@ public enum SettingsMap {
             for key in groups.flatMap(\.entries).flatMap(\.keys) { homes[key] = .privacy(part) }
         }
         for (key, part) in privacyInPlace { homes[key] = .privacy(part) }
-        for key in [memoryAI, memoryEffort, openRouterModel, openRouterSpeed, agentAI, askLifeAI, spendingLimit]
+        for key in [
+            memoryAI, memoryEffort, openRouterModel, openRouterSpeed, agentAI, askLifeAI, agentAccess, spendingLimit,
+        ]
             + limits
         {
             homes[key] = .page(.aiUsage)
@@ -305,6 +308,12 @@ public enum SettingsMap {
         }
     }
 
+    /// The plugin a setting belongs to, from its key (`plugin.<id>.<field>`).
+    public static func pluginID(of key: String) -> String? {
+        let parts = key.split(separator: ".", omittingEmptySubsequences: false)
+        return parts.count == 3 && parts[0] == "plugin" ? String(parts[1]) : nil
+    }
+
     /// Whether a setting is one of the two on the "Recording privacy" page.
     public static func isRecordingPrivacy(_ key: String) -> Bool { RecordingPrivacy.keys.contains(key) }
 
@@ -341,7 +350,7 @@ public enum SettingsMap {
             case .page(.aiUsage):
                 let page = aiPage(of: raw)
                 // Opened over its page when the page only leads to it.
-                let isOver = page == .limits || raw == memoryEffort
+                let isOver = page == .limits || raw == memoryEffort || raw == agentAccess
                 return Place(
                     path: [.area(.aiUsage)] + (page == .limits ? [.more(.aiUsage)] : [])
                         + (page.map { [.ai($0)] } ?? []),
@@ -354,7 +363,10 @@ public enum SettingsMap {
             case .privacy(let part):
                 return Place(path: [.area(.privacy), .privacy(part)], setting: isInPlace(raw) ? nil : raw)
             case .developer: return Place(path: [.developer], setting: raw)
-            case .section(let id): return Place(path: [.section(id)])
+            case .section(let id):
+                // A plugin's setting opens over that plugin's page.
+                if let plugin = pluginID(of: raw) { return Place(path: [.plugins, .plugin(plugin)], setting: raw) }
+                return Place(path: [.section(id)])
             }
         }
         guard view.sections.contains(where: { $0.id == raw }) else { return nil }

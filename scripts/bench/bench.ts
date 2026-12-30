@@ -51,11 +51,8 @@ const readTruth = async (file: string) =>
   TruthSet.parse(await Bun.file(file).json());
 /** Short names for `--models` (an `engine/model/effort` works too). */
 // Benched 20 Oct and dropped: MiMo V2.6 Pro (at high it spends the whole token budget reasoning, at medium its host
-// errors) and DeepSeek V4 Pro 0813 (below every Sol run, slower and dearer than Flash). Through allmodels since 28 Oct:
-// DeepSeek Flash as Life runs it (his hosts, his order), GLM-5.3 on an fp8 host.
+// errors) and DeepSeek V4 Pro 0813 (below every Sol run, slower and dearer than Flash).
 const MODELS: Record<string, string> = {
-  "deepseek-flash": llmSpec(llmFor("deep", "allmodels")),
-  glm: "allmodels/z-ai/glm-5.3-abliterated@abliteration/high",
   opus: "claude/opus/medium",
 };
 /** What Life runs, always benched, at least twice so its own spread shows. */
@@ -405,7 +402,7 @@ if (import.meta.main) {
     allowPositionals: true,
     options: {
       judge: { type: "string" },
-      // One model per value: an allmodels host list has commas of its own (`model@refuseless,hopper`).
+      // One model per value: a host list has commas of its own.
       models: { multiple: true, type: "string" },
       "read-days": { type: "boolean" },
       runs: { type: "string" },

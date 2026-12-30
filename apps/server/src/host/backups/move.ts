@@ -1,25 +1,42 @@
-import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  readFileSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 import type { MacRequest, RelayAnswer } from "@life/web-relay/wire";
 import { z } from "zod";
 
 import { clock, HOUR, MIN, SECOND } from "../../core/clock";
-import { onceReleased, readJson } from "../../core/files";
+import { onceReleased, readJson, whileBusy } from "../../core/files";
 import { IS_COMPILED_HELPER } from "../../core/helper-environment";
 import { held } from "../../core/lock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { TEST } from "../../core/paths";
+import { pathInside } from "../../core/path-inside";
+import { LIFE_STATE_DIR, TEST } from "../../core/paths";
 import { MACHINE_DIR } from "../../core/platform";
-import { exec } from "../../core/proc";
+import { allowlistEnv, exec } from "../../core/proc";
 import { RESTIC_COMPLETE_TAG } from "../../core/restic";
-import { expand, settings } from "../../core/settings";
+import { SECRETS } from "../../core/secret";
+import {
+  expand,
+  settings,
+  SETTINGS,
+  readSettings,
+  isBackupOn,
+} from "../../core/settings";
 import { LOCK as MEMORY_LOCK } from "../../memory/store/memory-lock";
 import { SOURCES } from "../../memory/units/sources";
 import {
   HOMESERVER_YAML,
+  inBridgeTurn,
   restartBridges,
   stopBridges,
 } from "../bridges/bridges";
@@ -38,17 +55,21 @@ import {
   backup,
   backupSettingsOf,
   cloudFoldersOf,
-  isBackupReady,
+  canOpenBackup,
+  resticExecutor,
   resolveResticBinary,
   runResticBackupAndTag,
 } from "./backup";
+import { drainCodeSaves } from "./code-saves";
 import {
   cancelRelayTransferBestEffort,
   collectMoveHandoff,
   snapshotMoveHandoff,
 } from "./move-handoff";
-import type { ActiveHostLease, LeasePlatform, ParkedState } from "./move-lease";
+import type { LeasePlatform, ParkedState } from "./move-lease";
 import {
+  ActiveHostLease,
+  leasePathOf,
   clearMoveGate,
   clearParkedState,
   currentLeasePlatform,
@@ -56,6 +77,7 @@ import {
   isLeaseOwnedElsewhere,
   isOtherHostActive,
   readActiveHostLease,
+  readExistingHostId,
   readOrCreateHostId,
   readParkedState,
   writeActiveHostLease,
@@ -95,8 +117,31 @@ export class MoveError extends Error {
   }
 }
 
+/** Discovery tolerates a broken lease. A claim must distinguish it from a missing one. */
+export function readLeaseForClaim(
+  repository: string
+): ActiveHostLease | undefined {
+  const path = leasePathOf(repository);
+  let lease: ActiveHostLease | undefined;
+  try {
+    whileBusy(() => {
+      const file = lstatSync(path, { throwIfNoEntry: false });
+      if (!file) return;
+      if (!file.isFile()) throw new Error("Invalid lease file");
+      lease = ActiveHostLease.parse(JSON.parse(readFileSync(path, "utf8")));
+    });
+  } catch {
+    throw new MoveError(
+      "restore_failed",
+      "Life couldn’t verify which computer is active. Check that the backup folder has finished syncing and try again."
+    );
+  }
+  return lease;
+}
+
 export interface DiscoveredMoveSource {
   activeHost: ActiveHostLease | null;
+  isActiveHere?: true;
   folder: string;
   hasConfig: boolean;
   name: string;
@@ -168,7 +213,7 @@ export interface MoveDeps {
   cloudFolders?: typeof cloudFoldersOf;
   exec?: typeof exec;
   install?: Install;
-  isBackupReady?: typeof isBackupReady;
+  isBackupReady?: () => Promise<boolean>;
   isSetUp?: () => boolean;
   machineDir?: string;
   memoryLockPath?: string;
@@ -225,7 +270,7 @@ export function repositoryPathOf(folderOrRepo: string): string {
 /** Scans cloud folders and optional custom paths for existing Life restic repositories and their non-PII leases. */
 export function discoverMoveSources(
   extraFolders: readonly string[] = [],
-  deps: Pick<MoveDeps, "cloudFolders"> = {}
+  deps: Pick<MoveDeps, "cloudFolders" | "machineDir"> = {}
 ): DiscoveredMoveSource[] {
   const candidates = [
     ...(deps.cloudFolders ?? cloudFoldersOf)().map((cf) => ({
@@ -243,6 +288,7 @@ export function discoverMoveSources(
     }),
   ];
   const seen = new Set<string>();
+  const hostId = readExistingHostId(deps.machineDir);
   const found: DiscoveredMoveSource[] = [];
   for (const c of candidates) {
     if (seen.has(c.repository)) {
@@ -254,6 +300,9 @@ export function discoverMoveSources(
     if (hasConfig || activeHost !== null) {
       found.push({
         activeHost,
+        ...(activeHost?.state === "active" && activeHost.hostId === hostId
+          ? { isActiveHere: true as const }
+          : {}),
         folder: c.folder,
         hasConfig,
         name: c.name,
@@ -381,13 +430,13 @@ export async function findLatestCompleteSnapshot(
 async function snapshotVoiceIntoRepo(
   resticBin: string,
   env: Record<string, string | undefined>,
+  runExec: typeof exec,
   deps: MoveDeps
 ): Promise<string | null> {
   const at = deps.voicePaths ?? voicePathsHere();
   if (!existsSync(join(at.support, "archive.sqlite"))) {
     return null;
   }
-  const runExec = deps.exec ?? exec;
   const staging = mkdtempSync(join(tmpdir(), "life-move-voice-stage-"));
   try {
     if (deps.voiceExport) {
@@ -474,7 +523,13 @@ async function verifyPreparePreconditions(
       existingLease
     );
   }
-  const ready = await (deps.isBackupReady ?? isBackupReady)();
+  const ready = deps.isBackupReady
+    ? await deps.isBackupReady()
+    : await canOpenBackup(
+        { password: target.password, repository },
+        resticExecutor(repository, deps.exec),
+        [deps.resticBin ?? resolveResticBinary(), "cat", "config"]
+      );
   if (!ready) {
     throw new MoveError(
       "backup_not_ready",
@@ -567,6 +622,9 @@ export async function restartHostWritersBestEffort(
   deps: MoveDeps,
   voicePaths: VoicePaths
 ): Promise<void> {
+  if (hasParkedMarker(deps.machineDir ?? MACHINE_DIR)) {
+    return;
+  }
   try {
     if (deps.restartHelpers) {
       await deps.restartHelpers();
@@ -580,7 +638,7 @@ export async function restartHostWritersBestEffort(
         await (deps.voiceStart ? deps.voiceStart() : voiceStart(voicePaths));
       }
       if (existsSync(HOMESERVER_YAML)) {
-        await restartBridges();
+        await inBridgeTurn(() => restartBridges());
       }
     }
   } catch (error) {
@@ -640,6 +698,10 @@ function backfillPhotoFingerprintsBestEffort(deps: MoveDeps): void {
 export async function prepareMove(
   deps: MoveDeps = {}
 ): Promise<PrepareMoveResult> {
+  if (!(TEST || deps.stopHelpers || deps.stopVoice)) {
+    // It stops the real jobs: refused before the phone is told or the gate is written.
+    hostPlatform.launchd.refuseJobChange();
+  }
   const machineDir = deps.machineDir ?? MACHINE_DIR;
   const hostId = readOrCreateHostId(machineDir);
   const platform = deps.platform ?? currentLeasePlatform();
@@ -663,6 +725,7 @@ export async function prepareMove(
   writeMoveGate("preparing", machineDir);
   let committed = false;
   try {
+    drainCodeSaves(machineDir);
     emitMoveProgress(deps, 0, "quiescing", "Stopping background services");
     await quiesceHostWriters(deps);
     await waitForMemoryLockFree(
@@ -699,9 +762,11 @@ export async function prepareMove(
       RESTIC_REPOSITORY: repository,
     };
     emitMoveProgress(deps, 2, "backup_voice", "Saving voice recordings");
+    const runExec = resticExecutor(repository, deps.exec);
     const voiceSnapshotId = await snapshotVoiceIntoRepo(
       resticBin,
       resticEnv,
+      runExec,
       deps
     );
     const handoff = collectMoveHandoff({
@@ -713,7 +778,7 @@ export async function prepareMove(
         env: resticEnv,
         payload: handoff,
         resticBin,
-        runExec: deps.exec ?? exec,
+        runExec,
       });
     } catch (error) {
       throw new MoveError(
@@ -783,6 +848,72 @@ export async function prepareMove(
   }
 }
 
+export function moveSettingsPath(stateDir: string) {
+  return join(
+    stateDir,
+    pathInside(LIFE_STATE_DIR, SETTINGS) ?? "settings.json"
+  );
+}
+
+export function backupKeyPath(stateDir: string) {
+  return join(
+    stateDir,
+    pathInside(LIFE_STATE_DIR, SECRETS.backupKey) ?? "backup.key"
+  );
+}
+
+export function hasLocalKey(path: string): boolean {
+  const file = lstatSync(path, { throwIfNoEntry: false });
+  if (!file) return false;
+  if (!file.isFile())
+    throw new MoveError(
+      "restore_failed",
+      "Life needs a regular file for backup.key. Move the folder or link aside without deleting it, then try again."
+    );
+  return true;
+}
+
+// A failed unpark can restore a different key even when both snapshot IDs match.
+async function canOpenParkedBackup(repository: string, deps: MoveDeps) {
+  try {
+    const stateDir = deps.stateDir ?? LIFE_STATE_DIR;
+    const current = readSettings(moveSettingsPath(stateDir));
+    const backup = current.backup;
+    const path = backupKeyPath(stateDir);
+    if (
+      !isBackupOn(current) ||
+      backup?.repository === undefined ||
+      backup.repository.trim() === "" ||
+      (backup.password ?? "") !== "" ||
+      resolve(expand(backup.repository)) !== repository ||
+      !lstatSync(join(repository, "config")).isFile() ||
+      !hasLocalKey(path)
+    )
+      return false;
+    const password = readFileSync(path, "utf8").trim();
+    if (password.length === 0) return false;
+    const result = await (deps.exec ?? exec)(
+      [
+        deps.resticBin ?? resolveResticBinary(),
+        "--no-cache",
+        "--no-lock",
+        "cat",
+        "config",
+      ],
+      {
+        env: allowlistEnv(["SystemRoot", "WINDIR"], {
+          RESTIC_PASSWORD: password,
+          RESTIC_REPOSITORY: repository,
+        }),
+        timeout: 10 * SECOND,
+      }
+    );
+    return result.code === 0 && !result.timedOut;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Unparks this computer if you changed your mind before another computer claimed ownership.
  * Refuses if another computer is now active or parked more recently (must use `restoreFromMove` instead).
@@ -825,13 +956,39 @@ export async function resumeMove(
       version: 1,
     };
   }
-  const lease = readActiveHostLease(parked.repository);
+  const lease = readLeaseForClaim(parked.repository);
+  // A restore can claim the lease, then roll back local data if clearing the marker fails.
+  const activeHere = lease?.hostId === hostId && lease.state === "active";
+  if (
+    activeHere &&
+    (lease.lifeSnapshotId !== parked.lifeSnapshotId ||
+      lease.voiceSnapshotId !== parked.voiceSnapshotId)
+  ) {
+    throw new MoveError(
+      "parked_damaged",
+      "This copy doesn’t match the active backup. Restore from the backup to continue."
+    );
+  }
   if (isLeaseOwnedElsewhere(lease, hostId, rawParked?.parkedAt)) {
     throw new MoveError(
       "active_elsewhere",
       "Your Life was already moved to another computer. Restore from backup instead of resuming this older copy.",
       lease
     );
+  }
+  if (activeHere && lease.lifeSnapshotId !== undefined) {
+    if (!(await canOpenParkedBackup(parked.repository, deps))) {
+      throw new MoveError(
+        "parked_damaged",
+        "Life couldn’t open the backup with the saved key. Check that the backup is available here, then try again or choose Move Life back here and enter your recovery key."
+      );
+    }
+    if (!isDeepStrictEqual(lease, readLeaseForClaim(parked.repository))) {
+      throw new MoveError(
+        "parked_damaged",
+        "The backup changed while Life checked it. Check which computer is active and try again."
+      );
+    }
   }
   const resumedAt = clock().toISOString();
   // Claim active-host.json BEFORE clearing local parked state so a cloud write failure never unparks into split-brain.

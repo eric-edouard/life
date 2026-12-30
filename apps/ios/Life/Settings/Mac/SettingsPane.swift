@@ -41,6 +41,7 @@ struct SettingsPane<StackView: View>: View {
 
             if hasPushedPages {
                 stack()
+                    .padding(.top, showsLeadingButton ? Metrics.tapTarget + 2 * Self.areaButtonInsetY : 0)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Palette.bg)
                     .id(areaPageID)

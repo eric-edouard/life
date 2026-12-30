@@ -6,6 +6,7 @@ code:
   - apps/server/src/host/http/sign-in-routes.ts
   - apps/server/src/agent-service/registered-agent-tools/signed-in-site-read.ts
   - apps/ios/Life/Items/SignInForm.swift
+  - apps/ios/Kit/Sources/MacLink/LoginImport.swift
   - apps/ios/Life/Settings/Areas/SavedLoginsPage.swift
   - apps/android/app/src/main/kotlin/com/ericedouard/life/signin/**
 ---
@@ -27,6 +28,7 @@ Declining a card blocks further sign-in cards for that site on that task.
 Manage logins in **Settings**, **Security**, **Saved logins**:
 
 - Device saved logins stay on your phone (iPhone Keychain or Android Keystore) and require biometrics or your screen lock.
+- On iPhone and Android, you can import a Google Password Manager or Chrome CSV export during onboarding or in **Settings**, **Security**, **Saved logins** (up to 2 MB and 2,000 rows; HTTPS sites only, fields up to 1,024 characters; existing entries are kept by default unless you choose to replace them). The file is parsed locally on your phone and saved directly into the Keychain or Keystore; passwords are not sent to your computer until you approve a sign-in card.
 - To use 1Password, connect a read-only service account token for one vault. This needs the 1Password CLI (version 2.18 or newer) on your computer. Disconnecting deletes the token and closes active 1Password sign-in sessions.
 
 ## Privacy and security

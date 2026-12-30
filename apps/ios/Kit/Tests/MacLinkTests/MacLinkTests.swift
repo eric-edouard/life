@@ -29,6 +29,7 @@ struct FakeItemsState: @unchecked Sendable {
     var password: String?
     /// What a data read answers when there is no password: cancelled, else what a re-enrolled Face ID leaves.
     var readFailure = errSecUserCanceled
+    var updateStatus: OSStatus = errSecSuccess
 }
 
 /// A Keychain in memory: records each call's dictionary, answers listing from what it holds.
@@ -53,10 +54,17 @@ final class FakeSavedLoginItems: SavedLoginItems, Sendable {
         set { state.withLock { $0.readFailure = newValue } }
     }
 
+    var updateStatus: OSStatus {
+        get { state.withLock { $0.updateStatus } }
+        set { state.withLock { $0.updateStatus = newValue } }
+    }
+
     func add(_ item: [String: Any]) -> OSStatus { state.withLock { $0.added.append(item) }; return errSecSuccess }
     func update(_ query: [String: Any], with changes: [String: Any]) -> OSStatus {
-        state.withLock { $0.updated.append((query, changes)) }
-        return errSecSuccess
+        state.withLock {
+            $0.updated.append((query, changes))
+            return $0.updateStatus
+        }
     }
     func delete(_ query: [String: Any]) -> OSStatus {
         state.withLock { $0.deleted.append(query) }; return errSecSuccess

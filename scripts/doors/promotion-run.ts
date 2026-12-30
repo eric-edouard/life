@@ -9,6 +9,12 @@ import { z } from "zod";
 import { hostedProofFromJobs, jobsResponseSchema } from "../gates/hosted-proof";
 import { parseScriptArgs } from "../shared/script-cli";
 import { commandOf } from "./promotion-io";
+import {
+  isSpareTitle,
+  readPackageRecord,
+  spareDeadlineOf,
+  spareTitleOf,
+} from "./promotion-package";
 import { evidenceDirOf } from "./promotion-state";
 import type { SwiftReceipt } from "./promotion-swift";
 import { readSwiftReceipt } from "./promotion-swift";
@@ -19,6 +25,7 @@ const PROMOTION_GROUPS = ["static", "voice", "application", "apple"] as const;
 const STATIC_JOB_LABEL = "Static checks (Linux)";
 const WINDOWS_JOBS = "Windows install & Codex proof / ";
 const SWIFT_JOB_LABEL = "iOS & macOS Swift checks (macOS)";
+const MAC_PACKAGED_LABEL = "Mac packaged onboarding & Codex proof";
 const CANCEL_TIMEOUT_MS = 10_000;
 const WORKFLOW = ".github/workflows/portable.yml";
 const RUNS_PAGE = 5;
@@ -28,6 +35,7 @@ const FULL_NAME = "full_name";
 const HEAD_BRANCH = "head_branch";
 const HEAD_SHA = "head_sha";
 const WORKFLOW_RUNS = "workflow_runs";
+const COMPLETED_AT = "completed_at";
 const CREATED_AT = "created_at";
 /** A run created this long before the recorded dispatch is an earlier dispatch's (clock skew allowance). */
 const DISPATCH_SKEW_MS = 60_000;
@@ -45,13 +53,14 @@ const runSchema = z.object({
   id: z.number(),
   path: z.string(),
   repository: z.object({ [FULL_NAME]: z.string() }),
-  [RUN_ATTEMPT]: z.number().int().positive().default(1),
+  [RUN_ATTEMPT]: z.number().int().positive(),
   status: z.string(),
 });
 /** GitHub's jobs as the hosted proof reads them, with each job's id: an early repair reads a failed job's own log. */
 const promotionJobsSchema = z.object({
   jobs: z.array(
     jobsResponseSchema.shape.jobs.element.extend({
+      [COMPLETED_AT]: z.string().nullish(),
       id: z.number(),
       [RUNNER_NAME]: z.string().nullish(),
       steps: z.array(z.unknown()).nullish(),
@@ -61,7 +70,13 @@ const promotionJobsSchema = z.object({
 type JobRecord = z.infer<typeof promotionJobsSchema>["jobs"][number];
 const runsSchema = z.object({
   [WORKFLOW_RUNS]: z
-    .array(z.object({ [CREATED_AT]: z.string(), id: z.number() }))
+    .array(
+      z.object({
+        [CREATED_AT]: z.string(),
+        [DISPLAY_TITLE]: z.string().default(""),
+        id: z.number(),
+      })
+    )
     .optional(),
 });
 /** A baseline needs the list itself: a response without it is unreadable, never "no runs". */
@@ -80,12 +95,15 @@ interface GhReader {
   repository: string;
 }
 
+/** One GitHub call at most: a stalled one is unreadable, and never holds the promoter. */
+const GH_TIMEOUT_MS = 60_000;
+
 const ghParsed = <S extends z.ZodType>(
   io: GhReader,
   args: string[],
   schema: S
 ): z.infer<S> | undefined => {
-  const res = io.gh(args);
+  const res = io.gh(args, GH_TIMEOUT_MS);
   if (res.code !== 0) {
     return undefined;
   }
@@ -119,8 +137,8 @@ const findRun = (
   const since = (state.lastStart ?? 0) - DISPATCH_SKEW_MS;
   const ids = runs
     .filter(
-      (r: { [CREATED_AT]: string }): boolean =>
-        Date.parse(r[CREATED_AT]) >= since
+      (r: { [CREATED_AT]: string; [DISPLAY_TITLE]: string }): boolean =>
+        Date.parse(r[CREATED_AT]) >= since && !isSpareTitle(r[DISPLAY_TITLE])
     )
     .map((r: { id: number }): number => r.id)
     .filter((id: number): boolean => id > (state.priorRun ?? 0));
@@ -233,6 +251,7 @@ const startRunOn = (
   run: {
     branch: string;
     candidate: string;
+    group?: "all" | "all-without-apple";
     /** Pushes a candidate GitHub does not have yet (a picked one) instead of creating the branch at it. */
     push?: () => string;
     title?: string;
@@ -255,7 +274,7 @@ const startRunOn = (
     "--ref",
     run.branch,
     "-f",
-    "group=all",
+    `group=${run.group ?? "all"}`,
     ...(run.title === undefined ? [] : ["-f", `title=${run.title}`]),
   ]);
   return dispatched.code === 0
@@ -273,14 +292,58 @@ const isNeverStarted = (j: JobRecord): boolean =>
 const isUnpassed = (j: JobRecord): boolean =>
   j.status !== "completed" || !PASSED.includes(j.conclusion ?? "");
 
+const hasSwiftJob = (jobs: JobRecord[]): boolean =>
+  jobs.some((j: JobRecord): boolean => j.name === SWIFT_JOB_LABEL);
+
+/** Own-Mac primary run (`all-without-apple`): Static passed and GitHub has no Swift job. */
+const isSwiftPrimaryPending = (jobs: JobRecord[]): boolean =>
+  !hasSwiftJob(jobs) &&
+  jobs.some(
+    (j: JobRecord): boolean =>
+      j.name === STATIC_JOB_LABEL &&
+      j.status === "completed" &&
+      j.conclusion === "success"
+  );
+
 const isSwiftStarved = (jobs: JobRecord[]): boolean =>
   jobs.some(
     (j: JobRecord): boolean => j.name === SWIFT_JOB_LABEL && isNeverStarted(j)
   );
 
+/** Swift is still queued without a runner once Static has passed by at least `graceMs`. */
+const isSwiftQueuedFor = (
+  jobs: JobRecord[],
+  now: number,
+  graceMs: number
+): boolean => {
+  const staticJob = jobs.find(
+    (j: JobRecord): boolean =>
+      j.name === STATIC_JOB_LABEL &&
+      j.status === "completed" &&
+      j.conclusion === "success"
+  );
+  const completedAt = Date.parse(staticJob?.[COMPLETED_AT] ?? "");
+  if (!Number.isFinite(completedAt) || now - completedAt < graceMs) {
+    return false;
+  }
+  return jobs.some(
+    (j: JobRecord): boolean =>
+      j.name === SWIFT_JOB_LABEL &&
+      j.status === "queued" &&
+      (j[RUNNER_NAME] ?? "") === "" &&
+      (j.steps?.length ?? 0) === 0
+  );
+};
+
+const isPackageStarved = (jobs: JobRecord[]): boolean =>
+  jobs.some(
+    (j: JobRecord): boolean =>
+      j.name === MAC_PACKAGED_LABEL && isNeverStarted(j)
+  );
+
 /** The jobs a full run always runs beside the four groups; promotion-swift.test.ts holds them to the workflows. */
 const PACKAGED_JOBS: string[] = [
-  "Mac packaged onboarding & Codex proof",
+  MAC_PACKAGED_LABEL,
   "Android Kotlin compile (Linux)",
   ...[
     "Ask Life in the installed app on claudeAgent and a loopback model; a send refused",
@@ -310,52 +373,134 @@ const SKIPPED_BY_DESIGN = new Set([
   "failed",
 ]);
 
-/** Every other job of a full run really ran and passed: the run's own conclusion no longer says so. */
-const isRestProven = (rest: JobRecord[]): boolean =>
+/** Every job of a full run but the `settled` ones really ran and passed: the run's own conclusion no longer says so. */
+const isRestProven = (rest: JobRecord[], settled: string[]): boolean =>
   rest.every(
     ({ conclusion, name }: JobRecord): boolean =>
       conclusion === "success" || SKIPPED_BY_DESIGN.has(name)
   ) &&
-  PACKAGED_JOBS.every((name) =>
-    rest.some((j) => j.name === name && j.conclusion === "success")
+  PACKAGED_JOBS.every(
+    (name) =>
+      settled.includes(name) ||
+      rest.some((j) => j.name === name && j.conclusion === "success")
   );
 
 /**
- * The run as it counts once the owner's own Mac passed this candidate's Swift checks: its one unpassed job, Swift, which
- * GitHub never started, and the run's own conclusion, cancelled or failed for that job alone, both succeed. Anything
- * else unpassed or skipped in a full run, or a Swift job that ever had a runner or a step, changes nothing. Pure.
+ * The run as it counts once each Mac job GitHub never started was proven elsewhere (`proven`, by name: Swift by the own
+ * Mac, the packaged check by its accepted spare). Those jobs and the run's own conclusion, cancelled or failed for them
+ * alone, succeed. Anything else unpassed or skipped in a full run, or a proven job that ever had a runner or a step,
+ * changes nothing. Pure.
  */
-const settleStarvedSwift = (
+const settleStarved = (
   run: RunRecord,
   jobs: JobRecord[],
   own: {
-    isPassed: boolean;
     /** False for a scoped recheck, which skips every other group and never proves a promotion. */
     isFullRun: boolean;
-    /** The jobs of the run's earlier attempts: a rerun hides a Swift job that did run. */
+    /** The jobs of the run's earlier attempts: a rerun hides a job that did run. */
     past: JobRecord[];
+    proven: string[];
   }
 ): { jobs: JobRecord[]; run: RunRecord } => {
-  const isSwift = (j: JobRecord): boolean => j.name === SWIFT_JOB_LABEL;
-  const rest = jobs.filter((j) => !isSwift(j));
-  return own.isPassed &&
+  const names = own.proven.filter((name) =>
+    jobs.some((j) => j.name === name && isNeverStarted(j))
+  );
+  const isSwiftOmitted =
+    own.isFullRun && own.proven.includes(SWIFT_JOB_LABEL) && !hasSwiftJob(jobs);
+  const settled = isSwiftOmitted ? [...names, SWIFT_JOB_LABEL] : names;
+  const isSettled = (j: JobRecord): boolean => names.includes(j.name);
+  const rest = jobs.filter((j) => !isSettled(j));
+  const isConclusionOk =
+    names.length > 0
+      ? ["cancelled", "failure"].includes(run.conclusion ?? "")
+      : run.conclusion === "success";
+  if (
+    settled.length > 0 &&
     run.status === "completed" &&
-    ["cancelled", "failure"].includes(run.conclusion ?? "") &&
-    jobs.length - rest.length === 1 &&
-    [...jobs, ...own.past].filter(isSwift).every(isNeverStarted) &&
+    isConclusionOk &&
+    jobs.length - rest.length === names.length &&
+    [...jobs, ...own.past]
+      .filter((j: JobRecord): boolean => settled.includes(j.name))
+      .every(isNeverStarted) &&
     !rest.some(isUnpassed) &&
-    (!own.isFullRun || isRestProven(rest))
-    ? {
-        jobs: jobs.map((j: JobRecord) =>
-          isSwift(j) ? { ...j, conclusion: "success" } : j
-        ),
-        run: { ...run, conclusion: "success" },
-      }
-    : { jobs, run };
+    (!own.isFullRun || isRestProven(rest, names))
+  ) {
+    const updated = jobs.map((j: JobRecord) =>
+      isSettled(j) ? { ...j, conclusion: "success" } : j
+    );
+    if (isSwiftOmitted) {
+      updated.push({
+        [COMPLETED_AT]: null,
+        conclusion: "success",
+        id: 0,
+        name: SWIFT_JOB_LABEL,
+        [RUNNER_NAME]: "own-mac",
+        status: "completed",
+        steps: [{ name: "Run" }],
+      });
+    }
+    return { jobs: updated, run: { ...run, conclusion: "success" } };
+  }
+  return { jobs, run };
 };
 
-/** `settleStarvedSwift` with the own Mac's receipt and GitHub's earlier attempts; undefined when GitHub can't be read. */
-const settledByOwnMac = async (
+/**
+ * Whether the packaged Mac check passed by `deadline` (epoch ms) in `spare`, if it is the very run asked for `primary`:
+ * same repository, branch and commit, dispatched, titled for it, never rerun. Pure.
+ */
+const isPackagedPass = (
+  primary: RunRecord,
+  spare: RunRecord,
+  jobs: JobRecord[],
+  deadline: number
+): boolean => {
+  const [job, ...others] = jobs.filter((j) => j.name === MAC_PACKAGED_LABEL);
+  const passedAt = Date.parse(job?.[COMPLETED_AT] ?? "");
+  return (
+    spare.path.split("@")[0] === WORKFLOW &&
+    spare.event === "workflow_dispatch" &&
+    spare.repository.full_name === primary.repository.full_name &&
+    spare.head_branch === primary.head_branch &&
+    spare.head_sha === primary.head_sha &&
+    spare.display_title === spareTitleOf(primary.id) &&
+    spare[RUN_ATTEMPT] === 1 &&
+    spare.status === "completed" &&
+    spare.conclusion === "success" &&
+    job?.conclusion === "success" &&
+    others.length === 0 &&
+    passedAt <= deadline
+  );
+};
+
+/**
+ * Whether the promoter accepted a spare for this run and GitHub still says it passed in time; undefined when GitHub can't be
+ * read. The record is read again last: one withdrawn meanwhile proves nothing.
+ */
+const isSpareProven = async (
+  io: GhReader,
+  common: string,
+  run: RunRecord
+): Promise<boolean | undefined> => {
+  const record = await readPackageRecord(common, run[HEAD_SHA], run.id);
+  if (record?.isAccepted !== true || record.spare === undefined) {
+    return false;
+  }
+  const spare = readRun(io, record.spare);
+  const jobs = spare && readJobs(io, record.spare);
+  if (spare === undefined || jobs === undefined) {
+    return undefined;
+  }
+  return (
+    isPackagedPass(run, spare, jobs, spareDeadlineOf(record)) &&
+    Bun.deepEquals(
+      record,
+      await readPackageRecord(common, run[HEAD_SHA], run.id)
+    )
+  );
+};
+
+/** `settleStarved` with the own Mac's receipt, the accepted spare and GitHub's earlier attempts; undefined when GitHub can't be read. */
+const settledByOutsideProof = async (
   io: GhReader,
   common: string,
   hosted: { isFullRun: boolean; jobs: JobRecord[]; run: RunRecord }
@@ -364,7 +509,11 @@ const settledByOwnMac = async (
 > => {
   const { isFullRun, jobs, run } = hosted;
   const receipt = await readSwiftReceipt(common, run[HEAD_SHA]);
-  if (receipt?.outcome !== "passed" || !isSwiftStarved(jobs)) {
+  const isSwiftOmitted = isFullRun && !hasSwiftJob(jobs);
+  const isSwiftProven =
+    receipt?.outcome === "passed" && (isSwiftStarved(jobs) || isSwiftOmitted);
+  const isPackaged = isPackageStarved(jobs);
+  if (!isSwiftProven && !isPackaged) {
     return { jobs, receipt, run };
   }
   const past: JobRecord[] = [];
@@ -375,10 +524,15 @@ const settledByOwnMac = async (
     }
     past.push(...earlier);
   }
-  return {
-    ...settleStarvedSwift(run, jobs, { isFullRun, isPassed: true, past }),
-    receipt,
-  };
+  const isPackageProven = isPackaged && (await isSpareProven(io, common, run));
+  if (isPackageProven === undefined) {
+    return undefined;
+  }
+  const proven = [
+    ...(isSwiftProven ? [SWIFT_JOB_LABEL] : []),
+    ...(isPackageProven ? [MAC_PACKAGED_LABEL] : []),
+  ];
+  return { ...settleStarved(run, jobs, { isFullRun, past, proven }), receipt };
 };
 
 const isRunnerEnded = (j: JobRecord): boolean =>
@@ -466,8 +620,8 @@ const verifyRunOf = (
 
 /**
  * Re-reads a run from GitHub and verifies it for the candidate: the publisher and the pre-push hook call this, so a
- * production write never rests on evidence its caller wrote. The own Mac's answer for the Swift checks is read from the
- * promoter's directory in the caller's Git common directory. Exit 0 only for a verified run.
+ * production write never rests on evidence its caller wrote. The own Mac's answer for the Swift checks and the promoter's
+ * accepted spare are read from the promoter's directory in the caller's Git common directory. Exit 0 only for a verified run.
  */
 const verifyFromGitHub = async (args: string[]): Promise<0 | 1> => {
   const [runArg = "", candidate = "", branch = "", common = ""] = args;
@@ -483,7 +637,8 @@ const verifyFromGitHub = async (args: string[]): Promise<0 | 1> => {
       ".nameWithOwner",
     ]).stdout.trim();
   const io: GhReader = {
-    gh: (ghArgs: string[]) => commandOf(["gh", ...ghArgs]),
+    gh: (ghArgs, timeoutMs) =>
+      commandOf(["gh", ...ghArgs], undefined, undefined, timeoutMs),
     repository,
   };
   const run = Number(runArg);
@@ -494,7 +649,7 @@ const verifyFromGitHub = async (args: string[]): Promise<0 | 1> => {
     process.stderr.write(`run ${runArg} could not be read from GitHub\n`);
     return 1;
   }
-  const settled = await settledByOwnMac(io, common, {
+  const settled = await settledByOutsideProof(io, common, {
     isFullRun: true,
     jobs,
     run: record,
@@ -527,23 +682,62 @@ if (import.meta.main) {
   process.exitCode = command === "verify" ? await verifyFromGitHub(rest) : 2;
 }
 
+/**
+ * Whether a completed `all-without-apple` run proved every non-Swift group and packaged job (allowing a starved Mac
+ * packaged check that already has a spare). Broken or cancelled runs return false. Pure.
+ */
+const isNonSwiftProvenFor = (
+  run: RunRecord,
+  jobs: JobRecord[],
+  spare: "accepted" | "none" | "waiting"
+): boolean => {
+  if (hasSwiftJob(jobs) || run.status !== "completed") {
+    return false;
+  }
+  const groups = provenGroupsOf(run, jobs);
+  if (!["static", "voice", "application"].every((g) => groups.includes(g))) {
+    return false;
+  }
+  const answeredStarved =
+    spare !== "none" && isPackageStarved(jobs) ? [MAC_PACKAGED_LABEL] : [];
+  const rest = jobs.filter((j) => !answeredStarved.includes(j.name));
+  const isConclusionOk =
+    answeredStarved.length > 0
+      ? ["cancelled", "failure"].includes(run.conclusion ?? "")
+      : run.conclusion === "success";
+  return (
+    isConclusionOk &&
+    !rest.some(isUnpassed) &&
+    isRestProven(rest, answeredStarved)
+  );
+};
+
 export type { GhReader, JobRecord, RunRecord };
 export {
   cancelRun,
   failedJobsOf,
   findRun,
+  GH_TIMEOUT_MS,
+  hasSwiftJob,
+  isNonSwiftProvenFor,
+  isPackagedPass,
+  isPackageStarved,
+  isSwiftPrimaryPending,
+  isSwiftQueuedFor,
   isSwiftStarved,
   isUnpassed,
   latestRunOf,
+  MAC_PACKAGED_LABEL,
   PACKAGED_JOBS,
   PROMOTION_GROUPS,
   readJobs,
   readRun,
-  settledByOwnMac,
-  settleStarvedSwift,
+  settledByOutsideProof,
+  settleStarved,
   SKIPPED_BY_DESIGN,
   STATIC_JOB_LABEL,
   startRunOn,
+  SWIFT_JOB_LABEL,
   verifyRunOf,
   writeRunEvidence,
 };

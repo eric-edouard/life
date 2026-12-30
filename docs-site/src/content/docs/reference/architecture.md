@@ -70,7 +70,7 @@ The side in the first column opens the connection. Ports are on `127.0.0.1` unle
 | Web relay | Host (port 46203) | iroh; TLS ends on the host | Assistant and published-page traffic |
 | Host | Web relay | iroh | Sign-up for a web address |
 | Host | Voice server (port 47613) | REST; `GET /changes` is held open | New conversations, corrections, notification requests |
-| Voice server | Gateway (port 46201) | HTTP `GET /paired-phones/<id>` | Whether a phone is still paired |
+| Voice server | Gateway (port 46201) | HTTP `GET /paired-phones/status/<id>` | Whether a phone is still paired |
 | Voice server | Speech service (port 47614) | HTTP with a shared secret | Audio, words and voice vectors |
 | Voice server and host | Embedder (port 47615) | HTTP `POST /v1/embeddings` | Text to vectors |
 | Voice server | Push relay, or Apple with your own key | HTTPS `POST /push` (relay) or `POST /3/device/<token>` (Apple) | Phone notifications (Android always uses the relay) |

@@ -37,11 +37,16 @@ class CardRulesTest {
         assertEquals(listOf("b", "a"), plan(true, """[{"id":"b","label":"B"},{"id":"a","label":"A"}]""").optionsInOrder.map { it.id })
     }
 
-    @Test fun aCardsAnswerNamesWhoHearsHisWords() {
-        assertEquals("Tell the agent…", everyKind.first { it.agent != null }.also { assertFalse(it.isLifesOwn) }.ownWordsTitle)
-        assertEquals("Ask Life…", everyKind.first { it.isLifesOwn }.ownWordsTitle)
-        assertEquals("Tell the agent…", everyKind.first { it.agent == null && !it.isLifesOwn }.ownWordsTitle)
-        assertEquals("Ask Life…", everyKind[0].copy(agent = null, asker = "owner").ownWordsTitle)
+    @Test fun somethingElseOnlyShowsOnAgentQuestionsWithoutDraft() {
+        assertTrue(
+            everyKind.first { card ->
+                card.group == AGENT_QUESTION && card.agent != null && card.draft == null && !card.isLifesOwn &&
+                    !card.isSignIn && !card.isAdmin && card.options.none { it.verifiesOwner || it.unlocksHost }
+            }.takesSomethingElse,
+        )
+        assertFalse(everyKind.first { it.isLifesOwn }.takesSomethingElse)
+        assertFalse(everyKind.first { it.draft != null }.takesSomethingElse)
+        assertFalse(everyKind[0].copy(agent = null, asker = "owner").takesSomethingElse)
     }
 
     @Test fun hisWordsGoWithThePickedOptionOrNone() {
@@ -373,14 +378,14 @@ class CardRulesTest {
         assertTrue(show.looks)
         assertEquals("Puts this in Life’s menu bar on your computer.", missing.effect(show, now, clock24))
         assertEquals("Needs your computer to answer.", SendTap.outOfReachReason(show, missing))
-        assertEquals(AnswerOutcome(AnswerOutcome.State.LOOKING, "Waiting for your computer…"), looking(missing, show))
+        assertNull(looking(missing, show))
 
         val ready = cards.getValue("fix:messages-automation/0.26.6 25B201")
         val check = ready.options.first { it.role == Role.RUN_CHECK }
         assertEquals("Check Messages again", check.label)
         assertEquals("If access is ready, Life sends you a test message and unsends it.", ready.effect(check, now, clock24))
         assertEquals("Checking this needs your computer.", SendTap.outOfReachReason(check, ready))
-        assertEquals(AnswerOutcome(AnswerOutcome.State.LOOKING, "Checking your computer…"), looking(ready, check))
+        assertNull(looking(ready, check))
 
         // By its role, whatever its label.
         val opaque = fixCard("""[{"id":"opaque_check","label":"Run it now","looks":true,"role":"run-check"}]""")

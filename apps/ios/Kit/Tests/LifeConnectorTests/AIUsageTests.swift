@@ -125,8 +125,8 @@ private func choices() throws -> [Setting.Choice] {
 
 @Test func everyAIUsageSettingOpensItsOwnPage() throws {
     let keys = [
-        SettingsMap.memoryAI, SettingsMap.agentAI, SettingsMap.askLifeAI, SettingsMap.spendingLimit,
-        SettingsMap.limits[1],
+        SettingsMap.memoryAI, SettingsMap.agentAI, SettingsMap.askLifeAI, SettingsMap.agentAccess,
+        SettingsMap.spendingLimit, SettingsMap.limits[1],
     ]
     let rows = keys.map { #"{"key":"\#($0)","label":"","section":"ai","value":1,"isChanged":false}"# }
     let text = #"{"sections":[{"id":"ai","title":"AI"}],"settings":[\#(rows.joined(separator: ","))]}"#
@@ -134,9 +134,12 @@ private func choices() throws -> [Setting.Choice] {
     #expect(SettingsMap.place(of: keys[0], in: view)?.path == [.area(.aiUsage), .ai(.memory)])
     #expect(SettingsMap.place(of: keys[1], in: view) == .init(path: [.area(.aiUsage), .ai(.agents)], setting: nil))
     #expect(SettingsMap.place(of: keys[2], in: view) == .init(path: [.area(.aiUsage), .ai(.agents)], setting: nil))
-    #expect(SettingsMap.place(of: keys[3], in: view)?.path == [.area(.aiUsage), .ai(.spendingLimit)])
-    let limit = SettingsMap.place(of: keys[4], in: view)
-    #expect(limit?.path == [.area(.aiUsage), .more(.aiUsage), .ai(.limits)] && limit?.setting == keys[4])
+    #expect(
+        SettingsMap.place(of: keys[3], in: view)
+            == .init(path: [.area(.aiUsage), .ai(.agents)], setting: SettingsMap.agentAccess))
+    #expect(SettingsMap.place(of: keys[4], in: view)?.path == [.area(.aiUsage), .ai(.spendingLimit)])
+    let limit = SettingsMap.place(of: keys[5], in: view)
+    #expect(limit?.path == [.area(.aiUsage), .more(.aiUsage), .ai(.limits)] && limit?.setting == keys[5])
     #expect(SettingsMap.place(of: "ai", in: view)?.path == [.area(.aiUsage)])
 }
 
@@ -203,7 +206,6 @@ private func choices() throws -> [Setting.Choice] {
 }
 
 @Test func whatAnAccountKeepsIsSaidOnlyWhereLifeKnows() {
-    #expect(AccountTerms("allmodels").dataKept == "None")
     #expect(AccountTerms("openrouter", openRouterRetention: .nothing).dataKept == "None")
     #expect(AccountTerms("openrouter", openRouterRetention: .flagged).dataKept == "May keep a copy")
     #expect(AccountTerms("openrouter", openRouterRetention: .noPromise).dataKept == "May keep a copy")
@@ -267,6 +269,21 @@ private func choices() throws -> [Setting.Choice] {
         ) as? [String: Any]
     #expect(with?["acceptsRetention"] as? String == "anthropic/opus")
     #expect(with?["confirmed"] as? Bool == true)
+}
+
+@Test func openRouterDefaultRecommendationRequiresVerifiedRetention() {
+    #expect(OpenRouterPickerCatalog.defaultHeading(.nothing) == "Recommended")
+    for state in [OpenRouterRetention.flagged, .noPromise, .unknown] {
+        #expect(OpenRouterPickerCatalog.defaultHeading(state) == "Default")
+    }
+    for (ratio, words) in [
+        (0.9, "Cheaper than default"), (0.95, "Same price as default"), (1.05, "Same price as default"),
+    ] {
+        let other = OpenRouterPickerModel(
+            savedId: "a/b", catalogId: "a/b", name: "A", maker: "M", tier: "strong", priceMultiple: ratio)
+        #expect(OpenRouterPickerCatalog.priceLine(other) == words)
+        #expect(OpenRouterPickerCatalog.detailPriceLine(other) == words)
+    }
 }
 
 @Test func openRouterPickerOrdersNothingFirstAndPicksBestAlternative() {

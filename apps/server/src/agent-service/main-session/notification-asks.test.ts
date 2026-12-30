@@ -158,12 +158,12 @@ describe("away-ask-always-told: every ending owes one push", () => {
     ]);
   });
 
-  test("answered in another ask's reply: told under its own entry", async () => {
+  test("sent into a running turn: told once, under the message holding the answer", async () => {
     const chat = ask({ key: "chat", words: "Plan Saturday" });
     await flush();
     const tap = ask(TAP);
     await answered("Saturday, by train.");
-    expect(await tap).toMatchObject({ kind: "reply", text: "" });
+    expect(await tap).toMatchObject({ text: "Saturday, by train." });
     await chat;
     expect(owed()).toEqual([
       { entryId: entryOf(KEY).id, kind: "thread.answered" },

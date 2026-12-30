@@ -1,6 +1,7 @@
 import Foundation
 import Darwin
 import LifeWire
+import Synchronization
 import os
 
 /// Calls in this process share one refresh task. The app and notification extension lock the same file
@@ -16,6 +17,23 @@ public actor LifeSession {
     private let now: @Sendable () -> Date
     /// The refresh under way, with the pairing it is for: a caller for another pairing never waits on it.
     private var refreshing: (pairing: LifeEndpoint, task: Task<LifeTokens, any Error>)?
+
+    /// The direct host rejects counters received out of order. Serialize only activity writes on this session.
+    private var activityWrite: Task<Void, any Error>?
+
+    func registerActivity(_ send: @escaping @Sendable () async throws -> Void) async throws {
+        let task = Task { [activityWrite] in
+            _ = await activityWrite?.result
+            try Task.checkCancellation()
+            try await send()
+        }
+        activityWrite = task
+        try await withTaskCancellationHandler {
+            try await task.value
+        } onCancel: {
+            task.cancel()
+        }
+    }
 
     public init(
         store: any TokenStore, lockURL: URL? = nil, oauth: LifeOAuth = LifeOAuth(),
@@ -71,7 +89,9 @@ public actor LifeSession {
 
     private func refreshed(from held: LifeCredentials) async throws -> String {
         let pairing = held.endpoint
-        if let refreshing, refreshing.pairing == pairing { return try await refreshing.task.value.access }
+        if let refreshing, refreshing.pairing == pairing {
+            return try await Self.awaitCancellable(refreshing.task).access
+        }
         let (store, oauth) = (store, oauth)
         // Kept inside the task, so every caller waiting on it gets the same end: whoever asks after it ends finds the new
         // tokens, never the replaced ones.
@@ -98,7 +118,51 @@ public actor LifeSession {
             }
         }
         refreshing = (pairing, task)
-        defer { if refreshing?.task == task { refreshing = nil } }
-        return try await task.value.access
+        Task {
+            do { _ = try await task.value } catch {}
+            self.clearRefreshing(task)
+        }
+        return try await Self.awaitCancellable(task).access
+    }
+
+    private func clearRefreshing(_ task: Task<LifeTokens, any Error>) {
+        if refreshing?.task == task { refreshing = nil }
+    }
+
+    /// Waits for the shared refresh `task` while unblocking immediately on caller cancellation,
+    /// without cancelling the shared token rotation itself.
+    private static func awaitCancellable(_ task: Task<LifeTokens, any Error>) async throws -> LifeTokens {
+        try Task.checkCancellation()
+        let state = Mutex<(continuation: CheckedContinuation<LifeTokens, any Error>?, cancelled: Bool)>((nil, false))
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                let shouldCancel = state.withLock { s -> Bool in
+                    if s.cancelled { return true }
+                    s.continuation = continuation
+                    return false
+                }
+                if shouldCancel {
+                    continuation.resume(throwing: CancellationError())
+                    return
+                }
+                Task {
+                    let result: Result<LifeTokens, any Error>
+                    do {
+                        result = .success(try await task.value)
+                    } catch {
+                        result = .failure(error)
+                    }
+                    if let c = state.withLock({ $0.continuation.take() }) {
+                        c.resume(with: result)
+                    }
+                }
+            }
+        } onCancel: {
+            let c = state.withLock { s -> CheckedContinuation<LifeTokens, any Error>? in
+                s.cancelled = true
+                return s.continuation.take()
+            }
+            c?.resume(throwing: CancellationError())
+        }
     }
 }

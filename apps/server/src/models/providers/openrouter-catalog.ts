@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { clock, HOUR } from "../../core/clock";
 import { FLASH_MODEL } from "../../core/model-selection";
+import { readOpenRouterKey } from "../../core/secret";
 import { settings } from "../../core/settings";
 import type { OpenRouterSpeed } from "../../core/settings";
 
@@ -51,6 +52,7 @@ interface TokenPricing {
 }
 
 interface OpenRouterModelEntry extends TokenPricing {
+  hasTools?: boolean;
   contextLength: number;
   maxOutputTokens?: number;
   created: number;
@@ -140,6 +142,7 @@ const fetchJson = async (
   fetcher: FetchLike = fetch
 ): Promise<unknown> => {
   const res = await fetcher(url, {
+    redirect: "error",
     signal: AbortSignal.timeout(LIMITS.fetchTimeoutMs),
   });
   if (!res.ok) {
@@ -169,6 +172,7 @@ const parseModelEntry = (row: RawRecord): OpenRouterModelEntry | undefined => {
   }
   const pricing = recordOf(row.pricing);
   return {
+    hasTools: params.includes("tools"),
     contextLength: ctx,
     maxOutputTokens: numberOf(top?.[WIRE_KEYS.maxCompletionTokens]),
     created: numberOf(row.created) ?? 0,
@@ -495,12 +499,6 @@ export const providerOfHosts = (hosts: string[], keepsNothing = true) => ({
   ...(keepsNothing ? { zdr: true } : {}),
 });
 
-/** Until when the newest catalog Life read holds; none when none is current. */
-export const openRouterCatalogUntil = () => {
-  const catalog = cachedOpenRouterCatalog();
-  return catalog && catalog.fetchedAt + LIMITS.catalogTtlMs;
-};
-
 export async function readOpenRouterRoute(
   model: string,
   speed: OpenRouterSpeed,
@@ -544,6 +542,16 @@ export async function readOpenRouterRoute(
       ?.hosts ?? [];
   return {
     hosts,
+    ...(retention === "nothing" &&
+      options.pin === undefined &&
+      !hosts.length && { isWaitingForHost: true }),
+    // A parallel lookup can outlive this snapshot or the owner's consent.
+    isCurrent: () =>
+      clock().getTime() < until &&
+      catalog === cachedOpenRouterCatalog() &&
+      (fallback ||
+        retention === "nothing" ||
+        settings().openrouter?.mayKeepCopy?.includes(model) === true),
     provider: providerOfHosts(hosts, fallback || retention === "nothing"),
     until,
   };
@@ -584,6 +592,52 @@ export function openRouterLimits(
   return { context, output };
 }
 
+/** Exact chat model for a private worker. Its offline catalog may predate the selected revision. */
+export async function readIsolatedModel(model: string, pin?: string) {
+  if (
+    model.length > 256 ||
+    !/^[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*$/iu.test(model)
+  )
+    return undefined;
+  const route = await readOpenRouterRoute(
+    model,
+    settings().openrouter?.speed ?? "balanced",
+    { pin }
+  );
+  if ("pause" in route) return undefined;
+  const [host] = route.hosts;
+  const row = cachedOpenRouterCatalog()?.models.find((m) => m.id === model);
+  if (
+    host === undefined ||
+    host.length === 0 ||
+    row?.hasTools !== true ||
+    (pin !== undefined && (pin !== host || route.hosts.length !== 1))
+  )
+    return undefined;
+  const isCurrent = () => route.isCurrent() && Boolean(readOpenRouterKey());
+  if (!isCurrent()) return undefined;
+  const { context, output } = openRouterLimits(model, 0, host);
+  const contextWindow = Math.min(context, row.contextLength);
+  const maxTokens = Math.min(
+    output,
+    contextWindow,
+    row.maxOutputTokens ?? output
+  );
+  if (
+    !Number.isSafeInteger(contextWindow) ||
+    !Number.isSafeInteger(maxTokens) ||
+    maxTokens < 1
+  )
+    return undefined;
+  const metadata = {
+    contextWindow,
+    maxTokens,
+    input: row.inputPerM,
+    output: row.outputPerM,
+  };
+  return { host, isCurrent, metadata, provider: route.provider };
+}
+
 /** The name a reply from `host` carries, by the catalog. */
 export const servedNameOf = (model: string, host: string) =>
   cachedOpenRouterCatalog()
@@ -603,12 +657,11 @@ export function rethrowModelPause(error: unknown) {
 export async function isMemoryModelPaused(engine: string) {
   if (engine !== "openrouter") return false;
   const cfg = settings().openrouter;
-  return !!(
-    await readOpenRouterRoute(
-      cfg?.model ?? FLASH_MODEL,
-      cfg?.speed ?? "balanced"
-    )
-  ).pause;
+  const route = await readOpenRouterRoute(
+    cfg?.model ?? FLASH_MODEL,
+    cfg?.speed ?? "balanced"
+  );
+  return !!route.pause || route.isWaitingForHost === true;
 }
 
 const fmtUsd = (amount: number): string =>
@@ -832,6 +885,7 @@ export type {
   ResolvedOpenRouterHosts,
 };
 export {
+  cachedOpenRouterCatalog,
   ensureModelEndpoints,
   openRouterCatalogList,
   openRouterHostsOf,

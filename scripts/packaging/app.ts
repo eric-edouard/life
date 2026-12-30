@@ -18,6 +18,7 @@ import { buildServer } from "../../apps/voice-server/scripts/build-server";
 import { inHeavyLane } from "../gates/heavy-lane";
 import { MARK_SCALE } from "../gen/life-l";
 import { parseScriptArgs, timedStep } from "../shared/script-cli";
+import { stageChromeForTestingMac } from "./browser-cft";
 import { copyReleaseNotes } from "./bundle-release-notes";
 import {
   bundleBridges,
@@ -471,6 +472,15 @@ await timedStep("parallel parts", () =>
     timedStep("voice tools", unpackVoiceTools),
     timedStep("resources", copyResources),
     timedStep("embedded t3", bundleEmbeddedT3),
+    timedStep("browser (CfT)", () =>
+      stageChromeForTestingMac({
+        arch,
+        buildCache: BUILD_CACHE,
+        destDir: join(helpers, "browser"),
+        entitlementsOut: join(out, "cft.entitlements"),
+        identity,
+      })
+    ),
     // git and gog on one PATH folder; bridges build after the Swift/Bun/Git wave so 3-core runners don't thrash.
     timedStep("git", () => bundleGit(tools, BUILD_CACHE, sign)),
     timedStep("gog", () => bundleGog(tools, BUILD_CACHE, sign)),
@@ -500,6 +510,8 @@ const embeddedCatalyst = await timedStep("catalyst app", () =>
     signWith,
     skip: skipCatalyst,
     version,
+    // A release's window comes from its own job, on the Xcode it needs (release.yml, `window`).
+    window: process.env.LIFE_APP_WINDOW,
   })
 );
 if (embeddedCatalyst) {

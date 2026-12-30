@@ -14,6 +14,7 @@ import { errorOf } from "../../core/log-line";
 import {
   APP_MACHINE_DIR,
   LOGS,
+  MACHINE_DIR,
   SETUP_PAGE_FILE,
   WINDOWS,
 } from "../../core/platform";
@@ -24,11 +25,11 @@ import {
   readComputerHandoff,
   readComputerHandoffs,
 } from "../../memory/asks/computer-handoff";
-import { isBackupKeyUnsaved } from "../backups/backup";
-import { isMoveParked } from "../backups/move-lease";
+import { hasParkedMarker } from "../backups/move-lease";
 import { hasPairedPhone } from "../connector/oauth-store";
 import { integrationsNow } from "../integrations/integrations";
 import { runningImport } from "../integrations/unfinished-imports";
+import { isBackupKeyUnsaved } from "../platform/backup-target";
 import { readRestartAsked } from "../platform/bridge-restart";
 import {
   onLines,
@@ -65,6 +66,8 @@ import {
 import { diagnosticsRecordOf } from "./diagnostics";
 import { removeRunKey, writeRunKey } from "./launch-at-login";
 import { recordingsJobOf } from "./recordings";
+import { readSetupCursor } from "./setup-cursor";
+import type { SetupCursor } from "./setup-cursor";
 import { serveSetup } from "./setup-server";
 import { answerWithin, MENU_READ_MS, supervisorOf } from "./supervisor-loop";
 import type {
@@ -207,6 +210,8 @@ export interface StartupSetupState {
   moveParked?: boolean;
   needsSpeechRecheck: boolean;
   phonePaired: boolean;
+  /** Durable machine-local first-run cursor, or null when missing/invalid. */
+  setupCursor?: SetupCursor | null;
   started: boolean;
 }
 
@@ -218,19 +223,24 @@ export function startupPageOf(
     return { open: true, step: "move" };
   }
   if (state.started && state.isBackupKeyUnsaved) {
-    return { open: true, step: "backup" };
+    return { open: true, step: undefined };
   }
   if (state.started && state.needsSpeechRecheck) {
     return { open: true, step: "langs" };
   }
-  if (!(state.started && state.phonePaired)) {
-    return { open: true, step: state.started ? "pair" : undefined };
+  if (state.started && state.phonePaired) {
+    return { open: false };
   }
-  return { open: false };
+  if (state.started && state.setupCursor === "done") {
+    return { open: false };
+  }
+  return { open: true, step: undefined };
 }
 
 /** Fast local check (no CLI probes, no network, no child startup) used to open setup immediately at launch. */
-export function readStartupSetupState(): StartupSetupState {
+export function readStartupSetupState(
+  machineDir = MACHINE_DIR
+): StartupSetupState {
   const started = isSetUp();
   const phonePaired = hasPairedPhone();
   const needsSpeechRecheck =
@@ -239,9 +249,10 @@ export function readStartupSetupState(): StartupSetupState {
     speechToRecheck() !== undefined;
   return {
     isBackupKeyUnsaved: isBackupKeyUnsaved(),
-    moveParked: isMoveParked(),
+    moveParked: hasParkedMarker(machineDir),
     needsSpeechRecheck,
     phonePaired,
+    setupCursor: readSetupCursor(machineDir),
     started,
   };
 }
@@ -318,6 +329,7 @@ export function startupSetupOpenerOf(deps: {
       backupKeyUnsaved?: boolean;
       moveParked?: boolean;
       phonePaired: boolean;
+      setupCursor?: SetupCursor | null;
       started: boolean;
     }): Promise<InitialSetupOutcome> => {
       if (status !== "pending") {
@@ -328,6 +340,10 @@ export function startupSetupOpenerOf(deps: {
         moveParked: answer.moveParked === true,
         needsSpeechRecheck: false,
         phonePaired: answer.phonePaired,
+        setupCursor:
+          answer.setupCursor !== undefined
+            ? answer.setupCursor
+            : readSetupCursor(),
         started: answer.started,
       });
     },
@@ -494,10 +510,16 @@ export function lifeUrlOf(
 ): string {
   try {
     const state = readState();
+    const hasUnfinishedCursor =
+      state.setupCursor !== null &&
+      state.setupCursor !== undefined &&
+      state.setupCursor !== "done" &&
+      !state.phonePaired;
     if (
       state.started &&
       !state.isBackupKeyUnsaved &&
-      state.moveParked !== true
+      state.moveParked !== true &&
+      !hasUnfinishedCursor
     ) {
       return url.replace("/#", "/overview#");
     }

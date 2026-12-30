@@ -27,9 +27,13 @@ struct DictationField: View {
     var send: (() -> Void)?
     /// The caller's own run, for one that also writes at the caret (`FieldDictationRun.insert`).
     var heldRun: FieldDictationRun?
+    /// Stable recovery key so failed dictation audio restores only to this field.
+    var recoveryTarget: String? = nil
     /// A private chat never enters dictation or its recovery store.
     var typingOnly = false
 
+    @FocusState private var ownFocus: Bool
+    private var focus: FocusState<Bool>.Binding { focused ?? $ownFocus }
     @State private var ownRun = FieldDictationRun()
     private var run: FieldDictationRun { heldRun ?? ownRun }
 
@@ -47,7 +51,7 @@ struct DictationField: View {
             if let problem = dictation.problem {
                 ProblemLine(
                     problem: problem,
-                    fix: { run.fix(problem, text: text, focused: focused) },
+                    fix: { run.fix(problem, text: text, isFocused: focus.wrappedValue) },
                     discard: { run.cancel() }
                 ).appears()
             }
@@ -70,19 +74,23 @@ struct DictationField: View {
                 DictationKeys(
                     dictation: dictation, hasWords: !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                     send: send
-                ) { run.start(text: text, focused: focused) }
+                ) { run.start(text: text, isFocused: focus.wrappedValue) }
+                .zIndex(1)
             }
         }
         .modifier(
             Dictating(
-                run: run, text: $text, listens: listens, focused: focused, resetKey: "", target: .field
+                run: run, text: $text, listens: listens, focused: focused, resetKey: "",
+                recoveryTarget: recoveryTarget ?? "field:\(label ?? prompt)", target: .field
             ) { _ in send?() })
     }
 
-    @ViewBuilder private var field: some View {
-        let field = TextField(prompt, text: $text, selection: run.selectionBinding, axis: axis).tint(Palette.fg)
+    private var field: some View {
+        TextField(prompt, text: $text, selection: run.selectionBinding, axis: axis).tint(Palette.fg)
             .accessibilityLabel(label ?? prompt)
-        if let focused { field.focused(focused) } else { field }
+            // As tall as its words: the page it stands on scrolls.
+            .shows(landed: run.landedWords, in: text, lines: .max)
+            .focused(focus)
     }
 }
 
@@ -117,6 +125,8 @@ struct DictationField: View {
             set: { self.selection = $0 }
         )
     }
+    /// The last words put in the field, for the field to fade them in and scroll to their end.
+    private(set) var landedWords: LandedWords?
     /// The field's text as unsure words left it.
     private var unsureText: String?
     /// The text and caret when the run started: the keyboard goes away while he speaks, and the words land there
@@ -130,14 +140,15 @@ struct DictationField: View {
     }
 
     /// A run from rest.
-    func start(text: String, focused: FocusState<Bool>.Binding?) {
-        keepCaret(text: text, focused: focused)
+    func start(text: String, isFocused: Bool) {
+        keepCaret(text: text, isFocused: isFocused)
         dictation.start()
     }
 
-    /// Keeps the caret for the words without toggling the keyboard: focused stays focused, unfocused stays at the bottom.
-    private func keepCaret(text: String, focused: FocusState<Bool>.Binding?) {
-        caret = (text, selection)
+    /// Keeps the caret for the words without toggling the keyboard. A field he is not in has no caret of his: SwiftUI
+    /// gives one after its first letter to a text he never touched, which cut that text in two. The words go at the end.
+    private func keepCaret(text: String, isFocused: Bool) {
+        caret = (text, isFocused ? selection : nil)
     }
 
     /// `words` at his caret, in place of what he selected; the caret goes after them.
@@ -153,13 +164,13 @@ struct DictationField: View {
     /// The words at the caret he left, then, for a run stopped by Send, the Send, which reads the text with them.
     /// Never drops landed words when `keptCaret` is nil (e.g. after recovery retry or view reload): appends to the
     /// draft instead, and deletes the on-disk recovery file ONLY after insertion succeeds.
-    /// Returns `false` if this `landed` result was already claimed by another mounted composer sharing this run.
+    /// Returns `false` if this field cannot claim the result.
     @discardableResult
     func land(
-        _ landed: Dictation.Landed, in text: Binding<String>, target: Dictation.Target,
+        _ landed: Dictation.Landed, in text: Binding<String>, target: Dictation.Target, destination: String?,
         send: ((String) -> Void)?
     ) -> Bool {
-        guard dictation.claimLanded(landed) else { return false }
+        guard dictation.claimLanded(landed, in: destination) else { return false }
         let kept = keptCaret ?? (text: text.wrappedValue, selection: nil)
         caret = nil
         let willSend = dictation.shouldSend(landed, to: target)
@@ -170,6 +181,9 @@ struct DictationField: View {
             if !willSend {
                 text.wrappedValue = completed
                 setSelection(TextSelection(insertionPoint: landing.caret))
+                landedWords = LandedWords(
+                    landed.words.trimmingCharacters(in: .whitespacesAndNewlines), endingAt: landing.caret, in: completed
+                )
             }
             hasDictatedText = true
             dictation.confirmLanded(landed.recoveryID)
@@ -180,6 +194,7 @@ struct DictationField: View {
             if !willSend {
                 text.wrappedValue = completed
                 setSelection(TextSelection(insertionPoint: completed.endIndex))
+                landedWords = LandedWords(trimmed, endingAt: completed.endIndex, in: completed)
             }
             hasDictatedText = true
             dictation.confirmLanded(landed.recoveryID)
@@ -225,8 +240,8 @@ struct DictationField: View {
         dictation.suspend(clearProblem: clearProblem)
     }
 
-    func fix(_ problem: Dictation.Problem, text: String, focused: FocusState<Bool>.Binding?) {
-        if problem == .notWritten { keepCaret(text: text, focused: focused) }  // Speak again starts a run
+    func fix(_ problem: Dictation.Problem, text: String, isFocused: Bool) {
+        if problem == .notWritten { keepCaret(text: text, isFocused: isFocused) }  // Speak again starts a run
         dictation.fix(openSettings: openAppSettings)
     }
 }

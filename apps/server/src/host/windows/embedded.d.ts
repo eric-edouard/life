@@ -29,8 +29,13 @@ declare module "*/setup.js" {
 declare module "*/setup-actions.js" {
   export function googleSignInWhy(said: string): string;
   export function createSetupActions(ctx: Record<string, unknown>): {
+    activityScanTap: (action: string) => Promise<void>;
+    clearActivityScan: () => void;
+    syncActivityScan: (step: string) => void;
     connectAll: (signal?: AbortSignal) => Promise<void>;
     connectAnotherGoogle: (signal?: AbortSignal) => Promise<void>;
+    deferAi: () => Promise<void>;
+    readFolders: (isQuiet?: boolean, direction?: number) => Promise<void>;
   };
   const path: string;
   export default path;
@@ -67,6 +72,7 @@ declare module "*/setup-state.js" {
     name: string;
   }[];
   export const enterPair: (app: { phonePaired?: boolean } | null) => void;
+  export const hasEnabledSources: () => boolean;
   export const hasPairedPendantIn: (
     ints:
       | readonly {
@@ -81,17 +87,28 @@ declare module "*/setup-state.js" {
       | null
       | undefined
   ) => boolean;
+  export const hasUnfinishedFirstRun: () => boolean;
+  export const integrationWithId: (
+    id: string
+  ) => Record<string, unknown> | undefined;
+  export const sources: () => Record<string, unknown>[];
+  export const isHistoryEligible: () => boolean;
+  export const isMemoryAiReady: () => boolean;
+  export const isPaidHistory: () => boolean;
   export const notePhoneOnPairStep: (app: {
     phonePaired?: boolean;
     started?: boolean;
   }) => boolean;
-  export const nextStep: () => string;
+  export const nextStep: () => string | null;
   export const isAlone: () => boolean;
   export const isKnown: (id: string) => boolean;
   export const live: () => string[];
   export const phoneOriginProblem: () => string;
+  export const picked: () => { from: string; usd?: number } | null;
+  export const progressDotKeyOf: (step: string) => string;
   export const progressSteps: () => string[];
   export const savedStepOf: (id: string) => string;
+  export const skipAppsDestination: () => string | null;
   export const needsIdentity: () => boolean;
   export const stepNow: () => string;
   const path: string;

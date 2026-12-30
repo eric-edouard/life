@@ -75,11 +75,17 @@ export async function deleteFromMemoryAndTodoItems(
   {
     mayRemoveSavedLine = false,
     onDeleted,
-  }: { mayRemoveSavedLine?: boolean; onDeleted?: () => void } = {}
+    onPlanned,
+  }: {
+    mayRemoveSavedLine?: boolean;
+    onDeleted?: () => void;
+    onPlanned?: (refs: readonly string[]) => void;
+  } = {}
 ) {
   const done = await deleteFromMemory(ask, {
     addOnShownDerivedOf,
     mayRemoveSavedLine,
+    onPlanned,
     thread,
   });
   if (!("reindexed" in done)) {

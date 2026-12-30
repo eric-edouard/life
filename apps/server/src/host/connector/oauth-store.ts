@@ -1,3 +1,4 @@
+import { randomBytes, randomInt } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 
@@ -5,11 +6,14 @@ import { z } from "zod";
 
 import { forgetRingingPhone } from "../../agent-service-reads/reminder-ringing";
 import { clock, DAY, MIN } from "../../core/clock";
+import { digest } from "../../core/hash";
 import { withSyncLock } from "../../core/lock";
 import { notDone } from "../../core/refused";
 import { SECRETS, writePrivate, writeSecret } from "../../core/secret";
 import type { OwnerChangeFrom } from "../../records/owner-change";
 import { recordOwnerChange } from "../health/owner-changes";
+import { forgetActivityBinding } from "./activity-binding";
+import { createActivityProof, forgetActivityProof } from "./activity-direct";
 
 // File-backed OAuth state (`SECRETS.oauth`): paired apps, refresh grants, signing key and Mac-link phone ids.
 // Shared by the HTTP OAuth issuer (`host/http/oauth.ts`) and non-HTTP host callers without crossing up into `host/http/`.
@@ -79,7 +83,95 @@ export const Stored = z.object({
 export type Stored = z.infer<typeof Stored>;
 
 /** How long a refresh token lives unused: each use makes a new one, so an app stays paired while it is used. */
+export const SCOPE = "life:read";
 export const REFRESH_MS = 90 * DAY;
+export const PAIRING_MS = 5 * MIN;
+
+/** What a pairing code is made of: no 0/O or 1/I to misread. */
+const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const hashPairing = (s: string) => digest("sha256", s, 64);
+
+/**
+ * A new pairing code (6 letters and digits, 5 minutes, a few tries), for the owner to type on the approval page. Paired
+ * with an agent's name, the app's tokens carry it (the `agent` claim). A --link QR also holds a separate phone proof;
+ * its hash is kept here. The displayed code alone approves an ordinary app, never new phone authority.
+ */
+export function pair(
+  agent?: string,
+  now = clock().getTime(),
+  phoneProof?: string,
+  satelliteProof?: string,
+  macAppProof?: string,
+  direct?: { origin: string; activityProof: string }
+) {
+  if (
+    (direct && phoneProof === undefined) ||
+    !hasSingleKind(agent, phoneProof, satelliteProof, macAppProof)
+  )
+    throw new Error("pairing kinds cannot be combined");
+  const code = Array.from(
+    { length: 6 },
+    () => ALPHABET[randomInt(ALPHABET.length)]
+  ).join("");
+  const id = randomBytes(24).toString("base64url");
+  if (direct) createActivityProof(id, direct.origin, direct.activityProof);
+  try {
+    updateOAuthState((s) => ({
+      ...s,
+      pairing: {
+        agent,
+        expires: now + PAIRING_MS,
+        hash: hashPairing(code),
+        id,
+        phoneProofHash:
+          phoneProof !== undefined ? hashPairing(phoneProof) : undefined,
+        satelliteProofHash:
+          satelliteProof !== undefined
+            ? hashPairing(satelliteProof)
+            : undefined,
+        macAppProofHash:
+          macAppProof !== undefined ? hashPairing(macAppProof) : undefined,
+        tries: 0,
+      },
+    }));
+  } catch (error) {
+    if (direct) forgetActivityProof(id);
+    throw error;
+  }
+  return code;
+}
+
+/** Mint the enrollment proof independently of the phone proof sent over HTTPS. */
+export function pairPhone(directOrigin?: string) {
+  const phoneProof = randomBytes(32).toString("base64url");
+  const direct =
+    directOrigin !== undefined
+      ? {
+          origin: directOrigin,
+          activityProof: randomBytes(32).toString("base64url"),
+        }
+      : undefined;
+  const code = pair(
+    undefined,
+    undefined,
+    phoneProof,
+    undefined,
+    undefined,
+    direct
+  );
+  return { activityProof: direct?.activityProof, code, phoneProof };
+}
+
+/**
+ * Mints a fresh ordinary-app pairing code (6 letters and digits, 5 minutes, one use, never phone authority) with its
+ * expiry instant, for the owner's phone (`mint_pairing_code`).
+ */
+export const mintPairingCode = (
+  now: number = clock().getTime()
+): { code: string; expiresAt: string } => {
+  const code = pair(undefined, now);
+  return { code, expiresAt: new Date(now + PAIRING_MS).toISOString() };
+};
 /** How many wrong codes end the one waiting. */
 export const PAIRING_TRIES = 5;
 export const linkChecks = new Set<(state: Stored) => void>();
@@ -143,11 +235,33 @@ function withOAuthStateAt<T>(
 ): T {
   mkdirSync(dirname(oauthPath), { mode: 0o700, recursive: true });
   const committed = withSyncLock(`${oauthPath}.lock`, () => {
-    const { next, result } = change(readOAuthStateAt(oauthPath));
+    const previous = readOAuthStateAt(oauthPath);
+    const { next, result } = change(previous);
     if (next) {
       const text = `${JSON.stringify(next, null, 2)}\n`;
       if (oauthPath === SECRETS.oauth) {
         writeSecret("oauth", text);
+        const pending = previous.pairing?.id;
+        if (
+          pending !== undefined &&
+          pending !== next.pairing?.id &&
+          !Object.entries(next.grants ?? {}).some(
+            ([id, grant]) => grant.id === pending && isPhoneClient(next, id)
+          )
+        )
+          forgetActivityProof(pending);
+        // Revocation and re-pairing change the grant. An obsolete binding is never authorized even if cleanup fails.
+        for (const id of Object.keys(previous.clients)) {
+          if (
+            isPhoneClient(previous, id) &&
+            (!isPhoneClient(next, id) ||
+              previous.grants?.[id]?.id !== next.grants?.[id]?.id)
+          ) {
+            forgetActivityBinding(id);
+            const grant = previous.grants?.[id]?.id;
+            if (grant !== undefined) forgetActivityProof(grant);
+          }
+        }
       } else {
         writePrivate(oauthPath, text);
       }
@@ -582,7 +696,13 @@ export function revokePairedApp(
     }
     return { next, result: { name: appNameOf(s, client), removed } };
   });
-  for (const id of removed) forgetRingingPhone(id);
+  const forgottenTokens: Record<string, string> = {};
+  for (const id of removed) {
+    const token = forgetRingingPhone(id);
+    if (token !== undefined && token !== "") {
+      forgottenTokens[id] = token;
+    }
+  }
   recordOwnerChange({
     act: "paired-app",
     allowedBy,
@@ -590,7 +710,13 @@ export function revokePairedApp(
     ref: client,
     what: `revoked ${name}`,
   });
-  return { client, name, revoked: true };
+  return {
+    client,
+    forgottenTokens,
+    name,
+    removed: [...removed],
+    revoked: true,
+  };
 }
 
 const endpointsOf = (

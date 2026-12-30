@@ -14,7 +14,7 @@ const SERVER = join(import.meta.dir, "../..");
 const WRITERS: Record<string, number> = {
   "agent-service/assignments/assignment-writes.ts": 4,
   "agent-service/registered-agent-tools/create-matter.ts": 2,
-  "host/matters/matter-waits.ts": 1,
+  "host/matters/matter-waits.ts": 2,
   "memory/matters/close-junked-matters.ts": 1,
   "memory/observer/matter-arrival.ts": 1,
   "memory/matters/matter-controls.ts": 1,

@@ -6,6 +6,7 @@
 import Foundation
 import Synchronization
 import Testing
+import Wire
 
 let lifeA = testURL("https://life-a.example.test")
 
@@ -318,6 +319,14 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func reconnectMessagingNetwork(_: NetworkReconnectRequest) async throws -> NetworkReconnectReply {
         try await decodeWire(try wireText("life/reconnect_messaging_network_done.json"), as: NetworkReconnectReply.self)
     }
+    func removeMessagingNetwork(_ request: NetworkRemoveRequest) async throws -> NetworkRemoveReply {
+        NetworkRemoveReply(network: request.network, label: request.network.capitalized, removed: true)
+    }
+    func estimateHistory(from: String) async throws -> HistoryEstimate {
+        HistoryEstimate(
+            from: from, hours: 3, tokens: 6_000_000, usd: 4.2, engine: "openrouter", engineLabel: "OpenRouter",
+            isBilled: true)
+    }
     func webAddressProof(_: WebAddressProof.Proof?, for _: PairingTarget)
         -> WebAddressProof.Answer
     { .later }
@@ -334,20 +343,34 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         SiteSignIn.Answer(outcome: .signedIn, why: "signed in")
     }
     func runAsAdmin(_: AdminRun.Form, for _: PairingTarget) -> AdminRun.Answer { .init(outcome: .accepted) }
+    var codeRead: @Sendable () throws -> CodeSaves? = { throw MCPError.notPaired }
+    var codeWrite: @Sendable (CodeSaves.Change) throws -> Void = { _ in throw MCPError.notPaired }
+    func readCodeSaves(for target: PairingTarget) throws -> CodeSaves? { try codeRead() }
+    func changeCodeSaves(_ change: CodeSaves.Change, for target: PairingTarget) throws { try codeWrite(change) }
     func readOnePasswordStatus() -> VaultOnePassword.Status { Self.noOnePassword }
     func connectOnePassword(_: VaultOnePassword.Connect) -> VaultOnePassword.Status { Self.noOnePassword }
     func disconnectOnePassword() -> VaultOnePassword.Status { Self.noOnePassword }
-    func readHostBackup() -> HostBackup { HostBackup(folders: []) }
-    func startHostBackup(_: String) -> String { "made-up" }
-    func saidBackupKeyKept() { /* nothing to answer */  }
+    func readRetainedSessions() -> [SiteSignIn.RetainedSession] { [] }
+    func revokeRetainedSession(id _: String) -> SiteSignIn.RevokeSessionOutcome { .revoked }
+    var hostBackupRead: @Sendable () async throws -> HostBackup = { HostBackup(folders: []) }
+    var hostBackupStart: @Sendable (String) async throws -> String = { _ in "made-up" }
+    var hostBackupKeySaved: @Sendable (String) async throws -> Void = { _ in }
+    func readHostBackup() async throws -> HostBackup { try await hostBackupRead() }
+    func startHostBackup(_ folder: String) async throws -> String { try await hostBackupStart(folder) }
+    func saidBackupKeyKept(keyId: String) async throws { try await hostBackupKeySaved(keyId) }
     func readComputerSignIn() -> ComputerSignInOffer { ComputerSignInOffer(accounts: []) }
     func startComputerSignIn(_: [String: String]) -> ComputerSignInStart { ComputerSignInStart(atComputer: true) }
     func finishComputerSignIn(flow _: String, callback _: String) { /* nothing to answer */  }
     func cancelComputerSignIn(flow _: String) { /* nothing to answer */  }
     func sendTestNotification() -> Bool { true }
-    func reportToDeveloper(_: PhoneReport) {}
+    func reportToDeveloper(_: PhoneReport.Submission) {}
+    func readActivityOffer() -> ActivityOffer? { nil }
+    func confirmActivity(_: ActivityConfirmation?) {}
     func setLiveActivityToken(_: String, askId _: UUID?) {
         // Test double: live activity registration is verified separately.
+    }
+    func clearLiveActivityTokens() {
+        // Test double: live activity clearing is verified separately.
     }
     /// A view of his computer: what `ComputerScreenViewTests` says of it.
     let computer = FakeComputer()
@@ -379,7 +402,6 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     }
     /// A push's read falls back to the ordinary thread read.
     var notifiedRead: ThreadRead?
-    let notifiedStops = Mutex<[String]>([])
     let reminderAnswers = Mutex<[ReminderAnswer]>([])
     /// What Life says back to each tap, in order; none left: out of reach.
     let reminderReplies = Mutex<[ReminderAnswered]>([])
@@ -401,10 +423,6 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         if let why = ringingRefusal.withLock({ $0 }) { throw why }
         guard let plan = rings.withLock({ $0 }) else { throw URLError(.cannotConnectToHost) }
         return plan
-    }
-    func stopNotifiedAsk(key: String, for _: PairingTarget) async throws -> Bool {
-        notifiedStops.withLock { $0.append(key) }
-        return true
     }
 
     func readLifeConversation(pushId _: String, for _: PairingTarget, timeout _: TimeInterval?) async throws
@@ -608,7 +626,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
     }
     #expect(life.keys.withLock { $0 } == ["tap-k01", "tap-k01"])
     #expect(failure.isSameTap)
-    #expect(DraftDelivery(state) == .mayHaveGone)
+    #expect(DraftDelivery(state) == .mayHaveGone())
 
     let kept = ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "k01-flush-\(UUID())"))
     let (cards, queuedKey) = try await MainActor.run {
@@ -897,6 +915,7 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
     }
     let remainder = try #require(failure.stopped?.remainder)
     #expect(DraftDelivery(state) == .partlySent(sent: 1, of: 3))
+    #expect(failure.reason == "1 of 3 sent. Mai Tran wrote since.")
     #expect(!DraftDelivery(state).isDrafted(bubble: 0) && DraftDelivery(state).isDrafted(bubble: 1))
     #expect(failure.canTryAgain)
 
@@ -910,23 +929,27 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
         Issue.record("\(gone)")
         return
     }
-    #expect(DraftDelivery(gone) == .mayHaveGone)
+    #expect(DraftDelivery(gone) == .mayHaveGone(confirmed: 1))
+    #expect(!DraftDelivery(gone).isDrafted(bubble: 0) && DraftDelivery(gone).isDrafted(bubble: 1))
     #expect(!mayHave.canTryAgain)
 }
 
-/// A run's `confirmed` of a bubble before its last is never `sent`: only the last bubble's is. Its bubbles go solid one
-/// by one, as each is handed (decisions.md: each bubble turns from draft to sent as it goes).
+/// A run's `confirmed` of a bubble before its last is never `sent`: only the last bubble's is. Bubbles turn solid one
+/// by one only when confirmed; handed over but not confirmed stays dashed.
 @Test func aRunIsSentOnlyOnceItsLastBubbleIsConfirmed() {
     let at = Date(timeIntervalSince1970: 0)
     var state = ActionState<ActionProof>.running(steps: [], limit: nil)
     state.apply(.passed("handed", at: at, detail: [:]))
-    #expect(DraftDelivery(state) == .handed(bubbles: 1))
+    #expect(DraftDelivery(state) == .handed(bubbles: 1, confirmed: 0))
+    #expect(DraftDelivery(state).isDrafted(bubble: 0))
     state.apply(.passed("confirmed", at: at.addingTimeInterval(1), detail: ["part": "1", "of": "3"]))
     let first = DraftDelivery(state)
-    #expect(first == .handed(bubbles: 1))
+    #expect(first == .handed(bubbles: 1, confirmed: 1))
     #expect(!first.isDrafted(bubble: 0) && first.isDrafted(bubble: 1) && first.isDrafted(bubble: 2))
     state.apply(.passed("handed", at: at.addingTimeInterval(2), detail: [:]))
-    #expect(DraftDelivery(state) == .handed(bubbles: 2) && DraftDelivery(state).isDrafted(bubble: 2))
+    #expect(
+        DraftDelivery(state) == .handed(bubbles: 2, confirmed: 1) && DraftDelivery(state).isDrafted(bubble: 1)
+            && DraftDelivery(state).isDrafted(bubble: 2))
     state.apply(.passed("confirmed", at: at.addingTimeInterval(3), detail: ["part": "3", "of": "3"]))
     #expect(DraftDelivery(state) == .sent)
 }
@@ -938,4 +961,24 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
     // The first one's Undo, tapped after the second skip.
     _ = try await life.changeSkippedSetupStep("power", isSkipped: false)
     #expect(try await life.readSkippedSetupSteps() == .list([.string("reach")]))
+}
+
+@Test func retainedSessionsAndRevokeWireFormatMatchServer() throws {
+    let sessionsJSON = Data(
+        """
+        {"sessions":[{"id":"prof_0123456789abcdef01234567","origin":"https://www.example.com","account":"ines@example.com","createdAt":"2026-12-30T00:00:00Z","lastUsedAt":"2026-12-30T01:00:00Z","state":"active","createdByRef":"dec_1"}]}
+        """.utf8)
+    let listed = try JSONDecoder.json().decode(SiteSignIn.RetainedSessionsAnswer.self, from: sessionsJSON)
+    #expect(listed.sessions.count == 1)
+    #expect(listed.sessions[0].siteLabel == "example.com")
+    #expect(listed.sessions[0].host == "www.example.com")
+    let revoked = try JSONDecoder.json().decode(
+        SiteSignIn.RevokeSessionAnswer.self, from: Data(#"{"outcome":"revoked"}"#.utf8))
+    #expect(revoked.outcome == .revoked)
+    let pending = try JSONDecoder.json().decode(
+        SiteSignIn.RevokeSessionAnswer.self, from: Data(#"{"outcome":"pending"}"#.utf8))
+    #expect(pending.outcome == .pending)
+    let future = try JSONDecoder.json().decode(
+        SiteSignIn.RevokeSessionAnswer.self, from: Data(#"{"outcome":"future_state"}"#.utf8))
+    #expect(future.outcome == .unknown)
 }

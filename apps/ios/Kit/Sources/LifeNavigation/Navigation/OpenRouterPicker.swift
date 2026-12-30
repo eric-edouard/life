@@ -174,11 +174,15 @@ public enum OpenRouterPickerCatalog {
         }
     }
 
+    public static func defaultHeading(_ retention: OpenRouterRetention) -> String {
+        retention == .nothing ? "Recommended" : "Default"
+    }
+
     public static func priceLine(_ model: OpenRouterPickerModel) -> String? {
         if model.isRecommended { return "Best value" }
         guard let mult = model.priceMultiple else { return nil }
-        if mult < 0.95 { return "Cheaper than recommended" }
-        if mult <= 1.05 { return "Same price as recommended" }
+        if mult < 0.95 { return "Cheaper than default" }
+        if mult <= 1.05 { return "Same price as default" }
         if mult >= 10 { return "About \(Int(mult.rounded()))× the price" }
         return String(format: "About %.1f× the price", mult)
     }

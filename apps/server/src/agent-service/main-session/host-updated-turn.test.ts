@@ -22,6 +22,7 @@ import { sha256Hex } from "../../core/hash";
 import { setSettings, settings } from "../../core/settings";
 import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/matters/instructions";
+import { activeTurnOf } from "../agent-turns/active-turns";
 import { endTurnsCutByRestart } from "../agent-turns/recover-agent-turns";
 import { claimAgentTurn } from "../agent-turns/run-agent-turn";
 import { CUT_ALWAYS_CAUSES, turnRuleOf } from "../agent-turns/turn-modes";
@@ -953,4 +954,34 @@ describe("standing instructions, visual blocks, suppression, fallback & push beh
       rmSync(instDir, { force: true, recursive: true });
     }
   });
+});
+
+test("the update timeout closes tool access before waiting for cancellation", async () => {
+  const exit = Promise.withResolvers<{ ok: boolean }>();
+  const cancelling = Promise.withResolvers<void>();
+  const { runtime, calls } = makeFakeRuntime(() => exit.promise);
+  const service = makeService(runtime);
+  runtime.cancel = async () => {
+    cancelling.resolve();
+    await exit.promise;
+  };
+  writeVerifiedUpdate(tempDir);
+  recordVerifiedHostUpdate(service.db, {
+    now: NOW,
+    readNotes: () => FIXTURE_FEATURE_NOTES,
+    stateDir: tempDir,
+  });
+  const result = runPendingHostUpdatedTurn(service, {
+    isAgentsOn: () => true,
+    timeoutMs: 5,
+  });
+  try {
+    await Promise.race([cancelling.promise, result]);
+    const turn = calls[0]?.agent.turnId;
+    if (turn === undefined) throw new Error("Missing update turn");
+    expect(activeTurnOf(service.db, turn)?.isToolAccessClosed).toBe(true);
+  } finally {
+    exit.resolve({ ok: false });
+    await result;
+  }
 });

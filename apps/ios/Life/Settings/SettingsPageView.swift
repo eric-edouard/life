@@ -73,6 +73,7 @@ struct SettingsPageView: View {
         case .preferences: PreferencesPage()
         case .learnedSkill(let id): LearnedSkillPage(id: id)
         case .preference(let key): PreferenceDetailPage(key: key)
+        case .codes: OwnerCodesPage()
         case .vault: SavedLoginsPage()
         case .updates: UpdatesPage()
         case .ownerVoice: HeyLifePage()
@@ -102,6 +103,9 @@ struct SettingsPageView: View {
         case .connectionDetails: ConnectionDetailsPage()
         case .goalEdit(let number): GoalEditRoute(number: number)
         case .addLanguage: AddLanguageRoute()
+        case .plugins: PluginsPage()
+        case .plugin(let id): PluginPage(pluginID: id)
+        case .pluginVoice(let pluginID, let settingKey): PluginVoicePage(pluginID: pluginID, settingKey: settingKey)
         #if DEBUG
             case .captureDump: CaptureDump()
         #endif
@@ -113,7 +117,8 @@ extension SettingsPath {
     /// What "Ask for any change" is about on this page.
     var ask: SettingsAsk {
         switch self {
-        case .area(let area), .defaults(let area): area.ask
+        case .area(let area): area.ask
+        case .defaults(let area): area?.ask ?? .home
         case .more(let area): area.ask
         case .ai: .aiUsage
         case .value(SettingsMap.notificationWording), .value(SettingsMap.nightlyReport), .messageNotifications:
@@ -122,7 +127,7 @@ extension SettingsPath {
             .speechToText, .recordingPrivacy, .newVoices:
             .pendant
         case .phone, .textAndSpacing: .phone
-        case .privacy(.connectedApps), .vault: .security
+        case .privacy(.connectedApps), .vault, .codes: .security
         case .privacy, .profile, .goalEdit, .addLanguage: .privacy
         case .computerSleep, .rememberedScreen, .computerSetup, .connectionAndSetup, .connectionDetails, .updates,
             .developer:

@@ -115,17 +115,17 @@ SECURITY.md lists what leaves, who receives it and how to turn it off. A test fa
 
    The owner can also ask Life, for example in a standing instruction, to check their identity before it answers or acts. Life then sends a card that is confirmed in a Life app with Face ID, Touch ID, fingerprint, screen lock or Mac password. No such check runs unless the owner asked for it.
 
-9. **Push relay and Apple** (Outside service): Carry a notification's token, type, priority and id to iPhone or Android. iPhone Live Activities also carry readable text.
+9. **Push relay and Apple** (Outside service): Carry a notification's token, type, priority and id to iPhone or Android, and encrypted snapshots for iPhone Live Activities.
 
    A normal notification carries the phone token, a type from a fixed list, a priority level and a coded id through the relay and Apple or Google. The phone then fetches the real text from the computer over an encrypted connection. If it cannot, the owner sees fixed words such as "Life needs your answer".
 
-   On iPhone, a Live Activity shows a request's progress on the Lock Screen. It carries the request, the current step, the first line of the answer and the titles, steps and providers of working agents. The push relay and Apple can read these words. Turning off Live Activities hides them on the iPhone, though updates may still leave the computer for a while. See [Notification privacy](notification-privacy.md).
+   On iPhone, a Live Activity shows a request's progress on the Lock Screen. Before sending, the computer compresses the snapshot (request, current step, first line of the answer, and up to three working agents) and encrypts it with AES-256-GCM under a separate key per paired iPhone. The push relay and Apple see only ciphertext, delivery metadata and a fixed start alert; only that iPhone and its widget hold the decryption key in the Keychain. Turning off Live Activities in iPhone Settings clears the phone's Live Activity tokens on the computer so updates stop leaving (Android builds its ongoing notification locally and never sends its text through the relay or Google). See [Notification privacy](notification-privacy.md).
 
 10. **Owner's phone** (Phone): Reads from the owner's computer and sends the owner's answers to it, after pairing by QR code.
 
    The QR code gives the iPhone the computer's identity and a code that is valid for five minutes. The computer then remembers the iPhone's keys and refuses devices it does not know.
 
-   The chat list's first page is stored encrypted on the iPhone. Removing a lost phone in Settings ends its access to the computer. See [Encrypted phone connection](private-connection.md).
+   The chat list's first page is stored encrypted on the iPhone. Removing a lost phone in Settings ends its access to the computer and clears its notification push tokens (Apple, relay, and Android). See [Encrypted phone connection](private-connection.md).
 
 11. **Encrypted phone connection** (Outside service): Joins phone and computer directly or through a public relay, which cannot read the content.
 
@@ -145,7 +145,7 @@ SECURITY.md lists what leaves, who receives it and how to turn it off. A test fa
 
    Life creates the backup key on the computer and asks the owner to save it. The key is not in the backup. If both the computer and the saved key are lost, nobody can open the backup. See [Encrypted backups and restore](backups.md).
 
-14. **Reports to the developer** (Outside service): Send fixed error and usage categories without personal content. On by default, with a switch for each.
+14. **Reports to the developer** (Outside service): Send fixed error and usage categories without personal content. Off by default, with a switch for each. Existing installations keep their settings.
 
    Two switches cover error reports and feature usage. A third covers setup progress and ends with setup. Each has its own random id, which changes when the switch is turned off and on.
 

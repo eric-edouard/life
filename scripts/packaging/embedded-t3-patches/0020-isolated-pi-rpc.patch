@@ -1,0 +1,553 @@
+diff --git a/packages/provider-pi/src/server/rpc.ts b/packages/provider-pi/src/server/rpc.ts
+--- a/packages/provider-pi/src/server/rpc.ts
++++ b/packages/provider-pi/src/server/rpc.ts
+@@ -8,6 +8,7 @@
+ import * as Queue from "effect/Queue";
+ import * as Scope from "effect/Scope";
+ import * as Schema from "effect/Schema";
++import * as Sink from "effect/Sink";
+ import * as Stream from "effect/Stream";
+ import * as ChildProcess from "effect/process/ChildProcess";
+ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+@@ -87,6 +88,7 @@
+ }
+
+ export interface PiRpcSpawnOptions {
++  readonly isolated?: IsolatedPi;
+   readonly command: string;
+   readonly args: ReadonlyArray<string>;
+   readonly cwd: string | undefined;
+@@ -212,7 +214,100 @@
+   kill("SIGKILL");
+ });
+
+-export const makePiRpcConnection = Effect.fnUntraced(function* (options: PiRpcSpawnOptions) {
++interface IsolatedWorker {
++  child: import("node:child_process").ChildProcess;
++  done: Promise<{ code: number | null; reason: string | null }>;
++  dispose(): Promise<unknown>;
++}
++
++interface IsolatedPi {
++  launch(signal: AbortSignal): IsolatedWorker | Promise<IsolatedWorker>;
++  cleanupFailed(): void;
++}
++
++const isolatedProcess = Effect.fnUntraced(function* (isolated: IsolatedPi) {
++  const controller = new AbortController();
++  const invalid = () => new PiRpcError({ operation: "spawn", detail: "isolated launch failed" });
++  let reported = false;
++  function failed() {
++    if (reported) return;
++    reported = true;
++    try { isolated.cleanupFailed(); } catch { /* Never break scope release. */ }
++  }
++  let closing: Promise<void> | undefined;
++  function release(pending: Promise<IsolatedWorker>) {
++    controller.abort();
++    return closing ??= pending.then(
++      async (worker) => { await worker.dispose(); },
++      () => undefined,
++    ).catch(failed);
++  }
++  // Acquire the promise synchronously so interruption can cancel staging and join a late spawn.
++  const pending = yield* Effect.acquireRelease(
++    Effect.sync(() => {
++      const result = Promise.resolve().then(() => isolated.launch(controller.signal));
++      void result.then((worker) => {
++        if (worker?.done instanceof Promise) void worker.done.catch(failed);
++      }, (error: unknown) => {
++        if (error instanceof Error && error.name === "WorkerCleanupError") failed();
++      });
++      return result;
++    }),
++    (result) => Effect.promise(() => release(result)),
++  );
++  const close = () => release(pending);
++  const run = yield* Effect.tryPromise({ try: () => pending, catch: invalid }).pipe(
++    Effect.onExit((exit) => exit._tag === "Failure" ? Effect.promise(close) : Effect.void),
++  );
++  const proc = run?.child;
++  const pid = proc?.pid;
++  if (!Number.isSafeInteger(pid) || !pid || pid < 1 || typeof proc.stdin?.write !== "function" ||
++      !proc.stdout?.[Symbol.asyncIterator] || !proc.stderr?.[Symbol.asyncIterator] ||
++      !(run.done instanceof Promise) || typeof run.dispose !== "function") {
++    yield* Effect.promise(() => close());
++    return yield* Effect.fail(invalid());
++  }
++  const input = proc.stdin;
++  const pipeError = () => new PiRpcError({ operation: "write" });
++  input.on("error", () => { void close(); });
++  const stdin = Sink.forEach((bytes: Uint8Array) =>
++    Effect.callback<void, PiRpcError>((resume) => {
++      if (controller.signal.aborted || input.destroyed) return resume(Effect.fail(pipeError()));
++      function complete(error?: Error | null) {
++        input.off("close", closed);
++        resume(error ? Effect.fail(pipeError()) : Effect.void);
++      }
++      function closed() { complete(new Error("closed")); }
++      input.once("close", closed);
++      input.write(bytes, complete);
++      return Effect.sync(() => { input.off("close", closed); });
++    }),
++  );
++  // A pending iterator.return() can block the finalizer that will close the pipe.
++  const read = (stream: import("node:stream").Readable) =>
++    Stream.unfold(stream[Symbol.asyncIterator](), (it) =>
++      Effect.tryPromise({
++        try: async () => {
++          const item = await it.next();
++          return item.done ? undefined : [item.value as Uint8Array, it] as const;
++        },
++        catch: () => new PiRpcError({ operation: "read" }),
++      }),
++    );
++  const exitCode = Effect.tryPromise({
++    try: () => run.done,
++    catch: () => new PiRpcError({ operation: "exit", detail: "unconfirmed cleanup" }),
++  }).pipe(Effect.flatMap(({ code }) => typeof code === "number" && Number.isInteger(code)
++      ? Effect.succeed(code)
++      : Effect.fail(new PiRpcError({ operation: "exit", detail: "worker terminated" }))));
++  return {
++    child: { pid, stdin, stdout: read(proc.stdout), stderr: read(proc.stderr), exitCode },
++    terminateProcess: Effect.promise(() => close()),
++    markExited: () => {},
++  };
++});
++
++const ordinaryProcess = Effect.fnUntraced(function* (options: PiRpcSpawnOptions) {
+   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+   const platform = yield* HostProcess.Platform;
+   const scope = yield* Effect.scope;
+@@ -235,7 +330,6 @@
+     .pipe(Effect.mapError((cause) => new PiRpcError({ operation: "spawn", cause })));
+
+   let childExited = false;
+-  let diagnosingStdoutClose = false;
+
+   const killProcessGroup = (signal: NodeJS.Signals): boolean => {
+     try {
+@@ -292,6 +386,24 @@
+
+   // Register teardown immediately after spawn so interrupted setup cannot leak a detached process.
+   yield* Scope.addFinalizer(scope, terminateProcess.pipe(Effect.ignore, Effect.uninterruptible));
++  return { child, terminateProcess, markExited: () => { childExited = true; } };
++});
++
++export const makePiRpcConnection = Effect.fnUntraced(function* (options: PiRpcSpawnOptions) {
++  const scope = yield* Effect.scope;
++  const { child, terminateProcess, markExited }: {
++    child: {
++      pid: number;
++      stdout: Stream.Stream<Uint8Array, unknown>;
++      stderr: Stream.Stream<Uint8Array, unknown>;
++      stdin: Sink.Sink<void, Uint8Array, never, unknown>;
++      exitCode: Effect.Effect<number, unknown>;
++    };
++    terminateProcess: Effect.Effect<void>;
++    markExited: () => void;
++  } = yield* (options.isolated === undefined
++    ? ordinaryProcess(options) : isolatedProcess(options.isolated));
++  let diagnosingStdoutClose = false;
+   if (options.hold !== undefined) yield* options.hold(Number(child.pid));
+
+   const pendingRequests = new Map<string, PendingPiRequest>();
+@@ -344,7 +456,7 @@
+         Deferred.fail(exitDeferred, new PiRpcError({ operation: "exit", cause })),
+       onSuccess: (code) =>
+         Effect.suspend(() => {
+-          childExited = true;
++          markExited();
+           return Deferred.succeed(exitDeferred, Number(code));
+         }),
+     }),
+diff --git a/packages/provider-pi/src/server/rpc.check.mjs b/packages/provider-pi/src/server/rpc.check.mjs
+new file mode 100644
+--- /dev/null
++++ b/packages/provider-pi/src/server/rpc.check.mjs
+@@ -0,0 +1,385 @@
++import assert from "node:assert/strict";
++import { tracingChannel } from "node:diagnostics_channel";
++import {
++  mkdtempSync,
++  rmSync,
++  existsSync,
++  writeFileSync,
++  realpathSync,
++} from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { PassThrough } from "node:stream";
++import { test } from "node:test";
++import { pathToFileURL } from "node:url";
++
++import * as NodeServices from "@effect/platform-node/NodeServices";
++import { Effect, Queue, Fiber } from "effect";
++import * as Spawner from "effect/process/ChildProcessSpawner";
++
++import { makePiRpcConnection } from "./rpc.ts";
++const assets = process.env.TEST_ASSETS;
++const asset = (file) => pathToFileURL(join(assets, file)).href;
++const win = process.platform === "win32";
++const { launchWindowsPi } = await import(asset("windows.mjs"));
++const { launchMacPi } = await import(asset("mac.mjs"));
++const { bindTransport } = await import(asset("transport.mjs"));
++const { selectionOf } = await import(asset("selection.mjs"));
++const model = "amazon/nova-lite-v1";
++const api = "openai-completions";
++const cli = realpathSync(process.env.TEST_PI);
++const data =
++  'data: {"id":"test","choices":[{"index":0,"delta":{"role":"assistant","content":"verified"},"finish_reason":null}]}\n\ndata: {"id":"test","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n';
++const base = {
++  command: "/missing/never-spawn",
++  args: [],
++  env: {},
++  cwd: undefined,
++};
++const run = (program) =>
++  Effect.runPromise(
++    program.pipe(
++      Effect.scoped,
++      Effect.provide(NodeServices.layer),
++      Effect.timeout("30 seconds")
++    )
++  );
++for (const first of ["isolated", "ordinary"])
++  test("concurrent Pi RPC, first " + first, { timeout: 40000 }, async (t) => {
++    const work = mkdtempSync(join(tmpdir(), "ordinary-"));
++    t.after(() => rmSync(work, { force: true, recursive: true }));
++    const fullExtension = join(work, "fixture.mjs");
++    writeFileSync(
++      fullExtension,
++      `
++    import {builtinProviders} from "@earendil-works/pi-ai/providers/all";
++    export default function(pi){
++      const p=builtinProviders().find(x=>x.id==="openrouter");
++      const fetch=async()=>new Response(${JSON.stringify(data)},{headers:{"content-type":"text/event-stream"}});
++      pi.registerProvider({...p,streamSimple:(m,c,o)=>p.streamSimple(m,c,{...o,fetch}),stream:(m,c,o)=>p.stream(m,c,{...o,fetch})});
++    }`
++    );
++    const spawns = tracingChannel("child_process.spawn").start;
++    const times = new Map();
++    const record = ({ process: child }) => {
++      if (
++        !win ||
++        child.spawnfile !==
++          join(process.env.SystemRoot, "System32", "icacls.exe")
++      )
++        times.set(child, performance.now());
++    };
++    spawns.subscribe(record);
++    t.after(() => spawns.unsubscribe(record));
++    let launches = 0,
++      cleanup = 0,
++      worker,
++      revoked = false,
++      calls = 0;
++    const staging = Promise.withResolvers();
++    const isolated = {
++      async launch(signal) {
++        launches++;
++        staging.resolve();
++        worker = win
++          ? await launchWindowsPi({
++              modules: join(assets, "node_modules"),
++              supervisor: join(assets, "supervisor.exe"),
++              extension: join(assets, "extension.mjs"),
++              model,
++              signal,
++            })
++          : launchMacPi({
++              cli,
++              extension: join(assets, "extension.mjs"),
++              model,
++              signal,
++            });
++        signal.addEventListener("abort", () => {
++          revoked = true;
++        });
++        bindTransport(worker, {
++          model,
++          api,
++          signal,
++          dispatch: async function* () {
++            assert.ok(!signal.aborted);
++            calls++;
++            yield Buffer.from(data);
++          },
++        });
++        return worker;
++      },
++      cleanupFailed() {
++        cleanup++;
++      },
++    };
++    const full = {
++      command: process.execPath,
++      args: [
++        cli,
++        "--mode",
++        "rpc",
++        "--offline",
++        "--no-session",
++        "--no-extensions",
++        "--no-mcp",
++        "--no-skills",
++        "--no-prompt-templates",
++        "--no-context-files",
++        "--no-themes",
++        "--no-builtin-tools",
++        "--extension",
++        fullExtension,
++        ...selectionOf(model),
++      ],
++      cwd: work,
++      env: {
++        ...(win
++          ? {
++              SystemRoot: process.env.SystemRoot,
++              APPDATA: work,
++              LOCALAPPDATA: work,
++              USERPROFILE: work,
++              TEMP: work,
++              TMP: work,
++            }
++          : {}),
++        HOME: work,
++        TMPDIR: work,
++        PI_OFFLINE: "1",
++        PI_CODING_AGENT_DIR: work,
++        NODE_DISABLE_COMPILE_CACHE: "1",
++      },
++    };
++    const turn = Effect.fnUntraced(function* (connection) {
++      yield* connection.request({ type: "prompt", message: "test" });
++      while (true) {
++        const row = yield* Queue.take(connection.events);
++        if (row.type === "agent_end") {
++          assert.equal(row.messages.at(-1).content[0]?.text, "verified");
++          return;
++        }
++      }
++    });
++    const held = [];
++    const started = Promise.withResolvers();
++    const measure = Effect.fnUntraced(function* (opts, label) {
++      if (label !== first) yield* Effect.promise(() => started.promise);
++      const start = performance.now();
++      const conn = yield* makePiRpcConnection({
++        ...opts,
++        hold: (pid) =>
++          Effect.sync(() => {
++            held.push(pid);
++            if (!win || first !== "ordinary") started.resolve();
++          }),
++      });
++      const state = yield* conn.request({ type: "get_state" });
++      assert.equal(state.model.id, model);
++      const ready = performance.now();
++      const spawned = label === "isolated" ? times.get(worker.child) : start;
++      assert.ok(spawned >= start);
++      yield* turn(conn);
++      const cold = performance.now();
++      yield* turn(conn);
++      if (win && first === "ordinary" && label === "ordinary") {
++        const baseline = performance.now() - cold;
++        started.resolve();
++        yield* Effect.promise(() => staging.promise);
++        const during = performance.now();
++        yield* turn(conn);
++        assert.equal(
++          worker,
++          undefined,
++          "Full response must arrive during staging"
++        );
++        console.log(
++          "ordinary baseline/during",
++          baseline,
++          performance.now() - during
++        );
++      }
++      console.log(
++        label,
++        "setup/ready/cold/warm",
++        Math.round(spawned - start),
++        Math.round(ready - spawned),
++        Math.round(cold - spawned),
++        Math.round(performance.now() - cold)
++      );
++      return conn;
++    });
++    await run(
++      Effect.gen(function* () {
++        const pair = [
++          measure({ ...base, isolated }, "isolated"),
++          measure(full, "ordinary"),
++        ];
++        const results = yield* Effect.all(
++          first === "isolated" ? pair : pair.reverse(),
++          { concurrency: 2 }
++        );
++        const [a, b] = first === "isolated" ? results : results.reverse();
++        assert.equal(new Set(held).size, 2);
++        assert.equal(launches, 1);
++        assert.equal(times.size, 2);
++        assert.equal(
++          [...times.keys()][0] === worker.child,
++          first === "isolated"
++        );
++        assert.equal(calls, 2);
++        yield* a.terminate;
++        assert.ok(revoked);
++        assert.ok(!existsSync(worker.work));
++        yield* turn(b);
++      })
++    );
++    assert.equal(cleanup, 0);
++  });
++test(
++  "RPC teardown never falls through to a normal spawn",
++  { timeout: 10000 },
++  async () => {
++    let spawns = 0;
++    const spy = {
++      spawn() {
++        spawns++;
++        throw Error("unexpected ordinary launch");
++      },
++    };
++    for (const mode of [
++      "throw",
++      "reject",
++      "cancel",
++      "late",
++      "pid",
++      "hold",
++      "signal",
++      "exit",
++      "failed",
++      "release",
++    ]) {
++      let calls = 0,
++        failures = 0,
++        eof = false,
++        aborted = false;
++      const held = Promise.withResolvers(),
++        pending = Promise.withResolvers(),
++        exited = Promise.withResolvers();
++      const staging = Promise.withResolvers();
++      const isolated = {
++        cleanupFailed() {
++          failures++;
++          throw Error("reporter failed");
++        },
++        launch(signal) {
++          if (mode === "throw") throw Error("launch failure");
++          if (mode === "reject") return Promise.reject(new Error("setup"));
++          if (mode === "cancel") {
++            held.resolve();
++            return new Promise((_, reject) =>
++              signal.addEventListener(
++                "abort",
++                () => {
++                  aborted = true;
++                  reject(signal.reason);
++                },
++                { once: true }
++              )
++            );
++          }
++          const stdin = new PassThrough(),
++            stdout = new PassThrough(),
++            stderr = new PassThrough();
++          stdin.cork();
++
++          const write = stdin.write.bind(stdin);
++          stdin.write = (...args) => {
++            pending.resolve();
++            return write(...args);
++          };
++          const result = {
++            child: {
++              pid: mode === "pid" ? undefined : 123,
++              stdin,
++              stdout,
++              stderr,
++            },
++            done: exited.promise,
++            dispose() {
++              calls++;
++              aborted = signal.aborted;
++              eof = stdin.writableEnded;
++              stdin.destroy();
++              stdout.destroy();
++              stderr.destroy();
++              if (["failed", "release"].includes(mode))
++                exited.reject(Error("unconfirmed"));
++              else
++                exited.resolve({
++                  code: mode === "exit" ? 42 : null,
++                  reason: "terminated",
++                });
++              return exited.promise;
++            },
++          };
++          if (mode !== "late") return result;
++          held.resolve();
++          return new Promise((resolve) =>
++            signal.addEventListener(
++              "abort",
++              () => {
++                setImmediate(() => resolve(result));
++              },
++              { once: true }
++            )
++          );
++        },
++      };
++      const connect = makePiRpcConnection({
++        ...base,
++        isolated,
++        hold: () =>
++          Effect.gen(function* () {
++            held.resolve();
++            if (mode === "hold") yield* Effect.never;
++          }),
++      });
++      await run(
++        Effect.gen(function* () {
++          if (["hold", "cancel", "late"].includes(mode)) {
++            const fiber = yield* Effect.forkChild(Effect.scoped(connect));
++            yield* Effect.promise(() => held.promise);
++            yield* Fiber.interrupt(fiber);
++            return;
++          }
++          if (["pid", "throw", "reject"].includes(mode)) {
++            assert.ok(yield* Effect.isFailure(connect));
++            return;
++          }
++          const c = yield* connect;
++          yield* c.send({ type: "get_state" });
++          yield* Effect.promise(() => pending.promise);
++          if (mode === "release") return;
++          yield* c.terminate;
++          if (mode === "exit") assert.equal(yield* c.exited, 42);
++          else assert.ok(yield* Effect.isFailure(c.exited));
++        }).pipe(Effect.provideService(Spawner.ChildProcessSpawner, spy))
++      );
++      assert.equal(
++        calls,
++        ["throw", "reject", "cancel"].includes(mode) ? 0 : 1,
++        mode
++      );
++      assert.equal(aborted, !["throw", "reject"].includes(mode), mode);
++      assert.equal(eof, false, mode);
++      assert.equal(
++        failures,
++        ["failed", "release"].includes(mode) ? 1 : 0,
++        mode
++      );
++    }
++    assert.equal(spawns, 0);
++  }
++);

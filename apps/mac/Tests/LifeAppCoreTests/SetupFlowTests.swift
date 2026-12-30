@@ -48,6 +48,7 @@ struct SetupReplayGateway: WebAddressGateway {
 @MainActor final class Replay {
     var info: Info
     var ran: [[String]] = []
+    var restoreInputs: [String?] = []
     var streamed: [[String]] = []
     var closed = 0, activations = 0
     var replies: [String: SetupHost.Ran] = [:]
@@ -100,7 +101,8 @@ struct SetupReplayGateway: WebAddressGateway {
         Setup(
             supervisor: supervisor, step: step,
             host: SetupHost(
-                run: { args, _ in
+                run: { args, input in
+                    if args.prefix(2) == ["move", "restore"] { self.restoreInputs.append(input) }
                     self.ran.append(args)
                     await self.holdRun?(args)
                     if args.first == "settings", args.count > 1 { self.afterWrite?() }
@@ -148,7 +150,8 @@ struct SetupReplayGateway: WebAddressGateway {
         #expect(replay.defaults.string(forKey: Setup.keptStep) == "phone")
         #expect(SetupStep.opened("phone", try setupCatalog()) == nil)
         setup.openPage("pair")
-        #expect(replay.defaults.string(forKey: Setup.keptStep) == "pair")
+        // Explicit visits never overwrite the durable first-run cursor.
+        #expect(replay.defaults.string(forKey: Setup.keptStep) == "phone")
     }
 
     @Test(
@@ -285,7 +288,8 @@ struct SetupReplayGateway: WebAddressGateway {
         let setup = replay.setup()
         setup.openPage(nil)
         #expect(setup.step == .computer && setup.closingState == nil && !setup.canGoBack)
-        #expect(setup.progressSteps == setup.live)
+        // Sources and messaging share one dot.
+        #expect(setup.progressSteps == setup.live.filter { $0 != .messaging })
         while setup.closingState == nil, setup.step != .pair { setup.advance() }
         #expect(setup.step == .pair)
         setup.advance()
@@ -322,14 +326,14 @@ struct SetupReplayGateway: WebAddressGateway {
     }
 
     @Test(
-        "setup-flow-order: first-run is 5 catalog pages (6 with closing), optional connections stay outside first-run")
+        "setup-flow-order: first run connects apps and offers backup before pairing, answered pages skipped")
     func stepsInOrderSkippedAndKept() async throws {
         let replay = try Replay()
         let setup = replay.setup()
         defer { replay.supervisor.stop() }
         await replay.supervisor.refresh()
-        // Started with FDA granted: "full_disk_access" and "you" are answered; optional connections are deferred outside first-run.
-        #expect(setup.live == [.computer, .ai, .pair])
+        // Started with FDA granted: access is answered, and with nothing connected there is no history to choose.
+        #expect(setup.live == [.computer, .ai, .sources, .messaging, .backup, .pair])
         #expect(setup.step == .computer && !setup.canGoBack)
         setup.advance()
         #expect(setup.step == .ai && setup.canGoBack)
@@ -788,7 +792,12 @@ func replayEverySetupPage() async throws {
     await setup.pick(.claude)
     #expect(setup.aiAnswer == "Continue")
     setup.advance()
-    // D5: Pair directly follows AI.
+    #expect(setup.step == .sources)
+    setup.advance()
+    #expect(setup.step == .messaging)
+    setup.advance()
+    #expect(setup.step == .backup)
+    setup.advance()
     #expect(setup.step == .pair)
     setup.enterPair()
     try await eventually { setup.pairingCode == "fixture-code" }
@@ -1942,7 +1951,7 @@ internal func deferredSourceFlowDotsAndStandaloneEntry() async throws {
     let replay = try Replay(started: true)
     replay.integrations = [
         try fixtureIntegration("ai", ["howFarBack": ["choices": []]]),
-        try fixtureIntegration("source:notes", ["state": "working"]),
+        try fixtureIntegration("source:notes", ["state": "working", "requirements": []]),
     ]
     await replay.supervisor.refresh()
     defer { replay.supervisor.stop() }
@@ -1950,18 +1959,18 @@ internal func deferredSourceFlowDotsAndStandaloneEntry() async throws {
     defer { setup.pause() }
     await setup.refresh()
 
-    // Deferred source flow (`sources -> messaging -> far`) uses its own 3-step dots.
+    // Deferred source flow (`sources -> messaging -> far`) groups sources + messaging under one progress dot.
     setup.openPage(SetupStep.sources.rawValue)
     #expect(setup.step == .sources)
-    #expect(setup.progressSteps == [.sources, .messaging, .far])
+    #expect(setup.progressSteps == [.sources, .far])
     setup.advance()
     #expect(setup.step == .messaging)
     #expect(setup.canGoBack)
-    #expect(setup.progressSteps == [.sources, .messaging, .far])
+    #expect(setup.progressSteps == [.sources, .far])
     setup.advance()
     #expect(setup.step == .far)
     #expect(setup.canGoBack)
-    #expect(setup.progressSteps == [.sources, .messaging, .far])
+    #expect(setup.progressSteps == [.sources, .far])
 
     // Opening messaging directly (e.g. Imports -> Older WhatsApp chats...) clears inSourceFlow, hides Back and dots.
     setup.openPage(SetupStep.messaging.rawValue)
@@ -2124,6 +2133,25 @@ func farSaveBlocksBackAndDuplicateSubmits() async throws {
 }
 
 @MainActor
+@Test("Move sends the recovery field only on stdin and refuses an empty field")
+func moveRecoveryField() async throws {
+    let replay = try Replay(started: false)
+    let setup = replay.setup(step: .move)
+    defer { replay.supervisor.stop(); setup.pause() }
+    setup.moveFolder = "/tmp/backup"
+    setup.moveKey = "  "
+    let refused = await setup.restoreMove()
+    #expect(!refused && replay.restoreInputs.isEmpty)
+    setup.moveKey = "  synthetic-key  "
+    replay.replies["move restore /tmp/backup --key-stdin --progress"] = (0, #"{"ok":true}"#, "")
+    let restored = await setup.restoreMove()
+    #expect(restored)
+    #expect(replay.restoreInputs == ["synthetic-key\n"])
+    #expect(!replay.ran.flatMap { $0 }.contains { $0.contains("synthetic-key") })
+    #expect(setup.moveKey.isEmpty)
+}
+
+@MainActor
 @Test(
     "after a move, one list: what the helper read and this Mac's permissions, each opening its page and coming back"
 )
@@ -2269,6 +2297,23 @@ func moveProgressStreamingBackAndActiveElsewhereRefresh() async throws {
     )
     await setup.discoverMoveSources(extraFolder: "/tmp/cloud")
     #expect(setup.moveSources.first?.activeHost?.state == "active")
+    #expect(setup.moveSources.first?.isActiveElsewhere == true)
+    setup.moveErrorCode = "active_elsewhere"
+    setup.moveError = "Another computer"
+    replay.replies["move discover /tmp/cloud"] = (
+        0,
+        #"[{"name":"Cloud","folder":"/tmp/cloud","repository":"/tmp/cloud/Life backup/restic","hasConfig":true,"isActiveHere":true,"activeHost":{"hostId":"this-mac","platform":"darwin","state":"active","updatedAt":"2026-12-26T10:01:00Z"}}]"#,
+        ""
+    )
+    await setup.discoverMoveSources(extraFolder: "/tmp/cloud", silent: true)
+    #expect(setup.moveSources.first?.isActiveElsewhere == false)
+    #expect(setup.moveErrorCode == nil)
+    #expect(setup.moveError == nil)
+    setup.moveErrorCode = "active_elsewhere"
+    setup.moveFolder = "/tmp/another"
+    #expect(setup.moveErrorCode == nil)
+    setup.moveFolder = "/tmp/cloud"
+    setup.moveErrorCode = "active_elsewhere"
 
     replay.replies["move discover /tmp/cloud"] = (
         0,
@@ -2289,7 +2334,7 @@ func moveProgressStreamingBackAndActiveElsewhereRefresh() async throws {
 }
 
 @MainActor
-@Test("Set up later confirms identity once and goes to pairing without a sign-in")
+@Test("Set up later confirms identity once and goes to connecting apps without a sign-in")
 func freshSetupWithoutAI() async throws {
     let replay = try Replay(started: false)
     let setup = replay.setup(step: .ai)
@@ -2310,5 +2355,5 @@ func freshSetupWithoutAI() async throws {
     #expect(calls.count == 1)
     let args = try #require(calls.first)
     #expect(args.contains("later") && args.contains("sample@example.test"))
-    #expect(setup.step == .pair && replay.streamed.isEmpty)
+    #expect(setup.step == .sources && replay.streamed.isEmpty)
 }

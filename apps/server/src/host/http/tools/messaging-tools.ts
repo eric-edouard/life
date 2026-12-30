@@ -28,8 +28,11 @@ import { readChatVoiceNoteWords } from "../../../voice-server/voice-notes";
 import { voiceNoteOf } from "../../../wire/chat-message";
 import {
   PHONE_RECONNECT_REFUSAL,
+  PHONE_REMOVE_REFUSAL,
   PhoneNetworkReconnect,
+  PhoneNetworkRemove,
   reconnectMessagingNetwork,
+  removeMessagingNetworkFromApp,
 } from "../../bridges/network-sign-in";
 import { isOwnersApp, refuseHiddenToAgent } from "../../connector/tool-call";
 import { actInChatByHisWord, ChatAct } from "../../messaging/chat-acts";
@@ -115,26 +118,6 @@ function sealedOf(m: PageMessage, key?: string) {
 const AGENT_LIST_DEFAULT = 25;
 const AGENT_LIST_MAX = 30;
 
-/** Refuses worker chat-mark writes outside notification/triage marks (`notify`, `mutedUntil`, `archived`, `filter`). */
-function assertWorkerChatMarksAllowed(change: ChatMarksChange) {
-  const hasReadThrough = change.chats?.some(
-    (c) => c.readInLifeThrough !== undefined
-  );
-  if (
-    change.pinned !== undefined ||
-    change.markedUnread !== undefined ||
-    change.hide !== undefined ||
-    change.unhide !== undefined ||
-    change.hiddenInLife !== undefined ||
-    change.matter !== undefined ||
-    hasReadThrough === true
-  ) {
-    throw notDone(
-      "workers may only change notify, mutedUntil, archived, or chat filters (never pin, unread, hide, matter, or read position)."
-    );
-  }
-}
-
 /**
  * Redacts previews/filter reasons and strips UI-only fields on a fresh copy so `/reads` callers stay within
  * `READ_BUDGET` and never receive unredacted message text or mutate `chatListReader`'s cached owner answer.
@@ -201,9 +184,6 @@ const changeLocalChatStateOf = (
     isOffered,
     name: "change_local_chat_state",
     run: async ({ said, ...change }, caller) => {
-      if (caller.can.word === "agent") {
-        assertWorkerChatMarksAllowed(change);
-      }
       const { changed, ...done } = await changeLocalChatState(
         change,
         caller.byOf(said),
@@ -215,8 +195,8 @@ const changeLocalChatStateOf = (
       return done;
     },
     says: [
-      "Life-only chat marks: notify, mute, archive, filter.",
-      "On {{owner}}'s tap, Ask Life on {{owner}}'s words, or a worker quoting {{owner}}'s assignment words (workers: only `notify`, `mutedUntil`, `archived`, and `filter`). Changes Life-only marks, never the network's: for `chats` (one, or a merged row's members) notify, mute until, archive (Ask Life/app also pin, marked unread, hide or unhide messages, read in Life through); for a `person` or a `source` only `notify` (`null`: back to the default); `filter` alone changes one of {{owner}}'s chat filters, {{owner}}'s words for what to keep out of {{owner}}'s list: `words` adds one; with its `id`, new `words`, `on` or `remove`. A chat {{owner}} unarchives stays listed whatever they say. Exactly one scope. Each is one action log line naming the app or {{owner}}'s words.",
+      "Life-only chat marks: pin, mute, archive, hide, filter.",
+      "On {{owner}}'s tap, or on {{owner}}'s words. Changes Life-only marks, never the network's: for `chats` (one, or a merged row's members) pin (an order), notify, mute until, archive, marked unread, hide or unhide messages, read in Life through; for a `person` or a `source` only `notify` (`null`: back to the default); `filter` alone changes one of {{owner}}'s chat filters, {{owner}}'s words for what to keep out of {{owner}}'s list: `words` adds one; with its `id`, new `words`, `on` or `remove`. A chat {{owner}} unarchives stays listed whatever they say. Exactly one scope. Each is one action log line naming the app or {{owner}}'s words.",
     ],
   });
 
@@ -577,6 +557,19 @@ export function messagingToolsOf(
       run: (a, caller) =>
         reconnect(a, { isOwnersApp: isOwnersApp(caller) }, caller.report),
       says: "Connects a messaging app from {{owner}}'s phone or Mac app.",
+      surfaces: ["connector"],
+    }),
+    // His phone or Mac app only, on his confirming tap: removes a bridged messaging network while keeping archived messages.
+    connectorTool({
+      access: "write",
+      input: PhoneNetworkRemove,
+      isHisOnly: true,
+      name: "remove_messaging_network",
+      ownerAppOnly: "phoneOrMac",
+      ownerAppRefusal: PHONE_REMOVE_REFUSAL,
+      run: (a, caller) =>
+        removeMessagingNetworkFromApp(a, { isOwnersApp: isOwnersApp(caller) }),
+      says: "Removes a bridged messaging network from {{owner}}'s phone or Mac app (requires confirmed: true); already-archived messages stay.",
       surfaces: ["connector"],
     }),
   ];

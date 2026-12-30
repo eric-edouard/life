@@ -248,7 +248,7 @@ fun outgoingBubbleDescription(
         val went = phase.failure.stopped?.sent ?: 0
         if (index < went) {
             "Sent: $bubble"
-        } else if (DraftDelivery.of(ActionState.Failed(phase.failure)) == DraftDelivery.MayHaveGone) {
+        } else if (DraftDelivery.of(ActionState.Failed(phase.failure)) is DraftDelivery.MayHaveGone) {
             val where = appName?.takeIf { it.isNotBlank() } ?: NetworkName.of(channel)
             "May have gone. Check $where. $bubble"
         } else {

@@ -255,10 +255,11 @@ test("LIFE_LLM_MOCK_URL routes voice model calls through loopback Bun.serve for 
   const prevNow = process.env.LIFE_NOW;
   const prevMock = process.env.LIFE_LLM_MOCK_URL;
   const paths: string[] = [];
+  const requests: unknown[] = [];
   const server = Bun.serve({
     fetch: async (req) => {
       paths.push(new URL(req.url).pathname);
-      await req.json();
+      requests.push(await req.json());
       return Response.json({
         choices: [{ message: { content: '{"speaker":"SpeakerOne"}' } }],
         usage: { completion_tokens: 17, prompt_tokens: 42 },
@@ -306,6 +307,14 @@ test("LIFE_LLM_MOCK_URL routes voice model calls through loopback Bun.serve for 
       timedOut: false,
     });
 
+    for (const request of requests) {
+      expect(request).toMatchObject({
+        messages: [
+          { content: call().system, role: "system" },
+          { content: call().prompt, role: "user" },
+        ],
+      });
+    }
     expect(paths).toEqual([
       "/v1/chat/completions",
       "/v1/chat/completions",

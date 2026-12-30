@@ -1,10 +1,15 @@
 import {
-  shortMatterTitleOf,
+  heldMattersOf,
   withSinceOf,
 } from "../../agent-service-reads/agent-label";
-import type { AgentRow } from "../../agent-service-reads/agent-service-read";
+import type {
+  AgentRow,
+  AssignmentRow,
+} from "../../agent-service-reads/agent-service-read";
 import {
   assignmentOf,
+  otherMatterCountOf,
+  previousWorkerSessionOf,
   runSelectionOf,
   selectionOf,
 } from "../../agent-service-reads/agent-service-read";
@@ -17,7 +22,11 @@ import {
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOwnLife } from "../../core/platform";
-import { requestedWorkSince, settings } from "../../core/settings";
+import {
+  requestedWorkSince,
+  settings,
+  readSettings,
+} from "../../core/settings";
 import { readInForce } from "../../memory/matters/instructions";
 import {
   readMatterById,
@@ -32,6 +41,7 @@ import { briefText } from "../../models/prompt-parts";
 import { titleOfMatter } from "../../records/matter-event";
 import type { Agent as SessionAgent } from "../contracts/contract";
 import { PrePromptCancelled } from "../contracts/contract";
+import { armIsolatedProvider } from "../runtimes/isolated-access";
 import type { TurnCredentialGrant } from "../runtimes/session-tool-credentials";
 import {
   activeTurnCredentialOf,
@@ -52,17 +62,17 @@ const standingStepOf = (role: AgentRole | null): "agent" | "main" =>
 // resolves standing rules (`rulesOf`, including `main`) in one place.
 
 /**
- * A session's title (the runtime tags it as Life's): a standing role's name; for a worker its name and `matterTitle`, the title of
- * the matter its turn works on, whichever it has, else "Worker", then the day it was created (`withSinceOf`).
+ * A session's title (the runtime tags it as Life's): a standing role's name; for a worker its name and `matters`, what its
+ * turn works on (`readAssignmentMatters`), whichever it has, else "Worker", then the day it was created (`withSinceOf`).
  */
 export function sessionTitleOf(
   a: Pick<AgentRow, "created_at" | "name" | "role">,
-  matterTitle?: string
+  matters?: string
 ): string {
   if (a.role !== null) {
     return a.name ?? ROLE_NAMES[a.role];
   }
-  const parts = [a.name, shortMatterTitleOf(matterTitle)].filter(Boolean);
+  const parts = [a.name, matters].filter(Boolean);
   return withSinceOf(parts.join(" · ") || "Worker", a);
 }
 
@@ -73,10 +83,10 @@ const readMatterTitle = (id: string): string | undefined => {
 };
 
 /**
- * The title of the matter assignment `assignmentId` works on, from Life's own matter record (never a brief or an
+ * The matter assignment `assignmentId` works on and how many others its agent holds (`heldMattersOf`), from Life's own matter record (never a brief or an
  * event's words); none without an assignment or a matter. Best effort: a failed read is logged and answers none.
  */
-export function readAssignmentMatterTitle(
+export function readAssignmentMatters(
   db: AgentService["db"],
   assignmentId: string | undefined,
   readTitle: (matterId: string) => string | undefined = readMatterTitle
@@ -86,14 +96,17 @@ export function readAssignmentMatterTitle(
   }
   try {
     const row = db
-      .query<{ matter_id: string | null }, [string]>(
-        "select matter_id from assignment where id = ?"
+      .query<Pick<AssignmentRow, "agent_id" | "matter_id">, [string]>(
+        "select agent_id, matter_id from assignment where id = ?"
       )
       .get(assignmentId);
     return row?.matter_id !== undefined &&
       row.matter_id !== null &&
       row.matter_id !== ""
-      ? readTitle(row.matter_id)
+      ? heldMattersOf(
+          readTitle(row.matter_id),
+          otherMatterCountOf(db, row.agent_id, row.matter_id)
+        )
       : undefined;
   } catch (error) {
     log("agent-service.turn", {
@@ -168,6 +181,20 @@ export function sessionAgentFor(
       !isRegistrationAssignment(db, a.id, start.assignmentId));
   const profile = isOtherWork ? { ...a, brief: readWorkerBrief() } : a;
   const grant = turnGrantOf(db, a, start);
+  const isolated = grant?.isolated === true;
+  const isAccessCurrent = () =>
+    isolated === (readSettings().agentAccess === "isolated");
+  if (
+    grant &&
+    (!isAccessCurrent() ||
+      (isolated &&
+        ((a.role !== null && a.role !== "main") ||
+          selection.model?.startsWith("openrouter/") !== true)))
+  )
+    throw new PrePromptCancelled(
+      "This work requires a supported Pi selection.",
+      { reason: "isolated_unavailable" }
+    );
   const recipients = scopeRecipientsOf(scope);
   // A registered worker can name the same instance as the default. Its stored runtime
   // alone cannot establish consent to move that conversation to a different provider.
@@ -182,8 +209,30 @@ export function sessionAgentFor(
     !isAgentRuntimePinned(db, a.id);
   return {
     selection,
-    ...(grant ? { turnId: grant.turnId } : {}),
-    ...(inherited
+    ...(grant && {
+      turnId: grant.turnId,
+      assignmentId: grant.assignmentId,
+      isAccessCurrent,
+    }),
+    ...(grant &&
+      a.role === null && {
+        previousWorkerSession: () =>
+          previousWorkerSessionOf(db, grant.assignmentId),
+      }),
+    ...(isolated && {
+      isolated: {
+        arm: (thread: string, model: string, signal?: AbortSignal) =>
+          armIsolatedProvider(
+            db,
+            grant,
+            thread,
+            model,
+            () => activeTurnCredentialOf(db, grant.turnId) === grant,
+            signal
+          ),
+      },
+    }),
+    ...(inherited && !isolated
       ? {
           recordBackup: ({ instanceId, model }) => {
             if (
@@ -225,10 +274,10 @@ export function sessionAgentFor(
         ? briefText(REMINDER_PROMPT)
         : a.role === "plugin_chat" || a.role === "host_update"
           ? a.brief
-          : rulesOf(profile, isOwnLife()),
+          : rulesOf(profile, isOwnLife(), isolated),
     title: sessionTitleOf(
       a,
-      a.role ? undefined : readAssignmentMatterTitle(db, start.assignmentId)
+      a.role ? undefined : readAssignmentMatters(db, start.assignmentId)
     ),
   };
 }

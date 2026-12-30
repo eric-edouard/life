@@ -36,7 +36,7 @@ class ThreadQueuedAskTest {
         val job1 = Job()
         val thread1 = kit.model(CoroutineScope(coroutineContext + job1))
         thread1.ask("First question")
-        started.hold()
+        until("first ask started") { started.count == 0L }
         until("first ask working") { thread1.isWorking }
 
         val queuedId = thread1.queueAsk("Follow-up after restart")!!
@@ -46,17 +46,23 @@ class ThreadQueuedAskTest {
         gate.countDown()
 
         // Launch 2: fresh ThreadModel over the same persisted AnswerRecords restores the queued ask.
+        kit.clock = ThreadKit.at(180)
         kit.calls.clear()
         then({ reply(4, "First answer.") }, { reply(5, "Second answer.") })
         val job2 = Job()
         try {
             val restarted = kit.model(CoroutineScope(coroutineContext + job2))
+            // Load persisted phone state while Life is unreachable so the earlier ask stays unsettled.
+            kit.isAway = true
+            restarted.refresh()
+            kit.isAway = false
             assertEquals(listOf(queuedId), restarted.queuedAsks.map { it.id })
             assertEquals(queuedKey, restarted.queuedAsks.single().key)
 
             // Before the earlier ask settles, draining must not overtake it.
             restarted.drainNextQueuedAskIfIdle()
             assertEquals(listOf(queuedId), restarted.queuedAsks.map { it.id })
+            assertTrue(kit.asks.isEmpty())
 
             // Refresh settles/flushes the earlier ask first, then drains the queued follow-up once with its persisted key.
             restarted.refresh()
@@ -66,6 +72,8 @@ class ThreadQueuedAskTest {
             }
             assertEquals(listOf("First question", "Follow-up after restart"), kit.asks.map { it.arguments["words"]!!.jsonPrimitive.content })
             assertEquals(queuedKey, kit.asks[1].key)
+            // Life hears when he wrote it, not when it left.
+            assertEquals(ThreadKit.at(0).toString(), kit.asks[1].arguments["wroteAt"]!!.jsonPrimitive.content)
         } finally {
             job2.cancel()
         }
@@ -74,6 +82,7 @@ class ThreadQueuedAskTest {
         val job3 = Job()
         try {
             val afterDrain = kit.model(CoroutineScope(coroutineContext + job3))
+            afterDrain.refresh()
             assertTrue(afterDrain.queuedAsks.isEmpty())
         } finally {
             job3.cancel()
@@ -91,7 +100,7 @@ class ThreadQueuedAskTest {
         val job1 = Job()
         val thread = kit.model(CoroutineScope(coroutineContext + job1))
         thread.ask("Busy")
-        started.hold()
+        until("ask started") { started.count == 0L }
         until("busy") { thread.isWorking }
 
         val first = thread.queueAsk("Edit me")!!
@@ -108,6 +117,7 @@ class ThreadQueuedAskTest {
         val job2 = Job()
         try {
             val restarted = kit.model(CoroutineScope(coroutineContext + job2))
+            restarted.refresh()
             assertTrue(restarted.queuedAsks.isEmpty())
         } finally {
             job2.cancel()

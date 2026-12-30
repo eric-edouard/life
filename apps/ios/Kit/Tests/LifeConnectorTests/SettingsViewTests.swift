@@ -222,6 +222,7 @@ import Testing
             let encodedOpts = String(decoding: try encoder.encode(opts), as: UTF8.self)
             control = #"{"kind":"multi","options":\#(encodedOpts)}"#
         case .page: control = #"{"kind":"page"}"#
+        case .voice: control = #"{"kind":"voice"}"#
         case .unknown: control = #"{"kind":"unknown"}"#
         }
         let json =

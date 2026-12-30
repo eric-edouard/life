@@ -18,7 +18,30 @@ extension LifeStore {
         _ setting: Setting, to value: SettingValue, confirmed: Bool, acceptsRetention: String? = nil,
         under: String? = nil
     ) async -> SettingSave {
-        await settingSaves.pick(under ?? setting.key) {
+        let period: ReportingPeriod? =
+            switch setting.key {
+            case "reporting.analytics": usagePeriod
+            case "reporting.diagnostics": errorPeriod
+            default: nil
+            }
+        if let period, let client = pairedClientID {
+            let pick = period.begin(client: client, on: value.isOn)
+            if !value.isOn {
+                if period === usagePeriod {
+                    PhoneReport.UsageTracker.reset()
+                } else {
+                    PhoneReport.FailureTracker.reset()
+                }
+            }
+            return await settingSaves.pick(under ?? setting.key) {
+                guard client == pairedClientID, pick == period.version else { return SettingSaves.unread }
+                return await sendSetting(setting.key, value, confirmed: confirmed, acceptsRetention: acceptsRetention) {
+                    saved in
+                    period.finish(pick, client: client, enabled: saved && value.isOn)
+                }
+            }
+        }
+        return await settingSaves.pick(under ?? setting.key) {
             await sendSetting(setting.key, value, confirmed: confirmed, acceptsRetention: acceptsRetention)
         }
     }
@@ -64,13 +87,16 @@ extension LifeStore {
     }
 
     private func sendSetting(
-        _ key: String, _ value: SettingValue, confirmed: Bool, acceptsRetention: String? = nil
+        _ key: String, _ value: SettingValue, confirmed: Bool, acceptsRetention: String? = nil,
+        finished: ((Bool) -> Void)? = nil
     ) async -> String? {
-        let refusal = await write({
-            try await $0.changeSetting(
-                SettingChangeRequest(
-                    key: key, value: value, confirmed: confirmed, acceptsRetention: acceptsRetention))
-        }) {
+        let refusal = await write(
+            {
+                try await $0.changeSetting(
+                    SettingChangeRequest(
+                        key: key, value: value, confirmed: confirmed, acceptsRetention: acceptsRetention))
+            }, finished: finished
+        ) {
             await self.refreshSettings()
         }
         // Whether or not the settings could be read again after it.
@@ -198,13 +224,20 @@ extension LifeStore {
         }
     }
 
-    /// His switch over developer reporting on the onboarding's last step, the line beside it his disclosure: both
-    /// standing `reporting.*` switches at once. Nil when done or nothing to change, else why not.
-    func setReporting(_ isOn: Bool) async -> String? {
-        if settings.value == nil { await refreshSettings() }
-        guard let changes = settings.value?.reportingChanges(isOn: isOn), !changes.isEmpty else { return nil }
-        return await write({ try await $0.changeSetting(SettingChangeRequest(changes: changes, confirmed: true)) }) {
-            await self.refreshSettings()
+    func setReporting(usage: Bool, errors: Bool) async -> Bool {
+        guard whyOutOfReach == nil else { return false }
+        let request = SettingChangeRequest(
+            changes: [
+                .init(key: "reporting.analytics", value: .bool(usage)),
+                .init(key: "reporting.diagnostics", value: .bool(errors)),
+            ], confirmed: true, initialReporting: true)
+        do {
+            _ = try await api.changeSetting(request)
+            await refreshSettings()
+            return true
+        } catch {
+            guard await rereadSettings() else { return false }
+            return settings.value?.reportingUnanswered == false
         }
     }
 
@@ -344,16 +377,21 @@ extension LifeStore {
         return (result, nil)
     }
 
-    private func write(_ call: @Sendable (any LifeAPI) async throws -> String, then reread: () async -> Void) async
+    private func write(
+        _ call: @Sendable (any LifeAPI) async throws -> String, finished: ((Bool) -> Void)? = nil,
+        then reread: () async -> Void
+    ) async
         -> String?
     {
-        if let why = whyOutOfReach { return why }
+        if let why = whyOutOfReach { finished?(false); return why }
         do {
             _ = try await call(api)
         } catch {
+            finished?(false)
             await reread()
             return MCPError.of(error).reason
         }
+        finished?(true)
         await reread()
         return nil
     }

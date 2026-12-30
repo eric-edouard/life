@@ -12,10 +12,12 @@ import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.longOrNull
 import com.ericedouard.life.settings.ai.AiOverview
 import com.ericedouard.life.settings.phone.MyConversationsNeeds
 import com.ericedouard.life.settings.phone.NightlyReport
@@ -47,6 +49,8 @@ data class SettingsView(
     val hostScreen: HostScreen? = null,
     /** Null on a Windows computer. */
     val hostUnlock: HostUnlock? = null,
+    /** Mac local speech model consent & download status; null on Windows or when not applicable. */
+    val speechModels: SpeechModelsState? = null,
     /** How many of its rows and parts this app could not read: left out, and said (`unreadLine`). */
     val unread: Int = 0,
     /** Every app and phone paired with his Life. */
@@ -63,8 +67,13 @@ data class SettingsView(
     val nightlyReport: NightlyReport? = null,
     /** What his computer lacks for `voice.keptVoices` `my_conversations`; null when absent or unread. */
     val myConversationsNeeds: MyConversationsNeeds? = null,
+    /** Installed plugins returned by `read_settings.plugins`. */
+    val plugins: List<SettingsPlugin> = emptyList(),
     /** When this read landed on the phone (used to clear `unsure` account acts after a fresh refresh). */
     val readAt: Instant? = null,
+    val analyticsSince: Long? = null,
+    val diagnosticsSince: Long? = null,
+    val reportingUnanswered: Boolean? = null,
 ) {
     @Serializable data class Section(val id: String, val title: String)
 
@@ -85,6 +94,16 @@ data class SettingsView(
 
     @Serializable data class HostUnlock(val isLocked: Boolean? = null)
 
+    @Serializable data class SpeechModelsState(
+        val state: String,
+        val mode: String? = null,
+        val downloadBytes: Long? = null,
+        val requiredFreeGb: Int? = null,
+        val line: String? = null,
+        val percent: Int? = null,
+        val reason: String? = null,
+    )
+
     /** How much Life does without being asked: four settings under one name. */
     @Serializable data class Automation(
         val level: String, val levels: List<Level> = emptyList(),
@@ -99,6 +118,11 @@ data class SettingsView(
     }
 
     fun setting(key: String): Setting? = settings.firstOrNull { it.key == key }
+    fun plugin(id: String): SettingsPlugin? = plugins.firstOrNull { it.id == id }
+    fun pluginSettings(pluginId: String): List<Setting> {
+        val prefix = "plugin.$pluginId."
+        return settings.filter { it.key.startsWith(prefix) }
+    }
     fun openRouterPause(use: String): OpenRouterPause? = openRouterPauses.firstOrNull { it.use == use }
     fun openRouterPauses(use: String): List<OpenRouterPause> = openRouterPauses.filter { it.use == use }
 
@@ -146,12 +170,12 @@ data class SettingsView(
     /** The steps the computer should know and doesn't; the phone answers for its own. */
     val unreadSteps: List<ListedSetupStep>? get() = setupSteps?.filter { it.state == ListedSetupStep.State.Unknown && it.landing != null && it.id !in ListedSetupStep.phones }
 
-    /** The settings this phone lists: a pendant's only with one, and none of `NOT_LISTED`. */
-    val listed: List<Setting>
-        get() {
-            val hasPendant = setting(PhoneSettings.NO_PENDANT)?.value?.isOn != true
-            return settings.filter { it.key !in NOT_LISTED && (it.needs != "pendant" || hasPendant) }
-        }
+    /** The settings this phone lists: a pendant's only when held here or elsewhere (or not opted out), and none of `NOT_LISTED`. */
+    fun listed(place: com.ericedouard.life.pendant.ReportedPendant.Place): List<Setting> {
+        val hasNoPendant = setting(PhoneSettings.NO_PENDANT)?.value?.isOn == true
+        val hasPendant = !com.ericedouard.life.pendant.ReportedPendant.isEffectiveNoPendant(hasNoPendant, place)
+        return settings.filter { it.key !in NOT_LISTED && (it.needs != "pendant" || hasPendant) }
+    }
 
     /** What `step` is now, in a word; null when that isn't known. */
     fun word(step: MacStep): String? = when (step.status) {
@@ -202,15 +226,24 @@ data class SettingsView(
             val hostPower = part("hostPower")?.let { reading { LifeAPI.json.decodeFromJsonElement<HostPower>(it) } }
             val hostScreen = part("hostScreen")?.let { reading { LifeAPI.json.decodeFromJsonElement<HostScreen>(it) } }
             val hostUnlock = part("hostUnlock")?.let { reading { LifeAPI.json.decodeFromJsonElement<HostUnlock>(it) } }
+            val speechModels = part("speechModels")?.let { reading { LifeAPI.json.decodeFromJsonElement<SpeechModelsState>(it) } }
             val hiddenInLife = part("hiddenInLife")?.let { reading { LifeAPI.json.decodeFromJsonElement<HiddenInLife>(it) } }
             val nightlyReport = part("nightlyReport")?.let { reading { LifeAPI.json.decodeFromJsonElement<NightlyReport>(it) } }
             val myConversationsNeeds = part("myConversationsNeeds")?.text?.let(MyConversationsNeeds::of)
+            val plugins = rows("plugins").mapNotNull { reading { LifeAPI.json.decodeFromJsonElement<SettingsPlugin>(it) } }
             val stepWords = part("macStepWords")?.parts?.get("statuses")?.parts.orEmpty()
                 .mapNotNull { (status, word) -> word.text?.let { status to it } }.toMap()
             return SettingsView(
                 answer["version"]?.text, sections, settings, macSteps, automation, stepWords, part("connectorAddress")?.text,
-                hostComputer, hostPower, aiOverview, openRouterModels, openRouterPauses, hostScreen, hostUnlock, unread, pairedApps, readFrom, setupSteps, profile, hiddenInLife,
-                nightlyReport, myConversationsNeeds,
+                hostComputer, hostPower, aiOverview, openRouterModels, openRouterPauses, hostScreen, hostUnlock, speechModels, unread, pairedApps, readFrom, setupSteps, profile, hiddenInLife,
+                nightlyReport, myConversationsNeeds, plugins,
+                analyticsSince = (part("analyticsSince") as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull,
+                diagnosticsSince = (part("diagnosticsSince") as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull,
+                reportingUnanswered = when (part("reportingUnanswered")) {
+                    JsonPrimitive(true) -> true
+                    JsonPrimitive(false) -> false
+                    else -> null
+                },
             )
         }
 
@@ -331,6 +364,22 @@ internal object OpenRouterRetentionSerializer : KSerializer<OpenRouterRetention>
             view?.setupSteps.orEmpty().filter { it.skipPlace == place && it.isLeft(phone) }
     }
 }
+
+/** One installed plugin from `read_settings.plugins`. */
+@Serializable data class SettingsPlugin(
+    val id: String,
+    val name: String,
+    val description: String? = null,
+    val appearance: IntegrationAppearance? = null,
+    val capabilities: List<String>? = null,
+    val error: String? = null,
+    val isEnabled: Boolean = false,
+    val isPendingApproval: Boolean = false,
+    val missingSecrets: List<String>? = null,
+    val needsApproval: Boolean? = null,
+    val reads: List<String>? = null,
+    val talksTo: List<String>? = null,
+)
 
 /** A sign-in, key or permission only his computer takes. */
 @Serializable data class MacStep(

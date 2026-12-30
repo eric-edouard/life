@@ -24,6 +24,7 @@ import type {
   PluginAction,
   PluginActionProposal,
   PluginCapability,
+  PluginPillBlock,
   PluginDomainEvent,
   PluginDomainEventType,
   PluginSource,
@@ -76,12 +77,25 @@ interface RegisteredPluginEventListener {
 
 const EMPTY_TOOL_INPUT = z.object({}).strict();
 interface LoadedPlugin {
+  readonly pillBlock: PluginPillBlock | null;
   inputs: string;
   close: () => void;
   isClosed: () => boolean;
   available: () => boolean;
+  wakePill: () => Promise<void>;
 }
 const active = new Map<string, LoadedPlugin>();
+/** Never call a plugin from a status read. Recheck installation authority before showing cached data. */
+export function readPluginPillBlocks() {
+  const blocks: (PluginPillBlock & { pluginId: string })[] = [];
+  for (const [pluginId, plugin] of active) {
+    const block = plugin.pillBlock;
+    if (block && plugin.available()) blocks.push({ ...block, pluginId });
+    if (blocks.length === 3) break;
+  }
+  return blocks;
+}
+
 const failures = new Map<
   string,
   { inputs: string; retryAt: number; delay: number }
@@ -89,7 +103,6 @@ const failures = new Map<
 let timer: ReturnType<typeof setInterval> | undefined;
 let generation = 0;
 let running: Promise<PluginLoadResult> | undefined;
-let startupFolders: Set<string> | undefined;
 const pluginTools = new Map<string, RegisteredPluginTool>();
 const pluginActions = new Map<string, RegisteredPluginAction>();
 const pluginEventListeners = new Map<PluginId, RegisteredPluginEventListener>();
@@ -195,7 +208,6 @@ export function closePlugins(): void {
   generation++;
   clearInterval(timer);
   timer = undefined;
-  startupFolders = undefined;
   running = undefined;
   for (const plugin of active.values()) plugin.close();
   active.clear();
@@ -443,21 +455,17 @@ async function reconcile(
     skip(dir, reasonOf(error), "unreadable");
     return result;
   }
-  startupFolders ??= new Set(
-    folders.filter((id) => state.installs?.[id] === undefined)
-  );
   for (const id of [...active.keys(), ...failures.keys()]) {
     if (!folders.includes(id)) {
       drop(id);
       failures.delete(id);
-      startupFolders.delete(id);
     }
   }
   for (const id of folders) {
     const installId = state.installs?.[id];
-    if (installId !== undefined) startupFolders.delete(id);
-    if (installId === undefined && !startupFolders.has(id)) {
+    if (installId === undefined) {
       drop(id);
+      skip(id, "not approved", "not approved");
       continue;
     }
     if (state.pendingApproval?.[id] || state.disabled.includes(id)) {
@@ -485,7 +493,10 @@ async function reconcile(
         throw new Error(
           `manifest id "${manifest.id}" does not match folder "${id}"`
         );
-      if (!manifest.command) {
+      if (
+        !manifest.command ||
+        manifest.capabilities?.includes("live_voice") === true
+      ) {
         drop(id);
         result.loaded.push(id);
         continue;
@@ -495,6 +506,7 @@ async function reconcile(
       inputs = JSON.stringify([installId, settings, secrets]);
       const prior = active.get(id);
       if (prior?.inputs === inputs && !prior.isClosed()) {
+        await prior.wakePill();
         result.loaded.push(id);
         continue;
       }
@@ -526,10 +538,14 @@ async function reconcile(
       };
       registerLoadedPlugin(manifest, plugin, installId, available, undo);
       active.set(id, {
+        get pillBlock() {
+          return handle.pillBlock;
+        },
         inputs,
         close,
         available,
         isClosed: () => handle.isClosed(),
+        wakePill: () => handle.wakePill(),
       });
       failures.delete(id);
       result.loaded.push(id);

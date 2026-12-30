@@ -3,9 +3,11 @@ import { readFileStamp } from "../../core/file-stamp";
 import { oneAtATime } from "../../core/lock";
 import type { SourceName } from "../../core/source-name";
 import { readStoreStamp } from "../../core/sqlite";
+import { bubblesOf } from "../../memory/asks/draft";
 import { chatMessagesShownOf } from "../../memory/corrections/chat-deletions";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import type { Deletions } from "../../memory/corrections/deletions";
+import { messageRefOf } from "../../memory/corrections/deletions";
 import type { HandlePictureIndex, Party } from "../../memory/identity/party";
 import {
   readChatPictureIndex,
@@ -26,6 +28,10 @@ import type { ChatMarks } from "../../records/chat-mark";
 import type { Person } from "../../records/people-file";
 import type { MessagingReads } from "../../sources/shared/chat-contract";
 import type { Descriptor } from "../../sources/shared/contract";
+import {
+  formatPlainText,
+  syntaxOfChannel,
+} from "../../sources/shared/format-message";
 import type {
   ChangeCursor,
   ChatCursor,
@@ -179,6 +185,135 @@ const sentKeyOf = (
   return `${source} ${path?.messageIdOf?.(chat, id) ?? id}`;
 };
 
+/** The approved translation of one bubble he sent, with its expected wire texts so a later edit never keeps an outdated one. */
+export interface SentTranslation {
+  texts: readonly string[];
+  translation: string;
+}
+
+const draftTranslationsOf = (
+  draft: NonNullable<ChatDraftCard["draft"]>
+): readonly string[] =>
+  draft.translations ??
+  (draft.translation !== undefined ? [draft.translation] : []);
+
+const sentTextsOf = (
+  bubble: string,
+  emitted: string | null | undefined,
+  source: string
+): string[] => {
+  const syntax = syntaxOfChannel(source);
+  return [
+    ...new Set([
+      bubble,
+      formatPlainText(bubble, syntax),
+      ...(typeof emitted === "string" ? [emitted] : []),
+    ]),
+  ];
+};
+
+/** Maps one sent draft's ids to each bubble's approved translation; extra leading ids (attached files) share bubble 0 and only match non-empty text. */
+function putSentTranslations(
+  out: Map<string, SentTranslation>,
+  sources: readonly Pick<Descriptor, "name" | "send">[],
+  source: string,
+  chat: string,
+  ids: readonly string[],
+  bubbles: readonly string[],
+  translations: readonly string[],
+  sentBodies: readonly (string | null)[] = []
+) {
+  if (ids.length === 0 || bubbles.length === 0 || translations.length === 0) {
+    return;
+  }
+  const trailing = Math.max(0, bubbles.length - 1);
+  const leading = Math.max(0, ids.length - trailing);
+  for (const [idx, id] of ids.entries()) {
+    const bubbleIdx =
+      ids.length > bubbles.length
+        ? idx < leading
+          ? 0
+          : idx - leading + 1
+        : idx;
+    const bubble = bubbles[bubbleIdx];
+    const translation = translations[bubbleIdx]?.trim();
+    if (
+      bubble === undefined ||
+      translation === undefined ||
+      translation === ""
+    ) {
+      continue;
+    }
+    const readId = sentKeyOf(sources, source, chat, id).slice(
+      source.length + 1
+    );
+    out.set(messageRefOf(source, readId), {
+      texts: sentTextsOf(bubble, sentBodies[bubbleIdx], source),
+      translation,
+    });
+  }
+}
+
+/**
+ * Approved translations of messages he sent via draft or translated composer cards, keyed by message ref (`msg:<source>|<id>`).
+ * Keeps his bubble's translation intact the moment a sent message lands, with no extra model call.
+ */
+export function sentTranslationsOf(
+  cards: readonly ChatDraftCard[],
+  sources: readonly Pick<Descriptor, "name" | "send">[]
+): Map<string, SentTranslation> {
+  const out = new Map<string, SentTranslation>();
+  for (const c of cards) {
+    const source = c.draft?.channel;
+    if (!(c.send && c.draft && source !== undefined && source !== "")) {
+      continue;
+    }
+    const rawBodies =
+      "sentBodies" in c.send && Array.isArray(c.send.sentBodies)
+        ? c.send.sentBodies
+        : [];
+    putSentTranslations(
+      out,
+      sources,
+      source,
+      c.draft.chat ?? "",
+      eventIdsOf(c.send),
+      bubblesOf(c.draft),
+      draftTranslationsOf(c.draft),
+      rawBodies
+    );
+  }
+  return out;
+}
+
+const withSentTranslationsInFlight = (
+  kept: ReadonlyMap<string, SentTranslation>,
+  sources: readonly Pick<Descriptor, "name" | "send">[]
+): ReadonlyMap<string, SentTranslation> => {
+  const inFlight = cardSendsInFlight();
+  if (inFlight.size === 0) {
+    return kept;
+  }
+  const all = new Map(kept);
+  for (const sent of inFlight.values()) {
+    const bubbles =
+      sent.bubbles ?? (sent.text !== undefined ? [sent.text] : []);
+    const translations =
+      sent.translations ??
+      (sent.translation !== undefined ? [sent.translation] : []);
+    putSentTranslations(
+      all,
+      sources,
+      sent.channel,
+      sent.chat,
+      sent.ids,
+      bubbles,
+      translations
+    );
+  }
+  return all;
+};
+
 /**
  * Which card sent each of his messages, by `<source> <message id>` as `read` gives it: every part of every card's send
  * line (`eventIdsOf`, a part's sent id read back as its message's id by its source's `messageIdOf`). A page's `sentByCard`.
@@ -191,7 +326,7 @@ export function sentByCardOf(
     cards.flatMap((c) => {
       const source = c.draft?.channel;
       const chat = c.draft?.chat ?? "";
-      return c.send && source
+      return c.send && source !== undefined && source !== ""
         ? eventIdsOf(c.send).map(
             (id) => [sentKeyOf(sources, source, chat, id), c.id] as const
           )
@@ -234,6 +369,8 @@ interface Fold extends VisibleCards {
   peopleStamp: string;
   /** `sentByCardOf` every card, read with `cards`. */
   sentBy: Map<string, string>;
+  /** `sentTranslationsOf` every card, read with `cards`. */
+  sentTranslations: Map<string, SentTranslation>;
   sources: string;
   syncSeq: number;
 }
@@ -631,6 +768,7 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
         const all = deps.cards();
         Object.assign(fold, readVisibleCards(all, now, d.refs));
         fold.sentBy = sentByCardOf(all, sources);
+        fold.sentTranslations = sentTranslationsOf(all, sources);
       } else if (fold.cards.size > 0) {
         // A payment draft's cited message deleted at its source writes nothing of Life's: re-check the cards kept.
         fold.cards = withoutUnsafeCardsOf(fold.cards);
@@ -656,6 +794,7 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
         people: keptPeople(await deps.people()),
         peopleStamp,
         sentBy: sentByCardOf(all, sources),
+        sentTranslations: sentTranslationsOf(all, sources),
         sources: names,
         syncSeq: sync.seq,
       };
@@ -719,6 +858,10 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
       pictures,
       reach: sync.reach,
       sentBy: withSendsInFlight(fold.sentBy, sources),
+      sentTranslations: withSentTranslationsInFlight(
+        fold.sentTranslations,
+        sources
+      ),
       sources,
       /** What the version is keyed on: every input the rows are folded from, typing never among them. */
       stamp: JSON.stringify(stampParts),

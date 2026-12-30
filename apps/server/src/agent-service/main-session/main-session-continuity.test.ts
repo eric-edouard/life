@@ -202,7 +202,7 @@ describe.each([true, false])("requests-only %p", (isRequestsOnly) => {
     t.fake.hear(compare.ref, { kind: "words", text: "18:40, and Alder." });
     t.fake.exit(compare.ref);
     await Promise.all([compare.end, flight.end]);
-    expect(entryOf(t, FLIGHT)?.replyEntry).toBe(entryOf(t, COMPARE)?.id ?? 0);
+    expect(entryOf(t, COMPARE)?.replyEntry).toBe(entryOf(t, FLIGHT)?.id ?? 0);
   });
 
   test("words the runtime never confirmed are given once, and never pass as answered", async () => {

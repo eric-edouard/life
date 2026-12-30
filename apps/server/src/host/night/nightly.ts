@@ -55,6 +55,7 @@ import type { Window } from "../../memory/time/zone-time";
 import { enabledSources, keptStores } from "../../memory/units/sources";
 import type { Quota } from "../../models/contract/model-call";
 import {
+  hasModelProvider,
   hasQuota,
   isModelProviderReachable,
   quota,
@@ -75,7 +76,11 @@ import { checks } from "../../todo-list/backend";
 import { lastNeedsYouOf } from "../agents/agent-service-health";
 import { readAgentSection } from "../agents/registered-agents";
 import { backup, backupLine } from "../backups/backup";
-import { isMoveInProgress, isMoveParked } from "../backups/move-lease";
+import {
+  checkHostTakeover,
+  isMoveInProgress,
+  isMoveParked,
+} from "../backups/move-lease";
 import { healBridges } from "../bridges/bridges";
 import { recordRedCards } from "../health/broken-setup";
 import { supervisedJob } from "../health/job-status";
@@ -318,7 +323,7 @@ async function runNightly(
     return { failed: 0 };
   }
   // Offline (`isModelProviderReachable`): the tick runs nothing, so it spends no try and alerts nothing.
-  const deferred = settings().aiDeferred === true;
+  const deferred = settings().aiDeferred === true || !hasModelProvider();
   if (!deferred && !(force || (await isModelProviderReachable()))) {
     log("offline");
     emit({ kind: "offline" });
@@ -644,7 +649,12 @@ const nightJob = supervisedJob({
   run: runNightly,
 });
 export async function nightly(...args: Parameters<typeof runNightly>) {
-  if (isMoveParked() || isMoveInProgress() || nonHostRole() !== undefined) {
+  if (
+    checkHostTakeover().stopped ||
+    isMoveParked() ||
+    isMoveInProgress() ||
+    nonHostRole() !== undefined
+  ) {
     return { failed: 0 };
   }
   return (await nightJob.perform(...args)) ?? { failed: 0 };

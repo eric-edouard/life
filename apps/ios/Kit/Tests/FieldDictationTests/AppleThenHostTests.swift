@@ -200,10 +200,16 @@ internal struct AppleThenHostTests {
 
     @Test
     internal func theMicrophoneOpensWhereOnlyTheComputerCanHear() async throws {
-        let check: @Sendable () async throws -> Void = { throw AppleDictationError.unsupportedLanguage }
+        let called: Mutex<Int> = .init(0)
+        let check: @Sendable () async throws -> Void = {
+            called.withLock { $0 += 1 }
+            throw AppleDictationError.unsupportedLanguage
+        }
         try await AppleThenHost.preflight(isPaired: true, check: check)()
+        #expect(called.withLock { $0 } == 0, "a paired phone skips Apple preflight so the mic opens at once")
         await #expect(throws: AppleDictationError.unsupportedLanguage) {
             try await AppleThenHost.preflight(isPaired: false, check: check)()
         }
+        #expect(called.withLock { $0 } == 1)
     }
 }

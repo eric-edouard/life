@@ -250,14 +250,33 @@ function matchedLines(
   ];
 }
 
+// A hidden word alone must not confirm a guess through an agent-visible source link.
+export function supportsVoiceQuery(query: string, text: string) {
+  const visible = text.replaceAll(
+    /\[(?:(?:secret|key block|IBAN|number) removed|line removed: looked like a secret)\]/g,
+    " "
+  );
+  return visible === text || holdsAll(query)(visible);
+}
+
 /** A passage of `search` as it shows: a turn of its span gone whole or cut in drops it, since its words are the voice server's as they were. */
 export const shownVoiceHitsOf = <
-  H extends { firstTurn: number; jobId: string; lastTurn: number },
+  H extends {
+    conversationId?: string;
+    firstTurn: number;
+    jobId: string;
+    lastTurn: number;
+  },
 >(
   hits: H[],
   d: Deletions = deletionsNow()
 ) =>
   hits.filter((h) => {
+    if (
+      h.conversationId !== undefined &&
+      (isGone(h.conversationId, d) || isCut(h.conversationId, d))
+    )
+      return false;
     for (let i = h.firstTurn; i <= h.lastTurn; i += 1) {
       const ref = `${h.jobId}:${i}`;
       if (isGone(ref, d) || isCut(ref, d)) {
@@ -283,6 +302,7 @@ async function voiceHits(words: string, ranges: InstantRange[]) {
     const found = await Promise.all(
       ranges.map((range) => searchVoice(words, range, VOICE_LIMIT))
     );
+    if (isSourceHidden("voice") || !listening()) return ["(nothing found)"];
     const key = (h: (typeof found)[number][number]) =>
       `${h.jobId}:${h.firstTurn}:${h.lastTurn}`;
     const byKey = new Map(found.flat().map((h) => [key(h), h]));
@@ -290,7 +310,10 @@ async function voiceHits(words: string, ranges: InstantRange[]) {
       fuse(found.map((rows) => rows.map(key))).flatMap(
         ([id]) => byKey.get(id) ?? []
       )
-    ).slice(0, VOICE_LIMIT);
+    )
+      .map((h) => ({ ...h, text: redact(h.text) }))
+      .filter((h) => supportsVoiceQuery(words, h.text))
+      .slice(0, VOICE_LIMIT);
     if (hits.length === 0) {
       return ["(nothing found)"];
     }
@@ -306,7 +329,7 @@ async function voiceHits(words: string, ranges: InstantRange[]) {
           const cited = p
             ? `${turnRef(h.jobId, h.firstTurn, p.at)} ${at} in ${conversation}`
             : `${conversation} ${at}`;
-          return `- ${cited}: ${focus(redact(h.text), words, VOICE_MAX).replaceAll(/\s*\n\s*/g, " / ")}`;
+          return `- ${cited}: ${focus(h.text, words, VOICE_MAX).replaceAll(/\s*\n\s*/g, " / ")}`;
         }),
       readStore
     );

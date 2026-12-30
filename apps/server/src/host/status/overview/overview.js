@@ -2,6 +2,7 @@ import { createActivity } from "./overview-activity.js";
 import {
   chip,
   clearUiFailure,
+  followDiagnostics,
   endNoticeFor,
   iconOf,
   h,
@@ -288,8 +289,9 @@ function drawNow() {
   const isSettings = settingsView !== null && settingsView.el.hidden === false;
   notice.hidden = said === undefined;
   home.hidden = said !== undefined || isActivity || isSettings;
-  if (JSON.stringify(said) !== noticeSeen) {
-    noticeSeen = JSON.stringify(said);
+  const noticeKey = JSON.stringify([said, nodeOf("ai")?.health]);
+  if (noticeKey !== noticeSeen) {
+    noticeSeen = noticeKey;
     if (said?.retry === true) {
       reportUiFailure("host_start", "shown");
     } else if (said === undefined) {
@@ -307,7 +309,12 @@ function drawNow() {
                     "div",
                     { class: "setup-choices" },
                     .../** @type {[string, string, string, string][]} */ ([
-                      ["agents", "AI account", "agents", "Set up"],
+                      [
+                        "agents",
+                        "AI account",
+                        "ai",
+                        nodeOf("ai")?.health === "ok" ? "Manage" : "Set up",
+                      ],
                       ["memory", "Connect apps", "sources", "Choose"],
                       ["drive", "Backup", "backup", "Open"],
                       ["iphone", "Phone", "pair", "Pair"],
@@ -428,8 +435,11 @@ function drawPanel() {
     panel.replaceChildren(
       ...satellitePanelOf({
         close,
+        copyAppLink: () => {
+          void copySatelliteLink(sat?.name ?? "that Mac");
+        },
         copyLink: () => {
-          void copySatellitePairLink();
+          void copySatelliteLink();
         },
         disconnect: () => {
           void disconnectSatellite(sat?.name ?? "this computer");
@@ -599,39 +609,61 @@ function close() {
   }
 }
 
-async function copySatellitePairLink() {
+/** @param {Promise<Blob>} contents */
+async function writeClipboard(contents) {
+  await navigator.clipboard.write([
+    new ClipboardItem({ "text/plain": contents }),
+  ]);
+}
+
+/** @param {string} [name] Connected Mac receiving an app link. */
+async function copySatelliteLink(name) {
+  const isAppLink = name !== undefined;
+  const done = { canPressAgain: true, isAppLink };
   if (isInApp) {
     works.set(SATELLITE_ID, {
-      canPressAgain: true,
+      ...done,
       note: `On ${computerName()}, click the L in the menu bar, then Add a computer.`,
     });
     draw();
     return;
   }
-  works.set(SATELLITE_ID, { busy: "Making key…" });
+  const item = isAppLink ? "link" : "key";
+  works.set(SATELLITE_ID, { busy: `Making ${item}…`, isAppLink });
   draw();
-  try {
-    const res = /** @type {{ error?: string, key?: string }} */ (
-      await post("/overview/satellite/pair-link", {})
-    );
-    if (res.key === undefined) {
-      works.set(SATELLITE_ID, {
-        canPressAgain: true,
-        problem:
-          "Turn on outside access first so your other Mac can reach this one.",
-      });
-      draw();
-      return;
+  const path = isAppLink
+    ? "/overview/satellite/app-link"
+    : "/overview/satellite/pair-link";
+  let problem = `Life couldn’t make a ${item} right now.`;
+  const contents = post(path, {}).then((answer) => {
+    const value = /** @type {{ key?: string, link?: string }} */ (answer)[item];
+    if (typeof value !== "string" || value === "") {
+      if (!isAppLink) {
+        problem =
+          "Turn on outside access first so your other Mac can reach this one.";
+      }
+      throw new Error(problem);
     }
-    await navigator.clipboard.writeText(res.key);
+    return new Blob([value], { type: "text/plain" });
+  });
+  // WebKit needs the write during the click. A refusal can arrive before the POST finishes.
+  const [made, copied] = await Promise.allSettled([
+    contents,
+    writeClipboard(contents),
+  ]);
+  if (made.status === "rejected") {
+    works.set(SATELLITE_ID, { ...done, problem });
+  } else if (copied.status === "rejected") {
     works.set(SATELLITE_ID, {
-      canPressAgain: true,
-      note: "Copied. Works once, for 5 minutes.",
+      ...done,
+      problem: `Life made a ${item} but couldn’t copy it. Click again for a new one.`,
     });
-  } catch {
+  } else {
     works.set(SATELLITE_ID, {
-      canPressAgain: true,
-      problem: "Life couldn’t make a key right now.",
+      ...done,
+      note: isAppLink
+        ? `Copied. Now open Life on ${name} and click Paste link.`
+        : "Copied. Works once, for 5 minutes.",
     });
   }
   draw();
@@ -659,7 +691,8 @@ async function disconnectSatellite(name) {
   const ok = await askFirst({
     button: "Disconnect",
     title: `Disconnect ${name}?`,
-    words: "Its photos and screen stop coming in. What Life already has stays.",
+    words:
+      "Its photos and screen stop coming in. What Life already has stays. A Life app connected there stays connected: remove it in Settings, under Connected apps.",
   });
   if (!ok) {
     return;
@@ -1110,8 +1143,11 @@ async function read() {
   const mine = turn;
   /** @type {Overview | undefined} */
   let fresh;
+  let diagnosticsSince;
   try {
     const answer = await call("/status/overview");
+    const start = Number(answer.headers.get("Life-Diagnostics-Since"));
+    if (Number.isSafeInteger(start) && start > 0) diagnosticsSince = start;
     isRefused = answer.status === 401;
     isNotFound = isInApp && answer.status === 404;
     if (answer.ok) {
@@ -1124,6 +1160,7 @@ async function read() {
     return;
   }
   reading = 0;
+  followDiagnostics(diagnosticsSince);
   if (!fresh) {
     failures += 1;
     draw();

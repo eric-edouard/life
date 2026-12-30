@@ -38,6 +38,8 @@ public struct Info: Decodable, Sendable {
     public let gatewayFingerprint: String?
     /// Whether a ChatGPT or Claude export is being imported now, whoever started it: an update waits for its end.
     public let importRunning: Bool?
+    public let analyticsSince: Int64?
+    public let diagnosticsSince: Int64?
     /// Whether this computer is parked for migration (`move-parked.json`).
     public let moveParked: Bool?
     /// Whether a move's list is still open (`life move summary`): the menu's "Finish setup…".
@@ -74,6 +76,8 @@ public struct MoveLease: Decodable, Equatable, Sendable {
 public struct MoveSource: Decodable, Equatable, Identifiable, Sendable {
     public var id: String { repository }
     public let activeHost: MoveLease?
+    public let isActiveHere: Bool?
+    public var isActiveElsewhere: Bool { activeHost?.state == "active" && isActiveHere != true }
     public let folder: String
     public let hasConfig: Bool
     public let name: String
@@ -150,6 +154,8 @@ public struct SatelliteStatus: Decodable, Equatable, Sendable {
     /// Whether the main Mac may read this Mac's files.
     public let files: Bool?
     public let hostName: String?
+    /// The version its host last said it runs, newer or not.
+    public let hostVersion: String?
     public let missingPermissions: [String]?
     public let name: String?
     public let origin: String?

@@ -194,18 +194,11 @@ reverse it, change its entry here in the same commit.
   sees it, checked in the cutter and again in the worker's `claim`, and read again where audio leaves (before a block's
   job is admitted, at each send, before each identity request). The raw backup holds everything the Pendant heard. No
   exception: the Pendant's button no longer sends anything to an AI.
-- **Dictation on the phone: the device that knows the clock decides (21 Nov 2026).** The iPhone drops pendant audio
-  heard during a dictation (#802): it keeps the dictation as a local quiet range on its own clock, the clock that places
-  the pendant's audio, and excludes that interval from speech uploads. The same active dictation state and stored quiet
-  ranges also suppress live "Hey Life" wake detection, pre-roll/live words, and open continuation listening on the phone
-  (without consuming the detector's refractory window), so neither active nor delayed dictation pages can trigger a
-  duplicate ask while a genuine wake right after the quiet interval still fires promptly. Omi has no clock anchors. Since 20 Dec 2026,
-  Life applies the padded ranges to the placed live and ring timestamps even after an earlier dictation. Clock error
-  can leave some dictated speech outside that interval. The server never places a phone dictation on pendant audio itself:
-  it would have to infer which remote clock stamped that audio, and three review rounds found that inference wrong (a
-  clock measured late, audio buffered under an older clock, a clock with no measurement). The phone posts the stretch
-  as a quiet range (source `dictation`) only so a reinstalled phone gets it back from the feed; the server's processing
-  never reads it, so another source's audio at that instant stays eligible. Android had no phone dictation then; it does now.
+- **Dictation on the phone is ordinary speech (29 Dec 2026, the owner's ruling).** Phone dictation is no longer stored
+  as a quiet range or excluded from pendant uploads; the memory layer understands dictated speech. Active phone
+  dictation still suppresses live "Hey Life" wakes and pendant button presses in memory while the microphone is open
+  (without consuming the detector's refractory window). Playback quiet ranges (`source: "playback"`) remain so recordings
+  played out loud are never re-transcribed.
 - **Dictation without a choice (23 Dec 2026, the owner's ruling).** The iPhone hears it, in several languages at once,
   and asks the paired computer only when its words are doubtful; the computer uses MAI only as `voice.transcriber`
   allows. It replaced three engines he had to choose between, and their live words. No language detector: word

@@ -1,7 +1,7 @@
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import { alertPushToken } from "@voice/db/schema";
-import { desc, eq, max, notInArray } from "drizzle-orm";
+import { desc, eq, inArray, max, notInArray } from "drizzle-orm";
 
 // Cap stored tokens so stale uninstalled devices cannot accumulate unboundedly before APNs drops them.
 const MAX_PUSH_TOKENS = 10;
@@ -58,4 +58,35 @@ export function deletePushToken(db: Db, pushToken: string) {
     .delete(alertPushToken)
     .where(eq(alertPushToken.pushToken, pushToken))
     .run();
+}
+
+export function deletePushTokens(
+  db: Db,
+  options: {
+    all?: boolean;
+    keep?: readonly string[];
+    tokens?: readonly string[];
+  }
+): number {
+  if (options.all === true) {
+    const keep = [...new Set(options.keep)];
+    const deleted =
+      keep.length === 0
+        ? db.delete(alertPushToken).returning({ id: alertPushToken.id }).all()
+        : db
+            .delete(alertPushToken)
+            .where(notInArray(alertPushToken.pushToken, keep))
+            .returning({ id: alertPushToken.id })
+            .all();
+    return deleted.length;
+  }
+  const tokens = [...new Set(options.tokens)];
+  if (tokens.length === 0) {
+    return 0;
+  }
+  return db
+    .delete(alertPushToken)
+    .where(inArray(alertPushToken.pushToken, tokens))
+    .returning({ id: alertPushToken.id })
+    .all().length;
 }

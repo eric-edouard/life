@@ -584,7 +584,7 @@ const WRITERS: {
           "Hand over comes only through his own answer_request_for_owner, while the request offers it."
         );
       }
-      return [await x.startAgent(c, a.note ?? c.goal ?? c.title)];
+      return [await x.startAgent(c, a.note ?? "")];
     },
   },
 };

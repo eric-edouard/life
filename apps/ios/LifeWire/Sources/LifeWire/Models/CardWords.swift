@@ -52,9 +52,10 @@ extension RequestForOwner {
     }
 
     /// The context under the lead question: a draft's whole reason, before its chat; else what the title and question
-    /// don't already say.
+    /// don't already say. Never shown for a plugin approval card, whose plain facts replace the raw context.
     public func leadContext(beside title: String) -> String? {
-        draft == nil ? contextBeyond([title, question]) : context?.wordsOrNil
+        guard plugin == nil else { return nil }
+        return draft == nil ? contextBeyond([title, question]) : context?.wordsOrNil
     }
 
     /// The option drawn as the card's one filled pill in the app: Life's recommendation, but none beside a call's

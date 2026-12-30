@@ -469,8 +469,8 @@ test("OpenRouter works with its own key even when a separate optional key is mis
           set: true,
         },
         {
-          name: "ALLMODELS_API_KEY",
-          opens: "https://allmodels.io",
+          name: "OPTIONAL_API_KEY",
+          opens: "https://example.invalid",
           optional: true,
           set: false,
         },
@@ -483,7 +483,7 @@ test("OpenRouter works with its own key even when a separate optional key is mis
   expect(facts.requirements).toContainEqual(
     expect.objectContaining({
       done: false,
-      name: "ALLMODELS_API_KEY",
+      name: "OPTIONAL_API_KEY",
       optional: true,
     })
   );

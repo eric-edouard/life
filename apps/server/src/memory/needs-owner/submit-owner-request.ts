@@ -9,6 +9,7 @@ import { log } from "../../core/log";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { notDone } from "../../core/refused";
 import { isOnlyWhatHeAsks } from "../../core/settings";
+import type { PluginCard } from "../../wire/plugin-card";
 import type { AdminUse } from "../asks/admin-command";
 import { readAdminUses } from "../asks/admin-command";
 import type { Cursor, StoredDraft } from "../asks/draft";
@@ -85,6 +86,7 @@ import {
 import {
   STEP_DELETED,
   isSendingOf,
+  isPendingOrHeld,
   readAll,
   sinceOf,
 } from "../owner-requests/submitted-request-state";
@@ -99,7 +101,7 @@ import { dayNow } from "../time/zone-store";
 // written), its keep and withdrawal, and Life's withdrawal of the cards a deletion reaches. Reads are `submitted-requests.ts`.
 
 /**
- * Withdraws the open cards a deletion reaches (`dependentsOf`: their step, or the words they rest on, are gone), by Life's
+ * Withdraws the pending and held cards a deletion reaches (`dependentsOf`: their step, or the words they rest on, are gone), by Life's
  * word: nothing is asked from what he deleted. Returns the ids withdrawn.
  */
 export function withdrawRequestsForDeletedSources(
@@ -108,13 +110,13 @@ export function withdrawRequestsForDeletedSources(
 ) {
   // Read and withdraw in one turn: a card answered meanwhile is never withdrawn under his answer.
   return inOwnerRequestsTurn(() => {
-    const open = new Set(
-      agentQuestionsNow(now, { includeOwnerComposedMessages: true }).flatMap(
-        (d) => (d.state === "open" ? [d.id] : [])
-      )
+    const eligible = new Set(
+      agentQuestionsNow(now, { includeOwnerComposedMessages: true })
+        .filter(isPendingOrHeld)
+        .map((d) => d.id)
     );
     const lines = ids
-      .filter((id) => open.has(id))
+      .filter((id) => eligible.has(id))
       .map((id) => withdrawnOf(id, now, STEP_DELETED));
     appendWithdrawals(lines, "life");
     return lines.map((l) => l.id);
@@ -288,6 +290,8 @@ interface Held {
    * contests nothing, and every other asker's draft into its chat gives way (`contestOfMainSessionAsk`).
    */
   mainSession: { cards: Map<string, string> };
+  /** A plugin's approval alone (`requestPluginApproval`): what its card shows of it, written by Life from the manifest. */
+  plugin?: PluginCard;
   prefer?: string;
   /** Refuse agent withdrawals on cards with owner hand-edits or active revision requests, checked inside `inOwnerRequestsTurn`. */
   refuseOwnerSteered?: boolean;
@@ -497,6 +501,7 @@ async function submitRequestForOwner(
     checkAgent = async (): Promise<AgentChecks> => ({}),
     faceIdHeldUntil,
     mainSession,
+    plugin,
     prefer,
     resolveReviewFiles,
     requestId,
@@ -691,6 +696,7 @@ async function submitRequestForOwner(
           ...(instructions.length > 0 ? { instructions } : {}),
           ...(contests !== undefined && contests !== "" ? { contests } : {}),
           ...(draft ? { draft } : {}),
+          ...(plugin ? { plugin } : {}),
           ...(reviewFiles !== undefined && reviewFiles.length > 0
             ? { reviewFiles }
             : {}),

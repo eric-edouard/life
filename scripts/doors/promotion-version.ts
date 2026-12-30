@@ -2,6 +2,7 @@
 // a minor tag vX.Y.0 is a public release, which only the owner asks for (tools/promote.sh release). A version names a
 // promotion's branch and run, so a run reads "Promote v0.9.1 · 12 changes" instead of a commit id.
 import type { Io } from "./promotion-io";
+import type { PromotionState } from "./promotion-state";
 import { shortOf } from "./promotion-state";
 
 const VERSION_TAG =
@@ -56,9 +57,23 @@ const nextPatchOf = (version: string): string => {
   return `${major}.${minor}.${Number(patch) + 1}`;
 };
 
-/** The version the next promotion takes: one patch past the newest version tag. */
-const nextVersionOf = (io: Io): string =>
-  nextPatchOf(latestVersionOf(readVersionTags(io)));
+/** The newest version tag and the one the next promotion takes, one patch past it. */
+const nextVersionsOf = (io: Io): { fromVersion: string; version: string } => {
+  const fromVersion = latestVersionOf(readVersionTags(io));
+  return { fromVersion, version: nextPatchOf(fromVersion) };
+};
+
+/** An agent thread's title: the promotion by its versions, never a commit id, then what the thread does for it. */
+const promotionThreadTitleOf = (
+  state: PromotionState,
+  work: string
+): string => {
+  const from =
+    state.fromVersion === undefined ? "" : `v${state.fromVersion} → `;
+  const to =
+    state.version === undefined ? "the next version" : `v${state.version}`;
+  return `Promote ${from}${to}: ${work}`;
+};
 
 const promotionTitleOf = (version: string, changes: number): string =>
   `Promote v${version} · ${changes} ${changes === 1 ? "change" : "changes"}`;
@@ -100,4 +115,9 @@ const hasVersionTag = async (
   return made.code === 0;
 };
 
-export { hasVersionTag, nextVersionOf, promotionTitleOf };
+export {
+  hasVersionTag,
+  nextVersionsOf,
+  promotionThreadTitleOf,
+  promotionTitleOf,
+};

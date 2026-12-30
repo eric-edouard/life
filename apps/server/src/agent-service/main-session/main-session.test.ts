@@ -949,7 +949,7 @@ test("Ask Life has everything (his rulings of 22 Nov 2026): his to-do list, an a
     }))
   );
   expect(results.dir).toContain("unknown area nowhere");
-  // No other agent has them.
+  // Another agent cannot use them without his words handed to its assignment.
   const other = register(t.agentService, {
     brief: "Test brief",
     folder: t.dir,
@@ -962,7 +962,7 @@ test("Ask Life has everything (his rulings of 22 Nov 2026): his to-do list, an a
     await callRegisteredAgentTool(other, "save_owner_words_to_memory", {
       said: "the test boiler is fixed",
     })
-  ).toContain("Tool save_owner_words_to_memory not found");
+  ).toContain("this assignment holds no words of his");
 });
 
 // His direction of 27 Nov 2026: a name that fits several people is picked from context, asked only when unsure.

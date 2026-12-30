@@ -39,6 +39,12 @@ struct SendKey: View {
     var network: ComposerNetwork?
     /// Optional long-press Queue action while the main session is working (default tap steers).
     var onQueue: (() -> Void)?
+    /// When non-nil, live voice shares this slot's single persistent cream disc and crosses glyphs with Send.
+    var voiceStart: (() -> Void)?
+    /// True when the wave glyph is currently shown in the shared slot instead of Send.
+    var showsVoiceInSlot = false
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Group {
@@ -63,7 +69,7 @@ struct SendKey: View {
                 }
                 // Over the menu, never in its label: the key's glass would cut the mark to its circle.
                 .wearsNetwork(network.into.source)
-            } else if let onQueue {
+            } else if let onQueue, !showsVoiceInSlot {
                 Menu {
                     Button {
                         if isLit { press() }
@@ -93,11 +99,20 @@ struct SendKey: View {
                 .menuOrder(.fixed)
                 .accessibilityHint("Tap to steer, hold to queue")
             } else {
-                Button(action: press) { face }.disabled(!isLit || dictation.isSending)
+                Button(action: primaryTap) { face }.disabled(!showsVoiceInSlot && (!isLit || dictation.isSending))
             }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(act.label)
+        .accessibilityLabel(showsVoiceInSlot ? "Talk with Life" : act.label)
+    }
+
+    private func primaryTap() {
+        if showsVoiceInSlot, let voiceStart {
+            Haptics.play(.light)
+            voiceStart()
+        } else {
+            press()
+        }
     }
 
     private func press() {
@@ -105,12 +120,20 @@ struct SendKey: View {
     }
 
     private var face: some View {
-        Group {
+        ZStack {
             if dictation.isSending {
                 Spinner(size: .regular, track: Palette.on.opacity(0.2)).foregroundStyle(Palette.on)
             } else {
                 Glyph(act.glyph, size: 20)
                     .foregroundStyle(isOn ? Palette.on : Palette.muted.opacity(isCard ? 0.45 : 1))
+                    .scaleEffect(reduceMotion ? 1 : (showsVoiceInSlot ? 0.6 : 1))
+                    .crossFades(isShown: !showsVoiceInSlot)
+                if voiceStart != nil {
+                    Glyph(.wave, size: 20)
+                        .foregroundStyle(Palette.on)
+                        .scaleEffect(reduceMotion ? 1 : (showsVoiceInSlot ? 1 : 0.6))
+                        .crossFades(isShown: showsVoiceInSlot)
+                }
             }
         }
         .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
@@ -121,11 +144,12 @@ struct SendKey: View {
         .scaleEffect(isCard && !isOn ? 0.96 : 1)
         .motion(Motion.standard, value: isOn)
         .motion(Motion.standard, value: dictation.isSending)
+        .motion(Motion.keyboardRoom, value: showsVoiceInSlot)
         .frame(
             width: width ?? (isCard ? Metrics.Dictation.cardDiscMin : Metrics.tapTarget), height: Metrics.tapTarget
         )
         .contentShape(.rect)
     }
 
-    private var isOn: Bool { isLit || dictation.isSending }
+    private var isOn: Bool { showsVoiceInSlot || isLit || dictation.isSending }
 }

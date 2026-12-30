@@ -30,6 +30,14 @@ final class LifeStore {
     var autoStartPairingScanner = false
     /// Unlocking his computer from this iPhone.
     let unlock: UnlockStore
+    /// Live voice plugin presence (`GET /live-voice`), remembered per paired Life so frame 0 is right.
+    var liveVoiceInfo: LiveVoiceInfo?
+    @ObservationIgnored lazy var liveVoiceVoices = LiveVoiceVoices(life: self)
+    /// Active live voice conversation state machine.
+    let liveVoiceSession = LiveVoiceSession()
+    #if DEBUG
+        @ObservationIgnored var liveVoiceDemoDriver: (network: any LiveVoiceNetwork, audio: any LiveVoiceAudio)?
+    #endif
 
     var hostExchange: HostUpdates.Exchange? {
         guard let connector = api as? MCPLifeAPI else { return nil }
@@ -71,6 +79,8 @@ final class LifeStore {
     }
     /// His settings (`read_settings`): the Settings screen and Ask Life's settings block draw only from it. Kept, so the
     /// screen's first frame shows the last read.
+    let usagePeriod = ReportingPeriod("reporting.analytics")
+    let errorPeriod = ReportingPeriod("reporting.diagnostics")
     let settingsStore: ReadStore<SettingsView>
     /// The Lives connected to his (`read_connected_lives`): all of them under "", one with its whole history under its id.
     let connectedLivesStore: ReadStore<ConnectedLives>
@@ -98,7 +108,7 @@ final class LifeStore {
         get { agentsStore[""] }
         set { agentsStore.replace(newValue) }
     }
-    /// What his workers are doing now (`read_agent_work`): the pill above the field and "Working on".
+    /// What his workers are doing now (`read_agent_work`): the session pill's second row and its list.
     let agentWorkStore: ReadStore<AgentWorkNow>
     var agentWork: ReadState<AgentWorkNow> {
         get { agentWorkStore[""] }
@@ -163,10 +173,8 @@ final class LifeStore {
     var pairedOrigin: URL? { reachability.pairedOrigin }
     /// Nonsecret identifier of the active pairing (`endpoint.clientID`), distinguishing Mac Link Macs on loopback.
     var pairedClientID: String? { reachability.pairedClientID }
-    /// Latest Live Activity push-to-start token from iOS, kept so fresh pairing or re-pairing submits it immediately.
-    @ObservationIgnored private var lastLiveActivityStartToken: String?
-    /// Live Activity tokens Life hasn't taken yet (`sendLiveActivityTokens`): the latest of each activity.
-    @ObservationIgnored private var unsentActivityTokens: [(askId: UUID?, hex: String)] = []
+    /// Re-read current system tokens on reconnect and renewal. Nil means the owner disabled activities.
+    @ObservationIgnored var liveActivityTokens: () -> [(askId: UUID?, hex: String)]? = { [] }
     /// A message he approved began to go: what comes back hears how it ended (`SendLiveActivity`).
     @ObservationIgnored var sendBegan: (() -> (ActionState<ActionProof>) -> Void)?
     /// Since when the newest reads have found Life out of reach.
@@ -227,7 +235,11 @@ final class LifeStore {
             ?? MCPLifeAPI(
                 client: MCPClient(
                     session: (tokens as? LifeToken) === Self.sharedTokens
-                        ? Self.sharedSession : LifeSession(store: tokens)))
+                        ? Self.sharedSession : LifeSession(store: tokens),
+                    activityRegistration: { owner, enabled, replacing, above in
+                        try ActivityKeys.device(directory: AppGroup.container).registration(
+                            owner: owner, enabled: enabled, replacing: replacing, above: above)
+                    }))
         self.api = api
         uploads = Uploads(
             stayAwake: {
@@ -323,6 +335,14 @@ final class LifeStore {
             thread.setOpenQuestions(value.openQuestions)
         }
         thread.refreshConversation = { [weak self] in await self?.refreshItems() }
+        liveVoiceSession.onThreadChanged = { [weak self] in
+            Task { await self?.refreshItems() }
+        }
+        if let endpoint {
+            restoreRememberedLiveVoice(for: PairingTarget(origin: endpoint.origin, clientID: endpoint.clientID))
+        } else {
+            clearRememberedLiveVoice()
+        }
         thread.suppressesDiskCache = { [weak self] in self?.isSuppressingHiddenDiskCache == true }
         thread.onSpokenWakeSettled = {
             ThreadNotificationCache.clearPendingWake(in: AppGroup.defaults)
@@ -348,6 +368,7 @@ final class LifeStore {
             await self?.answer(request, for: life, delivery: .sendNow) ?? .idle
         }
         messaging.pairedLife = { [weak self] in self?.pairedLife }
+        messaging.codes.pair(pairedLife, messaging: messaging, api: api)
         messaging.commitDraftEdit = { [weak self] submission, life in
             await self?.commitDraftEdit(submission, for: life)
         }
@@ -385,8 +406,22 @@ final class LifeStore {
 
     func state(of key: ActionKey) -> ActionState<ActionProof> { runs[key] ?? .idle }
 
+    /// The action state for `ref` scoped to `version`: returns `.idle` when the last answer belonged to another version,
+    /// while still showing same-version pre-send failures (`performAnswer(..., tap: nil)`).
+    func cardActionState(for ref: String, version: String?) -> ActionState<ActionProof> {
+        guard runs.cardAnswer(on: ref, version: version) != nil || version == nil else { return .idle }
+        return state(of: .answer(ref: ref))
+    }
+
     /// Forgets an action's result once the screen has shown it.
-    func forget(_ key: ActionKey) { runs.forget(key) }
+    func forget(_ key: ActionKey) {
+        if case .answer(let ref) = key {
+            runs.forget(key)
+            runs.forgetAnswer(on: ref)
+            return
+        }
+        runs.forget(key)
+    }
 
     // MARK: Reads
 
@@ -400,6 +435,7 @@ final class LifeStore {
         Task { await refreshDesignCatalog() }
         // His settings may have changed on the Mac or by his words: the phone carries out its own.
         Task { await refreshSettings() }
+        Task { await refreshLiveVoice() }
         Task { await refreshNextEvent() }
         // So Search knows them even when his computer is out of reach by the time he looks.
         if peopleStore.value == nil { Task { await refreshPeople() } }
@@ -540,25 +576,39 @@ final class LifeStore {
 
     /// A tapped notification that opens the thread: fetches the exact exchange (by `pushId` when present,
     /// including exchanges older than the 3-day window) alongside the full thread read, revealing it cleanly.
-    func readForTap(pushId: String?, entryId: Int?, calendar: Calendar) async {
+    @discardableResult
+    func readForTap(pushId: String?, entryId: Int?, calendar: Calendar) async -> Bool {
         tapReads += 1
         defer { tapReads -= 1 }
         let resetEpoch = hiddenResetEpoch
+        var startsLiveVoice = false
         if let pushId, let target = pairedTarget {
             do {
                 let focused = try await api.readLifeConversation(pushId: pushId, for: target, timeout: nil)
-                guard resetEpoch == hiddenResetEpoch else { return }
+                guard resetEpoch == hiddenResetEpoch else { return false }
+                if let matched = focused.entries.first(where: { entryId == nil || $0.id == entryId }),
+                    shouldStartLiveVoice(for: matched)
+                {
+                    startsLiveVoice = true
+                }
                 thread.adoptFocusedExchange(focused, calendar: calendar)
             } catch {
                 // The full thread read below still shows the exchange when it is within the window.
             }
         }
-        guard resetEpoch == hiddenResetEpoch else { return }
+        guard resetEpoch == hiddenResetEpoch else { return false }
         await refreshItems()
-        guard resetEpoch == hiddenResetEpoch else { return }
+        guard resetEpoch == hiddenResetEpoch else { return false }
+        if !startsLiveVoice, let entryId,
+            let entry = cards.read.value?.entries.first(where: { $0.id == entryId }),
+            shouldStartLiveVoice(for: entry)
+        {
+            startsLiveVoice = true
+        }
         if pushId != nil || entryId != nil {
             thread.resolvePendingExchangeReveal(calendar: calendar)
         }
+        return startsLiveVoice
     }
 
     /// `sparingResults`: a read on Life's push naming the cards that left keeps his answers' results, as that push does.
@@ -571,6 +621,8 @@ final class LifeStore {
     /// `onlyNews`: a repeated look stops there when Life has nothing new, so the thread is not drawn and kept again.
     func refreshItemsChecked(sparingResults: Bool = false, onlyNews: Bool = false) async -> ReadOutcome {
         hasReadSinceLaunch = true
+        let readStarted = now()
+        Task { await refreshLiveVoice() }
         let heldSince = cards.read.loadedAt
         let includeHidden = showsHiddenInLife
         let resetEpoch = hiddenResetEpoch
@@ -589,6 +641,10 @@ final class LifeStore {
         // Only a whole read that succeeded says what is no longer open: a cached or failed one does not.
         if outcome == .succeeded, let asked = cards.readConfirmedAt, let read = cards.read.value {
             cards.reconcile(read, asked: asked)
+            let openCards = read.cards.filter(\.isAnswerable).map {
+                (ref: $0.ref, cardVersion: $0.requestForOwner?.cardVersion)
+            }
+            runs.reconcileOpenCards(openCards, readStarted: readStarted) { .answer(ref: $0) }
             thread.seedHistoryCursor(from: read)
             if let gap = read.askJoinGapMs { thread.askJoinGap = TimeInterval(gap) / 1000 }
             thread.adopt(read.entries)
@@ -748,6 +804,9 @@ final class LifeStore {
     /// The settings read again; false when Life didn't answer, so what is held may be old.
     func rereadSettings() async -> Bool {
         let token = unlock.beginRead()
+        let client = pairedClientID
+        let usage = usagePeriod.version
+        let errors = errorPeriod.version
         let known = settings.value
         let answered =
             await read(
@@ -758,6 +817,18 @@ final class LifeStore {
                 },
                 received: { self.unlock.read($0, from: token) }
             ) { [api] in try await api.readSettings(ifNot: $0) } == .succeeded
+        if answered, let client, client == pairedClientID, let view = settings.value {
+            await messaging.codes.updateHidden(hiddenInLife.chatRefs.union(hiddenInLife.personRefs))
+            let usageBeforeRead = usagePeriod.since
+            let errorsBeforeRead = errorPeriod.since
+            usagePeriod.read(
+                usage, client: client, on: view.reportingChoice("reporting.analytics"), start: view.analyticsSince)
+            errorPeriod.read(
+                errors, client: client, on: view.reportingChoice("reporting.diagnostics"),
+                start: view.diagnosticsSince)
+            if usageBeforeRead != usagePeriod.since { PhoneReport.UsageTracker.reset() }
+            if errorsBeforeRead != errorPeriod.since { PhoneReport.FailureTracker.reset() }
+        }
         // A source, someone or a matter hidden, here or on his computer: what was found and searched goes.
         if let known, let read = settings.value, read.hidesMore(than: known) { forgetSearch() }
         return answered
@@ -895,6 +966,7 @@ final class LifeStore {
 
     private func recordConnection<V: Sendable>(_ event: ReadState<V>.Event, asked: Date) {
         if reachability.recordConnection(event, asked: asked) {
+            if reachability.isUnknownPhone { messaging.codes.revoke() }
             noteReach()
         }
         tellAskOutOfReach(triedAt: reachability.lastAsked)
@@ -974,6 +1046,7 @@ final class LifeStore {
     func forgetPairing() {
         tokens.clear()
         macPassword.sweep(keeping: nil)
+        messaging.codes.pair(nil, messaging: messaging, api: api, forget: true)
         guard pairedOrigin != nil else { return }
         reachability.setPairing(origin: nil, clientID: nil)
         unlock.paired(nil)
@@ -986,6 +1059,7 @@ final class LifeStore {
     func restoreProtectedCachesIfNeeded() {
         if pairedOrigin == nil, let endpoint = tokens.reload()?.endpoint {
             reachability.setPairing(origin: endpoint.origin, clientID: endpoint.clientID)
+            messaging.codes.pair(pairedLife, messaging: messaging, api: api)
             cards.setPairingScope(origin: endpoint.origin, clientID: endpoint.clientID)
             hostMove.syncPairing(origin: endpoint.origin, clientID: endpoint.clientID)
             unlock.paired(endpoint.computer)
@@ -1019,6 +1093,11 @@ final class LifeStore {
     /// Another Life, or none: nothing of the last one stays (its reads and their copies, files, cards, answers and their
     /// keys), and every read or action of it still under way applies nothing (`PairingGeneration`).
     private func startOver() {
+        if PhoneServices.needsPhoneSetup {
+            do { try ActivityKeys.device(directory: AppGroup.container).forget() } catch {
+                appEvent("life_activity.binding_clear_failed", [:])
+            }
+        }
         showsHiddenInLife = false
         hiddenContent.reset()
         hiddenResetEpoch &+= 1
@@ -1033,6 +1112,12 @@ final class LifeStore {
         ThreadNotificationCache.clearExchanges(in: AppGroup.defaults)
         ThreadNotificationCache.clearPendingWake(in: AppGroup.defaults)
         thread.startOver()
+        liveVoiceSession.end()
+        if let target = pairedTarget {
+            restoreRememberedLiveVoice(for: target)
+        } else {
+            clearRememberedLiveVoice()
+        }
         cards.startOver()
         uploads.startOver()
         dropFiles(except: [])
@@ -1046,6 +1131,10 @@ final class LifeStore {
         linksStore.startOver()
         peopleStore.startOver()
         integrationsStore.startOver()
+        usagePeriod.reset()
+        errorPeriod.reset()
+        PhoneReport.UsageTracker.reset()
+        PhoneReport.FailureTracker.reset()
         settingsStore.startOver()
         computerLoadStore.startOver()
         screenTodayStore.startOver()
@@ -1056,6 +1145,7 @@ final class LifeStore {
         reachability.resetConnection()
         parties.startOver()
         messaging.startOver(cache: Self.chatListCache(tokens))
+        messaging.codes.pair(pairedLife, messaging: messaging, api: api)
         composers.startOver()
         runs.startOver(pairing: parties.generation.current)
     }
@@ -1065,11 +1155,10 @@ final class LifeStore {
     func pair(_ link: LifePairing, onStep: (PairStep) -> Void = { _ in }) async throws {
         onStep(.accepting)
         let credentials = try await approve(link)
-        guard tokens.save(credentials) else { throw Pairing.NotKept() }
+        guard try tokens.savePairing(credentials, scanned: link) else { throw Pairing.NotKept() }
         reachability.setPairing(origin: credentials.endpoint.origin, clientID: credentials.endpoint.clientID)
         unlock.paired(credentials.endpoint.computer)
         // Another Life may be this one: nothing of the last one stays.
-        unsentActivityTokens = []
         startOver()
         cards.setPairingScope(origin: credentials.endpoint.origin, clientID: credentials.endpoint.clientID)
         hostMove.syncPairing(origin: credentials.endpoint.origin, clientID: credentials.endpoint.clientID)
@@ -1080,9 +1169,7 @@ final class LifeStore {
         await bounded(seconds: Self.pairCatalogTimeout) { await self.refreshDesignCatalog() }
         guard PhoneServices.needsPhoneSetup else { return }
         Task { await proveWebAddress() }
-        if let startToken = lastLiveActivityStartToken {
-            Task { await setLiveActivityToken(startToken, askId: nil) }
-        }
+        Task { await sendLiveActivityTokens() }
     }
 
     private static let pairReadTimeout: Double = 15
@@ -1117,34 +1204,60 @@ final class LifeStore {
         try await api.reconnectMessagingNetwork(request)
     }
 
+    internal func removeMessagingNetwork(_ network: String) async throws -> NetworkRemoveReply {
+        let reply = try await api.removeMessagingNetwork(NetworkRemoveRequest(network: network, confirmed: true))
+        await refreshNetworks()
+        return reply
+    }
+
+    internal func estimateHistory(from: String) async throws -> HistoryEstimate {
+        try await api.estimateHistory(from: from)
+    }
+
     func signInCard(for source: String) -> RequestForOwner? {
         let ask = cards.ask("fix:signed-out/\(source)")
         return ask?.isAnswerable == true ? ask?.requestForOwner : nil
     }
 
-    /// Registers a Live Activity token through Life's OAuth gateway (`PUT /live-activity-token`), bound to this phone's
-    /// revocable OAuth client. A short background wake is enough. One Life didn't take is kept, the latest of each
-    /// activity, and goes once Life is back (`sendLiveActivityTokens`): without it his computer can't move it on.
-    internal func setLiveActivityToken(_ hex: String, askId: UUID?) async {
-        if askId == nil { lastLiveActivityStartToken = hex }
-        unsentActivityTokens.removeAll { $0.askId == askId }
-        unsentActivityTokens.append((askId, hex))
-        guard pairedOrigin != nil else { return }
+    /// Register the newest token under the paired phone's key. On generation conflict renew all tokens together once.
+    internal func setLiveActivityToken(_ hex: String, askId: UUID?, retry: Bool = true) async {
+        guard let target = pairedTarget, liveActivityTokens() != nil else { return }
         let taskID = Awake()
         taskID.id = UIApplication.shared.beginBackgroundTask(withName: "live-activity-token") { taskID.end() }
         defer { taskID.end() }
         do {
             try await api.setLiveActivityToken(hex, askId: askId)
-            unsentActivityTokens.removeAll { $0.hex == hex }
             appEvent("life_activity.token_sent", ["kind": askId == nil ? "start" : "activity"])
+        } catch is ActivityKeyRenewed where retry && isCurrentPairing(target) {
+            await sendLiveActivityTokens(retry: false)
         } catch {
-            appEvent("life_activity.token_failed", ["error": "\(error)"])
+            appEvent("life_activity.token_failed", [:])
         }
     }
 
-    /// Sends again the activity tokens Life didn't take: before the asks that wait, so the first state of each has its way.
-    func sendLiveActivityTokens() async {
-        for (askId, hex) in unsentActivityTokens { await setLiveActivityToken(hex, askId: askId) }
+    internal func clearLiveActivityTokens() async {
+        guard pairedOrigin != nil, liveActivityTokens() == nil else { return }
+        let taskID = Awake()
+        taskID.id = UIApplication.shared.beginBackgroundTask(withName: "live-activity-clear") { taskID.end() }
+        defer { taskID.end() }
+        do { try await api.clearLiveActivityTokens() } catch { appEvent("life_activity.tokens_clear_failed", [:]) }
+    }
+
+    /// On launch or reconnect even unchanged tokens must reach a newly upgraded or restored host.
+    func sendLiveActivityTokens(retry: Bool = true) async {
+        guard let target = pairedTarget else { return }
+        guard let current = liveActivityTokens() else {
+            await clearLiveActivityTokens()
+            return
+        }
+        // The confirmation may have reached the host just before the previous app process ended.
+        do { try await api.confirmActivity(nil) } catch { return }
+        for (askId, hex) in current {
+            guard isCurrentPairing(target) else { return }
+            if liveActivityTokens()?.contains(where: { $0.askId == askId && $0.hex == hex }) == true {
+                await setLiveActivityToken(hex, askId: askId, retry: retry)
+            }
+        }
     }
 
     internal func refreshAfterNetworkReconnect() async {

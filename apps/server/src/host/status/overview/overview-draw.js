@@ -304,6 +304,16 @@ export const closeButton = (label, press) =>
 const uiFailureAttempts = new Map();
 /** @type {string | undefined} */
 let lastUiSurface;
+/** @type {number | undefined} */
+let diagnosticsSince;
+
+/** @param {number | null | undefined} start */
+export function followDiagnostics(start) {
+  if (start === diagnosticsSince) return;
+  diagnosticsSince = start ?? undefined;
+  uiFailureAttempts.clear();
+  lastUiSurface = undefined;
+}
 
 /**
  * Best-effort post-setup UI failure/retry telemetry (`POST /ui-failure` -> PostHog EU under Share error reports).
@@ -312,6 +322,7 @@ let lastUiSurface;
  * @param {"shown" | "retry"} action
  */
 export function reportUiFailure(surface, action) {
+  if (diagnosticsSince === undefined) return;
   const key = sessionStorage.getItem("key") ?? "";
   if (key === "") {
     return;
@@ -334,6 +345,7 @@ export function reportUiFailure(surface, action) {
       action,
       attempt,
       event: "ui_failure",
+      at: diagnosticsSince,
       ...(prevSurface !== undefined ? { prevSurface } : {}),
       surface,
     }),

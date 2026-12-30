@@ -211,6 +211,14 @@ export function purgePendingPluginActions(
   }
 }
 
+/** Whether `requestId` is a card-bound pending plugin action waiting for owner confirmation. */
+export function isPendingPluginAction(
+  requestId: string,
+  dir = defaultPluginsDir()
+): boolean {
+  return Object.hasOwn(readPendingPluginActions(dir), requestId);
+}
+
 /**
  * Settles a card-bound pending plugin action strictly once on owner answer.
  * Deletes the persisted entry before executing so a failed or repeated call never retries.

@@ -16,6 +16,7 @@ import {
   textHashOf,
   vectorOf,
 } from "../../core/embedder";
+import { redact } from "../../core/redact";
 import { settings } from "../../core/settings";
 import { openReadOnly, openWritable } from "../../core/sqlite";
 import { VECTORS } from "../store/memory-paths";
@@ -39,7 +40,7 @@ export async function embedQuery(
     return { note: "(by words only: local semantic search is off)" };
   }
   try {
-    const [vector] = await embedder.embed([words], "query");
+    const [vector] = await embedder.embed([redact(words)], "query");
     return { vector };
   } catch (error) {
     return {
@@ -159,7 +160,7 @@ export async function embedNew(
     count = missing.length;
     const vectors = await embedAll(
       embedder,
-      missing.map(([, text]) => text)
+      missing.map(([, text]) => redact(text))
     );
     const next =
       db
@@ -213,9 +214,10 @@ function* scanVectorRows(
   idsOf: ReadonlyMap<string, [number, string][]>
 ) {
   if (idsOf.size <= POINT_LOOKUP_MAX) {
+    // Sort only rowids before reading the blobs, retaining the scan order for tied scores.
     const found = db
       .query<{ hash: string; vector: Uint8Array }, [string]>(
-        "select hash, vector from vectors where hash in (select value from json_each(?)) order by rowid"
+        "select hash, vector from vectors where rowid in (select rowid from vectors where hash in (select value from json_each(?))) order by rowid"
       )
       .iterate(JSON.stringify([...idsOf.keys()]));
     yield* matchedRows(found, idsOf);

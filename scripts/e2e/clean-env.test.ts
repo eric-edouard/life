@@ -14,10 +14,38 @@ import {
   runPackagedOnboarding,
 } from "./packaged-onboarding";
 import {
+  assertNativePairingQr,
   parseLsofUdpAddresses,
   parseProcNetListeningInodes,
   parseProcNetUdpAddresses,
 } from "./pair-fixture";
+
+test("the offline phone accepts only the native QR matching the opaque handle and screen", () => {
+  const reply = "life://pair?code=ABC123&qr=abcd-1234\nexit: 0\n";
+  const direct = `life://pair?code=ABC123&life=https://host.invalid&phoneProof=${"p".repeat(43)}`;
+  const native = `${direct}&mac=${"a".repeat(64)}&relay=https://relay.invalid`;
+  assertNativePairingQr(reply, "ABC123", native);
+  assertNativePairingQr(
+    reply.replace("ABC123", "DEF456"),
+    "DEF456",
+    native.replace("ABC123", "DEF456")
+  );
+  for (const [response, code, qr] of [
+    [reply, null, native],
+    [reply, "ABC123", direct],
+    [reply, "ABC123", reply],
+    [reply, "ABC123", native.replace("ABC123", "ABC1234")],
+    [reply, "DEF456", native.replace("ABC123", "DEF456")],
+    [reply, "ABC123", native.replace("phoneProof=", "phoneProof=!")],
+    [reply, "ABC123", native.replace("mac=", "mac=!")],
+    [reply, "ABC123", native.split("&relay=")[0] ?? ""],
+    [reply.replace("&qr=", "&activityProof=secret&qr="), "ABC123", native],
+  ] as const) {
+    expect(() => assertNativePairingQr(response, code, qr)).toThrow(
+      "Expected an opaque setup handle and matching native phone QR"
+    );
+  }
+});
 
 test("clean-env isolates directories, disables reporting via real settings + fail-closed proxy, and breaks raw git commit", () => {
   const clean = createCleanEnv({ hostileGit: true });

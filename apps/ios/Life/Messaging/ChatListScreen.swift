@@ -87,6 +87,7 @@ struct ChatListScreen: View {
             .listRowBackground(Palette.bg)
         }
         .listStyle(.plain)
+        .contentMargins(.top, Metrics.Spacing.s, for: .scrollContent)
         .scrollContentBackground(.hidden)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .scrollDismissesKeyboard(.immediately)

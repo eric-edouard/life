@@ -24,10 +24,10 @@ test("a routed call is billed per router, each its own dollars and tokens, the c
   expect(
     spendsOfLine(
       call({
-        engine: "openrouter",
-        router: "allmodels",
+        engine: "retired",
+        router: "retired",
         spentByRouter: {
-          allmodels: { costUsd: 0.1, isPriced: true, tokens: half },
+          retired: { costUsd: 0.1, isPriced: true, tokens: half },
           openrouter: { costUsd: 0.25, isPriced: false, tokens: half },
         },
       }),
@@ -40,7 +40,7 @@ test("a routed call is billed per router, each its own dollars and tokens, the c
       calls: 1,
       hasCompleteCostData: true,
       kind: "night",
-      provider: "allmodels",
+      provider: "retired",
       reads: { whatsapp: 2 },
       run: "r1",
       tokens: half,
@@ -58,13 +58,13 @@ test("a routed call is billed per router, each its own dollars and tokens, the c
     },
   ]);
   expect(
-    spendsOfLine(call({ costUsd: 0.1, engine: "allmodels" }), "daytime")
+    spendsOfLine(call({ costUsd: 0.1, engine: "retired" }), "daytime")
   ).toMatchObject([
-    { hasCompleteCostData: true, provider: "allmodels", tokens, usd: 0.1 },
+    { hasCompleteCostData: true, provider: "retired", tokens, usd: 0.1 },
   ]);
-  expect(spendsOfLine(call({ engine: "allmodels" }), "daytime")).toMatchObject([
-    { hasCompleteCostData: false },
-  ]);
+  expect(spendsOfLine(call({ engine: "openrouter" }), "daytime")).toMatchObject(
+    [{ hasCompleteCostData: false }]
+  );
 });
 
 test("a subscription call is its tokens at list price, never billed; a model with no price at its runtime's dearest, never free; the local models are billed at $0", () => {

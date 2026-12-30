@@ -31,6 +31,7 @@ import { dayNow } from "../../memory/time/zone-store";
 import { sourceByName, SOURCES } from "../../memory/units/sources";
 import { PROVIDERS } from "../../models/llm";
 import { preparePluginSettingChange } from "../../plugins/plugin-settings";
+import { findEnabledLiveVoicePlugin } from "../../plugins/plugin-state";
 import type { OwnerChangeFrom } from "../../records/owner-change";
 import { reportAccountProblemOf } from "../../sources/mail/mail-nightly-report-send";
 import { readRecordingChoice } from "../../voice-server/recording-choice";
@@ -73,6 +74,11 @@ import {
 import { hasVoiceJobs, voiceStart } from "../processes/voice";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { clearDisplayProbes } from "./display-probes";
+import type { IsolatedPreflightSnapshot } from "./isolated-access-preflight";
+import {
+  assertIsolatedPreflightCurrent,
+  preflightIsolatedAccess,
+} from "./isolated-access-preflight";
 import {
   automationPartsNow,
   keysNear,
@@ -87,9 +93,31 @@ import {
 
 /** His "Are you sure?": the screen's tap, his answer to a card, or the terminal's `--yes`. */
 export const SettingConfirmed = z
-  .object({ by: z.enum(["card", "tap", "yes-flag"]) })
+  .object({
+    by: z.enum(["card", "tap", "yes-flag"]),
+    initialReporting: z.literal(true).optional(),
+  })
   .strict();
 export type SettingConfirmed = z.infer<typeof SettingConfirmed>;
+type Confirmation = SettingConfirmed & {
+  onSetupStarted?: (id: string) => void;
+};
+
+export function reportingUnanswered({ reporting }: Settings) {
+  return (
+    reporting?.analytics === undefined && reporting?.diagnostics === undefined
+  );
+}
+
+// Paired clients need the period boundary, never the reporting ID.
+export const reportingPeriodsOf = (value: Settings["reporting"]) => ({
+  analyticsSince: Array.isArray(value?.analytics) ? value.analytics[1] : null,
+  diagnosticsSince: Array.isArray(value?.diagnostics)
+    ? value.diagnostics[1]
+    : null,
+});
+
+const alreadyAnswered = new Error("reporting answered");
 
 /** Refuses a scope naming none of his areas or projects of `truth/`: a typo would limit nothing. */
 function unknownScopesRefused(scopes: readonly string[]) {
@@ -229,8 +257,10 @@ export function reportSettingToggle(
   if (to === undefined) {
     return;
   }
+  const consent = settings().reporting?.analytics;
+  if (!Array.isArray(consent) || now < consent[1]) return;
   const recent = (toggleTimestamps.get(settingKey) ?? []).filter(
-    (t) => now - t <= MIN
+    (t) => t >= consent[1] && now - t <= MIN
   );
   recent.push(now);
   toggleTimestamps.set(settingKey, recent);
@@ -454,7 +484,8 @@ async function syncVoiceAfterSettings(
     from !== "setup" &&
     (keys.has("voice.transcriber") ||
       keys.has("voice.speakers") ||
-      keys.has("voice.heyLifeTranscriber")) &&
+      keys.has("voice.heyLifeTranscriber") ||
+      keys.has("voice.speechModelsConsent")) &&
     hasVoiceJobs()
   ) {
     const states = await voiceStart();
@@ -590,12 +621,44 @@ export async function changeSettingOf(
   changes: readonly SettingChange[],
   allowedBy: string,
   from: OwnerChangeFrom,
-  confirmed?: SettingConfirmed,
+  confirmed?: Confirmation,
   setupChoice?: EngineChoice,
   acceptsRetention?: string,
   /** His tap on his paired phone, proved by its own token: what he keeps of recordings changes no other way. */
-  isPhoneTap = false
+  isPhoneTap = false,
+  /** True when the change came from a connected assistant (directly or via `ask_life`). */
+  isFromConnectedAssistant = false,
+  /** True only when a verified paired phone or Mac app sent a direct UI tap via `change_setting`. */
+  isPairedOwnerTap = false
 ): Promise<ChangedSetting[]> {
+  if (changes.some((c) => c.key === "agentAccess")) {
+    if (!isPairedOwnerTap || from !== "tap") {
+      throw notDone(
+        "Only your tap in Life Settings on your phone or Mac can change Access for new agent work."
+      );
+    }
+    if (changes.length !== 1) {
+      throw notDone("Change Access for new agent work on its own.");
+    }
+    if (acceptsRetention !== undefined) {
+      throw notDone(
+        "Change Access for new agent work without model retention edits."
+      );
+    }
+  }
+  if (
+    confirmed?.initialReporting &&
+    (confirmed.by !== "tap" ||
+      from !== "tap" ||
+      acceptsRetention !== undefined ||
+      changes.length !== 2 ||
+      !["reporting.analytics", "reporting.diagnostics"].every((key) =>
+        changes.some(
+          (change) => change.key === key && typeof change.value === "boolean"
+        )
+      ))
+  )
+    throw notDone("Choose both reporting settings in Life.");
   if (!isPhoneTap && changes.some((c) => c.key in RECORDING_CHOICE_KEYS)) {
     throw notDone("only he changes this, in Life on his phone.");
   }
@@ -623,7 +686,9 @@ export async function changeSettingOf(
       confirmed,
       setupChoice,
       undefined,
-      acceptsRetention
+      acceptsRetention,
+      undefined,
+      isFromConnectedAssistant
     );
   }
   if (changes.length > 1) {
@@ -700,11 +765,12 @@ async function changePartsOf(
   changes: readonly SettingChange[],
   allowedBy: string,
   from: OwnerChangeFrom,
-  confirmed?: SettingConfirmed,
+  confirmed?: Confirmation,
   setupChoice?: EngineChoice,
   restored?: AutomationUndo["agentService"],
   acceptsRetention?: string,
-  pluggedInOnly?: boolean
+  pluggedInOnly?: boolean,
+  isFromConnectedAssistant = false
 ): Promise<ChangedSetting[]> {
   if (changes.length === 0 && acceptsRetention === undefined) {
     throw new Error("Not done: name a setting to change.");
@@ -719,7 +785,13 @@ async function changePartsOf(
   // Validate every plugin setting up front before any built-in or plugin write commits (all-or-nothing).
   const preparedPluginChanges = pluginChanges.map((change) => ({
     change,
-    prepared: preparePluginSettingChange(change.key, change.value),
+    prepared: preparePluginSettingChange(
+      change.key,
+      change.value,
+      undefined,
+      undefined,
+      { confirmed: Boolean(confirmed), isFromConnectedAssistant }
+    ),
   }));
   const applyPluginChanges = async (): Promise<ChangedSetting[]> => {
     const results: ChangedSetting[] = [];
@@ -801,6 +873,14 @@ async function changePartsOf(
       );
     }
   }
+  let isolatedPreflight: IsolatedPreflightSnapshot | undefined;
+  if (
+    checked.some(
+      ({ def, value }) => def.key === "agentAccess" && value === "isolated"
+    )
+  ) {
+    isolatedPreflight = await preflightIsolatedAccess(current);
+  }
   const inFile = checked.filter(({ def }) => def.store === "settings");
   const nextOf = (now: Record<string, unknown>) => {
     const isRestored = (key: string) =>
@@ -855,10 +935,27 @@ async function changePartsOf(
     await setAutoAdd(on, allowedBy);
   }
   let saved = current;
+  let startedSetup: string | undefined;
   if (inFile.length > 0 || acceptsRetention !== undefined) {
     try {
       setSettings((now) => {
+        // The first device to finish owns both answers, including two explicit refusals.
+        if (confirmed?.initialReporting && !reportingUnanswered(now))
+          throw alreadyAnswered;
+        if (isolatedPreflight !== undefined) {
+          assertIsolatedPreflightCurrent(isolatedPreflight, now);
+        }
         const next = nextOf(now);
+        // Only the writer that created this consent can announce Start.
+        if (
+          from === "setup" &&
+          !Array.isArray(now.reporting?.setup) &&
+          isObject(next.reporting) &&
+          Array.isArray(next.reporting.setup) &&
+          typeof next.reporting.setup[0] === "string"
+        ) {
+          startedSetup = next.reporting.setup[0];
+        }
         if (
           typeof next.engine === "string" &&
           inFile.some(({ def }) => def.key === "engine")
@@ -908,9 +1005,11 @@ async function changePartsOf(
         );
       });
     } catch (error) {
+      if (error === alreadyAnswered) return [];
       await putLedgerBack(inLedger, error);
       throw refusalOfZod(error);
     }
+    if (startedSetup !== undefined) confirmed?.onSetupStarted?.(startedSetup);
     saved = settings();
     if (inFile.some(({ def }) => def.key === "updateChecks")) {
       writeUpdateChecksPolicy(saved.updateChecks !== false);
@@ -968,6 +1067,10 @@ async function changePartsOf(
     ...pluginResults,
   ];
 }
+
+/** Whether a `live_voice` plugin is currently enabled (computed from manifest and state without starting it). */
+export const hasLiveVoicePlugin = (): boolean =>
+  findEnabledLiveVoicePlugin() !== undefined;
 
 /** Install the opt-out under the settings lock before the new owner folder becomes visible. */
 export function deferInitialAI() {

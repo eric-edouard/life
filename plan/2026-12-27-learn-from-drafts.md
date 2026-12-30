@@ -1,7 +1,7 @@
-# Learn from the drafts the owner changed or replaced [IMPLEMENTING]
+# Learn from the drafts the owner changed or replaced [DONE]
 
 Created: 2026-12-27
-Updated: 2026-12-27
+Updated: 2026-12-29
 Branch: t3/learn-from-drafts
 
 ## Goal
@@ -67,4 +67,6 @@ computer: the same provider already reads these chats. A skill stays a suggestio
 - [x] Feedback, window and prompt v2 · L02
 - [x] Landed with real-data proof · L03 (#6170)
 - [x] A reply only the owner can answer is asked, not guessed · L05
-- [ ] First live night checked · L04
+- [x] First live night checked · L04. 29 Dec 2026: 7 new items beside 30 recent drafts, one lesson about one chat, matching
+  the two hand edits it cites; no error, nothing dropped. A question only the owner can answer comes with 2 or 3 short
+  answers; none in place of a drafted reply seen yet.

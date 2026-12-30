@@ -14,7 +14,7 @@ Open the `.dmg`, drag Life to `Applications`, and follow the setup window. Life 
 ## Install
 
 1. Open the `.dmg` and drag Life to `Applications`. Leave it there, so updates can install.
-2. Open Life. Setup checks your Mac, asks for permissions, connects your AI account and shows a QR code for your phone.
+2. Open Life. Setup checks your Mac, asks for permissions, connects your AI account (or choose **Set up later** to pair your phone first while memory and Ask Life wait) and shows a QR code for your phone.
 3. Install the phone app, then scan the QR code: [iPhone](install-on-iphone.md) or [Android](install-on-android.md).
 4. To reach your Mac when you are away, open **Settings**, **Computer**, **Computer sleep** on your phone and choose **Never**. Low battery or heat can still put the Mac to sleep.
 
@@ -38,7 +38,7 @@ macOS 27 calls **Accessibility** "Device Control and Data Access". macOS can ask
 ## Privacy and security
 
 - Reads: The sources you turn on, through the permissions you grant.
-- Stored: On your Mac, not encrypted by Life. Turn on FileVault. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
+- Stored: On your Mac, not encrypted by Life. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
 - Leaves your computer: Your AI provider receives the text and files it needs to work. See [What leaves your computer](../privacy-and-security/what-leaves-your-computer.md).
 - Who approves: You, in macOS, for each permission.
 - Turn it off: Remove a permission in macOS System Settings, or turn off a source in **Settings**, **Privacy**, **Data sources**.

@@ -1,9 +1,9 @@
-# What Ask Life is told with each ask [IMPLEMENTING]
+# What Ask Life is told with each ask [DONE]
 
 Created: 2026-12-27
-Updated: 2026-12-27
+Updated: 2026-12-29
 Branch: t3/da97933b (server), t3/ask-situation (situation), t3/ask-screen (screen)
-PRs: #6163 (server), #6164 (situation), #6166 (screen), #6173 (page names), #6174 (an answered card on iPhone)
+PRs: #6163 (server), #6164 (situation), #6166 (screen), #6173 (page names), #6174 (an answered card on iPhone), #6316 and #6476 (lines kept)
 
 ## Goal
 
@@ -44,6 +44,10 @@ and the running matters 11 times.
      because a cite still being there does not prove its evidence is. Live, one reworded episode among about 297 voided
      every line: 8 of the first 9 rebuilds started from nothing. Comparing words, not refs, meets that objection: over 51
      real rebuilds, 86% of lines read on unchanged evidence.
+     Changed again 29 Dec 2026: live, every rebuild now gets earlier lines (6 of 6, from 1 in 9), but a third of them cite
+     his page, read as one block, so one fact added to it took them all. The page is compared line by line, and one that
+     only gained lines still reads the same: the writer already judges what a new episode changes. Over 27 real
+     rebuilds, the 7 that only gained facts go from about 65% of lines offered to 95%.
    - The model still decides the contents from the evidence first, so a wrong line is corrected by writing it afresh.
    - Added in review: a correction during the call refuses the write (`refuseIfCorrectedSince`).
    - Prompt version: `memory-owner-situation.v2`. The owner approved "the writer keeps unchanged bullets by id" on
@@ -100,4 +104,7 @@ Where the result differs from the approved text, left as it is:
   number, or one whose cites or figures no longer hold, is dropped; new retention words offer nothing.
 - [x] Screen · A03: named refs on the server; both phones. Tests: hidden and deleted cards stay out; a page over the
   thread sends no rows; navigation during verification and a retry keep the captured screen; a relaunch and the background send none.
-- [ ] Live · A04: the same measure on the running host after landing.
+- [x] Live · A04: the same measure on the running host after landing. 28 and 29 Dec 2026, on 1.5.0 then 1.6.0: his words
+  end every ask read, questions and reminders come only when changed, a compaction brings all back, and a card answered
+  under a minute before is named from the iPhone. On 1.6.0, 6 of 6 same-day rebuilds were offered earlier lines (1 of 9
+  before); #6476 covers the page's added facts and is measured by replay, not live yet.

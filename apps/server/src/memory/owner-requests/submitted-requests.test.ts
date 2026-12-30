@@ -18,7 +18,7 @@ import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
 import * as draftSendParts from "./draft-send-parts";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
 import { OWNER_REQUESTS } from "./submitted-request-events";
-import { notSentOf } from "./submitted-request-state";
+import { notSentOf, openNotSentOf } from "./submitted-request-state";
 import { lapsedBetween, settledBetween } from "./submitted-request-windows";
 import { agentQuestionsNow } from "./submitted-requests";
 
@@ -255,6 +255,7 @@ test("his answer to a draft's outgoing option alone sends its exact text once, i
       { ...draft, chat: "155@s.whatsapp.net", to: "Kit Moreau" },
       id,
       {
+        beforeHandOff: expect.any(Function) as unknown,
         freshen: undefined,
         onAllHanded: expect.any(Function) as unknown,
         onBody: expect.any(Function) as unknown,
@@ -477,6 +478,49 @@ test("a not-sent that found a message carries it to the card: wrote, else null",
   ).toBeNull();
 });
 
+test("failed-send-forgotten: a refused Send stays on the open card, and his next Send takes it off, however that one ends", async () => {
+  const { id } = await submitOwnerRequest(
+    "planner",
+    ask({
+      draft,
+      options: [
+        { id: "send", label: "Send it", outgoing: true },
+        { id: "wait", label: "Wait" },
+      ],
+    }),
+    NOW,
+    readChat
+  );
+  const stored = () => {
+    const card = agentQuestionsNow(later(9)).find((d) => d.id === id);
+    if (!card) {
+      throw new Error("the card is gone");
+    }
+    return card;
+  };
+  const send = (at: number, deliver: () => Promise<never>) =>
+    answerSubmittedRequest(id, ["send"], undefined, {
+      deliver,
+      now: later(at),
+      via: "connector",
+    });
+  await send(2, () =>
+    Promise.reject(notSent("WhatsApp isn't connected right now"))
+  );
+  expect(openNotSentOf(stored())?.reason).toBe(
+    "WhatsApp isn't connected right now"
+  );
+  // While the second one runs nothing may offer a third, nor once it may have gone.
+  let whileSending: unknown = "never looked";
+  await send(4, () => {
+    whileSending = openNotSentOf(stored());
+    return Promise.reject(mayHaveGone("no word back"));
+  });
+  expect(whileSending).toBeNull();
+  expect(stored().send).toBeDefined();
+  expect(openNotSentOf(stored())).toBeNull();
+});
+
 test("a lapse whose answer a late not-sent voided settles when it was voided, so a poll past the deadline sees it; never retryable is kept", async () => {
   const { id } = await submitOwnerRequest(
     "planner",
@@ -525,7 +569,7 @@ test("a send that never ended (a crash) is told as such a minute past its path's
   const { id } = await draftCard();
   appendFileSync(
     OWNER_REQUESTS,
-    `${JSON.stringify({ at: later(HOUR).toISOString(), id, kind: "answered", options: ["send"], schemaVersion: 3, via: "connector" })}\n`
+    `${JSON.stringify({ at: later(HOUR).toISOString(), id, kind: "answered", options: ["send"], schemaVersion: 3, via: "connector" })}\n${JSON.stringify({ at: later(HOUR).toISOString(), id, kind: "send-started", schemaVersion: 3 })}\n`
   );
   expect(agentQuestionsNow(later(HOUR + 5 * MIN))[0]?.send).toBeUndefined();
   expect(agentQuestionsNow(later(HOUR + 6 * MIN - 1))[0]?.send).toBeUndefined();

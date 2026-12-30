@@ -121,7 +121,7 @@ const well: OverviewReads = {
       unreadable: [],
     }),
   todoChecks: () => Promise.resolve([]),
-  browser: () => "not_applicable",
+  browser: () => "idle",
   tools: () => "ok",
   waiting: () => Promise.resolve(1),
   work: () => Promise.resolve({ ended: [], state: "on", today: 0, working: 0 }),
@@ -744,7 +744,7 @@ test("connectionsOf: bridges still starting up after a restart read as checking,
 });
 
 test("an installed tool failure never claims the agents stopped or gives an all-clear", async () => {
-  for (const tools of ["project", "web", "desktop", "skills"] as const) {
+  for (const tools of ["project", "desktop", "skills"] as const) {
     const o = await read({ tools: () => tools });
     expect(o.headline).toBe("Some agent tools don’t work");
     expect(o.life.find((n) => n.id === "agents")?.line).toBe("Tools broken");
@@ -752,7 +752,7 @@ test("an installed tool failure never claims the agents stopped or gives an all-
     expect(healthOf(o, "agents")).toBe("broken");
   }
   const off = await read(
-    { tools: () => "web", work: () => ({ state: "off" }) },
+    { tools: () => "project", work: () => ({ state: "off" }) },
     true
   );
   expect(healthOf(off, "agents")).toBe("broken");

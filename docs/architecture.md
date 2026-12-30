@@ -176,7 +176,7 @@ someone else is capped at 0.6 confidence.
 [Local storage and recovery](data-architecture.md#where-the-records-live) describes the data held by the host.
 
 - For model calls, the text a step reads is sent to the provider of the chosen engine (Anthropic or
-  OpenAI through the owner's subscription's CLI, or OpenRouter and allmodels.io with his keys: `docs/operations.md`, "Model engines"). Calls run in
+  OpenAI through the owner's subscription's CLI, or OpenRouter with his key: `docs/operations.md`, "Model engines"). Calls run in
   an empty temp folder with no tools and no instruction files, so recorded content reaches the model with nothing but
   the prompt. Memory and voice restrict the exact offline Codex model entry for each call because the catalog can override disabled tools. An absent or ambiguous entry stops the call. The isolation tests inspect warmup frames too.
 - The optional backup goes where the `backup` setting says (for example iCloud Drive), encrypted by restic.
@@ -222,7 +222,7 @@ Capture, tool-free memory processing and the external Life connector must work w
 
 | Part              | What it is                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Reading           | The owner's Claude or ChatGPT subscription (Life runs `claude` or `codex`, with no tools), or an OpenRouter or allmodels.io key, each in five tiers: fast, instant, main, deep and judge. Stages retain stamped outputs by input and prompt, so a night re-reads only changed work. The model entry does not cache requests.                                                                                                                                                                    |
+| Reading           | The owner's Claude or ChatGPT subscription (Life runs `claude` or `codex`, with no tools), or an OpenRouter key, each in five tiers: fast, instant, main, deep and judge. Stages retain stamped outputs by input and prompt, so a night re-reads only changed work. The model entry does not cache requests.                                                                                                                                                                    |
 | Search by meaning | [EmbeddingGemma 300M](https://huggingface.co/google/embeddinggemma-300m), run by llama.cpp in voice's `embedder` job, for voice and memory alike (`core/embedder.ts`). No text leaves the Mac to be embedded; without it, search is by words only.                                                                                                                                                                                                                                              |
 | Transcription     | The Mac speech service runs Nemotron 3, VoxLingua107 and Parakeet Ultra. With permission, MAI on Azure via OpenRouter transcribes other languages. See [routing](voice/processing.md#who-transcribes).                                                                                                                                                                                                                                                                                          |
 | Voices            | The MECT-B2 model, on the Mac, learning only from the names the owner gives.                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -443,7 +443,9 @@ module still need a reachable HTTPS origin. In a build configured with a release
 **Later**, downloads and verifies the package only after acceptance for that version, and hands it to `Update.exe` once
 idle (`host/windows/update.ts`).
 
-The messaging bridges and their homeserver are one background job on a Mac, which outlives Life. On Windows the supervisor
+The messaging bridges and their homeserver are one background job on a Mac, which outlives Life; a
+watcher job (`watch.bridges`) loads it again within seconds when launchd no longer has it. Only Life.app's helper may start,
+stop or replace this Mac's jobs, never a test or a checkout's command (`host/platform/launchd-mac.ts`). On Windows the supervisor
 keeps the [bridge runner](glossary.md) (`life bridge run`) instead, so they stop with Life. The runner puts itself in a
 job object of its own: killed alone, it takes its programs with it and never leaves a second set. Windows won't replace a running
 program, so the runner copies each packaged bridge before it starts any. Whoever changes a bridge asks for a restart with

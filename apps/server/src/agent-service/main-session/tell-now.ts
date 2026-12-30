@@ -56,8 +56,9 @@ async function deliver(
   tell: NonNullable<Prepared["tell"]>
 ) {
   const holds = (now: Date) =>
-    prepared.day === dayNow(now) &&
-    (tell.until === null || now.getTime() < Date.parse(tell.until)) &&
+    (tell.until === null
+      ? prepared.day === dayNow(now)
+      : now.getTime() < Date.parse(tell.until)) &&
     !hasDeletedSince(new Date(prepared.built));
   const drop = () => {
     rewritePreparedTell(prepared, { tell: null });

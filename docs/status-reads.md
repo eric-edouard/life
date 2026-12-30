@@ -182,7 +182,7 @@ agents' turns' (`tokens`, `estimatedListPriceCost`).
 conversation), and `finished`, workers' turns ended in the last 10 minutes. Each: its `title` (its matter's, else his words
 for it, else its quiet line), `doing` (its task list's running step, else its quiet line), `steps` (`{done, total}` from the
 turn's own task list, `turn_plan`; null when it wrote none this turn), `eta`, `since`, `isStarting`, `isSilent`, `matter`,
-and for finished turns `endedAt` and `outcome`. Each also carries `runsOn`: the T3 provider kind (`driver`), its catalog label and the model, as T3 names them, so the phone draws the provider's mark. A slim read of the agent service's
+and for finished turns `endedAt` and `outcome`. Each also carries `runsOn`: the T3 provider kind (`driver`), its catalog label and the model, as T3 names them, so the phone draws the provider's mark. Also returns `pillBlocks` (up to 3 in-memory declarative status blocks published by approved `pill` plugins via `host.setPillBlock`, rechecked against installation authority on read). A slim read of the agent service's
 store for a poll: no people, matter book or spending.
 
 ## integrations

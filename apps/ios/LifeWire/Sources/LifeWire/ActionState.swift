@@ -105,14 +105,26 @@ public enum ActionState<Proof: Sendable & Equatable>: Sendable, Equatable {
             if let seconds { limit = at.addingTimeInterval(seconds) }
             self = .running(steps: steps, limit: limit)
         case .passed(let id, let at, let detail):
-            guard case .running(var steps, let limit) = self else { return }
-            if let index = steps.firstIndex(where: { $0.id == id }) {
-                steps[index].passedAt = at
-                steps[index].detail = detail
-            } else {
-                steps.append(ActionStep(id: id, passedAt: at, detail: detail))
+            switch self {
+            case .running(var steps, let limit):
+                if let index = steps.firstIndex(where: { $0.id == id }) {
+                    steps[index].passedAt = at
+                    steps[index].detail = detail
+                } else {
+                    steps.append(ActionStep(id: id, passedAt: at, detail: detail))
+                }
+                self = .running(steps: steps, limit: limit)
+            case .failed(let failure, var steps):
+                if let index = steps.firstIndex(where: { $0.id == id }) {
+                    steps[index].passedAt = at
+                    steps[index].detail = detail
+                } else {
+                    steps.append(ActionStep(id: id, passedAt: at, detail: detail))
+                }
+                self = .failed(failure, steps: steps)
+            case .idle, .succeeded:
+                return
             }
-            self = .running(steps: steps, limit: limit)
         case .succeeded(let proof): self = .succeeded(proof, steps: steps)
         case .failed(var failure):
             failure.step = failure.step ?? steps.first { $0.passedAt == nil }?.id
@@ -121,10 +133,11 @@ public enum ActionState<Proof: Sendable & Equatable>: Sendable, Equatable {
     }
 }
 
-/// How long an action may go with no word from the Mac (answer-states-2026-11-20.md): its button says "Still working…"
-/// after `stillWorkingAfter`, and it ends not done after `noAnswerAfter`. `noAnswer` is the one wording of a Mac that does
-/// not answer, the sync mark's too.
+/// How long an action may go with no word from the Mac: its button shows "Still working" after `stillWorkingAfter`,
+/// and an answer with no plan ends after `noAnswerAfter`. Once a plan arrived, silence alone only shows "Still working"
+/// until the server's own limit passes or the stream drops.
 public enum MacSilence {
+    public static let stillWorkingAfter: TimeInterval = 5
     public static let noAnswerAfter: TimeInterval = 20
     public static let noAnswer = "No answer from your computer"
 }

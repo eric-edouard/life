@@ -16,7 +16,7 @@ import { LOG_DIR, logEvents, logFileOf } from "../core/log";
 import { FLASH_MODEL } from "../core/model-selection";
 import { LIFE_CODE_DIR, OWNER_DATA_DIR } from "../core/paths";
 import { MACHINE_DIR } from "../core/platform";
-import { settings, setSettings } from "../core/settings";
+import { readBackfillEngine, settings, setSettings } from "../core/settings";
 import type { Settings } from "../core/settings";
 import type { CallReads } from "./contract/model-call";
 import { extractJson, TIERS } from "./contract/model-call";
@@ -25,6 +25,7 @@ import {
   callCharsOf,
   engineKeys,
   hasQuota,
+  isModelProviderReachable,
   llmFor,
   llmOverride,
   llmSpec,
@@ -56,6 +57,39 @@ test("the engine is the one chosen; a Life set up before the choice keeps claude
   expect(readEngine({} as Settings)).toBe("claude");
 });
 
+test("a missing saved engine stops before a host is contacted", async () => {
+  const unknown = "missing-plugin";
+  const prior = settings().engine;
+  const saved = {
+    ...settings(),
+    engine: unknown,
+    portraitEngine: unknown,
+    backfillEngine: unknown,
+  };
+  const offline = spyOn(globalThis, "fetch").mockRejectedValue(
+    new Error("offline")
+  );
+  try {
+    setSettings({ engine: unknown });
+    expect(await isModelProviderReachable()).toBe(false);
+    for (const id of [
+      readEngine(saved),
+      readPortraitEngine(saved),
+      readBackfillEngine(saved),
+    ]) {
+      expect(() => llmFor("main", id)).toThrow("unknown engine");
+    }
+    expect(await readEngineCheck(unknown)).toMatchObject({
+      isUnavailable: true,
+      online: false,
+    });
+    expect(offline).not.toHaveBeenCalled();
+  } finally {
+    setSettings({ engine: prior ?? null });
+    offline.mockRestore();
+  }
+});
+
 test("a model reply: bare or fenced JSON, and a self-correction's last object wins", () => {
   expect(extractJson('{"a": 1}')).toEqual({ a: 1 });
   expect(extractJson('Here:\n```json\n{"a": 1}\n```')).toEqual({ a: 1 });
@@ -80,16 +114,14 @@ test("LIFE_LLM: engine/model[/effort] on a copy of the data, refused on his own"
     engine: "claude",
     model: "opus",
   });
-  expect(
-    llmOverride("allmodels/z-ai/glm-5.3-abliterated@abliteration/high", copy)
-  ).toEqual({
+  expect(llmOverride("openrouter/example/model@first/high", copy)).toEqual({
     effort: "high",
-    engine: "allmodels",
-    model: "z-ai/glm-5.3-abliterated@abliteration",
+    engine: "openrouter",
+    model: "example/model@first",
   });
-  expect(llmOverride("allmodels/x/y", copy)).toEqual({
+  expect(llmOverride("openrouter/x/y", copy)).toEqual({
     effort: undefined,
-    engine: "allmodels",
+    engine: "openrouter",
     model: "x/y",
   });
   expect(() => llmOverride("opus", copy)).toThrow();
@@ -105,9 +137,9 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
     finish?: string;
     provider?: string;
     status: number;
-    /** The hosts whose stream ends before it finishes (29 Oct 2026: refuseless on 16 Oct). */
+    /** The hosts whose stream ends before it finishes. */
     cut?: string[];
-    /** The hosts that put a stray word in their reply (5 Nov 2026: refuseless on 21 Oct). */
+    /** The hosts that put a stray word in their reply. */
     garbled?: string[];
     /** The hosts that finish without a word (23 Dec 2026: deepinfra). */
     silent?: string[];
@@ -141,6 +173,7 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
     url: string,
     init: RequestInit
   ) => {
+    expect(init.redirect).toBe("manual");
     const body = JSON.parse(String(init.body));
     for (const forbidden of [
       "tools",
@@ -187,15 +220,27 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
       new Response(status === 200 ? sse(chunks) : "slow down", { status })
     );
   }) as unknown as typeof fetch);
-  process.env.ALLMODELS_API_KEY = "test-key";
+  const routes = spyOn(catalog, "readOpenRouterRoute").mockImplementation(
+    (_model, _speed, o) => {
+      const hosts = [o?.pin ?? "deepinfra/fp8"];
+      return Promise.resolve({
+        hosts,
+        isCurrent: () => true,
+        provider: catalog.providerOfHosts(hosts),
+        until: Infinity,
+      });
+    }
+  );
+  const old = process.env.OPENROUTER_API_KEY;
+  process.env.OPENROUTER_API_KEY = "test-key";
   const ask = () =>
     askOnce({
       dir: mkdtempSync(join(tmpdir(), "life-chat-")),
       input: { a: 1 },
       llm: {
         effort: "high",
-        engine: "allmodels",
-        model: "x/y@refuseless,hopper",
+        engine: "openrouter",
+        model: "x/y@first,second",
       },
       prompt: "eval-judge.v4",
       reads: ONE_READ,
@@ -211,15 +256,15 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
       .at(-1);
   try {
     expect(await ask()).toEqual({ ok: true });
-    expect(asked[0]?.url).toContain("api.allmodels.io");
+    expect(asked[0]?.url).toContain("openrouter.ai");
     expect(asked[0]?.body.model).toBe("x/y");
     expect(asked[0]?.body.reasoning_effort).toBe("high");
     expect(asked[0]?.body.stream).toBe(true);
     expect(asked[0]?.body.provider).toEqual({
       allow_fallbacks: false,
       data_collection: "deny",
-      only: ["refuseless"],
-      order: ["refuseless"],
+      only: ["first"],
+      order: ["first"],
       zdr: true,
     });
     expect(asked).toHaveLength(1);
@@ -229,7 +274,7 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
     // What it read and what it cost are on its line.
     expect(lastLine()).toContain('"reads":{"memory":1}');
     expect(lastLine()).toContain(
-      '"spentByRouter":{"allmodels":{"costUsd":0.25,"isPriced":true,'
+      '"spentByRouter":{"openrouter":{"costUsd":0.25,"isPriced":true,'
     );
     // Done is done, even when the connection stays open.
     reply = { ...reply, open: true };
@@ -244,63 +289,64 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
     };
     hostsAsked();
     // The first host opens its reply, then its stream ends: the next host is asked, and both cost.
-    reply = { ...reply, cut: ["refuseless"] };
+    reply = { ...reply, cut: ["first"] };
     expect(await ask()).toEqual({ ok: true });
-    expect(hostsAsked()).toEqual(["refuseless", "hopper"]);
+    expect(hostsAsked()).toEqual(["first", "second"]);
     // A retry is a line naming the host that failed, never what it said.
     expect(
       logEvents(logFileOf(new Date().toISOString()), "model.retry").at(-1)
-    ).toMatchObject({ failed: "refuseless", router: "allmodels" });
+    ).toMatchObject({ failed: "first", router: "openrouter" });
     expect(lastLine()).toContain(
       '"tokens":{"cached":40,"input":60,"output":10}'
     );
     expect(lastLine()).toContain(
-      '"spentByRouter":{"allmodels":{"costUsd":0.5,"isPriced":true,'
+      '"spentByRouter":{"openrouter":{"costUsd":0.5,"isPriced":true,'
     );
-    reply = { ...reply, cut: ["refuseless", "hopper"] };
+    reply = { ...reply, cut: ["first", "second"] };
     await expect(ask()).rejects.toThrow(
-      "refuseless: allmodels: stopped (cut before it finished); hopper: allmodels: stopped (cut before it finished)"
+      "first: openrouter: stopped (cut before it finished); second: openrouter: stopped (cut before it finished)"
     );
     expect(lastLine()).toContain('"errorType":"stopped"');
     hostsAsked();
     // A finished reply that is not JSON goes to the next host too.
-    reply = { ...reply, cut: [], garbled: ["refuseless"] };
+    reply = { ...reply, cut: [], garbled: ["first"] };
     expect(await ask()).toEqual({ ok: true });
-    expect(hostsAsked()).toEqual(["refuseless", "hopper"]);
+    expect(hostsAsked()).toEqual(["first", "second"]);
     expect(lastLine()).toContain(
       '"tokens":{"cached":40,"input":60,"output":14}'
     );
-    reply = { ...reply, garbled: ["refuseless", "hopper"] };
-    await expect(ask()).rejects.toThrow("hopper: allmodels: not JSON");
+    reply = { ...reply, garbled: ["first", "second"] };
+    await expect(ask()).rejects.toThrow("second: openrouter: not JSON");
     expect(lastLine()).toContain('"errorType":"not_json"');
     hostsAsked();
     // Regression case silent-host-gives-way: a finished reply without a word ended the call.
-    reply = { ...reply, garbled: [], silent: ["refuseless"] };
+    reply = { ...reply, garbled: [], silent: ["first"] };
     expect(await ask()).toEqual({ ok: true });
-    expect(hostsAsked()).toEqual(["refuseless", "hopper"]);
-    reply = { ...reply, silent: ["refuseless", "hopper"] };
-    await expect(ask()).rejects.toThrow("hopper: allmodels: stopped (stop)");
+    expect(hostsAsked()).toEqual(["first", "second"]);
+    reply = { ...reply, silent: ["first", "second"] };
+    await expect(ask()).rejects.toThrow("second: openrouter: stopped (stop)");
     hostsAsked();
-    reply = { ...reply, provider: "Experiential Labs", silent: [] };
-    await expect(ask()).rejects.toThrow("served by Experiential Labs");
+    reply = { ...reply, provider: "Unexpected", silent: [] };
+    await expect(ask()).rejects.toThrow("served by an unexpected host");
     // Refused, yet spent: its tokens are in the log, its words never (a model's error keeps its type).
     // Regression case run-error-names-its-kind: a failed run logged only "Error", so no one could tell a missing key from a refusal.
     expect(lastLine()).toContain('"error":"wrong_host"');
     expect(lastLine()).not.toContain("served by");
     expect(lastLine()).toContain('"input":30');
     // What another host would answer the same way is final.
-    expect(hostsAsked()).toEqual(["refuseless"]);
+    expect(hostsAsked()).toEqual(["first"]);
     reply = { ...reply, finish: "length", provider: undefined };
     await expect(ask()).rejects.toThrow("stopped (length)");
-    expect(hostsAsked()).toEqual(["refuseless"]);
+    expect(hostsAsked()).toEqual(["first"]);
     reply = { ...reply, status: 401 };
-    await expect(ask()).rejects.toThrow("allmodels 401");
+    await expect(ask()).rejects.toThrow("openrouter 401");
     expect(lastLine()).toContain('"errorType":"http_401"');
-    expect(hostsAsked()).toEqual(["refuseless"]);
+    expect(hostsAsked()).toEqual(["first"]);
     reply = { ...reply, status: 429 };
-    await expect(ask()).rejects.toThrow("hopper: allmodels 429");
-    expect(hostsAsked()).toEqual(["refuseless", "hopper"]);
-    // OpenRouter can use only Flash, even when a benchmark specifies a route.
+    await expect(ask()).rejects.toThrow("second: openrouter 429");
+    expect(hostsAsked()).toEqual(["first", "second"]);
+    routes.mockRestore();
+    // Check real host approval for benchmark routes.
     process.env.OPENROUTER_API_KEY = "test-key";
     const routed = (model = `${FLASH_MODEL}@deepinfra/fp8,morph/fp8=medium`) =>
       askOnce({
@@ -323,10 +369,10 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
     expect(hostsAsked()).toEqual(["deepinfra/fp8"]);
     await expect(routed("a/b@anthropic")).rejects.toThrow("couldn't check");
     await expect(
-      routed(`${FLASH_MODEL}@deepinfra/fp8 allmodels:x/y@refuseless=high`)
-    ).rejects.toThrow("Choose one provider");
+      routed(`${FLASH_MODEL}@deepinfra/fp8 other:x/y@first=high`)
+    ).rejects.toThrow("no router like other");
     expect(hostsAsked()).toEqual([]);
-    // A credit failure, absent key or unapproved host must never send to allmodels.
+    // A credit failure, absent key or unapproved host must never switch accounts.
     reply = { ...reply, statusOf: { "deepinfra/fp8": 402 } };
     await expect(routed()).rejects.toThrow("402");
     expect(hostsAsked()).toEqual(["deepinfra/fp8"]);
@@ -335,12 +381,12 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
     await expect(routed()).rejects.toThrow("OPENROUTER_API_KEY");
     expect(hostsAsked()).toEqual([]);
     process.env.OPENROUTER_API_KEY = "test-key";
-    reply = { ...reply, provider: "Refuseless" };
-    await expect(routed()).rejects.toThrow("Refuseless");
+    reply = { ...reply, provider: "Unexpected" };
+    await expect(routed()).rejects.toThrow("served by an unexpected host");
     expect(hostsAsked()).toEqual(["deepinfra/fp8"]);
-    delete process.env.OPENROUTER_API_KEY;
     reply = { finish: "stop", provider: "", status: 200 };
-    await expect(ask()).rejects.toThrow("served by an unnamed host");
+    await expect(routed()).rejects.toThrow("served by an unnamed host");
+    delete process.env.OPENROUTER_API_KEY;
     // No key on the only router: named so, never a bare "Error".
     await expect(
       askOnce({
@@ -357,7 +403,7 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
       askOnce({
         dir: mkdtempSync(join(tmpdir(), "life-chat-")),
         input: {},
-        llm: { engine: "allmodels", model: "x/y@" },
+        llm: { engine: "openrouter", model: "x/y@" },
         prompt: "eval-judge.v4",
         reads: ONE_READ,
         run: "r",
@@ -369,7 +415,7 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
       askOnce({
         dir: mkdtempSync(join(tmpdir(), "life-chat-")),
         input: {},
-        llm: { engine: "allmodels", model: "x/y@refuseless" },
+        llm: { engine: "openrouter", model: "x/y@first" },
         prompt: "eval-judge.v4",
         reads: { memory: 0 } as unknown as CallReads,
         run: "r",
@@ -377,8 +423,10 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
     ).rejects.toThrow("names what it reads");
     expect(hostsAsked()).toEqual([]);
   } finally {
+    routes.mockRestore();
     fetched.mockRestore();
-    delete process.env.ALLMODELS_API_KEY;
+    if (old === undefined) delete process.env.OPENROUTER_API_KEY;
+    else process.env.OPENROUTER_API_KEY = old;
   }
 });
 
@@ -496,7 +544,7 @@ async function spawnBoth(
   const files = spyOn(Bun, "file").mockImplementation(((p: string) =>
     file(p.endsWith("auth.json") ? import.meta.path : p)) as typeof Bun.file);
   const env = { ...process.env };
-  for (const k of ["ALLMODELS_API_KEY", "VOICE_TOKEN"]) {
+  for (const k of ["OPENROUTER_API_KEY", "VOICE_TOKEN"]) {
     process.env[k] = "secret";
   }
   try {
@@ -631,6 +679,7 @@ test("an ephemeral call to an API engine keeps nothing on disk, and is asked onc
       const hosts = [o?.pin ?? "deepinfra/fp8"];
       return Promise.resolve({
         hosts,
+        isCurrent: () => true,
         provider: catalog.providerOfHosts(hosts),
         until: Infinity,
       });
@@ -694,8 +743,10 @@ test("one-deadline: a slow host list on OpenRouter uses up the call's time, and 
       if (options?.pin === undefined) await Bun.sleep(150);
       return {
         hosts: ["deepinfra/fp8"],
+        isCurrent: () => true,
+        until: Infinity,
         provider: catalog.providerOfHosts(["deepinfra/fp8"]),
-      } as Awaited<ReturnType<typeof catalog.readOpenRouterRoute>>;
+      };
     }
   );
   const fetched = spyOn(globalThis, "fetch").mockImplementation((() =>
@@ -862,21 +913,11 @@ test("claude's tokens: input counts its cache reads and writes, as codex's does"
 });
 
 test("each provider's model and effort by tier", () => {
-  // Regression (28 Oct 2026): allmodels' hosts refuse "medium", which the pages tier used to send.
   for (const tier of TIERS) {
-    for (const engine of ["allmodels", "openrouter"] as const) {
-      for (const r of routesOf(llmFor(tier, engine).model, engine)) {
-        if (r.router === "allmodels") {
-          expect(["none", "low", "high", "max"]).toContain(r.effort ?? "");
-        }
-      }
-    }
+    const routes = routesOf(llmFor(tier, "openrouter").model, "openrouter");
+    expect(routes.length).toBeGreaterThan(0);
+    expect(routes.map((r) => r.router)).toEqual(routes.map(() => "openrouter"));
   }
-  expect(llmFor("deep", "allmodels")).toEqual({
-    effort: undefined,
-    engine: "allmodels",
-    model: "deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=low",
-  });
   expect(llmFor("fast", "claude")).toEqual({
     effort: undefined,
     engine: "claude",
@@ -885,9 +926,6 @@ test("each provider's model and effort by tier", () => {
   // The judge is the yardstick: fixed to what the stored baselines were graded at, whatever the working tiers do.
   expect(llmSpec(llmFor("judge", "claude"))).toBe("claude/sonnet");
   expect(llmSpec(llmFor("judge", "codex"))).toBe("codex/gpt-6.1-sol/medium");
-  expect(llmSpec(llmFor("judge", "allmodels"))).toBe(
-    "allmodels/deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high"
-  );
   expect(llmSpec(llmFor("judge", "openrouter"))).toBe(
     "openrouter/openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high"
   );
@@ -900,11 +938,7 @@ test("the AI integration's check lists every key its engine takes, each with the
   const offline = spyOn(globalThis, "fetch").mockRejectedValue(
     new Error("offline")
   );
-  const was = {
-    a: process.env.ALLMODELS_API_KEY,
-    o: process.env.OPENROUTER_API_KEY,
-  };
-  delete process.env.ALLMODELS_API_KEY;
+  const was = process.env.OPENROUTER_API_KEY;
   process.env.OPENROUTER_API_KEY = "made-up";
   try {
     expect((await readEngineCheck("openrouter")).keys).toEqual([
@@ -916,22 +950,14 @@ test("the AI integration's check lists every key its engine takes, each with the
     ]);
   } finally {
     offline.mockRestore();
-    for (const [k, v] of [
-      ["ALLMODELS_API_KEY", was.a],
-      ["OPENROUTER_API_KEY", was.o],
-    ] as const) {
-      if (v === undefined) {
-        Reflect.deleteProperty(process.env, k);
-      } else {
-        process.env[k] = v;
-      }
-    }
+    if (was === undefined) delete process.env.OPENROUTER_API_KEY;
+    else process.env.OPENROUTER_API_KEY = was;
   }
 });
 
 test("a route: its router (the engine's when left out), model, hosts and effort", () => {
   expect(
-    routesOf("a/b:free@h1,h2/fp8=medium allmodels:x/y@r", "openrouter")
+    routesOf("a/b:free@h1,h2/fp8=medium openrouter:x/y@r", "openrouter")
   ).toEqual([
     { effort: "medium", host: "h1", model: "a/b:free", router: "openrouter" },
     {
@@ -940,18 +966,18 @@ test("a route: its router (the engine's when left out), model, hosts and effort"
       model: "a/b:free",
       router: "openrouter",
     },
-    { effort: undefined, host: "r", model: "x/y", router: "allmodels" },
+    { effort: undefined, host: "r", model: "x/y", router: "openrouter" },
   ]);
-  expect(() => routesOf("nope:x/y@h", "allmodels")).toThrow(
+  expect(() => routesOf("nope:x/y@h", "openrouter")).toThrow(
     "no router like nope"
   );
 });
 
 test("subscription providers declare a quota reader; an API engine has none", async () => {
   expect(hasQuota("claude")).toBe(true);
-  expect(await quota("allmodels")).toBeUndefined();
+  expect(await quota("openrouter")).toBeUndefined();
   expect(hasQuota("codex")).toBe(true);
-  expect(hasQuota("allmodels")).toBe(false);
+  expect(hasQuota("openrouter")).toBe(false);
 });
 
 test("one call holds the provider's context, less the answer: his engine reads the busiest day whole", () => {

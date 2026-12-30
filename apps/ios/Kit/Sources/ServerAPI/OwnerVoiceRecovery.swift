@@ -425,6 +425,14 @@ public enum OwnerVoiceRecovery {
         turnIndex >= 0 && UUID(uuidString: jobId) != nil
     }
 
+    /// True when the server specifically refused because no owner voice profile exists yet (never overwrite with "didn't recognize" or offer "That was me").
+    public static func isNoVoiceProfileMessage(_ failure: String) -> Bool {
+        failure
+            .replacingOccurrences(of: "\u{27}", with: "’")
+            .lowercased()
+            .contains("doesn’t know your voice")
+    }
+
     /// "That was me" on a thread entry is eligible to query candidates only on a failed, unanswered spoken entry
     /// carrying a valid voice-refusal turn ref on a paired host.
     public static func canConfirmSpokenRefusal(

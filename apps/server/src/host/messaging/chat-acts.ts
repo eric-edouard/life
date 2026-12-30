@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { clock } from "../../core/clock";
+import { checkHostTakeover } from "../../core/host-lease";
 import { log } from "../../core/log";
 import {
   notDeletedShown,
@@ -184,6 +185,9 @@ export async function actInChatByHisWord(
 ): Promise<ChatActAnswer> {
   if (!by.isOwnersApp) {
     throw new Error(CHAT_ACT_REFUSAL);
+  }
+  if (checkHostTakeover().stopped) {
+    return { refused: "Not done: Another computer took over Life." };
   }
   refuseOutwardInCopy("a chat act");
   let ref: ReturnType<typeof chatOf>;

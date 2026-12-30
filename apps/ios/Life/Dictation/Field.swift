@@ -9,13 +9,16 @@ struct Field: View {
     var surface = Surface.page
     /// A symbol leading the text, as a search field has.
     var icon: String?
+    /// Stable recovery key forwarded to `DictationField`.
+    var recoveryTarget: String?
     /// Its one submit, when it has one: the field's Send (`DictationField.send`).
     var send: (() -> Void)?
 
     var body: some View {
         HStack(spacing: Metrics.Spacing.m) {
             if let icon { Image(systemName: icon).foregroundStyle(Palette.muted).accessibilityHidden(true) }
-            DictationField(prompt: prompt, text: $text, send: send).font(.body15).foregroundStyle(Palette.fg)
+            DictationField(prompt: prompt, text: $text, send: send, recoveryTarget: recoveryTarget)
+                .font(.body15).foregroundStyle(Palette.fg)
         }
         .padding(.horizontal, Metrics.gutter)
         .frame(minHeight: Metrics.askDisc)

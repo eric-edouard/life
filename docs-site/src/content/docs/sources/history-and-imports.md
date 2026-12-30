@@ -2,7 +2,6 @@
 title: History and imports
 description: Setting the history start date, importing ChatGPT and Claude exports and limiting AI usage.
 code:
-  - apps/ios/Life/Onboarding/Day/PastPage.swift
   - apps/ios/Life/Settings/Areas/HistorySheet.swift
   - apps/mac/Sources/LifeApp/SetupSteps/FarStep.swift
   - apps/server/src/host/commands/import-command.ts
@@ -19,8 +18,7 @@ By default, Life reads the last 7 days of your enabled sources into memory. You 
 ## History start date
 
 - Default: the last 7 days until you pick a start date.
-- Open **Settings**, **Privacy**, **Data sources** and open **History** to choose a date.
-- During setup, each range shows how long reading it takes and, with a provider billed per use, what it costs.
+- Open **Settings**, **Privacy**, **Data sources** and open **History** to choose a date. Each range shows how long reading it takes and, with a provider billed per use, what it costs before you tap **Start reading**.
 - Life reads the newest month first.
 - Moving the date earlier backfills older messages, emails and notes. Moving it forward skips older items not yet read.
 
@@ -36,7 +34,7 @@ Chat attachments also enter memory: documents and PDFs extract text locally, cha
 
 ## Import WhatsApp and Instagram exports
 
-Run `bun life import` on the text file from WhatsApp's **Export chat** (unzip it first if you got a `.zip`), or on the folder of an Instagram data download in JSON format. Messages that Life already has are skipped when it can confirm they are the same.
+Run `bun life import` on the `.zip` or `.txt` file from WhatsApp's **Export chat** (or the folder holding it), or on the folder of an Instagram data download in JSON format. Messages that Life already has are skipped when it can confirm they are the same.
 
 On a Mac, setup also offers **Older WhatsApp chats**, which adds chats from before you linked Life from WhatsApp on that Mac. It needs **Full Disk Access**.
 

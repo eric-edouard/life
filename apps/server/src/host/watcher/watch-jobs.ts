@@ -1,4 +1,5 @@
-import { HOUR, isMeasuredCopy, MIN } from "../../core/clock";
+import { HOUR, isMeasuredCopy, MIN, SECOND } from "../../core/clock";
+import { checkHostTakeover } from "../../core/host-lease";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { TEST } from "../../core/paths";
@@ -14,7 +15,12 @@ import {
 import { readySources, SOURCES } from "../../memory/units/sources";
 import { matrixService } from "../../sources/matrix/matrix-service";
 import { voiceServerMissing } from "../../voice-server/voice-server-call";
-import { afterLinked } from "../bridges/bridges";
+import {
+  afterLinked,
+  applyPortalJoins,
+  bringBackBridges,
+  stopBridges,
+} from "../bridges/bridges";
 import { hasPairedPhone } from "../connector/oauth-store";
 import type { JobName } from "../health/job-status";
 import { supervisedJob } from "../health/job-status";
@@ -310,6 +316,8 @@ async function syncEmbedderModelOnce(deps: {
 /** Named jobs retain their original startup order and individual cadence. */
 const WATCH_JOB_DEFINITIONS: {
   every: number;
+  isOn?: () => boolean;
+  isQuietWhileFailing?: boolean;
   name: JobName;
   run: () => unknown;
   timeout?: number;
@@ -332,9 +340,28 @@ const WATCH_JOB_DEFINITIONS: {
   },
   { every: MIN, name: "watch.sign-ins", run: recordSignIns },
   {
+    // Often, for his sends fail while they are away. Windows' supervisor starts its own again.
+    every: 10 * SECOND,
+    isOn: () =>
+      hostPlatform.keepsVoice === "launchd" &&
+      hostPlatform.launchd.mayChangeJobs(),
+    isQuietWhileFailing: true,
+    name: "watch.bridges",
+    run: async () => {
+      await bringBackBridges();
+      await applyPortalJoins();
+    },
+  },
+  {
     every: MIN,
     name: "watch.process-logs",
-    run: () => {
+    run: async () => {
+      if (checkHostTakeover().stopped) {
+        await stopBridges().catch((e: unknown) => {
+          log("run.error", { ...errorOf(e), step: "watch.takeover" });
+        });
+        return;
+      }
       if (isOwnLife()) {
         rotateProcessLogs();
       }

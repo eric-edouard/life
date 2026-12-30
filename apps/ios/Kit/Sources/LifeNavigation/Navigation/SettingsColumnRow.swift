@@ -11,9 +11,11 @@ public enum SettingsColumnRow: String, CaseIterable, Hashable, Sendable, Identif
     case automation
     case aiUsage
     case preferences
+    case plugins
     case privacy
     case security
     case allSettings
+    case changedByYou
     case developer
 
     public var id: String { rawValue }
@@ -28,9 +30,11 @@ public enum SettingsColumnRow: String, CaseIterable, Hashable, Sendable, Identif
         case .automation: "Automation"
         case .aiUsage: "AI usage"
         case .preferences: "Preferences"
+        case .plugins: "Plugins"
         case .privacy: "Privacy"
         case .security: "Security"
         case .allSettings: "All settings"
+        case .changedByYou: "Changed by you"
         case .developer: "Developer"
         }
     }
@@ -45,7 +49,7 @@ public enum SettingsColumnRow: String, CaseIterable, Hashable, Sendable, Identif
         case .aiUsage: .aiUsage
         case .privacy: .privacy
         case .security: .security
-        case .overview, .preferences, .allSettings, .developer: nil
+        case .overview, .preferences, .plugins, .allSettings, .changedByYou, .developer: nil
         }
     }
 
@@ -60,21 +64,31 @@ public enum SettingsColumnRow: String, CaseIterable, Hashable, Sendable, Identif
         case .automation: .area(.automation)
         case .aiUsage: .area(.aiUsage)
         case .preferences: .preferences
+        case .plugins: .plugins
         case .privacy: .area(.privacy)
         case .security: .area(.security)
         case .allSettings: .all
+        case .changedByYou: .defaults(nil)
         case .developer: .developer
         }
     }
 
     /// Rows shown in the Mac Settings column, grouped into visual sections.
     /// Pendant is omitted because the Mac has no pendant settings (every pendant route renders `PhoneOnlyPage`).
-    public static func macSections(showsDeveloper: Bool) -> [[SettingsColumnRow]] {
-        [
+    public static func macSections(
+        showsDeveloper: Bool, showsPlugins: Bool = false, showsChangedByYou: Bool = false
+    ) -> [[SettingsColumnRow]] {
+        var mainAreas: [SettingsColumnRow] = [.interruptions, .automation, .aiUsage, .preferences]
+        if showsPlugins { mainAreas.append(.plugins) }
+        mainAreas.append(contentsOf: [.privacy, .security])
+        var last: [SettingsColumnRow] = [.allSettings]
+        if showsChangedByYou { last.append(.changedByYou) }
+        if showsDeveloper { last.append(.developer) }
+        return [
             [.overview],
             [.phone, .computer],
-            [.interruptions, .automation, .aiUsage, .preferences, .privacy, .security],
-            showsDeveloper ? [.allSettings, .developer] : [.allSettings],
+            mainAreas,
+            last,
         ]
     }
 
@@ -94,8 +108,10 @@ public enum SettingsColumnRow: String, CaseIterable, Hashable, Sendable, Identif
     /// Exhaustive mapping from any pushed `SettingsPath` to its owning column row (no `default`).
     public static func row(for path: SettingsPath) -> SettingsColumnRow {
         switch path {
-        case .area(let area), .more(let area), .defaults(let area):
+        case .area(let area), .more(let area):
             from(area)
+        case .defaults:
+            .changedByYou
         case .ai:
             .aiUsage
         case .all:
@@ -119,7 +135,9 @@ public enum SettingsColumnRow: String, CaseIterable, Hashable, Sendable, Identif
             .automation
         case .preferences, .preference, .learnedSkill:
             .preferences
-        case .vault:
+        case .plugins, .plugin, .pluginVoice:
+            .plugins
+        case .vault, .codes:
             .security
         case .updates, .computerSleep, .rememberedScreen, .connectionAndSetup, .computerSetup, .connectionDetails,
             .speechToText, .recordingPrivacy, .newVoices:
@@ -139,6 +157,26 @@ public enum SettingsColumnRow: String, CaseIterable, Hashable, Sendable, Identif
                 .developer
         #endif
         }
+    }
+
+    /// Where a route lands on the Mac, whose area pages hold their named place and whose column holds the one
+    /// "Changed by you".
+    public static func macPath(_ path: SettingsPath) -> SettingsPath {
+        switch path {
+        case .more(let area): .area(area)
+        case .connectionAndSetup: .area(.computer)
+        case .defaults: .defaults(nil)
+        default: path
+        }
+    }
+
+    /// The Mac's Settings pages after `step` opens over `pages`. An area that now holds what `step` named is returned
+    /// to when it is already there; "Changed by you" is a column row, so it stands alone.
+    public static func macPages(_ pages: [SettingsPath], adding step: SettingsPath) -> [SettingsPath] {
+        let target = macPath(step)
+        if case .defaults = target { return [target] }
+        if target != step, let index = pages.lastIndex(of: target) { return Array(pages[...index]) }
+        return pages + [target]
     }
 
     /// Selected column row for the Settings pane's suffix of the tab stack (empty suffix = `.overview`).

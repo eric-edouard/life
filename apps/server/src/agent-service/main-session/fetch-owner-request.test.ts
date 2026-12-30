@@ -254,7 +254,10 @@ test("fetch('dec_…') exposes discarded, hand-edited, revising, pending-deliver
   });
   recordDelivered(pending.id, { rules: ["test"], verdict: "deliver" });
   const holdSend = Promise.withResolvers<string[]>();
-  sendSpy.mockImplementationOnce(() => holdSend.promise);
+  sendSpy.mockImplementationOnce(async (_d, _txn, steps) => {
+    await steps.beforeHandOff?.();
+    return holdSend.promise;
+  });
   const inFlight = answerWithResult(
     pending.id,
     { cardVersion: await versionOf(pending.id), options: ["send"] },

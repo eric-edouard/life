@@ -152,6 +152,8 @@ struct ThreadRequestCompactHeader<MenuContent: View>: View {
     let faceSize: CGFloat
     let heading: String
     let subtitle: String?
+    /// The subtitle says what went wrong.
+    var isSubtitleTrouble = false
     var verb: ThreadRequestPresentation.Verb?
     var isPrimaryVerb = false
     let isExpanded: Bool
@@ -182,7 +184,7 @@ struct ThreadRequestCompactHeader<MenuContent: View>: View {
                         if let subtitle, !subtitle.isEmpty {
                             Text(subtitle)
                                 .font(.line)
-                                .foregroundStyle(Palette.muted)
+                                .foregroundStyle(isSubtitleTrouble ? Palette.flag : Palette.muted)
                                 .accessibleLineLimit(2)
                                 .fixedSize(horizontal: false, vertical: true)
                         }

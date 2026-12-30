@@ -13,14 +13,16 @@ struct AlertsAndWordingTiles: View {
 
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(CaptureStore.self) private var capture
+    @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
         let view = settings.value
+        let place = onboarding?.pendantPlace ?? (capture.hasKnownPendant ? .here : .none)
         let alerts =
             capture.hasKnownPendant
             ? SettingsMap.pendantAlerts.compactMap { view?.setting($0) }
-                .filter { isVisibleSetting($0, view: view) }
+                .filter { isVisibleSetting($0, view: view, place: place) }
             : []
         PlaceTileGrid {
             PlaceSettingTile(

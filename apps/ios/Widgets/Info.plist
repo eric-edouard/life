@@ -20,6 +20,8 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>LifeActivityKeyGroup</key>
+	<string>$(DEVELOPMENT_TEAM).$(PHONE_BUNDLE_ID).live-activity</string>
 	<key>LifeAppGroup</key>
 	<string>group.$(PHONE_BUNDLE_ID)</string>
 	<key>NSExtension</key>

@@ -123,6 +123,10 @@ public struct MCPClient: Sendable {
     public static let macLinkRequiredReason =
         "Passwords leave this phone only over Life’s encrypted link. Pair it again by scanning the code on your computer."
 
+    public typealias ActivityRegistration =
+        @Sendable (String, Bool, Int64?, Int64) throws -> (generation: Int64, key: Data?)
+    private let activityRegistration: ActivityRegistration
+    var enrollment = ActivityEnrollment.device
     let session: LifeSession
     let http: LifeHTTP
     internal var readBody: @Sendable (URLRequest, Bool) async throws -> (Data, HTTPURLResponse)
@@ -135,9 +139,11 @@ public struct MCPClient: Sendable {
 
     public init(
         session: LifeSession, urlSession: URLSession? = nil,
+        activityRegistration: @escaping ActivityRegistration = { _, _, _, _ in throw MCPError.notPaired },
         events: @escaping @Sendable (String, [String: String]) -> Void = AppEvents.record
     ) {
         self.session = session
+        self.activityRegistration = activityRegistration
         self.events = events
         http = LifeHTTP(session: urlSession ?? MacLinkURLProtocol.makeURLSession())
         readBody = { [http] in try await http.data(for: $0, reportConnectionLost: $1) }
@@ -207,15 +213,24 @@ public struct MCPClient: Sendable {
             onProgress == nil && envelope.answerKey == nil
             && (envelope.method == "events/poll"
                 || (envelope.method == "tools/call" && Self.idempotentReadTools.contains(envelope.name)))
+        let deadline = ContinuousClock.now.advanced(by: .seconds(timeout))
         var bearer = try await session.bearer(of: pairing)
         var retriedDrop = false
         var refreshedBearer = false
         while true {
+            let attemptTimeout: TimeInterval
+            if (retriedDrop || refreshedBearer) && envelope.method != "events/poll" {
+                let remaining = Self.remainingSeconds(until: deadline)
+                guard remaining > 0 else { throw MCPError.unreachable }
+                attemptTimeout = remaining
+            } else {
+                attemptTimeout = timeout
+            }
             var request = URLRequest(url: url)
             request.macLink = pairing.macLink
             request.httpMethod = "POST"
             request.httpBody = body
-            request.timeoutInterval = timeout
+            request.timeoutInterval = attemptTimeout
             for (name, value) in [
                 ("authorization", "Bearer \(bearer)"), ("content-type", "application/json"),
                 ("accept", "application/json, text/event-stream"), ("mcp-protocol-version", Self.protocolVersion),
@@ -235,6 +250,13 @@ public struct MCPClient: Sendable {
                 bearer = try await session.refreshed(rejecting: bearer, of: pairing)
             }
         }
+    }
+
+    /// Remaining wall-clock seconds until `deadline` (clamped at 0) so internal drop/refresh retries share one budget.
+    private static func remainingSeconds(until deadline: ContinuousClock.Instant) -> TimeInterval {
+        let d = ContinuousClock.now.duration(to: deadline).components
+        let seconds = TimeInterval(d.seconds) + TimeInterval(d.attoseconds) / 1e18
+        return max(0, seconds)
     }
 
     /// How long a file's upload or download may move nothing: it may last as long as its bytes keep going.
@@ -373,6 +395,19 @@ public struct MCPClient: Sendable {
         return try JSONDecoder.json().decode(SiteSignIn.MatchesAnswer.self, from: data)
     }
 
+    func readCodeSaves(for target: PairingTarget) async throws -> CodeSaves? {
+        let data = try await files(
+            method: "GET", path: "code-saves", body: nil, type: nil, timeout: 15, for: target)
+        guard data.count <= 8 * 1024 * 1024 else { throw MCPError.failed("Encrypted saves are too large.") }
+        return try JSONDecoder().decode(CodeSaves?.self, from: data)
+    }
+
+    func changeCodeSaves(_ change: CodeSaves.Change, for target: PairingTarget) async throws {
+        _ = try await files(
+            method: "POST", path: "code-saves", body: try JSONEncoder().encode(change),
+            type: "application/json", timeout: 15, for: target)
+    }
+
     /// Settings → Privacy → Saved logins 1Password status (`GET /vault/1password`). Never in `read_settings`.
     func readOnePasswordStatus() async throws -> VaultOnePassword.Status {
         let data = try await files(method: "GET", path: "vault/1password", body: nil, type: nil, timeout: 15)
@@ -394,6 +429,20 @@ public struct MCPClient: Sendable {
         return try JSONDecoder.json().decode(VaultOnePassword.Status.self, from: data)
     }
 
+    /// Explicitly opted-in retained browser sessions on his computer (`GET /sign-in/sessions`).
+    func readRetainedSessions() async throws -> [SiteSignIn.RetainedSession] {
+        let data = try await files(method: "GET", path: "sign-in/sessions", body: nil, type: nil, timeout: 15)
+        return try JSONDecoder.json().decode(SiteSignIn.RetainedSessionsAnswer.self, from: data).sessions
+    }
+
+    /// Signs out and deletes a retained browser session (`POST /sign-in/sessions/revoke`).
+    func revokeRetainedSession(id: String) async throws -> SiteSignIn.RevokeSessionOutcome {
+        let body = try JSONEncoder().encode(SiteSignIn.RevokeSessionRequest(id: id))
+        let data = try await files(
+            method: "POST", path: "sign-in/sessions/revoke", body: body, type: "application/json", timeout: 30)
+        return try JSONDecoder.json().decode(SiteSignIn.RevokeSessionAnswer.self, from: data).outcome
+    }
+
     /// Backup from the phone (`GET /backup`, `backup-routes.ts`): his phone's app only.
     func readHostBackup() async throws -> HostBackup {
         try JSONDecoder.json().decode(
@@ -405,9 +454,15 @@ public struct MCPClient: Sendable {
         return try await post("backup/start", ["folder": folder], as: Started.self).key
     }
 
-    func saidBackupKeyKept() async throws {
+    func saidBackupKeyKept(keyId: String) async throws {
+        guard BackupKeys.isValidID(keyId) else {
+            throw MCPError.failed("Backup key confirmation failed. Confirm the key on your computer.")
+        }
         struct Kept: Decodable { let isKeyUnsaved: Bool }
-        _ = try await post("backup/key-saved", [:], as: Kept.self)
+        let kept = try await post("backup/key-saved", ["keyId": keyId], as: Kept.self)
+        if kept.isKeyUnsaved {
+            throw MCPError.failed("Your computer still needs you to confirm the backup key.")
+        }
     }
 
     /// The computer's sign-ins finished on this phone (`computer-sign-in-routes.ts`): his phone's app only.
@@ -463,21 +518,115 @@ public struct MCPClient: Sendable {
     }
 
     /// One onboarding or pendant pairing step for Life's developer (`POST /reporting/phone`).
-    func reportToDeveloper(_ report: PhoneReport) async throws {
+    func reportToDeveloper(_ report: PhoneReport.Submission) async throws {
         _ = try await files(
             method: "POST", path: "reporting/phone", body: try JSONEncoder().encode(report), type: "application/json",
             timeout: 10)
     }
 
-    /// A Live Activity push token (`PUT /live-activity-token`), bound to this phone's OAuth client.
+    private struct StaleActivityKey: Decodable, Error { let generation: Int64 }
+
+    /// Pin the exact grant for bearer refresh. Direct requests reserve a new counter on each attempt, including 401.
+    private func registerActivity(_ method: String, pairing: LifeEndpoint, body: Data) async throws {
+        if pairing.macLink != nil {
+            try await sendActivityRequest(method, pairing: pairing, body: body)
+            return
+        }
+        try await session.registerActivity {
+            try await self.sendActivityRequest(method, pairing: pairing, body: body)
+        }
+    }
+
+    private func sendActivityRequest(_ method: String, pairing: LifeEndpoint, body: Data) async throws {
+        _ = try await files(
+            method: method, path: "live-activity-token", type: "application/json", timeout: Self.readTimeoutSeconds,
+            of: pairing, words: Self.refusal
+        ) { request in
+            var request = request
+            if pairing.macLink != nil {
+                request.httpBody = body
+                return try await http.data(for: request, followingRedirects: false)
+            }
+            let exchange = try enrollment.request(for: pairing, method: method)
+            let message = try exchange.seal(body)
+            request.httpBody = try JSONEncoder().encode(message)
+            let (data, reply) = try await http.data(for: request, followingRedirects: false)
+            if reply.statusCode == 401 { return (Data(), reply) }
+            let verified = try exchange.open(data, status: reply.statusCode, request: message.box)
+            if method == "POST", reply.statusCode == 200 || reply.statusCode == 410 {
+                guard try await session.pairing() == pairing else { throw MCPError.notPaired }
+                try enrollment.finish(exchange, expired: reply.statusCode == 410)
+            }
+            return (verified, reply)
+        }
+    }
+
+    func readActivityOffer() async throws -> ActivityOffer? {
+        struct Eligibility: Decodable { let confirmationRequired: Bool }
+        let pairing = try await session.pairing()
+        guard pairing.macLink == nil, pairing.origin.scheme == "https",
+            enrollment.read(pairing.activityOwner) == nil
+        else { return nil }
+        let data = try await files(
+            method: "GET", path: "live-activity-token", type: nil, timeout: Self.readTimeoutSeconds,
+            of: pairing, words: Self.refusal
+        ) { request in try await http.data(for: request, followingRedirects: false) }
+        guard try JSONDecoder().decode(Eligibility.self, from: data).confirmationRequired,
+            try await session.pairing() == pairing, enrollment.read(pairing.activityOwner) == nil
+        else { return nil }
+        return ActivityOffer(endpoint: pairing)
+    }
+
+    /// A pending confirmation survives a lost reply. Resume before eligibility reads, even after the host accepted it.
+    func confirmActivity(_ code: ActivityConfirmation?) async throws {
+        let pairing = try await session.pairing()
+        guard pairing.macLink == nil, pairing.origin.scheme == "https" else {
+            if code != nil { throw MCPError.notPaired }
+            return
+        }
+        if code == nil, enrollment.read(pairing.pendingActivityOwner) == nil { return }
+        try await session.registerActivity {
+            guard try await session.pairing() == pairing, code == nil || code?.endpoint == pairing else {
+                throw MCPError.notPaired
+            }
+            if enrollment.read(pairing.activityOwner) != nil { return }
+            if let code { try enrollment.stage(code) }
+            try await sendActivityRequest("POST", pairing: pairing, body: Data(#"{"confirm":true}"#.utf8))
+            guard enrollment.read(pairing.activityOwner) != nil else { throw MCPError.unreachable }
+        }
+    }
+
     internal func setLiveActivityToken(_ hex: String, askId: UUID?) async throws {
         struct Body: Encodable {
-            internal var askId: UUID?
-            internal var token: String
+            let askId: UUID?
+            let token: String
+            let generation: Int64
+            let activityKey: Data
         }
-        _ = try await files(
-            method: "PUT", path: "live-activity-token",
-            body: try JSONEncoder().encode(Body(askId: askId, token: hex)), type: "application/json")
+        let pairing = try await session.pairing()
+        let owner = pairing.activityOwner
+        guard pairing.macLink != nil || enrollment.read(owner) != nil else { throw MCPError.notPaired }
+        let target = PairingTarget(origin: pairing.origin, clientID: pairing.clientID)
+        let binding = try activityRegistration(owner, true, nil, 0)
+        guard let key = binding.key else { throw MCPError.notPaired }
+        let body = Body(askId: askId, token: hex, generation: binding.generation, activityKey: key)
+        do {
+            try await registerActivity("PUT", pairing: pairing, body: JSONEncoder().encode(body))
+        } catch let stale as StaleActivityKey {
+            guard stale.generation >= binding.generation, try await session.pairing(for: target) == pairing else {
+                throw MCPError.notPaired
+            }
+            _ = try activityRegistration(owner, true, binding.generation, stale.generation)
+            throw ActivityKeyRenewed()
+        }
+    }
+
+    /// Erase local authority before a potentially offline DELETE. Older clears cannot retire a renewed registration.
+    internal func clearLiveActivityTokens() async throws {
+        let pairing = try await session.pairing()
+        let binding = try activityRegistration(pairing.activityOwner, false, nil, 0)
+        try await registerActivity(
+            "DELETE", pairing: pairing, body: JSONEncoder().encode(["generation": binding.generation]))
     }
 
     /// One exchange with Life's file door, its body and answer in memory.
@@ -562,18 +711,20 @@ public struct MCPClient: Sendable {
             // Life's own words. A gateway's page is no refusal: the message may have arrived.
             case let status
             where path.hasPrefix("plugin-chat")
-                && ([400, 403, 405, 409].contains(status)
-                    || status == 503
-                        && answer.value(forHTTPHeaderField: "content-type")?.hasPrefix("text/plain") == true):
+                && ((400..<500).contains(status) || status == 503)
+                && answer.value(forHTTPHeaderField: "content-type")?.lowercased().hasPrefix("text/plain") == true:
                 throw MCPError.refused(words(data))
             // His sign-in, admin and vault refusals are Life's own words (`sign-in-routes.ts`, `admin-routes.ts`,
             // `vault-routes.ts`, `backup-routes.ts`, `computer-sign-in-routes.ts`): never secrets.
             case let status
             where
                 (path.hasPrefix("sign-in") || path.hasPrefix("admin/") || path.hasPrefix("vault/")
-                || path.hasPrefix("backup") || path.hasPrefix("computer-sign-in"))
+                || path == "code-saves" || path.hasPrefix("backup") || path.hasPrefix("computer-sign-in"))
                 && [400, 403, 409, 413].contains(status):
                 throw MCPError.failed(words(data))
+            case 409 where path == "live-activity-token" && method == "PUT":
+                guard let body = data as? Data else { throw MCPError.unreachable }
+                throw try JSONDecoder().decode(StaleActivityKey.self, from: body)
             // The Mac's disk is full, or his chat can't take the file, in Life's own words.
             case 422 where path == "files", 507 where path == "files": throw MCPError.failed(words(data))
             // Only Life 0.17 and older cap a file (25 MiB).
@@ -847,3 +998,6 @@ extension MCPLifeAPI {
             timeout: timeout, for: target)
     }
 }
+
+/// Re-register the current system tokens once under the replacement key.
+public struct ActivityKeyRenewed: Error {}

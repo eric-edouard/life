@@ -3,11 +3,14 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
+  renameSync,
+  symlinkSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { STORE_VERSION } from "../../agent-service-reads/agent-service-shape";
@@ -17,7 +20,7 @@ import { rowsOf } from "../../core/jsonl";
 import { releasePath, takeOwned } from "../../core/lock";
 import * as logs from "../../core/log";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import { HOME } from "../../core/platform";
+import { HOME, WINDOWS } from "../../core/platform";
 import { RESTIC_INCOMPLETE_ERROR } from "../../core/restic";
 import { SECRETS, writeSecret } from "../../core/secret";
 import { setSettings, settings } from "../../core/settings";
@@ -25,7 +28,10 @@ import { OwnerChange } from "../../records/owner-change";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { readBackup } from "../health/backup-status";
 import { OWNER_CHANGES } from "../health/owner-changes";
-import { readBackupTarget } from "../platform/backup-target";
+import {
+  isBackupKeyUnsaved,
+  readBackupTarget,
+} from "../platform/backup-target";
 import {
   BACKUP_LOCK,
   BACKUP_STAGING,
@@ -33,7 +39,6 @@ import {
   backupLine,
   backupSettingsOf,
   cloudFoldersOf,
-  isBackupKeyUnsaved,
   isBackupReady,
   isLocalRepository,
   passwordOf,
@@ -72,18 +77,19 @@ test("the backup line is flagged when the last run went wrong or the last snapsh
   );
 });
 
-test("the cloud folders setup offers: iCloud Drive, then each Google Drive's, then each OneDrive's", (): void => {
+test("the cloud folders Mac setup offers: iCloud Drive, then each Google Drive's, then each OneDrive's", (): void => {
   const home = mkdtempSync(join(tmpdir(), "life-home-"));
   const mkdir = (path: string): string | undefined =>
     mkdirSync(join(home, path), { recursive: true });
   try {
-    expect(cloudFoldersOf(home)).toStrictEqual([]);
+    expect(cloudFoldersOf(home, { windows: false })).toStrictEqual([]);
     mkdir("Library/CloudStorage/OneDrive-Personal");
     mkdir("Library/CloudStorage/GoogleDrive-ada@example.test/My Drive");
     mkdir("Library/Mobile Documents/com~apple~CloudDocs");
     // Each carries what its volume has free, as the Finder writes it, read here and not by the app.
     const free = expect.stringMatching(FREE_SPACE);
-    expect(cloudFoldersOf(home)).toStrictEqual([
+    const folders = cloudFoldersOf(home, { windows: false });
+    expect(folders).toStrictEqual([
       {
         free,
         name: "iCloud Drive",
@@ -106,10 +112,10 @@ test("the cloud folders setup offers: iCloud Drive, then each Google Drive's, th
     // What `backup folders` prints, as Life.app's `CloudFolder` decodes it (the made-up home and free space steadied).
     expectWire(
       "life_backup_folders",
-      cloudFoldersOf(home).map((f) => ({
+      folders.map((f) => ({
         ...f,
         free: "12.3 GB",
-        path: f.path.replace(home, "/Users/made-up"),
+        path: f.path.replace(home, "/Users/made-up").replaceAll("\\", "/"),
       }))
     );
   } finally {
@@ -156,7 +162,7 @@ test("Windows' cloud folders: each OneDrive its variables name, then Google Driv
 test("a new install's backup setting is a repository in the cloud folder, its password Life's own key file", (): void => {
   // No shell command at all: restic reads `SECRETS.backupKey` itself (`--password-file`), on Windows too.
   expect(backupSettingsOf("/cloud/iCloud Drive")).toStrictEqual({
-    repository: "/cloud/iCloud Drive/Life backup/restic",
+    repository: join("/cloud/iCloud Drive", "Life backup", "restic"),
   });
 });
 
@@ -171,12 +177,16 @@ test("restic is told the password by Life's key file for a setting Life made, by
   });
 });
 
-test("Life's backup target is the setting resolved: the repository expanded, the password its command's output", async (): Promise<void> => {
+test("a legacy password command supplies a backup target only on Mac", async (): Promise<void> => {
   // The test run's settings name `echo made-up` and `~/made-up-backup`.
-  expect(await readBackupTarget()).toStrictEqual({
-    password: "made-up",
-    repository: join(HOME, "made-up-backup"),
-  });
+  expect(await readBackupTarget()).toStrictEqual(
+    WINDOWS
+      ? undefined
+      : {
+          password: "made-up",
+          repository: join(HOME, "made-up-backup"),
+        }
+  );
 });
 
 test("a backup setting with no password and no key file is no backup target, never a failure", async (): Promise<void> => {
@@ -263,6 +273,103 @@ const fakeStage = () =>
     projectFilesLeftOut: [],
     storeVersions: { agentService: STORE_VERSION },
   });
+
+test("staging clears interrupted and partial copies, reuses only a regular manifest and never follows links", async () => {
+  const root = mkdtempSync(join(tmpdir(), "life-stage-"));
+  const staging = join(root, "staging");
+  const outside = join(root, "outside");
+  const sentinel = join(outside, "data");
+  const link = (to: string, path: string) => symlinkSync(to, path, "junction");
+  mkdirSync(outside);
+  writeFileSync(sentinel, "keep");
+  const manifest = join(outside, "manifest.json");
+  writeJson(manifest, { files: [{ path: "untrusted" }] });
+  link(outside, staging);
+  let mode = "partial";
+  const copies: string[] = [];
+  const run = () =>
+    backup({
+      staging,
+      exec: async (cmd) => {
+        if (cmd[1] === "backup") {
+          copies.push(readFileSync(join(staging, "state", "copy"), "utf8"));
+          if (mode === "throw") throw new Error("reader failed");
+          if (mode.startsWith("swap")) {
+            renameSync(staging, join(root, mode));
+            link(outside, staging);
+          }
+        }
+        await Promise.resolve();
+        return {
+          code: cmd[1] === "backup" && mode !== "swap-ok" ? 3 : 0,
+          killed: null,
+          stderr: "",
+          timedOut: false,
+          stdout:
+            cmd[1] === "backup"
+              ? '{"backup_end":"2026-10-25T12:00:05.000Z","snapshot_id":"snap","total_bytes_processed":10}'
+              : cmd[1] === "tag"
+                ? '{"message_type":"changed","old_snapshot_id":"snap","new_snapshot_id":"verified"}'
+                : "",
+        };
+      },
+      stage: async (dir, _archive, previous) => {
+        expect(previous).toEqual(
+          mode === "throw" || mode === "swap-fail" ? [] : undefined
+        );
+        expect(readdirSync(dir)).toEqual([]);
+        link(outside, join(dir, "data"));
+        mkdirSync(join(dir, "state"));
+        writeFileSync(join(dir, "state", "copy"), "private");
+        writeJson(join(dir, "manifest.json"), { files: [] });
+        if (mode === "stage") throw new Error("stage failed");
+        return await fakeStage();
+      },
+    });
+  const warn = spyOn(logs, "log");
+  try {
+    expect(await run()).toMatchObject({
+      state: "failed",
+      error: RESTIC_INCOMPLETE_ERROR,
+    });
+    expect(readdirSync(staging)).toEqual(["manifest.json"]);
+    mode = "throw";
+    await expect(run()).rejects.toThrow("reader failed");
+    expect(readdirSync(staging)).toEqual(["manifest.json"]);
+    mode = "swap-fail";
+    expect(await run()).toMatchObject({
+      state: "failed",
+      error: RESTIC_INCOMPLETE_ERROR,
+    });
+    mode = "swap-ok";
+    expect(await run()).toMatchObject({ state: "ok", snapshotId: "verified" });
+    expect(warn).toHaveBeenCalledWith("backup.staging-cleanup-failed");
+    expect(copies).toEqual(["private", "private", "private", "private"]);
+    expect(readFileSync(sentinel, "utf8")).toBe("keep");
+    rmSync(staging, { recursive: true });
+    mkdirSync(staging);
+    writeFileSync(join(staging, "interrupted"), "private");
+    if (process.platform !== "win32")
+      symlinkSync(manifest, join(staging, "manifest.json"));
+    mode = "stage";
+    const status = join(LIFE_STATE_DIR, "backup.json");
+    rmSync(status, { force: true });
+    mkdirSync(status);
+    try {
+      expect(await run()).toMatchObject({
+        state: "failed",
+        error: "staging: stage failed",
+      });
+      expect(readdirSync(staging)).toEqual([]);
+    } finally {
+      rmSync(status, { recursive: true });
+    }
+    expect(readFileSync(sentinel, "utf8")).toBe("keep");
+  } finally {
+    warn.mockRestore();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test("host-backup-initializes-before-snapshot: a missing repository is initialized before staging or backup", async (): Promise<void> => {
   const calls: string[] = [];
@@ -354,11 +461,11 @@ test("exit 3 on Sunday is incomplete: preserves prior okAt, skips complete tag a
     expect(cmds.map((c) => c[1])).toStrictEqual([
       "cat",
       "backup",
+      "check",
       "tag",
       "forget",
-      "check",
     ]);
-    expect(cmds[2]).toStrictEqual([
+    expect(cmds[3]).toStrictEqual([
       "restic",
       "tag",
       "--add",
@@ -366,7 +473,7 @@ test("exit 3 on Sunday is incomplete: preserves prior okAt, skips complete tag a
       "test-snapshot",
       "--json",
     ]);
-    expect(cmds[3]).toContain("daily,life,complete");
+    expect(cmds[4]).toContain("daily,life,complete");
     expect(readBackup()).toStrictEqual({
       bytes: 999,
       okAt: "2026-10-25T12:00:05.000Z",
@@ -379,6 +486,75 @@ test("exit 3 on Sunday is incomplete: preserves prior okAt, skips complete tag a
     setSystemTime();
     rmSync(statusFile, { force: true });
     rmSync(BACKUP_STAGING, { force: true, recursive: true });
+  }
+});
+
+test("Life recovers dead config and Sunday maintenance locks but preserves an active lock and prior status", async () => {
+  const root = mkdtempSync(join(tmpdir(), "life-lock-"));
+  const before = settings().backup;
+  const locks = join(root, "repo", "locks");
+  mkdirSync(locks, { recursive: true });
+  const lock = join(locks, Bun.SHA256.hash("lock", "hex"));
+  setSettings({ backup: { repository: join(root, "repo") } });
+  setSystemTime(new Date(2026, 9, 25, 12));
+  try {
+    let pid = 2147483647;
+    const calls: string[] = [];
+    const run = () =>
+      backup({
+        stage: fakeStage,
+        exec: (cmd) => {
+          const probe = cmd[2] === "lock";
+          calls.push(probe ? "probe" : (cmd[1] ?? ""));
+          if (cmd[1] === "tag") writeFileSync(lock, "lock");
+          const blocked = !probe && existsSync(lock) && cmd[1] !== "tag";
+          const stdout = probe
+            ? JSON.stringify({
+                pid,
+                hostname: hostname(),
+                time: "2026-01-01T00:00:00Z",
+                exclusive: true,
+              })
+            : cmd[1] === "backup"
+              ? '{"snapshot_id":"raw"}'
+              : '{"new_snapshot_id":"verified"}';
+          return Promise.resolve({
+            code: blocked ? 11 : 0,
+            stdout,
+            stderr: "locked",
+            timedOut: false,
+            killed: null,
+          });
+        },
+      });
+    writeFileSync(lock, "lock");
+    expect((await run()).state).toBe("ok");
+    expect(calls).toEqual([
+      "cat",
+      "probe",
+      "cat",
+      "backup",
+      "check",
+      "tag",
+      "forget",
+      "probe",
+      "forget",
+    ]);
+    pid = process.pid;
+    calls.length = 0;
+    writeFileSync(lock, "lock");
+    expect((await run()).state).toBe("failed");
+    expect(calls).toEqual(["cat", "probe"]);
+    expect(existsSync(lock)).toBe(true);
+    expect(readBackup()).toMatchObject({
+      error: "restic cat config: locked",
+      verifiedSnapshot: "verified",
+    });
+  } finally {
+    setSystemTime();
+    setSettings({ backup: before ?? null });
+    rmSync(join(LIFE_STATE_DIR, "backup.json"), { force: true });
+    rmSync(root, { recursive: true, force: true });
   }
 });
 
@@ -468,23 +644,28 @@ test("settings-setup-cli-owner-gates: backup start records its concrete setup wr
 test("backup check: ready only when the key reads and the repository opens with it, or a local one's folder is there", async (): Promise<void> => {
   const before = settings().backup;
   const opens = (code: number) => {
+    const commands: string[][] = [];
     const seen: Record<string, string | undefined>[] = [];
     const runExec = (
-      _: string[],
+      cmd: string[],
       o: { env?: Record<string, string | undefined> } = {}
     ) => {
+      commands.push(cmd);
       seen.push(o.env ?? {});
       return Promise.resolve({ code, stderr: "", stdout: "" });
     };
-    return { runExec: runExec as never, seen };
+    return { commands, runExec: runExec as never, seen };
   };
   const home = mkdtempSync(join(tmpdir(), "backup-check-"));
+  const oldKey = existsSync(SECRETS.backupKey)
+    ? readFileSync(SECRETS.backupKey)
+    : undefined;
   try {
-    // The test run's setting: `~/made-up-backup` under a home that has it not, its password `echo made-up`.
+    writeSecret("backupKey", "made-up");
+    setSettings({ backup: { repository: "~/made-up-backup" } });
     expect(await isBackupReady(opens(0).runExec)).toBe(true);
     setSettings({
       backup: {
-        password: "echo made-up",
         repository: join(home, "a", "b", "restic"),
       },
     });
@@ -498,6 +679,7 @@ test("backup check: ready only when the key reads and the repository opens with 
     expect(await isBackupReady(opens(1).runExec)).toBe(false);
     const ok = opens(0);
     const ready = await isBackupReady(ok.runExec);
+    expect(ok.commands).toEqual([["restic", "cat", "config", "--no-lock"]]);
     expect(ready).toBe(true);
     // What `backup check` prints, as Life.app's `BackupCheck` decodes it.
     expectWire("life_backup_check", { ready });
@@ -508,12 +690,15 @@ test("backup check: ready only when the key reads and the repository opens with 
     // A backend: always asked.
     setSettings({
       backup: {
-        password: "echo made-up",
         repository: "s3:example.invalid/made-up",
       },
     });
-    expect(await isBackupReady(opens(1).runExec)).toBe(false);
-    // No key to read: never ready.
+    const remote = opens(1);
+    expect(await isBackupReady(remote.runExec)).toBe(false);
+    expect(remote.commands).toEqual([["restic", "cat", "config"]]);
+    rmSync(SECRETS.backupKey);
+    expect(await isBackupReady(opens(0).runExec)).toBe(false);
+    // A failed legacy command cannot open the repository either.
     setSettings({
       backup: {
         password: "exit 1",
@@ -522,6 +707,11 @@ test("backup check: ready only when the key reads and the repository opens with 
     });
     expect(await isBackupReady(opens(0).runExec)).toBe(false);
   } finally {
+    if (oldKey) {
+      writeFileSync(SECRETS.backupKey, oldKey);
+    } else {
+      rmSync(SECRETS.backupKey, { force: true });
+    }
     rmSync(home, { force: true, recursive: true });
     setSettings({ backup: before ?? null });
   }
@@ -551,12 +741,14 @@ test("host-backup-verified-after-each-run: non-Sunday verification failure prese
     expect(
       await backup({ exec: run as never, stage: fakeStage })
     ).toMatchObject({ state: "failed" });
-    expect(calls).toStrictEqual(["cat", "backup", "tag", "check"]);
+    // Failed check must never tag `complete` so restore never offers the failed snapshot.
+    expect(calls).toStrictEqual(["cat", "backup", "check"]);
     expect(readBackup()).toMatchObject({
-      snapshot: "new",
       verifiedAt,
       verifiedSnapshot: "prior",
+      verifyError: "damaged repository",
     });
+    expect(readBackup()?.snapshot).toBeUndefined();
     expect(readBackup()?.error).toContain("damaged repository");
   } finally {
     setSystemTime();
@@ -582,5 +774,73 @@ test("isLocalRepository recognizes Windows drive-letter and UNC paths while keep
     "b2:bucket:path",
   ]) {
     expect(isLocalRepository(remote)).toBe(false);
+  }
+});
+
+test("verified backup writes active-host.json, refuses when another host is active, and never clobbers a mid-backup takeover", async (): Promise<void> => {
+  const { readActiveHostLease, writeActiveHostLease, clearParkedState } =
+    await import("./move-lease");
+  const before = settings().backup;
+  const dir = mkdtempSync(join(tmpdir(), "life-backup-lease-"));
+  const repo = join(dir, "Life backup", "restic");
+  mkdirSync(repo, { recursive: true });
+  setSettings({ backup: { password: "echo made-up", repository: repo } });
+  const okRun = (cmd: string[]) =>
+    Promise.resolve({
+      code: 0,
+      killed: null,
+      stderr: "",
+      stdout:
+        cmd[1] === "backup"
+          ? '{"snapshot_id":"snap-1","total_bytes_processed":10}\n'
+          : cmd[1] === "tag"
+            ? '{"message_type":"changed","old_snapshot_id":"snap-1","new_snapshot_id":"snap-1-ok"}\n'
+            : "",
+      timedOut: false,
+    });
+  try {
+    // A parked lease from a previous host allows this host to verify and claim active ownership.
+    const parkedOtherId = "aaaaaaaa-bbbb-cccc-dddd-000000000000";
+    writeActiveHostLease(repo, {
+      hostId: parkedOtherId,
+      parkedAt: "2026-12-29T01:00:00.000Z",
+      platform: "darwin",
+      state: "parked",
+      updatedAt: "2026-12-29T01:00:00.000Z",
+      version: 1,
+    });
+    expect(await backup({ exec: okRun, stage: fakeStage })).toMatchObject({
+      state: "ok",
+    });
+    expect(readActiveHostLease(repo)).toMatchObject({
+      hostId: readOrCreateHostId(),
+      lifeSnapshotId: "snap-1-ok",
+      state: "active",
+    });
+
+    const otherId = "cccccccc-dddd-eeee-ffff-111111111111";
+    const midTakeoverRun = (cmd: string[]) => {
+      if (cmd[1] === "check") {
+        writeActiveHostLease(repo, {
+          hostId: otherId,
+          platform: "win32",
+          state: "active",
+          updatedAt: "2026-12-29T02:00:00.000Z",
+          version: 1,
+        });
+      }
+      return okRun(cmd);
+    };
+    await backup({ exec: midTakeoverRun, stage: fakeStage });
+    expect(readActiveHostLease(repo)?.hostId).toBe(otherId);
+
+    expect(await backup({ exec: okRun, stage: fakeStage })).toMatchObject({
+      error: "Another computer took over Life.",
+      state: "failed",
+    });
+  } finally {
+    clearParkedState();
+    setSettings({ backup: before ?? null });
+    rmSync(dir, { force: true, recursive: true });
   }
 });

@@ -46,8 +46,8 @@ class OmiCopies(
     /** Sends what waits; `isNew`: a copy just brought some. */
     private val upload: (isNew: Boolean) -> Unit,
     private val phoneFree: () -> Long,
-    private val wantedLight: () -> Int? = { null },
     private val now: () -> Long = System::currentTimeMillis,
+    private val wantedLight: () -> Int? = { null },
 ) {
     /** Copies all the ring holds. False when the Omi must be let go of to go on recording. */
     suspend fun copy(omi: OmiDevice, settled: () -> Unit): Boolean = copyResult(omi, settled).recordsWhileHeld
@@ -116,10 +116,10 @@ class OmiCopies(
         alerts.phoneStorage(free)
     }
 
-    /** Its battery every minute at most, its version once a day. Briefly: an older Omi may drop its audio until it is let go of. */
+    /** Its battery once on each link, then every minute at most, its version once a day. Briefly: an older Omi may drop its audio until it is let go of. */
     private suspend fun readFacts(omi: OmiDevice) {
         val known = store.status.value.omi
-        if (now() - known.batteryAt !in 0..BATTERY_EVERY_MILLIS) {
+        if (!store.status.value.isBatteryReadOnLink || now() - known.batteryAt !in 0..BATTERY_EVERY_MILLIS) {
             attempt { withTimeout(FACT_MILLIS) { omi.battery() } }.getOrNull()?.let {
                 store.batteryRead(it, now())
                 alerts.battery(it.percent, it.isCharging)

@@ -77,6 +77,27 @@ class AnswerWordsTest {
         assertEquals(listOf("c", "c", "y", "q"), listOf("a", "c", "x", "q").map { RequestThreadItem.latestRef(it, asks::get) })
     }
 
+    /** A reply to a closed card says how it ended from his tap on, as Life's record will. */
+    @Test fun aReplyToAClosedCardSaysHowItEnded() {
+        fun line(state: String, card: String, isOpen: Boolean = false) = RequestThreadItem.of(
+            wireJson.parseToJsonElement("""{"ref":"a","state":"$state","isOpen":$isOpen,"requestForOwner":{$card}}""").jsonObject,
+        )!!.replyLine
+        val options = """"options":[{"id":"no","label":"Discard","discards":true},{"id":"yes","label":"Yes"}]"""
+        assertNull(line("needs_you", "", isOpen = true))
+        assertEquals("Sent", line("settled", """"answer":{"options":["yes"]},"sent":{"at":"2026-11-18T10:00:00.000Z"}"""))
+        assertEquals("No longer needed", line("outdated", ""))
+        assertEquals("Discarded", line("settled", """"answer":{"options":["no"]},$options"""))
+        assertEquals("Answered", line("settled", """"answer":{"options":["yes"]},$options"""))
+        assertEquals("Done", line("settled", ""))
+        // He said he paid, and Life saw it: his answer stands, and it is done.
+        val card = askParts.first().copy(doneSeen = RequestForOwner.DoneSeen(RequestForOwner.DoneSeen.State.SEEN))
+        val paid = RequestThreadItem(
+            "a", state = RequestThreadItem.State.SETTLED, isOpen = false, asked = card,
+            closed = RequestThreadItem.Closed(answer = RequestThreadItem.Closed.Answer(options = listOf("yes"))),
+        )
+        assertEquals("Done", paid.replyLine)
+    }
+
     @Test fun hisNewestChangeToADraftComesFirst() {
         val redoing = askParts.first { it.isRedoing }
         val revised = askParts.first { it.revised != null }

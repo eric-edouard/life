@@ -16,6 +16,8 @@ import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import com.ericedouard.life.MainActivity
 import com.ericedouard.life.Store
+import com.ericedouard.life.onboarding.SetupRecord
+import com.ericedouard.life.onboarding.SetupWalkCursor
 import com.ericedouard.life.pairing.Half
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -59,16 +61,22 @@ abstract class Pictures {
     fun picture(
         name: String, screen: String, shows: String, vararg looks: Look = arrayOf(Look.Light),
         life: () -> MadeUpLife? = { MadeUpLife() }, link: String? = null, shared: String? = null,
+        cursor: SetupWalkCursor = SetupWalkCursor(),
         files: (Context) -> List<Uri> = { emptyList() }, walk: Walk.() -> Unit,
     ) {
         val missed = looks.mapNotNull { look ->
+            val store = Store.of(context)
+            // Keep each picture isolated from earlier setup tests; setup tests override record inside `life()` and cursor via `cursor`.
+            store.setup.record = READY_SETUP
             life().use { paired ->
                 set(look)
-                val pairing = Store.of(context).pairing
+                val pairing = store.pairing
                 // What the last picture shared and nobody took.
                 File(context.filesDir, "shares").deleteRecursively()
                 if (paired == null) pairing.forget(Half.Life) else pairing.save(paired.credentials)
                 pairing.pairing = paired?.voicePairing
+                // Write cursor AFTER pairing.save(), which clears OF_PAIRING keys including setupWalk.cursor.
+                store.setup.cursor = cursor
                 // Waits for this screen: a tap never lands on the last picture's.
                 instrumentation.startActivitySync(
                     Intent(context, MainActivity::class.java).setData(link?.toUri())
@@ -112,6 +120,8 @@ abstract class Pictures {
             "settings put global sysui_demo_allowed 1",
             "settings put system notification_cooldown_enabled 0",
         )) device.executeShellCommand(command)
+        // `hide_error_dialogs` leaves up one shown before it, such as the emulator's "System UI isn't responding".
+        device.findObject(By.pkg("android").text("Wait"))?.click()
     }
 
     /** After each change of look: the status bar is drawn again, and forgets it. */
@@ -136,6 +146,7 @@ abstract class Pictures {
 
     private companion object {
         const val SETTLE_MILLIS = 1_500L
+        val READY_SETUP = SetupRecord(isBegun = true, isOpen = false, hasCompletedFlow = true, isInterviewDone = true)
     }
 }
 
@@ -145,6 +156,11 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
     /** In what a row or a drawing says as one, when spoken. */
     fun seeSpoken(words: String) { find(By.descContains(words), words) }
     fun seeNo(words: String) = check(!device.hasObject(By.text(words))) { "“$words” is on screen" }
+    fun topOf(words: String): Int = find(By.textContains(words), words).visibleBounds.top
+    fun countOf(words: String): Int = device.findObjects(By.text(words)).size
+    fun tell(events: String) = checkNotNull(life).tell(events)
+    fun has(words: String): Boolean = device.hasObject(By.textContains(words))
+    fun hasIcon(name: String): Boolean = device.hasObject(By.desc(name))
     fun tap(words: String) = click(By.text(words), words)
 
     /** An icon, by its spoken name. */
@@ -167,7 +183,16 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
     /** Twice, as fast as a finger can, on the place it was the first time. */
     fun tapTwice(words: String) = find(By.text(words), words).visibleCenter.let { device.click(it.x, it.y); device.click(it.x, it.y) }
 
-    fun write(words: String) { find(By.clazz("android.widget.EditText"), "the field").text = words }
+    fun write(words: String) {
+        repeat(TRIES) {
+            try {
+                find(By.clazz("android.widget.EditText"), "the field").text = words
+                return
+            } catch (e: StaleObjectException) {
+                if (it == TRIES - 1) throw e
+            }
+        }
+    }
 
     /** Into the last field on screen, as the first is not always the one. */
     fun writeLast(words: String) {
@@ -182,6 +207,13 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
     }
 
     fun scrollUp() { device.run { swipe(displayWidth / 2, displayHeight / 3, displayWidth / 2, displayHeight * 2 / 3, 10) } }
+
+    /** The toast that says `words`, put away with a swipe sideways. */
+    fun swipeAway(words: String) {
+        val at = find(By.textContains(words), words).visibleCenter
+        device.run { swipe(at.x, at.y, displayWidth - 1, at.y, 8) }
+        waitFor("“$words” put away") { !has(words) }
+    }
 
     fun seeIcon(name: String) { find(By.desc(name), name) }
 
@@ -257,7 +289,7 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
 
     private companion object {
         const val WAIT_MILLIS = 15_000L
-        const val TRIES = 3
+        const val TRIES = 5
         const val PIN = "1234"
         const val SYSTEM = "com.android.systemui"
     }

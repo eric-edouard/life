@@ -14,12 +14,19 @@ import { join } from "node:path";
 import { stringify } from "yaml";
 
 import { forgetCached } from "../../core/cached";
-import { onceReleased } from "../../core/files";
+import { clock, MIN } from "../../core/clock";
+import { onceReleased, readJson, writeJson } from "../../core/files";
+import { checkHostTakeover } from "../../core/host-lease";
 import { oneAtATimeAcross } from "../../core/lock";
 import { log } from "../../core/log";
 import { LIFE_CODE_DIR, LIFE_STATE_DIR } from "../../core/paths";
 import { UV_MANAGED_PYTHON_ENV } from "../../core/pinned";
-import { bundledBridge, USER_PORT_OFFSET } from "../../core/platform";
+import {
+  bundledBridge,
+  isMoveSuppressedOnDisk,
+  isOwnLife,
+  USER_PORT_OFFSET,
+} from "../../core/platform";
 import {
   abortError,
   execOk,
@@ -38,6 +45,7 @@ import { NETWORKS } from "../../sources/shared/networks";
 import { forgetSignIn } from "../health/networks-to-sign-in";
 import { recordOwnerChange } from "../health/owner-changes";
 import { hostPlatform } from "../platform/host-platform";
+import { nonHostRole } from "../platform/host-role";
 import { configPath, needsAppKeys, pendingAppKeys } from "./app-keys";
 import { forgetBridgeChecks, markBridgeLinkedStamp } from "./bridge-check";
 import { ensureOwnerHomeserverToken } from "./bridge-homeserver-token";
@@ -49,7 +57,11 @@ import {
 } from "./bridge-programs";
 import { logInstallRefusal } from "./homeserver-install-refusal";
 import type { PortalJoins } from "./portal-joins";
-import { isPortalJoinGateOpen, readPortalJoins } from "./portal-joins";
+import {
+  doublePuppetedOf,
+  isPortalJoinGateOpen,
+  readPortalJoins,
+} from "./portal-joins";
 
 const {
   BRIDGES,
@@ -63,7 +75,8 @@ const {
   SERVER,
 } = matrixService;
 
-const { keepRunning, stopRunning } = hostPlatform.launchd;
+const { isUnloaded, keepRunning, refuseJobChange, stopRunning } =
+  hostPlatform.launchd;
 
 // `bun life bridge [status]|add|link|remove [network]` (docs/use/bridges.md): the one way to set up and remove a bridge;
 // linked by it or by the Mac app's local sign-in (`host/bridges/network-sign-in.ts`), both through the network's `loginFlow`. A network is added when its folder holds its config (`MACHINE_DIR/bridges/<network>`). The homeserver and each
@@ -339,9 +352,124 @@ export async function restartBridges(signal?: AbortSignal): Promise<void> {
   await untilHomeserverAnswers(signal);
 }
 
+/** How long a stop waits for another process's change of the bridges. */
+const STOP_WAIT = 5 * MIN;
+
 /** Stops the macOS bridges launchd job (`com.ericedouard.life.bridges`); no-op on Windows where the supervisor stops it. */
 export async function stopBridges(): Promise<void> {
-  await stopRunning("bridges");
+  // In turn: a stop during another process's restart would leave them running.
+  await inBridgeTurn(
+    () => stopRunning("bridges"),
+    AbortSignal.timeout(STOP_WAIT)
+  );
+}
+
+/** Whether this Mac is the one whose bridges run now: never one parked, moving, taken over or a helper of another. */
+const isBridgeHost = (): boolean =>
+  isOwnLife() &&
+  !isMoveSuppressedOnDisk() &&
+  nonHostRole() === undefined &&
+  !checkHostTakeover().stopped;
+
+/**
+ * Starts the bridges again when launchd no longer has their job, whoever took it away: launchd restarts a program that
+ * stops, never a job unloaded. Only launchd's own "not there" counts, and everything is looked at again in turn, so a
+ * restart, a stop or a move under way is never undone. Returns whether it started them.
+ */
+export async function bringBackBridges({
+  inTurn = inBridgeTurn,
+  isHost = isBridgeHost,
+  isServed = () => existsSync(HOMESERVER_YAML),
+  isStopped = () => isUnloaded("bridges"),
+  restart = restartBridges,
+}: {
+  inTurn?: (run: () => Promise<boolean>) => Promise<boolean>;
+  isHost?: () => boolean;
+  isServed?: () => boolean;
+  isStopped?: () => Promise<boolean>;
+  restart?: () => Promise<void>;
+} = {}): Promise<boolean> {
+  if (!(isServed() && (await isStopped()))) {
+    return false;
+  }
+  return await inTurn(async () => {
+    if (!(isServed() && isHost() && (await isStopped()) && isHost())) {
+      return false;
+    }
+    await restart();
+    log("run.error", {
+      error: "launchd had lost the bridges' job: started again",
+      step: "watch.bridges",
+    });
+    forgetBridgeChecks();
+    return true;
+  });
+}
+
+/** The networks double puppeting was on for when the bridges last started; `null` while unknown (`givingDoublePuppet`). */
+const DOUBLE_PUPPET_APPLIED = join(BRIDGES, "double-puppet-applied.json");
+
+/** What the bridges were last given. Never recorded yet: unknown if the homeserver lists the registration, else nothing. */
+export const doublePuppetGiven = (
+  path = DOUBLE_PUPPET_APPLIED,
+  isListed = () =>
+    registrationsOf(readYaml(HOMESERVER_YAML)).includes(SECRETS.doublePuppet)
+): unknown => {
+  const given = readJson<unknown>(path);
+  return given === undefined && !isListed() ? [] : (given ?? null);
+};
+
+/** `give` with `networks` recorded only once it is done: one that stops partway leaves "unknown", so a later off is never missed. */
+export async function givingDoublePuppet(
+  networks: SourceName[],
+  give: () => Promise<void>,
+  path = DOUBLE_PUPPET_APPLIED
+): Promise<void> {
+  if (!Bun.deepEquals(readJson(path), networks)) {
+    writeJson(path, null);
+  }
+  await give();
+  writeJson(path, networks);
+}
+
+/** How long a heal that failed waits before the same is tried again: each restarts the bridges. */
+const APPLY_AGAIN_AFTER = 5 * MIN;
+let failedApply: { at: number; wanted: SourceName[] } | undefined;
+
+/**
+ * Gives the bridges a portal joins gate changed by hand since they last started (`--fail`, `--pass`, `double-puppet`):
+ * a checkout's command records it and may not restart them. Returns whether it healed them.
+ */
+export async function applyPortalJoins({
+  gate = readPortalJoins,
+  given = doublePuppetGiven,
+  heal = healBridges,
+  isHost = isBridgeHost,
+  isServed = () => existsSync(HOMESERVER_YAML),
+  now = () => clock().getTime(),
+}: {
+  gate?: () => PortalJoins;
+  given?: () => unknown;
+  heal?: (isWanted: () => boolean) => Promise<void>;
+  isHost?: () => boolean;
+  isServed?: () => boolean;
+  now?: () => number;
+} = {}): Promise<boolean> {
+  const wanted = doublePuppetedOf(gate());
+  const isOwed = () =>
+    isHost() && !Bun.deepEquals(given(), doublePuppetedOf(gate()));
+  const isTooSoon =
+    failedApply !== undefined &&
+    now() < failedApply.at + APPLY_AGAIN_AFTER &&
+    Bun.deepEquals(failedApply.wanted, wanted);
+  if (!isServed() || isTooSoon || !isOwed()) {
+    return false;
+  }
+  failedApply = { at: now(), wanted };
+  // Looked at again in turn: another heal may have given it to them meanwhile.
+  await heal(isOwed);
+  failedApply = undefined;
+  return true;
 }
 
 /**
@@ -379,26 +507,32 @@ export const placeBridge = (
  * anew, so one that hung while saying CONNECTED (LINE, 5 Nov 2026) is running again or shows why not on the status
  * snapshot.
  */
-export async function healBridges(): Promise<void> {
+export async function healBridges(isWanted = () => true): Promise<void> {
   if (!existsSync(HOMESERVER_YAML)) {
     return;
   }
+  refuseJobChange();
   await inBridgeTurn(async () => {
+    if (!isWanted()) {
+      return;
+    }
     liftUploadLimit();
     const gate = readPortalJoins();
-    const asToken = doublePuppetTokenOf(gate);
-    for (const n of NETWORKS.filter(isAdded)) {
-      const built = bundledBridge(n.name);
-      if (built && existsSync(built)) {
-        placeBridge(built, bridgeProgram(n.name));
+    await givingDoublePuppet(doublePuppetedOf(gate), async () => {
+      const asToken = doublePuppetTokenOf(gate);
+      for (const n of NETWORKS.filter(isAdded)) {
+        const built = bundledBridge(n.name);
+        if (built && existsSync(built)) {
+          placeBridge(built, bridgeProgram(n.name));
+        }
+        const config = readYaml(configPath(n));
+        const kept = bridgeConfigOf(config, { asToken, gate, network: n.name });
+        if (!Bun.deepEquals(config, kept)) {
+          writeBridgeConfig(configPath(n), kept);
+        }
       }
-      const config = readYaml(configPath(n));
-      const kept = bridgeConfigOf(config, { asToken, gate, network: n.name });
-      if (!Bun.deepEquals(config, kept)) {
-        writeBridgeConfig(configPath(n), kept);
-      }
-    }
-    await restartBridges();
+      await restartBridges();
+    });
     await Promise.all(
       NETWORKS.filter(isAdded).map(
         async (n) =>
@@ -604,10 +738,13 @@ export function liftUploadLimit(): void {
   }
 }
 
+const registrationsOf = (homeserver: { app_service_config_files?: unknown }) =>
+  (homeserver.app_service_config_files ?? []) as string[];
+
 /** The registrations the homeserver loads (`path`, one registration file), the one writer of its list. */
 export function setRegistration(path: string, on: boolean): void {
   const c = readYaml(HOMESERVER_YAML);
-  const listed = (c.app_service_config_files ?? []) as string[];
+  const listed = registrationsOf(c);
   const files = listed.filter((f) => f !== path);
   if (listed.includes(path) === on) {
     return;
@@ -629,6 +766,9 @@ export async function removeBridge(
   n: Network,
   restart = restartBridges
 ): Promise<void> {
+  if (restart === restartBridges) {
+    refuseJobChange();
+  }
   const registration = join(BRIDGES, n.name, "registration.yaml");
   const isServed = existsSync(HOMESERVER_YAML);
   if (isServed) {
@@ -672,6 +812,9 @@ async function writeConfig(
         ? appservice.port + USER_PORT_OFFSET
         : appservice.port;
     const gate = readPortalJoins();
+    if (!Bun.deepEquals(doublePuppetGiven(), doublePuppetedOf(gate))) {
+      writeJson(DOUBLE_PUPPET_APPLIED, null);
+    }
     writeYaml(
       config,
       bridgeConfigOf(
@@ -755,6 +898,9 @@ export async function ensureBridgeAdded(
   needsKeys: boolean;
 }> {
   const { deps, onStage, signal } = options;
+  if (!deps?.restartBridges) {
+    refuseJobChange();
+  }
   const runAddHomeserver = deps?.addHomeserver ?? addHomeserver;
   const resolveBuilt = deps?.bundledBridge ?? bundledBridge;
   const checkAdded = deps?.isAdded ?? isAdded;
@@ -844,6 +990,7 @@ export async function saveAppKeys(
   } = {}
 ): Promise<void> {
   const { onStage, signal } = options;
+  refuseJobChange();
   await inBridgeTurn(async () => {
     const pending = await pendingAppKeys(n);
     if (pending.length === 0) {

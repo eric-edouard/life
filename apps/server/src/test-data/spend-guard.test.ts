@@ -31,7 +31,7 @@ test("month-budget-counts-live-spend: today's bill stops heavy work without chan
         time: `${day}T11:00:00Z`,
       })}\n`
     );
-    await expect(spendGuard("allmodels", day)).rejects.toThrow(
+    await expect(spendGuard("openrouter", day)).rejects.toThrow(
       "this month's amount is spent"
     );
     expect(monthBudgetOf(day)).toEqual(closed);
@@ -39,7 +39,7 @@ test("month-budget-counts-live-spend: today's bill stops heavy work without chan
       file,
       `${JSON.stringify({ engine: "claude", kind: "model.run", model: "sonnet", run: "made-up-run", time: `${day}T11:00:00Z`, tokens: { cached: 0, input: 1000, output: 1000 } })}\n`
     );
-    await spendGuard("allmodels", day);
+    await spendGuard("openrouter", day);
     expect(monthBudgetOf(day)).toEqual(closed);
   } finally {
     rmSync(file, { force: true });

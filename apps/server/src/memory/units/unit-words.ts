@@ -1,4 +1,8 @@
-import { redact } from "../../core/redact";
+import {
+  redact,
+  redactSpokenSecrets,
+  redactVoiceMemoryTurns,
+} from "../../core/redact";
 import type { Unit } from "../../records/unit";
 import type { VoiceKind } from "../../voice-server/voice-server-speakers";
 import {
@@ -195,7 +199,11 @@ export async function voiceText(
           : l.speaker.slice(UNKNOWN.length);
       return lineOf(l.at, speaker, unknownAs, l.text);
     });
-    const text = [b.unit.title, ...said, ...(b.unit.marked ? [MARKED] : [])];
+    const text = [
+      redactSpokenSecrets(b.unit.title),
+      ...said,
+      ...(b.unit.marked ? [MARKED] : []),
+    ];
     return { ...b, text: text.join("\n") };
   });
 }
@@ -284,7 +292,10 @@ export function voiceLines(
   inConversation?: string,
   asked: ReadonlySet<string> = new Set()
 ): SourceLine[] {
-  return turns.flatMap((t) => {
+  const safe = redactVoiceMemoryTurns(
+    turns.map((t) => jobs.get(t.jobId)?.[t.turnIndex]?.text ?? "")
+  );
+  return turns.flatMap((t, i) => {
     const turn = jobs.get(t.jobId)?.[t.turnIndex];
     if (!turn?.text.trim()) {
       return [];
@@ -313,7 +324,7 @@ export function voiceLines(
             `${UNKNOWN}${t.name}`)
           : unnamed,
         ...(isRecognized ? { voiceMatch: true } : {}),
-        text: `${ownerConfirmed || isAsked ? "" : heardAs(kind)}${redact(turn.text)}`,
+        text: `${ownerConfirmed || isAsked ? "" : heardAs(kind)}${safe[i] ?? ""}`,
         voice: turn.speakerId ?? "speaker",
       },
     ];

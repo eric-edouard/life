@@ -131,8 +131,9 @@ class SettingsPolishAS3bTest {
         assertEquals(SettingsMap.Home.Page(SettingsArea.Security), SettingsMap.home(SettingsMap.HEY_LIFE_CHECK, "pendant"))
         assertTrue(SettingsMap.isInPlace(SettingsMap.HEY_LIFE_CHECK))
         assertEquals(listOf(SettingsPath.Area(SettingsArea.Security)), SettingsMap.place(SettingsMap.HEY_LIFE_CHECK, view)?.path)
-        assertTrue(SettingsFind.matching("connected apps", view).single().detail == SettingsArea.Security.title)
-        assertTrue(SettingsFind.matching("1password", view).single().detail == SettingsArea.Security.title)
+        val none = com.ericedouard.life.pendant.ReportedPendant.Place.None
+        assertTrue(SettingsFind.matching("connected apps", view, none).single().detail == SettingsArea.Security.title)
+        assertTrue(SettingsFind.matching("1password", view, none).single().detail == SettingsArea.Security.title)
 
         // Automation tile prefers live AgentWork running task title over static automation mode.
         assertEquals("Ask first", automationHomeLine("Ask first", null))

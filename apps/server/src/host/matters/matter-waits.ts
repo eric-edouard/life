@@ -1,6 +1,10 @@
 import { join } from "node:path";
 
 import { eventChannelsOf } from "../../agent-service-reads/owner-day";
+import {
+  nextRingOf,
+  zonedAt,
+} from "../../agent-service-reads/reminder-schedule";
 import { clock } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { log } from "../../core/log";
@@ -29,9 +33,10 @@ import type { People } from "../../memory/people/read-people";
 import { readPeople } from "../../memory/people/read-people";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { MAX_PAGE } from "../../memory/store/page-cursor";
+import { zoneNow } from "../../memory/time/zone-store";
 import type { MatterNow, RawRef } from "../../records/matter-event";
 import { activeWaitsOfMatter, MatterWatch } from "../../records/matter-event";
-import type { EventFilter } from "../../records/registered-agent";
+import type { EventFilter, WaitSchedule } from "../../records/registered-agent";
 import {
   earliestSinceOf,
   nextWatchSourcesOf,
@@ -75,11 +80,15 @@ export interface Waiting {
   /** True only when `ends: true` AND every trigger satisfies `MatterWatch`'s narrow ending rule (`isEndingFilter`). */
   canCloseByCode: boolean;
   fallbackReason?: string;
+  firedUntil?: string;
   id: string;
   /** Handled directly (`readIsDirect`): a look wakes it once per chat, not once. */
   isDirect: boolean;
   isMatch: (x: Matchable) => boolean;
   isOwnerHeld: boolean;
+  rawWatch?: MatterWatch;
+  schedule?: WaitSchedule;
+  scheduleZone?: string;
   since: string;
   triggers: EventFilter[];
   until?: string;
@@ -121,16 +130,27 @@ const compileOneWait = ({
   if (matchers.length === 0 && watch.until === undefined) {
     return undefined;
   }
+  const { since: _since, ...rawWatch } = watch;
   return {
     canCloseByCode:
       !(isHandledDirectly || hasSiblingWaits) && isNarrowEndingWatch(watch),
     ...(watch.fallbackReason === undefined
       ? {}
       : { fallbackReason: watch.fallbackReason }),
+    ...(watch.firedUntil === undefined ? {} : { firedUntil: watch.firedUntil }),
     id: matter.id,
     isDirect: isHandledDirectly,
     isMatch: (x) => matchers.some((f) => f(x)),
     isOwnerHeld: matter.control === "owner",
+    ...(watch.schedule === undefined
+      ? {}
+      : {
+          rawWatch,
+          schedule: watch.schedule,
+          ...(watch.scheduleZone === undefined
+            ? {}
+            : { scheduleZone: watch.scheduleZone }),
+        }),
     since: watch.effectiveAt ?? watch.since,
     triggers,
     ...(watch.until === undefined ? {} : { until: watch.until }),
@@ -499,8 +519,47 @@ export function recordWaitMatches(
   );
   for (const wake of expired) {
     const key = watchKeyOf(wake.matter, wake.waitId ?? "default");
-    seen[seenKeyOf(key, `until:${wake.until}`)] = at;
     wakes.push(wake);
+    let advanceRefused = false;
+    const w = byKey.get(key);
+    if (w?.schedule !== undefined && w.rawWatch !== undefined) {
+      const zone =
+        w.scheduleZone ??
+        zoneNow() ??
+        Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const next = nextRingOf(w.schedule, zone, zonedAt(now, zone));
+      const nextUntil = next?.toInstant().toString();
+      if (nextUntil !== undefined && nextUntil !== wake.until) {
+        const res = appendMatterEvent(
+          {
+            at,
+            by: "code",
+            kind: "watch",
+            matterId: w.id,
+            ...(w.waitId === "default" ? {} : { waitId: w.waitId }),
+            watch: {
+              ...w.rawWatch,
+              firedUntil: wake.until,
+              until: nextUntil,
+            },
+          },
+          { file }
+        );
+        if ("refused" in res) {
+          advanceRefused = true;
+          log("matter.wait_matched", {
+            matter: w.id,
+            reason: res.refused,
+            until: nextUntil,
+            what: "schedule_advance_refused",
+            ...(w.waitId === "default" ? {} : { waitId: w.waitId }),
+          });
+        }
+      }
+    }
+    if (!advanceRefused) {
+      seen[seenKeyOf(key, `until:${wake.until}`)] = at;
+    }
     log("matter.wait_matched", {
       matter: wake.matter,
       until: wake.until,
@@ -557,7 +616,9 @@ const activeWakesOf = (
     return (
       watch !== undefined &&
       !watch.isOwnerHeld &&
-      (w.why !== "until" || watch.until === w.until)
+      (w.why !== "until" ||
+        watch.until === w.until ||
+        (watch.schedule !== undefined && watch.firedUntil === w.until))
     );
   });
 };
@@ -662,6 +723,8 @@ export async function lookForMatterWaits(
     for (const ref of claimedPayments) {
       claimedMap[ref] = at;
     }
+    const prevWakeIds = new Set(prevWakes.map((w) => w.eventId));
+    const newWakes = wakes.filter((w) => !prevWakeIds.has(w.eventId));
     writeJson(cursorFile, {
       claimed: claimedMap,
       cursor: read.cursor,
@@ -673,7 +736,7 @@ export async function lookForMatterWaits(
         replayedSources
       ),
     } satisfies Cursor);
-    return { closed, wakes };
+    return { closed, wakes: newWakes };
   } finally {
     if (!opts.cursorFile) {
       looking = false;

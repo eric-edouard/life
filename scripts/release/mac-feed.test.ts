@@ -4,12 +4,17 @@ import { join } from "node:path";
 
 import { DAY, HOUR, MIN } from "@life/server/src/core/clock";
 
+import { madeUpWindow } from "../packaging/app-window-fixture";
+import type { WindowFaults } from "../packaging/app-window-fixture";
+import { CATALYST_EMBED_REL } from "../packaging/catalyst";
 import { withScratchDir } from "../shared/script-cli";
 import type { FeedFacts, MacFeed, SigningRun } from "./mac-feed";
 import {
+  builtVersionsOf,
   feedEntryOf,
   feedStep,
   feedStepOf,
+  isStarved,
   promotedVersionOf,
   SIGNING_TITLE,
 } from "./mac-feed";
@@ -18,12 +23,14 @@ const NOW = Date.parse("2026-12-29T12:00:00Z");
 const COMMIT = "a".repeat(40);
 
 const facts = (over: Partial<FeedFacts> = {}): FeedFacts => ({
+  built: [],
   commit: COMMIT,
   installed: "1.6.0",
   now: NOW,
   offered: "1.6.0",
   published: "1.6.0",
   runs: [],
+  starved: [],
   tried: { askedAt: 0, failedAt: 0, failures: 0 },
   version: "1.6.1",
   ...over,
@@ -35,8 +42,9 @@ const tried = (over: Partial<FeedFacts["tried"]>) => ({
   ...over,
 });
 const signing = (over: Partial<SigningRun> = {}): SigningRun => ({
+  attempt: 1,
   conclusion: "success",
-  createdAt: new Date(NOW - HOUR).toISOString(),
+  startedAt: new Date(NOW - HOUR).toISOString(),
   databaseId: 7,
   displayTitle: SIGNING_TITLE,
   headSha: COMMIT,
@@ -90,7 +98,7 @@ describe("mac-feed", () => {
     for (const other of [
       signing({ headSha: "b".repeat(40) }),
       signing({ displayTitle: "Rehearse macOS and Windows packages" }),
-      signing({ createdAt: new Date(NOW - 24 * HOUR).toISOString() }),
+      signing({ startedAt: new Date(NOW - 24 * HOUR).toISOString() }),
     ]) {
       expect(feedStepOf(facts({ runs: [other] }))).toEqual({ do: "ask" });
     }
@@ -107,7 +115,7 @@ describe("mac-feed", () => {
     const gaveUp = tried({ failedAt: NOW - 7 * HOUR, failures: 3 });
     const old = [1, 2, 3].map((id) => ({
       ...failed(id),
-      createdAt: new Date(NOW - 8 * HOUR).toISOString(),
+      startedAt: new Date(NOW - 8 * HOUR).toISOString(),
     }));
     expect(feedStepOf(facts({ runs: old, tried: gaveUp }))).toEqual({
       do: "ask",
@@ -115,6 +123,117 @@ describe("mac-feed", () => {
     expect(
       feedStepOf(facts({ runs: [failed(4), ...old], tried: gaveUp }))
     ).toEqual({ do: "ask" });
+  });
+
+  it("mac-feed-no-mac-is-no-failure: a build GitHub had no Mac for runs again and never counts", () => {
+    // regression case: mac-feed-no-mac-is-no-failure
+    const job = (conclusion: string, steps: number) => ({
+      conclusion,
+      steps: Array.from({ length: steps }, () => ({})),
+    });
+    const answer = (...jobs: ReturnType<typeof job>[]) =>
+      JSON.stringify({ jobs });
+    expect(
+      isStarved(
+        answer(job("success", 9), job("skipped", 0), job("cancelled", 0))
+      )
+    ).toBe(true);
+    for (const real of [
+      answer(job("success", 9), job("failure", 7)),
+      answer(job("cancelled", 0), job("failure", 7)),
+      answer(job("cancelled", 12)),
+      answer(job("success", 9)),
+    ]) {
+      expect(isStarved(real)).toBe(false);
+    }
+    const runs = [failed(3), failed(2), failed(1)];
+    expect(feedStepOf(facts({ runs, starved: [3] }))).toEqual({
+      do: "rerun",
+      run: 3,
+    });
+    // One left behind counts for nothing either: two real failures are two.
+    expect(feedStepOf(facts({ runs, starved: [1] }))).toEqual({ do: "ask" });
+    expect(feedStepOf(facts({ runs }))).toEqual({ do: "give-up" });
+    // GitHub reruns one run 50 times at most: then a new one.
+    const worn = { ...failed(3), attempt: 50 };
+    expect(feedStepOf(facts({ runs: [worn], starved: [3] }))).toEqual({
+      do: "ask",
+    });
+    // Already running again, or built since: nothing more to ask.
+    expect(
+      feedStepOf(
+        facts({ runs: [signing({ conclusion: "", status: "queued" })] })
+      )
+    ).toEqual({ do: "wait" });
+    expect(
+      feedStepOf(facts({ installed: "1.6.1", runs, starved: [3] }))
+    ).toEqual({
+      do: "nothing",
+    });
+  });
+
+  it("mac-feed-offers-overtaken-build: a finished build is offered while a newer version is built", () => {
+    // regression case: mac-feed-offers-overtaken-build
+    const built = (version: string, run = 5) => ({
+      commit: "b".repeat(40),
+      run,
+      version,
+    });
+    const waiting = {
+      runs: [signing({ conclusion: "", status: "in_progress" })],
+      version: "1.6.4",
+    };
+    const stepWith = (over: Partial<FeedFacts>) =>
+      feedStepOf(facts({ ...waiting, ...over }));
+    expect(
+      stepWith({
+        built: [built("1.6.2", 4), built("1.6.3"), built("1.6.1", 3)],
+      })
+    ).toEqual({ do: "take-overtaken", ...built("1.6.3") });
+    // Never one that is offered, installed, tried or older than any of these, nor than a public release.
+    for (const over of [
+      { offered: "1.6.3" },
+      { installed: "1.6.3" },
+      { published: "1.6.3" },
+      { tried: { ...tried({}), overtaken: "1.6.3" } },
+    ]) {
+      expect(
+        stepWith({ built: [built("1.6.3"), built("1.6.2")], ...over })
+      ).toEqual({ do: "wait" });
+    }
+    // The newest version's own step comes first: asked for before, taken when built, and nothing once offered.
+    expect(stepWith({ built: [built("1.6.3")], runs: [] }).do).toBe("ask");
+    expect(stepWith({ built: [built("1.6.3")], runs: [signing()] }).do).toBe(
+      "take"
+    );
+    expect(stepWith({ built: [built("1.6.3")], offered: "1.6.4" }).do).toBe(
+      "nothing"
+    );
+  });
+
+  it("knows a finished build's version by its commit's tag alone", () => {
+    const older = signing({ databaseId: 5, headSha: "b".repeat(40) });
+    const tagged = [
+      `${"b".repeat(40)} v1.6.3`,
+      `${"c".repeat(40)} v1.7.0`,
+      `${COMMIT} v1.6.4`,
+    ];
+    const read = (...runs: SigningRun[]) =>
+      builtVersionsOf(runs, tagged, COMMIT, NOW);
+    expect(read(older, signing())).toEqual([
+      { commit: "b".repeat(40), run: 5, version: "1.6.3" },
+    ]);
+    expect(
+      read(
+        { ...older, conclusion: "failure" },
+        { ...older, conclusion: "", status: "in_progress" },
+        { ...older, displayTitle: "Rehearse macOS and Windows packages" },
+        { ...older, startedAt: new Date(NOW - 24 * HOUR).toISOString() },
+        // A public release's own commit, and one no tag names.
+        { ...older, headSha: "c".repeat(40) },
+        { ...older, headSha: "d".repeat(40) }
+      )
+    ).toEqual([]);
   });
 
   it("changes where the archive comes from and never its signature", () => {
@@ -181,6 +300,7 @@ interface Faults {
   failing?: "codesign" | "spctl" | "stapler";
   otherSigner?: boolean;
   signature?: string;
+  window?: WindowFaults;
 }
 
 /** A whole feed on made-up tools: `run` answers for git, gh and Apple's checks. */
@@ -202,7 +322,11 @@ const madeUpFeed = async (root: string, faults: Faults) => {
   const state = {
     clock: NOW,
     installed: "1.6.0",
+    jobs: "",
     published: appcastOf("1.6.0", "old"),
+    runs: [signing()],
+    tagged: "",
+    tags: "v1.6.1\n",
   };
   await Bun.write(join(dir, "appcast.xml"), appcastOf("1.6.0", "old"));
   await Bun.write(join(dir, "Life-1.6.0.zip"), "offered before");
@@ -213,6 +337,7 @@ const madeUpFeed = async (root: string, faults: Faults) => {
     return app === "/installed" ? state.installed : (faults.builtAs ?? "1.6.1");
   };
   const asked: string[] = [];
+  let answerForWindow: Awaited<ReturnType<typeof madeUpWindow>> | undefined;
   const run = async (cmd: string[]): Promise<string> => {
     const line = cmd.join(" ");
     asked.push(line);
@@ -223,10 +348,19 @@ const madeUpFeed = async (root: string, faults: Faults) => {
       return state.published;
     }
     if (line.startsWith("git tag")) {
-      return "v1.6.1\n";
+      return state.tags;
+    }
+    if (line.startsWith("git for-each-ref")) {
+      return state.tagged;
     }
     if (line.startsWith("gh run list")) {
-      return JSON.stringify([signing()]);
+      return JSON.stringify(state.runs);
+    }
+    if (line.startsWith("gh run view 7 ")) {
+      return state.jobs;
+    }
+    if (line.startsWith("gh run view")) {
+      return JSON.stringify({ jobs: [{ conclusion: "failure", steps: [{}] }] });
     }
     if (line.startsWith("git log")) {
       return "Faster search (#12)\n";
@@ -248,7 +382,16 @@ const madeUpFeed = async (root: string, faults: Faults) => {
         join(at, "Life.app/Contents/Resources/rollback-shape.txt"),
         "shape-of-the-build\n"
       );
+      answerForWindow = await madeUpWindow(join(at, "Life.app"), faults.window);
       return "";
+    }
+    const isOfWindow =
+      line.includes(CATALYST_EMBED_REL) ||
+      line.includes("subject.OU") ||
+      (line.includes("PlistBuddy") &&
+        /BundleIdentifier|MinimumSystem/u.test(line));
+    if (answerForWindow !== undefined && isOfWindow) {
+      return await answerForWindow(cmd);
     }
     if (line.includes("PlistBuddy")) {
       return infoOf(
@@ -332,6 +475,105 @@ describe("mac-feed from a build to an offer", () => {
     });
   });
 
+  /** Production moved on to 1.6.2, still being built, once 1.6.1's build was done. */
+  const overtake = (state: Awaited<ReturnType<typeof madeUpFeed>>["state"]) => {
+    const older = "b".repeat(40);
+    state.tags = "v1.6.2\n";
+    state.tagged = `${older} v1.6.1\n${COMMIT} v1.6.2\n`;
+    state.runs = [
+      signing({ conclusion: "", databaseId: 8, status: "in_progress" }),
+      signing({ headSha: older }),
+    ];
+    return older;
+  };
+
+  it("offers an overtaken build as its own version and commit", async () => {
+    await withScratchDir("mac-feed-test-", async (root) => {
+      const { asked, feed, offered, state } = await madeUpFeed(root, {
+        // The window names the commit it was built from: the older one, not production's newest.
+        window: { stamp: "bbbbbbbbbb" },
+      });
+      const older = overtake(state);
+      expect(await feedStep(feed, COMMIT)).toEqual({ said: "OFFERED 1.6.1" });
+      expect(await offered()).toContain("/mac/Life-1.6.1.zip");
+      expect(asked.find((line) => line.startsWith("git log"))).toEndWith(
+        `v1.6.0..${older}`
+      );
+      expect(await feedStep(feed, COMMIT)).toEqual({ said: "" });
+    });
+  });
+
+  it("tries a bad overtaken build once, and never counts it against the newest version", async () => {
+    await withScratchDir("mac-feed-test-", async (root) => {
+      const { asked, feed, offered, state } = await madeUpFeed(root, {
+        failing: "codesign",
+      });
+      overtake(state);
+      const newest = { askedAt: NOW - HOUR, failedAt: NOW - HOUR, failures: 2 };
+      await Bun.write(
+        join(feed.dir, "tried.json"),
+        JSON.stringify({ ...newest, version: "1.6.2" })
+      );
+      const { run } = feed;
+      let atDownload: unknown;
+      feed.run = async (cmd) => {
+        if (cmd.join(" ").startsWith("gh run download")) {
+          atDownload = await Bun.file(join(feed.dir, "tried.json")).json();
+        }
+        return await run(cmd);
+      };
+      const { failures, said } = await feedStep(feed, COMMIT);
+      // Kept before the download: a try the lane's time limit ends is not started again.
+      expect(atDownload).toEqual({
+        ...newest,
+        overtaken: "1.6.1",
+        version: "1.6.2",
+      });
+      expect(failures).toBeUndefined();
+      expect(said).toStartWith("1.6.1, overtaken, not offered: ");
+      expect(await offered()).toBe(appcastOf("1.6.0", "old"));
+      const before = asked.length;
+      expect(await feedStep(feed, COMMIT)).toEqual({ said: "" });
+      // Still remembered once production moves on again and that version is asked for.
+      state.tags = "v1.6.3\n";
+      state.runs = state.runs.slice(1);
+      expect(await feedStep(feed, COMMIT)).toEqual({
+        said: "asked for 1.6.3",
+      });
+      expect(await feedStep(feed, COMMIT)).toEqual({ said: "" });
+      expect(
+        asked.slice(before).some((line) => line.includes("run download"))
+      ).toBe(false);
+    });
+  });
+
+  it("reruns the build GitHub had no Mac for, and offers it once built", async () => {
+    await withScratchDir("mac-feed-test-", async (root) => {
+      const { asked, feed, files, state } = await madeUpFeed(root, {});
+      const old = (id: number) => ({
+        ...failed(id),
+        startedAt: new Date(NOW - 5 * HOUR).toISOString(),
+      });
+      state.jobs = JSON.stringify({
+        jobs: [
+          { conclusion: "success", steps: [{}] },
+          { conclusion: "cancelled", steps: [] },
+        ],
+      });
+      // However long GitHub has none, and after real failures too: the same run again, and no failure counted.
+      for (const hours of [0, 22, 24, 48]) {
+        state.clock = NOW + hours * HOUR;
+        state.runs = hours === 0 ? [failed(7)] : [failed(7), old(6), old(5)];
+        expect((await feedStep(feed, COMMIT)).failures).toBeUndefined();
+        expect(asked.at(-1)).toBe("gh run rerun 7 --failed");
+        expect(await files()).not.toContain("tried.json");
+      }
+      state.clock = NOW;
+      state.runs = [signing()];
+      expect(await feedStep(feed, COMMIT)).toEqual({ said: "OFFERED 1.6.1" });
+    });
+  });
+
   it("mac-feed-refuses-bad-build: any failed check leaves the feed as it was, and is told after three", async () => {
     // regression case: mac-feed-refuses-bad-build
     const bad: Faults[] = [
@@ -342,6 +584,9 @@ describe("mac-feed from a build to an offer", () => {
       { failing: "spctl" },
       { failing: "stapler" },
       { download: false },
+      // Regression case: mac-release-without-its-window. An app without it is never offered.
+      { window: { missing: true } },
+      { window: { stamp: "bbbbbbbbbb" } },
     ];
     await Promise.all(
       bad.map((faults) =>

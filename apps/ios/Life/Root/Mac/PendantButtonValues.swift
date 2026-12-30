@@ -18,7 +18,7 @@ struct PendantButtonValues: DynamicProperty {
         }
     }
 
-    @Environment(DesktopPendant.self) private var pendant: DesktopPendant?
+    @Environment(ReportedPendantStore.self) private var pendant: ReportedPendantStore?
     var status: PendantButtonStatus {
         pendant?.status ?? .unknown
     }

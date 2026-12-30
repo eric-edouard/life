@@ -33,7 +33,7 @@ import {
   OWNER_DATA_DIR,
   PROJECT_WORK_FOLDERS,
 } from "../../core/paths";
-import { SECRETS, writeSecret } from "../../core/secret";
+import { SECRET_DIRS, SECRETS, writeSecret } from "../../core/secret";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
 import { MATTER_INDEX } from "../../memory/matters/matter-index";
 import {
@@ -62,6 +62,8 @@ test("an export holds everything with its checksum and counts, and never a secre
   );
   writeSecret("oauth", "{}");
   writeSecret("localKey", "k");
+  const leftover = `${SECRETS.localKey}.123.abcdef12.tmp`;
+  writeFileSync(leftover, "interrupted");
   const created = [AGENT_SERVICE_STORE, storeFiles().file].filter(
     (path) => !existsSync(path)
   );
@@ -201,6 +203,7 @@ test("an export holds everything with its checksum and counts, and never a secre
     // A folder with something in it is never written into.
     await expect(stage(dir, archive)).rejects.toThrow("not empty");
   } finally {
+    rmSync(leftover, { force: true });
     live?.close();
     for (const path of created) {
       rmSync(path, { force: true });
@@ -796,11 +799,15 @@ test("relative directory symlinks in data/ stay verbatim and restore cleanly on 
   }
 });
 
-test("export leaves out LIFE_STATE_DIR/plugin-chat and restore never restores it from an older export", async () => {
+test("export and restore both exclude plugin chat and activity credentials", async () => {
   const staged = mkdtempSync(join(tmpdir(), "life-plugin-chat-export-"));
   const archive = mkdtempSync(join(tmpdir(), "life-plugin-chat-archive-"));
   const targetRoot = mkdtempSync(join(tmpdir(), "life-plugin-chat-restore-"));
   const pluginChatDir = join(LIFE_STATE_DIR, "plugin-chat");
+  const activityDir = join(LIFE_STATE_DIR, "activity-bindings");
+  mkdirSync(activityDir, { recursive: true });
+  const activityFile = join(activityDir, "synthetic");
+  writeFileSync(activityFile, "synthetic");
   const sessionsDir = join(pluginChatDir, "sessions");
   mkdirSync(sessionsDir, { recursive: true });
   writeFileSync(
@@ -816,7 +823,11 @@ test("export leaves out LIFE_STATE_DIR/plugin-chat and restore never restores it
     );
     expect(existsSync(join(staged, "state", "plugin-chat"))).toBe(false);
 
-    // Even if an older Format-1 export contained state/plugin-chat/*, restore must never copy it.
+    expect(existsSync(join(staged, "state", "activity-bindings"))).toBe(false);
+    const oldBinding = join(staged, "state", "activity-bindings", "synthetic");
+    mkdirSync(join(staged, "state", "activity-bindings"), { recursive: true });
+    writeFileSync(oldBinding, "stale");
+    // Even if an older Format-1 export contained either directory, restore must never copy it.
     const legacyDir = join(staged, "state", "plugin-chat", "sessions");
     mkdirSync(legacyDir, { recursive: true });
     const legacyAuth = join(staged, "state", "plugin-chat", "auth.json");
@@ -830,6 +841,7 @@ test("export leaves out LIFE_STATE_DIR/plugin-chat and restore never restores it
     };
     const { sha256Of } = await import("../../core/hash");
     for (const [rel, abs] of [
+      ["state/activity-bindings/synthetic", oldBinding],
       ["state/plugin-chat/auth.json", legacyAuth],
       ["state/plugin-chat/sessions/s1.jsonl", legacySession],
     ] as const) {
@@ -848,9 +860,73 @@ test("export leaves out LIFE_STATE_DIR/plugin-chat and restore never restores it
       state: join(targetRoot, "state"),
     };
     await restore(staged, target);
+    expect(existsSync(join(target.state, "activity-bindings"))).toBe(false);
     expect(existsSync(join(target.state, "plugin-chat"))).toBe(false);
   } finally {
+    rmSync(activityFile, { force: true });
     rmSync(pluginChatDir, { force: true, recursive: true });
+    rmSync(staged, { force: true, recursive: true });
+    rmSync(archive, { force: true, recursive: true });
+    rmSync(targetRoot, { force: true, recursive: true });
+  }
+});
+
+test("retained browser profiles (registry and cookies) are excluded from backups and never restored", async () => {
+  const archive = mkdtempSync(join(tmpdir(), "life-archive-"));
+  const staged = mkdtempSync(join(tmpdir(), "life-staged-"));
+  const targetRoot = mkdtempSync(join(tmpdir(), "life-restore-"));
+  const profilesDir = SECRET_DIRS.browserProfiles;
+  const profileCookieDir = join(
+    profilesDir,
+    "prof_0123456789abcdef01234567",
+    "Default"
+  );
+  const registryFile = join(profilesDir, "registry.json");
+  const cookieFile = join(profileCookieDir, "Cookies");
+  mkdirSync(profileCookieDir, { recursive: true });
+  writeFileSync(registryFile, JSON.stringify({ profiles: [], version: 1 }));
+  writeFileSync(cookieFile, "synthetic-session-cookie");
+  try {
+    const m = await stage(staged, archive);
+    expect(
+      m.files.some((f) => f.path.startsWith("state/browser-profiles/"))
+    ).toBe(false);
+    expect(existsSync(join(staged, "state", "browser-profiles"))).toBe(false);
+
+    // Even if a crafted or older export contained browser-profiles, restore must refuse to copy them.
+    const injectedDir = join(
+      staged,
+      "state",
+      "browser-profiles",
+      "prof_0123456789abcdef01234567",
+      "Default"
+    );
+    mkdirSync(injectedDir, { recursive: true });
+    const injectedCookie = join(injectedDir, "Cookies");
+    writeFileSync(injectedCookie, "old-cookie");
+    const manifest = {
+      ...m,
+      files: [
+        ...m.files,
+        {
+          mtime: Date.now(),
+          path: "state/browser-profiles/prof_0123456789abcdef01234567/Default/Cookies",
+          sha256: await sha256Of(injectedCookie),
+          size: readFileSync(injectedCookie).length,
+        },
+      ],
+    };
+    writeFileSync(join(staged, "manifest.json"), JSON.stringify(manifest));
+
+    const target = {
+      archive: join(targetRoot, "archive"),
+      data: join(targetRoot, "data"),
+      state: join(targetRoot, "state"),
+    };
+    await restore(staged, target);
+    expect(existsSync(join(target.state, "browser-profiles"))).toBe(false);
+  } finally {
+    rmSync(profilesDir, { force: true, recursive: true });
     rmSync(staged, { force: true, recursive: true });
     rmSync(archive, { force: true, recursive: true });
     rmSync(targetRoot, { force: true, recursive: true });

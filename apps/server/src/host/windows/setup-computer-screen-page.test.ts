@@ -1,9 +1,12 @@
 import { afterAll, expect, test } from "bun:test";
 
-import type { Browser, Page } from "playwright-core";
-import { chromium } from "playwright-core";
 import { z } from "zod";
 
+import type {
+  TestBrowser as Browser,
+  TestPage as Page,
+} from "../../test-data/test-browser";
+import { launchTestBrowser } from "../../test-data/test-browser";
 import { setupPageUrlOf } from "../platform/children";
 import { createSetupReporter } from "../setup/setup-reporting";
 import { isSetupCommand, serveSetup } from "./setup-server";
@@ -22,9 +25,7 @@ const setup = serveSetup(
     write: () => undefined,
   })
 );
-const browser: Browser | null = await chromium
-  .launch({ channel: "chrome", headless: true })
-  .catch(() => null);
+const browser: Browser | null = await launchTestBrowser();
 afterAll(async () => {
   await browser?.close();
   setup.close();

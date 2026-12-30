@@ -1,3 +1,5 @@
+import type { Database } from "bun:sqlite";
+
 import type {
   AgentRow,
   AssignmentRow,
@@ -44,6 +46,7 @@ import {
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { lifeRefsOf } from "../../memory/refs/refs";
 import { clip } from "../../memory/units/units";
+import { MatterId } from "../../wire/matter-id";
 import { pendingOwnerRequestsOf } from "../owner-requests/owner-request-asks";
 import type { AgentService } from "../store/agent-service-writes";
 import { recordShownStepInputs } from "../store/turn-writes";
@@ -245,17 +248,23 @@ export function waitLinesOf(
   schedule?: StoredWaitSchedule
 ) {
   const held = agentWaitOf(a, s);
-  if (!held || (resuming && held.isDefault)) return [];
+  const scheduleLine = schedule
+    ? [
+        `Schedule: ${JSON.stringify(schedule.schedule)} (${schedule.zone ?? "where he is"})`,
+      ]
+    : [];
+  if (!held) {
+    return scheduleLine.length > 0
+      ? [["## Your wait", ...scheduleLine].join("\n")]
+      : [];
+  }
+  if (resuming && held.isDefault) return [];
   return [
     [
       `## Your wait${held.isDefault ? " (the default: the agent service set it, replace it with set_assignment_wake_conditions)" : ""}`,
       `Reason: ${JSON.stringify(held.reason)}`,
       `Until: ${held.until}`,
-      ...(schedule
-        ? [
-            `Schedule: ${JSON.stringify(schedule.schedule)} (${schedule.zone ?? "where he is"})`,
-          ]
-        : []),
+      ...scheduleLine,
       `Wakes on: ${held.events.length > 0 ? JSON.stringify(held.events) : "nothing but the time"}`,
     ].join("\n"),
   ];
@@ -306,6 +315,33 @@ export const pendingCardsOf = (
     ? asDataOf("pending_cards", JSON.stringify(pending))
     : undefined;
 
+/** Reads an assignment's standing recurring wait schedule: `MatterWatch.schedule` for canonical Matter assignments, else `schedule:<assignmentId>`. */
+export function readAssignmentWaitSchedule(
+  db: Database,
+  s: AssignmentRow,
+  storedMatter?: ReturnType<typeof readMatterById>
+): StoredWaitSchedule | undefined {
+  const parsed = MatterId.safeParse(s.matter_id);
+  if (parsed.success) {
+    const matter =
+      storedMatter !== undefined
+        ? storedMatter
+        : readMatterById(readMergedInto()(parsed.data));
+    if (matter !== null && matter !== undefined) {
+      const watch = matter.waits?.default ?? matter.watch;
+      return watch?.schedule === undefined
+        ? undefined
+        : {
+            schedule: watch.schedule,
+            ...(watch.scheduleZone === undefined
+              ? {}
+              : { zone: watch.scheduleZone }),
+          };
+    }
+  }
+  return hasCurrentWait(db, s) ? readWaitSchedule(db, s.id) : undefined;
+}
+
 /** Current work and outstanding decisions even after provider compaction. */
 export async function resumedRecordOf(
   agentService: AgentService,
@@ -339,9 +375,7 @@ export async function resumedRecordOf(
   // A resumed provider may have compacted away a pending decision or the result of an earlier act.
   const pendingLine = pendingCardsOf(pending);
   const agent = a ?? agentOf(agentService.db, s.agent_id);
-  const schedule = hasCurrentWait(agentService.db, s)
-    ? readWaitSchedule(agentService.db, s.id)
-    : undefined;
+  const schedule = readAssignmentWaitSchedule(agentService.db, s);
   const decisions = [
     ...(agent ? waitLinesOf(agent, s, true, schedule) : []),
     ...(power === "full" ? priorAsksOf(agentService, s) : []),

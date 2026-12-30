@@ -165,7 +165,8 @@ it("openable-matches-fetchable: every ref a card's link may name (`isOpenableRef
   const accepted = ids.filter((id) => isOpenableRef(id, () => true, true));
   // Each refusing kind and source is left out, and some of each are kept.
   expect(accepted).toContain("msg:whatsapp|x1");
-  expect(accepted).not.toContain("msg:phone|x1");
+  expect(accepted).toContain("msg:phone|x1");
+  expect(accepted).not.toContain("msg:notes|x1");
   expect(accepted).not.toContain("c1");
   for (const id of accepted) {
     const why = await found(id);

@@ -129,7 +129,6 @@ public protocol LifeAPI: Sendable {
     func askLife(
         _ request: MainSessionRequest, answerKey: String?, onProgress: @escaping @Sendable (Data) -> Void
     ) async throws -> String
-    func stopNotifiedAsk(key: String, for target: PairingTarget) async throws -> Bool
     /// His tap on a reminder, on `target`: whether it stands, and how the reminder does. Safe to repeat.
     func answerReminder(_ answer: ReminderAnswer, for target: PairingTarget) async throws -> ReminderAnswered
     /// What this phone is to ring by itself on `target`, or which rings it holds (`ask_life`'s `ringing`).
@@ -182,6 +181,8 @@ public protocol LifeAPI: Sendable {
     func actInChat(_ act: ChatAct) async throws -> String
     /// Restart or advance one messaging bridge sign-in step from this phone (`reconnect_messaging_network`).
     func reconnectMessagingNetwork(_ request: NetworkReconnectRequest) async throws -> NetworkReconnectReply
+    func removeMessagingNetwork(_ request: NetworkRemoveRequest) async throws -> NetworkRemoveReply
+    func estimateHistory(from: String) async throws -> HistoryEstimate
     /// A chat voice note's words with their times (`read_voice_note_transcript`), as `VoiceNoteWords`.
     func readVoiceNoteTranscript(message: MessageRef) async throws -> VoiceNoteWords
     /// His `text` in `into` (BCP 47) as he writes in `chat` (`adapt_message_to_chat_language`, his provider), with what it says back.
@@ -206,17 +207,23 @@ public protocol LifeAPI: Sendable {
     func signInWithOnePassword(_ request: SiteSignIn.OnePasswordSignIn, for target: PairingTarget) async throws
         -> SiteSignIn.Answer
     /// Settings → Privacy → Saved logins 1Password status (`GET /vault/1password`).
+    func readCodeSaves(for target: PairingTarget) async throws -> CodeSaves?
+    func changeCodeSaves(_ change: CodeSaves.Change, for target: PairingTarget) async throws
     func readOnePasswordStatus() async throws -> VaultOnePassword.Status
     /// Connect a 1Password service account token (`POST /vault/1password/connect`).
     func connectOnePassword(_ connect: VaultOnePassword.Connect) async throws -> VaultOnePassword.Status
     /// Disconnect 1Password (`POST /vault/1password/disconnect`).
     func disconnectOnePassword() async throws -> VaultOnePassword.Status
+    /// Explicitly opted-in retained browser sessions on his computer (`GET /sign-in/sessions`).
+    func readRetainedSessions() async throws -> [SiteSignIn.RetainedSession]
+    /// Signs out and deletes a retained browser session (`POST /sign-in/sessions/revoke`).
+    func revokeRetainedSession(id: String) async throws -> SiteSignIn.RevokeSessionOutcome
     /// The computer's backup and the cloud folders it could go in (`GET /backup`), over the Mac link only.
     func readHostBackup() async throws -> HostBackup
     /// Starts it in one of them and answers its key, the same one until this phone says it has it (`POST /backup/start`).
     func startHostBackup(_ folder: String) async throws -> String
-    /// This phone keeps the key: the computer never tells it again (`POST /backup/key-saved`).
-    func saidBackupKeyKept() async throws
+    /// This phone keeps the key: the computer clears it only if `keyId` matches the pending key (`POST /backup/key-saved`).
+    func saidBackupKeyKept(keyId: String) async throws
     /// The computer's AI and Google sign-ins this phone may finish (`GET /computer-sign-in`).
     func readComputerSignIn() async throws -> ComputerSignInOffer
     /// Starts one and answers its page (`POST /computer-sign-in/start`).
@@ -232,9 +239,13 @@ public protocol LifeAPI: Sendable {
         pluginId: String, action: String, params: [String: PluginAnnotation.Action.ParamValue]?
     ) async throws -> PluginActionProposalResponse
     /// One onboarding or pendant pairing step for Life's developer (`POST /reporting/phone`).
-    func reportToDeveloper(_ report: PhoneReport) async throws
+    func reportToDeveloper(_ report: PhoneReport.Submission) async throws
+    func readActivityOffer() async throws -> ActivityOffer?
+    func confirmActivity(_ code: ActivityConfirmation?) async throws
     /// A Live Activity push token (hex): push-to-start when `askId` is nil, else one ask's (`PUT /live-activity-token`).
     func setLiveActivityToken(_ hex: String, askId: UUID?) async throws
+    /// Clears this phone's Live Activity push tokens (`DELETE /live-activity-token`).
+    func clearLiveActivityTokens() async throws
     /// His computer's screen until it ends, told frame by frame (`GET /computer-screen`). A cancel ends it here; the
     /// computer hears of it from a batch that says `end`.
     func viewComputerScreen(_ hear: @escaping @Sendable (ComputerScreen.Heard) -> Void) async throws
@@ -367,6 +378,15 @@ public struct MCPLifeAPI: LifeAPI {
     public func readPeopleAndOrganizationPictures(_ ids: [String]) async throws -> PersonPictures {
         try await decodeWire(
             try await client.call("read_people_and_organization_pictures", ["ids": ids]), as: PersonPictures.self)
+    }
+    /// The notification extension's: from the Life its push was read with.
+    public func readPeopleAndOrganizationPictures(
+        _ ids: [String], for target: PairingTarget, timeout: TimeInterval
+    ) async throws -> PersonPictures {
+        try await decodeWire(
+            try await client.call(
+                "read_people_and_organization_pictures", ["ids": ids], for: target, timeout: timeout),
+            as: PersonPictures.self)
     }
     public func readMatter(_ id: String, for target: PairingTarget) async throws -> String {
         try await client.call("read_matter", ["id": id], for: target)
@@ -609,10 +629,6 @@ public struct MCPLifeAPI: LifeAPI {
         return try await client.call("correct_memory", MatterCorrection(correction: correction), for: target)
     }
 
-    public func stopNotifiedAsk(key: String, for target: PairingTarget) async throws -> Bool {
-        try Self.done(await client.call("ask_life", MainSessionRequest.stop, answerKey: key, for: target))
-    }
-
     public func answerReminder(_ answer: ReminderAnswer, for target: PairingTarget) async throws -> ReminderAnswered {
         let text = try await client.call(
             "ask_life", MainSessionRequest.reminder(answer), answerKey: UUID().uuidString, for: target)
@@ -622,11 +638,6 @@ public struct MCPLifeAPI: LifeAPI {
     public func ringing(_ ringing: PhoneRinging, for target: PairingTarget) async throws -> PhoneRings {
         try PhoneRings.parsed(
             await client.call("ask_life", MainSessionRequest.ringing(ringing), answerKey: nil, for: target))
-    }
-
-    private static func done(_ text: String) throws -> Bool {
-        struct Result: Decodable { let done: Bool }
-        return try JSONDecoder().decode(Result.self, from: Data(text.utf8)).done
     }
 
     @preconcurrency
@@ -734,6 +745,16 @@ public struct MCPLifeAPI: LifeAPI {
         return try NetworkReconnectReply.parsed(text)
     }
 
+    public func removeMessagingNetwork(_ request: NetworkRemoveRequest) async throws -> NetworkRemoveReply {
+        try await decodeWire(
+            try await client.call("remove_messaging_network", request, timeout: 60), as: NetworkRemoveReply.self)
+    }
+
+    public func estimateHistory(from: String) async throws -> HistoryEstimate {
+        try await decodeWire(
+            try await client.call("estimate_history", HistoryEstimateRequest(from: from)), as: HistoryEstimate.self)
+    }
+
     public func readVoiceNoteTranscript(message: MessageRef) async throws -> VoiceNoteWords {
         try await decodeWire(
             try await client.call("read_voice_note_transcript", ["message": message]), as: VoiceNoteWords.self)
@@ -776,6 +797,14 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.signIn(request, path: "sign-in/1password", for: target)
     }
 
+    public func readCodeSaves(for target: PairingTarget) async throws -> CodeSaves? {
+        try await client.readCodeSaves(for: target)
+    }
+
+    public func changeCodeSaves(_ change: CodeSaves.Change, for target: PairingTarget) async throws {
+        try await client.changeCodeSaves(change, for: target)
+    }
+
     public func readOnePasswordStatus() async throws -> VaultOnePassword.Status {
         try await client.readOnePasswordStatus()
     }
@@ -786,6 +815,14 @@ public struct MCPLifeAPI: LifeAPI {
 
     public func disconnectOnePassword() async throws -> VaultOnePassword.Status {
         try await client.disconnectOnePassword()
+    }
+
+    public func readRetainedSessions() async throws -> [SiteSignIn.RetainedSession] {
+        try await client.readRetainedSessions()
+    }
+
+    public func revokeRetainedSession(id: String) async throws -> SiteSignIn.RevokeSessionOutcome {
+        try await client.revokeRetainedSession(id: id)
     }
 
     @preconcurrency
@@ -817,7 +854,7 @@ public struct MCPLifeAPI: LifeAPI {
 
     public func startHostBackup(_ folder: String) async throws -> String { try await client.startHostBackup(folder) }
 
-    public func saidBackupKeyKept() async throws { try await client.saidBackupKeyKept() }
+    public func saidBackupKeyKept(keyId: String) async throws { try await client.saidBackupKeyKept(keyId: keyId) }
 
     public func readComputerSignIn() async throws -> ComputerSignInOffer { try await client.readComputerSignIn() }
 
@@ -841,12 +878,19 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.proposePluginAction(pluginId: pluginId, action: action, params: params)
     }
 
-    public func reportToDeveloper(_ report: PhoneReport) async throws {
+    public func reportToDeveloper(_ report: PhoneReport.Submission) async throws {
         try await client.reportToDeveloper(report)
     }
 
+    public func readActivityOffer() async throws -> ActivityOffer? { try await client.readActivityOffer() }
+    public func confirmActivity(_ code: ActivityConfirmation?) async throws { try await client.confirmActivity(code) }
+
     public func setLiveActivityToken(_ hex: String, askId: UUID?) async throws {
         try await client.setLiveActivityToken(hex, askId: askId)
+    }
+
+    public func clearLiveActivityTokens() async throws {
+        try await client.clearLiveActivityTokens()
     }
 
     public func submitOwnerComposedMessage(_ card: OwnerComposedMessage, for target: PairingTarget) async throws

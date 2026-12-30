@@ -17,6 +17,7 @@ export const QUIT_WAITS_FOR_NIGHTLY_MS = 30 * MIN;
 
 /** `life app`'s answer as the supervisor needs it: what to keep running, and how often to run the nightly and restart a child. */
 export interface SupervisorAnswer {
+  diagnosticsSince?: number | null;
   backupKeyUnsaved?: boolean;
   gatewayFingerprint?: string;
   moveParked?: boolean;
@@ -260,6 +261,7 @@ export function supervisorOf(machine: SupervisorMachine) {
       return answer;
     }
     applyLogin(next.openAtLogin !== false);
+    if (answer.diagnosticsSince !== next.diagnosticsSince) retryCounts.clear();
     answer = next;
     const moveSuppressed =
       holdAll ||
@@ -403,15 +405,22 @@ export function supervisorOf(machine: SupervisorMachine) {
     if (isQuitting || held.has(id)) {
       return false;
     }
-    const attempt = Math.min(20, (retryCounts.get(id) ?? 0) + 1);
-    retryCounts.set(id, attempt);
-    reportToDeveloper(LIFE_STATE_DIR, {
-      event: "ui_failure",
-      surface: "host_start",
-      action: "retry",
-      attempt,
-      platform: "windows",
-    });
+    const since = answer.diagnosticsSince;
+    if (since !== null && since !== undefined) {
+      const attempt = Math.min(20, (retryCounts.get(id) ?? 0) + 1);
+      retryCounts.set(id, attempt);
+      reportToDeveloper(
+        LIFE_STATE_DIR,
+        {
+          event: "ui_failure",
+          surface: "host_start",
+          action: "retry",
+          attempt,
+          platform: "windows",
+        },
+        since
+      );
+    }
     if (id === "nightly") {
       nightlyNow();
     }

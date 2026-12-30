@@ -17,31 +17,17 @@ private let read = #"""
      "finished":[]}
     """#
 
-@Test func agentWorkReadsAndLabelsThePill() throws {
+@Test func agentWorkReadsAndLabelsThePillsSecondRow() throws {
     let now = try AgentWorkNow.parsed(read)
     #expect(now.running.map(\.turn) == [7, 8])
     #expect(now.label == "2 agents working")
     #expect(now.running[0].runsOn?.words == "Claude · Opus 5.5")
     #expect(now.running[1].runsOn?.words == "Codex (ChatGPT)")
     let one = AgentWorkNow(running: [now.running[0]], finished: [])
-    #expect(now.pillLabel == "2 agents working")
-    #expect(one.pillLabel == "Car for Saturday")
     #expect(one.label == "Comparing the last two quotes")
     let titled = AgentWorkNow(running: [now.running[1]], finished: [])
     #expect(titled.label == "Tax receipts")
     #expect(AgentWorkNow(running: [], finished: []).label == nil)
-}
-
-@Test func longWorkStaysOffThePill() {
-    let title = "Get a quote for the repairs before the next inspection"
-    let work = AgentWork(turn: 1, title: title, since: .now)
-    let now = AgentWorkNow(running: [work], finished: [])
-    #expect(now.pillLabel == "… next inspection")
-    let unbroken = AgentWork(turn: 3, title: String(repeating: "🍎", count: 25), since: .now)
-    #expect(AgentWorkNow(running: [unbroken], finished: []).pillLabel?.count == 20)
-    #expect(now.label == title)
-    let step = AgentWork(turn: 2, title: title, doing: "Checking quotes", since: .now)
-    #expect(AgentWorkNow(running: [step], finished: []).pillLabel == "Checking quotes")
 }
 
 @Test func agentWorkProgressComesFromItsTaskListElseItsEstimate() throws {
@@ -69,4 +55,31 @@ private let read = #"""
         turn: 2, title: "x", since: since, endedAt: since.addingTimeInterval(60), outcome: "failed")
     #expect(!failed.isDone)
     #expect(failed.meta(at: since.addingTimeInterval(61)) == "Stopped just now")
+}
+
+@Test func pillBlocksOnlyOpenTheirOwnChat() throws {
+    let work = try AgentWorkNow.parsed(
+        #"""
+        {"running":[],"finished":[],"pillBlocks":[
+          {"pluginId":"timer","headline":"18:24","detail":"Second round","progress":0.5,"accent":"ok","action":"openChat"},
+          {"pluginId":"quiet","headline":"Ready"}]}
+        """#)
+    let blocks = try #require(work.pillBlocks)
+    #expect(blocks.map(\.headline) == ["18:24", "Ready"])
+    #expect(blocks.first?.progress == 0.5)
+    #expect(blocks.first?.opensChat("timer") == true)
+    #expect(blocks.first?.opensChat("other") == false)
+    #expect(blocks.last?.opensChat("quiet") == false)
+    #expect(work.label == nil)
+    #expect(try AgentWorkNow.parsed(read).pillBlocks == nil)
+}
+
+@Test func agentDisplayModelDeduplicatesAndOmitsSameAsMain() {
+    let claude = AgentWork.RunsOn(driver: "claudeAgent", label: "Claude", model: "Claude Opus 5.6")
+    #expect(claude.displayModel(matching: "GPT-6.3 Astra") == "Claude Opus 5.6")
+    #expect(claude.displayModel(matching: "Claude Opus 5.6") == nil)
+    #expect(claude.displayModel(matching: "claude opus 5.6") == nil)
+    let fallback = AgentWork.RunsOn(driver: "pi", label: "Pi", model: nil)
+    #expect(fallback.displayModel(matching: "Claude Opus 5.6") == "Pi")
+    #expect(fallback.displayModel(matching: "Pi") == nil)
 }

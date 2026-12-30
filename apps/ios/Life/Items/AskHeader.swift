@@ -3,13 +3,21 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
-/// The Ask screen's head: whom it is about, its title, and where it stands.
+/// The Ask screen's head: whom it is about, its title, optional matter link directly beneath, and where it stands.
 struct AskHeader: View {
+    struct MatterLine {
+        let name: String
+        let zoomSource: String
+        let onOpen: () -> Void
+    }
+
     let requestForOwner: RequestForOwner?
     /// The card as last open, once Life's read no longer holds it.
     let keptRequest: RequestForOwner?
     let look: AskLook?
     let title: String
+    /// Directly under the title (`"Part of <name> ↗"`): nil draws nothing and adds no gap.
+    var matter: MatterLine?
     let state: ItemState
     /// Where it stands (`CardFullScreenView.stateBadgeLine`); nil: nothing under the title.
     let line: String?
@@ -42,11 +50,24 @@ struct AskHeader: View {
                 }
             }
 
-            Text(title)
-                .font(.profileName)
-                .foregroundStyle(Palette.fg)
-                .fixedSize(horizontal: false, vertical: true)
-                .textSelection(.enabled)
+            if let matter {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                    Text(title)
+                        .font(.profileName)
+                        .foregroundStyle(Palette.fg)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+
+                    ChatLinkRow(title: matter.name, lead: "Part of", onOpen: matter.onOpen)
+                        .pageZoomSource(matter.zoomSource)
+                }
+            } else {
+                Text(title)
+                    .font(.profileName)
+                    .foregroundStyle(Palette.fg)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+            }
 
             if let ended {
                 NoticeBlock(

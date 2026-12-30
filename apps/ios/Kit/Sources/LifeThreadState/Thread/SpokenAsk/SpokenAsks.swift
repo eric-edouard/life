@@ -239,8 +239,7 @@ public struct SpokenAsks: Equatable, Sendable {
                         },
                         isContinuation: state.isContinuation == true, uncoveredAfter: state.previewSince,
                         needsPreviewRehear: state.needsPreviewRehear == true,
-                        checkWait: state.waitingOn == .missedWake || state.waitingOn == .recording
-                            ? state.waitingOn : nil,
+                        checkWait: state.waitingOn == .recording ? .recording : nil,
                         isOnComputer: state.waitingOn == nil)
                 case .ended(let end):
                     ActiveSpeech(
@@ -625,14 +624,15 @@ public struct SpokenAsks: Equatable, Sendable {
         }
     }
 
-    /// Quietly clears a `.transcribing` wake that was held by a quiet range (no error card, no host cancel needed).
-    public mutating func dismissHeld(ask: UUID) {
+    /// Quietly clears a `.transcribing` wake that starts nothing: `held` by a quiet range, or `no_wake`, the paired
+    /// computer hearing no "Hey Life" in it. No error card, and no cancel: a recording that holds one still opens its ask.
+    public mutating func dismiss(ask: UUID, why: String) {
         guard let index = tracked.firstIndex(where: { $0.id == ask }),
             let active = tracked[index].active,
             active.kind == .transcribing
         else { return }
         if tracked[index].entries.isEmpty {
-            noteEnding(of: tracked[index], why: "held")
+            noteEnding(of: tracked[index], why: why)
             tracked.remove(at: index)
         } else {
             tracked[index].active = nil

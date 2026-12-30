@@ -6,7 +6,7 @@
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -226,10 +226,21 @@ struct Browser {
     window: HWND,
 }
 
+static PROFILE_COUNTER: AtomicUsize = AtomicUsize::new(0);
+
+fn kill_tree(pid: u32) {
+    _ = Command::new("taskkill")
+        .args(["/F", "/T", "/PID", &pid.to_string()])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
 impl Browser {
     /// A page of the test's own, in front, found by its title.
     fn open(program: &str, options: &[&str], title: &str, body: &str) -> Self {
-        let folder = std::env::temp_dir().join(format!("life-words-{}-{}", std::process::id(), title.len()));
+        let id = PROFILE_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let folder = std::env::temp_dir().join(format!("life-words-{}-{id}", std::process::id()));
         let profile = folder.join("profile");
         std::fs::create_dir_all(&profile).expect("a folder");
         // Firefox alone reads it: its welcome would take the keyboard from the page.
@@ -266,9 +277,25 @@ impl Browser {
 
 impl Drop for Browser {
     fn drop(&mut self) {
-        _ = unsafe { PostMessageW(Some(self.window), WM_CLOSE, WPARAM(0), LPARAM(0)) };
-        std::thread::sleep(Duration::from_secs(1));
+        let mut window_pid = 0;
+        unsafe {
+            _ = PostMessageW(Some(self.window), WM_CLOSE, WPARAM(0), LPARAM(0));
+            GetWindowThreadProcessId(self.window, Some(&mut window_pid));
+        }
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < deadline {
+            if matches!(self.child.try_wait(), Ok(Some(_))) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        let child_pid = self.child.id();
+        kill_tree(child_pid);
+        if window_pid != 0 && window_pid != child_pid {
+            kill_tree(window_pid);
+        }
         _ = self.child.kill();
+        _ = self.child.wait();
         _ = std::fs::remove_dir_all(&self.folder);
     }
 }

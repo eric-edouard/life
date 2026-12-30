@@ -882,16 +882,16 @@ func legacyLivePackedOmiRecordsUploadThroughTimelineAndClearNotOnTheMac(evidence
     let life = try await fixture.source.flashLife(deviceID: DeviceKind.omi.deviceID, evidence: evidence)
     let startSec: UInt32 = 1_760_000_000
     let start = CaptureInstant(millis: Int64(startSec) * 1000)
-    func dictate(_ interval: Range<CaptureInstant>) async throws {
+    func markPlaybackQuiet(_ interval: Range<CaptureInstant>) async throws {
         if restored == true {
             let from = interval.lowerBound.date.formatted(.iso8601)
             let to = interval.upperBound.date.formatted(.iso8601)
-            let row = #"{"id":"q1","startedAt":"\#(from)","endedAt":"\#(to)","isPhoneDictation":true}"#
+            let row = #"{"id":"q1","startedAt":"\#(from)","endedAt":"\#(to)"}"#
             try await fixture.library.apply(feed: Data(#"{"cursor":"1","more":false,"quietRanges":[\#(row)]}"#.utf8)) {
                 _ in /* unused */
             }
         } else {
-            try await fixture.library.setQuiet(.dictation, interval)
+            try await fixture.library.setQuiet(.playback, interval)
         }
     }
     for seq in UInt64(0)..<30 {
@@ -927,7 +927,7 @@ func legacyLivePackedOmiRecordsUploadThroughTimelineAndClearNotOnTheMac(evidence
     let timeline = try await scanner.scan()
     let speech = start..<start.advanced(by: 3000)
     #expect(try await timeline.kept(in: speech) == [speech])
-    if restored != nil { try await dictate(start.advanced(by: -60_000)..<start.advanced(by: -50_000)) }
+    if restored != nil { try await markPlaybackQuiet(start.advanced(by: -60_000)..<start.advanced(by: -50_000)) }
 
     // Saved-through 10 s after the last record (matching published durable frontier) closes and uploads the fragment.
     let frontier = Date(timeIntervalSince1970: Double(startSec + 10))
@@ -941,7 +941,7 @@ func legacyLivePackedOmiRecordsUploadThroughTimelineAndClearNotOnTheMac(evidence
     #expect(held.isEmpty)
 
     // The same pages are still filtered when the quiet range actually overlaps their placement.
-    try await dictate(start.advanced(by: 1000)..<start.advanced(by: 2000))
+    try await markPlaybackQuiet(start.advanced(by: 1000)..<start.advanced(by: 2000))
     let outside = [start..<start.advanced(by: 1000), start.advanced(by: 2000)..<speech.upperBound]
     #expect(try await timeline.kept(in: speech) == outside)
 }

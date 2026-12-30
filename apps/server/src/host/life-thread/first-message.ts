@@ -767,8 +767,19 @@ export async function prepareFirstMessage(now = clock(), isDryRun = false) {
     // Since `now`, before any read: what came while they ran may be missing from them.
     refuseIfDeletedSince(now);
     const checked = firstMessageOf(reply, shown);
-    const instantOf = (hour: string | null) =>
-      hour === null ? null : dayStart(input.today, undefined, hour);
+    // A small hour gone today that comes again within 12 hours is tonight's: "00:59", said at 18:00.
+    const instantOf = (hour: string | null) => {
+      if (hour === null) {
+        return null;
+      }
+      const today = dayStart(input.today, undefined, hour);
+      const next = dayStart(daysBefore(input.today, -1), undefined, hour);
+      return hour < "05:00" &&
+        today <= now &&
+        next.getTime() - now.getTime() <= 12 * HOUR
+        ? next
+        : today;
+    };
     const isPast = (at: Date | null) =>
       at !== null && at.getTime() <= now.getTime();
     const until = instantOf(checked.until);

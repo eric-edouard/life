@@ -117,7 +117,7 @@ Instant detection is off by default and requires an iPhone or Android phone with
 
    A turn is the owner's when the owner is the nearest known person with a likeness of 0.6 or more. For turns under 6 seconds 0.5 is enough, if the next known person is at least 0.1 behind. A turn needs about 1.5 seconds of clean speech. A voice that is more like known strangers is refused.
 
-   By default, Life checks that the owner said “Hey Life” and cuts out words clearly spoken by somebody else, while uncertain words can remain and mark the request partly unconfirmed (an outgoing message then waits for Send). Choosing “Only my voice, every word” refuses the whole request on any uncertain part. A “Hey Life” by a guest starts nothing. So do missing sound, a language the local model does not know, or no taught voice.
+   By default, Life checks that the owner said “Hey Life” and cuts out words clearly spoken by somebody else, while uncertain words can remain and mark the request partly unconfirmed (an outgoing message then waits for Send). On a phone-detected wake, a missed opening name heard as “like”, “light”, “lice” or “live” (including one stuttered greeting such as “Hey Hey live”) can still start a request when directly verified as the owner's voice, and always marks the request partly unconfirmed so outgoing messages wait for Send. Choosing “Only my voice, every word” refuses the whole request on any uncertain part. A “Hey Life” by a guest starts nothing. So do missing sound, a language the local model does not know, or no taught voice.
 
    The phone waits at most 12 seconds for the answer. A refusal is not an error: Full recording transcription still follows. When all transcription is set to the cloud, this check is not available and Full recording transcription always decides. See [Speaker identification](speakers.md).
 
@@ -157,7 +157,9 @@ Instant detection is off by default and requires an iPhone or Android phone with
 
 - **Pendant button** (Pendant): Hands Life the preceding speech and the button instruction on a short button press, without “Hey Life”.
 
-   The press works backwards: it comes after the request, not before it. It needs no detection on the iPhone, but it always uses Full recording transcription, so it is slower than the Transcription fast track.
+   The press works backwards: it comes after the request, not before it. It needs no detection on the phone. The phone first sends the last 30 seconds of live sound to the computer for transcription. If some of that sound is missing, Full recording transcription answers instead, which is slower.
+
+   The phone shows “Pendant button pressed” at once. If the pendant is paused, nothing was recorded: Life says so and offers **Resume recording**. A button instruction that needs no speech still runs.
 
    It works with a short press on a Limitless pendant and with one tap on an Omi that streams live. A long press on a Limitless pendant is different: it pauses or resumes recording. The iPhone ignores presses that the pendant repeats after a reconnection.
 

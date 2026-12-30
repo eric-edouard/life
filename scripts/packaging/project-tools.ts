@@ -14,12 +14,17 @@ import { join } from "node:path";
 import { WINDOWS, WINDOWS_SYSTEM } from "@life/server/src/core/platform";
 import { execOk } from "@life/server/src/core/proc";
 
+import {
+  smokeIsolatedRuntime,
+  stageIsolatedRuntime,
+} from "./isolated-pi/isolated-package";
+
 const scripts = {
   bun: "",
+  life: "life",
   npm: "npm/bin/npm-cli.js",
   npx: "npm/bin/npx-cli.js",
   pnpm: "pnpm/bin/pnpm.cjs",
-  playwriter: "playwriter/bin.js",
 };
 
 // Windows needs both shells. Claude runs Git Bash, which doesn't resolve PATHEXT.
@@ -28,14 +33,20 @@ export async function writeLaunchers(bin: string, windows: boolean) {
   const bunFallback = windows ? "../../life.exe" : "../../../Helpers/life";
   for (const [name, entry] of Object.entries(scripts)) {
     const target = `../project-tools/node_modules/${entry}`;
-    const shell = entry
-      ? `base=\${0%/*}\nexec "$base/node" "$base/${target}" "$@"`
-      : `base=\${0%/*}\nexport BUN_BE_BUN=1\nif [ -n "\${LIFE_BUN:-}" ]; then\n  exec "$LIFE_BUN" "$@"\nelif [ -x "$base/${bunPrimary}" ]; then\n  exec "$base/${bunPrimary}" "$@"\nelse\n  exec "$base/${bunFallback}" "$@"\nfi`;
+    const shell =
+      name === "life"
+        ? `base=\${0%/*}\nunset BUN_BE_BUN\nexec "$base/${bunFallback}" "$@"`
+        : entry
+          ? `base=\${0%/*}\nexec "$base/node" "$base/${target}" "$@"`
+          : `base=\${0%/*}\nexport BUN_BE_BUN=1\nif [ -n "\${LIFE_BUN:-}" ]; then\n  exec "$LIFE_BUN" "$@"\nelif [ -x "$base/${bunPrimary}" ]; then\n  exec "$base/${bunPrimary}" "$@"\nelse\n  exec "$base/${bunFallback}" "$@"\nfi`;
     await writeFile(join(bin, name), `#!/bin/sh\n${shell}\n`, { mode: 0o755 });
     if (windows) {
-      const cmd = entry
-        ? `"%~dp0node.exe" "%~dp0${target.replaceAll("/", "\\")}" %*`
-        : 'set "BUN_BE_BUN=1"\r\nif not defined LIFE_BUN if exist "%~dp0..\\..\\bun.exe" set "LIFE_BUN=%~dp0..\\..\\bun.exe"\r\nif not defined LIFE_BUN set "LIFE_BUN=%~dp0..\\..\\life.exe"\r\n"%LIFE_BUN%" %*';
+      const cmd =
+        name === "life"
+          ? 'set "BUN_BE_BUN="\r\n"%~dp0..\\..\\life.exe" %*'
+          : entry
+            ? `"%~dp0node.exe" "%~dp0${target.replaceAll("/", "\\")}" %*`
+            : 'set "BUN_BE_BUN=1"\r\nif not defined LIFE_BUN if exist "%~dp0..\\..\\bun.exe" set "LIFE_BUN=%~dp0..\\..\\bun.exe"\r\nif not defined LIFE_BUN set "LIFE_BUN=%~dp0..\\..\\life.exe"\r\n"%LIFE_BUN%" %*';
       await writeFile(
         join(bin, `${name}.cmd`),
         `@echo off\r\nsetlocal\r\n${cmd}\r\n`
@@ -92,6 +103,7 @@ export async function stageProjectTools(dir: string, windows: boolean) {
     await mkdir(dest, { recursive: true });
     await cp(modules, join(dest, "node_modules"), { recursive: true });
     await writeLaunchers(bin, windows);
+    await stageIsolatedRuntime(dir, windows);
   } finally {
     await rm(temp, { recursive: true, force: true });
   }
@@ -101,27 +113,48 @@ export async function stageProjectTools(dir: string, windows: boolean) {
 export async function smokeProjectTools(dir: string, helper: string) {
   const bin = join(dir, "bin");
   const git = join(dir, "..", "tools", "git");
+  const scratch = await mkdtemp(join(tmpdir(), "life-smoke-tools-"));
   const env = {
     DO_NOT_TRACK: "1",
+    HOME: scratch,
     LIFE_BUN: helper,
+    LIFE_OWNER_DATA_DIR: join(scratch, "data"),
+    LIFE_STATE_DIR: join(scratch, "state"),
     PATH: WINDOWS
       ? [bin, join(git, "usr", "bin"), WINDOWS_SYSTEM].join(";")
       : `${bin}:/usr/bin:/bin`,
-    PLAYWRITER_TELEMETRY: "0",
     ...(WINDOWS && {
-      SystemRoot: process.env.SystemRoot,
+      LOCALAPPDATA: scratch,
       PATHEXT: ".EXE;.CMD",
+      SystemRoot: process.env.SystemRoot,
+      USERPROFILE: scratch,
     }),
   };
-  const names = ["node", ...Object.keys(scripts), "agent-desktop"];
-  const commands = names.map((name) => `${name} --version`).join(" && ");
+  const names = [
+    "node",
+    ...Object.keys(scripts).filter((name) => name !== "life"),
+    "agent-desktop",
+  ];
+  const commands = [
+    ...names.map((name) => `${name} --version`),
+    "life browser status",
+  ].join(" && ");
   const shells = WINDOWS
     ? [
         [join(WINDOWS_SYSTEM, "cmd.exe"), "/d", "/c"],
         [join(git, "bin", "bash.exe"), "--noprofile", "--norc", "-c"],
       ]
     : [["/bin/sh", "-c"]];
-  for (const shell of shells) {
-    await execOk([...shell, commands], { cwd: bin, env, timeout: 30_000 });
+  try {
+    for (const shell of shells) {
+      await execOk([...shell, commands], { cwd: bin, env, timeout: 30_000 });
+    }
+  } finally {
+    await rm(scratch, { force: true, recursive: true });
   }
+  await smokeIsolatedRuntime(
+    dir,
+    join(bin, WINDOWS ? "node.exe" : "node"),
+    WINDOWS
+  );
 }

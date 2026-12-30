@@ -9,7 +9,7 @@ import Foundation
 /// the microphone a dictation opened after it.
 @MainActor
 public final class AudioSessionOwner {
-    public enum Use: Sendable { case playback, recording }
+    public enum Use: Sendable { case playback, recording, conversation }
 
     public struct Lease: Equatable, Sendable {
         let id: Int
@@ -22,8 +22,8 @@ public final class AudioSessionOwner {
     private var taken = 0
     private static let audioQueue = DispatchQueue(label: "app.life.audio-session", qos: .userInitiated)
 
-    /// Whether the app currently holds the audio session for microphone recording (dictation or voice sample).
-    public var isRecording: Bool { current?.lease.use == .recording }
+    /// Whether the app currently holds the audio session for microphone recording (dictation, voice sample, or live voice).
+    public var isRecording: Bool { current?.lease.use == .recording || current?.lease.use == .conversation }
 
     @preconcurrency public init(apply: @escaping @Sendable (Use?) throws -> Void) { self.apply = apply }
 
@@ -33,14 +33,15 @@ public final class AudioSessionOwner {
         let before = current
         current = nil
         before?.end()
+        taken += 1
+        let id = taken
         do {
             try apply(use)
         } catch {
             try? apply(nil)
             throw error
         }
-        taken += 1
-        let lease = Lease(id: taken, use: use)
+        let lease = Lease(id: id, use: use)
         current = (lease, end)
         return lease
     }
@@ -51,6 +52,8 @@ public final class AudioSessionOwner {
         let before = current
         current = nil
         before?.end()
+        taken += 1
+        let id = taken
         let apply = self.apply
         do {
             try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, any Error>) in
@@ -67,22 +70,25 @@ public final class AudioSessionOwner {
         } catch {
             throw error
         }
-        taken += 1
-        let lease = Lease(id: taken, use: use)
-        current = (lease, end)
+        let lease = Lease(id: id, use: use)
+        // If a newer take/takeAsync started while this one was awaiting, leave `current` for the newer holder so
+        // this stale lease's subsequent `releaseAsync` never deactivates the newer lease's session.
+        if taken == id {
+            current = (lease, end)
+        }
         return lease
     }
 
     /// Lets the session go, unless a newer lease holds it.
     public func release(_ lease: Lease) {
-        guard current?.lease == lease else { return }
+        guard current?.lease == lease, taken == lease.id else { return }
         current = nil
         try? apply(nil)
     }
 
     /// Off-main-thread variant of `release(_:)` so `AVAudioSession.setActive(false)` never hitches UI on stop.
     public func releaseAsync(_ lease: Lease) async {
-        guard current?.lease == lease else { return }
+        guard current?.lease == lease, taken == lease.id else { return }
         current = nil
         let apply = self.apply
         await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
@@ -97,6 +103,12 @@ public final class AudioSessionOwner {
     /// which can arrive after a newer lease took the session, ends nothing.
     public func sessionBecameInactive(byApp: Bool) {
         guard !byApp, let holder = current else { return }
+        holder.end()
+        release(holder.lease)
+    }
+    /// Unplugged or disconnected headphones end an active live voice conversation.
+    public func routeBecameUnavailable() {
+        guard let holder = current, holder.lease.use == .conversation else { return }
         holder.end()
         release(holder.lease)
     }
@@ -120,6 +132,24 @@ public final class AudioSessionOwner {
                     } catch {
                         Logger(subsystem: "app.life", category: "audio-session")
                             .error("Haptics stay off while recording: \(error.localizedDescription, privacy: .public)")
+                    }
+                case .conversation?:
+                    var options: AVAudioSession.CategoryOptions = [
+                        .defaultToSpeaker, .allowBluetoothHFP, .allowBluetoothA2DP,
+                    ]
+                    #if !targetEnvironment(macCatalyst)
+                        if #available(iOS 26.0, *) {
+                            options.insert(.bluetoothHighQualityRecording)
+                        }
+                    #endif
+                    try session.setCategory(.playAndRecord, mode: .voiceChat, options: options)
+                    do {
+                        try session.setAllowHapticsAndSystemSoundsDuringRecording(true)
+                    } catch {
+                        Logger(subsystem: "app.life", category: "audio-session")
+                            .error(
+                                "Haptics stay off during conversation: \(error.localizedDescription, privacy: .public)"
+                            )
                     }
                 case nil: try session.setActive(false, options: .notifyOthersOnDeactivation)
                 }
@@ -147,6 +177,14 @@ public final class AudioSessionOwner {
                     byApp = false
                 }
                 MainActor.assumeIsolated { owner.sessionBecameInactive(byApp: byApp) }
+            }
+            _ = NotificationCenter.default.addObserver(
+                forName: AVAudioSession.routeChangeNotification, object: AVAudioSession.sharedInstance(), queue: .main
+            ) { note in
+                let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt)
+                    .flatMap(AVAudioSession.RouteChangeReason.init(rawValue:))
+                guard reason == .oldDeviceUnavailable else { return }
+                MainActor.assumeIsolated { owner.routeBecameUnavailable() }
             }
             return owner
         }()

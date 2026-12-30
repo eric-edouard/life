@@ -93,6 +93,11 @@ struct MainSessionPillTests {
         #expect(idle.contextText == "48k / 200k")
         #expect(idle.context?.fraction == 0.24)
         #expect(idle.cacheText == "Warm, 10m left")
+        #expect(idle.standing == "Warm, 10m left · 24% full")
+        let unlimited = MainSessionPillPresentation(
+            status: MainSessionStatus(context: .init(usedTokens: 48_000)), settings: nil, isCompacting: false,
+            isWorking: false, isOutOfReach: false, now: base)
+        #expect(unlimited.context?.share == "48k used")
 
         // Expiring threshold (<= 5m left for 10m TTL)
         let expiring = MainSessionPillPresentation(
@@ -148,5 +153,109 @@ struct MainSessionPillTests {
         )
         #expect(compacted.contextText == "154k / 400k")
         #expect(compacted.context?.fraction == 0.385)
+    }
+
+    @Test func pickerHidesSingleProviderTreatsPiFirstClassAndScalesGaugeByModelEfforts() throws {
+        func choice(_ inst: String, _ acc: String, _ modelId: String, _ model: String, _ effort: String?) -> String {
+            let effJson = effort.map { #","effort":"\#($0)""# } ?? ""
+            let optJson = effort.map { #","options":[{"id":"effort","value":"\#($0.lowercased())"}]"# } ?? ""
+            return """
+                {"label":"\(acc) · \(model)",
+                 "value":{"main":{"instanceId":"\(inst)","model":"\(modelId)"\(optJson)}},
+                 "agent":{"account":"\(acc)","instanceId":"\(inst)","model":"\(model)","modelId":"\(modelId)"\(effJson)}}
+                """
+        }
+
+        func settingsJson(value: String, choices: String) -> String {
+            """
+            {"sections":[],"plugins":[],"macSteps":[],"pairedApps":[],"settings":[{
+              "key":"agentService.roleSelections","label":"Ask Life","section":"agents",
+              "control":{"kind":"page"},"isChanged":false,"value":\(value),
+              "choices":[\(choices)]
+            }]}
+            """
+        }
+
+        // Single linked provider -> no provider selector, 3 thinking levels -> High is 3/3 = 1.0.
+        let singleJson = settingsJson(
+            value: #"{"main":{"instanceId":"claudeAgent","model":"opus","options":[{"id":"effort","value":"high"}]}}"#,
+            choices: """
+                {"label":"Same as agents","value":null},
+                \(choice("claudeAgent", "Claude", "opus", "Claude Opus 5.6", "Low")),
+                \(choice("claudeAgent", "Claude", "opus", "Claude Opus 5.6", "Medium")),
+                \(choice("claudeAgent", "Claude", "opus", "Claude Opus 5.6", "High")),
+                \(choice("claudeAgent", "Claude", "sonnet", "Claude Sonnet 5.6", "High"))
+                """
+        )
+        let singleView = try SettingsView.parsed(singleJson)
+        let singlePicker = MainSessionPickerModel(status: nil, settings: singleView)
+        #expect(singlePicker.providers.map(\.id) == ["claudeAgent"])
+        #expect(singlePicker.showsProviderSelector == false)
+        #expect(singlePicker.canSwitchModel == true)
+        #expect(singlePicker.efforts.count == 3)
+        #expect(singlePicker.efforts.map(\.fraction) == [1.0 / 3.0, 2.0 / 3.0, 1.0])
+        #expect(singlePicker.currentEffortFraction == 1.0)
+        // Switching to Sonnet preserves "High" effort.
+        let toSonnet = try #require(singlePicker.settingValue(forModel: "sonnet", onAccount: "claudeAgent"))
+        #expect(toSonnet == singleView.setting("agentService.roleSelections")?.choices?.last?.value)
+
+        // Two linked providers including Pi -> shows provider selector and Pi is first-class.
+        let multiJson = settingsJson(
+            value: "null",
+            choices: """
+                {"label":"Same as agents","value":null},
+                \(choice("claudeAgent", "Claude", "opus", "Claude Opus 5.6", "Medium")),
+                \(choice("pi", "Pi", "openrouter/flash", "Gemini Flash", nil))
+                """
+        )
+        let multiView = try SettingsView.parsed(multiJson)
+        let multiPicker = MainSessionPickerModel(
+            status: MainSessionStatus(provider: "pi", providerName: "Pi", model: "Gemini Flash"),
+            settings: multiView
+        )
+        #expect(multiPicker.showsProviderSelector == true)
+        #expect(multiPicker.providers.map(\.id) == ["claudeAgent", "pi"])
+        #expect(multiPicker.providers.last?.driver == "pi")
+        #expect(multiPicker.currentAccountId == "pi")
+        #expect(multiPicker.efforts.isEmpty)
+        #expect(multiPicker.currentEffortFraction == nil)
+
+        // OpenRouter retention consent: unaccepted non-"nothing" model blocks direct save from the pill.
+        let retentionJson = settingsJson(
+            value: "null",
+            choices: """
+                {"label":"Pi · Retains","value":{"main":{"instanceId":"pi","model":"openrouter/retains"}},
+                 "agent":{"account":"Pi","instanceId":"pi","model":"Retains","modelId":"openrouter/retains","openRouterModel":"retains","retention":"noPromise","isAccepted":false}},
+                {"label":"Pi · Clean","value":{"main":{"instanceId":"pi","model":"openrouter/clean"}},
+                 "agent":{"account":"Pi","instanceId":"pi","model":"Clean","modelId":"openrouter/clean","openRouterModel":"clean","retention":"nothing","isAccepted":false}},
+                {"label":"Pi · Accepted","value":{"main":{"instanceId":"pi","model":"openrouter/accepted"}},
+                 "agent":{"account":"Pi","instanceId":"pi","model":"Accepted","modelId":"openrouter/accepted","openRouterModel":"accepted","retention":"noPromise","isAccepted":true}}
+                """
+        )
+        let retentionPicker = MainSessionPickerModel(status: nil, settings: try SettingsView.parsed(retentionJson))
+        let piModels = retentionPicker.models(for: "pi")
+        #expect(piModels.map(\.requiresRetentionConsent) == [true, false, false])
+        #expect(retentionPicker.settingValue(forModel: "openrouter/retains", onAccount: "pi") == nil)
+        #expect(retentionPicker.settingValue(forModel: "openrouter/clean", onAccount: "pi") != nil)
+        #expect(retentionPicker.settingValue(forModel: "openrouter/accepted", onAccount: "pi") != nil)
+
+        // Price-suffixed catalog names ("Claude Sonnet 5.6 · Mid list price") still match live status ("Claude Sonnet 5.6").
+        let suffixedJson = settingsJson(
+            value: "null",
+            choices: """
+                {"label":"Same as agents","value":null},
+                \(choice("claudeAgent", "Claude", "opus", "Claude Opus 5.6 · High list price", "High")),
+                \(choice("claudeAgent", "Claude", "sonnet", "Claude Sonnet 5.6 · Mid list price", "Low")),
+                \(choice("claudeAgent", "Claude", "sonnet", "Claude Sonnet 5.6 · Mid list price", "High"))
+                """
+        )
+        let suffixedPicker = MainSessionPickerModel(
+            status: MainSessionStatus(
+                provider: "claudeAgent", providerName: "Claude", model: "Claude Sonnet 5.6", effort: "Low"),
+            settings: try SettingsView.parsed(suffixedJson)
+        )
+        #expect(suffixedPicker.currentModelId == "sonnet")
+        #expect(suffixedPicker.efforts.count == 2)
+        #expect(suffixedPicker.currentEffortFraction == 0.5)
     }
 }

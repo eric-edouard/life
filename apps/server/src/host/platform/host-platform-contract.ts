@@ -233,7 +233,7 @@ export interface HostPlatform {
     dir: string,
     args: string[],
     ops: {
-      keep: typeof import("./launchd-mac").keepRunning;
+      keep: typeof import("./launchd-mac").MAC_JOBS.keepRunning;
       loaded: typeof import("./launchd-mac").isLoaded;
       stop: typeof import("./launchd-mac").stopRunning;
     }

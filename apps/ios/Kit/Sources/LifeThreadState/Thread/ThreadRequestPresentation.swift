@@ -75,6 +75,7 @@ public enum ThreadRequestPresentation: Equatable, Sendable {
             }
         case .row:
             guard let card = ask.requestForOwner else { return .check }
+            if card.plugin != nil { return .review }
             if card.isAboutWho { return .answer }
             if card.draft != nil || card.options.contains(where: { $0.outgoing == true }) { return .review }
             return .check
@@ -107,6 +108,11 @@ public enum ThreadRequestPresentation: Equatable, Sendable {
             }
             if let answer = closed.answer {
                 let pickedIDs = Set(answer.options)
+                if let plugin = ask.asked?.plugin ?? ask.requestForOwner?.plugin,
+                    let outcome = answer.options.lazy.compactMap(plugin.outcome(of:)).first
+                {
+                    return outcome
+                }
                 let options = closed.options ?? ask.asked?.options ?? []
                 let labels = options.filter { pickedIDs.contains($0.id) }.map(\.label)
                 if !labels.isEmpty { return labels.joined(separator: ", ") }
@@ -163,6 +169,7 @@ public enum ThreadRequestPresentation: Equatable, Sendable {
             !isDiscarded,
             latestRef == ask.ref,
             let card = ask.requestForOwner,
+            card.plugin == nil,
             (card.reviewFiles ?? []).isEmpty,
             card.replacedBy == nil,
             !card.isBrokenSetup,
@@ -299,14 +306,6 @@ public enum ThreadRequestPresentation: Equatable, Sendable {
         let title = rawTitle.isEmpty ? rawQuestion : rawTitle
         guard !title.isEmpty || !card.cardWords.isEmpty || !card.needParts.isEmpty else { return .row }
 
-        let leadQuestion = card.leadQuestion(beside: title, drawsPeople: true)
-        let leadContext = card.activeVisual == nil ? card.leadContext(beside: title) : nil
-        let prose = [leadQuestion, leadContext].compactMap(\.self).joined(separator: "\n\n")
-        let proseNewlines = prose.filter { $0 == "\n" }.count
-        let needsExpansion =
-            prose.count > maxImmediateActionCharacters || proseNewlines > maxImmediateActionNewlines
-        let previewSource = leadContext.map(ThreadNotification.plainPreview(of:)) ?? leadQuestion ?? title
-
         let kind: InlineAction.Kind =
             if card.isPayment || card.payCode != nil || card.bankApp != nil {
                 .payment
@@ -321,6 +320,22 @@ public enum ThreadRequestPresentation: Equatable, Sendable {
             } else {
                 .choice
             }
+
+        let rawLeadQuestion = card.leadQuestion(beside: title, drawsPeople: true)
+        let rawLeadContext = card.activeVisual == nil ? card.leadContext(beside: title) : nil
+        // Call cards in the chat show title, one shortened line of what to ask, the number, and answers; the rest stays on its page.
+        let leadQuestion: String? =
+            if kind == .call {
+                (rawLeadQuestion ?? rawLeadContext).map(ThreadNotification.plainPreview(of:))
+            } else {
+                rawLeadQuestion
+            }
+        let leadContext: String? = kind == .call ? nil : rawLeadContext
+        let prose = [leadQuestion, leadContext].compactMap(\.self).joined(separator: "\n\n")
+        let proseNewlines = prose.filter { $0 == "\n" }.count
+        let needsExpansion =
+            prose.count > maxImmediateActionCharacters || proseNewlines > maxImmediateActionNewlines
+        let previewSource = leadContext.map(ThreadNotification.plainPreview(of:)) ?? leadQuestion ?? title
 
         return .inlineAction(
             InlineAction(
@@ -343,8 +358,13 @@ public enum ThreadRequestPresentation: Equatable, Sendable {
 
     /// Reason shown above a standalone non-draft arrival when independent of the preceding turn.
     public static func standaloneReason(for ask: RequestThreadItem) -> String? {
-        guard let card = ask.requestForOwner else { return nil }
+        guard let card = ask.requestForOwner, card.plugin == nil else { return nil }
         let title = card.title.trimmingCharacters(in: .whitespacesAndNewlines)
         return card.leadContext(beside: title)
+    }
+
+    /// Whether `ask` draws the dedicated plugin approval card and row instead of an ordinary request.
+    public static func isPluginCard(_ ask: RequestThreadItem) -> Bool {
+        (ask.requestForOwner?.plugin ?? ask.asked?.plugin) != nil
     }
 }

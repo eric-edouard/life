@@ -191,7 +191,7 @@
       "hasCompleteCostData": true
     },
     {
-      "provider": "allmodels",
+      "provider": "example-plugin",
       "meteredUsageCost": {
         "amount": 2.04,
         "basis": "meteredUsageCost",

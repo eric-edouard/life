@@ -21,6 +21,15 @@ import kotlinx.serialization.json.putJsonObject
 import org.junit.Test
 
 class SettingsPictures : Pictures() {
+    @Test fun codeAccess() = at("settings-code-access", "Security", "Codes and passwords stays separate from saved logins.", "security", Light, Wide) {
+        scrollTo("Codes and passwords")
+        tap("Codes and passwords")
+        see("Show codes and passwords")
+        see("Keep them ready")
+        back()
+        see("Saved logins")
+    }
+
     @Test fun home() = at("settings", "Settings", "All good, then the seven areas.", "", Light, life = { withSetup("backup" to "done") }) { see("All good") }
 
     @Test fun alert() = at("settings-alert", "Settings, something stopped", "One card in place of the title, its fix and its way out; what waits behind it on one line.", "", Light, Dark, LargeText, Wide, life = ::withAlerts) {
@@ -138,7 +147,7 @@ class SettingsPictures : Pictures() {
 
     @Test fun agentAi() = at("settings-agent-ai", "Settings, Agent AI", "Each account with what it keeps and costs, one marked and not in use yet, then the backup.", "agentService.defaultSelection", Light, Dark, LargeText, Wide, life = { withAccounts(62) }) {
         tap("Home account")
-        see("Use Home account")
+        see("Home account, Small, Low")
     }
 
     @Test fun memoryAi() = at("settings-memory-ai", "Settings, Memory AI", "Which AI builds his memory: what each keeps and costs, side by side.", "engine", Light, Dark, LargeText) { see("OpenRouter") }
@@ -156,9 +165,7 @@ class SettingsPictures : Pictures() {
     }
 
     @Test fun agents() = at("settings-agent", "Settings, the agents’ model and effort", "Whose AI runs agents, its model, then how hard it thinks.", "agentService.defaultSelection", Light, LargeText, life = ::withAgents) {
-        tap("Model and effort")
-        tap("Work account")
-        tap("Large")
+        see("Large")
         scrollTo("High")
     }
 
@@ -303,10 +310,19 @@ class SettingsPictures : Pictures() {
 
     private fun offeringAgents(setting: JsonElement): JsonElement =
         if (setting.jsonObject["key"] != JsonPrimitive("agentService.defaultSelection")) setting
-        else JsonObject(setting.jsonObject + ("choices" to JsonArray(
-            setting.jsonObject.getValue("choices").jsonArray + agent("Home account", "small", "Small", "Low") +
-                agent("Work account", "small", "Small", "Low") + agent("Work account", "large", "Large", "Low") + agent("Work account", "large", "Large", "High"),
-        )))
+        else JsonObject(
+            setting.jsonObject + mapOf(
+                "value" to buildJsonObject {
+                    put("instanceId", "work")
+                    put("model", "large")
+                    putJsonArray("options") { add("Low") }
+                },
+                "choices" to JsonArray(
+                    setting.jsonObject.getValue("choices").jsonArray + agent("Home account", "small", "Small", "Low") +
+                        agent("Work account", "small", "Small", "Low") + agent("Work account", "large", "Large", "Low") + agent("Work account", "large", "Large", "High"),
+                ),
+            ),
+        )
 
     private fun agent(account: String, model: String, name: String, effort: String) = buildJsonObject {
         val id = account.substringBefore(' ').lowercase()

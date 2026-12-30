@@ -32,7 +32,7 @@ const SetupAppJson = z
   .loose();
 
 // Setup's page on Windows: its own address (`Host`), the local key and the page's origin, and the one list of commands it
-// may run. The page's files, the integrations and the QR are untested here: they hold no decision of their own.
+// may run. The page's files and integrations are untested here: they hold no decision of their own.
 
 /** A command that answers lines without running one: the page's protocol, its exit and its error line. */
 const fakeRun: SetupRunner = (args, input, onLine) => {
@@ -43,19 +43,18 @@ const fakeRun: SetupRunner = (args, input, onLine) => {
 
 /** Setup's progress report over a fake switch and network: what it would send, and the switch as it stands. */
 const reported: { event: string; properties: Record<string, unknown> }[] = [];
-const quietReporter = () => {
-  let stored: unknown;
-  return createSetupReporter({
+let setupConsent: unknown;
+const quietReporter = () =>
+  createSetupReporter({
     isFinished: () => false,
-    read: () => stored,
+    read: () => setupConsent,
     send: (payload) => {
       reported.push(payload);
     },
     write: (value) => {
-      stored = value;
+      setupConsent = value;
     },
   });
-};
 
 const setup = serveSetup(fakeRun, undefined, quietReporter());
 const base = setup.url;
@@ -97,9 +96,12 @@ test("the app's answer and the settings come back as JSON, with the key", async 
     fetch(at(path), { headers: { authorization: `Bearer ${key}` } });
   const app = SetupAppJson.parse(await (await read("/app")).json());
   expect(Object.keys(app).toSorted()).toEqual([
+    "activityConfirmations",
     "aiOverview",
+    "analyticsSince",
     "backupKeyUnsaved",
     "connectorAddress",
+    "diagnosticsSince",
     "fullDiskAccess",
     "gatewayCommand",
     "gatewayFingerprint",
@@ -359,6 +361,14 @@ test("Windows phone pairing refuses loopback and non-HTTPS origins while macOS a
       windows: true,
     })
   ).toBeNull();
+  for (const suffix of ["?query", "#fragment"]) {
+    expect(
+      phonePairProblemOf(`https://life.example.test${suffix}`, {
+        hasMacLink: false,
+        windows: true,
+      })
+    ).not.toBeNull();
+  }
   const linked = { hasMacLink: true, windows: true };
   expect(phonePairProblemOf("http://127.0.0.1:46200", linked)).toBeNull();
   for (const bad of [
@@ -948,10 +958,14 @@ test("the page reports a step only from its own origin, with the key, and only o
       headers: { authorization: `Bearer ${bearer}`, origin },
       method: "POST",
     });
-  // Start, which draws the report's ID: nothing leaves before it.
+  // Opt-in only: neither another step nor Start creates a consent on its own.
+  setupConsent = undefined;
+  reported.length = 0;
   expect((await postEvent({ step: "ai" })).status).toBe(204);
   expect(reported).toEqual([]);
   expect((await postEvent({ step: "computer" })).status).toBe(204);
+  expect(reported).toEqual([]);
+  setupConsent = ["11111111-1111-4111-8111-111111111111", 1_700_000_000_000];
   reported.length = 0;
   expect((await postEvent({ step: "ai" }, at("/").origin, "nope")).status).toBe(
     401
@@ -968,6 +982,7 @@ test("the page reports a step only from its own origin, with the key, and only o
 });
 
 test("a /run command is reported by its fixed name, its outcome and seconds, never its arguments", async () => {
+  setupConsent = ["11111111-1111-4111-8111-111111111111", 1_700_000_000_000];
   reported.length = 0;
   const reply = await fetch(at("/run"), {
     body: JSON.stringify({ args: ["connect-google", "avery@example.com"] }),
@@ -1010,6 +1025,7 @@ test("setup serves overview-settings.js as JavaScript with strict CSP and guards
 
 test("POST /ui-failure enforces key, own origin, body limit and closed payload schema", async () => {
   const validBody = JSON.stringify({
+    at: 1234,
     event: "ui_failure",
     surface: "host_start",
     action: "retry",
@@ -1044,6 +1060,7 @@ test("POST /ui-failure enforces key, own origin, body limit and closed payload s
     (
       await fetch(at("/ui-failure"), {
         body: JSON.stringify({
+          at: 1234,
           event: "ui_failure",
           surface: "private_name",
           action: "retry",
@@ -1084,4 +1101,196 @@ test("POST /ui-failure enforces key, own origin, body limit and closed payload s
       })
     ).status
   ).toBe(204);
+});
+
+test("GET and POST /setup-cursor persist allowlisted cursors in isolated MACHINE_DIR, enforce auth/origin, and clear cleanly", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "life-setup-cursor-server-"));
+  const isolated = serveSetup(
+    fakeRun,
+    undefined,
+    quietReporter(),
+    () => true,
+    undefined,
+    undefined,
+    undefined,
+    dir
+  );
+  const isolatedOrigin = new URL(isolated.url).origin;
+  const url = (path: string) => new URL(path, isolatedOrigin);
+  try {
+    expect((await fetch(url("/setup-cursor"))).status).toBe(401);
+    expect(
+      (
+        await fetch(url("/setup-cursor"), {
+          body: JSON.stringify({ step: "sources" }),
+          headers: {
+            authorization: `Bearer ${key}`,
+            "content-type": "application/json",
+            origin: "http://evil.example",
+          },
+          method: "POST",
+        })
+      ).status
+    ).toBe(403);
+    expect(
+      await (
+        await fetch(url("/setup-cursor"), {
+          headers: { authorization: `Bearer ${key}` },
+        })
+      ).json()
+    ).toEqual({ step: null });
+    expect(
+      (
+        await fetch(url("/setup-cursor"), {
+          body: JSON.stringify({ step: "agents" }),
+          headers: {
+            authorization: `Bearer ${key}`,
+            "content-type": "application/json",
+            origin: isolatedOrigin,
+          },
+          method: "POST",
+        })
+      ).status
+    ).toBe(400);
+    expect(
+      (
+        await fetch(url("/setup-cursor"), {
+          body: JSON.stringify({ step: "sources" }),
+          headers: {
+            authorization: `Bearer ${key}`,
+            "content-type": "application/json",
+            origin: isolatedOrigin,
+          },
+          method: "POST",
+        })
+      ).status
+    ).toBe(204);
+    expect(
+      await (
+        await fetch(url("/setup-cursor"), {
+          headers: { authorization: `Bearer ${key}` },
+        })
+      ).json()
+    ).toEqual({ step: "sources" });
+    expect(
+      (
+        await fetch(url("/setup-cursor"), {
+          body: JSON.stringify({ step: null }),
+          headers: {
+            authorization: `Bearer ${key}`,
+            "content-type": "application/json",
+            origin: isolatedOrigin,
+          },
+          method: "POST",
+        })
+      ).status
+    ).toBe(204);
+    expect(
+      await (
+        await fetch(url("/setup-cursor"), {
+          headers: { authorization: `Bearer ${key}` },
+        })
+      ).json()
+    ).toEqual({ step: null });
+  } finally {
+    isolated.close();
+    await rm(dir, { force: true, recursive: true });
+  }
+});
+
+test("Windows pauses on arrival of an off request queued behind Start, even if off fails", async () => {
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const reporter = quietReporter();
+  const local = serveSetup(
+    async (args) => {
+      if (args[3] === "true") {
+        started.resolve();
+        await release.promise;
+        return { code: 0 };
+      }
+      return { code: 1 };
+    },
+    undefined,
+    reporter
+  );
+  const url = new URL(local.url);
+  const save = (on: boolean) =>
+    fetch(new URL("/run", url), {
+      body: JSON.stringify({
+        args: ["settings", "set", "reporting.setup", String(on), "--setup"],
+      }),
+      headers: {
+        authorization: `Bearer ${url.hash.slice(1)}`,
+        origin: url.origin,
+      },
+      method: "POST",
+    });
+  setupConsent = [crypto.randomUUID(), 1];
+  reported.length = 0;
+  try {
+    const first = save(true);
+    await started.promise;
+    const second = save(false);
+    await Bun.sleep(30);
+    release.resolve();
+    expect(await (await first).text()).toContain("exit: 0");
+    expect(await (await second).text()).toContain("exit: 1");
+    reporter.step("sources");
+    expect(reported).toEqual([]);
+  } finally {
+    release.resolve();
+    local.close();
+    setupConsent = false;
+  }
+});
+
+test("the setup page receives a local QR handle without either pairing proof", async () => {
+  const local = serveSetup(
+    (_args, _input, send) => {
+      send(
+        "life://pair?life=https%3A%2F%2Flife.example.test&code=ABC123&phoneProof=phone-secret&activityProof=activity-secret"
+      );
+      return Promise.resolve({ code: 0 });
+    },
+    undefined,
+    quietReporter()
+  );
+  const url = new URL(local.url);
+  const authorization = `Bearer ${url.hash.slice(1)}`;
+  const mint = async () => {
+    const response = await fetch(new URL("/run", url), {
+      method: "POST",
+      headers: { authorization, origin: url.origin },
+      body: JSON.stringify({ args: ["pair", "--link"] }),
+    });
+    const output = await response.text();
+    expect(output).not.toContain("secret");
+    const link = new URL(output.split("\n")[0] ?? "");
+    expect(link.searchParams.get("code")).toBe("ABC123");
+    return link.searchParams.get("qr") ?? "";
+  };
+  const get = (handle: string) =>
+    fetch(new URL("/qr", url), {
+      headers: { authorization, "Life-QR": handle },
+    });
+  try {
+    const first = await mint();
+    expect(first).not.toBe("");
+    expect(
+      (await fetch(new URL("/qr", url), { headers: { "Life-QR": first } }))
+        .status
+    ).toBe(401);
+    expect((await get("wrong")).status).toBe(404);
+    const answer = await get(first);
+    expect(answer.headers.get("cache-control")).toBe("no-store");
+    const svg = await answer.text();
+    expect(svg).toContain("<svg");
+    expect(svg).not.toContain("secret");
+    expect(await (await get(first)).text()).toBe(svg);
+    expect(await mint()).not.toBe(first);
+    expect((await get(first)).status).toBe(404);
+  } finally {
+    local.close();
+  }
 });

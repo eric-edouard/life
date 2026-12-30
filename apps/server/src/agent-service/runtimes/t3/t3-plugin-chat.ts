@@ -6,7 +6,7 @@ import { cliEnv } from "../../../core/cli-env";
 import { clock } from "../../../core/clock";
 import { writePrivate } from "../../../core/secret";
 import { chatHome, chatInstance } from "../plugin-chat-home";
-import type { ChatModel } from "../plugin-chat-home";
+import type { ChatModelDisplay } from "../plugin-chat-home";
 import { requireT3Selection } from "./t3-catalog";
 import type { T3Client } from "./t3-client";
 
@@ -34,7 +34,7 @@ export async function prepareChatProvider(
     key: string;
     url: string;
     request?: Record<string, unknown>;
-    models: ChatModel[];
+    models: Pick<ChatModelDisplay, "id" | "name" | "takesPictures">[];
     model: string;
     signal?: AbortSignal;
   },
@@ -58,7 +58,9 @@ export async function prepareChatProvider(
           api: "openai-completions",
           baseUrl: input.url,
           models: input.models.map((m) => ({
-            ...m,
+            id: m.id,
+            input: m.takesPictures ? ["text", "image"] : ["text"],
+            name: m.name,
             samplingParams: input.request,
           })),
         },

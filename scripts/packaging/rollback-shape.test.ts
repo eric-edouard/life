@@ -42,6 +42,17 @@ test("the two hosts agree across checkout line endings and reject individual sto
       "STORE_VERSION = ",
       "STORE_VERSION = 1",
     ],
+    [
+      "apps/server/src/host/backups/code-save-schema.ts",
+      "deleted:",
+      "removed:",
+    ],
+    [
+      "apps/server/src/host/connector/activity-binding.ts",
+      "receipts:",
+      "claims:",
+    ],
+    ["apps/server/src/host/connector/activity-direct.ts", "counter:", "order:"],
     ["apps/server/src/core/settings.ts", "Currency", "CurrencyCode"],
     ["apps/server/src/records/people-file.ts", "PeopleFile", "PeopleFile2"],
     [

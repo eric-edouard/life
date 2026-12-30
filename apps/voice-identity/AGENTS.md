@@ -4,7 +4,7 @@ The speech service (Python): audio in, numbers out, nothing stored. Speaker embe
 voice server's recognition, and a block's speaker turns (Nemotron 3), language scores per turn (VoxLingua107) and words
 (Parakeet Ultra) for its transcription (`docs/voice/processing.md`, "Who transcribes"). Its endpoints are listed at
 the top of `app.py`. With `LIFE_SPEECH_MODE=recognition` it loads, downloads and checks the speaker model alone, and what
-needs words answers 409. Audio stays in memory for one request and is never written or logged; a composer dictation's settled words and a digest of their audio wait in memory for its next request, about a minute at most; the voice embeddings of a "Hey Life" heard while he still talks wait there too, by a digest of their samples, for 60 s after their last use (at most 32). Life.app ships these
+needs words answers 409. Audio stays in memory for one request and is never written or logged; a composer dictation's settled words and a digest of their audio wait in memory for its next request, about a minute at most; the voice embeddings of interactive or early requests (a "Hey Life", a press) wait there too, by a digest of their samples, for 60 s after their last use (at most 32). Life.app ships these
 files and installs and runs them on the owner's Mac (`apps/server/src/host/processes/voice.ts`); a change to `uv.lock` reaches
 it with the next Life.app build. The server calls it when `IDENTITY_URL` and `IDENTITY_SECRET` are set
 (`docs/voice/providers.md`).
@@ -36,7 +36,7 @@ MODEL_DIR=/tmp/speech uv run python -m unittest -v test_app
 
 In Docker: `docker build -t speech apps/voice-identity`, then `docker run -v speech-models:/models -e IDENTITY_SECRET=…
 speech` (the first start fetches about 3 GB), and the real test with `docker run --rm -v speech-models:/models speech
-python -m unittest -v test_app`. `THREADS` caps torch's and onnxruntime's threads (all cores by default; on Windows the two libraries' own default).
+python -m unittest -v test_app`. `THREADS` caps torch's and onnxruntime's threads (all cores by default; one for torch on a Mac; on Windows the two libraries' own default).
 
 On Windows use `SPEECH_RUNTIME=onnx` and `LIFE_SPEECH_MODEL=ultra` or `v3`.
 Windows setup runs `python app.py verify` offline for files and runtime only. Keep the service startup self-check.

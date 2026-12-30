@@ -625,7 +625,8 @@ const hasPeers = (
 /** The subset of an iroh stream `pipe` uses, so callers and tests need no native binding. */
 export interface PipeStream {
   recv: Pick<RecvStream, "read" | "stop">;
-  send: Pick<SendStream, "finish" | "reset" | "writeAll">;
+  send: Pick<SendStream, "finish" | "reset" | "writeAll"> &
+    Partial<Pick<SendStream, "stopped">>;
 }
 
 /**
@@ -638,10 +639,10 @@ export async function pipe(
   port = PUBLIC_PORT,
   connectPort: (target: number) => Duplex = (target: number): Duplex =>
     connect({ host: "127.0.0.1", port: target }),
-  isDirect: () => boolean = () => false
+  isDirect: () => boolean = () => false,
+  isWeb = port === WEB_PORT
 ) {
   const socket = connectPort(port);
-  const isWeb = port === WEB_PORT;
   const phone = { isBodyWhole: false, isLost: false };
   let isAnswered = false;
   let carried: string | undefined;
@@ -651,6 +652,18 @@ export async function pipe(
     if (!isWeb && socket instanceof Socket && socket.localPort !== undefined) {
       carried = phoneSocketOf(socket.localPort, port);
       phoneSockets.set(carried, isDirect);
+    }
+    // A GET may have reached EOF long before the first byte of its answer.
+    // STOP_SENDING cancels that wait. Raw TLS owns its half-close separately.
+    if (!isWeb) {
+      const lost = () => {
+        if (socket.destroyed) return;
+        phone.isLost = true;
+        socket.destroy(new Error("phone stopped receiving"));
+      };
+      void send.stopped?.().then((code) => {
+        if (code !== null) lost();
+      }, lost);
     }
     toPort(recv, socket, isWeb)
       .then((isWhole) => {

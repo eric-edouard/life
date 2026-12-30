@@ -4,12 +4,16 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { Browser, Locator, Page } from "playwright-core";
-import { chromium } from "playwright-core";
 import { z } from "zod";
 
 import { WINDOWS } from "../../../core/platform";
-import { settings } from "../../../core/settings";
+import { settings, setSettings } from "../../../core/settings";
+import type {
+  TestBrowser as Browser,
+  TestLocator as Locator,
+  TestPage as Page,
+} from "../../../test-data/test-browser";
+import { launchTestBrowser } from "../../../test-data/test-browser";
 import type { OverviewAction } from "../../../wire/overview";
 import {
   ActivityPage,
@@ -292,9 +296,7 @@ const setup = serveSetup(
 );
 const origin = new URL(setup.url).origin;
 const authorization = `Bearer ${localKey()}`;
-const browser: Browser | null = await chromium
-  .launch({ channel: "chrome", headless: true })
-  .catch(() => null);
+const browser: Browser | null = await launchTestBrowser();
 afterAll(async () => {
   await browser?.close();
   setup.close();
@@ -387,6 +389,29 @@ test("a request that holds more than 1 MiB is refused before it is read, told it
   const pieces = await post("/run", new Blob([body]).stream());
   expect(pieces.ok).toBe(false);
   expect(host.ran).toEqual([]);
+});
+
+test("Windows Overview receives only the current diagnostics period with its authenticated read", async () => {
+  const prior = settings().reporting;
+  const url = `${origin}/status/overview`;
+  const header = "Life-Diagnostics-Since";
+  const read = async () =>
+    (await fetch(url, { headers: { authorization } })).headers.get(header);
+  try {
+    setSettings({ reporting: { diagnostics: false } });
+    expect(await read()).toBeNull();
+    setSettings({
+      reporting: {
+        diagnostics: ["00000000-0000-4000-8000-000000000001", 1234],
+      },
+    });
+    expect((await fetch(url)).headers.get(header)).toBeNull();
+    expect(await read()).toBe("1234");
+    setSettings({ reporting: { diagnostics: false } });
+    expect(await read()).toBeNull();
+  } finally {
+    setSettings({ reporting: prior ?? null });
+  }
 });
 
 test("a read passes on as it is, as JSON, and a host that doesn't answer is a 503", async () => {

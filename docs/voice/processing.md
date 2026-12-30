@@ -136,8 +136,6 @@ What never reaches MAI:
   gate to MAI (`jobs.ts` `claim`). A fragment a range touches is withdrawn unread, its audio leaves the audio store, and
   the feed says it went (`removed`, kind `job`, the fragment's id); the phone moves its cursor back and sends those
   pages again with the range cut out. The raw packs hold it: stored, never processed.
-- **Dictation on the phone** (#802): the iPhone drops pendant audio heard during a dictation before upload, by its own
-  clock, so it never reaches the server (`docs/voice/sync.md`, quiet ranges from dictation).
 - **Recordings the app plays out loud** (speaker, AirPlay, a car or a Bluetooth speaker; not headphones, told from
   Bluetooth speakers by name only): the phone stores the span, padded 2 seconds and stored again every 30 s while it
   plays, as a quiet range of its own, and cuts it out of fragments. Once closed, the span goes to the server through the
@@ -255,7 +253,7 @@ A final in Parakeet's languages lands at once, under `hybrid` too. A phrase is h
 
 While a "Hey Life" ask listens, the phone keeps a bounded volatile 4 s live packet pre-roll in RAM (excluding historical catch-up and unbounded timestamps, cleared across pairing, source, permission or capture changes), seeds once from packets intersecting `wake.start - 1.5 s` onward with actual packet bounds for `from`..`to`, and posts the pendant's frames to `POST /dictation/hey-life` about once a second to show the words in the ask's bubble and Live Activity. The route hears them as a composer preview (Parakeet only, never MAI) after the same check as the pipeline: no quiet range touches them, else 503 `held`; audio longer than its `from`..`to` (at most 10 minutes) is held too, since its stamps would not bound it. It strips all text before the matched greeting and withholds words with no greeting or nothing asked after it (empty `text`), keeping later follow-up sentences intact. The real ask still comes from the marked job; a wake's `/transcribe` and `/embed-ranges` run at interactive priority, so a preview never holds them.
 
-Once an ask has 10 s of audio, and again each 10 s more, the voice server hears it so far behind dictation (ordinary `/transcribe`, one `/embed-ranges` call for each finished turn), one at a time, so the check at his speech end has only the newer voices left to compare. The speech helper remembers each embedding by the exact samples it came from, in memory, for 60 s after its last use. Nothing is decided early: the check hears the whole ask again and judges every turn as before, and drops early work still under way.
+Once an ask has 10 s of audio, and again each 10 s more, the voice server hears it so far behind dictation (ordinary `/transcribe`, one `/embed-ranges` call for each finished turn), one at a time, so the check at his speech end has only the newer voices left to compare. The speech helper remembers each embedding by the exact samples it came from, in memory, for 60 s after its last use, the checks' own included: the phone checks at each short pause, and each check has only what is new to compare. Nothing is decided early: the check hears the whole ask again and judges every turn as before, and drops early work still under way.
 
 Final composer answers are cached in memory for ten minutes only when non-empty; previews, failures, and empty answers are never cached so Try again always re-runs.
 

@@ -50,11 +50,11 @@ The default is Claude at the lightest level. Memory work on a subscription adds 
 
 1. **Provider selection** (You): The owner chooses Claude, Codex or OpenRouter for the memory. Claude is the default.
 
-   Setup offers Claude, Codex, OpenRouter, or OpenRouter for the memory with Claude for the agents.Reading older history can use another provider than the daily work.
+   Setup also offers OpenRouter for memory with Claude for agents. The owner can choose a separate provider for older history.
 
    Changing the provider does not read everything again. Each stored result names the model and the instructions that made it, but the choice of the provider alone makes no result outdated.
 
-   The owner should know one difference. Claude and Codex use a subscription that is already paid. OpenRouter bill for each use.
+   Claude and Codex use an existing subscription. OpenRouter charges per use.
 
 2. **Sign-in** (Computer): The owner signs in on the provider's own page in the browser. Life sees no password.
 
@@ -68,13 +68,13 @@ The default is Claude at the lightest level. Memory work on a subscription adds 
 
    Above it, reading of older history, imports, the updates of the memory during the day and optional steps of the night wait until the window starts again. New messages are still checked, one group an hour, so that a deadline is not missed. The main steps of the nightly run continue.
 
-   If the usage cannot be read, reading of older history goes on in small parts. This check reserves an allowance but cannot promise one: the owner may use the same subscription elsewhere. OpenRouter has no such window. For them the monthly amount applies. See [History import into memory](history.md).
+   If the usage cannot be read, reading of older history goes on in small parts. This check reserves an allowance but cannot promise one: the owner may use the same subscription elsewhere. OpenRouter uses a monthly spending limit instead of a subscription window. See [History import into memory](history.md).
 
 4. **Model and effort selection** (Computer): Selects the model and reasoning effort for each task in code. Subscriptions default to the lightest level.
 
    On a subscription, one setting covers almost all memory work. “Economy” is the default: Haiku with Claude, or GPT-6.1 Sol at low effort with Codex. “Balanced” means Sonnet or medium effort, “High” means Opus or high effort.
 
-   On OpenRouter, DeepSeek V4.1 Flash is the default and keeps nothing. The owner can pick any other model that reads images, can reason and has a large enough context. Models that may keep a copy are marked. Only the amount of reasoning changes by step: facts and episodes use little, because a test found about as many correct facts and only about half as many wrong ones as with much reasoning, and pages use much.1 Flash that is changed to refuse less.
+   OpenRouter defaults to DeepSeek V4.1 Flash on hosts listed as keeping no data. The owner can choose another model that supports images and reasoning and has enough context. Life marks models that may keep a copy. Life uses low reasoning effort for facts and episodes and high effort for pages. In a test, low effort produced about as many correct facts and half as many wrong ones as high effort.
 
    Finding the end of a “Hey Life” request always uses the fastest level. The model that grades Life's tests has its own fixed level, so that results stay comparable.
 
@@ -88,7 +88,7 @@ The default is Claude at the lightest level. Memory work on a subscription adds 
 
 6. **Explicit host routing** (Computer): With a key, Life names the exact host that may answer, and asks the next one only if the first fails.
 
-   OpenRouter runs no model itself. They pass a request to a company that does, called a host. Left alone, they could choose any host. Life allows one host for each request and forbids any other.
+   OpenRouter forwards the request to a company that runs the model, called a host. Life names one host per request and prevents OpenRouter from choosing another.
 
    If a host sends nothing for 5 minutes, breaks off, is overloaded or returns an unusable reply, Life tries the next host in the list. Life does this itself, because the service changes hosts only before a reply has begun, and one host had failed in the middle of one. Payment or key problems are not tried elsewhere, since another host would not help.
 
@@ -136,7 +136,7 @@ The default is Claude at the lightest level. Memory work on a subscription adds 
 
    An agent has to act, so it is not limited to one question without tools. Its provider receives the conversation, attached files and the results of the tools it used. With Claude Code that is Anthropic, with Codex it is OpenAI, and with Pi the provider of that account.
 
-   Changing the memory provider does not change the agents. In setup, choosing Claude or Codex also selects that subscription for agents. Choosing OpenRouter alone selects no account for them.
+   During initial setup, Claude and Codex use the chosen subscription for agents. OpenRouter uses Pi for agents. The combined option uses Claude for agents and OpenRouter for memory. Changing the memory provider later leaves the agent account unchanged.
 
    The owner can name a backup account for Ask Life. If the main account has reached a limit, the conversation, with its earlier turns, can then continue there. Without that choice nothing is moved. The memory has no backup account. See [Agent turns and waits](agent-work.md).
 

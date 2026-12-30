@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 
 import type { Turn, Word } from "@voice/db/schema";
-import { conversations, sources } from "@voice/db/schema";
+import { conversations, quietRanges, sources } from "@voice/db/schema";
 
 import { createApp } from "../app";
 import { services } from "../services";
@@ -53,15 +53,19 @@ const post = (body: object, token = OWNER_TOKEN) =>
 const range = (from: number, to: number) => ({
   endedAt: at(to),
   id: randomUUID(),
-  source: "com.FluidApp.app",
+  source: "playback",
   startedAt: at(from),
 });
 
-test("the phone posts its playback ranges with its device token", async () => {
+test("the phone posts its playback ranges with its device token and dictation source is refused", async () => {
   expect((await post(range(0, 1000), "nope")).status).toBe(401);
-  expect((await post({ ...range(0, 1000), source: "playback" })).status).toBe(
-    200
+  expect((await post(range(0, 1000))).status).toBe(200);
+  expect((await post({ ...range(0, 1000), source: "dictation" })).status).toBe(
+    400
   );
+  expect(
+    (await post({ ...range(0, 1000), source: "com.FluidApp.app" })).status
+  ).toBe(400);
 });
 
 test("a retried post is stored once and answers the same", async () => {
@@ -73,11 +77,10 @@ test("a retried post is stored once and answers the same", async () => {
   expect(rows.length).toBe(1);
 });
 
-test("a skipped stretch marks the Pendant's grouping dirty; playback and the phone's dictation copy don't", () => {
+test("a skipped stretch marks the Pendant's grouping dirty; playback doesn't", () => {
   env.db.insert(sources).values({ id: "dev1" }).run();
   const dirty = () => env.db.select().from(sources).all()[0]?.dirtyFrom ?? null;
-  addQuietRange(env.db, { ...range(1000, 5000), source: "playback" });
-  addQuietRange(env.db, { ...range(1000, 5000), source: "dictation" });
+  addQuietRange(env.db, range(1000, 5000));
   expect(dirty()).toBeNull();
   addQuietRange(env.db, {
     ...range(6000, 9000),
@@ -91,29 +94,28 @@ test("a range that ends first or lasts over 11 minutes is refused", async () => 
   expect((await post(range(0, 12 * 60_000))).status).toBe(400);
 });
 
-test("the feed carries new quiet ranges, the phone's own dictation marked for a restored phone", async () => {
+test("the feed carries playback quiet ranges without isPhoneDictation and omits retired dictation rows", async () => {
   const body = range(2000, 9000);
-  const phone = { ...range(10_000, 12_000), source: "dictation" };
+  const legacyId = randomUUID();
   await post(body);
-  await post(phone);
+  env.db
+    .insert(quietRanges)
+    .values({
+      endedAt: new Date(at(12_000)),
+      id: legacyId,
+      source: "dictation",
+      startedAt: new Date(at(10_000)),
+    })
+    .run();
   const res = await app.request("/changes", { headers: headers(OWNER_TOKEN) });
   const feed = (await res.json()) as {
     quietRanges: (Record<string, unknown> & { startedAt: string })[];
   };
-  expect(
-    feed.quietRanges.toSorted((a, b) => a.startedAt.localeCompare(b.startedAt))
-  ).toEqual([
+  expect(feed.quietRanges).toEqual([
     {
       endedAt: body.endedAt,
       id: body.id,
-      isPhoneDictation: false,
       startedAt: body.startedAt,
-    },
-    {
-      endedAt: phone.endedAt,
-      id: phone.id,
-      isPhoneDictation: true,
-      startedAt: phone.startedAt,
     },
   ]);
 });

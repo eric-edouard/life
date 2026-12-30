@@ -160,6 +160,7 @@ describe("swift enum parity", (): void => {
       "error",
       "face_id",
       "fix",
+      "liveVoice",
       "reaction",
       "reply",
       "requestForOwner",

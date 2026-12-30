@@ -46,7 +46,7 @@ Android uses the same order with different thresholds:
 - Otherwise the paired host transcribes the recording. There are no 4-second or 15-second limits: Android allows 120 seconds for its own recognizer and the host combined. If no host is paired or it does not respond, any text Android recognized is inserted and marked as uncertain.
 - While the owner speaks, a paired phone sends the recording to the host every 4 seconds regardless of confidence.
 
-On both platforms a recording stops after 10 minutes. Unfinished audio stays on the phone for retry. On iPhone, this flow applies to message fields only.
+On both platforms a recording stops after 10 minutes. Unfinished audio stays on the phone for up to 7 days (on disk and in memory) for retry in both message fields and ordinary text fields, surviving app restarts and re-pairing.
 
 ## In the code
 

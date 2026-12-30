@@ -3,6 +3,7 @@ import { z } from "zod";
 import { firstThreadEntryOfTurn } from "../../agent-service-reads/agent-reads";
 import {
   isHandedWorkRunning,
+  threadEntriesShownOf,
   threadEntryProgressOf,
 } from "../../agent-service-reads/thread-reads";
 import { clock, HOUR, MIN, SECOND } from "../../core/clock";
@@ -26,6 +27,7 @@ import {
 } from "../../memory/reads/hidden-visibility";
 import type { LiveActivityUpdate } from "../../phone-push/voice-server-push";
 import {
+  activityAnswerLineOf,
   LIVE_ACTIVITY_LIMITS,
   notifyLiveActivity,
 } from "../../phone-push/voice-server-push";
@@ -59,6 +61,8 @@ const HAND_OVER_MS = 2 * MIN;
 const RETRY_MS = 30 * SECOND;
 /** A step this soon after the last push may wait: Apple's budget is for news. */
 const STEPS_APART_MS = 10 * SECOND;
+/** What a pendant press shows in place of words: it may do anything, and what was heard may be someone else's. */
+const PRESS_RECEIVED = "Pendant button pressed";
 /** The agents drawn: the pill stacks three rings. */
 const AGENTS_SHOWN = 3;
 
@@ -127,22 +131,6 @@ export function trackLiveActivity(db: Store, ask: Ask, entry: number) {
   );
 }
 
-/** The first line of an answer as he reads it: its words without Markdown's marks or a link's address, never code or a table. */
-const firstLineOf = (answer: string): string | undefined => {
-  // A line of its own on both sides: a list's item holds its nested list.
-  const line = (words: string): string => `\n${words}\n`;
-  return Bun.markdown
-    .render(answer, {
-      code: () => "\n",
-      heading: line,
-      listItem: line,
-      paragraph: line,
-      table: () => "\n",
-    })
-    .split("\n")
-    .find((words) => words.trim() !== "");
-};
-
 type EntryRow = NonNullable<ReturnType<typeof liveActivityThreadEntryOf>>;
 
 /** Where entry `e` stands, as the thread shows it: its answer's first line, its end, or its latest step. */
@@ -152,17 +140,15 @@ function phaseOf(
   now: Date
 ): LiveActivityUpdate["phase"] {
   const answer = e.answer?.trim();
-  // A steer shares its turn's answer, and its steps: they are its root's.
-  const root =
-    e.turn_id === null || (answer ?? "") !== ""
-      ? undefined
-      : firstThreadEntryOfTurn(db, e.turn_id)?.id;
+  // One that ended with no words of its own shows the answer his other message of the turn got.
+  const holder =
+    answer === "" ? threadEntriesShownOf(db, [e.id])[0]?.reply?.id : undefined;
   const shared =
-    root === undefined || root === e.id
+    holder === undefined || holder === e.id
       ? undefined
-      : liveActivityThreadEntryOf(db, root);
+      : liveActivityThreadEntryOf(db, holder);
   if (answer !== undefined && !(answer === "" && shared)) {
-    const firstLine = LIVE_ACTIVITY_LIMITS.wordsOf(firstLineOf(answer));
+    const firstLine = activityAnswerLineOf(answer);
     return {
       answered: {
         entry: e.id,
@@ -273,7 +259,9 @@ export function liveActivityOf(
   const age = (from: string) => now.getTime() - Date.parse(from);
   const isEnd = (isSettled && !isHeld) || age(e.asked_at) >= LIVES_FOR_MS;
   const isPress = "id" in ask && e.ask_key === askIdOf(`press:${ask.id}`);
-  const asked = isPress ? "On it" : LIVE_ACTIVITY_LIMITS.wordsOf(e.words);
+  const asked = isPress
+    ? PRESS_RECEIVED
+    : LIVE_ACTIVITY_LIMITS.wordsOf(e.words);
   return {
     around: {
       // Nothing corrects an ended activity while it stays: it names no agent at work.

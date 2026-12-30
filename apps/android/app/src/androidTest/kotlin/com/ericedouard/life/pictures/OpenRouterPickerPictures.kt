@@ -29,6 +29,23 @@ class OpenRouterPickerPictures : Pictures() {
         see("May keep a copy")
     }
 
+    @Test fun uncheckedDefault() = at(
+        "openrouter-default",
+        "Default model with unknown retention",
+        "The default keeps its price label and shows the warning without an endorsement.",
+        "engine",
+        Light,
+        LargeText,
+        life = { withOpenRouter(defaultRetention = "unknown") },
+    ) {
+        scrollTo("Model")
+        tap("Model")
+        see("Default")
+        see("Best value")
+        see("Couldn’t check")
+        seeNo("Recommended")
+    }
+
     @Test fun unmarked() = at(
         "openrouter-unmarked",
         "OpenRouter model page (keeps nothing)",
@@ -100,11 +117,11 @@ class OpenRouterPickerPictures : Pictures() {
         seeNo("While it works")
     }
 
-    private fun withOpenRouter(paused: Boolean = false): MadeUpLife {
+    private fun withOpenRouter(paused: Boolean = false, defaultRetention: String = "nothing"): MadeUpLife {
         val base = Json.parseToJsonElement(MadeUpLife.fixture("read_settings")!!).jsonObject
         val modelsJson = """
             [
-              {"id":"deepseek/flash","name":"DeepSeek V4.1 Flash","maker":"DeepSeek","tier":"tested","isRecommended":true,"contextLength":128000,"hostCount":2,"hosts":["Host A","Host B"],"inputPerM":0.1,"outputPerM":0.2,"priceMultiple":1.0,"retention":"nothing","isAccepted":false},
+              {"id":"deepseek/flash","name":"DeepSeek V4.1 Flash","maker":"DeepSeek","tier":"tested","isRecommended":true,"contextLength":128000,"hostCount":2,"hosts":["Host A","Host B"],"inputPerM":0.1,"outputPerM":0.2,"priceMultiple":1.0,"retention":"$defaultRetention","isAccepted":false},
               {"id":"anthropic/sonnet","name":"Claude Sonnet 5.6","maker":"Anthropic","tier":"strong","isRecommended":false,"contextLength":200000,"hostCount":2,"hosts":["Host A","Host C"],"inputPerM":3.0,"outputPerM":15.0,"priceMultiple":100.0,"retention":"nothing","isAccepted":false},
               {"id":"z-ai/glm","name":"GLM 5.4","maker":"Z.ai","tier":"strong","isRecommended":false,"contextLength":128000,"hostCount":2,"hosts":["Host A"],"inputPerM":1.5,"outputPerM":8.0,"priceMultiple":54.0,"retention":"nothing","isAccepted":false},
               {"id":"anthropic/opus","name":"Claude Opus 5.6","maker":"Anthropic","tier":"strong","isRecommended":false,"contextLength":200000,"hostCount":1,"hosts":["Anthropic"],"inputPerM":5.0,"outputPerM":25.0,"priceMultiple":200.0,"retention":"noPromise","isAccepted":false},

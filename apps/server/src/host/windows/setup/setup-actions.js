@@ -3,6 +3,7 @@
 import pageNow from "../page-clock.js";
 import { createAddressActions } from "./setup-address.js";
 import { CANCELLED } from "./setup-agents.js";
+import { READ_TIMEOUT_MS } from "./setup-run.js";
 import {
   aiCommand,
   aiIntegration,
@@ -19,6 +20,8 @@ import {
 import {
   aiCardStatusOf,
   createClaudeLines,
+  isBackupSet,
+  isKeyUnread,
   runFlowSteps,
 } from "./setup-steps.js";
 
@@ -37,7 +40,8 @@ import {
  * @typedef {{
  *   ai: string | null,
  *   aiInterrupted: string,
- *   app: { backupKeyUnsaved?: boolean, started?: boolean } | null,
+ *   app: { backupKeyUnsaved?: boolean, started?: boolean, activityConfirmations?: import("./setup-steps.js").ActivityPhone[] } | null,
+ *   activityScan?: import("./setup-steps.js").ActivityScan,
  *   backupKey: string | null,
  *   isKeyReadFailed: boolean,
  *   backupWhy: string,
@@ -97,6 +101,7 @@ import {
  *   draw: () => void,
  *   finish: () => void,
  *   go: (by: number) => void,
+ *   saveCursor?: (step: string) => Promise<boolean>,
  *   isFinished: (app: unknown) => boolean,
  *   json: (text: string) => unknown,
  *   leaveKey: () => void,
@@ -155,6 +160,7 @@ export function createSetupActions(rawCtx) {
     readAgents,
     readApp,
     readState,
+    saveCursor = () => Promise.resolve(false),
   } = ctx;
 
   function leaveAddress() {
@@ -168,6 +174,7 @@ export function createSetupActions(rawCtx) {
   let backupWait = new AbortController();
   let isReadingFolders = false;
   let foldersReadAt = 0;
+  let backupDirection = 1;
 
   const { answerAddress, enterAddress, readWebStatus, typeWebName, webTap } =
     createAddressActions({
@@ -357,7 +364,9 @@ export function createSetupActions(rawCtx) {
 
   /** Where a cloud copy could go (`backup folders`). He picks one: none is picked for him.
    * @param {boolean} [isQuiet] looked for again by itself: the page keeps what it says until a folder shows. */
-  async function readFolders(isQuiet = false) {
+  async function readFolders(isQuiet = false, direction = backupDirection) {
+    backupDirection = direction;
+    if (isBackupSet(S) || S.app?.backupKeyUnsaved === true) return;
     if (isQuiet && pageNow() - foldersReadAt < FOLDERS_AGAIN_MS) {
       return;
     }
@@ -379,13 +388,29 @@ export function createSetupActions(rawCtx) {
     if (out.code === 0) {
       const parsed = json(out.out);
       S.folders = isFolderList(parsed) ? parsed : [];
-      S.backupWhy = "";
+      S.backupWhy = isFolderList(parsed)
+        ? ""
+        : "Life couldn’t check your cloud folders. Try again.";
     } else {
       S.folders = [];
       S.backupWhy =
         "Life couldn’t check your cloud folders. Check drive access and try again.";
     }
     S.folder = S.folders.find((f) => f.path === S.folder?.path) ?? null;
+    if (
+      stepNow() === "backup" &&
+      S.explicitStep === "" &&
+      S.recoveringKey !== true &&
+      S.backupWhy === "" &&
+      S.folders.length === 0 &&
+      !isBackupSet(S) &&
+      !isKeyUnread(S) &&
+      (S.backupKey ?? "") === ""
+    ) {
+      // Preserve Back even on the first folder check after a restart.
+      go(backupDirection);
+      return;
+    }
     draw();
   }
 
@@ -440,6 +465,7 @@ export function createSetupActions(rawCtx) {
       return;
     }
     S.saveWhy = "";
+    S.sawPendingKey = false;
     if (S.app !== null) {
       S.app.backupKeyUnsaved = false;
     }
@@ -469,6 +495,8 @@ export function createSetupActions(rawCtx) {
     if (made.code === 0) {
       S.saveWhy = "";
       S.backupKey = made.out.trim();
+      // Recheck authoritative pending status after start so a missed transition cannot clear the key early.
+      await readApp();
     } else {
       S.saveWhy = limit.aborted
         ? "Stopped waiting. Backup setup continues in the background, and Life will show your recovery key if it finishes."
@@ -539,6 +567,12 @@ export function createSetupActions(rawCtx) {
     let args = readArgs();
     if (args === null) {
       return "Life couldn’t read your setup choices. Choose a provider again.";
+    }
+    if (args[0] === "init") {
+      // Only a sign-in still in progress should resume at AI. Both success and Later advance to Apps.
+      if (!(await saveCursor(defer ? "sources" : "ai"))) {
+        return "Life couldn’t save your place. Check that you can save files and try again.";
+      }
     }
     let begun = await command(args);
     if (begun.code !== 0 && args[0] === "init") {
@@ -1024,6 +1058,114 @@ export function createSetupActions(rawCtx) {
     maybeAutoShowCode();
   }
 
+  // Keep the QR image out of page snapshots and storage. The normal pairing code keeps its own timer.
+  let activitySvg = "";
+  let activityTimer = 0;
+  function clearActivityScan() {
+    clearTimeout(activityTimer);
+    activitySvg = "";
+    S.activityScan = undefined;
+  }
+
+  /** @param {string} step */
+  function syncActivityScan(step) {
+    const scan = S.activityScan;
+    if (!scan || step !== "pair" || phoneOriginProblem() !== "") {
+      clearActivityScan();
+      return;
+    }
+    const phones = S.app?.activityConfirmations;
+    if (!Array.isArray(phones) || S.lost === true) return;
+    if (
+      (scan.clientId !== undefined &&
+        !phones.some((phone) => phone.clientId === scan.clientId)) ||
+      (scan.phase === "choose" && phones.length === 0)
+    ) {
+      clearActivityScan();
+      S.activityScan = { phase: "done" };
+    }
+  }
+
+  /** @param {string} action */
+  async function activityScanTap(action) {
+    const phones = S.app?.activityConfirmations;
+    const previous = S.activityScan;
+    clearActivityScan();
+    if (action === "back" || phones === undefined || phones.length === 0) {
+      draw();
+      return;
+    }
+    if (action === "other" || (action === "show" && phones.length > 1)) {
+      S.activityScan = { phase: "choose", choices: phones };
+      draw();
+      return;
+    }
+    const clientId =
+      action === "retry"
+        ? previous?.clientId
+        : action === "show"
+          ? phones[0]?.clientId
+          : previous?.choices?.[Number(action)]?.clientId;
+    if (
+      clientId === undefined ||
+      !phones.some((phone) => phone.clientId === clientId)
+    ) {
+      draw();
+      return;
+    }
+    const pending = { phase: /** @type {const} */ ("loading"), clientId };
+    S.activityScan = pending;
+    draw();
+    try {
+      const reply = await fetch("/activity-confirm", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${S.key}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ clientId }),
+        signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+      });
+      const result = /** @type {{svg:string,expiresAt:string}|null} */ (
+        reply.ok ? await reply.json() : null
+      );
+      if (S.activityScan !== pending) return;
+      if (
+        !result ||
+        typeof result.svg !== "string" ||
+        !result.svg.startsWith("<svg") ||
+        !Number.isFinite(Date.parse(result.expiresAt))
+      ) {
+        S.activityScan = { phase: "failed", clientId };
+      } else {
+        const remaining = Date.parse(result.expiresAt) - pageNow();
+        if (remaining <= 0) {
+          S.activityScan = { phase: "expired", clientId };
+        } else {
+          activitySvg = result.svg;
+          S.activityScan = { phase: "ready", clientId };
+          activityTimer = Number(
+            setTimeout(() => {
+              activitySvg = "";
+              S.activityScan = { phase: "expired", clientId };
+              draw();
+            }, remaining)
+          );
+        }
+      }
+    } catch {
+      if (S.activityScan !== pending) return;
+      S.activityScan = { phase: "failed", clientId };
+    }
+    draw();
+  }
+
+  function showActivityQr() {
+    const box = document.querySelector("#activity-qr");
+    if (box && !box.firstChild && activitySvg !== "")
+      box.innerHTML = activitySvg;
+  }
+
   function hideCode(expired = false) {
     clearTimeout(S.codeTimer);
     S.codeTimer = 0;
@@ -1134,15 +1276,20 @@ export function createSetupActions(rawCtx) {
     const linkAtStart = S.link;
     box.dataset.loading = "1";
     try {
-      const reply = await fetch(`/qr?text=${encodeURIComponent(linkAtStart)}`, {
-        headers: { authorization: `Bearer ${S.key}` },
+      const reply = await fetch("/qr", {
+        headers: {
+          authorization: `Bearer ${S.key}`,
+          "Life-QR": new URL(linkAtStart).searchParams.get("qr") ?? "",
+        },
       });
       if (S.link !== linkAtStart) {
         return;
       }
       if (reply.ok) {
+        const svg = await reply.text();
+        if (S.link !== linkAtStart) return;
         S.qrFailed = false;
-        box.innerHTML = await reply.text();
+        box.innerHTML = svg;
         return;
       }
       S.qrFailed = true;
@@ -1158,6 +1305,10 @@ export function createSetupActions(rawCtx) {
   }
 
   return {
+    activityScanTap,
+    clearActivityScan,
+    showActivityQr,
+    syncActivityScan,
     answerAddress,
     cancelAiConfirm,
     changeAiAccount,

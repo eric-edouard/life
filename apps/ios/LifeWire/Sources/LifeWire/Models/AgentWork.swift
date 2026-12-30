@@ -1,34 +1,36 @@
 import Foundation
 
+public struct PluginPillBlock: Decodable, Sendable, Equatable, Identifiable {
+    public let pluginId: String
+    public var id: String { pluginId }
+    public let headline: String
+    public let detail, accent, action: String?
+    public let progress: Double?
+
+    public func opensChat(_ chatID: String?) -> Bool {
+        action == "openChat" && pluginId == chatID
+    }
+}
+
 /// What Life's workers are doing now, besides the main session (`read_agent_work`; glossary, "agent work overview"):
 /// each worker's turn under way, and those that ended in the last ten minutes.
 public struct AgentWorkNow: Decodable, Sendable, Equatable, VersionedRead, ParsedRead, NamesParties {
     public let version: String?
     public let running: [AgentWork]
     public let finished: [AgentWork]
+    public let pillBlocks: [PluginPillBlock]?
     public var parties: [Party] { [] }
 
-    public init(version: String? = nil, running: [AgentWork], finished: [AgentWork]) {
+    public init(
+        version: String? = nil, running: [AgentWork], finished: [AgentWork], pillBlocks: [PluginPillBlock]? = nil
+    ) {
         self.version = version
         self.running = running
         self.finished = finished
+        self.pillBlocks = pillBlocks
     }
 
-    /// Keep a short step or subject intact. The page and VoiceOver keep the full description.
-    public var pillLabel: String? {
-        guard running.count == 1, let work = running.first else { return label }
-        let limit = 20
-        let subjects = [work.doing, work.title].compactMap { $0 }
-            .map { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
-            .filter { !$0.isEmpty }
-        if let short = subjects.first(where: { $0.count <= limit }) { return short }
-        guard let title = subjects.last else { return nil }
-        // Keep the subject at the end of requests like “Find a quote for bike repairs”.
-        let tail = title.suffix(limit - 2)
-        guard let space = tail.firstIndex(of: " ") else { return "…" + title.suffix(limit - 1) }
-        return "…" + tail[space...]
-    }
-
+    /// The session pill's second row: the one agent's step or subject, else how many work.
     public var label: String? {
         switch running.count {
         case 0: nil
@@ -62,6 +64,22 @@ public struct AgentWork: Decodable, Sendable, Equatable, Identifiable {
         }
         /// "Claude · Opus 5.5": the instance's and model's names.
         public var words: String { [label, model].compactMap { $0 }.joined(separator: " · ") }
+
+        /// Concise model name for the open pill: prefers `model` alone (avoiding "Claude · Claude Opus 5.6"),
+        /// falls back to `label`, and returns `nil` when it matches the main thread's current model.
+        public func displayModel(matching mainModel: String?) -> String? {
+            let trimmedModel = model?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
+            let chosen =
+                (trimmedModel?.isEmpty == false ? trimmedModel : nil) ?? (trimmedLabel.isEmpty ? nil : trimmedLabel)
+            guard let chosen else { return nil }
+            if let main = mainModel?.trimmingCharacters(in: .whitespacesAndNewlines), !main.isEmpty,
+                chosen.caseInsensitiveCompare(main) == .orderedSame
+            {
+                return nil
+            }
+            return chosen
+        }
     }
 
     public let turn: Int

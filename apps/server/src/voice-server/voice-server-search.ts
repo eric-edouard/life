@@ -9,6 +9,7 @@ export const Hits = z.object({
     z.object({
       capturedFrom: z.string().nullable(),
       conversationId: z.string(),
+      exact: z.boolean(),
       firstTurn: z.number(),
       jobId: z.string(),
       lastTurn: z.number(),

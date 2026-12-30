@@ -11,9 +11,13 @@ import type { StoredDraft } from "../../memory/asks/draft";
 /** One card's send in flight: its draft's chat, the ids of the parts confirmed so far, in order, and when the last was. */
 interface SendInFlight {
   at: string;
+  bubbles?: readonly string[];
   channel: string;
   chat: string;
   ids: string[];
+  text?: string;
+  translation?: string;
+  translations?: readonly string[];
 }
 
 const inFlight = new Map<string, SendInFlight>();
@@ -23,7 +27,10 @@ const answerOf = new Map<string, symbol | undefined>();
 /** Notes that card `card`'s draft part with `ids` was taken by its network (handed or confirmed); an id noted twice counts once. */
 export const noteCardPartSent = (
   card: string,
-  draft: Pick<StoredDraft, "channel" | "chat">,
+  draft: Pick<
+    StoredDraft,
+    "bubbles" | "channel" | "chat" | "text" | "translation" | "translations"
+  >,
   ids: readonly string[],
   by?: symbol
 ): void => {
@@ -35,9 +42,15 @@ export const noteCardPartSent = (
   answerOf.set(card, by);
   inFlight.set(card, {
     at: clock().toISOString(),
+    ...(draft.bubbles ? { bubbles: draft.bubbles } : {}),
     channel: draft.channel,
     chat: draft.chat,
     ids: [...new Set([...(was?.ids ?? []), ...ids])],
+    ...(draft.text !== undefined ? { text: draft.text } : {}),
+    ...(draft.translation !== undefined
+      ? { translation: draft.translation }
+      : {}),
+    ...(draft.translations ? { translations: draft.translations } : {}),
   });
 };
 

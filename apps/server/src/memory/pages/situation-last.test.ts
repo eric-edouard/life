@@ -23,9 +23,9 @@ const LINKED = {
 const ON_PAGE = { cites: [OWNER], markdown: "- You like early trains." };
 const PARTS = [PART, LINKED, ON_PAGE];
 const READ = {
-  [A]: "read:aaaaaaaaaaaaaaaa",
-  [B]: "read:bbbbbbbbbbbbbbbb",
-  [OWNER]: "read:0000000000000000",
+  [A]: ["read:aaaaaaaaaaaaaaaa"],
+  [B]: ["read:bbbbbbbbbbbbbbbb"],
+  [OWNER]: ["page-line:0000000000000000", "page-line:1111111111111111"],
 };
 const BUILT = "2026-11-06T09:00:00.000Z";
 const TODAY = "2026-11-06";
@@ -36,14 +36,17 @@ afterEach(async () => {
   await rm(situationPath(OWNER), { force: true });
 });
 
-const store = (prompt = promptNameOf(OWNER_SITUATION_PROMPT)) =>
+const store = (
+  prompt = promptNameOf(OWNER_SITUATION_PROMPT),
+  readings = Object.values(READ).flat()
+) =>
   writeJson(situationPath(OWNER), {
     built: BUILT,
     inputs: "0123456789abcdef",
     madeBy: { engine: "claude", model: "m", prompt, run: "r" },
     parts: PARTS,
     schemaVersion: 2,
-    shown: [OWNER, A, B, FACT, mayKeepRefOf(), ...Object.values(READ)],
+    shown: [OWNER, A, B, FACT, mayKeepRefOf(), ...readings],
     subject: OWNER,
   });
 
@@ -51,7 +54,7 @@ const now = (
   over: {
     corrections?: Correction[];
     mayKeep?: string;
-    read?: Record<string, string>;
+    read?: Record<string, string[]>;
     today?: string;
   } = {}
 ) =>
@@ -100,12 +103,12 @@ test.each([
 
 test("a source told anew or gone takes the lines resting on it or linking to it, and no other", () => {
   store();
-  expect(now({ read: { ...READ, [B]: "read:cccccccccccccccc" } })).toEqual([
+  expect(now({ read: { ...READ, [B]: ["read:cccccccccccccccc"] } })).toEqual([
     PART,
     ON_PAGE,
   ]);
   expect(now({ read: { [A]: READ[A], [B]: READ[B] } })).toEqual([PART, LINKED]);
-  expect(now({ read: { ...READ, [A]: "read:cccccccccccccccc" } })).toEqual([
+  expect(now({ read: { ...READ, [A]: ["read:cccccccccccccccc"] } })).toEqual([
     ON_PAGE,
   ]);
 });
@@ -113,8 +116,24 @@ test("a source told anew or gone takes the lines resting on it or linking to it,
 test("a new source leaves every earlier line", () => {
   store();
   expect(
-    now({ read: { ...READ, ep_cccccccccccc: "read:cccccccccccccccc" } })
+    now({ read: { ...READ, ep_cccccccccccc: ["read:cccccccccccccccc"] } })
   ).toEqual(PARTS);
+});
+
+test("a line added to his page leaves every earlier line; one gone or told anew takes those resting on the page", () => {
+  store();
+  const [first = "", second = ""] = READ[OWNER];
+  const added = "page-line:2222222222222222";
+  const withPage = (...page: string[]) =>
+    now({ read: { ...READ, [OWNER]: page } });
+  expect(withPage(added, second, first)).toEqual(PARTS);
+  expect(withPage(first)).toEqual([PART, LINKED]);
+  expect(withPage(first, added)).toEqual([PART, LINKED]);
+});
+
+test("no line resting on his page from a version that kept no page lines", () => {
+  store(undefined, [READ[A], READ[B]].flat());
+  expect(now()).toEqual([PART, LINKED]);
 });
 
 test("no last page once his words on what Life may keep change", () => {

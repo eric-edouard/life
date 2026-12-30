@@ -28,7 +28,6 @@
     "fallow",
     "ultracite",
     "lucide-static",
-    "playwright-core",
     "svgpath"
   ],
   "ignorePatterns": [".claude/**", "docs/design/**", "docs/handoff/*.html"],
@@ -68,6 +67,7 @@
           "apps/server/src/core/gog.ts",
           "apps/server/src/core/hash.ts",
           "apps/server/src/core/helper-environment.ts",
+          "apps/server/src/core/host-lease.ts",
           "apps/server/src/core/imessage-automation.ts",
           "apps/server/src/core/jsonl.ts",
           "apps/server/src/core/lock.ts",
@@ -81,6 +81,7 @@
           "apps/server/src/core/process-start.ts",
           "apps/server/src/core/push-id.ts",
           "apps/server/src/core/replay.ts",
+          "apps/server/src/core/restic-locks.ts",
           "apps/server/src/core/secret.ts",
           "apps/server/src/core/settings.ts",
           "apps/server/src/core/sqlite.ts",

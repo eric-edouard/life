@@ -42,6 +42,7 @@ const storage = /** @type {Storage | undefined} */ (
 /** The page's state: what the steps draw and what the answers wrote. A page's own data, so no shape is declared.
  * @type {any} */
 export const S = {
+  activityScan: undefined,
   ai: null,
   aiInterrupted: "",
   app: null,
@@ -86,6 +87,8 @@ export const S = {
   explicitStep: "",
   extraGoogle: "",
   far: null,
+  farSince: undefined,
+  farTimedOut: false,
   flows: {},
   folder: null,
   folders: [],
@@ -121,8 +124,14 @@ export const S = {
   picked: {},
   popupBlocked: false,
   qrFailed: false,
+  recoveringKey: false,
+  recoveryReturn: "",
   reportWanted: null,
+  reportSaving: false,
+  reportFailed: false,
   returnStep: "",
+  sawPendingKey: false,
+  setupCursor: null,
   // "Let your computer reach you": what Windows allows, the language it can't read yet and where adding it stands, the
   // uses the page walks through and where it is, then the parts asked for that one on this visit.
   screenAccess: null,
@@ -195,17 +204,29 @@ export function invalidateYouConfirmation() {
   state.confirmedDraft = null;
 }
 
-/** The integration `id` as the supervisor reads it now. */
-export const integrationWithId = (id) => S.ints.find((x) => x.id === id);
+/** The shared fields read while deciding which page to show.
+ * @typedef {{
+ *   ai: string | null, app: { started?: boolean, phonePaired?: boolean, backupKeyUnsaved?: boolean, setup?: { aiPicks?: typeof AI_PICKS } } | null,
+ *   backupKey: string | null, backupWhy: string, checkedFolders: boolean, current: string,
+ *   explicitStep: string, far: string | null, folders: unknown[], hasBackup: boolean,
+ *   ints: import("../../integrations/integrations").Integration[], recoveringKey: boolean,
+ *   settings?: { aiDeferred?: boolean, backfillFrom?: string, engine?: string },
+ *   setupCursor: string | null
+ * }} NavigationState */
+const navigation = /** @type {NavigationState} */ (/** @type {unknown} */ (S));
+
+/** The integration `id` as the supervisor reads it now. @param {string} id */
+export const integrationWithId = (id) =>
+  navigation.ints.find((x) => x.id === id);
 
 /** The AI's integration: what "How far back" prices, and where DeepSeek's first word shows. */
 export const aiIntegration = () => integrationWithId("ai");
 
-export const started = () => S.app?.started === true;
+export const started = () => navigation.app?.started === true;
 
 /** Where his words go, and what each costs: the AI's picks from the latest `/app` refresh, falling back to the initial catalog. */
 export const AI_PICKS = SETUP_CATALOG.aiPicks;
-export const aiPicks = () => S.app?.setup?.aiPicks ?? AI_PICKS;
+export const aiPicks = () => navigation.app?.setup?.aiPicks ?? AI_PICKS;
 
 /** The PC's own language, named in English: what `init --language` writes his memory in. */
 export function memoryLanguage() {
@@ -234,18 +255,65 @@ export function hasMissingScreenPermission() {
   );
 }
 
-/** Which answers make a step unnecessary: the AI's only once it works, so a broken one keeps its step.
+/** Whether Memory AI is ready (not deferred and working). */
+export const isMemoryAiReady = () => {
+  const { settings } = navigation;
+  return (
+    started() &&
+    settings?.aiDeferred !== true &&
+    aiIntegration()?.state === "working"
+  );
+};
+
+/** Whether History ("How far back") is eligible: ready Memory AI, readable connected input, and no picked range. */
+export const isHistoryEligible = () =>
+  isMemoryAiReady() && hasEnabledSources() && !isKnown("far");
+
+/** Whether first-run setup is still unfinished according to the durable machine-local cursor. */
+export const hasUnfinishedFirstRun = () =>
+  started() &&
+  navigation.app?.phonePaired !== true &&
+  typeof navigation.setupCursor === "string" &&
+  navigation.setupCursor !== "" &&
+  navigation.setupCursor !== "done";
+
+/** Whether the History page is pricing a paid engine (requires explicit selection and a valid current estimate). */
+export const isPaidHistory = () => {
+  const choices = aiIntegration()?.howFarBack?.choices ?? [];
+  const engine = navigation.settings?.engine;
+  return (
+    engine === "openrouter" ||
+    engine === "both" ||
+    choices.some((c) => c.usd !== undefined)
+  );
+};
+
+/** Which answers make a step unnecessary: the AI's only once it works (or was deliberately deferred), so a broken one keeps its step.
  * @param {string} id */
 export function isKnown(id) {
   switch (id) {
     case "ai": {
-      return started() && S.ai === null && aiIntegration()?.state === "working";
+      const { settings } = navigation;
+      return (
+        started() &&
+        navigation.ai === null &&
+        (settings?.aiDeferred === true || aiIntegration()?.state === "working")
+      );
     }
     case "backup": {
-      return S.hasBackup === true && S.backupKey === null;
+      return (
+        navigation.hasBackup === true &&
+        navigation.backupKey === null &&
+        navigation.app?.backupKeyUnsaved !== true
+      );
     }
     case "far": {
-      return aiIntegration()?.howFarBack?.picked !== undefined;
+      const { settings } = navigation;
+      return (
+        aiIntegration()?.howFarBack?.picked !== undefined ||
+        (typeof settings?.backfillFrom === "string" &&
+          settings.backfillFrom !== "")
+      );
     }
     case "computer_screen": {
       return started() && !hasMissingScreenPermission();
@@ -256,7 +324,7 @@ export function isKnown(id) {
   }
 }
 
-/** Older tabs kept the pairing page under its former name. */
+/** Older tabs kept the pairing page under its former name. @param {string | null} id */
 export const savedStepOf = (id) =>
   id === "you" ? "ai" : id === "phone" ? "pair" : id;
 
@@ -264,12 +332,20 @@ export const needsIdentity = () =>
   stepNow() === "ai" && !started() && !isYouConfirmed();
 
 export const live = () => {
-  const { explicitStep } = /** @type {{ explicitStep: string }} */ (
-    /** @type {unknown} */ (S)
-  );
+  const { explicitStep } = navigation;
   /** @type {string[]} */
   const steps = FIRST_RUN_STEPS.filter(
-    (id) => id === explicitStep || !isKnown(id)
+    (id) =>
+      id === explicitStep ||
+      (!isKnown(id) &&
+        !(
+          id === "backup" &&
+          navigation.current === "pair" &&
+          navigation.checkedFolders &&
+          navigation.folders.length === 0 &&
+          navigation.backupWhy === ""
+        ) &&
+        (id !== "far" || isHistoryEligible() || navigation.current === "far"))
   );
   if (started() && hasMissingScreenPermission()) {
     steps.splice(1, 0, "computer_screen");
@@ -285,19 +361,56 @@ export const live = () => {
   return steps;
 };
 
+/** Where "Set up later" on Sources goes: bypasses the rest of Apps and History to Backup in first run, or ends an explicit visit. */
+export function skipAppsDestination() {
+  if (navigation.explicitStep !== "") {
+    return null;
+  }
+  const afterApps = Math.max(
+    FIRST_RUN_STEPS.indexOf("far"),
+    FIRST_RUN_STEPS.indexOf("messaging"),
+    FIRST_RUN_STEPS.indexOf("sources")
+  );
+  if (afterApps === -1) {
+    return null;
+  }
+  return live().find((id) => FIRST_RUN_STEPS.indexOf(id) > afterApps) ?? null;
+}
+
 /** Saving an answer can remove the current page before the next page is selected. Returns null past the last step.
- * `far` stays inline inside the deferred source-connection flow (`sources -> messaging -> far`) when sources are enabled and no
- * historical range has been picked yet. */
+ * Driven by entry intent (`explicitStep` vs first-run), never catalog membership. */
 export function nextStep() {
-  const current = stepNow();
+  if (navigation.recoveringKey === true) {
+    return null;
+  }
+  const current =
+    navigation.explicitStep === "" &&
+    FIRST_RUN_STEPS.includes(navigation.current)
+      ? navigation.current
+      : stepNow();
+  if (navigation.explicitStep !== "") {
+    if (current === "sources") {
+      return "messaging";
+    }
+    if (current === "messaging") {
+      return sourceFlow.isAfterSources && isHistoryEligible() ? "far" : null;
+    }
+    if (current === "ai") {
+      return isHistoryEligible() ? "far" : null;
+    }
+    if (current === "computer_screen" && !started()) {
+      return live().find((id) => id === "ai" || id === "pair") ?? null;
+    }
+    return null;
+  }
   if (current === "sources") {
     return "messaging";
   }
-  if (current === "messaging" && hasEnabledSources() && !isKnown("far")) {
+  if (current === "messaging" && isHistoryEligible()) {
     return "far";
   }
-  if (current === "computer_screen" && !isAlone()) {
-    return live().find((id) => id === "ai" || id === "pair") ?? null;
+  if (current === "computer_screen") {
+    return live().find((id) => FIRST_RUN_STEPS.indexOf(id) > 0) ?? null;
   }
   const at = FIRST_RUN_STEPS.indexOf(current);
   if (at === -1) {
@@ -306,23 +419,22 @@ export function nextStep() {
   return live().find((id) => FIRST_RUN_STEPS.indexOf(id) > at) ?? null;
 }
 
-/** The step shown: an explicitly opened outside page stays active; otherwise the reached first-run step or next unanswered.
- * The AI page confirms identity before initialization. */
+/** The step shown: recovery interrupts routing without overwriting explicitStep; explicit visits stay active; otherwise first-run step. @returns {string} */
 export function stepNow() {
-  const all = live();
-  /** @type {string} */
-  let candidate;
-  if (
-    S.explicitStep !== "" &&
-    S.current === S.explicitStep &&
-    all.includes(S.explicitStep)
-  ) {
-    candidate = S.explicitStep;
-  } else {
-    const at = all.indexOf(S.current);
-    candidate = at !== -1 ? S.current : (all[0] ?? "pair");
+  if (navigation.recoveringKey === true) {
+    return "backup";
   }
-  return candidate;
+  const all = live();
+  if (all.includes(navigation.current)) return navigation.current;
+  // A separate visit can finish the saved page. Resume forward, as on Mac.
+  const at = FIRST_RUN_STEPS.indexOf(navigation.current);
+  return (
+    (at !== -1
+      ? FIRST_RUN_STEPS.slice(at + 1).find((id) => all.includes(id))
+      : undefined) ??
+    all.at(0) ??
+    "pair"
+  );
 }
 
 /** Whether the foot's one answer can't be pressed: one runs, Life stopped answering (closing the finished page needs no
@@ -351,7 +463,7 @@ export function isAnswerOff() {
   );
 }
 
-/** The step's place among the ones he still has to answer. */
+/** The step's place among the ones he still has to answer. @returns {number} */
 export const stepAt = () => live().indexOf(String(stepNow()));
 
 const sourceFlow = /** @type {{ isAfterSources: boolean }} */ (
@@ -364,46 +476,54 @@ export function keepAfterSources(isAfterSources) {
   storage?.setItem("afterSources", String(isAfterSources));
 }
 
-/** The Messaging page reached from Sources: it has a Back and the flow's dots; opened by itself it has neither. */
+/** The Messaging or History page reached from explicit Sources: it has a Back and the flow's dots; opened by itself it has neither. */
 export const isInSourceFlow = () =>
-  stepNow() === "messaging" && sourceFlow.isAfterSources;
+  navigation.explicitStep !== "" &&
+  (stepNow() === "messaging" || stepNow() === "far") &&
+  sourceFlow.isAfterSources;
 
-/** A page opened by itself (the closing screen, the tray, a Mac step): Back has nowhere to go, and its answer closes it. The
- * computer's screen is one of setup's pages too: alone once Life is set up. */
+/** A page opened by itself (the closing screen, the tray, a Mac step): Back has nowhere to go, and its answer closes it.
+ * Driven by entry intent (`explicitStep`), never catalog membership. */
 export const isAlone = () => {
-  const { explicitStep } = /** @type {{ explicitStep: string }} */ (S);
-  return (
-    explicitStep !== "" &&
-    explicitStep === stepNow() &&
-    explicitStep !== "far" &&
-    !isInSourceFlow() &&
-    !FIRST_RUN_STEPS.some((step) => step === explicitStep) &&
-    (explicitStep !== "computer_screen" || started())
-  );
+  if (navigation.recoveringKey === true) {
+    return true;
+  }
+  const { explicitStep } = navigation;
+  if (explicitStep === "") {
+    return false;
+  }
+  if (explicitStep === "sources" || isInSourceFlow()) {
+    return false;
+  }
+  if (explicitStep === "computer_screen" && !started()) {
+    return false;
+  }
+  return explicitStep === stepNow();
 };
 
-/** Progress dots shown in the footer: first-run steps during initial setup, `sources -> messaging -> far` during deferred source
- * connection, and empty on standalone outside pages (backup, langs, address, agents). */
+/** Maps a step id to its progress dot key (`sources` and `messaging` share one dot).
+ * @param {string} step */
+export const progressDotKeyOf = (step) =>
+  step === "messaging" ? "sources" : step;
+
+/** Progress dots shown in the footer: first-run steps (grouping `sources` and `messaging` under one dot),
+ * standalone Connect apps (`sources` + eligible `far`), and empty on standalone outside pages. */
 export function progressSteps() {
-  const current = String(stepNow());
-  if (
-    !FIRST_RUN_STEPS.some((id) => id === "sources") &&
-    (current === "sources" || current === "far" || isInSourceFlow())
-  ) {
-    return isKnown("far") || !hasEnabledSources()
-      ? ["sources", "messaging"]
-      : ["sources", "messaging", "far"];
-  }
-  const { explicitStep } = /** @type {{ explicitStep: string }} */ (
-    /** @type {unknown} */ (S)
-  );
-  if (
-    isAlone() ||
-    (explicitStep !== "" && !FIRST_RUN_STEPS.some((id) => id === current))
-  ) {
+  if (navigation.recoveringKey === true || isAlone()) {
     return [];
   }
-  return live();
+  const current = String(stepNow());
+  if (navigation.explicitStep !== "") {
+    if (navigation.explicitStep === "sources" || isInSourceFlow()) {
+      return isHistoryEligible() || current === "far"
+        ? ["sources", "far"]
+        : ["sources"];
+    }
+    return [];
+  }
+  const steps = live();
+  const hasSources = steps.includes("sources");
+  return steps.filter((id) => !(id === "messaging" && hasSources));
 }
 
 /** The sources setup offers (`isHiddenInSetup` is the server's), Google first; macOS ones are never served here (`appHere`). */
@@ -430,14 +550,17 @@ export function messagingApps() {
   return ints.filter((x) => x.group === "messaging");
 }
 
+/** Readable connected inputs (sources or messaging): never counts checked boxes (`S.picked`) or broken/off rows. */
 export const hasEnabledSources = () => {
   const { settings } = /** @type {{ settings?: { sources?: string[] } }} */ (
     /** @type {unknown} */ (S)
   );
+  const isConnected = (/** @type {{ state?: string }} */ x) =>
+    x.state === "working" || x.state === "connecting";
   return (
     (settings?.sources?.includes("whatsapp") ?? false) ||
-    sources().some((x) => x.state !== "off") ||
-    messagingApps().some((x) => x.state !== "off")
+    sources().some(isConnected) ||
+    messagingApps().some(isConnected)
   );
 };
 
@@ -447,15 +570,26 @@ export const provider = () => {
   return folder?.name?.split(" ")[0] ?? "your cloud";
 };
 
-/** The range "How far back" would read from: Life's pick from the server until he picks another. */
+/** The range "How far back" would read from: paid choices require explicit selection and a valid current USD estimate. */
 export function picked() {
   const choices = aiIntegration()?.howFarBack?.choices ?? [];
   if (choices.length === 0) {
     return null;
   }
+  if (isPaidHistory()) {
+    if (typeof navigation.far !== "string" || navigation.far === "") {
+      return null;
+    }
+    const chosen = choices.find((c) => c.from === navigation.far) ?? null;
+    return chosen !== null &&
+      typeof chosen.usd === "number" &&
+      Number.isFinite(chosen.usd)
+      ? chosen
+      : null;
+  }
   return (
-    choices.find((c) => c.from === S.far) ??
-    choices.find((c) => c.pick) ??
+    choices.find((c) => c.from === navigation.far) ??
+    choices.find((c) => c.pick === true) ??
     choices[0]
   );
 }
@@ -571,6 +705,7 @@ export function hasPairedPendantIn(ints) {
 export function enterPair(app) {
   const state =
     /** @type {{
+     *   activityScan?: unknown,
      *   checkingPair: boolean,
      *   code: string,
      *   codeExpired: boolean,
@@ -587,6 +722,7 @@ export function enterPair(app) {
      *   saveWhy: string,
      *   settings?: { connector?: { origin?: string } }
      * }} */ (/** @type {unknown} */ (S));
+  state.activityScan = undefined;
   clearTimeout(state.codeTimer);
   state.codeTimer = 0;
   state.pairEpoch = (state.pairEpoch ?? 0) + 1;

@@ -15,7 +15,7 @@ import os
 enum SetupWindow {
     /// The window and its model, kept between openings: opening setup again brings back the same one, with its place in the
     /// steps.
-    @MainActor private static var window: NSWindow?
+    @MainActor private(set) static var window: NSWindow?
     @MainActor private(set) static var setup: Setup?
     @MainActor private static var closing: (any NSObjectProtocol)?
 
@@ -71,6 +71,7 @@ enum SetupWindow {
         if !isOpen {
             isFirstRun =
                 !isHelper
+                && effectiveStep == nil
                 && (supervisor.info.map { Setup.needsSetup($0) }
                     ?? !UserDefaults.standard.bool(forKey: Setup.reachedEnd))
         }
@@ -85,13 +86,7 @@ enum SetupWindow {
                 pageID: effectiveStep, permissionRow: isHelper ? nil : permissionRow)
             setup.onEnd = { ended($0, supervisor: supervisor) }
             setup.onBackupKey = {
-                if let key = setup.backupKey {
-                    Keychain.saveSyncedBackupKey(key, place: setup.folder?.name ?? "Backup")
-                }
                 if !isOpen { showUnsavedKey(supervisor: supervisor) }
-            }
-            setup.onPrepareMove = {
-                Keychain.backfillSyncedBackupKey()
             }
             self.setup = setup
             if effectiveStep == nil, !UserDefaults.standard.bool(forKey: Setup.returningFromSettings) {
@@ -112,7 +107,7 @@ enum SetupWindow {
     @MainActor @discardableResult
     static func showUnsavedKey(supervisor: Supervisor) -> Bool {
         guard setup?.backupKey != nil else { return false }
-        show(supervisor: supervisor, step: SetupStep.backup.rawValue)
+        show(supervisor: supervisor, step: nil)
         return true
     }
 
@@ -158,7 +153,7 @@ enum SetupWindow {
 
     @MainActor
     private static func finishNatively(_ closingState: Setup.ClosingState, supervisor: Supervisor, window: NSWindow) {
-        guard isFirstRun, OverviewWindow.window == nil else {
+        guard isFirstRun, setup?.endedFirstRun == true, OverviewWindow.window == nil else {
             window.close()
             OverviewWindow.show(supervisor: supervisor)
             return
@@ -208,7 +203,7 @@ enum SetupWindow {
 extension SetupHost {
     /// This Mac's: the helper, his default browser, the setup window, the app's own defaults.
     static func mac(supervisor: Supervisor) -> SetupHost {
-        let progress = SetupProgress { await Helper.run($0) }
+        let progress = SetupProgress { await Helper.runCancellable($0, timeout: .seconds(15)) }
         return SetupHost(
             progress: progress,
             run: {
@@ -357,6 +352,19 @@ extension SetupHost {
         }
         promptedPermissions.remove(id)
         return true
+    }
+
+    /// The second Mac's Allow for its screen, read by a new process: this one keeps macOS's first answer until it quits.
+    @MainActor
+    static func allowScreenOnSecondMac() async {
+        let missing = await Helper.satelliteStatus()?.missingPermissions
+        switch ScreenAllowStep(missing: missing, hasAsked: promptedPermissions.contains(.screenRecording)) {
+        case .nothing: return
+        case .openSettings: await askMacPermission(.screenRecording, currentState: .denied)
+        case .clearThenAsk:
+            let isCleared = await clearMacPermission(.screenRecording)
+            await askMacPermission(.screenRecording, currentState: isCleared ? .off : .denied)
+        }
     }
 
     /// Prompts for or opens System Settings for a single permission row from Life.app's own runtime.

@@ -23,7 +23,6 @@ import com.ericedouard.life.connection.PhoneNetwork
 import com.ericedouard.life.connection.ReachStore
 import com.ericedouard.life.connection.WebAddressProver
 import com.ericedouard.life.connection.SystemComputerNotice
-import com.ericedouard.life.thread.AskRequest
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
@@ -37,7 +36,7 @@ import com.ericedouard.life.thread.PhoneRings
 import com.ericedouard.life.thread.ReminderAnswer
 import com.ericedouard.life.thread.ReminderAnswered
 import com.ericedouard.life.thread.answerReminderResult
-import com.ericedouard.life.thread.askLife
+import com.ericedouard.life.thread.stopNotified
 import com.ericedouard.life.cards.setAppointmentKept
 import com.ericedouard.life.thread.ringing
 import com.ericedouard.life.dictation.ComposerUpload
@@ -58,6 +57,13 @@ import com.ericedouard.life.spokenask.HeyLifeThreadUpdate
 import com.ericedouard.life.spokenask.LiveOpusPacket
 import com.ericedouard.life.home.HomeGlanceStore
 import com.ericedouard.life.home.HomeWidget
+import com.ericedouard.life.livevoice.LifeLiveVoiceTransport
+import com.ericedouard.life.livevoice.LiveVoiceAudio
+import com.ericedouard.life.livevoice.LiveVoiceAudioEngine
+import com.ericedouard.life.livevoice.LiveVoiceAudioProxy
+import com.ericedouard.life.livevoice.LiveVoicePresenceStore
+import com.ericedouard.life.livevoice.LiveVoiceService
+import com.ericedouard.life.livevoice.LiveVoiceSession
 import com.ericedouard.life.location.FixStore
 import com.ericedouard.life.location.LocationSwitch
 import com.ericedouard.life.maclink.AppMacLink
@@ -87,6 +93,7 @@ import com.ericedouard.life.pendant.PendantTileState
 import com.ericedouard.life.pendant.PendantWidget
 import com.ericedouard.life.press.ButtonReport
 import com.ericedouard.life.press.PressCoordinator
+import com.ericedouard.life.press.PressMode
 import com.ericedouard.life.pendant.RecordingState
 import com.ericedouard.life.pendant.SystemPendantNotices
 import com.ericedouard.life.pendant.UploadWorker
@@ -124,7 +131,6 @@ import com.ericedouard.life.settings.items
 import com.ericedouard.life.settings.text
 import com.ericedouard.life.settings.privacy.ProfileChanges
 import com.ericedouard.life.settings.SettingsModel
-import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.settings.phone.AndroidDeviceSignals
 import com.ericedouard.life.settings.phone.CRASH_OUTBOX_DIR
 import com.ericedouard.life.settings.phone.CrashAndErrorReporter
@@ -284,8 +290,10 @@ class Store(private val context: Context) {
         if (healthStore.isEnabled.value) HealthSyncWorker.schedule(context)
         settlePushToken()
         scope.launch { maybeSendHeartbeat(force = true) }
+        refreshReportedPendantIfNotConnected()
     }, moved = {
         syncVoicePairingId()
+        reportedPendant.syncPairing(currentVoicePairingId())
         lastHealthSyncAttemptMs = 0L
         healthStore.reset()
         HealthSyncWorker.cancel(context)
@@ -305,11 +313,7 @@ class Store(private val context: Context) {
     val pendant = PendantStore(prefs)
     val omiUpdater = OmiUpdater(
         pendant,
-        report = { report ->
-            scope.launch {
-                PhoneProgressReporter.send(api(), report, isSharingEnabled = diagnosticConsent.isAnalyticsOn)
-            }
-        },
+        report = ::reportProgress,
     )
     val phoneBuild: String = com.ericedouard.life.BuildConfig.VERSION_CODE.toString()
 
@@ -318,16 +322,18 @@ class Store(private val context: Context) {
     )
 
     fun reportUiFailure(surface: String, action: String) {
+        val period = diagnosticConsent.diagnosticsPeriod ?: return
         val report = uiFailures.record(surface, action) ?: return
         scope.launch {
-            PhoneProgressReporter.send(api(), report, isSharingEnabled = diagnosticConsent.isDiagnosticsOn)
+            PhoneProgressReporter.send(api(), report, isSharingEnabled = period === diagnosticConsent.diagnosticsPeriod)
         }
     }
 
     fun reportProgress(report: com.ericedouard.life.settings.phone.PhoneReport?) {
+        val period = diagnosticConsent.usagePeriod ?: return
         val valid = report ?: return
         scope.launch {
-            PhoneProgressReporter.send(api(), valid, isSharingEnabled = diagnosticConsent.isAnalyticsOn)
+            PhoneProgressReporter.send(api(), valid, isSharingEnabled = period === diagnosticConsent.usagePeriod)
         }
     }
     val setup = SetupStore(prefs)
@@ -362,7 +368,29 @@ class Store(private val context: Context) {
     fun proveWebAddress() {
         scope.launch(Dispatchers.IO) { webAddressProver.prove() }
     }
-    val pendantAlerts = PendantAlerts(prefs, SystemPendantNotices(context), { pendant.isSyncOn && pendant.recorder != null }, pendant::kind) { settings.phone.value }
+    val reportedPendant = com.ericedouard.life.pendant.ReportedPendantStore(
+        api = { pairing.pairing?.let { com.ericedouard.life.pendant.ReportedPendantAPI(it, voiceHttp(it)) } },
+        pairingId = ::currentVoicePairingId,
+        prefs = prefs,
+    )
+
+    fun isPendantElsewhere(): Boolean =
+        reportedPendant.isHeldElsewhere(
+            isConnectedHere = pendant.status.value.link.isConnectedHere,
+            hasKnownPendant = pendant.chosen.value != null,
+        )
+
+    fun refreshReportedPendantIfNotConnected() {
+        val connected = pendant.status.value.link.isConnectedHere
+        if (connected) return
+        scope.launch { reportedPendant.refreshOnce(isConnectedHere = false) }
+    }
+
+    val pendantAlerts = PendantAlerts(
+        prefs, SystemPendantNotices(context),
+        { pendant.isSyncOn && pendant.recorder != null && !isPendantElsewhere() },
+        pendant::kind,
+    ) { settings.phone.value }
     val outbox by lazy { Outbox(context.filesDir) }
     val homeGlance = HomeGlanceStore(File(context.filesDir, "home-glance")) { pairing.load()?.pairingId }.resetWith {
         clear()
@@ -389,9 +417,61 @@ class Store(private val context: Context) {
     /** Work that outlives a screen: a turned one never loses his change. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    /** Updated by `Shell` while the app is in the foreground; live voice never starts from the background. */
+    @Volatile var isAppInFront: Boolean = false
+
+    /** Set by `App` so live voice `asked` and `answered` events refresh the thread. */
+    @Volatile var onLiveVoiceRefreshThread: (() -> Unit)? = null
+
+    /** Set by `App` so starting live voice stops any active dictation (keeping its words). */
+    @Volatile var onBeforeLiveVoiceStart: (() -> Unit)? = null
+
+    /** True when a test/picture audio override is active (no mic permission needed). */
+    val hasLiveVoiceAudioOverride: Boolean get() = liveVoiceAudioOverride != null
+
+    val liveVoicePresence = LiveVoicePresenceStore(prefs)
+
+    private val liveVoiceAudioEngine by lazy {
+        LiveVoiceAudioEngine(context, scope, quietOutbox, ::currentVoicePairingId)
+    }
+
+    internal val liveVoiceAudioProxy: LiveVoiceAudio = LiveVoiceAudioProxy {
+        liveVoiceAudioOverride ?: liveVoiceAudioEngine
+    }
+
+    val liveVoice: LiveVoiceSession by lazy {
+        LiveVoiceService.onEndRequested = { liveVoice.end(sendEnd = true) }
+        LiveVoiceSession(
+            scope = scope,
+            transport = LifeLiveVoiceTransport(::api),
+            audio = liveVoiceAudioProxy,
+            onRefreshThread = { onLiveVoiceRefreshThread?.invoke() },
+            onPresenceChanged = liveVoicePresence::save,
+            onActiveChanged = { active ->
+                if (active) {
+                    if (isAppInFront && liveVoiceAudioOverride == null) LiveVoiceService.start(context)
+                } else {
+                    LiveVoiceService.stop(context)
+                }
+            },
+            onBeforeStart = {
+                com.ericedouard.life.settings.PluginVoiceCache.stopActiveSample()
+                onBeforeLiveVoiceStart?.invoke()
+            },
+            readScreenInFront = { readScreenInFront?.invoke() },
+            initialInfo = liveVoicePresence.load(),
+        ).resetWith { onPairingChanged(liveVoicePresence.load()) }
+    }
+
+    internal fun startLiveVoiceFromAct() {
+        if (isAppInFront) liveVoice.start(greets = true)
+    }
+
     /** What stands in front of him now (`App.screenInFront`); nothing with no window up. */
     var readScreenInFront: (() -> AskedFrom?)? = null
-    private val heyLifeAskTransport by lazy { HeyLifeAskTransport(scope, ::api, { readScreenInFront?.invoke() }) }
+    private val heyLifeAskTransport by lazy {
+        HeyLifeAskTransport(scope, ::api, { readScreenInFront?.invoke() }, onLiveVoiceAct = ::startLiveVoiceFromAct)
+    }
 
     private val liveAudio: HeyLifeAudioController = HeyLifeAudioController(
         context = context,
@@ -401,7 +481,7 @@ class Store(private val context: Context) {
         httpClientFor = { voiceHttp(it) },
         api = ::api,
         isPlaybackHeard = { playbackOrNull?.isHeardByPendant == true },
-        isDictating = { dictationCapture.isRecording },
+        isDictating = { dictationCapture.isRecording || liveVoice.isConversationActive },
         quietOutbox = { quietOutbox },
         hapticsEnabled = { settings.phone.value.isHapticsOn != false },
         encodeOggOpus = { packets ->
@@ -419,12 +499,19 @@ class Store(private val context: Context) {
         cancelTurn = { wakeStartMs, wroteAtMs, cancelReason ->
             heyLifeAskTransport.cancelTurn(wakeStartMs, wroteAtMs, cancelReason)
         },
-        stopTurn = { _, wakeStartMs -> heyLifeAskTransport.stopTurn(wakeStartMs) },
     )
 
     init {
         // An alert whose level he turned off goes at once, not at the next copy.
         scope.launch(Dispatchers.IO) { settings.phone.collect { pendantAlerts.levelsChanged() } }
+        // Keep the last-connected-here instant fresh on connect, disconnect while known, and launch if already connected.
+        scope.launch(Dispatchers.Default) {
+            var seenInitial = false
+            pendant.status.map { it.link.isConnectedHere }.distinctUntilChanged().collect { connected ->
+                if (connected || (seenInitial && pendant.chosen.value != null)) reportedPendant.noteLocalConnection()
+                seenInitial = true
+            }
+        }
         scope.launch(Dispatchers.Default) { PendantWidget.follow(context, this@Store) }
         scope.launch(Dispatchers.Default) {
             combine(pendant.status, pendant.chosen, pendant.syncOn) { status, chosen, isSyncOn ->
@@ -451,6 +538,7 @@ class Store(private val context: Context) {
                 val nowPaused = status.recording is RecordingState.Paused
                 if (nowPaused && !paused) liveAudio.liveAudio.clear()
                 paused = nowPaused
+                presses.onModeEvidence(PressMode.of(status.recording))
                 liveAudio.onPendantLinkChanged(status.link.isUp)
             }
         }
@@ -460,6 +548,7 @@ class Store(private val context: Context) {
                 val now = SystemClock.elapsedRealtime()
                 val durationSeconds = ((now - changedAtMs).coerceAtLeast(0L)) / 1000.0
                 changedAtMs = now
+                if (isOnline) presses.flushPaused()
                 reportProgress(
                     com.ericedouard.life.settings.phone.PhoneReport.networkStateChanged(
                         state = if (isOnline) "online" else "offline",
@@ -483,13 +572,23 @@ class Store(private val context: Context) {
                             view.hiddenInLife?.let { it.personRefs + it.allHiddenMatterIDs }.orEmpty()
                     )
                 }
-                val diagnosticsOn = view.setting("reporting.diagnostics")?.value?.isOn == true
-                val analyticsOn = view.setting("reporting.analytics")?.value?.isOn == true
-                diagnosticConsent.update(isDiagnosticsOn = diagnosticsOn, isAnalyticsOn = analyticsOn)
+                fun choice(key: String) = (view.setting(key)?.takeUnless { it.isUnavailable }?.value as? JsonPrimitive)
+                    ?.takeUnless { it.isString }?.booleanOrNull
+                val before = diagnosticConsent.diagnosticsPeriod
+                diagnosticConsent.update(
+                    choice(DiagnosticConsent.ERRORS), view.diagnosticsSince,
+                    choice(DiagnosticConsent.USAGE), view.analyticsSince,
+                )
+                if (before !== diagnosticConsent.diagnosticsPeriod) uiFailures.reset()
                 pairing.load()?.let { wording.follow(view, it.endpoint.origin, it.endpoint.clientId) }
-                if (diagnosticsOn || analyticsOn) scope.launch(Dispatchers.IO) { flushReports() }
+                if (diagnosticConsent.isDiagnosticsOn || diagnosticConsent.isAnalyticsOn) scope.launch(Dispatchers.IO) { flushReports() }
                 syncHeyLifeSettings(view)
             },
+            onReportingPick = { key, on ->
+                diagnosticConsent.choosing(key, on)
+                if (key == DiagnosticConsent.ERRORS && !on) uiFailures.reset()
+            },
+            onReportingAnswer = diagnosticConsent::answered,
             onTranscriptionOff = { liveAudio.liveAudio.transcription(false) },
             beforeRead = { unlockStore.beginRead() },
             afterRead = { view, token -> unlockStore.read(view, token as? UnlockStore.ReadToken) },
@@ -576,13 +675,14 @@ class Store(private val context: Context) {
     /** Bounded crash/error outbox cleared on unpair/re-pair or when `reporting.diagnostics` turns OFF. */
     val crashOutbox by lazy { CrashOutbox(File(context.noBackupFilesDir, CRASH_OUTBOX_DIR)) }
 
-    /** Persisted `reporting.diagnostics` / `reporting.analytics` consent boundary for O3 reporting. */
+    /** Live `reporting.diagnostics` / `reporting.analytics` consent boundary for O3 reporting. */
     val diagnosticConsent by lazy { DiagnosticConsent(prefs, crashOutbox) }
 
     private val reportJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     private fun clearReports() {
         diagnosticConsent.clear()
+        uiFailures.reset()
         prefs.edit { remove(HEARTBEAT_SCHEDULE_KEY) }
     }
 
@@ -591,19 +691,20 @@ class Store(private val context: Context) {
 
     /** Collects post-consent historical exits and flushes pending reports gated on current consent. */
     suspend fun flushReports() = withContext(Dispatchers.IO) {
+        val errors = diagnosticConsent.diagnosticsPeriod
+        val usage = diagnosticConsent.usagePeriod
         val reportsApi = voiceReports() ?: return@withContext
-        val diagOn = diagnosticConsent.isDiagnosticsOn
-        val analyticsOn = diagnosticConsent.isAnalyticsOn
-        val sinceMs = diagnosticConsent.diagnosticsSinceMs
-        if (diagOn && sinceMs > 0L) {
+        val diagOn = errors != null
+        val analyticsOn = usage != null
+        val sinceMs = errors?.since ?: 0L
+        if (errors != null) {
             val newest = CrashAndErrorReporter.collectHistoricalExits(
                 context = context,
-                outbox = crashOutbox,
+                consent = diagnosticConsent,
+                period = errors,
                 lastSeenTimestampMs = diagnosticConsent.lastExitTimestampMs,
-                isAllowed = true,
-                consentSinceMs = sinceMs,
             )
-            if (newest > diagnosticConsent.lastExitTimestampMs) {
+            if (errors === diagnosticConsent.diagnosticsPeriod && newest > diagnosticConsent.lastExitTimestampMs) {
                 diagnosticConsent.lastExitTimestampMs = newest
             }
         }
@@ -612,7 +713,11 @@ class Store(private val context: Context) {
             isDiagnosticsAllowed = diagOn,
             isEventsAllowed = analyticsOn,
             diagnosticsConsentSinceMs = sinceMs,
-        ) { path, bodyJson -> reportsApi.postRaw(path, bodyJson) }
+            analyticsConsentSinceMs = usage?.since ?: 0L,
+        ) { path, bodyJson ->
+            val current = if (path == "/diagnostics") errors === diagnosticConsent.diagnosticsPeriod else usage === diagnosticConsent.usagePeriod
+            if (current) reportsApi.postRaw(path, bodyJson) else 0
+        }
     }
 
     /** Sends a capture-health heartbeat when due (every 6 h, zone change, or notable link/storage/write transitions), or immediately when `force` is true (e.g. right after pairing). */
@@ -629,14 +734,14 @@ class Store(private val context: Context) {
                 ?.let { runCatching { reportJson.decodeFromString<HeartbeatSchedule>(it) }.getOrNull() }
                 ?: HeartbeatSchedule()
         }
-        val recState = if (status.link.isUp) "recording" else "unknown"
         val decision = current.evaluate(
             connected = status.link.isUp || status.link == PendantLink.Resting,
-            recordingState = recState,
+            recordingState = status.recordingSaid(pendant.kind),
             writeFailure = status.failure == CopyFailure.CantSave,
             storageLow = (freeBytes ?: Long.MAX_VALUE) < HeartbeatSchedule.PHONE_LOW_BYTES,
             nowMillis = nowMs,
             zoneId = zoneId,
+            hasBattery = status.hasLinkBattery,
         ) ?: return@withContext
         val upload = AndroidDeviceSignals.buildHeartbeat(
             reason = decision.reason,
@@ -647,6 +752,7 @@ class Store(private val context: Context) {
             nowMillis = nowMs,
             zoneId = zoneId,
             isLinked = pendant.chosen.value != null,
+            kind = pendant.kind,
         )
         val code = reportsApi.postHeartbeat(upload)
         if (code in 200..299) {
@@ -699,6 +805,7 @@ class Store(private val context: Context) {
         namedVoices.clear()
         clearWakeDetector()
         clearHeyLife()
+        reportedPendant.clearPairing()
     }
 
     internal fun clearHeyLife() {
@@ -710,15 +817,26 @@ class Store(private val context: Context) {
     private fun recordsLive() = liveAudio.liveAudio.transcriptionOn == true && pendant.isSyncOn && pendant.recorder != null &&
         pendant.status.value.recording !is RecordingState.Paused
 
-    internal val presses: PressCoordinator by lazy {
-        PressCoordinator(scope, pendant.presses, liveAudio.liveAudio, ::currentVoicePairingId,
+    val presses: PressCoordinator by lazy {
+        PressCoordinator(
+            scope, pendant.presses, liveAudio.liveAudio, ::currentVoicePairingId,
             { pairing.pairing }, ::voiceHttp, ::api, { readScreenInFront?.invoke() }, ::recordsLive,
-            receipt = { SystemPendantNotices(context).pressed() },
+            receipt = { isPaused -> SystemPendantNotices(context).pressed(isPaused) },
             hurry = { UploadWorker.start(context, now = true) },
-            clearReceipt = { SystemPendantNotices(context).clearPress() })
+            clearReceipt = { SystemPendantNotices(context).clearPress() },
+            onLiveVoiceAct = ::startLiveVoiceFromAct,
+            pressStatus = {
+                if (pendant.kind == com.ericedouard.life.pendant.PendantKind.Limitless) pendant.pressStatus?.await() else null
+            },
+            onFastEvent = { fields ->
+                val event = com.ericedouard.life.settings.phone.DiagnosticSanitizer.event("press.fast", fields, System.currentTimeMillis())
+                    ?: return@PressCoordinator
+                scope.launch(Dispatchers.IO) { runCatching { voiceReports()?.postEvent(event) } }
+            },
+        )
     }
 
-    internal fun onButton(report: ButtonReport, paused: Boolean, hurryCopy: () -> Unit) {
+    internal fun onButton(report: ButtonReport, mode: PressMode, hurryCopy: () -> Unit) {
         val pairingAtPress = currentVoicePairingId()
         val generation = pendant.presses.generation
         scope.launch {
@@ -726,10 +844,12 @@ class Store(private val context: Context) {
             val wake = heyLife.state.value?.takeIf {
                 it.phase == com.ericedouard.life.spokenask.SpokenAskState.Phase.Listening
             }
-            presses.receive(report, paused, wake?.wakeStartMs, wake?.firstWakeEndMs, generation) {
+            presses.receive(report, mode, wake?.wakeStartMs, wake?.firstWakeEndMs, generation) {
                 if (wake != null) heyLife.finishAtButton(wake.id, report.at)
                 hurryCopy()
             }
+            // Its mode may have become known while the press was on its way here.
+            if (mode == PressMode.Unknown) presses.onModeEvidence(PressMode.of(pendant.status.value.recording))
         }
     }
 
@@ -803,6 +923,7 @@ class Store(private val context: Context) {
     private fun syncVoicePairingId(newGrant: Boolean = false) {
         val id = currentVoicePairingId()
         if (id != null) pendant.presses.reconnect(id, newGrant)
+        reportedPendant.syncPairing(id)
         _voicePairingId.value = id
     }
 
@@ -856,9 +977,15 @@ class Store(private val context: Context) {
 
     /** Non-blocking hook for live Limitless pages: caches recent Opus packets, runs wake detection, and drives speech end. */
     internal fun onLivePendantPage(page: LimitlessPage) {
-        val chunks = page.audioChunks()
-        if (chunks.isEmpty()) return
         if (currentVoicePairingId() == null) return
+        val chunks = page.audioChunks()
+        cacheLivePage(page, chunks)
+        // After its sound: whoever waits for this page's end finds its words already there.
+        liveAudio.liveAudio.recordPageEnd(page.boot, page.index, page.endsWithStopSession, hasAudio = chunks.isNotEmpty() || page.audioMillis > 0)
+    }
+
+    private fun cacheLivePage(page: LimitlessPage, chunks: List<LimitlessPage.AudioChunk>) {
+        if (chunks.isEmpty()) return
         val now = System.currentTimeMillis()
         val pageOpenedAt = page.openedAt
         val pageUptime = page.uptime
@@ -906,9 +1033,9 @@ class Store(private val context: Context) {
     /** Crash-safe dictation PCM recovery journal (`no_backup.xml` excluded), kept across pairing changes. */
     val dictationRecovery by lazy { DictationRecoveryStore(File(context.filesDir, "dictation-recovery")) }
 
-    /** Captures 16 kHz mono Int16 PCM once, reserves a dictation quiet range, and encodes to Ogg Opus. */
+    /** Captures 16 kHz mono Int16 PCM once and encodes to Ogg Opus. */
     val dictationCapture by lazy {
-        DictationCapture(context, dictationRecovery, quietOutbox, ::currentVoicePairingId, scope = scope)
+        DictationCapture(context, dictationRecovery)
     }
 
     @Volatile private var uploaderPair: Pair<String, ComposerUpload>? = null
@@ -1105,6 +1232,9 @@ class Store(private val context: Context) {
         )
     }
 
+    /** Stop through the open thread, which keeps it until Life confirms it; null while none is open. */
+    var stopInThread: (suspend (askKey: String) -> Boolean)? = null
+
     /** Stop on a running ask (C113) and Remove on an added appointment (C114). */
     val threadActions by lazy {
         ThreadActions(
@@ -1112,7 +1242,7 @@ class Store(private val context: Context) {
             isLocked = { context.getSystemService(KeyguardManager::class.java).isDeviceLocked },
             stopRun = { askKey ->
                 val api = api() ?: return@ThreadActions false
-                attempt { api.askLife(AskRequest(stop = true), askKey) }.isSuccess
+                stopInThread?.invoke(askKey) ?: api.stopNotified(askRecords, askKey, java.time.Instant.now())
             },
             removeAppointment = { appointmentId ->
                 val api = api() ?: return@ThreadActions false
@@ -1275,6 +1405,7 @@ class Store(private val context: Context) {
             if (queue.waiting.isNotEmpty() || currentVoicePairingId()?.let { queue.unmarked(it).isNotEmpty() } == true) {
                 UploadWorker.start(context, now = false)
             }
+            presses.flushPaused()
         }
         registerReset { scope.launch { reminderRinger.forget() } }
         registerReset { unlockStore.paired(pairedMacLink()) }
@@ -1335,6 +1466,8 @@ class Store(private val context: Context) {
         private const val HEARTBEAT_SCHEDULE_KEY = "heartbeatSchedule"
         private const val HEALTH_FOREGROUND_COOLDOWN_MS = 5L * 60_000L
         @Volatile private var shared: Store? = null
+        /** Optional test override so emulator pictures run the real composer with no microphone. */
+        @Volatile var liveVoiceAudioOverride: LiveVoiceAudio? = null
 
         fun of(context: Context) = shared ?: synchronized(this) {
             shared ?: Store(context.applicationContext).also { shared = it }

@@ -16,6 +16,7 @@ import {
   COULD_NOT_FINISH,
   encodeStoredFailure,
   NO_ANSWER,
+  PENDANT_PAUSED,
   PROVIDER_FAILURE,
   presentThreadFailure,
   RUN_FAILURE,
@@ -60,11 +61,13 @@ export const PRE_PROMPT_FAILURE_CATEGORY: Record<
 > = {
   account_mismatch: "ask_refused_account_mismatch",
   account_unavailable: "ask_refused_account_unavailable",
-  model_paused: "ask_refused_check_unavailable",
   check_unavailable: "ask_refused_check_unavailable",
+  isolated_unavailable: "ask_refused_account_unavailable",
   memory_only: "ask_refused_memory_only",
   missing_host_hooks: "ask_refused_missing_host_hooks",
+  model_paused: "ask_refused_check_unavailable",
   model_unavailable: "ask_refused_model_unavailable",
+  previous_work_unconfirmed: "ask_refused_check_unavailable",
   signed_out: "ask_refused_signed_out",
 };
 
@@ -198,17 +201,21 @@ export async function settleMainSessionAnswer(
   }
   const words = await heard.text();
   // A reaction has no text of its own. A spoken notification needs a settled preview.
-  const text =
-    state.words[0]?.isSpoken && heard.reaction && !words.trim()
+  const own = state.followUps.get(entry) ?? state.words[0];
+  const text = words.trim()
+    ? words
+    : own?.isSpoken === true && heard.reaction
       ? `Life replied with ${heard.reaction}.`
-      : words;
+      : own?.isPendantPaused === true
+        ? PENDANT_PAUSED
+        : words;
   if (!(text.trim() || heard.reaction)) {
     return failed(NO_ANSWER, { failure: "ask_no_answer" });
   }
   const refs = [...new Set([...lifeRefsOf(text), ...heard.refs])];
   return {
     answer: {
-      acts: state.acts,
+      acts: entry === state.entry ? state.acts : [],
       entry,
       kind: "reply",
       ...(heard.reaction ? { reaction: heard.reaction } : {}),
@@ -231,7 +238,15 @@ export async function endOfMainTurn(
   runtime: Pick<Runtime, "cancel" | "stop">,
   run: Run & { ref: string },
   stopped: Promise<unknown>,
-  { beginWithin = BEGIN_WITHIN_MS, stopWait = STOP_WAIT } = {}
+  {
+    beginWithin = BEGIN_WITHIN_MS,
+    stopWait = STOP_WAIT,
+    onLate,
+  }: {
+    beginWithin?: number;
+    stopWait?: number;
+    onLate?: () => void;
+  } = {}
 ): Promise<{ end: RunEnd; isEndedSettled: boolean }> {
   const late = Promise.withResolvers<"late">();
   const timer = setTimeout(() => late.resolve("late"), beginWithin);
@@ -249,6 +264,7 @@ export async function endOfMainTurn(
     return { end: first, isEndedSettled: true };
   }
   if (first === "late") {
+    onLate?.();
     runtime.cancel(run.ref).catch(notEnded("cancel"));
   }
   const within = () =>

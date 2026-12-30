@@ -8,7 +8,10 @@ export {
   readOpenRouterKeyUsage,
 } from "./providers/api-engines";
 export {
+  isolatedModelRefOf,
   MAX_TOKENS,
+  readIsolatedModelGateway,
+  readRouterKey,
   type RouterSpent,
   routingOf,
 } from "./providers/api-routes";
@@ -43,9 +46,10 @@ export {
   type OpenRouterCatalogModel,
   openRouterCatalogList,
   openRouterSettingOverlay,
-  openRouterCatalogUntil,
+  cachedOpenRouterCatalog,
   readOpenRouterCatalog,
   readOpenRouterRoute,
+  readIsolatedModel,
   openRouterMemoryStatus,
   retentionLabel,
   isMemoryModelPaused,

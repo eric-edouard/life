@@ -1,11 +1,9 @@
-// The API engines, OpenRouter and allmodels: their models by tier, as routes through the routers (`api-routes.ts`), and
-// OpenRouter's balance.
+// OpenRouter models by tier, routing and account balance.
 import { z } from "zod";
 
 import { OPENROUTER_DEEPSEEK } from "../../core/prices";
 import type { OpenRouterSpeed, Settings } from "../../core/settings";
 import { settings } from "../../core/settings";
-import type { IntegrationTerms } from "../../wire/integration";
 import type { Provider, ProviderCheck, Tier } from "../contract/model-call";
 import { AI_VALUE } from "../contract/model-call";
 import type { Router } from "./api-routes";
@@ -22,31 +20,11 @@ import {
   openRouterMemoryStatus,
 } from "./openrouter-catalog";
 
-/**
- * allmodels' model for every tier, his choice of 28 Oct 2026: DeepSeek V4.1 Flash 1017 abliterated, on the hosts after
- * `@` in his order (`model@host,host`), Refuseless first, Hopper when it fails. Both say they keep no prompts or
- * outputs and both take images (the files step sends them). Experiential Labs, also on allmodels, is left out: it
- * records prompts and responses for 30 days by default (its privacy policy, 16 Sep 2026).
- */
-const DEEPSEEK_FLASH =
-  "deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper";
-/**
- * Its effort by route: both hosts take only none, low, high and max (Hopper xhigh too) and refuse "medium" (checked 28
- * Oct 2026), so the pages think at high. Episodes and extract think at low: on the truth days it held as many true
- * facts, matched more episodes and spent 16% fewer tokens than high (bench of 5 Nov 2026, his OK).
- */
-const ALLMODELS_MODELS: Record<Tier, string> = {
-  deep: `${DEEPSEEK_FLASH}=low`,
-  fast: `${DEEPSEEK_FLASH}=low`,
-  instant: `${DEEPSEEK_FLASH}=none`,
-  judge: `${DEEPSEEK_FLASH}=high`,
-  main: `${DEEPSEEK_FLASH}=high`,
-};
 /** OpenRouter zero-retention hosts, cheapest first: for background memory steps and background agent sessions. */
 export const OPENROUTER_CHEAP_HOSTS = "deepinfra/fp8,morph/fp8";
 
 /**
- * OpenRouter's default model for every tier, his choice of 8 Nov 2026: the same model, not abliterated, about half the price, on
+ * OpenRouter's default model for every tier, his choice of 8 Nov 2026: DeepSeek Flash on
  * fp8 hosts OpenRouter lists as keeping no data; no fallback to another router on refusal or failure.
  * Episodes and extraction (the deep tier) think at low (his choice of 14 Nov 2026, after a bench of 6 low runs against
  * 3 high: as many true facts held, about half as many wrong facts, about 3 fewer episodes found of 61, about 10% fewer
@@ -65,65 +43,27 @@ export const OPENROUTER_MODELS: Record<Tier, string> = {
 };
 
 // A call to an API engine costs the Mac nothing while it waits: on 12 Nov 2026, 103 calls at up to 96 at once on
-// openrouter were each answered by their first host, none refused. allmodels at this many is not measured.
+// openrouter were each answered by their first host, none refused.
 const API_CALLS_AT_ONCE = 32;
-/** An API engine: its calls go through its routes, which name its host and keys. */
-function apiEngine(
-  engine: Router,
-  models: Record<Tier, string>,
-  contextTokens: number,
-  label: string,
-  integration: IntegrationTerms
-): Provider {
-  const routers = [
-    ...new Set(
-      Object.values(models).flatMap((m) =>
-        routesOf(m, engine).map((r) => r.router)
-      )
-    ),
-  ];
-  return {
-    ask: askRoutes,
-    basis: "meteredUsageCost",
-    callsAtOnce: API_CALLS_AT_ONCE,
-    contextTokens,
-    host: new URL(ROUTERS[engine].url).host,
-    integration,
-    isPrepaid: true,
-    keys: routers.map((r) => ({
-      name: ROUTERS[r].key,
-      opens: ROUTERS[r].opens,
-      ...(r === engine ? {} : { optional: true as const }),
-    })),
-    label,
-    models,
-  };
-}
-
-// Context sizes as each lists them (15 Dec 2026): DeepSeek V4.1 Flash 1214 on OpenRouter's hosts and allmodels'
-// abliterated one, 1,048,576.
-export const allmodels = apiEngine(
-  "allmodels",
-  ALLMODELS_MODELS,
-  1_048_576,
-  "allmodels",
-  {
-    privacy:
-      "What Life reads goes to allmodels.io, only to hosts that keep no data.",
-    requirements: [],
-    value: AI_VALUE,
-  }
-);
 /** Default monthly spend cap (USD) seeded when OpenRouter is chosen and no budget is set yet (matches the $20 key cap). */
 const DEFAULT_OPENROUTER_BUDGET_USD = 20;
 
 export const openrouter: Provider = {
-  ...apiEngine("openrouter", OPENROUTER_MODELS, 1_048_576, "OpenRouter", {
+  ask: askRoutes,
+  basis: "meteredUsageCost",
+  callsAtOnce: API_CALLS_AT_ONCE,
+  contextTokens: 1_048_576,
+  host: new URL(ROUTERS.openrouter.url).host,
+  isPrepaid: true,
+  keys: [{ name: ROUTERS.openrouter.key, opens: ROUTERS.openrouter.opens }],
+  label: "OpenRouter",
+  models: OPENROUTER_MODELS,
+  integration: {
     privacy:
       "What Life reads goes to OpenRouter, paid from your credits. Models keep nothing you send, unless marked.",
     requirements: [{ kind: "credits", with: "openrouter" }],
     value: AI_VALUE,
-  }),
+  },
   check: async () => await readCredits(),
   get defaultMemoryStatus() {
     return openRouterMemoryStatus();
@@ -160,6 +100,7 @@ export async function readOpenRouterKeyUsage(
   try {
     const res = await fetch("https://openrouter.ai/api/v1/key", {
       headers: { authorization: `Bearer ${key}` },
+      redirect: "error",
       signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) {
@@ -196,6 +137,7 @@ export async function readCredits(
   try {
     const res = await fetch("https://openrouter.ai/api/v1/credits", {
       headers: { authorization: `Bearer ${key}` },
+      redirect: "error",
       signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) {
@@ -246,9 +188,7 @@ const baseOpenRouterRoute = (): {
   effort: string | undefined;
   model: string;
 } => {
-  const base = routesOf(OPENROUTER_MODELS.main, "openrouter").find(
-    (r): boolean => r.router === "openrouter"
-  );
+  const [base] = routesOf(OPENROUTER_MODELS.main, "openrouter");
   if (!base) {
     throw new Error("the OpenRouter engine names no OpenRouter host");
   }
@@ -276,8 +216,7 @@ export const piRouteOf = (
 };
 
 /**
- * The first route's router and the key Life lacks for it: an API engine skips that router and answers from the
- * next. Undefined for an engine without routers (claude, codex) or when the key is set.
+ * The first route and its missing key. Undefined for an engine without routers (claude, codex) or when the key is set.
  */
 export const missingFirstRouteKeyOf = (
   llm: { engine: string; model: string },

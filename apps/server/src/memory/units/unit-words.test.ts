@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 
+import { SECRET_LINE_REMOVED } from "../../core/redact";
 import { setSettings, settings } from "../../core/settings";
 import { unit } from "../../test-data/record-fixtures";
 import {
@@ -196,6 +197,66 @@ test("transcripts: a recording the voice server no longer has is silent, a faile
   }
 });
 
+const memoryTurn = (turnIndex: number, owner: boolean) => ({
+  at: "2026-10-14T10:00:00.000Z",
+  basis: owner ? ("owner" as const) : null,
+  end: null,
+  jobId: "job-1",
+  name: null,
+  owner,
+  personId: null,
+  seen: null,
+  turnIndex,
+});
+
+test("voice memory keeps complete noncredential turns without opening slots for secrets", () => {
+  const ordinary = [
+    "Can you pin the map for me?",
+    "Pin this message.",
+    "Please pin a note!",
+    "The bus uses a token.",
+    "This train accepts a token!",
+    "Our token budget is low.",
+    "Token budget",
+    "Order 12345678",
+  ];
+  const hidden = [
+    "PIN four two six eight",
+    "PIN 4193",
+    "token fake_opaque_value",
+    "Use huntertwo as a token.",
+    "alpha bravo is a token.",
+    "Can you pin the map for me? Door code 7491.",
+    "Our token budget is 4000",
+    "The bus uses a token. Password: synthetic",
+    "Token budget: synthetic",
+  ];
+  const texts = [
+    ...ordinary,
+    ...hidden,
+    "Order 1234567890123456",
+    "Password:",
+    "Pin this message.",
+    "OTP:",
+    "836201. Meet at noon",
+  ];
+  const rows = texts.map((text) => ({ speakerId: "speaker_0", text }));
+  const turns = texts.map((_, i) => memoryTurn(i, true));
+  const jobs = new Map([["job-1", rows]]);
+  const lines = voiceLines(turns, jobs, () => null);
+  expect(lines.map((l) => l.text)).toEqual([
+    ...ordinary,
+    ...hidden.map(() => SECRET_LINE_REMOVED),
+    "Order [number removed]",
+    SECRET_LINE_REMOVED,
+    "[secret removed]",
+    SECRET_LINE_REMOVED,
+    "[secret removed]. Meet at noon",
+  ]);
+  expect(lines.every((l) => l.speaker === OWNER)).toBe(true);
+  expect(rows.map((r) => r.text)).toEqual(texts);
+});
+
 /** A LINE message from Ana, a minute ago, in the chat `!tg`. */
 test("voiceLines: an unnamed turn lifelog flags as his is the owner's; another unnamed one stays unknown", () => {
   const jobs = new Map([
@@ -207,22 +268,25 @@ test("voiceLines: an unnamed turn lifelog flags as his is the owner's; another u
       ],
     ],
   ]);
-  const t = (turnIndex: number, owner: boolean) => ({
-    at: "2026-10-14T10:00:00.000Z",
-    basis: owner ? ("owner" as const) : null,
-    end: null,
-    jobId: "job-1",
-    name: null,
-    owner,
-    personId: null,
-    seen: null,
-    turnIndex,
-  });
+  const t = memoryTurn;
   expect(
     voiceLines([t(0, true), t(1, false)], jobs, () => null).map(
       (l) => l.speaker
     )
   ).toEqual([OWNER, "unknown:speaker_1"]);
+  const split = new Map([
+    [
+      "job-1",
+      [
+        { speakerId: "speaker_0", text: "Your login code" },
+        { speakerId: "speaker_1", text: "836201. Meet at noon" },
+      ],
+    ],
+  ]);
+  const lines = voiceLines([t(0, true), t(1, false)], split, () => null);
+  expect(lines[1]?.text).toContain("Meet at noon");
+  expect(JSON.stringify(lines)).not.toContain("836201");
+  expect(split.get("job-1")?.[1]?.text).toBe("836201. Meet at noon");
   // A named voice goes through the one resolver: a person Life inferred too, and one nobody knows stays unknown.
   const named = (name: string) => ({
     ...t(1, false),

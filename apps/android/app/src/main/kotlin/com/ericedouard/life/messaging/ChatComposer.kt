@@ -17,7 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenu
@@ -39,7 +38,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -65,8 +63,10 @@ import com.ericedouard.life.files.AttachKey
 import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.files.AttachmentTray
 import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.LandingTextField
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.isReducedMotion
+import com.ericedouard.life.ui.rememberLandedWords
 import com.ericedouard.life.ui.small
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.filterNotNull
@@ -291,6 +291,8 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
 
     fun sendOnce() = sendSlot(slot)
 
+    val landedWords = rememberLandedWords(slot.text)
+    val fadesWords = !isReducedMotion
     LaunchedEffect(dictationState.landed?.id) {
         val landed = dictationState.landed ?: return@LaunchedEffect
         if (app.dictationHost.owner != chatOwner) return@LaunchedEffect
@@ -310,6 +312,7 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
                 typing.isAllowed = typingAllowed
                 typing.changed(words)
             },
+            onInserted = { range, text -> landedWords.land(range, text, fadesWords) },
             onAutoSend = { sendSlot(appliedSlot ?: app.chats.composers[pageTarget]) },
         )
     }
@@ -509,23 +512,23 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
                 if (slot.text.isEmpty()) {
                     BasicText("Message", style = body(brand.muted))
                 }
-                BasicTextField(
-                    value = slot.text,
-                    onValueChange = { words ->
-                        val next = ChatComposerRules.onTextChanged(slot, words, into, model.messages, chat)
-                        applyComposerInput(app.chats.composers, pageTarget, next, into, hasTrayFiles = trayAttachments.isNotEmpty())
-                        sends.clearRefusal()
-                        typingTracker.sync(into, typingAllowed, typing::stop)
-                        typing.isAllowed = typingAllowed
-                        typing.changed(words)
-                    },
-                    textStyle = body(brand.ink),
-                    cursorBrush = SolidColor(brand.ink),
-                    maxLines = 5,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { sendOnce() }),
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                key(pageTarget) {
+                    LandingTextField(
+                        slot.text,
+                        onTextChange = { words ->
+                            val next = ChatComposerRules.onTextChanged(slot, words, into, model.messages, chat)
+                            applyComposerInput(app.chats.composers, pageTarget, next, into, hasTrayFiles = trayAttachments.isNotEmpty())
+                            sends.clearRefusal()
+                            typingTracker.sync(into, typingAllowed, typing::stop)
+                            typing.isAllowed = typingAllowed
+                            typing.changed(words)
+                        },
+                        landedWords,
+                        maxLines = 5,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { sendOnce() }),
+                    )
+                }
             }
             if (isThisChatDictating) {
                 DictationMicKey(dictation)
@@ -632,8 +635,9 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
     }
 }
 
+/** What the composer says about itself, in Messaging and the side chat. */
 @Composable
-private fun ComposerNoticeBanner(
+internal fun ComposerNoticeBanner(
     title: String,
     subtitle: String?,
     isWarning: Boolean,

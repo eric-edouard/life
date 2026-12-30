@@ -1309,7 +1309,7 @@ Amended anchors (§2.3) replace the quoted ones once pushed.
   - Files (at 27b2fa5d4; follow renames): `apps/server/src/models/providers/claude.ts`, `apps/server/src/models/providers/codex.ts`, `apps/server/src/models/providers/cli-engines.ts`, `apps/server/src/models/routers.ts`, `apps/server/src/models/prompt-parts.ts`, `apps/server/src/models/llm.test.ts`
 - **`models.agent.provider-routing`** now **B** (Gemini B, Opus B)
   - A anchor: One table maps each tier to a model per provider, the chosen provider is read in one place, and no caller names a model id
-  - Gap to A (scorer why, no fix given at B): One tier→model table per provider, assembled in PROVIDERS, and callers name tiers only. The OpenRouter → allmodels fallback (api-engines.ts:43) is his documented choice of 8 Nov, so it is not a hidden fallback. A fails on the engine being read in several places with a duplicated default.
+  - Gap to A (scorer why, no fix given at B): One tier→model table per provider, assembled in PROVIDERS, and callers name tiers only. A fails on the engine being read in several places with a duplicated default.
   - Files (at 27b2fa5d4; follow renames): `apps/server/src/models/llm.ts`, `apps/server/src/models/providers/claude.ts`, `apps/server/src/models/providers/codex.ts`, `apps/server/src/models/providers/api-engines.ts`, `apps/server/src/memory/run.ts`, `apps/server/src/host/voice-switches.ts`, `apps/server/src/core/settings.ts`
 - **`models.gating.prompt-checks`** now **B** (Gemini B, Opus B)
   - A anchor: `bun run check` runs scripts/prompts-in-code.test.ts, scripts/prompts-doc.test.ts and the model-replay tests over every prompt and provider, with rejection cases for inline prompts, pronouns for the owner and a stale prompts doc

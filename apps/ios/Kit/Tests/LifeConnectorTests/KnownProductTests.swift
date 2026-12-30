@@ -69,7 +69,7 @@ func aKnownProductHasAnAssetAndReadsOnItsTile(product: KnownProduct) {
 @Test func anUnknownProductStaysALetter() {
     #expect([nil, "", "someday", "Claude"].allSatisfy { KnownProduct(id: $0) == nil })
     #expect(
-        KnownProduct(appName: "Claude Code (life)") == .claude && KnownProduct(appName: "allmodels.io") == .allModels)
+        KnownProduct(appName: "Claude Code (life)") == .claude)
     #expect(["Life", "Life for iPhone", "Life for Android"].allSatisfy { KnownProduct(appName: $0) == .life })
     for name in ["Life Coach", "Life 360", "Claude Martin", "Lifeline", "Travel planner", ""] {
         #expect(KnownProduct(appName: name) == nil, "\(name) is not ours to mark")

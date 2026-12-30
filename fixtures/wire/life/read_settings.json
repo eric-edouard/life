@@ -576,9 +576,9 @@
       "control": {
         "kind": "switch"
       },
-      "default": true,
+      "default": false,
       "info": {
-        "default": "On. You can turn this off independently.",
+        "default": "Off for new installations. Earlier versions turned this on by default.",
         "effect": "PostHog sees your connection address and a random ID for this switch. Turn it off to stop future reports and forget the ID.",
         "title": "Share error reports",
         "what": "Life sends the kind of crash or error. AI errors can include the provider family and whether sign-in, an update, a limit or a backup was involved. Account details, model names, reset times, messages, recordings, error text and call stacks stay private."
@@ -588,16 +588,16 @@
       "label": "Share error reports",
       "rules": ["leaves"],
       "section": "general",
-      "value": true
+      "value": false
     },
     {
       "caption": "Send feature counts to PostHog EU",
       "control": {
         "kind": "switch"
       },
-      "default": true,
+      "default": false,
       "info": {
-        "default": "On. You can turn this off independently.",
+        "default": "Off for new installations. Earlier versions turned this on by default.",
         "effect": "PostHog sees your connection address and a random ID for this switch. Turn it off to stop future reports and forget the ID.",
         "title": "Share feature usage",
         "what": "Life tells its developer when you ask Life a question or search messages, and how phone setup, pairing, voice training, sync and computer updates went. It includes the phone app build, the versions before and after an update, time spent, whether audio is dated in the future and how recent the latest transcript is. Your words, results and devices stay private."
@@ -607,16 +607,16 @@
       "label": "Share feature usage",
       "rules": ["leaves"],
       "section": "general",
-      "value": true
+      "value": false
     },
     {
       "caption": "Mac and Windows setup steps to PostHog EU, until done",
       "control": {
         "kind": "switch"
       },
-      "default": true,
+      "default": false,
       "info": {
-        "default": "On until setup is done, with an off switch on setup's first screen.",
+        "default": "Off. You can turn it on before starting setup.",
         "effect": "PostHog sees your connection address and a random ID for this switch. Life stops on its own once Life is set up and a phone is paired. Turn it off to stop and forget the ID.",
         "title": "Share setup progress",
         "what": "While setup is unfinished, Life tells its developer which step you are on, whether a setup step finished, failed or stalled, and how long it took. Your name, answers, accounts and messages stay private."
@@ -626,7 +626,7 @@
       "label": "Share setup progress",
       "rules": ["leaves"],
       "section": "general",
-      "value": true
+      "value": false
     },
     {
       "choices": [
@@ -1154,10 +1154,10 @@
       },
       "default": false,
       "info": {
-        "default": "Off, so nothing appears on your to-do list without your tap.",
-        "effect": "When on, saying you need to buy milk adds it automatically. When off, Life asks on a card first.",
+        "default": "Off, so nothing appears on your to-do list without your tap or explicit ask.",
+        "effect": "When on, a connected assistant can add a spoken to-do directly (up to 20 a day, and off again if you undo one). Life itself does not add them on its own.",
         "title": "Auto-add to-dos",
-        "what": "Lets Life add to-dos you mention aloud directly to your to-do list without asking first."
+        "what": "Lets a connected assistant (such as ChatGPT or Claude) add to-dos you mention aloud directly to your to-do list without asking first."
       },
       "isChanged": false,
       "key": "autoAdd",
@@ -1393,7 +1393,7 @@
       "default": true,
       "info": {
         "default": "On. Turned off, Siri gets nothing from Life.",
-        "effect": "Siri hears what you ask and speaks Life's answer, so both pass through Apple's software and may reach its private cloud. It works only on your unlocked iPhone, and Life acts on it as if you asked in the app; a message in your name still waits for your Send on a card. To find a person, Siri gets the names of up to 100 people you're close to. For the one you ask to see, it also gets how close you are, your last exchange and their picture. Anything you tell Life is shown to you first and needs your yes.",
+        "effect": "Siri hears what you ask and speaks Life's answer, so both pass through Apple's software and may reach its private cloud. It works only on your unlocked iPhone, and Life acts on it as if you asked in the app; if you explicitly ask to send a message to someone Life knows for sure, Life can send it right away unless you set Always ask before sending. To find a person, Siri gets the names of up to 100 people you're close to. For the one you ask to see, it also gets how close you are, your last exchange and their picture. Anything you tell Life is shown to you first and needs your yes.",
         "title": "Siri",
         "what": "Ask Life something, have it do something, tell it something or see a person by talking to Siri."
       },
@@ -1676,6 +1676,24 @@
       "rules": ["disable"],
       "section": "pendant",
       "value": true
+    },
+    {
+      "control": {
+        "kind": "switch"
+      },
+      "default": false,
+      "info": {
+        "default": "Off until you agree to download the models.",
+        "effect": "When on, Life downloads the speech models from Hugging Face and GitHub (no personal data leaves, though those hosts see your IP address). Computers that already have the models keep using them without asking again.",
+        "title": "Local speech models",
+        "what": "Allows Life to download local speech transcription and voice recognition models onto this Mac."
+      },
+      "isChanged": false,
+      "key": "voice.speechModelsConsent",
+      "label": "Local speech models",
+      "rules": ["leaves"],
+      "section": "pendant",
+      "value": false
     },
     {
       "control": {
@@ -2079,10 +2097,6 @@
           "value": "codex"
         },
         {
-          "label": "allmodels.io",
-          "value": "allmodels"
-        },
-        {
           "label": "OpenRouter",
           "value": "openrouter"
         }
@@ -2356,10 +2370,6 @@
           "value": "codex"
         },
         {
-          "label": "allmodels.io",
-          "value": "allmodels"
-        },
-        {
           "label": "OpenRouter",
           "value": "openrouter"
         }
@@ -2608,6 +2618,34 @@
       "rules": ["leaves"],
       "section": "agents",
       "value": false
+    },
+    {
+      "caption": "Applies to new work only. Prior work, including on another computer, can still be running; use Stop in Agents or check a disconnected computer. Isolated needs OpenRouter connected and selected for Ask Life and agents. Tasks with another AI or project override will not start until their AI uses a supported OpenRouter model.",
+      "choices": [
+        {
+          "label": "Full Access",
+          "value": "full"
+        },
+        {
+          "label": "Isolated",
+          "value": "isolated"
+        }
+      ],
+      "control": {
+        "kind": "pills"
+      },
+      "default": "full",
+      "info": {
+        "default": "Full Access.",
+        "effect": "Full Access uses your computer, connected services and paired devices with your existing permissions. Isolated uses Life tools in a protected workspace and needs a supported OpenRouter model.",
+        "title": "Access for new agent work",
+        "what": "Chooses what new agent work can reach when it starts."
+      },
+      "isChanged": false,
+      "key": "agentAccess",
+      "label": "Access for new agent work",
+      "section": "agents",
+      "value": "full"
     },
     {
       "caption": "For Ask Life and other agents unless you choose a different model for them.",

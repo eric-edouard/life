@@ -90,7 +90,21 @@ test("settings-phone-backup-route: the settings block names settings' keys or hi
     body: { keys: ["phone.appearance", "connection"] },
     kind: "settings",
   });
-  for (const json of ['{"keys":["appear"]}', '{"aura":{}}']) {
+  // A plugin's settings are listed by `read_settings` too: its switch, its chats and its own fields.
+  const plugin = [
+    "plugin.made-up._enabled",
+    "plugin.made-up._chats",
+    "plugin.made-up.voice",
+  ];
+  expect(
+    parseBlock({ json: JSON.stringify({ keys: plugin }), kind: "settings" }, 1)
+  ).toEqual({ body: { keys: plugin }, kind: "settings" });
+  for (const json of [
+    '{"keys":["appear"]}',
+    '{"keys":["plugin.made-up"]}',
+    '{"keys":["plugin..voice"]}',
+    '{"aura":{}}',
+  ]) {
     expect(parseBlock({ json, kind: "settings" }, 1)).toEqual({
       error: "shape",
     });

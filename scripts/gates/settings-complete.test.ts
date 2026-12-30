@@ -119,6 +119,7 @@ const MUST_LEAVE = [
   "todoList",
   "transcription",
   "voice.ai",
+  "voice.speechModelsConsent",
   "voice.transcriber",
   "voice.url",
 ];
@@ -287,9 +288,12 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   e2eAwayLimit: "debug end-to-end launch argument, not a production preference",
   e2eClock: "debug end-to-end launch argument, not a production preference",
   e2eDir: "debug end-to-end launch argument, not a production preference",
+  e2eEveryApp: "debug end-to-end launch argument, not a production preference",
   e2eFaceID: "debug end-to-end launch argument, not a production preference",
   e2eFixtures: "debug end-to-end launch argument, not a production preference",
   e2eHeyLife: "debug end-to-end launch argument, not a production preference",
+  e2eHostProtocol:
+    "debug end-to-end launch argument, not a production preference",
   e2eKeepAnimations:
     "debug end-to-end launch argument, not a production preference",
   e2eOpenURL: "debug end-to-end launch argument, not a production preference",
@@ -327,6 +331,10 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   lifeEndpoint: "paired connector endpoint; device-local pairing state",
   lightBrightnessLevel:
     "last brightness applied to this pendant; phone.pendantLight owns the setting",
+  "liveVoice.presence.\\(name(of: target))":
+    "whether each paired Life had a live voice plugin on, for the composer's first frame",
+  "paused.\\(key).\\(client)":
+    "local unconfirmed stop marker per reporting kind and paired Life, so a revoked stop survives relaunch until a newer consent period is read",
   "mac.messaging.listWidth":
     "device-local Mac Catalyst messaging list column width, not a synced Life setting",
   "mac.search.listWidth":
@@ -353,6 +361,8 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   onboarding: "device-local onboarding progress",
   pairedServer: "paired voice endpoint; device-local pairing state",
   pairedServerMacLink: "paired Mac relay link; device-local pairing state",
+  pendantRecordingMode:
+    "whether this pendant was last recording or paused, a fallback after a relaunch; the pendant owns it",
   pendantChanges: "last notified pendant state",
   pendantKind: "paired pendant device kind",
   pendantPeripheral: "paired Bluetooth peripheral id",
@@ -372,6 +382,8 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
     "timestamp of last APNs registration acknowledgment for bounded 6 h refresh",
   "life.hostMoveState":
     "persisted pairing-scoped moving state while the paired computer is being moved",
+  "life.reportedPendant.state":
+    "cached host-reported pendant state for offline and relaunch continuity",
   recordingGlance: "Watch cache of current recording status",
   watchGlanceSequence: "monotonic Watch relay cursor",
   watchSnapshot:

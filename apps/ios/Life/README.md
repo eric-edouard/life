@@ -30,7 +30,6 @@ The logic without a screen is next door, in `../Kit` and `../LifeWire`.
 | `Messaging/`      | The Messaging tab: the list of chats, a chat, its messages.                 |
 | `People/`         | A person, as a row, a chip or a card.                                       |
 | `Profile/`        | The page on one person.                                                     |
-| `AgentWork/`      | What the agents are working on right now.                                   |
 | `ComputerScreen/` | Seeing the owner's computer, and controlling it, from the phone.            |
 | `ConnectedLives/` | Other people’s Lives connected to the owner’s: the picture, controls, history. |
 | `Playback/`       | Playing a recording.                                                        |

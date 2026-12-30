@@ -1,10 +1,26 @@
 package com.ericedouard.life.e2e
 
+import android.app.KeyguardManager
 import android.content.Intent
+import android.graphics.Rect
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import com.ericedouard.life.messaging.KeystoreVaultKey
+import com.ericedouard.life.messaging.openRecord
+import com.ericedouard.life.messaging.sealRecord
+import com.ericedouard.life.messaging.vaultDecryptor
+import java.security.KeyPairGenerator
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.security.PrivateKey
+import java.util.UUID
 import android.os.Build
 import androidx.core.net.toUri
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.SearchCondition
@@ -13,6 +29,7 @@ import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import com.ericedouard.life.App
 import com.ericedouard.life.MainActivity
 import com.ericedouard.life.Store
 import com.ericedouard.life.onboarding.SetupPage
@@ -70,6 +87,38 @@ class GoldenFlowsE2ETest {
         dismissSystemDialogs()
     }
 
+    /** A fresh managed emulator can exercise the provider, but cannot approve an owner prompt. */
+    @Test fun vaultRequiresDeviceAuthentication() {
+        check(!context.getSystemService(KeyguardManager::class.java).isDeviceSecure)
+        val scope = UUID.randomUUID().toString()
+        val control = "vault-test.$scope"
+        val owner = KeystoreVaultKey(scope)
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        try {
+            KeyPairGenerator.getInstance("RSA", "AndroidKeyStore").apply {
+                initialize(
+                    KeyGenParameterSpec.Builder(control, KeyProperties.PURPOSE_DECRYPT)
+                        .setKeySize(2048)
+                        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_RSA_OAEP)
+                        .setDigests(KeyProperties.DIGEST_SHA256)
+                        .build(),
+                )
+            }.generateKeyPair()
+            val proof = ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }
+            val sealed = store.getCertificate(control).publicKey.sealRecord(proof)
+            val opened = vaultDecryptor(store.getKey(control, null) as PrivateKey).openRecord(sealed)
+            assertTrue(MessageDigest.isEqual(proof, opened))
+            val failure = runCatching { owner.enroll() }.exceptionOrNull()
+            assertTrue(generateSequence(failure) { it.cause }.any {
+                it is IllegalStateException || it is java.security.InvalidAlgorithmParameterException
+            })
+            assertFalse(store.containsAlias("life.vault.$scope"))
+        } finally {
+            owner.forget()
+            store.deleteEntry(control)
+        }
+    }
+
     /** Golden flow `onboarding-phone`: unpaired prompt, Day setup walk defer, and persisted resume on relaunch. */
     @Test fun onboardingPairingDeferAndResume() {
         launch(life = null, setup = SetupRecord(), cursor = SetupWalkCursor())
@@ -79,29 +128,29 @@ class GoldenFlowsE2ETest {
         see("Scan the code")
 
         withSetup("power" to "needed", "backup" to "needed").use { life ->
-            launch(life = life, setup = SetupRecord(isBegun = true, isOpen = true), cursor = SetupWalkCursor())
+            launch(life = life, setup = SetupRecord(isBegun = true, isOpen = true), cursor = SetupWalkCursor(laterPages = listOf(SetupPage.Health.id, SetupPage.Notifications.id)))
             see("Let’s switch on your day")
-            see("Start with the night")
+            see("Continue")
             waitUntil("settings and integrations loaded") {
                 val model = Store.of(context).settingsModel
                 model.view != null && model.integrations != null
             }
 
-            tap("Start with the night")
-            see("Keep your computer awake")
+            tap("Continue")
+            see("Allow location")
 
-            tap("Later")
-            see("Keep a spare copy")
+            tap("Not now")
+            see("Do you wear a pendant?")
 
             val persisted = Store.of(context).setup.cursor
-            assertTrue("deferred Awake step should be recorded", SetupPage.Awake.id in persisted.laterPages)
-            assertEquals("walk cursor should advance to Backup", SetupPage.Backup.id, persisted.page)
+            assertTrue("deferred location should be recorded", SetupPage.Place.id in persisted.laterPages)
+            assertEquals("walk cursor should advance to pendant", SetupPage.Pendant.id, persisted.page)
 
             // Relaunch without resetting pairing or SetupStore to verify resume skips intro and deferred step.
             relaunch()
-            see("Keep a spare copy")
+            see("Do you wear a pendant?")
             assertFalse("resumed walk must not return to intro", device.hasObject(By.textContains("Let’s switch on your day")))
-            assertFalse("resumed walk must not revisit deferred step", device.hasObject(By.textContains("Keep your computer awake")))
+            assertFalse("resumed walk must not revisit deferred step", device.hasObject(By.textContains("Allow location")))
         }
     }
 
@@ -150,19 +199,18 @@ class GoldenFlowsE2ETest {
             launch(life = life)
             see("Lunch with Inês")
             // Seen, and kept as read.
-            Thread.sleep(1_500)
+            waitUntil("initial read recorded") { currentReadThrough() != null }
+            val beforeRead = currentReadThrough()!!
 
             device.pressHome()
             says["read_life_conversation"] = MadeUpDay.thread(listOf(before, MadeUpDay.turn(2, "09:00", "And the week?", week)))
             relaunch()
             see("That is all.")
             see("1 new message")
-            // Above what his agents are on, never over it.
-            assertTrue(
-                "the pill stands clear of the agents' one",
-                device.wait(Until.findObject(By.text("1 new message")), WAIT_MILLIS).visibleBounds.bottom <=
-                    device.wait(Until.findObject(By.desc("2 agents working")), WAIT_MILLIS).visibleBounds.top,
-            )
+            // Over the field, and what his agents are on up in the session pill: neither covers the other.
+            val news = find(By.text("1 new message"), "1 new message").visibleBounds
+            assertTrue("the pill stands clear of the field", news.bottom <= find(By.clazz("android.widget.EditText"), "the field").visibleBounds.top)
+            assertTrue("his agents stand at the top", find(By.descEndsWith("2 agents working"), "2 agents working").visibleBounds.bottom < news.top)
             // Away with the pill up: nothing is read meanwhile.
             device.pressHome()
             Thread.sleep(1_500)
@@ -170,10 +218,33 @@ class GoldenFlowsE2ETest {
             tap("1 new message")
             see("Here is your whole week.")
             waitUntilGone(By.text("1 new message"))
+            // Wait for ThreadScreen's 600ms reading-dwell to persist readThrough before relaunching.
+            waitUntil("catch-up read recorded") { currentReadThrough()?.isAfter(beforeRead) == true }
 
             relaunch()
             see("That is all.")
             assertFalse("read once, read for good", device.hasObject(By.text("1 new message")))
+        }
+    }
+
+    @Test fun multiSelectSomethingElseAnswersWithoutTicks() {
+        val question = MadeUpDay.card(
+            "dec_paint", "09:55", "Pick colours", "Which colours?", "",
+            options = listOf(MadeUpDay.option("red", "Red"), MadeUpDay.option("blue", "Blue")),
+            recommended = "red",
+            more = buildJsonObject { put("multiSelect", true) },
+        )
+        MadeUpLife(mapOf("read_life_conversation" to MadeUpDay.thread(listOf(question)))).use { life ->
+            launch(life = life)
+            scrollTo("Something else")
+            tap("Something else")
+            write("Green instead")
+            tapIcon("Send")
+            waitUntil("card answer") { life.answers.isNotEmpty() }
+            val answer = life.answers.single()
+            assertTrue("dec_paint" in answer && "Green instead" in answer)
+            assertTrue("\"red\"" !in answer && "\"blue\"" !in answer)
+            waitUntilGone(By.desc("Back to the answers"))
         }
     }
 
@@ -292,7 +363,7 @@ class GoldenFlowsE2ETest {
         }
     }
 
-    /** Golden flow `core-delegate`: active agent delegation pill renders on the thread and opens Working on with running/subtask/finished rows. */
+    /** Golden flow `core-delegate`: the session pill holds his agents: closed their count, open each one, and a tap opens its matter. */
     @Test fun agentDelegationRendersWorkCard() {
         MadeUpLife(
             mapOf(
@@ -301,19 +372,26 @@ class GoldenFlowsE2ETest {
             ),
         ).use { life ->
             launch(life = life)
-            see("2 agents working")
-            tapIcon("2 agents working")
+            tapSpokenEnd("2 agents working")
 
-            see("Working on")
+            find(By.desc("More model settings"), "More model settings")
             see("Car for Saturday")
             see("Comparing the last two quotes")
             see("Step 4 of 5")
             see("Subtask")
-            see("Just finished")
             see("Gym membership")
 
-            tapIcon("Back")
-            see("2 agents working")
+            device.pressBack()
+            tapSpokenEnd("2 agents working")
+            see("Gym membership")
+
+            // The link to his agents, from another tab with a page left over the thread: both go, and the pill stands open.
+            tapRow("Car for Saturday")
+            waitUntilGone(By.text("Gym membership"))
+            follow("life://open?screen=messaging")
+            follow("life://open?screen=agent-work")
+            see("Gym membership")
+            find(By.desc("More model settings"), "More model settings")
         }
     }
 
@@ -331,6 +409,131 @@ class GoldenFlowsE2ETest {
 
             tap("Hidden from memory")
             see("Hide WhatsApp from memory?")
+        }
+    }
+
+    /** A5: floating pills fade out while an open call card's answers sit under them and return when scrolled clear. */
+    @Test fun floatingPillsLeaveCallCardAnswersFree() {
+        val above = (1..3).map { i ->
+            MadeUpDay.turn(
+                i, "08:${(10 + i).toString().padStart(2, '0')}",
+                "Earlier check $i?",
+                "Earlier answer $i with enough detail to give the thread real height above the call card.",
+            )
+        }
+        val callCard = MadeUpDay.card(
+            ref = "dec_call_bikes",
+            at = "08:20",
+            title = "Call North Pier Bikes",
+            question = "Confirm the rear wheel is ready before Friday?",
+            context = "Nora dropped off the touring bike on Tuesday and asked whether the rear wheel is trued and ready.\n\n" +
+                "FULL_CONTEXT_ONLY_ON_PAGE: Ask them to leave the spare spokes and receipt in the pannier bag.",
+            options = listOf(
+                MadeUpDay.option("called", "Called"),
+                MadeUpDay.option("no_answer", "No answer"),
+            ),
+            recommended = "called",
+            more = buildJsonObject {
+                put("group", JsonPrimitive("agent question"))
+                put(
+                    "needs",
+                    JsonArray(
+                        listOf(
+                            buildJsonObject {
+                                put("kind", JsonPrimitive("call"))
+                                put("line", JsonPrimitive("Call North Pier Bikes at +33 1 42 68 53 00"))
+                                put("label", JsonPrimitive("North Pier Bikes"))
+                                put("number", JsonPrimitive("+33 1 42 68 53 00"))
+                            },
+                        ),
+                    ),
+                )
+            },
+        )
+        val below = (4..15).map { i ->
+            MadeUpDay.turn(
+                i, "08:${(20 + i).toString().padStart(2, '0')}",
+                "Errand $i before Friday?",
+                "Yes, errand $i is sorted and logged. Sam confirmed the schedule and left the printed notes by the door.",
+            )
+        }
+        val thread = MadeUpDay.thread(above + listOf(callCard) + below)
+        MadeUpLife(
+            mapOf(
+                "read_life_conversation" to thread,
+                "answer_request_for_owner" to """{"ref":"dec_call_bikes","kind":"agent question"}""",
+            ),
+        ).use { life ->
+            launch(life = life)
+            val stripBottomY = find(By.clazz("android.widget.EditText"), "the field").visibleBounds.top
+            val stripTopY = stripBottomY - device.displayWidth / 5
+            val targetMidY = (stripTopY + stripBottomY) / 2
+
+            // Each drag is as long as what is left to go, so it settles in the strip instead of swinging over it.
+            val cx = device.displayWidth / 2
+            val h = device.displayHeight
+            fun placeAnswerInStrip() {
+                repeat(20) {
+                    val midY = boundsNow("No answer")?.centerY()
+                    when {
+                        midY == null -> device.swipe(cx, (h * 0.30f).toInt(), cx, (h * 0.72f).toInt(), 25)
+                        midY in stripTopY..stripBottomY -> return
+                        midY < stripTopY -> {
+                            val delta = ((targetMidY - midY) * 0.65f).toInt().coerceIn(50, (h * 0.25f).toInt())
+                            device.swipe(cx, (h * 0.35f).toInt(), cx, (h * 0.35f).toInt() + delta, 25)
+                        }
+                        else -> {
+                            val delta = ((midY - targetMidY) * 0.65f).toInt().coerceIn(50, (h * 0.25f).toInt())
+                            device.swipe(cx, (h * 0.60f).toInt(), cx, (h * 0.60f).toInt() - delta, 25)
+                        }
+                    }
+                    device.waitForIdle()
+                }
+                throw AssertionError("No answer button must stand in the bottom pill strip (${screenSummary()})")
+            }
+            placeAnswerInStrip()
+
+            // Compact call card: title + number shown, full long context stays off the chat card.
+            see("Call North Pier Bikes")
+            see("+33 1 42 68 53 00")
+            assertFalse(
+                "full long context must not show inline in chat call card",
+                device.hasObject(By.textContains("FULL_CONTEXT_ONLY_ON_PAGE")),
+            )
+
+            // The jump button must be gone while the card's answers sit under them.
+            waitUntilGone(By.desc("Scroll to bottom"))
+
+            // Scroll up slightly so the answers leave the strip (still > 1 screen above bottom): the jump button returns.
+            repeat(4) {
+                val answer = boundsNow("No answer")
+                if (answer != null && answer.bottom < stripTopY - 40) return@repeat
+                device.swipe(cx, (h * 0.65f).toInt(), cx, (h * 0.38f).toInt(), 30)
+                device.waitForIdle()
+            }
+            assertTrue(
+                "Scroll to bottom pill must return once answers scroll clear",
+                device.wait(Until.hasObject(By.desc("Scroll to bottom")), WAIT_MILLIS),
+            )
+
+            // Tapping the call card opens the full request page with the full context, then go back.
+            tap("Call North Pier Bikes")
+            see("FULL_CONTEXT_ONLY_ON_PAGE")
+            tapIcon("Back")
+            see("Call North Pier Bikes")
+
+            // Scroll "No answer" back into the bottom strip, verify pills fade again, and tap by screen coordinates.
+            placeAnswerInStrip()
+            waitUntilGone(By.desc("Scroll to bottom"))
+
+            find(By.text("No answer"), "No answer button")
+            val bounds = checkNotNull(boundsNow("No answer")) { "No answer left the screen (${screenSummary()})" }
+            device.click(bounds.centerX(), bounds.centerY())
+            waitUntil("answer_request_for_owner sent for call card") {
+                life.answers.any { it.contains("dec_call_bikes") && it.contains("no_answer") }
+            }
+            assertFalse("tapping No answer must not open Working on", device.hasObject(By.text("Working on")))
+            assertFalse("tapping No answer must not jump to bottom", device.hasObject(By.textContains("Errand 15")))
         }
     }
 
@@ -352,6 +555,12 @@ class GoldenFlowsE2ETest {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
         )
         dismissSystemDialogs()
+    }
+
+    /** A link while the app is open: the activity there takes it. */
+    private fun follow(link: String) {
+        context.startActivity(Intent(context, MainActivity::class.java).setData(link.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        device.waitForIdle()
     }
 
     private fun relaunch(link: String? = null) {
@@ -379,6 +588,8 @@ class GoldenFlowsE2ETest {
     private fun tap(words: String) = click(By.text(words), words)
 
     private fun tapIcon(name: String) = click(By.desc(name), name)
+
+    private fun tapSpokenEnd(words: String) = click(By.descEndsWith(words), words)
 
     private fun tapRow(words: String) = click(By.textStartsWith(words), words)
 
@@ -426,8 +637,28 @@ class GoldenFlowsE2ETest {
         }
     }
 
+    /** Where `words` stand now, or null: looked up again when the screen is redrawn between finding and measuring them. */
+    private fun boundsNow(words: String): Rect? {
+        repeat(TRIES - 1) {
+            try {
+                return device.findObject(By.text(words))?.visibleBounds
+            } catch (_: StaleObjectException) {
+            }
+        }
+        return device.findObject(By.text(words))?.visibleBounds
+    }
+
     private fun find(selector: BySelector, words: String, within: Long = WAIT_MILLIS): UiObject2 =
         device.wait(Until.findObject(selector), within) ?: error("“$words” never showed (${screenSummary()})")
+
+    private fun currentReadThrough(): Instant? {
+        var result: Instant? = null
+        instrumentation.runOnMainSync {
+            val activity = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).firstOrNull() as? MainActivity
+            result = activity?.let { ViewModelProvider(it)[App::class.java].thread.readThrough }
+        }
+        return result
+    }
 
     private fun screenSummary(): String {
         val pkg = device.currentPackageName ?: "unknown"

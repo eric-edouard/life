@@ -3,6 +3,7 @@ package com.ericedouard.life.onboarding
 import androidx.compose.runtime.Composable
 import com.ericedouard.life.App
 import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.settings.phone.DiagnosticConsent
 import java.io.File
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -28,6 +29,28 @@ class SetupTest {
     /** As the app makes it, on what the phone keeps: made again, it is the app restarted. */
     private fun setup() = Setup(listOf(first, pendant, last), { kept }, { kept = it }, done::contains)
     private fun Setup.shown() = (stages.last() as? SetupStage.Asking)?.step?.id
+
+    @Test fun setupTimeOnlyCountsWithinOneSharingPeriod() {
+        var period: DiagnosticConsent.Period? = null
+        var now = 1000L
+        val seconds = mutableListOf<Int?>()
+        val setup = Setup(
+            emptyList(), { kept }, { kept = it }, done::contains,
+            nowMillis = { now }, usagePeriod = { period }, reportProgress = { seconds += it.seconds },
+        )
+        setup.stands(SetupPage.Awake)
+        now += 5000
+        period = DiagnosticConsent.Period(now)
+        setup.leavePage(SetupPage.Awake)
+        setup.stands(SetupPage.Backup)
+        now += 3000
+        setup.leavePage(SetupPage.Backup)
+        setup.stands(SetupPage.Awake)
+        now += 7000
+        period = DiagnosticConsent.Period(now)
+        setup.leavePage(SetupPage.Awake)
+        assertEquals(listOf(0, 0, 3, 0, 0), seconds)
+    }
 
     @Test fun theFirstPairingOpensItOnceOnWhatIsNotDone() {
         done += first

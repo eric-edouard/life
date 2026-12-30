@@ -1,14 +1,10 @@
 import { z } from "zod";
 
-import { firstThreadEntryOfTurn } from "../../agent-service-reads/agent-reads";
 import { askFilesOf } from "../../agent-service-reads/ask-files";
+import { threadEntriesShownOf } from "../../agent-service-reads/thread-reads";
 import { isGoneOf } from "../../host/life-thread/life-thread";
 import { deletionsNow } from "../../memory/corrections/corrections";
-import type {
-  AskFile,
-  MainSessionAnswer,
-  MainSessionLine,
-} from "../../wire/main-session-wire";
+import type { AskFile, MainSessionAnswer } from "../../wire/main-session-wire";
 import {
   CUT_BY_RESTART,
   errorAnswerOf,
@@ -74,34 +70,16 @@ export function storedAnswerOf(
     }
     return { entry: e.id };
   }
-  return e.answer === null
-    ? errorAnswer(e.error ?? NO_ANSWER)
-    : {
-        acts: [],
-        entry: e.id,
-        kind: "reply",
-        refs: StringList.parse(JSON.parse(e.refs)),
-        text: e.answer,
-      };
+  if (e.answer === null) {
+    return errorAnswer(e.error ?? NO_ANSWER);
+  }
+  const replyEntry = threadEntriesShownOf(db, [e.id])[0]?.entry.replyEntry;
+  return {
+    acts: [],
+    entry: e.id,
+    kind: "reply",
+    refs: StringList.parse(JSON.parse(e.refs)),
+    ...(typeof replyEntry === "number" ? { replyEntry } : {}),
+    text: e.answer,
+  };
 }
-
-/** A cold replay has no live prefix. Recover the shared answer before returning a settled steer. */
-export const hearStoredSteer = (
-  db: AgentService["db"],
-  key: string | undefined,
-  stored: MainSessionAnswer,
-  hear: (line: MainSessionLine) => void
-): void => {
-  // One answered on its own needs no other entry's reply.
-  if (key === undefined || stored.kind !== "reply" || stored.text !== "") {
-    return;
-  }
-  const turn = askEntryOf(db, key)?.turn_id;
-  const root =
-    turn !== undefined && turn !== null
-      ? firstThreadEntryOfTurn(db, turn)?.id
-      : undefined;
-  if (root !== undefined && root !== stored.entry) {
-    hear({ entry: stored.entry, kind: "thinking", replyEntry: root });
-  }
-};

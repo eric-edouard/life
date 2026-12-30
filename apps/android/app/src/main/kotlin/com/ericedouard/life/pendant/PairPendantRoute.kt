@@ -252,7 +252,7 @@ fun PairPendant(app: App, worn: PendantKind?, leave: () -> Unit) {
             again()
         },
         cancel = cancel,
-        noPendant = if (state == PendantState.Undecided && !isPicked) {
+        noPendant = if ((state == PendantState.Undecided || (pendantPlace(app) is ReportedPendant.Place.Elsewhere && !app.setup.record.hasNoPendant)) && !isPicked) {
             {
                 app.sayNoPendant(true)
                 sync.stopLooking()

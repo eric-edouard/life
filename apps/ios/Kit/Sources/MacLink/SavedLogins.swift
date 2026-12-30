@@ -165,17 +165,26 @@ public struct SavedLogin: Identifiable, Hashable, Sendable {
             reason: reason)
     }
 
-    /// Off the main thread: an update waits on Face ID.
+    /// Off the main thread: an update waits on Face ID. Returns the raw Keychain OSStatus so callers can stop on cancel.
+    @concurrent nonisolated private static func writeStatus(
+        _ items: any SavedLoginItems, origin: Origin, account: String, password: String, replacing ref: Data?,
+        reason: String, context: LAContext? = nil
+    ) async -> OSStatus {
+        if let ref {
+            return items.update(
+                itemQuery(ref, reason: reason, context: context),
+                with: [kSecValueData as String: Data(password.utf8)])
+        }
+        guard let item = newItem(origin, account: account, password: password) else { return errSecParam }
+        return items.add(item)
+    }
+
     @concurrent nonisolated private static func write(
         _ items: any SavedLoginItems, origin: Origin, account: String, password: String, replacing ref: Data?,
         reason: String
     ) async -> Bool {
-        if let ref {
-            return items.update(itemQuery(ref, reason: reason), with: [kSecValueData as String: Data(password.utf8)])
-                == errSecSuccess
-        }
-        guard let item = newItem(origin, account: account, password: password) else { return false }
-        return items.add(item) == errSecSuccess
+        await writeStatus(items, origin: origin, account: account, password: password, replacing: ref, reason: reason)
+            == errSecSuccess
     }
 
     // MARK: Items
@@ -223,6 +232,74 @@ public struct SavedLogin: Identifiable, Hashable, Sendable {
             == errSecSuccess
     }
 
+    /// Saves a bounded batch of validated imported logins into this device's Keychain.
+    /// Shares one `LAContext` across updates in the batch so Face ID prompts at most once, and stops immediately
+    /// on user cancel / auth failure without prompting for remaining items.
+    public func importBatch(
+        _ candidates: [ImportCandidate],
+        conflictPolicy: ImportConflictPolicy = .keepExisting,
+        reason: String
+    ) async -> ImportBatchResult {
+        guard !candidates.isEmpty else {
+            return ImportBatchResult(saved: 0, updated: 0, skipped: 0, failed: 0)
+        }
+        guard hasPasscode() else {
+            return ImportBatchResult(saved: 0, updated: 0, skipped: 0, failed: candidates.count)
+        }
+        var existingById = Dictionary(list().map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let batchContext = LAContext()
+        batchContext.localizedReason = reason
+        var seen = Set<String>()
+        var saved = 0
+        var updated = 0
+        var skipped = 0
+        var failed = 0
+
+        for (index, candidate) in candidates.enumerated() {
+            guard seen.insert(candidate.id).inserted else {
+                skipped += 1
+                continue
+            }
+            if let existing = existingById[candidate.id] {
+                switch conflictPolicy {
+                case .keepExisting:
+                    skipped += 1
+                case .replaceExisting:
+                    let status = await Self.writeStatus(
+                        items, origin: candidate.origin, account: candidate.account, password: candidate.password,
+                        replacing: existing.ref, reason: reason, context: batchContext)
+                    if status == errSecSuccess {
+                        updated += 1
+                    } else if Self.isAuthStop(status) {
+                        failed += candidates.count - index
+                        return ImportBatchResult(saved: saved, updated: updated, skipped: skipped, failed: failed)
+                    } else {
+                        failed += 1
+                    }
+                }
+            } else {
+                let status = await Self.writeStatus(
+                    items, origin: candidate.origin, account: candidate.account, password: candidate.password,
+                    replacing: nil, reason: reason, context: batchContext)
+                if status == errSecSuccess {
+                    saved += 1
+                    existingById[candidate.id] = SavedLogin(
+                        origin: candidate.origin, account: candidate.account, ref: Data())
+                } else if Self.isAuthStop(status) {
+                    failed += candidates.count - index
+                    return ImportBatchResult(saved: saved, updated: updated, skipped: skipped, failed: failed)
+                } else {
+                    failed += 1
+                }
+            }
+        }
+        return ImportBatchResult(saved: saved, updated: updated, skipped: skipped, failed: failed)
+    }
+
+    private static func isAuthStop(_ status: OSStatus) -> Bool {
+        status == errSecUserCanceled || status == errSecAuthFailed || status == errSecInteractionNotAllowed
+    }
+
     // MARK: Queries
 
     /// Every item of the class (no other code in the app uses it), attributes and handles only.
@@ -235,14 +312,14 @@ public struct SavedLogin: Identifiable, Hashable, Sendable {
         ]
     }
 
-    /// One item by its handle, with the words Face ID shows.
-    nonisolated static func itemQuery(_ ref: Data, reason: String) -> [String: Any] {
-        let context = LAContext()
-        context.localizedReason = reason
+    /// One item by its handle, with the words Face ID shows (or a shared batch `LAContext`).
+    nonisolated static func itemQuery(_ ref: Data, reason: String, context: LAContext? = nil) -> [String: Any] {
+        let authContext = context ?? LAContext()
+        if context == nil { authContext.localizedReason = reason }
         return [
             kSecClass as String: kSecClassInternetPassword,
             kSecValuePersistentRef as String: ref,
-            kSecUseAuthenticationContext as String: context,
+            kSecUseAuthenticationContext as String: authContext,
         ]
     }
 

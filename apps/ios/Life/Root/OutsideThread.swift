@@ -3,6 +3,7 @@ import LifeTransport
 import LifeWire
 import LifeThreadState
 import LifeUI
+import MacLink
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -29,9 +30,11 @@ enum OutsideThread {
     case settingInfo(Setting.Info)
     /// Over Settings: one setting, or a few read as one, changed in place.
     case settingDetail(SettingDetail)
+    /// Over a plugin's voices: the languages they speak (`VoiceLanguageSheet`).
+    case voiceLanguages(VoiceLanguages)
     /// Over Computer: putting it to sleep, `slept` once it went; its backup; its updates; Unlock from iPhone.
     case computerSleepNow(slept: () -> Void)
-    case computerBackup, computerUnlock
+    case computerBackup, computerUnlock, computerSpeechModels
     /// What only the computer can finish, its window opening there at once (`FinishAtComputer`).
     case finishAtComputer(FinishStep)
     /// Over Settings' first screen: everything that waits for him, one step of setup.
@@ -70,6 +73,8 @@ enum OutsideThread {
     case confirm(Confirmation)
     /// iOS's Files picker: one folder, or any files, several at once.
     case filesPicker(types: [UTType], picked: (Result<[URL], any Error>) -> Void)
+    /// Review and save website logins imported from a local CSV file (`LoginImportReviewSheet`).
+    case loginImport(ImportParseResult, onComplete: (ImportBatchResult) -> Void)
     /// iOS's photo library picker, several at once.
     case photos(picked: ([AskAttachment]) -> Void)
     /// The camera, for one photo.
@@ -102,8 +107,6 @@ enum OutsideThread {
     case pairOtherOptions
     /// The component gallery, as its own screen (Settings → Computer → Connection and setup → Developer).
     case gallery
-    /// "Working on": what his agents are doing now, zoomed out of the agents' pill (`AgentWorkPage`).
-    case agentWork
     /// A project he found: its goal, where it stands and its matters (`ProjectPage`).
     case project(ProjectPresentation)
 
@@ -160,7 +163,7 @@ extension OutsideThread: TabbedPage {
     var isPushed: Bool {
         switch self {
         case .ask, .matter, .matterHistory, .profile, .chatInfo, .file, .artifact, .archivedChats, .chatPage,
-            .pluginChat, .draftLanding, .agentWork, .pendant, .settings(nil), .settingsPage, .project:
+            .pluginChat, .draftLanding, .pendant, .settings(nil), .settingsPage, .project:
             true
         default: false
         }
@@ -171,9 +174,9 @@ extension OutsideThread: TabbedPage {
     var isFieldPage: Bool {
         switch self {
         case .file, .artifact, .pendant, .settings, .settingsPage, .settingDetail, .aiSheet, .ownWords, .savedWords,
-            .settingsAsk, .privacySheet, .computerSleepNow, .computerBackup, .computerUnlock,
+            .settingsAsk, .privacySheet, .computerSleepNow, .computerBackup, .computerUnlock, .computerSpeechModels,
             .finishAtComputer, .settingsWaiting, .setupStep, .reachComputer, .phoneSheet, .pendantSheet,
-            .voiceNamePicker, .chatPage, .chatInfo, .matterHistory, .pluginAnnotation, .pluginChat:
+            .voiceNamePicker, .voiceLanguages, .chatPage, .chatInfo, .matterHistory, .pluginAnnotation, .pluginChat:
             false
         default: true
         }
@@ -204,6 +207,8 @@ extension OutsideThread: TabbedPage {
     private(set) var searchFocusAsks = 0
     /// His words carried from Search to Messaging's own field; it takes them and leaves nil.
     var chatSearchWords: String?
+    /// The side chat's own pill is open (`PluginChatPage`): it closes before the page asks to go, and Escape closes it alone.
+    var isPluginChatPillOpen = false
     /// Queued settings place waiting for the first settings read on Mac cold-start deep links.
     var pendingSettingsPlace: SettingsPlace?
     var settingsPath: [SettingsStep] {
@@ -287,6 +292,7 @@ extension OutsideThread: TabbedPage {
             session.asksBeforeLeaving
         else { return false }
         guard modals.isEmpty else { return true }
+        isPluginChatPillOpen = false
         self.open(
             .leavePluginChat(session) { [weak self] in
                 guard let self, lifePath.last?.id == top.id else { return }
@@ -689,10 +695,13 @@ private struct ModalLevel: ViewModifier {
             OwnerVoiceClipsSheet(presentation: presentation) { door.closeModal(from: level) }
                 .sheetStack()
         case .settingInfo(let info): SettingInfoSheet(info: info)
+        case .voiceLanguages(let languages):
+            VoiceLanguageSheet(languages: languages) { door.closeModal(from: level) }
         case .settingDetail(let detail): SettingDetailSheet(detail: detail) { door.closeModal(from: level) }
         case .computerSleepNow(let slept): ComputerSleepSheet(slept: slept) { door.closeModal(from: level) }
         case .computerBackup: BackupSheet { door.closeModal(from: level) }
         case .computerUnlock: UnlockSheet { door.closeModal(from: level) }
+        case .computerSpeechModels: SpeechModelsSheet { door.closeModal(from: level) }
         case .finishAtComputer(let step): FinishAtComputerSheet(step: step) { door.closeModal(from: level) }
         case .settingsWaiting: SettingsWaitingSheet { door.closeModal(from: level) }
         case .reachComputer: ReachSheet { door.closeModal(from: level) }
@@ -750,8 +759,18 @@ private struct ModalLevel: ViewModifier {
             ForwardSheet(presentation: presentation) { door.closeModal(from: level) }
         case .voiceNamePicker(let presentation):
             VoiceNamePickerSheet(presentation: presentation) { door.closeModal(from: level) }
+        case .loginImport(let parsed, let onComplete):
+            LoginImportReviewSheet(
+                parsed: parsed,
+                savedLogins: life.savedLogins,
+                close: { door.closeModal(from: level) },
+                onComplete: { outcome in
+                    door.closeModal(from: level)
+                    onComplete(outcome)
+                }
+            )
         case .ask, .matter, .matterHistory, .profile, .chatInfo, .file, .artifact, .archivedChats, .chatPage,
-            .pluginChat, .draftLanding, .agentWork, .pendant, .settingsPage, .confirm, .filesPicker, .photos, .project:
+            .pluginChat, .draftLanding, .pendant, .settingsPage, .confirm, .filesPicker, .photos, .project:
             EmptyView()
         case .gallery: CatalogView { door.closeModal(from: level) }
         }
@@ -875,6 +894,19 @@ extension View {
             }
             // Without a role: a menu out of a button leaves a cancel role out, and Cancel is drawn.
             Button(PhoneCopy.cancel) { /* the system closes it */  }
+        }
+    }
+
+    /// Which maps app opens an address tapped in a chat: the system's own menu.
+    func mapsMenu(_ address: Binding<String?>, opens: [MapsApp], open: @escaping (MapsApp, String) -> Void) -> some View
+    {
+        confirmationDialog(
+            address.wrappedValue ?? "",
+            isPresented: Binding(get: { address.wrappedValue != nil }, set: { if !$0 { address.wrappedValue = nil } }),
+            titleVisibility: .visible, presenting: address.wrappedValue
+        ) { address in
+            ForEach(opens, id: \.self) { app in Button("Open in \(app.name)") { open(app, address) } }
+            Button(PhoneCopy.cancel, role: .cancel) { /* the system closes it */  }
         }
     }
 }

@@ -353,7 +353,7 @@ internal fun OpenRouterModelPickerDialog(
                         }
                     } else {
                         models.firstOrNull { it.isRecommended }?.let { rec ->
-                            PickerGroupHeading("Recommended")
+                            PickerGroupHeading(defaultHeading(rec.retention))
                             ModelRow(rec, "Best value", isSelected(rec, currentId, isDefaultSelected)) { inspected = rec }
                         }
                         val stronger = orderNoRetentionFirst(
@@ -729,11 +729,14 @@ private fun DetailFact(label: String, value: String) {
 private fun isSelected(model: OpenRouterCatalogModel, currentId: String?, isDefaultSelected: Boolean): Boolean =
     (currentId != null && model.id == currentId) || (isDefaultSelected && model.isRecommended)
 
+internal fun defaultHeading(retention: OpenRouterRetention): String =
+    if (retention == OpenRouterRetention.Nothing) "Recommended" else "Default"
+
 internal fun priceLine(model: OpenRouterCatalogModel): String? {
     if (model.isRecommended) return "Best value"
     val mult = model.priceMultiple ?: return null
-    if (mult < 0.95) return "Cheaper than recommended"
-    if (mult <= 1.05) return "Same price as recommended"
+    if (mult < 0.95) return "Cheaper than default"
+    if (mult <= 1.05) return "Same price as default"
     return if (mult >= 10) "About ${mult.roundToInt()}× the price"
     else String.format(Locale.US, "About %.1f× the price", mult)
 }

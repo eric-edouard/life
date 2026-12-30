@@ -18,6 +18,7 @@ code:
   - apps/voice-server/src/naming/excerpts.ts
   - apps/voice-server/src/naming/naming-queue.ts
   - apps/voice-server/src/naming/naming-thresholds.ts
+  - apps/voice-server/src/naming/owner-voice-clip.ts
   - apps/voice-server/src/naming/owner-voice-recovery.ts
   - apps/voice-server/src/routes/speakers.ts
   - apps/voice-server/src/speakers/decide.ts
@@ -61,7 +62,7 @@ Speaker identification is on by default and runs on the computer. Voice measurem
 
    A sample with two voices would describe neither. Turns that overlap another speaker are left out. A word that seems to last more than 3 seconds is cut around, because it often hides speech that was not transcribed.
 
-   The longest turns come first, each at most 30 seconds. A block touched by a quiet range, such as a dictation, is not sampled at all.
+   The longest turns come first, each at most 30 seconds. A block touched by a quiet range, such as out-loud playback, is not sampled at all.
 
 3. **Voice measurement** (Voice server): A local model turns each clean turn into 192 numbers. Similar voices give similar numbers.
 
@@ -121,7 +122,7 @@ Speaker identification is on by default and runs on the computer. Voice measurem
 
    There are two ways. The iPhone can record 8 to 20 seconds, which are checked for a single speaker. Or the owner speaks near the pendant, listens to the clip Life found and says yes; computer setup on Mac and Windows uses this way.
 
-   A confirmed clip needs at least 3 seconds with nobody else speaking. Playing or finding a clip saves nothing: only the yes does. An AI agent cannot give it.
+   A first confirmed clip needs at least 3 seconds with nobody else speaking; once the owner already has at least one 3-second sample, owner-confirmed clips of 1.5 seconds or more count too. Playing or finding a clip saves nothing: only the yes does. An AI agent cannot give it.
 
    A computer that only recognizes voices takes no direct recording, but a clip can still be confirmed.
 
@@ -129,7 +130,7 @@ Speaker identification is on by default and runs on the computer. Voice measurem
 
    One average over everything would mix a phone voice with a voice in a room. Life therefore keeps one average per conversation and compares with the two most similar ones.
 
-   Only clips of at least 3 seconds count. Voices answered as “A stranger” are stored too, as examples of people who should get no name.
+   Confirmed clips of at least 3 seconds count (and 1.5 seconds or more for the owner once at least one 3-second sample exists). Voices answered as “A stranger” are stored too, as examples of people who should get no name.
 
 - **Context-based suggestion** (Computer): Off by default. An AI model suggests who a voice may be, from the words, calendar, messages and calls.
 

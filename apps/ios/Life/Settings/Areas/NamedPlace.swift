@@ -70,7 +70,7 @@ struct NamedPlaceFoot: View {
 
     var body: some View {
         NamedPlaceRest(area: area, drawn: drawn)
-        ChangedByYouRow(area: area)
+        changedByYouRow { ChangedByYouRow(area: area) }
     }
 }
 
@@ -81,10 +81,14 @@ struct NamedPlaceRest: View {
     /// A group the tiles above already name: its rows follow them without saying it again.
     var headed: String?
     @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
 
     var body: some View {
         if let view = settings.value {
-            let rest = view.settings.filter { isVisibleSetting($0, view: view) && !drawn.contains($0.id) }
+            let place = onboarding?.pendantPlace ?? .none
+            let rest = view.settings.filter {
+                isVisibleSetting($0, view: view, place: place) && !drawn.contains($0.id)
+            }
             SettingGroups(
                 groups: SettingsMap.groups(of: area, in: rest).map {
                     $0.title == headed ? .init(title: "", entries: $0.entries) : $0
@@ -93,24 +97,31 @@ struct NamedPlaceRest: View {
     }
 }
 
-/// Tiles two across, the last one alone as wide as both; one across at accessibility sizes. A tile that draws nothing
-/// leaves no hole.
+/// Tiles as `PlaceTileFit` stands them: on the phone two across, the last one alone as wide as both; one across at
+/// accessibility sizes. A tile that draws nothing leaves no hole.
 struct PlaceTileGrid<Tiles: View>: View {
     /// The group's name over its tiles.
     var title: String?
     @ViewBuilder let tiles: Tiles
     @Environment(\.dynamicTypeSize) private var size
+    private var fit = PlaceTileFit()
+
+    init(title: String? = nil, @ViewBuilder tiles: () -> Tiles) {
+        (self.title, self.tiles) = (title, tiles())
+    }
 
     var body: some View {
-        let across = size.isAccessibilitySize ? 1 : 2
         Group(subviews: tiles) { all in
             if !all.isEmpty {
+                let across = fit.across(
+                    of: all.count, spacing: Metrics.Spacing.row, isAccessibilitySize: size.isAccessibilitySize)
                 VStack(alignment: .leading, spacing: Metrics.Spacing.row) {
                     if let title { SettingsGroupTitle(title: title) }
                     ForEach(Array(stride(from: 0, to: all.count, by: across)), id: \.self) { first in
                         let row = all[first..<min(first + across, all.count)]
                         HStack(alignment: .top, spacing: Metrics.Spacing.row) {
                             ForEach(row) { tile in tile }
+                            fit.filler(across - row.count)
                         }
                         .fixedSize(horizontal: false, vertical: true)
                     }
@@ -133,6 +144,7 @@ struct PlaceTile<Picture: View>: View {
     @ViewBuilder let picture: Picture
     @Environment(\.dynamicTypeSize) private var size
     @State private var zoomScope = UUID()
+    private var fit = PlaceTileFit()
 
     init(
         title: String, words: String, isFlagged: Bool = false, isOn: Bool? = nil, act: (() -> Void)? = nil,
@@ -159,7 +171,7 @@ struct PlaceTile<Picture: View>: View {
         let button = Button {
             act?(source)
         } label: {
-            PlaceTileLayout(isStacked: size.isAccessibilitySize) {
+            PlaceTileLayout(isStacked: fit.isStacked(isAccessibilitySize: size.isAccessibilitySize)) {
                 picture.frame(maxWidth: .infinity)
                     .frame(height: Metrics.Settings.tilePicture)
                     .opacity(isOn == false ? 0.45 : 1)
@@ -243,7 +255,7 @@ private struct PlaceTileLayout: Layout {
             subviews[1].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: words)
         } else {
             subviews[0].place(at: bounds.origin, proposal: .init(width: bounds.width, height: picture))
-            subviews[1].place(at: CGPoint(x: bounds.minX, y: bounds.maxY), anchor: .bottomLeading, proposal: words)
+            PlaceTileFit.placeWords(subviews[1], in: bounds, proposal: words)
         }
     }
 }
@@ -261,11 +273,14 @@ struct PlaceSettingTile<Picture: View>: View {
     /// Drawn from what the setting is now; a switch shows his tap at once.
     @ViewBuilder let picture: (SettingValue) -> Picture
     @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
         let view = settings.value
-        if let setting = view?.setting(key), isVisibleSetting(setting, view: view) {
+        if let setting = view?.setting(key),
+            isVisibleSetting(setting, view: view, place: onboarding?.pendantPlace ?? .none)
+        {
             tile(setting).accessibilityIdentifier(AID.settingsRow(key))
         }
     }

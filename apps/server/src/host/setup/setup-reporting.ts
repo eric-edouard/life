@@ -15,8 +15,7 @@ import { hasPairedPhone } from "../connector/oauth-store";
 import { hostPlatform } from "../platform/host-platform";
 import { isSetUp } from "./init";
 
-// Setup's progress, reported to Life's developer while setup is unfinished (`reporting.setup`, on until he refuses it on
-// setup's first screen or in Settings → Privacy → Usage and diagnostics). Windows reports from the page server, Life.app through its helper.
+// Optional setup reporting. Only an explicit enable at Start creates a consent. A step never grants it.
 
 /** The setup commands as reported: an allowlisted command's fixed first words, never its arguments. */
 const SETUP_REPORT_COMMANDS = [
@@ -163,14 +162,13 @@ interface SetupReportingDeps {
   /** Whether setup is finished: Life set up and a phone paired. */
   isFinished: () => boolean;
   now: () => number;
-  /** `reporting.setup` as stored: absent is on with no ID yet, `false` is his no. */
+  /** `reporting.setup` as stored: only a valid ID and start enable events. */
   read: () => unknown;
   send: (payload: {
     event: string;
     properties: Record<string, unknown>;
   }) => void;
-  /** `false` turns it off; an ID is kept only where none is stored. */
-  write: (value: z.infer<typeof SetupConsent> | false) => void;
+  write: (value: false) => void;
 }
 
 /** A command silent this long is reported stalled once, then again each `every` it stays silent. */
@@ -186,18 +184,10 @@ const DEFAULTS: SetupReportingDeps = {
   now: () => clock().getTime(),
   read: () => settings().reporting?.setup,
   send: sendToDeveloper,
-  // Under the settings lock: a new ID only where none is stored, so his no in between is never overwritten. Tried once:
-  // it runs on the Windows supervisor's one loop (`/app`), so a busy lock skips this write (its event goes unsent, and
-  // the finish is written again on the next `/app`) rather than freeze the page and the tray.
+  // Never wait on the Windows supervisor loop. A busy finish retries at the next read.
   write: (setup) => {
     try {
-      setSettings(
-        (now) =>
-          setup === false || now.reporting?.setup === undefined
-            ? { reporting: { ...now.reporting, setup } }
-            : {},
-        0
-      );
+      setSettings((now) => ({ reporting: { ...now.reporting, setup } }), 0);
       isSettingsBusy = false;
     } catch (error) {
       if (error instanceof SyncLockTimeout && !isSettingsBusy) {
@@ -239,12 +229,11 @@ const reportMacEvent = (
   consent: SetupConsentData | undefined,
   data: MacReportData
 ): string => {
-  const [step, command] = data;
   if (d.isFinished()) {
     d.write(false);
     return "paired";
   }
-  if (!consent && (step !== "computer" || command)) {
+  if (!consent) {
     return "inactive";
   }
   const [event, props] = macReportEventOf(data);
@@ -259,37 +248,28 @@ const reportMacEvent = (
  */
 export function createSetupReporter(deps: Partial<SetupReportingDeps> = {}) {
   const d = { ...DEFAULTS, ...deps };
+  let paused = false;
+  let choice = 0;
   let lastStep: SetupStep | undefined;
   const supervisorSaid = new Set<string>();
   // Privacy: only `setupCaptureOf`'s fixed fields and the switch's random ID, to PostHog EU (`sendToDeveloper`). Turn it off
   // on setup's first screen or in Settings → Privacy → Usage and diagnostics (`reporting.setup`); it stops itself once setup is finished.
-  // Nothing leaves before his Start: that press alone (the first page's step) draws the ID every other event needs.
-  const emit = (event: SetupEvent, fields: SetupProperties = {}): boolean => {
+  const emit = (
+    event: SetupEvent,
+    fields: SetupProperties = {},
+    at = d.now(),
+    expectedId?: string
+  ): boolean => {
     try {
-      const stored = d.read();
-      if (stored === false || d.isFinished()) {
+      const consent = SetupConsent.safeParse(d.read()).data;
+      if (
+        paused ||
+        !consent ||
+        (expectedId !== undefined && expectedId !== consent[0]) ||
+        d.isFinished() ||
+        at < consent[1]
+      )
         return false;
-      }
-      let consent = SetupConsent.safeParse(stored).data;
-      if (!consent) {
-        if (event !== "setup_step" || fields.step !== "computer") {
-          return false;
-        }
-        const drawn = crypto.randomUUID();
-        d.write([drawn, d.now()]);
-        // Read back: his no, or another event's ID, may have landed first.
-        consent = SetupConsent.safeParse(d.read()).data;
-        if (!consent) {
-          return false;
-        }
-        const started =
-          consent[0] === drawn
-            ? setupCaptureOf(consent[0], "setup_started", {})
-            : undefined;
-        if (started) {
-          d.send(started);
-        }
-      }
       const payload = setupCaptureOf(consent[0], event, fields);
       if (payload) {
         d.send(payload);
@@ -301,6 +281,18 @@ export function createSetupReporter(deps: Partial<SetupReportingDeps> = {}) {
     }
   };
   return {
+    /** Called only after the setup settings writer accepted an explicit enable at Start. */
+    started(expectedId?: string): void {
+      emit("setup_started", {}, d.now(), expectedId);
+    },
+    // Record arrival before Windows queues the helper behind earlier settings commands.
+    choosing(on: boolean) {
+      const mine = ++choice;
+      paused = true;
+      return (saved: boolean) => {
+        if (mine === choice && on && saved) paused = false;
+      };
+    },
     /** A command started: report its silences while it runs, and its end. */
     command(args: readonly string[]) {
       const command = setupCommandOf(args);
@@ -314,11 +306,15 @@ export function createSetupReporter(deps: Partial<SetupReportingDeps> = {}) {
         timer = setTimeout(
           (): void => {
             stalls += 1;
-            emit("setup_stalled", {
-              command,
-              seconds: secondsSince(),
-              step: lastStep,
-            });
+            emit(
+              "setup_stalled",
+              {
+                command,
+                seconds: secondsSince(),
+                step: lastStep,
+              },
+              started
+            );
             arm();
           },
           stalls === 0 ? d.firstStallMs : d.everyStallMs
@@ -341,20 +337,24 @@ export function createSetupReporter(deps: Partial<SetupReportingDeps> = {}) {
           if (outcome === "ok" && isReadOnly) {
             return;
           }
-          emit("setup_command", {
-            command,
-            ...(outcome === "failed" && { exit_code: code }),
-            ...(isRefused && { error: "job_refused" as const }),
-            outcome,
-            seconds: secondsSince(),
-            step: lastStep,
-          });
+          emit(
+            "setup_command",
+            {
+              command,
+              ...(outcome === "failed" && { exit_code: code }),
+              ...(isRefused && { error: "job_refused" as const }),
+              outcome,
+              seconds: secondsSince(),
+              step: lastStep,
+            },
+            started
+          );
         },
         /** A line came: the command is not silent. */
         line: arm,
       };
     },
-    /** A fresh helper per event. Only Start on the welcome screen may mint the first ID.
+    /** A fresh helper per event. Reading status or reporting a step never enables sharing.
      * Reporting ends once a phone is paired (`finish` emits `setup_finished` and retires the switch; any other event
      * after pairing retires the switch silently). */
     mac(args: readonly string[]): string {
@@ -383,7 +383,7 @@ export function createSetupReporter(deps: Partial<SetupReportingDeps> = {}) {
           d.write(false);
           return "paired";
         }
-        return "on";
+        return consent ? "on" : "off";
       }
       const parsed = MacReport.safeParse(args);
       if (!parsed.success) {
@@ -399,6 +399,7 @@ export function createSetupReporter(deps: Partial<SetupReportingDeps> = {}) {
           return;
         }
         d.write(false);
+        if (paused) return;
         const consent = SetupConsent.safeParse(stored).data;
         const payload =
           consent &&

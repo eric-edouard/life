@@ -365,7 +365,7 @@ private func entry(
     asks.cancel(ask: try #require(asks.shown?.id))
     asks.heard(wake(300), joinGap: 15)
     asks.speechEnded(wakeStart: t0.addingTimeInterval(300), at: t0.addingTimeInterval(303))
-    asks.dismissHeld(ask: try #require(asks.shown?.id))
+    asks.dismiss(ask: try #require(asks.shown?.id), why: "held")
     // No news, and the entry that comes after all changes nothing.
     asks.heard(wake(400), joinGap: 15)
     asks.advance(to: t0.addingTimeInterval(1000))

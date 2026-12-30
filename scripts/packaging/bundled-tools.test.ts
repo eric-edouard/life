@@ -2,6 +2,7 @@ import { describe, expect, test as it } from "bun:test";
 import { existsSync } from "node:fs";
 import {
   chmod,
+  copyFile,
   mkdir,
   mkdtemp,
   readdir,
@@ -19,6 +20,7 @@ import { NETWORKS } from "@life/server/src/sources/shared/networks";
 import {
   bridgeNotices,
   bundledNotice,
+  checkAppMacOSMinimum,
   cloneAtRef,
   packSynapse,
 } from "./bundled-tools";
@@ -34,6 +36,20 @@ it("every network's bridge has a pinned ref and a line in the notice", () => {
   expect(changed).toHaveLength(1);
   expect(changed[0]).toContain("LINE bridge");
 });
+
+it.skipIf(process.platform !== "darwin")(
+  "checkAppMacOSMinimum reads Mach-O filenames ending in parenthesized suffixes like Helper (Alerts)",
+  async () => {
+    const dir = await mkdtemp(join(tmpdir(), "life-otool-parens-"));
+    try {
+      const target = join(dir, "Google Chrome for Testing Helper (Alerts)");
+      await copyFile(process.execPath, target);
+      await expect(checkAppMacOSMinimum(dir)).resolves.toBeUndefined();
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  }
+);
 
 it.skipIf(process.platform !== "darwin")(
   "Synapse's wheel carries its signed file, listed with its new digest",

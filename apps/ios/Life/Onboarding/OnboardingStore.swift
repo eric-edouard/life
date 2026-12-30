@@ -3,6 +3,7 @@ import LifeUI
 import LifeOnboarding
 import LifeWire
 import Observation
+import ServerAPI
 import WidgetKit
 
 /// The first pairing's questions (`Onboarding`, Kit), kept on the phone and answered from what it really has: the
@@ -15,16 +16,20 @@ final class OnboardingStore {
     private(set) var record = Onboarding.read(.standard)
     /// Set aside while the computer doesn't answer: until the next launch, nothing kept.
     var isPutOff = false
+    /// Setup opened again from Settings. Never kept: the next launch opens the app.
+    var isAgain = false
     let permissions = PermissionsStore()
     /// Where onboarding and pendant pairing get stuck, for Life's developer.
     @ObservationIgnored let reporter: OnboardingReporter
 
     let capture: CaptureStore
     let life: LifeStore
+    let reportedPendant: ReportedPendantStore?
 
-    init(capture: CaptureStore, life: LifeStore) {
+    init(capture: CaptureStore, life: LifeStore, reportedPendant: ReportedPendantStore? = nil) {
         self.capture = capture
         self.life = life
+        self.reportedPendant = reportedPendant
         reporter = OnboardingReporter(life: life)
         permissions.onPermissionState = { [weak life] permission, state in
             life?.reportPermission(permission, state: state)
@@ -39,7 +44,9 @@ final class OnboardingStore {
             if self.record.hasNoPendant { self.setNoPendant(false) } else { self.syncPendantState() }
         }
         capture.onPendantForgotten = { [weak self] in
-            self?.syncPendantState()
+            guard let self else { return }
+            self.reportedPendant?.forgetLocalConnection(pairing: self.life.pairedLife)
+            self.syncPendantState()
         }
     }
 
@@ -97,6 +104,19 @@ final class OnboardingStore {
         await integrations
     }
 
+    /// Where the pendant is held relative to this device.
+    var pendantPlace: ReportedPendant.Place {
+        reportedPendant?.place(
+            isConnectedHere: capture.isConnectedHere, hasKnownPendant: capture.hasKnownPendant
+        ) ?? (capture.hasKnownPendant ? .here : .none)
+    }
+
+    /// One rule for visibility of pendant controls and Bluetooth: "I don't use one" only hides them
+    /// when no pendant is held here or elsewhere.
+    var effectiveHasNoPendant: Bool {
+        ReportedPendant.isEffectiveNoPendant(hasNoPendant: record.hasNoPendant, place: pendantPlace)
+    }
+
     /// The 3-state pendant model for this phone: `.paired`, `.undecided`, or `.none`.
     var pendantState: PendantState {
         PendantState(hasKnownPendant: capture.hasKnownPendant, hasNoPendant: record.hasNoPendant)
@@ -114,14 +134,23 @@ final class OnboardingStore {
     }
 
     /// His "Open Life" at the end of the day: setup never shows again for this computer.
-    func completeFlow() { change { $0.hasCompletedFlow = true } }
+    func completeFlow() {
+        isAgain = false
+        change { $0.hasCompletedFlow = true }
+    }
+
+    /// His tap on Settings' "Set up your phone".
+    func reopen() {
+        change { $0.reopen() }
+        isAgain = true
+    }
 
     /// A pairing began it, `Onboarding.begin` deciding what that means here. The end-to-end flows never meet it.
     func begin() {
         #if DEBUG
             if E2E.isOn { return }
         #endif
-        isPutOff = false
+        (isPutOff, isAgain) = (false, false)
         change { $0.begin(on: life.pairedComputer) }
     }
 

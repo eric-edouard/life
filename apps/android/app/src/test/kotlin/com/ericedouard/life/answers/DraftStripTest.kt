@@ -71,4 +71,22 @@ class DraftStripTest {
         assertEquals("Replaces an older draft", card.copy(replaces = "dec_0").draftNote)
         assertEquals("Your own words", card.copy(replaces = "dec_0", handEditedAt = "2026-12-18T10:00:00Z").draftNote)
     }
+
+    /** A2: Handed stays dashed; 2 of 4 confirmed then connection lost keeps 2 solid and 3 & 4 dashed. */
+    @Test fun bubblesTurnSolidOnlyWhenConfirmedAndKeepCountOnDrop() {
+        val t0 = java.time.Instant.EPOCH
+        var state: ActionState = ActionState.Running()
+        state = state.applying(ActionEvent.Passed("handed", t0, mapOf("part" to "1", "of" to "4")))
+        assertTrue(DraftDelivery.of(state).isDrafted(0))
+        state = state.applying(ActionEvent.Passed("confirmed", t0.plusSeconds(1), mapOf("part" to "1", "of" to "4")))
+        state = state.applying(ActionEvent.Passed("handed", t0.plusSeconds(2), mapOf("part" to "2", "of" to "4")))
+        state = state.applying(ActionEvent.Passed("confirmed", t0.plusSeconds(3), mapOf("part" to "2", "of" to "4")))
+        state = state.applying(ActionEvent.Passed("handed", t0.plusSeconds(4), mapOf("part" to "3", "of" to "4")))
+        val mid = DraftDelivery.of(state)
+        assertEquals(listOf(false, false, true, true), (0..3).map(mid::isDrafted))
+        state = state.applying(ActionEvent.Failed(ActionFailure.of(CallError.StreamDropped)))
+        val dropped = DraftDelivery.of(state)
+        assertEquals(DraftDelivery.MayHaveGone(2), dropped)
+        assertEquals(listOf(false, false, true, true), (0..3).map(dropped::isDrafted))
+    }
 }

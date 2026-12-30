@@ -29,6 +29,7 @@ import {
 } from "../shared/index";
 import {
   AppEvent,
+  deletePushTokens,
   Diagnostic,
   DiagnosticUpload,
   Event,
@@ -200,6 +201,51 @@ export function healthRoutes(
           token: tokenPrefix(token),
         });
         return c.json({ stored: true }, 200);
+      }
+    )
+    .openapi(
+      createRoute({
+        description:
+          "Deletes stored alert push tokens (Apple APNs or Android FCM) for a revoked paired phone, or all tokens " +
+          "except `keep` when `all` is true. LIFE token only.",
+        method: "delete",
+        path: "/notifications/push-tokens",
+        request: {
+          body: {
+            content: {
+              "application/json": {
+                schema: z
+                  .object({
+                    all: z.boolean().optional(),
+                    keep: z
+                      .array(z.string().min(1).max(600))
+                      .max(50)
+                      .optional(),
+                    tokens: z
+                      .array(z.string().min(1).max(600))
+                      .max(50)
+                      .optional(),
+                  })
+                  .strict(),
+              },
+            },
+            required: true,
+          },
+        },
+        responses: {
+          200: json(
+            z.object({
+              cleared: z.boolean(),
+              deleted: z.number().int().nonnegative(),
+            }),
+            "Cleared"
+          ),
+        },
+      }),
+      (c) => {
+        const body = c.req.valid("json");
+        const deleted = deletePushTokens(db, body);
+        return c.json({ cleared: true, deleted }, 200);
       }
     )
     .openapi(

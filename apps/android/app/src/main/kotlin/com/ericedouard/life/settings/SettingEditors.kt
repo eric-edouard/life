@@ -1,12 +1,16 @@
 package com.ericedouard.life.settings
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
@@ -17,6 +21,8 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -35,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
@@ -48,6 +55,9 @@ import com.ericedouard.life.dictation.consumeDictationLanded
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
+import com.ericedouard.life.ui.isReducedMotion
+import com.ericedouard.life.ui.rememberLandedWords
+import com.ericedouard.life.ui.shows
 import com.ericedouard.life.unlock.UnlockPage
 import java.time.Instant
 import java.time.LocalDate
@@ -119,6 +129,16 @@ private fun Control(app: App, setting: Setting, shown: JsonElement, onPick: ((Js
                 }
             }
             SettingControl.Kind.Page -> setting.control.editor?.let { Structured(model, setting, it, shown) } ?: Now(setting, shown)
+            SettingControl.Kind.Voice -> {
+                val pluginId = setting.key.removePrefix("plugin.").substringBefore('.').takeIf { setting.key.startsWith("plugin.") && it.isNotEmpty() }
+                if (pluginId != null) {
+                    SettingsRow(setting.label, null) {
+                        app.openSettings(SettingsOpening(listOf(SettingsPath.PluginVoice(pluginId, setting.key))))
+                    }
+                } else {
+                    Now(setting, shown)
+                }
+            }
             SettingControl.Kind.Pills, SettingControl.Kind.Unknown -> Now(setting, shown)
         }
     }
@@ -429,6 +449,7 @@ private fun Items(model: SettingsModel, setting: Setting, shown: JsonElement, di
 @Composable
 fun Save(save: () -> Unit) = Pill("Save", primary = true, Modifier.inset.padding(vertical = 8.dp), onClick = save)
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingField(
     state: TextFieldState,
@@ -444,12 +465,17 @@ fun SettingField(
         Modifier.onFocusChanged { if (it.isFocused) onFocused() }
     } else Modifier
     val canDictate = dictationHost != null && dictationTarget != null && !isNumber
+    val landedWords = rememberLandedWords(state.text.toString(), isOneLine)
+    val fadesWords = !isReducedMotion
     val fieldDictation = bindFieldDictation(
         dictationHost = if (canDictate) dictationHost else null,
         dictationTarget = dictationTarget,
         isActive = isDictationActive,
     ) { dictation, landed, target ->
-        consumeDictationLanded(dictation, landed, state, expectedTarget = target)
+        consumeDictationLanded(
+            dictation, landed, state, expectedTarget = target,
+            onInserted = { landedWords.land(it, state.text.toString(), fadesWords) },
+        )
     }
     val isOwnerActive = fieldDictation.isOwnerActive
     if (!canDictate || dictationHost == null) {
@@ -464,11 +490,26 @@ fun SettingField(
     Column(Modifier.fillMaxWidth().inset.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (isOwnerActive) DictationStatusBar(dictationHost.dictation)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
-            TextField(
-                state, Modifier.weight(1f).then(focusModifier).then(fieldDictation.modifier), label = { Text(label) },
-                lineLimits = if (isOneLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
-                shape = RoundedCornerShape(Brand.panel), colors = fieldColors(),
+            // Material's own field, taken apart: the fade belongs to its words alone, inside its label and padding.
+            val lines = if (isOneLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(maxHeightInLines = 6)
+            val interaction = remember { MutableInteractionSource() }
+            val ink = MaterialTheme.colorScheme.onSurface
+            val frame = TextFieldDefaults.decorator(
+                state, enabled = true, lines, outputTransformation = null, interaction, label = { Text(label) }, colors = fieldColors(),
+                container = {
+                    TextFieldDefaults.Container(
+                        enabled = true, isError = false, interaction, colors = fieldColors(), shape = RoundedCornerShape(Brand.panel),
+                    )
+                },
+            )
+            BasicTextField(
+                state,
+                Modifier.weight(1f).then(focusModifier).then(fieldDictation.modifier)
+                    .defaultMinSize(TextFieldDefaults.MinWidth, TextFieldDefaults.MinHeight),
+                textStyle = LocalTextStyle.current.copy(color = ink), cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text), lineLimits = lines,
+                onTextLayout = { landedWords.layout = it }, interactionSource = interaction, scrollState = landedWords.scroll,
+                decorator = { words -> frame.Decoration { Box(Modifier.shows(landedWords)) { words() } } },
             )
             if (isOwnerActive) DictationMicKey(dictationHost.dictation)
         }

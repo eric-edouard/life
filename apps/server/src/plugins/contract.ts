@@ -6,6 +6,7 @@ import type { PaymentsBackend } from "../payments/contract";
 import { isoDateTime } from "../records/fields";
 import type { SourceEvent } from "../records/source";
 import type { Holding, Newest } from "../sources/shared/contract";
+import { IntegrationAppearanceSchema } from "../wire/integration";
 import type {
   IntegrationAppearance,
   IntegrationTerms,
@@ -16,11 +17,29 @@ export const PluginCapability = z.enum([
   "annotations",
   "chat",
   "events",
+  "live_voice",
   "payments",
+  "pill",
   "source",
   "tools",
 ]);
 export type PluginCapability = z.infer<typeof PluginCapability>;
+
+const pillText = z
+  .string()
+  .trim()
+  .min(1)
+  .refine((text) => text.isWellFormed() && !/[\r\n]/.test(text));
+
+/** One replaceable status per command. The process supplies neither identity nor navigation targets. */
+export const PluginPillBlock = z.strictObject({
+  accent: z.enum(["default", "ok", "ai", "flag"]).optional(),
+  action: z.literal("openChat").optional(),
+  detail: pillText.max(100).optional(),
+  headline: pillText.max(48),
+  progress: z.number().min(0).max(1).optional(),
+});
+export type PluginPillBlock = z.infer<typeof PluginPillBlock>;
 
 export const PluginDomainEventType = z.enum([
   "day.closed",
@@ -93,7 +112,7 @@ export const PluginSettingFieldSchema = z
       .regex(/^[a-z][a-zA-Z0-9_]{0,39}$/)
       .refine((k) => !FORBIDDEN_KEYS.has(k), "reserved setting key"),
     label: z.string().min(1).max(80),
-    type: z.enum(["boolean", "choice", "number", "string"]),
+    type: z.enum(["boolean", "choice", "number", "string", "voice"]),
   })
   .strict()
   .refine(
@@ -107,7 +126,8 @@ export const PluginSettingFieldSchema = z
     }
     if (f.type === "boolean") return typeof f.default === "boolean";
     if (f.type === "number") return typeof f.default === "number";
-    if (f.type === "string") return typeof f.default === "string";
+    if (f.type === "string" || f.type === "voice")
+      return typeof f.default === "string";
     return (
       typeof f.default === "string" && (f.choices?.includes(f.default) ?? false)
     );
@@ -132,6 +152,7 @@ export type PluginPermissions = z.infer<typeof PluginPermissions>;
 /** On-disk manifest (`<pluginDir>/plugin.json`) required for every owner-installed plugin. */
 export const PluginManifest = z
   .object({
+    appearance: IntegrationAppearanceSchema.optional(),
     capabilities: z.array(PluginCapability).max(10).optional(),
     chat: z
       .strictObject({
@@ -160,6 +181,7 @@ export const PluginManifest = z
       })
       .optional(),
     command: z.array(z.string().min(1)).min(1).optional(),
+    description: z.string().min(1).max(300).optional(),
     events: z.array(PluginDomainEventType).max(4).optional(),
     id: PluginId,
     name: z.string().min(1).max(80),
@@ -183,6 +205,23 @@ export const PluginManifest = z
   .refine(
     (m) => !m.capabilities || m.capabilities.includes("chat") === !!m.chat,
     "Declare chat together with its capability."
+  )
+  .refine(
+    (m) =>
+      m.capabilities?.includes("live_voice") !== true ||
+      (m.command !== undefined &&
+        m.chat === undefined &&
+        m.capabilities.every((c) => c === "live_voice") &&
+        (m.events === undefined || m.events.length === 0) &&
+        (m.permissions?.memoryRead === undefined ||
+          m.permissions.memoryRead.length === 0)),
+    "A live_voice plugin must have a command and declare no other capability, event or memory read."
+  )
+  .refine(
+    (m) =>
+      m.settings?.some((f) => f.type === "voice") !== true ||
+      m.capabilities?.includes("live_voice") === true,
+    'A "voice" setting is allowed only on a live_voice plugin.'
   );
 
 export type PluginManifest = z.infer<typeof PluginManifest>;

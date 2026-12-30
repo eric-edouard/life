@@ -206,7 +206,7 @@ targetTemplates:
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Life notes where you were every few minutes so a conversation can show where it happened.
         INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription: Life notes where you were every few minutes, also while the app is closed, so your days and conversations show where they happened.
         INFOPLIST_KEY_NSPhotoLibraryUsageDescription: Life shows the photos and screenshots you took during a conversation beside what was said. They stay in your library.
-        INFOPLIST_KEY_NSFocusStatusUsageDescription: Life holds what can wait while you are in a Focus or on a call.
+        INFOPLIST_KEY_NSFocusStatusUsageDescription: Life holds what can wait while you are in a Focus.
         INFOPLIST_KEY_NSMicrophoneUsageDescription: Life writes down what you say to it, and learns your voice when you teach it.
         # Dictation runs on Apple's on-device SpeechAnalyzer (FieldDictation); App Store Connect refuses the build without it (ITMS-90683).
         INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: Life turns what you say into text, on this iPhone.
@@ -269,11 +269,14 @@ targets:
       path: Life/Info.plist
       properties:
         # The app group, read at run time (Shared/AppGroup.swift).
+        LifeActivityKeyGroup: $(DEVELOPMENT_TEAM).$(PHONE_BUNDLE_ID).live-activity
         LifeAppGroup: group.$(PHONE_BUNDLE_ID)
         # The app's own bundle id, which names its Keychain service in every target that reads it (`Keychain.app`, Kit MacLink).
         LifeBundleID: $(PHONE_BUNDLE_ID)
         # Asked at his first alarm (`ReminderAlarms.swift`).
         NSAlarmKitUsageDescription: Life rings the reminders you asked to be alarms, through silent mode and Focus.
+        # What the notification extension makes of a chat's message, for iOS to draw its picture in front.
+        NSUserActivityTypes: [INSendMessageIntent]
         # remote-notification: the server's silent push when a transcript or summary is ready.
         UIBackgroundModes: [audio, bluetooth-central, processing, remote-notification]
         # What Life is doing, on the Lock Screen and the Dynamic Island (`LifeActivityHost`): started by the app in
@@ -289,11 +292,14 @@ targets:
     entitlements:
       path: Life/Life.entitlements
       properties:
+        keychain-access-groups: [$(AppIdentifierPrefix)$(PHONE_BUNDLE_ID), $(AppIdentifierPrefix)$(PHONE_BUNDLE_ID).live-activity, $(AppIdentifierPrefix)$(PHONE_BUNDLE_ID).live-activity-enrollment]
         com.apple.security.application-groups: [group.$(PHONE_BUNDLE_ID)]
         # The server's silent push. Builds are development-signed, so APNs is the sandbox (APNS_ENVIRONMENT).
         aps-environment: development
         # Life's pushes at the level urgent (`levelOf`, owner-request-push.ts): without it iOS lowers them to active.
         com.apple.developer.usernotifications.time-sensitive: true
+        # A chat message's notification shows the chat's picture in front (`ChatMessageNotification.communication`).
+        com.apple.developer.usernotifications.communication: true
         com.apple.developer.healthkit: true
         # Background delivery for sleep observer queries (`AppleHealthReader`); provisioned with HealthKit.
         com.apple.developer.healthkit.background-delivery: true
@@ -338,6 +344,7 @@ targets:
       path: Widgets/Info.plist
       properties:
         # The app group, read at run time (Shared/AppGroup.swift).
+        LifeActivityKeyGroup: $(DEVELOPMENT_TEAM).$(PHONE_BUNDLE_ID).live-activity
         LifeAppGroup: group.$(PHONE_BUNDLE_ID)
         CFBundleDevelopmentRegion: en
         UIAppFonts: [DMSans.ttf]
@@ -352,6 +359,7 @@ targets:
     entitlements:
       path: Widgets/Widgets.entitlements
       properties:
+        keychain-access-groups: [$(AppIdentifierPrefix)$(PHONE_BUNDLE_ID).widgets, $(AppIdentifierPrefix)$(PHONE_BUNDLE_ID).live-activity]
         com.apple.security.application-groups: [group.$(PHONE_BUNDLE_ID)]
   # Writes a card's push with the card's own words (`NotificationService`): Life's pairing, read with the app's tokens.
   LifeNotificationService:
@@ -359,6 +367,8 @@ targets:
     platform: iOS
     sources:
       - NotificationService
+      # The hues of a face with no picture (`DrawnFace`).
+      - Shared/Palette.swift
       # The app group's defaults, where Life's pairing (`LifeToken`) keeps its endpoint.
       - Shared/AppGroup.swift
       # Required-reason APIs: UserDefaults (the app group's defaults). The app's own is Life/PrivacyInfo.xcprivacy.

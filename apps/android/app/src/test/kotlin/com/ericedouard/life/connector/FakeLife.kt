@@ -61,6 +61,10 @@ class FakeLife : AutoCloseable {
         server.createContext("/voice/") { handler(it) }
     }
 
+    fun route(path: String, handler: (HttpExchange) -> Unit) {
+        server.createContext(path) { handler(it) }
+    }
+
     fun pair(): LifeCredentials = LifeOAuth().pair(LifePairing(origin, "ABC234"))
 
     init {

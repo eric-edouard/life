@@ -14,7 +14,7 @@ import type {
   AgentToolRole,
   SharedWrite,
 } from "../../host/http/tools/shared-write";
-import { inputAt } from "../../host/http/tools/shared-write";
+import { ACTS_ON_HIS_WORDS, inputAt } from "../../host/http/tools/shared-write";
 import { SHARED_WRITES } from "../../host/http/tools/shared-writes";
 import { BLOCKS, blockGuideOf } from "../../wire/answer-blocks";
 import { readSpokenEvidence } from "../main-session/spoken-evidence";
@@ -185,7 +185,8 @@ const agentToolInputOf = (name: string, input: z.ZodObject): z.ZodObject => {
 export function registeredAgentToolServer(
   agentService: AgentService,
   id: string,
-  grant: TurnCredentialGrant
+  grant: TurnCredentialGrant,
+  options?: { allowedTools?: ReadonlySet<string> }
 ) {
   const server = lifeServerOf(
     "registered-agent-tools",
@@ -225,7 +226,7 @@ export function registeredAgentToolServer(
           args,
           at.s,
           at.turn,
-          agentToolCallerOf(agentService, a, at.s, at.turn, call)
+          agentToolCallerOf(agentService, a, at.s, at.turn, call, grant.power)
         );
         return refusedOrAnswerOf(r) ?? "Done.";
       },
@@ -250,14 +251,24 @@ export function registeredAgentToolServer(
         hasReads && page
           ? [`${roleLine}${line}`, page]
           : `${roleLine}${wholeTextOf(line, page)}`,
-      turnRules: w.turnRules,
+      // The main session's newest words are its own turn's; a worker's may wait unread.
+      turnRules:
+        w.turnRules ?? (role === "worker" ? ACTS_ON_HIS_WORDS : undefined),
     });
   };
+  const allowedTools = options?.allowedTools;
   for (const t of registeredAgentToolsOf(agentService, id)) {
-    agentTool(t);
+    if (
+      allowedTools === undefined ||
+      (t.access === "read" && allowedTools.has(t.name))
+    ) {
+      agentTool(t);
+    }
   }
-  for (const w of SHARED_WRITES) {
-    sharedWithAgentTools(w);
+  if (allowedTools === undefined) {
+    for (const w of SHARED_WRITES) {
+      sharedWithAgentTools(w);
+    }
   }
   return server;
 }

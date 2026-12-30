@@ -1,5 +1,7 @@
 package com.ericedouard.life.signin
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,6 +18,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalAutofillManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -32,6 +35,7 @@ import com.ericedouard.life.settings.Said
 import com.ericedouard.life.settings.SettingsArea
 import com.ericedouard.life.settings.SettingsAsk
 import com.ericedouard.life.settings.SettingsColumn
+import com.ericedouard.life.settings.SettingsHeading
 import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.fieldColors
 import com.ericedouard.life.settings.inset
@@ -52,6 +56,7 @@ internal fun SavedLoginsPage(app: App) = PageFrame(app, "Saved logins", field = 
         var hasComputerPassword by remember { mutableStateOf(false) }
         ComputerPasswordPart(app) { hasComputerPassword = it }
         SavedOnPhonePart(app, hasComputerPassword)
+        RetainedSessionsPart(app)
         OnePasswordPart(app)
     }
 }
@@ -94,12 +99,36 @@ private fun ComputerPasswordPart(app: App, onKeptChanged: (Boolean) -> Unit) {
 @Composable
 private fun SavedOnPhonePart(app: App, hasComputerPassword: Boolean) {
     val saved = app.store.savedLogins
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var count by remember { mutableStateOf<Int?>(null) }
     /** Null until his check let him see them. */
     var shown by remember { mutableStateOf<List<SavedLogin>?>(null) }
     var toDelete by remember { mutableStateOf<SavedLogin?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
+    var importParsed by remember { mutableStateOf<ImportParseResult?>(null) }
+    var importStatus by remember { mutableStateOf<String?>(null) }
+
+    val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val parsed = readAndParseImportCsv(context, uri)
+            if (parsed == null) {
+                importStatus = "Life couldn’t read that file."
+                return@launch
+            }
+            if (parsed.candidates.isEmpty()) {
+                importStatus = if (parsed.truncated) {
+                    "That file is too large to import."
+                } else {
+                    "No website logins were found in that file."
+                }
+            } else {
+                importStatus = null
+                importParsed = parsed
+            }
+        }
+    }
 
     suspend fun read() {
         val logins = saved.list()
@@ -144,6 +173,88 @@ private fun SavedOnPhonePart(app: App, hasComputerPassword: Boolean) {
             toDelete = null
             if (isYes) scope.launch {
                 problem = if (saved.delete(login)) null else "The login wasn’t deleted. Try again."
+                read()
+            }
+        }
+    }
+    Pill("Import logins", primary = false, Modifier.inset.padding(vertical = 4.dp)) {
+        importStatus = null
+        importPicker.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain"))
+    }
+    importStatus?.let { Said(it) }
+    importParsed?.let { parsed ->
+        LoginImportReviewDialog(
+            savedLogins = saved,
+            parsed = parsed,
+            onDismiss = { importParsed = null },
+            onComplete = { outcome ->
+                importParsed = null
+                val (title, detail) = loginImportSummary(outcome)
+                importStatus = "$title. $detail"
+                scope.launch { read() }
+            },
+        )
+    }
+}
+
+/** Explicitly opted-in retained browser sessions kept on his computer (`GET /sign-in/sessions`, `POST /sign-in/sessions/revoke`). */
+@Composable
+private fun RetainedSessionsPart(app: App) {
+    val scope = rememberCoroutineScope()
+    var sessions by remember { mutableStateOf<List<RetainedSession>>(emptyList()) }
+    var toRevoke by remember { mutableStateOf<RetainedSession?>(null) }
+    var readError by remember { mutableStateOf<String?>(null) }
+    var revokeStatus by remember { mutableStateOf<String?>(null) }
+    var isRevokeProblem by remember { mutableStateOf(false) }
+
+    suspend fun read() {
+        val api = app.store.api() ?: return
+        try {
+            sessions = api.readRetainedSessions()
+            readError = null
+        } catch (_: LifeError) {
+            currentCoroutineContext().ensureActive()
+            readError = "Life couldn’t check which sites are signed in."
+        }
+    }
+
+    WhileInFront { read() }
+    if (sessions.isEmpty() && readError == null && revokeStatus == null) return
+    SettingsHeading("Signed in on your computer")
+    sessions.forEach { session ->
+        val detail = if (session.state == "revoking") "${session.account} · Signing out…" else session.account
+        PlainRow(
+            session.siteLabel,
+            detail,
+            trailing = { RowButton("Sign out", "${session.account} on ${session.siteLabel}") { toRevoke = session } },
+        )
+    }
+    readError?.let { Said(it, isProblem = true) }
+    revokeStatus?.let { Said(it, isProblem = isRevokeProblem) }
+    toRevoke?.let { session ->
+        AreYouSure(
+            "Sign out on your computer?",
+            "${session.account} on ${session.siteLabel}",
+            "Sign out",
+            isDestructive = true,
+        ) { isYes ->
+            toRevoke = null
+            if (isYes) scope.launch {
+                val api = app.store.api() ?: return@launch
+                val outcome = try {
+                    api.revokeRetainedSession(session.id)
+                } catch (_: LifeError) {
+                    currentCoroutineContext().ensureActive()
+                    isRevokeProblem = true
+                    revokeStatus = "Life couldn’t sign out of ${session.siteLabel}. Try again."
+                    return@launch
+                }
+                isRevokeProblem = false
+                revokeStatus = if (outcome == RevokeSessionOutcome.Pending) {
+                    "Signing out of ${session.siteLabel} will finish once the browser closes."
+                } else {
+                    null
+                }
                 read()
             }
         }

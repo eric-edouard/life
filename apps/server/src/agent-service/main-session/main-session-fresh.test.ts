@@ -1,19 +1,33 @@
-import { afterAll, beforeEach, describe, expect, it } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  mock,
+  spyOn,
+} from "bun:test";
 import { rmSync } from "node:fs";
 
+import * as selection from "../../agent-service-reads/agent-service-read";
 import { appendJsonl } from "../../core/jsonl";
 import { setSettings } from "../../core/settings";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
 import { rulesOf } from "../assignments/agent-packet";
+import { setAssignmentWakeConditions } from "../assignments/assignment-writes";
 import type { TestAgentService } from "../test-support/test-agent-service";
 import {
   advance,
   ahead,
+  ANA,
   flush,
+  on,
   seeding,
   setup,
 } from "../test-support/test-agent-service";
+import { wakeDue } from "../wakes/wake-due";
 import { askLife, keepMainSession } from "./main-session";
 import { carriedOf } from "./main-session-fresh";
 
@@ -218,5 +232,141 @@ describe.each([
     const fresh = await asked("Try again");
     expect(fresh.ref).not.toBe(first.ref);
     expect(fresh.message).toContain('"asked":"Compare the offers"');
+  });
+});
+
+describe("isolated mode session selection, rotation and cross-mode steering", () => {
+  const setIsolated = (value: boolean) =>
+    setSettings({ agentAccess: value ? "isolated" : null });
+  beforeEach(() => open(false));
+  afterEach(() => {
+    setIsolated(false);
+  });
+  const selected = selection.runSelectionOf;
+  beforeEach(() => {
+    spyOn(selection, "runSelectionOf").mockImplementation((...args) => ({
+      ...selected(...args),
+      model: "openrouter/example/test",
+    }));
+  });
+  afterEach(() => {
+    mock.restore();
+  });
+
+  it("rotates Full -> Isolated -> Isolated -> Full with fresh carried history, no opposite-mode stop and no isolated native resume", async () => {
+    const fullFirst = await asked("Full access fact: invoice is due Tuesday");
+    expect(fullFirst.ref).toBeDefined();
+
+    // Switch to Isolated: fresh session with carried history, never stops prior Full session.
+    setIsolated(true);
+    const isoFirst = await asked("Check invoice in isolated");
+    expect(isoFirst.ref).toBe("life-isolated-main-2");
+    expect(isoFirst.message).toContain(CARRIED);
+    expect(isoFirst.message).toContain("invoice is due Tuesday");
+    expect(t.fake.stopped).toEqual([]);
+
+    // Repeated Isolated Ask: never natively resumes life-isolated-main-2, starts fresh with carried history.
+    const isoSecond = await asked("Second isolated question");
+    expect(isoSecond.ref).toBe("life-isolated-main-3");
+    expect(isoSecond.message).toContain(CARRIED);
+    expect(isoSecond.message).toContain("Check invoice in isolated");
+    expect(t.fake.stopped).toEqual([]);
+
+    // Switch back to Full Access: never resumes life-isolated-main-3, never calls runtime.stop on it, starts fresh.
+    setIsolated(false);
+    const fullBack = await asked("Back to full access");
+    expect(fullBack.ref).not.toBe("life-isolated-main-3");
+    expect(fullBack.ref?.startsWith("life-isolated-")).toBe(false);
+    expect(fullBack.message).toContain(CARRIED);
+    expect(fullBack.message).toContain("Second isolated question");
+    expect(t.fake.stopped).toEqual([]);
+  });
+
+  it("never steers across modes: queues an opposite-mode ask until the active turn ends, then starts fresh", async () => {
+    const firstPromise = askLife(
+      t.agentService,
+      { key: "full-active", words: "Long full access ask" },
+      () => undefined
+    );
+    await flush();
+    const firstRef = t.fake.said.at(-1)?.ref ?? "";
+    expect(firstRef).not.toBe("");
+
+    // Flip to Isolated while Full Access ask is still running.
+    setIsolated(true);
+    const secondLines: unknown[] = [];
+    const secondPromise = askLife(
+      t.agentService,
+      { key: "iso-queued", words: "Isolated follow-up" },
+      (line) => {
+        secondLines.push(line);
+      }
+    );
+    await flush();
+
+    // Must NOT steer into the running Full Access turn.
+    expect(t.fake.steered).toEqual([]);
+    expect(secondLines).toContainEqual({ kind: "status", state: "queued" });
+
+    // Finish the Full Access turn; the Isolated ask then starts a fresh turn without stopping the Full session.
+    t.fake.hear(firstRef, { kind: "words", text: "Done full." });
+    t.fake.exit(firstRef, true);
+    expect((await firstPromise).kind).toBe("reply");
+    await flush();
+
+    const secondSaid = t.fake.said.at(-1);
+    expect(secondSaid?.ref).not.toBe(firstRef);
+    expect(secondSaid?.message).toContain(CARRIED);
+    expect(secondSaid?.message).toContain("Long full access ask");
+    expect(t.fake.stopped).toEqual([]);
+
+    t.fake.hear(secondSaid?.ref ?? "", {
+      kind: "words",
+      text: "Done isolated.",
+    });
+    t.fake.exit(secondSaid?.ref ?? "", true);
+    expect((await secondPromise).kind).toBe("reply");
+  });
+
+  it("wakeDue never reuses a Full session in Isolated mode or natively resumes a life-isolated- session in either mode", async () => {
+    setSettings({ agentService: {} });
+    t = setup();
+    const id = await t.waiting(1000);
+    const setWait = async () => {
+      await setAssignmentWakeConditions(
+        t.agentService,
+        on(t.agentService, id),
+        {
+          events: [ANA],
+          reason: "next check",
+          until: ahead(60_000),
+        }
+      );
+    };
+    // Normal Full Access wake creates a warm session.
+    advance(1000);
+    await wakeDue(t.agentService);
+    const fullRef = t.fake.said.at(-1)?.ref ?? "";
+    expect(fullRef).not.toBe("");
+    await setWait();
+    await t.end(id);
+
+    // Switch to Isolated: wake starts a fresh session instead of reusing fullRef.
+    setIsolated(true);
+    const refs = new Set([fullRef]);
+    for (const isolated of [true, true, false]) {
+      setIsolated(isolated);
+      advance(60_000);
+      await wakeDue(t.agentService);
+      const ref = t.fake.said.at(-1)?.ref ?? "";
+      expect(ref).not.toBe("");
+      expect(refs.has(ref)).toBe(false);
+      expect(ref.startsWith("life-isolated-worker-")).toBe(isolated);
+      refs.add(ref);
+      expect(t.fake.stopped).toEqual([]);
+      await setWait();
+      t.fake.exit(ref, true);
+      await flush();
+    }
   });
 });

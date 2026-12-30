@@ -1,7 +1,10 @@
 import type { Context } from "hono";
 import { z } from "zod";
 
+import { isLocalHelper } from "../../core/local-http";
 import { isOwnLife } from "../../core/platform";
+import { recordPairedPhonePushToken } from "../../phone-push/phone-push-tokens";
+import { flushPendingPushClears } from "../../phone-push/voice-server-push";
 import {
   VOICE_URL,
   readVoiceSecrets,
@@ -102,7 +105,9 @@ const LatestTurns = z.object({
 });
 
 export function forwardToVoice(server: string, credential = voiceProxyToken) {
-  const { origin } = new URL(server);
+  const base = new URL(server);
+  const { origin } = base;
+  const direct = isLocalHelper(base) ? { proxy: false as const } : {};
   return async (c: Context<Admitted>) => {
     const { pathname, search } = new URL(c.req.url);
     if (!pathname.startsWith("/voice/")) {
@@ -136,6 +141,7 @@ export function forwardToVoice(server: string, credential = voiceProxyToken) {
             authorization: `Bearer ${token}`,
             ...(clientId ? { [VOICE_CLIENT_ID_HEADER]: clientId } : {}),
           },
+          ...direct,
           redirect: "manual",
           signal: AbortSignal.timeout(8000),
         });
@@ -153,7 +159,22 @@ export function forwardToVoice(server: string, credential = voiceProxyToken) {
           },
         });
       }
-      const request = new Request(target.href, c.req.raw);
+      const isPushTokenPut =
+        c.req.method === "PUT" &&
+        normalizedPathOf(decoded) === "/notifications/push-token" &&
+        clientId !== "";
+      let pushTokenBody: string | undefined;
+      if (isPushTokenPut) {
+        await flushPendingPushClears();
+        pushTokenBody = await c.req.text();
+      }
+      const request = isPushTokenPut
+        ? new Request(target.href, {
+            body: pushTokenBody,
+            headers: c.req.raw.headers,
+            method: "PUT",
+          })
+        : new Request(target.href, c.req.raw);
       request.headers.set("authorization", `Bearer ${token}`);
       if (clientId) {
         request.headers.set(VOICE_CLIENT_ID_HEADER, clientId);
@@ -162,8 +183,25 @@ export function forwardToVoice(server: string, credential = voiceProxyToken) {
       }
       const reply = await fetch(request, {
         decompress: false,
+        ...direct,
         redirect: "manual",
       });
+      if (
+        isPushTokenPut &&
+        reply.status === 200 &&
+        pushTokenBody !== undefined
+      ) {
+        try {
+          const parsed = z
+            .object({ token: z.string().min(1) })
+            .safeParse(JSON.parse(pushTokenBody));
+          if (parsed.success) {
+            recordPairedPhonePushToken(clientId, parsed.data.token);
+          }
+        } catch {
+          // Malformed JSON would already have been rejected by the voice server.
+        }
+      }
       if (
         [401, 403].includes(reply.status) ||
         (reply.status >= 300 && reply.status < 400 && reply.status !== 304)

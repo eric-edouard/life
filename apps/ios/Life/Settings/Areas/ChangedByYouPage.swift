@@ -2,16 +2,19 @@ import LifeNavigation
 import LifeReadState
 import LifeUI
 import LifeWire
+import ServerAPI
 import SwiftUI
 
 /// The way to `ChangedByYouPage`, there only while he changed something.
 struct ChangedByYouRow: View {
     let area: SettingsArea
     @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
-        let count = settings.value.map { ChangedByYouPage.changed(in: area, of: $0).count } ?? 0
+        let place = onboarding?.pendantPlace ?? .none
+        let count = settings.value.map { ChangedByYouPage.changed(in: area, of: $0, place: place).count } ?? 0
         if count > 0 {
             SettingsRowButton(
                 title: ChangedByYouPage.title, detail: count == 1 ? "1 setting" : "\(count) settings",
@@ -22,45 +25,59 @@ struct ChangedByYouRow: View {
     }
 }
 
-/// What he changed in an area: what each is now, how Life came struck through, and its way back.
+/// What he changed, in one area or (nil) in all of them under each one's name: what each is now, how Life came struck
+/// through, and its way back.
 struct ChangedByYouPage: View {
     static let title = "Changed by you"
 
-    let area: SettingsArea
+    let area: SettingsArea?
     @Environment(LifeReachability.self) private var reachability
     @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
     @Environment(OutsideThreadDoor.self) private var door
     /// Life's reason under each setting it refused, by key.
     @State private var failures: [String: String] = [:]
 
-    static func changed(in area: SettingsArea, of view: SettingsView) -> [Setting] {
+    static func changed(in area: SettingsArea?, of view: SettingsView, place: ReportedPendant.Place) -> [Setting] {
         view.settings.filter {
             let home = SettingsMap.home(of: $0.key, in: $0.section)
-            return $0.isChanged && !$0.isUnavailable && home != .developer && home.area == area
-                && isVisibleSetting($0, view: view)
+            return $0.isChanged && !$0.isUnavailable && home != .developer && (area == nil || home.area == area)
+                && isVisibleSetting($0, view: view, place: place)
         }
     }
 
     var body: some View {
-        SettingsPageScaffold(title: Self.title, question: area.title, ask: area.ask) {
+        SettingsPageScaffold(title: Self.title, question: area?.title, ask: area?.ask ?? .home) {
             if let view = settings.value {
-                let changed = Self.changed(in: area, of: view)
+                let changed = Self.changed(in: area, of: view, place: onboarding?.pendantPlace ?? .none)
                 if changed.isEmpty {
                     Text("Nothing changed here.").font(.titleLight).foregroundStyle(Palette.muted)
                 }
-                ForEach(changed) { setting in
-                    ChangedSetting(
-                        title: setting.label, now: setting.now,
-                        came: setting.words(setting.default) ?? setting.unsetWords,
-                        failure: failures[setting.key]
-                    ) { putBack(setting) }
-                    .disabled(reachability.isOutOfReach)
+                if area == nil {
+                    ForEach(SettingsArea.allCases, id: \.self) { each in
+                        let there = changed.filter { SettingsMap.home(of: $0.key, in: $0.section).area == each }
+                        if !there.isEmpty {
+                            SettingsGroupTitle(title: each.title)
+                            ForEach(there) { row($0) }
+                        }
+                    }
+                } else {
+                    ForEach(changed) { row($0) }
                 }
             } else {
                 ReadWait(state: settings[""])
             }
         }
+    }
+
+    private func row(_ setting: Setting) -> some View {
+        ChangedSetting(
+            title: setting.label, now: setting.now,
+            came: setting.words(setting.default) ?? setting.unsetWords,
+            failure: failures[setting.key]
+        ) { putBack(setting) }
+        .disabled(reachability.isOutOfReach)
     }
 
     private func putBack(_ setting: Setting) {

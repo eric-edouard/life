@@ -37,7 +37,7 @@ Life changes the list only on the owner's words or tap. Automatic adding is a se
 
    Life can add, change, tick, untick, remove and restore an item. Each change is stored with the owner's own words that asked for it.
 
-   Among Life's own agents, only Ask Life can pass on the owner's request to change the list. A connected app, including one paired as an agent, can also pass along the owner's words. An item that belongs to a matter is changed together with it: marking the matter as done ticks its items, and dropping it removes them. See [Matter tracking](matters.md).
+   Ask Life and registered agents the owner gave work to (quoting the owner's words from that work) can pass on the owner's request to change the list. A connected app, including one paired as an agent, can also pass along the owner's words. An item that belongs to a matter is changed together with it: marking the matter as done ticks its items, and dropping it removes them. See [Matter tracking](matters.md).
 
 2. **Backend capability check** (Computer): Refuses a change that the chosen app cannot store, before anything is written.
 

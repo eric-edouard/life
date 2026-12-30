@@ -39,9 +39,10 @@ private final class Clock: Sendable {
     #expect(traces.ended.map(\.key) == ["matter:m1"])
 }
 
-/// An answer the Mac says nothing about ends not done after `MacSilence.noAnswerAfter`: traced once, and its late
-/// success applies nothing. An action with no tap never ends on silence.
-@MainActor @Test func anAnswerEndsOnTheMacsSilenceAndItsLateEventsApplyNothing() async {
+/// An answer with no plan ends not done after `MacSilence.noAnswerAfter`: while its call stays open it still holds the
+/// card and applies a late result; if the call closes without one it ends as `noAnswer`. An action with no tap never
+/// ends on silence.
+@MainActor @Test func anAnswerEndsOnTheMacsSilenceWhenNoPlanArrives() async {
     let (clock, traces) = (Clock(), Traces())
     let book = runs(clock, traces)
     let silenced = await book.perform("answer:obs_1", tap: "tap-1") { emit in
@@ -50,7 +51,6 @@ private final class Clock: Sendable {
         while await MainActor.run(body: { book["answer:obs_1"]?.isRunning == true }) {
             try? await Task.sleep(for: .milliseconds(5))
         }
-        emit(.succeeded(.recorded))
     }
     #expect(silenced.isSilenced)
     guard case .failed(let failure, _)? = book["answer:obs_1"] else {
@@ -112,14 +112,13 @@ private final class Clock: Sendable {
     #expect(book.runningAnswer(on: "obs_1") == nil)
 }
 
-/// An answer silenced by the Mac that ends late leaves a newer answer on the same card running.
-@MainActor @Test func aSilencedAnswersLateEndLeavesANewerAnswerRunning() async {
+/// An answer silenced while its call is still open holds the card until the call closes, then a newer answer can run.
+@MainActor @Test func aSilencedAnswerHoldsCardUntilItsCallClosesThenAllowsNewerAnswer() async {
     let (clock, traces) = (Clock(), Traces())
     let book = runs(clock, traces)
     let send = AnswerRequest(ref: "obs_1", options: ["send"])
     let later = AnswerRequest(ref: "obs_1", options: ["later"])
     let (firstEnds, endFirst) = AsyncStream.makeStream(of: Void.self)
-    let (secondEnds, endSecond) = AsyncStream.makeStream(of: Void.self)
     let first = Task {
         await book.performAnswer(send, under: "answer:obs_1", tap: "tap-1") { emit in
             emit(.started)
@@ -130,102 +129,238 @@ private final class Clock: Sendable {
     clock.pass(MacSilence.noAnswerAfter + 1)
     while book["answer:obs_1"]?.isRunning == true { try? await Task.sleep(for: .milliseconds(5)) }
 
-    let second = Task {
-        await book.performAnswer(later, under: "answer:obs_1", tap: "tap-2") { emit in
-            emit(.started)
-            for await _ in secondEnds {}
-            emit(.succeeded(.recorded))
-        }
+    // While the first call is still open, a second answer is refused.
+    let refused = await book.performAnswer(later, under: "answer:obs_1", tap: "tap-2") { _ in
+        Issue.record("a second answer ran while first call was still open")
     }
-    while book.runningAnswer(on: "obs_1") != later { try? await Task.sleep(for: .milliseconds(5)) }
+    #expect(refused.outcome == .failed(.noAnswer, steps: []))
+    #expect(book.runningAnswer(on: "obs_1") == send)
+
     endFirst.finish()
     let firstResult = await first.value
     #expect(firstResult.isSilenced)
     #expect(firstResult.outcome == .failed(.noAnswer, steps: []))
-    #expect(book.runningAnswer(on: "obs_1") == later)
+    #expect(book.runningAnswer(on: "obs_1") == nil)
 
-    endSecond.finish()
-    let secondResult = await second.value
+    // Once the first call closed, a newer answer runs cleanly.
+    let secondResult = await book.performAnswer(later, under: "answer:obs_1", tap: "tap-2") { emit in
+        emit(.started)
+        emit(.succeeded(.recorded))
+    }
     #expect(!secondResult.isSilenced)
     #expect(secondResult.outcome == .succeeded(.recorded, steps: []))
     #expect(book.runningAnswer(on: "obs_1") == nil)
 }
 
-/// Regression: a late completion after Mac-silence returns its own `.failed(.noAnswer)` outcome even after a retry on
-/// the same key already succeeded, so an immediate send never settles the card under the retry's `.succeeded` state.
-@MainActor @Test internal func aSilencedImmediateSendFinishingAfterARetrySucceededKeepsItsOwnOutcome() async throws {
+/// A1: A calendar add silent for 25 s with heartbeats (plan arrived), then success: "Still working", then confirmed.
+@MainActor @Test func calendarAddSilentTwentyFiveSecondsThenSuccess() async throws {
     let (clock, traces) = (Clock(), Traces())
-    let book: ActionRuns<String> = runs(clock, traces)
-    let send: AnswerRequest = .init(ref: "obs_1", options: ["send"])
-    let later: AnswerRequest = .init(ref: "obs_1", options: ["later"])
-    let sentResult: AnswerResult = try JSONDecoder.wire.decode(
-        AnswerResult.self, from: Data(#"{"ref":"obs_1","kind":"agent question","changed":{"answer":"later"}}"#.utf8))
-    let (firstEnds, endFirst) = AsyncStream.makeStream(of: Void.self)
-
-    let first: Task<ActionRuns<String>.Run, Never> = Task {
-        await book.performAnswer(send, under: "answer:obs_1", tap: "tap-1") { emit in
-            emit(.started)
-            for await _ in firstEnds {}
-            emit(.succeeded(.answered(sentResult)))
-        }
-    }
-    while book["answer:obs_1"]?.isRunning != true { try? await Task.sleep(for: .milliseconds(5)) }
-    clock.pass(MacSilence.noAnswerAfter + 1)
-    while book["answer:obs_1"]?.isRunning == true { try? await Task.sleep(for: .milliseconds(5)) }
-
-    let retry: ActionRuns<String>.Run = await book.performAnswer(later, under: "answer:obs_1", tap: "tap-2") { emit in
+    let book = runs(clock, traces)
+    let add = AnswerRequest(ref: "obs_cal", options: ["add"])
+    let addedResult: AnswerResult = try JSONDecoder.wire.decode(
+        AnswerResult.self,
+        from: Data(
+            #"{"ref":"obs_cal","kind":"agent question","changed":{"answer":"add","added":{"eventId":"ev_1"}}}"#.utf8))
+    let run = await book.performAnswer(add, under: "answer:obs_cal", tap: "tap-cal") { emit in
         emit(.started)
-        emit(.succeeded(.answered(sentResult)))
+        emit(.planned(["recorded", "added"], limitSeconds: 60, at: clock.now))
+        while await MainActor.run(body: { book["answer:obs_cal"]?.limit == nil }) {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        clock.pass(25)
+        try? await Task.sleep(for: .milliseconds(30))
+        let stillWorking = await MainActor.run { book.isStillWorking("answer:obs_cal") }
+        let stillRunning = await MainActor.run { book["answer:obs_cal"]?.isRunning == true }
+        #expect(stillWorking && stillRunning)
+        emit(.succeeded(.answered(addedResult)))
     }
-    #expect(!retry.isSilenced)
-    #expect(retry.outcome == .succeeded(.answered(sentResult), steps: []))
-
-    endFirst.finish()
-    let silenced: ActionRuns<String>.Run = await first.value
-    #expect(silenced.isSilenced)
-    #expect(silenced.outcome == .failed(.noAnswer, steps: []))
-    #expect(!ThreadRequests.settles(by: send, as: silenced.outcome))
+    #expect(!run.isSilenced)
+    #expect(run.outcome.isConfirmed(isSend: false))
 }
 
-/// Regression: a silenced queued flush finishing after a retry succeeded keeps its own `.failed(.noAnswer)` outcome so
-/// `ThreadRequests.flush` neither counts it as sent nor settles the card under the queued entry's request.
-@MainActor @Test internal func aSilencedQueuedFlushFinishingAfterARetrySucceededKeepsItsOwnOutcome() async throws {
+/// A1: Forgetting an old success (e.g. Undo) at the moment of a new tap prevents a premature green check while Face ID runs.
+@MainActor @Test func oldSuccessForgottenBeforeNewTapPreventsPrematureCheck() async {
     let (clock, traces) = (Clock(), Traces())
-    let book: ActionRuns<String> = runs(clock, traces)
-    let send: AnswerRequest = .init(ref: "obs_1", options: ["send"])
-    let later: AnswerRequest = .init(ref: "obs_1", options: ["later"])
-    let sentResult: AnswerResult = try JSONDecoder.wire.decode(
-        AnswerResult.self, from: Data(#"{"ref":"obs_1","kind":"agent question","changed":{"answer":"later"}}"#.utf8))
-    let origin: URL = try #require(URL(string: "https://life.example"))
-    let cards: ThreadRequests = .init(cache: nil)
-    cards.queue(send, origin: origin, clientID: "client-a", at: clock.now)
-    let (flushEnds, endFlush) = AsyncStream.makeStream(of: Void.self)
-
-    let flushTask: Task<Void, Never> = Task {
-        await cards.flush(
-            origin: origin, clientID: "client-a", now: { clock.now },
-            send: { entry in
-                let run: ActionRuns<String>.Run = await book.performAnswer(
-                    entry.request, under: "answer:obs_1", tap: entry.key
-                ) { emit in
-                    emit(.started)
-                    for await _ in flushEnds {}
-                }
-                return run.outcome
-            })
-    }
-    while book["answer:obs_1"]?.isRunning != true { try? await Task.sleep(for: .milliseconds(5)) }
-    clock.pass(MacSilence.noAnswerAfter + 1)
-    while book["answer:obs_1"]?.isRunning == true { try? await Task.sleep(for: .milliseconds(5)) }
-
-    let retry: ActionRuns<String>.Run = await book.performAnswer(later, under: "answer:obs_1", tap: "tap-3") { emit in
+    let book = runs(clock, traces)
+    _ = await book.perform("answer:obs_face", tap: "undo-1") { emit in
         emit(.started)
-        emit(.succeeded(.answered(sentResult)))
+        emit(.succeeded(.recorded))
     }
-    #expect(retry.outcome == .succeeded(.answered(sentResult), steps: []))
+    #expect(book["answer:obs_face"]?.isConfirmed(isSend: false) == true)
+    // Tapping a new option forgets the old Undo success immediately (before Face ID completes).
+    book.forget("answer:obs_face")
+    #expect((book["answer:obs_face"] ?? .idle).isConfirmed(isSend: false) == false)
+}
 
-    endFlush.finish()
-    await flushTask.value
-    #expect(cards.caughtUp == nil)
-    #expect(cards.isQueued("obs_1"))
+/// A1/A2: Over 20 s of silence after a plan arrived stays running, then `confirmed` turns solid and green.
+@MainActor @Test func silenceOverTwentySecondsAfterPlanAppliesConfirmed() async throws {
+    let (clock, traces) = (Clock(), Traces())
+    let book = runs(clock, traces)
+    let send = AnswerRequest(ref: "obs_slow", options: ["send"])
+    let sentProof = ActionProof.answered(
+        try JSONDecoder.wire.decode(
+            AnswerResult.self, from: Data(#"{"ref":"obs_slow","kind":"agent question","send":{"state":"sent"}}"#.utf8)))
+    let run = await book.performAnswer(send, under: "answer:obs_slow", tap: "tap-slow") { emit in
+        emit(.started)
+        emit(.planned(["handed", "confirmed"], limitSeconds: 120, at: clock.now))
+        while await MainActor.run(body: { book["answer:obs_slow"]?.limit == nil }) {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        clock.pass(25)
+        try? await Task.sleep(for: .milliseconds(30))
+        let stillRunning = await MainActor.run { book["answer:obs_slow"]?.isRunning == true }
+        #expect(stillRunning)
+        emit(.passed("confirmed", at: clock.now, detail: ["part": "1", "of": "1"]))
+        emit(.succeeded(sentProof))
+    }
+    #expect(!run.isSilenced)
+    #expect(DraftDelivery(book["answer:obs_slow"] ?? .idle) == .sent)
+}
+
+/// A1/A2: Past the server limit, the open call still holds the card (refusing a second answer), and a late `confirmed`
+/// from that call is applied.
+@MainActor @Test func pastServerLimitHoldsCardAndAppliesLateConfirmed() async throws {
+    let (clock, traces) = (Clock(), Traces())
+    let book = runs(clock, traces)
+    let send = AnswerRequest(ref: "obs_late", options: ["send"])
+    let later = AnswerRequest(ref: "obs_late", options: ["later"])
+    let sentProof = ActionProof.answered(
+        try JSONDecoder.wire.decode(
+            AnswerResult.self, from: Data(#"{"ref":"obs_late","kind":"agent question","send":{"state":"sent"}}"#.utf8)))
+    let (release, finish) = AsyncStream.makeStream(of: Void.self)
+    let first = Task {
+        await book.performAnswer(send, under: "answer:obs_late", tap: "tap-late") { emit in
+            emit(.started)
+            emit(.planned(["handed", "confirmed"], limitSeconds: 30, at: clock.now))
+            for await _ in release {}
+            emit(.passed("confirmed", at: clock.now, detail: ["part": "1", "of": "1"]))
+            emit(.succeeded(sentProof))
+        }
+    }
+    while book["answer:obs_late"]?.limit == nil { try? await Task.sleep(for: .milliseconds(5)) }
+    clock.pass(31)
+    while book["answer:obs_late"]?.isRunning == true { try? await Task.sleep(for: .milliseconds(5)) }
+
+    // While the call is still open, a second answer is refused.
+    let second = await book.performAnswer(later, under: "answer:obs_late", tap: "tap-second") { _ in
+        Issue.record("a second answer must not start while the first call is still open")
+    }
+    #expect(book.runningAnswer(on: "obs_late") == send)
+    _ = second
+
+    // Late `confirmed` and result from the still-open call are applied.
+    finish.finish()
+    let run = await first.value
+    #expect(DraftDelivery(run.outcome) == .sent)
+    #expect(DraftDelivery(book["answer:obs_late"] ?? .idle) == .sent)
+}
+
+/// Reopened page keeps the last answer fact after `mayHaveGone` or `succeeded` until `forgetAnswer` or `startOver`.
+@MainActor @Test func cardAnswerPersistsAfterCompletion() async throws {
+    let (clock, traces) = (Clock(), Traces())
+    let book = runs(clock, traces)
+    let send = AnswerRequest(ref: "obs_reopen", options: ["send"])
+    let sentProof = ActionProof.answered(
+        try JSONDecoder.wire.decode(
+            AnswerResult.self, from: Data(#"{"ref":"obs_reopen","kind":"agent question","send":{"state":"sent"}}"#.utf8)
+        ))
+
+    // After mayHaveGone, cardAnswer stays so a reopened page sees MayHaveGone (never re-enabling Send).
+    _ = await book.performAnswer(send, under: "answer:obs_reopen", tap: "tap-1") { emit in
+        emit(.started)
+        emit(.failed(ActionFailure(reason: "Lost", retry: .no, mayHaveHappened: true)))
+    }
+    #expect(book.runningAnswer(on: "obs_reopen") == nil)
+    #expect(book.cardAnswer(on: "obs_reopen")?.request == send)
+    let reopenedBar = DraftBarState.of(
+        action: book["answer:obs_reopen"] ?? .idle,
+        tapped: book.cardAnswer(on: "obs_reopen")?.request.options.first,
+        send: "send", isRedrafting: false)
+    #expect(reopenedBar == .mayHaveGone)
+
+    // Forget clears it; a fresh success also persists until startOver.
+    book.forget("answer:obs_reopen")
+    book.forgetAnswer(on: "obs_reopen")
+    #expect(book.cardAnswer(on: "obs_reopen") == nil)
+
+    _ = await book.performAnswer(send, under: "answer:obs_reopen", tap: "tap-2") { emit in
+        emit(.started)
+        emit(.succeeded(sentProof))
+    }
+    #expect(book.cardAnswer(on: "obs_reopen")?.request == send)
+    #expect(book["answer:obs_reopen"]?.isConfirmed(isSend: true) == true)
+
+    book.startOver(pairing: 1)
+    #expect(book.cardAnswer(on: "obs_reopen") == nil)
+}
+
+/// Finding 2: `cardAnswers` belongs to `(ref, version)` and a fresh open read begun AFTER the answer finished drops
+/// finished answers (Later returned, undo elsewhere, new version) while never dropping a running answer, a read begun
+/// before the answer finished, or "may have gone" for the SAME version.
+@MainActor @Test func cardAnswerVersionScopingAndFreshReadReconciliation() async throws {
+    let (clock, traces) = (Clock(), Traces())
+    let book = runs(clock, traces)
+
+    // 1. v1 partly sent -> v2 opens clean with Send.
+    let sendV1 = AnswerRequest(ref: "obs_v", options: ["send"], cardVersion: "v1")
+    _ = await book.performAnswer(sendV1, under: "answer:obs_v", tap: "t1") { emit in
+        emit(.started)
+        var fail = ActionFailure(reason: "2 of 4 sent. Lena wrote since.", retry: .allowed)
+        fail.stopped = AnswerResult.Stopped(
+            sent: 2, of: 4, remainder: "obs_v_rem", remainderCardVersion: "v1r", why: "Lena wrote since")
+        emit(.failed(fail))
+    }
+    #expect(book.cardAnswer(on: "obs_v", version: "v1") != nil)
+    #expect(book.cardAnswer(on: "obs_v", version: "v2") == nil)
+
+    // Read begun BEFORE finish does NOT clear; read begun AFTER finish clears when v2 is open.
+    let beforeFinish = clock.now
+    clock.pass(2)
+    book.reconcileOpenCards([("obs_v", "v2")], readStarted: beforeFinish) { "answer:\($0)" }
+    #expect(book.cardAnswer(on: "obs_v", version: "v1") != nil)
+    book.reconcileOpenCards([("obs_v", "v2")], readStarted: clock.now) { "answer:\($0)" }
+    #expect(book.cardAnswer(on: "obs_v", version: "v1") == nil)
+
+    // 2. v1 may-have-gone -> v1 stays blocked even after a fresh read, while v2 can send cleanly.
+    _ = await book.performAnswer(sendV1, under: "answer:obs_v", tap: "t2") { emit in
+        emit(.started)
+        emit(.failed(ActionFailure(reason: "Lost", retry: .no, mayHaveHappened: true)))
+    }
+    let readBeforeMayHaveGone = clock.now
+    clock.pass(2)
+    book.reconcileOpenCards([("obs_v", "v1")], readStarted: clock.now) { "answer:\($0)" }
+    #expect(book.cardAnswer(on: "obs_v", version: "v1") != nil)
+    #expect(book.cardAnswer(on: "obs_v", version: "v2") == nil)
+    // Read begun BEFORE answer finished never drops even for v2.
+    book.reconcileOpenCards([("obs_v", "v2")], readStarted: readBeforeMayHaveGone) { "answer:\($0)" }
+    #expect(book.cardAnswer(on: "obs_v", version: "v1") != nil)
+    // Fresh read of v2 drops v1's may-have-gone so v2 starts clean.
+    book.reconcileOpenCards([("obs_v", "v2")], readStarted: clock.now) { "answer:\($0)" }
+    #expect(book.cardAnswer(on: "obs_v", version: "v1") == nil)
+
+    // 3. Later returns with its buttons; undo elsewhere reopens cleanly and does not auto-close.
+    let later = AnswerRequest(ref: "obs_later", options: ["later"], cardVersion: nil)
+    _ = await book.performAnswer(later, under: "answer:obs_later", tap: "t3") { emit in
+        emit(.started)
+        emit(.succeeded(.recorded))
+    }
+    #expect(book.cardAnswer(on: "obs_later", version: "v1") != nil)
+    let readBeforeLater = clock.now
+    clock.pass(2)
+    book.reconcileOpenCards([("obs_later", "v1")], readStarted: readBeforeLater) { "answer:\($0)" }
+    #expect(book.cardAnswer(on: "obs_later", version: "v1") != nil)
+    book.reconcileOpenCards([("obs_later", "v1")], readStarted: clock.now) { "answer:\($0)" }
+    #expect(book.cardAnswer(on: "obs_later", version: "v1") == nil)
+    #expect(book["answer:obs_later"] == nil)
+
+    // 4. Undo elsewhere on a succeeded answer clears both book and cardAnswers so reopened card does not auto-close.
+    let done = AnswerRequest(ref: "obs_undo", options: ["confirm"], cardVersion: "v1")
+    _ = await book.performAnswer(done, under: "answer:obs_undo", tap: "t4") { emit in
+        emit(.started)
+        emit(.succeeded(.recorded))
+    }
+    clock.pass(2)
+    book.reconcileOpenCards([("obs_undo", "v1")], readStarted: clock.now) { "answer:\($0)" }
+    #expect(book.cardAnswer(on: "obs_undo", version: "v1") == nil)
+    #expect(book["answer:obs_undo"] == nil)
 }

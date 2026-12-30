@@ -23,7 +23,8 @@ import {
 import type { DayRange } from "../../memory/time/zone-time";
 import { situationReadingsNow } from "../../personal/personal-add-ons";
 import { closePlugins, loadPlugins } from "../../plugins/loader";
-import { readMatterRowsNow } from "../matters/matter-rows";
+import type { MatterListQuery } from "../../wire/matter-list-query";
+import { readMatterList, readMatterRowsNow } from "../matters/matter-rows";
 import type { phoneMemoryInWorker } from "./search-in-worker";
 
 export const SCREEN_HINT_FILE = join(LIFE_STATE_DIR, "screen-words-hint.json");
@@ -166,6 +167,7 @@ if (port) {
       asked: Omit<Parameters<typeof searchFor>[0], "onPhases"> & {
         id: number;
         isRunningMatters?: true;
+        matterList?: MatterListQuery;
         phoneMemory?: Parameters<typeof phoneMemoryInWorker>[0];
         phoneNames?: Parameters<typeof phoneNamesFor>[0];
         phoneRespelling?: string;
@@ -176,22 +178,24 @@ if (port) {
       let phases: SearchPhases | undefined;
       try {
         await pluginsReady;
-        const result = asked.isRunningMatters
-          ? JSON.stringify(await readMatterRowsNow())
-          : asked.phoneMemory
-            ? JSON.stringify(await phoneMemoryFor(asked.phoneMemory))
-            : asked.phoneNames
-              ? JSON.stringify(await phoneNamesFor(asked.phoneNames))
-              : asked.phoneRespelling !== undefined
-                ? JSON.stringify(
-                    await phoneRespellingFor(asked.phoneRespelling)
-                  )
-                : await searchFor({
-                    ...asked,
-                    onPhases: (measured) => {
-                      phases = measured;
-                    },
-                  });
+        const result = asked.matterList
+          ? JSON.stringify(await readMatterList(asked.matterList))
+          : asked.isRunningMatters
+            ? JSON.stringify(await readMatterRowsNow())
+            : asked.phoneMemory
+              ? JSON.stringify(await phoneMemoryFor(asked.phoneMemory))
+              : asked.phoneNames
+                ? JSON.stringify(await phoneNamesFor(asked.phoneNames))
+                : asked.phoneRespelling !== undefined
+                  ? JSON.stringify(
+                      await phoneRespellingFor(asked.phoneRespelling)
+                    )
+                  : await searchFor({
+                      ...asked,
+                      onPhases: (measured) => {
+                        phases = measured;
+                      },
+                    });
         port.postMessage({
           id: asked.id,
           phases,

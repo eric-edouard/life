@@ -204,6 +204,8 @@ interface StartAsk {
   context?: string;
   entry?: number;
   id: string;
+  /** The agent that asked for this start: it never lands on it. */
+  startedBy?: string;
 }
 
 /** Hands the words of his Start `ask` to `assignment` as a told ask: with its thread entry, one whose result he is owed. */
@@ -228,6 +230,9 @@ function startOnMatter(
   cannotRun: CannotRun | undefined
 ): { error: string } | { id: string } {
   const holder = holderOfMatter(agentService.db, matter);
+  if (holder !== null && holder === told?.startedBy) {
+    return { error: "you already work on this matter" };
+  }
   if (cannotRun !== undefined && cannotRun.agent === (holder ?? taker)) {
     return { error: cannotRun.why };
   }
@@ -251,10 +256,13 @@ function startOnMatter(
   if ("error" in resolved) {
     return resolved;
   }
+  if (told?.startedBy !== undefined && resolved.id === told.startedBy) {
+    return { error: "an agent never starts itself on a matter" };
+  }
   const opened = openAssignment(agentService, resolved.id, {
     matter,
     openedBy: "owner",
-    said: brief,
+    said: brief || undefined,
   });
   if (told?.entry !== undefined || told?.context !== undefined) {
     tellStart(agentService, opened, brief, told);
@@ -282,7 +290,7 @@ function startNewWorker(
     }
     return { id };
   };
-  const repeat = activeAgentIdForBrief(agentService.db, brief);
+  const repeat = activeAgentIdForBrief(agentService.db, brief, told?.startedBy);
   if (repeat !== undefined && repeat !== "") {
     if (cannotRun?.agent === repeat) {
       return { error: cannotRun.why };
@@ -331,13 +339,18 @@ export function startOnHisWords(
     blocked,
     cannotRun,
     entry,
+    startedBy,
     taker,
-  }: ChangeFacts & { askId?: string; entry?: number } = {}
+  }: ChangeFacts & {
+    askId?: string;
+    entry?: number;
+    startedBy?: string;
+  } = {}
 ): { error: string } | { id: string } {
   const told =
     askId === undefined || askId === ""
       ? undefined
-      : { context: c.context, entry, id: askId };
+      : { context: c.context, entry, id: askId, startedBy };
   if (c.matter !== undefined && c.matter !== "") {
     return startOnMatter(agentService, c.matter, brief, told, taker, cannotRun);
   }
@@ -423,6 +436,7 @@ function apply(
         ...facts,
         askId: ask.id,
         ...(typeof ask.entry === "number" && { entry: ask.entry }),
+        ...(typeof ask.startedBy === "string" && { startedBy: ask.startedBy }),
       });
     case "hand_over":
       return recordReassignmentOrRuntimeSwitch(agentService, ask.id, c, facts);
@@ -475,12 +489,13 @@ const isBusy = (db: AgentService["db"], agent: string): boolean =>
  * exclusion: one not refused lately, then a free one, then the oldest, so a matter some worker may take always finds one.
  * The matter's last worker keeps it, busy or not, unless it alone was refused lately.
  */
-async function readTaker(db: AgentService["db"]) {
+async function readTaker(db: AgentService["db"], excludeAgent?: string) {
   const people = await readPeople();
   const book = await readMatterBook(people, dayNow());
   const byId = new Map(book.map((v) => [v.id, v]));
   const find = matterFinderOf(book);
   const ranked = standingAgents(db)
+    .filter((a) => excludeAgent === undefined || a.id !== excludeAgent)
     .map((a) => ({
       a,
       rank:
@@ -496,7 +511,7 @@ async function readTaker(db: AgentService["db"]) {
     people.truth,
     (id) => {
       const last = lastActiveWorkerOnMatter(db, id);
-      return isPassedOver(last) ? undefined : last;
+      return last === excludeAgent || isPassedOver(last) ? undefined : last;
     }
   );
   return (refs: readonly string[], prefer?: string, ownerPick?: string) => {
@@ -582,9 +597,11 @@ async function prepareAgentChange(
   }
   // Only a start of Ask Life answers before its worker's first turn, so only there is what can't run refused up front.
   const isHandedOn = typeof ask.entry === "number";
+  const startedBy =
+    typeof ask.startedBy === "string" ? ask.startedBy : undefined;
   const { matter } = c.data;
   if (matter !== undefined && matter !== "") {
-    const taker = (await readTaker(agentService.db))(
+    const taker = (await readTaker(agentService.db, startedBy))(
       c.data.steps ?? [],
       matter,
       c.data.agent
@@ -601,7 +618,7 @@ async function prepareAgentChange(
     };
   }
   const repeat = isHandedOn
-    ? activeAgentIdForBrief(agentService.db, ask.quote)
+    ? activeAgentIdForBrief(agentService.db, ask.quote, startedBy)
     : undefined;
   return {
     blocked: await startBlockOf(agentService, c.data),

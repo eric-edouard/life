@@ -138,14 +138,14 @@ data class UnsureSend(val cardVersion: String?, val isLifesWord: Boolean)
 fun RequestForOwner.mayHaveGone(request: AnswerRequest, state: ActionState?, given: AnswerRequest?, unsureSends: Map<String, UnsureSend>): Boolean {
     if (isSend(request) && unsureSends[request.ref]?.let { it.cardVersion == request.cardVersion } == true) return true
     if (state !is ActionState.Failed || given?.copy(ownerVerified = null) != request) return false
-    return state.failure.mayHaveHappened || (isSend(request) && DraftDelivery.of(state) == DraftDelivery.MayHaveGone)
+    return state.failure.mayHaveHappened || (isSend(request) && DraftDelivery.of(state) is DraftDelivery.MayHaveGone)
 }
 
 /** Whether his send of this version stopped partway (`state`, of the `given` answer): its first messages went, so nothing is
  * answered here again. Life asks the unsent ones on a card of their own, whose Send shows exactly what goes. */
 fun RequestForOwner.isSentInPart(state: ActionState?, given: AnswerRequest?): Boolean =
-    state != null && given != null && given.ref == ref && given.cardVersion == cardVersion &&
-        DraftDelivery.of(state) is DraftDelivery.PartlySent
+    state != null && DraftDelivery.of(state) is DraftDelivery.PartlySent &&
+        given != null && given.ref == ref && given.cardVersion == cardVersion
 
 fun RequestForOwner.verifiesOwner(request: AnswerRequest): Boolean = picked(request).any { it.verifiesOwner }
 
@@ -186,6 +186,12 @@ fun RequestForOwner.answer(words: String, option: String? = null): AnswerRequest
 
 val RequestForOwner.takesOwnWords: Boolean get() = group == AGENT_QUESTION && !isSignIn && !isAdmin
 
+/** Whether the card offers "Something else" as its last quiet answer: only on an agent's question with no draft,
+ * never on Life's own, sign-in, administrator, or Face ID / unlock cards. */
+val RequestForOwner.takesSomethingElse: Boolean
+    get() = group == AGENT_QUESTION && draft == null && !isLifesOwn && !isSignIn && !isAdmin &&
+        options.none { it.verifiesOwner || it.unlocksHost }
+
 val RequestForOwner.isSignIn: Boolean get() = needs.any { it.kind == Need.Kind.SIGNIN } || options.any { it.signsIn }
 
 /** An admin command card (an `admin` need, or its `runsAdmin` option). */
@@ -194,8 +200,6 @@ val RequestForOwner.isAdmin: Boolean get() = needs.any { it.kind == Need.Kind.AD
 /** Life asks it itself, or he asked it through his own app: no agent hears his words on it. */
 val RequestForOwner.isLifesOwn: Boolean
     get() = agent == null && (asker.equals("life", ignoreCase = true) || asker.equals("owner", ignoreCase = true))
-
-val RequestForOwner.ownWordsTitle: String get() = if (isLifesOwn) "Ask Life…" else "Tell the agent…"
 
 /** Whether he can write its draft's words himself: never a reaction, which has none. */
 val RequestForOwner.canHandEdit: Boolean get() = draft != null && draft.bubbleWords.isNotEmpty() && draft.reaction == null

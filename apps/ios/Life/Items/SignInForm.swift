@@ -44,6 +44,8 @@ struct SignInForm: View {
     var matchesError: String? = nil
     var isLoadingMatches = false
     var initialMatch: SignInPick? = nil
+    /// Explicit opt-in to keep the browser session on his computer until signed out in Settings (default off).
+    @Binding var staySignedIn: Bool
     var onRefreshMatches: (() -> Void)? = nil
     @Environment(LifeStore.self) private var life
 
@@ -78,13 +80,9 @@ struct SignInForm: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier(AID.signInSaid(requestForOwner.ref))
                 }
-                Text(
-                    need.interactive == true
-                        ? "Your password goes only to \(site), through your computer. Signing in lets Life act on \(site) for this task. Life keeps your password only if you tap Save, on this \(DestinationCopy.phone)."
-                        : "Your password goes only to \(site), through your computer. Life keeps it only if you tap Save, on this \(DestinationCopy.phone)."
-                )
-                .font(.line).foregroundStyle(Palette.muted)
-                .fixedSize(horizontal: false, vertical: true)
+                Text(caption)
+                    .font(.line).foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         // While he types, the form's button stays above the keyboard.
@@ -147,6 +145,11 @@ struct SignInForm: View {
         SignInField(prompt: "Password", text: $password, content: .password, isSecret: true)
             .focused($focus, equals: .login)
             .onSubmit(signIn)
+        Toggle("Stay signed in on your computer", isOn: $staySignedIn)
+            .font(.line)
+            .foregroundStyle(Palette.fg)
+            .tint(Palette.switchOn)
+            .disabled(flow.isBusy || life.isOutOfReach || paired == nil)
         let manualFill: PillStyle.Kind =
             flow.manualSubmitEmphasis(pickCount: picks.count, hasTypedPassword: hasTypedPassword) == .primary
             ? .filled : .quiet
@@ -181,6 +184,15 @@ struct SignInForm: View {
         }
     }
 
+    private var caption: String {
+        let base =
+            need.interactive == true
+            ? "Your password goes only to \(site), through your computer. Signing in lets Life act on \(site) for this task. Life keeps your password only if you tap Save, on this \(DestinationCopy.phone)."
+            : "Your password goes only to \(site), through your computer. Life keeps it only if you tap Save, on this \(DestinationCopy.phone)."
+        guard staySignedIn else { return base }
+        return "\(base) Life will keep you signed in to \(site) on your computer until you sign out in Settings."
+    }
+
     private var canSignIn: Bool { !flow.isBusy && !password.isEmpty && !life.isOutOfReach && paired != nil }
     private var trimmedCode: String { code.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var canVerify: Bool { !flow.isBusy && !trimmedCode.isEmpty && !life.isOutOfReach && paired != nil }
@@ -190,7 +202,8 @@ struct SignInForm: View {
         let typed = accountText.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
         let form = SiteSignIn.Form(
             ref: requestForOwner.ref, cardVersion: requestForOwner.cardVersion,
-            account: typed.isEmpty || typed == need.signInAccount ? nil : typed, password: password)
+            account: typed.isEmpty || typed == need.signInAccount ? nil : typed, password: password,
+            staySignedIn: staySignedIn ? true : nil)
         password = ""
         run(from: .login) { [need] in try await life.signIn(form, need: need, isTyped: true, for: paired) }
     }
@@ -203,7 +216,8 @@ struct SignInForm: View {
             password = ""
             let request = SiteSignIn.OnePasswordSignIn(
                 ref: requestForOwner.ref, cardVersion: requestForOwner.cardVersion,
-                vaultId: match.vaultId, itemId: match.itemId, itemVersion: match.itemVersion)
+                vaultId: match.vaultId, itemId: match.itemId, itemVersion: match.itemVersion,
+                staySignedIn: staySignedIn ? true : nil)
             run(from: .login, refreshesMatches: true) { try await life.signInWithOnePassword(request, for: paired) }
         case .phone(let login):
             signIn(with: login, pickID: pick.id, for: paired)
@@ -230,7 +244,8 @@ struct SignInForm: View {
     private func send(_ login: SavedLogin, password read: String, for paired: PairedLife) {
         let form = SiteSignIn.Form(
             ref: requestForOwner.ref, cardVersion: requestForOwner.cardVersion,
-            account: login.account == need.signInAccount ? nil : login.account, password: read)
+            account: login.account == need.signInAccount ? nil : login.account, password: read,
+            staySignedIn: staySignedIn ? true : nil)
         run(from: .login) { [need] in try await life.signIn(form, need: need, isTyped: false, for: paired) }
     }
 

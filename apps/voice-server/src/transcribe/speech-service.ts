@@ -1,3 +1,4 @@
+import { isLocalHelper } from "@life/server/src/core/local-http";
 // Client for the speech service (apps/identity): speaker embeddings for recognition, and a block's
 // speaker turns, languages and words for transcription. Audio is forwarded from memory and never
 // stored; only what comes back is kept, with its provenance.
@@ -135,12 +136,10 @@ async function post<T>(
   {
     headers = {},
     proxy,
-    redirect,
     signal,
   }: {
     headers?: Record<string, string>;
     proxy?: false;
-    redirect?: RequestRedirect;
     signal?: AbortSignal;
   } = {}
 ): Promise<{ answer: T } | Unanswered> {
@@ -155,7 +154,8 @@ async function post<T>(
   }
   let res: Response;
   try {
-    res = await fetch(new URL(path, config.IDENTITY_URL), {
+    const target = new URL(path, config.IDENTITY_URL);
+    res = await fetch(target, {
       body: ogg as BodyInit,
       headers: {
         "Content-Type": "audio/ogg",
@@ -163,8 +163,8 @@ async function post<T>(
         ...headers,
       },
       method: "POST",
-      ...(proxy === false ? { proxy: false } : {}),
-      redirect,
+      ...(proxy === false || isLocalHelper(target) ? { proxy: false } : {}),
+      redirect: "error",
       // A caller that left closes the connection: the service drops its work before it runs.
       signal: AbortSignal.any([
         AbortSignal.timeout(130_000),
@@ -174,7 +174,10 @@ async function post<T>(
   } catch (error) {
     return {
       error: "identity_unavailable",
-      message: String(error),
+      message:
+        signal?.aborted === true
+          ? "Speech service request aborted"
+          : "Speech service connection failed",
       // Bun 1.4 names it "ConnectionRefused", 1.5 "ECONNREFUSED".
       ...(error instanceof Error &&
         "code" in error &&
@@ -200,7 +203,7 @@ async function parseSpeechServiceAnswer<T>(
   if (res.status === 400 || res.status === 413) {
     return {
       error: "invalid_audio",
-      message: await res.text().catch(() => "unreadable"),
+      message: `Speech service refused audio (HTTP ${res.status})`,
     };
   }
   const parsed = schema.safeParse(
@@ -275,7 +278,6 @@ export async function embedRanges(
         "X-Ranges": JSON.stringify(ranges.slice(i, i + RANGES_PER_CALL)),
       },
       proxy: false,
-      redirect: "error",
       signal,
     });
     if (!("answer" in said)) {
@@ -319,7 +321,6 @@ export async function transcribeBlock(
       ...(priority === "early" && { "X-Early": "1" }),
       ...(!languages && { "X-Languages": "0" }),
     },
-    ...(localOnly && { proxy: false as const, redirect: "error" as const }),
     signal,
   });
   return "answer" in said ? { heard: said.answer } : said;
@@ -338,9 +339,7 @@ export const warmSpeechService = async (
 
 export const isLocalSpeechService = (config: IdentityConfig): boolean =>
   isSpeechServiceTranscribing(config) &&
-  ["127.0.0.1", "localhost", "[::1]"].includes(
-    new URL(config.IDENTITY_URL).hostname
-  );
+  isLocalHelper(new URL(config.IDENTITY_URL));
 
 // Composer recordings may only reach the speech helper on this computer, never through a proxy or a redirect.
 // Uses POST /dictate with full pipeline priority (Parakeet-only on previews; languages on finals).
@@ -370,7 +369,6 @@ export const transcribeComposer = async (
         ...(isResumable ? { [resumableHeader]: "1" } : {}),
       },
       proxy: false,
-      redirect: "error",
       signal,
     })
   );
