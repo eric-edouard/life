@@ -129,7 +129,7 @@ export const voicePid = async () =>
   (await statusOf(VOICE))
     ? // 0.14.0's was a program of its own.
       pidsOf(
-        `^${APP}/Contents/Helpers/(life .*/voice-server/index\\.js|voice-server)`
+        `^${APP}/Contents/Helpers/((bun|life) .*/voice-server/index\\.js|voice-server)`
       )[0]
     : undefined;
 
