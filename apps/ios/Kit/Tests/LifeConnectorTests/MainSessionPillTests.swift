@@ -166,20 +166,27 @@ struct MainSessionPillTests {
                 """
         }
 
-        // Single linked provider -> no provider selector, 3 thinking levels -> High is 3/3 = 1.0.
-        let singleJson = """
-            {"settings":[{
+        func settingsJson(value: String, choices: String) -> String {
+            """
+            {"sections":[],"plugins":[],"macSteps":[],"pairedApps":[],"settings":[{
               "key":"agentService.roleSelections","label":"Ask Life","section":"agents",
-              "control":{"kind":"page"},"value":{"main":{"instanceId":"claudeAgent","model":"opus","options":[{"id":"effort","value":"high"}]}},
-              "choices":[
+              "control":{"kind":"page"},"isChanged":false,"value":\(value),
+              "choices":[\(choices)]
+            }]}
+            """
+        }
+
+        // Single linked provider -> no provider selector, 3 thinking levels -> High is 3/3 = 1.0.
+        let singleJson = settingsJson(
+            value: #"{"main":{"instanceId":"claudeAgent","model":"opus","options":[{"id":"effort","value":"high"}]}}"#,
+            choices: """
                 {"label":"Same as agents","value":null},
                 \(choice("claudeAgent", "Claude", "opus", "Claude Opus 5.6", "Low")),
                 \(choice("claudeAgent", "Claude", "opus", "Claude Opus 5.6", "Medium")),
                 \(choice("claudeAgent", "Claude", "opus", "Claude Opus 5.6", "High")),
                 \(choice("claudeAgent", "Claude", "sonnet", "Claude Sonnet 5.6", "High"))
-              ]
-            }]}
-            """
+                """
+        )
         let singleView = try SettingsView.parsed(singleJson)
         let singlePicker = MainSessionPickerModel(status: nil, settings: singleView)
         #expect(singlePicker.providers.map(\.id) == ["claudeAgent"])
@@ -193,17 +200,14 @@ struct MainSessionPillTests {
         #expect(toSonnet == singleView.setting("agentService.roleSelections")?.choices?.last?.value)
 
         // Two linked providers including Pi -> shows provider selector and Pi is first-class.
-        let multiJson = """
-            {"settings":[{
-              "key":"agentService.roleSelections","label":"Ask Life","section":"agents",
-              "control":{"kind":"page"},"value":null,
-              "choices":[
+        let multiJson = settingsJson(
+            value: "null",
+            choices: """
                 {"label":"Same as agents","value":null},
                 \(choice("claudeAgent", "Claude", "opus", "Claude Opus 5.6", "Medium")),
                 \(choice("pi", "Pi", "openrouter/flash", "Gemini Flash", nil))
-              ]
-            }]}
-            """
+                """
+        )
         let multiView = try SettingsView.parsed(multiJson)
         let multiPicker = MainSessionPickerModel(
             status: MainSessionStatus(provider: "pi", providerName: "Pi", model: "Gemini Flash"),
@@ -217,20 +221,17 @@ struct MainSessionPillTests {
         #expect(multiPicker.currentEffortFraction == nil)
 
         // OpenRouter retention consent: unaccepted non-"nothing" model blocks direct save from the pill.
-        let retentionJson = """
-            {"settings":[{
-              "key":"agentService.roleSelections","label":"Ask Life","section":"agents",
-              "control":{"kind":"page"},"value":null,
-              "choices":[
+        let retentionJson = settingsJson(
+            value: "null",
+            choices: """
                 {"label":"Pi · Retains","value":{"main":{"instanceId":"pi","model":"openrouter/retains"}},
                  "agent":{"account":"Pi","instanceId":"pi","model":"Retains","modelId":"openrouter/retains","openRouterModel":"retains","retention":"noPromise","isAccepted":false}},
                 {"label":"Pi · Clean","value":{"main":{"instanceId":"pi","model":"openrouter/clean"}},
                  "agent":{"account":"Pi","instanceId":"pi","model":"Clean","modelId":"openrouter/clean","openRouterModel":"clean","retention":"nothing","isAccepted":false}},
                 {"label":"Pi · Accepted","value":{"main":{"instanceId":"pi","model":"openrouter/accepted"}},
                  "agent":{"account":"Pi","instanceId":"pi","model":"Accepted","modelId":"openrouter/accepted","openRouterModel":"accepted","retention":"noPromise","isAccepted":true}}
-              ]
-            }]}
-            """
+                """
+        )
         let retentionPicker = MainSessionPickerModel(status: nil, settings: try SettingsView.parsed(retentionJson))
         let piModels = retentionPicker.models(for: "pi")
         #expect(piModels.map(\.requiresRetentionConsent) == [true, false, false])
