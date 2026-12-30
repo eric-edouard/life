@@ -22,8 +22,9 @@ const {
   PluginCapability,
   PluginDomainEventType,
   PluginMemoryScope,
-  PluginSourceKindSchema,
 } = await import("../../apps/server/src/plugins/contract.ts");
+const { PluginSourceKindSchema } =
+  await import("../../apps/server/src/records/plugin-source.ts");
 const { EntityRefKindSchema, PluginAnnotationToneSchema } =
   await import("../../apps/server/src/wire/plugin-annotation.ts");
 
