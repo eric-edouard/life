@@ -59,7 +59,8 @@ export function assertNativePairingQr(
     );
   const fields = URL.parse(decoded)?.searchParams;
   if (
-    !shown ||
+    shown === null ||
+    shown === "" ||
     handle?.[1] !== shown ||
     !decoded.startsWith("life://pair?") ||
     fields?.size !== 5 ||
