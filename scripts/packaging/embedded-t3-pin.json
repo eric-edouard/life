@@ -140,8 +140,8 @@
     },
     {
       "file": "0022-host-turn-admission.patch",
-      "purpose": "Add host-gated host.registerTurnAdmission RPC and intercept non-host message.dispatch calls through Life's loopback claim-and-arm hook (bypassing desktop-bootstrap), failing closed on errors and before registration, forwarding deliveryIntent and the effective modelSelection, and sending best-effort release-claim if dispatch fails after arming. Remove when upstream T3 supports host-gated pre-dispatch turn admission.",
-      "sha256": "ab15f7a775255fee67716b32f6c1fd574d1572206b6c68b23f02155e7224edaa"
+      "purpose": "Add host-gated host.registerTurnAdmission RPC and intercept non-host message.dispatch calls through Life's loopback claim-and-arm hook (bypassing desktop-bootstrap), failing closed on errors and before registration, forwarding deliveryIntent and the effective modelSelection, binding the approved modelSelection onto the dispatched command when omitted, and sending best-effort release-claim if dispatch fails after arming. Remove when upstream T3 supports host-gated pre-dispatch turn admission.",
+      "sha256": "bc91faebee010390153f2e5be3cc0f8110c683a8805527c978dedbc273bd26b7"
     }
   ],
   "production": {

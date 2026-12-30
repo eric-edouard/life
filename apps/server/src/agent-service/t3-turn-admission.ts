@@ -370,7 +370,7 @@ export function createTurnAdmissionHandlers(deps: TurnAdmissionDeps = {}) {
       ) {
         return jsonError("Target run is no longer active.", 409);
       }
-      existing.noteSteered(messageId);
+      existing.noteSteered(messageId, adoptionTimeoutMs);
       claims.set(commandId, {
         active: existing,
         kind: "steered",

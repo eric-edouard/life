@@ -69,8 +69,9 @@ export interface ActiveT3Turn {
   cut: (end: RunEnd) => void;
   /** Whether the turn waits for a task's result, no run of it under way. */
   isWaiting: () => boolean;
-  /** Marks `messageId` as a steer dispatched into an active run so any queued follow-up run T3 creates for it is followed. */
-  noteSteered: (messageId: string) => void;
+  /** Marks `messageId` as a steer dispatched into an active run so any queued follow-up run T3 creates for it is followed.
+   * When `pendingAdoptionMs` is set, the turn stays alive up to that window waiting for the run or `dropSteered`. */
+  noteSteered: (messageId: string, pendingAdoptionMs?: number) => void;
   /** Drops `messageId` if T3 refused the steer dispatch. */
   dropSteered: (messageId: string) => void;
   /** T3's id of the turn's run under way, once T3 named it; none while the turn waits for a task's result. */
@@ -363,15 +364,30 @@ async function startT3TurnCore(
 
   /** Message ids dispatched via `steer_active`, and any separate T3 runs created for them (`runId -> latest T3Run`). */
   const steeredMessages = new Set<string>();
+  /** Steered admissions still awaiting a matching `T3Run` (`userMessageId === id`), `dropSteered`, or timer expiry. */
+  const pendingSteeredAdoptions = new Map<string, Timer>();
   const queuedSteerRuns = new Map<string, T3Run>();
   const followedSteerRuns = new Set<string>();
   /** Stream events observed while an unfollowed queued steer run exists, replayed in order once its follower activates. */
   const pendingSteerItems: T3StreamItem[] = [];
   const nextQueuedSteerRun = () =>
     [...queuedSteerRuns.values()].find((run) => !followedSteerRuns.has(run.id));
+  const clearPendingSteered = (id: string) => {
+    const timer = pendingSteeredAdoptions.get(id);
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      pendingSteeredAdoptions.delete(id);
+    }
+  };
+  const clearAllPendingSteered = () => {
+    for (const timer of pendingSteeredAdoptions.values()) {
+      clearTimeout(timer);
+    }
+    pendingSteeredAdoptions.clear();
+  };
 
   let startingFrom: number | undefined;
-  /** Ends a waiting turn once no task owes it a result, no queued steer run is pending, and no run is due. */
+  /** Ends a waiting turn once no task owes it a result, no queued steer run or pending steered admission remains, and no run is due. */
   const endIfOwedNothing = () => {
     if (
       startingFrom !== undefined &&
@@ -384,7 +400,8 @@ async function startT3TurnCore(
       startingFrom === undefined &&
       followers.at(-1)?.runId === undefined &&
       !tasks.isOwed() &&
-      nextQueuedSteerRun() === undefined
+      nextQueuedSteerRun() === undefined &&
+      pendingSteeredAdoptions.size === 0
     ) {
       finish(waiting);
     }
@@ -416,6 +433,7 @@ async function startT3TurnCore(
       return;
     }
     isEnded = true;
+    clearAllPendingSteered();
     tasks.close();
     active.delete(threadId);
     begun.reject(
@@ -567,7 +585,12 @@ async function startT3TurnCore(
       doneUsages.push(end.usage);
     }
     const queuedRun = nextQueuedSteerRun();
-    if (isStopping || (!tasks.isOwed() && queuedRun === undefined)) {
+    if (
+      isStopping ||
+      (!tasks.isOwed() &&
+        queuedRun === undefined &&
+        pendingSteeredAdoptions.size === 0)
+    ) {
       finish(end);
       return;
     }
@@ -655,10 +678,22 @@ async function startT3TurnCore(
     cut: finish,
     dropSteered: (id) => {
       steeredMessages.delete(id);
+      clearPendingSteered(id);
+      endIfOwedNothing();
     },
     isWaiting: () => waiting !== undefined && runId() === undefined,
-    noteSteered: (id) => {
+    noteSteered: (id, pendingAdoptionMs) => {
       steeredMessages.add(id);
+      if (pendingAdoptionMs !== undefined) {
+        clearPendingSteered(id);
+        const timer = setTimeout(() => {
+          pendingSteeredAdoptions.delete(id);
+          steeredMessages.delete(id);
+          endIfOwedNothing();
+        }, pendingAdoptionMs);
+        timer.unref();
+        pendingSteeredAdoptions.set(id, timer);
+      }
     },
     runId,
     starting: () => {
@@ -776,6 +811,7 @@ async function startT3TurnCore(
           steeredMessages.has(run.userMessageId) ||
           queuedSteerRuns.has(run.id)
         ) {
+          clearPendingSteered(run.userMessageId);
           queuedSteerRuns.set(run.id, run);
         }
       }
@@ -799,6 +835,11 @@ async function startT3TurnCore(
       const afterRuns = followers.flatMap((f) =>
         f.runId !== undefined ? [f.runId] : []
       );
+      for (const id of afterRuns) {
+        if (queuedSteerRuns.has(id)) {
+          followedSteerRuns.add(id);
+        }
+      }
       if (afterRuns.length > 0 && !adopted) {
         adopted = true;
         const firstRun = afterRuns[0];
@@ -853,6 +894,7 @@ async function startT3TurnCore(
         return;
       }
       isEnded = true;
+      clearAllPendingSteered();
       unfollow();
       tasks.close();
       tasks.unlink();

@@ -801,6 +801,13 @@ describe("native T3 turn admission", () => {
       "threadManagement.getThreadShell(command.threadId)"
     );
     expect(patch).toContain("deliveryIntent: command.deliveryIntent");
+    // Approved effectiveModelSelection must be pinned onto the dispatched command when omitted.
+    expect(patch).toContain(
+      "{ ...command, modelSelection: effectiveModelSelection }"
+    );
+    expect(patch).toContain(
+      "ThreadManagementService.withCreationProvenance(dispatchedCommand,"
+    );
   });
 
   test("mismatched payload on same commandId returns 409, and retry after release-claim or timeout re-claims instead of reusing stale approval", async () => {
@@ -1121,5 +1128,282 @@ describe("native T3 turn admission", () => {
     await Bun.sleep(25);
 
     expect(handlers.claimCount()).toBe(0);
+  });
+
+  test("follower stays alive when active run finishes between busy admission and follow-up dispatch, adopts follow-up, and settles cleanly", async () => {
+    const { db, service } = makeService();
+    const threadId = "thread_worker_race";
+    seedWorker(db, { session: threadId });
+    db.query(
+      `insert into turn (agent_id, assignment_id, cause, started_at)
+       values ('agt_worker_1', 'asg_1', 'answer', '2026-12-30T10:00:00.000Z')`
+    ).run();
+
+    const f = fakeT3();
+    const active = new Map<string, ActiveT3Turn>();
+    const armCalls: { armedRuns?: string[]; updateRunsOnly?: boolean }[] = [];
+    const disarmCalls: string[] = [];
+    f.client.armMcpDoors = (input) => {
+      armCalls.push({
+        armedRuns: input.armedRuns,
+        updateRunsOnly: input.updateRunsOnly,
+      });
+      return Promise.resolve();
+    };
+    f.client.disarmMcpDoors = (id) => {
+      disarmCalls.push(id);
+      return Promise.resolve({
+        hadStrayWhileDisarmed: false,
+        inFlightAtDisarm: 0,
+      });
+    };
+
+    const handle = await attachNativeT3Turn(
+      {
+        active,
+        deps: f.deps,
+        dirtyThreads: new Set(),
+        instructionsText: "Worker instructions",
+        lastKnownRuns: new Map(),
+        observed: () => () => undefined,
+        projectId: "proj_1",
+        projectTitle: "Life",
+        r: {
+          client: f.client,
+          isSyncingSettings: false,
+          projects: new Set(["proj_1"]),
+          server: {
+            bootstrapSecret: "s",
+            exited: new Promise(() => {
+              // Stays alive for test duration.
+            }),
+            stop: () => Promise.resolve(),
+            url: "http://127.0.0.1:1",
+          },
+          syncedSettings: {
+            autoUpdateProviders: false,
+            backgroundCompaction: true,
+            keepAwake: true,
+            promptSuggestions: true,
+          },
+        },
+        retitle: () => undefined,
+        steerInto: () => Promise.resolve(false),
+        stopLeftTasks: () => Promise.resolve(true),
+        stopRun: () => Promise.resolve(),
+        suggestionAborts: new Map(),
+        title: "Worker",
+        titles: new Map(),
+        unconfirmed: new Map(),
+        unload: () => Promise.resolve(true),
+        unloading: new Map(),
+      },
+      {
+        agent: testAgent({
+          agentToolConnection: {
+            key: "trn_race_key",
+            url: "http://127.0.0.1:46202/mcp/agt_worker_1",
+          },
+          id: "agt_worker_1",
+          isMainSession: false,
+          power: "full",
+        }),
+        messageId: "msg_initial",
+        modelSelection: {
+          instanceId: "codex",
+          model: "gpt-test",
+          options: [],
+        },
+        onUpdate: () => undefined,
+        threadId,
+      }
+    );
+
+    f.run(threadId, "msg_initial", "running", 1);
+    expect(handle.hasAdopted()).toBe(true);
+    expect(active.has(threadId)).toBe(true);
+
+    const handlers = createTurnAdmissionHandlers(
+      makeDeps({
+        activeTurn: (id) => active.get(id),
+        adoptionTimeoutMs: 2_000,
+      })
+    );
+
+    const followRes = await post(
+      handlers.claimAndArm,
+      service,
+      T3_CLAIM_AND_ARM_PATH,
+      {
+        commandId: "cmd_race_follow",
+        deliveryIntent: "steer",
+        dispatchMode: { targetRunId: "run_1", type: "steer_active" },
+        messageId: "msg_followup",
+        threadId,
+      }
+    );
+    expect(followRes.status).toBe(200);
+
+    // Active run completes BEFORE T3 dispatches the follow-up run.
+    let settled = false;
+    void handle.ended.then(() => {
+      settled = true;
+    });
+    f.run(threadId, "msg_initial", "completed", 1);
+    await Bun.sleep(20);
+    expect(settled).toBe(false);
+    expect(active.has(threadId)).toBe(true);
+    expect(disarmCalls).toEqual([]);
+
+    // Follow-up run now appears and is adopted into the same turn with MCP doors synced.
+    f.run(threadId, "msg_followup", "running", 2);
+    await Bun.sleep(10);
+    expect(settled).toBe(false);
+    expect(armCalls.at(-1)).toMatchObject({
+      updateRunsOnly: true,
+    });
+    expect(armCalls.at(-1)?.armedRuns).toContain("run_2");
+
+    // Completing the follow-up settles and disarms cleanly.
+    f.run(threadId, "msg_followup", "completed", 2);
+    const end = await handle.ended;
+    expect(end.ok).toBe(true);
+    await Bun.sleep(10);
+    expect(active.has(threadId)).toBe(false);
+    expect(disarmCalls).toEqual([threadId]);
+  });
+
+  test("pending busy admission settles immediately on release-claim and after bounded timeout", async () => {
+    const runCase = async (mode: "release" | "timeout") => {
+      const { db, service } = makeService();
+      const threadId = `thread_worker_${mode}`;
+      seedWorker(db, { session: threadId });
+      db.query(
+        `insert into turn (agent_id, assignment_id, cause, started_at)
+         values ('agt_worker_1', 'asg_1', 'answer', '2026-12-30T10:00:00.000Z')`
+      ).run();
+
+      const f = fakeT3();
+      const active = new Map<string, ActiveT3Turn>();
+      const disarmCalls: string[] = [];
+      f.client.disarmMcpDoors = (id) => {
+        disarmCalls.push(id);
+        return Promise.resolve({
+          hadStrayWhileDisarmed: false,
+          inFlightAtDisarm: 0,
+        });
+      };
+
+      const handle = await attachNativeT3Turn(
+        {
+          active,
+          deps: f.deps,
+          dirtyThreads: new Set(),
+          instructionsText: "Worker instructions",
+          lastKnownRuns: new Map(),
+          observed: () => () => undefined,
+          projectId: "proj_1",
+          projectTitle: "Life",
+          r: {
+            client: f.client,
+            isSyncingSettings: false,
+            projects: new Set(["proj_1"]),
+            server: {
+              bootstrapSecret: "s",
+              exited: new Promise(() => {
+                // Stays alive for test duration.
+              }),
+              stop: () => Promise.resolve(),
+              url: "http://127.0.0.1:1",
+            },
+            syncedSettings: {
+              autoUpdateProviders: false,
+              backgroundCompaction: true,
+              keepAwake: true,
+              promptSuggestions: true,
+            },
+          },
+          retitle: () => undefined,
+          steerInto: () => Promise.resolve(false),
+          stopLeftTasks: () => Promise.resolve(true),
+          stopRun: () => Promise.resolve(),
+          suggestionAborts: new Map(),
+          title: "Worker",
+          titles: new Map(),
+          unconfirmed: new Map(),
+          unload: () => Promise.resolve(true),
+          unloading: new Map(),
+        },
+        {
+          agent: testAgent({
+            agentToolConnection: {
+              key: `trn_${mode}_key`,
+              url: "http://127.0.0.1:46202/mcp/agt_worker_1",
+            },
+            id: "agt_worker_1",
+            isMainSession: false,
+            power: "full",
+          }),
+          messageId: `msg_init_${mode}`,
+          modelSelection: {
+            instanceId: "codex",
+            model: "gpt-test",
+            options: [],
+          },
+          onUpdate: () => undefined,
+          threadId,
+        }
+      );
+
+      f.run(threadId, `msg_init_${mode}`, "running", 1);
+      const handlers = createTurnAdmissionHandlers(
+        makeDeps({
+          activeTurn: (id) => active.get(id),
+          adoptionTimeoutMs: mode === "release" ? 2_000 : 40,
+        })
+      );
+
+      const followRes = await post(
+        handlers.claimAndArm,
+        service,
+        T3_CLAIM_AND_ARM_PATH,
+        {
+          commandId: `cmd_${mode}`,
+          deliveryIntent: "steer",
+          dispatchMode: { targetRunId: "run_1", type: "steer_active" },
+          messageId: `msg_follow_${mode}`,
+          threadId,
+        }
+      );
+      expect(followRes.status).toBe(200);
+
+      let settled = false;
+      void handle.ended.then(() => {
+        settled = true;
+      });
+      f.run(threadId, `msg_init_${mode}`, "completed", 1);
+      await Bun.sleep(10);
+      expect(settled).toBe(false);
+      expect(disarmCalls).toEqual([]);
+
+      const relResult =
+        mode === "release"
+          ? await post(handlers.releaseClaim, service, T3_RELEASE_CLAIM_PATH, {
+              commandId: `cmd_${mode}`,
+              reason: "dispatch rejected",
+              threadId,
+            })
+          : undefined;
+      expect(relResult === undefined || relResult.status === 200).toBe(true);
+
+      const end = await handle.ended;
+      expect(end.ok).toBe(true);
+      await Bun.sleep(10);
+      expect(active.has(threadId)).toBe(false);
+      expect(disarmCalls).toEqual([threadId]);
+    };
+
+    await runCase("release");
+    await runCase("timeout");
   });
 });

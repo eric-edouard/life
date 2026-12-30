@@ -229,7 +229,7 @@ index d8551ca74..ebf9bb77a 100644
        const analytics = yield* AnalyticsService.AnalyticsService;
        const recordClientCommandAnalytics = (command: OrchestrationV2Command) => {
          const usage = commandFeatureUsage(command);
-@@ -3221,47 +3224,98 @@ export const layerOrchestrationDispatchWsRpc = (options: {
+@@ -3221,47 +3224,106 @@ export const layerOrchestrationDispatchWsRpc = (options: {
                : {}),
            }).pipe(
              Effect.andThen(
@@ -292,16 +292,24 @@ index d8551ca74..ebf9bb77a 100644
 +                        ),
 +                      )
 +                  : false;
++                const dispatchedCommand =
++                  admitted &&
++                  command.type === "message.dispatch" &&
++                  command.modelSelection === undefined &&
++                  effectiveModelSelection !== undefined
++                    ? { ...command, modelSelection: effectiveModelSelection }
++                    : command;
 +                return yield* startup
 +                  .enqueueCommand(
-+                    (command.type === "prepared-run.retry"
-+                      ? threadLaunch.retryPreparation(command)
++                    (dispatchedCommand.type === "prepared-run.retry"
++                      ? threadLaunch.retryPreparation(dispatchedCommand)
 +                      : ThreadMessageIntake.dispatchCommand(
-+                          ThreadManagementService.withCreationProvenance(command, {
++                          ThreadManagementService.withCreationProvenance(dispatchedCommand, {
 +                            createdBy: "user",
 +                            creationSource:
-+                              ("creationSource" in command ? command.creationSource : undefined) ??
-+                              "web",
++                              ("creationSource" in dispatchedCommand
++                                ? dispatchedCommand.creationSource
++                                : undefined) ?? "web",
 +                          }),
 +                          {
 +                            managesProviders:
@@ -367,7 +375,7 @@ index d8551ca74..ebf9bb77a 100644
              ),
            ),
        });
-@@ -3391,6 +3445,7 @@ const layerWsRpc = (
+@@ -3391,6 +3453,7 @@ const layerWsRpc = (
          const providerSessionsV2 = yield* ProviderSessionManager.ProviderSessionManagerV2;
          const mcpAppRequests = yield* McpAppRequests.McpAppRequests;
          const hostThreadInstructions = yield* HostThreadInstructions.HostThreadInstructions;
@@ -375,7 +383,7 @@ index d8551ca74..ebf9bb77a 100644
          const mcpGateway = yield* McpGateway.McpGateway;
          const requireHost = HostThreadInstructions.requireHost(currentSession);
          const mcpSignIn = yield* McpSignIn.McpSignIn;
-@@ -4199,6 +4254,21 @@ const layerWsRpc = (
+@@ -4199,6 +4262,21 @@ const layerWsRpc = (
                ),
                Effect.as({ ok: true as const }),
              ),
