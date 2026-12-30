@@ -1,4 +1,5 @@
 import {
+  agentNameOf,
   heldMattersOf,
   withSinceOf,
 } from "../../agent-service-reads/agent-label";
@@ -63,17 +64,17 @@ const standingStepOf = (role: AgentRole | null): "agent" | "main" =>
 
 /**
  * A session's title (the runtime tags it as Life's): a standing role's name; for a worker its name and `matters`, what its
- * turn works on (`readAssignmentMatters`), whichever it has, else "Worker", then the day it was created (`withSinceOf`).
+ * turn works on (`readAssignmentMatters`), whichever it has, else what the owner's list calls it (`agentNameOf`), then the day it was created (`withSinceOf`).
  */
 export function sessionTitleOf(
-  a: Pick<AgentRow, "created_at" | "name" | "role">,
+  a: Pick<AgentRow, "brief" | "created_at" | "name" | "role">,
   matters?: string
 ): string {
   if (a.role !== null) {
     return a.name ?? ROLE_NAMES[a.role];
   }
   const parts = [a.name, matters].filter(Boolean);
-  return withSinceOf(parts.join(" · ") || "Worker", a);
+  return withSinceOf(parts.join(" · ") || agentNameOf(a, undefined), a);
 }
 
 /** Matter `id`'s current title in Life's matter record, its merges followed; none when absent. */

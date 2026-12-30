@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { expect, onTestFinished, test } from "bun:test";
 import { rm } from "node:fs/promises";
 
+import { agentLabelOf } from "../../agent-service-reads/agent-label";
 import { agentOf } from "../../agent-service-reads/agent-service-read";
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import { agentsNow } from "../../host/agents/agents-now";
@@ -18,6 +19,7 @@ import {
 
 test("a worker's title names its turn's matter and its day; the main session keeps its own", () => {
   const worker = {
+    brief: "You are one of Owner's agents: you take Owner's asks of Life.",
     created_at: "2026-12-10T10:00:00.000Z",
     name: null,
     role: null,
@@ -32,6 +34,15 @@ test("a worker's title names its turn's matter and its day; the main session kee
     "Test coder · Fix the sink · since 10 Dec"
   );
   expect(sessionTitleOf(worker, "")).toBe("Worker · since 10 Dec");
+  // No name and no matter: its brief's first line, as the owner's list shows it.
+  const asked = {
+    ...worker,
+    brief: `Find a plumber ${"who can come ".repeat(9)}\nmore`,
+  };
+  expect(sessionTitleOf(asked)).toBe(agentLabelOf(asked, undefined, 0));
+  expect(sessionTitleOf(asked)).toBe(
+    "Find a plumber who can come who can come who can come who c… · since 10 Dec"
+  );
   expect(sessionTitleOf({ ...worker, role: "main" }, "Fix the sink")).toBe(
     "Ask Life"
   );

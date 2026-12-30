@@ -3,7 +3,7 @@ import { sliceWellFormedOf } from "../core/clip-words";
 import { localDate } from "../memory/time/zone-store";
 import type { AgentRow } from "./agent-service-read";
 
-/** The longest matter title an agent's label carries, in characters: past it, cut with "…". */
+/** The longest matter title or brief line an agent's label carries, in characters: past it, cut with "…". */
 const MATTER_TITLE_MAX = 60;
 
 /** A matter's title on one line, trimmed to `MATTER_TITLE_MAX`; empty for none. Pure. */
@@ -34,7 +34,7 @@ export const withSinceOf = (
     ? `${label} · since ${Temporal.PlainDate.from(localDate(a.created_at)).toLocaleString("en-GB", { day: "numeric", month: "short" })}`
     : label;
 
-/** What agent `a` is called: its name or its role's, else the matter it works on ("+2" for the other matters it holds), else `agentDisplayTitleOf`. */
+/** What agent `a` is called: its name or its role's, else the matter it works on ("+2" for the other matters it holds), else its brief's first line, short, "Worker" for Life's own (`agentDisplayTitleOf`). */
 export function agentNameOf(
   a: Pick<AgentRow, "brief" | "name" | "role">,
   matterTitle: string | undefined,
@@ -42,7 +42,10 @@ export function agentNameOf(
 ): string {
   const matter = heldMattersOf(matterTitle, otherMatters);
   const isNamed = Boolean(a.name) || a.role !== null;
-  return isNamed || matter === "" ? agentDisplayTitleOf(a) : matter;
+  if (isNamed) {
+    return agentDisplayTitleOf(a);
+  }
+  return matter || shortMatterTitleOf(agentDisplayTitleOf(a));
 }
 
 /** A registered agent as the owner's lists name it, built at each read and never stored: `agentNameOf`, a worker's ending with its day (`withSinceOf`). */

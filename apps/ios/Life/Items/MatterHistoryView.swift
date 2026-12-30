@@ -5,7 +5,7 @@ import SwiftUI
 
 /// A matter's full history pushed through `OutsideThread.matterHistory`: steps, his words, evidence with quotes and
 /// audio, what it waits for, its worker with its external link, and how it closed with its proof — one newest-first
-/// list with days on the left. Never shows an agent's prompt title, a branch name, a tool name or an id.
+/// list with days on the left. Never shows a branch name, a tool name or an id.
 struct MatterHistoryView: View {
     let presentation: MatterPresentation
     @Environment(LifeReachability.self) private var reachability
