@@ -1168,7 +1168,9 @@ class LiveVoiceSessionTest {
         val life = Color(0xFF8AB4F8)
         val first = LiveVoiceRun(0, "We leave early", his)
         val long = "We leave early " + "and stop for lunch by the lake ".repeat(40)
-        assertEquals(LiveVoiceRun(0, long, his), first.then(long, his))
+        assertEquals(LiveVoiceRun(0, "We leave early and stop", his), first.then("We leave early and stop", his))
+        // So many at once that nothing in sight stays: the old words fade as the new end comes in.
+        assertEquals(LiveVoiceRun(1, long, his), first.then(long, his))
         // The transcriber heard the last word better.
         assertEquals(0, first.then("We leave earlier on Friday", his).id)
         assertEquals(1, first.then("Is it far?", his).id)

@@ -2,6 +2,7 @@ package com.ericedouard.life.livevoice
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -44,11 +45,14 @@ import com.ericedouard.life.ui.isReducedMotion
 import kotlin.math.abs
 import kotlin.math.exp
 
-/** One run of words in the bar: `id` changes with other words, never as they grow. */
+/** One run of words in the bar: `id` changes with other words, never as they grow by a few. */
 internal data class LiveVoiceRun(val id: Int, val words: String, val color: Color) {
-    /** The run after `words` are said: this one grown, or another. */
-    fun then(words: String, color: Color): LiveVoiceRun =
-        if (color == this.color && keptWords(this.words, words) > 0) copy(words = words) else LiveVoiceRun(id + 1, words, color)
+    /** The run after `words` are said: this one grown, or another. So many at once that none in sight stay are another: the old ones
+     * fade as the new end comes in. */
+    fun then(words: String, color: Color): LiveVoiceRun {
+        val isGrown = color == this.color && keptWords(this.words, words) > 0 && words.length - this.words.length < IN_SIGHT
+        return if (isGrown) copy(words = words) else LiveVoiceRun(id + 1, words, color)
+    }
 }
 
 /** How much of `before` stays where it is in `next` (the iPhone's `LiveVoiceWordsView.kept`): 0 when these are other words. A word heard
@@ -70,7 +74,7 @@ internal fun LiveVoiceWords(words: String, color: Color, modifier: Modifier = Mo
     val run = held[0].let { if (it.words == words && it.color == color) it else it.then(words, color) }.also { held[0] = it }
     AnimatedContent(
         targetState = run,
-        modifier = modifier.animateContentSize(Motion.finiteSpec(tween(GLIDE_MS), isReducedMotion), Alignment.BottomStart),
+        modifier = modifier.animateContentSize(Motion.finiteSpec(tween(GLIDE_MS, easing = AS_WORDS_GLIDE), isReducedMotion), Alignment.BottomStart),
         transitionSpec = { fadeIn(tween(LEAVE_MS, delayMillis = ARRIVES_AFTER_MS)) togetherWith fadeOut(tween(LEAVE_MS)) using null },
         contentAlignment = Alignment.BottomStart,
         contentKey = { it.id },
@@ -154,9 +158,14 @@ private fun Run(run: LiveVoiceRun) {
     }
 }
 
+/** About the letters the bar shows on a phone. */
+private const val IN_SIGHT = 120
 private val TOP_FADE = 28.dp
 private const val GLIDE_MS = 300
 private const val GLIDE_NANOS = 60_000_000f
+
+/** The bar grows as the words glide, so the first line is never cut on its way up. */
+private val AS_WORDS_GLIDE = Easing { 1 - exp(-it * GLIDE_MS * 1_000_000f / GLIDE_NANOS) }
 private const val LEAVE_MS = 200
 private const val ARRIVES_AFTER_MS = 120
 private const val LARGE_TEXT = 1.5f

@@ -332,19 +332,23 @@ struct AskField: View {
         .onChange(of: liveVoiceSnapshot) { _, next in
             if let next { frozenLiveBar = next }
         }
-        .task(id: liveVoiceSession?.isOpen) {
-            if liveVoiceSession?.isOpen == true {
-                isLiveBarClosing = true
-            } else if isLiveBarClosing, (try? await Task.sleep(for: .seconds(0.6))) != nil {
-                isLiveBarClosing = false
-            }
-        }
+        .task(id: liveVoiceSession?.isOpen) { await dropClosedLiveBar() }
         .task(id: isTakingShares) { await takeShares() }
         .onChange(of: draftKey) { _, key in focusDraftEdit(key) }
         .onKeyPress(.escape, phases: .down) { _ in
             guard draftEdit != nil else { return .ignored }
             cancelDraftEdit()
             return .handled
+        }
+    }
+
+    /// Keeps the bar while it closes, then takes it away.
+    private func dropClosedLiveBar() async {
+        if liveVoiceSession?.isOpen == true {
+            isLiveBarClosing = true
+        } else if isLiveBarClosing {
+            do { try await Task.sleep(for: .seconds(0.6)) } catch { return }
+            isLiveBarClosing = false
         }
     }
 
