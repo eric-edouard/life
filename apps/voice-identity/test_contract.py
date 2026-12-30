@@ -710,7 +710,8 @@ class DictatePriorityAndSlicing(unittest.TestCase):
                 self.assertEqual(res.status, 200)
                 body = json.loads(res.read())
             self.assertEqual(len(body["embeddings"]), 1)
-            self.assertEqual(seen[0], (False, 1))
+            # Regression (30 Dec 2026): each pause of a 50 s "Hey Life" compared every turn again, up to 5 s a check.
+            self.assertEqual(seen[0], (True, 1))
             self.assertEqual(app.interactive_active, 0)
 
             # CallerGone closes cleanly (RemoteDisconnected, never HTTP 500) and releases interactive_active.

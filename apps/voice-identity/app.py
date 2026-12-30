@@ -5,8 +5,9 @@ POST /embed-ranges  body: Ogg Opus (any rate or channels, up to 16 MB). Headers 
               -> {embeddings: one {embedding: 192 floats (MECT-B2), L2-normalized, durationSeconds} or null
                   per range (null when it lies outside the file or holds under 0.5 s; one over
                   30 s is cut to its first 30 s), modelId, modelRevision}
-              Optional X-Early: 1: each embedding is kept in memory, by a digest of its samples, for 60 s after
-              its last use (at most 32), so the same audio asked for again isn't compared again.
+              Optional X-Early: 1 or X-Priority: interactive (an ask's voices): each embedding is kept in memory,
+              by a digest of its samples, for 60 s after its last use (at most 32), so the same audio asked for
+              again isn't compared again.
 POST /transcribe    body: one block's audio, as above. Header X-Identity-Secret.
               Optional X-Early: 1 (a "Hey Life" heard while he still talks) or X-Languages: 0 (local-only mode):
               skips VoxLingua107 language scoring, which the caller doesn't use.
@@ -890,8 +891,8 @@ def drop_settled(older_than: float = 0.0):
             settled = Settled()
 
 
-# Voices already compared, by their exact samples: a "Hey Life" check embeds his finished turns while he still talks,
-# and the same audio gives the same embedding. In memory only, dropped EMBEDDED_KEPT_SECONDS after its last use.
+# Voices already compared, by their exact samples: a "Hey Life" is checked at each of his pauses, with all its turns so
+# far, and the same audio gives the same embedding. In memory only, dropped EMBEDDED_KEPT_SECONDS after its last use.
 EMBEDDED_KEPT_SECONDS = 60.0
 EMBEDDED_MOST = 32
 embedded: dict[bytes, tuple[float, list[float]]] = {}
@@ -1567,12 +1568,14 @@ class Handler(BaseHTTPRequestHandler):
                 "modelRevision": revision,
             }
 
+        keep = early or priority == "interactive"
+
         def embed_all(models, *, dictation_only: bool = False):
             out = []
             for c in kept:
                 wait_for_interactive_clear(dictation_only=dictation_only)
                 stop_if(self.caller_gone)
-                out.append(embed_once(models, c, keep=early))
+                out.append(embed_once(models, c, keep=keep))
             return out
 
         if priority == "interactive":
