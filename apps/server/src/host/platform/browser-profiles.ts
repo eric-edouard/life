@@ -15,8 +15,8 @@ import { z } from "zod";
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { LIFE_STATE_DIR } from "../../core/paths";
 import { WINDOWS } from "../../core/platform";
+import { SECRET_DIRS } from "../../core/secret";
 import { lockProfileDir } from "./browser-platform";
 
 // Persistent opt-in browser profiles for Life's isolated Stagehand browser (D05).
@@ -98,7 +98,7 @@ export class BrowserProfileStore {
   private registryQueue: Promise<unknown> = Promise.resolve();
 
   constructor(options: BrowserProfileStoreOptions = {}) {
-    this.baseDir = options.baseDir ?? join(LIFE_STATE_DIR, "browser-profiles");
+    this.baseDir = options.baseDir ?? SECRET_DIRS.browserProfiles;
     this.removeDir = options.removeDir ?? defaultRemoveDir;
   }
 

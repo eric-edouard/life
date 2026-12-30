@@ -124,6 +124,7 @@ export const EMBEDDED_T3_IN_EXPORT = `state/${pathIn(LIFE_STATE_DIR, EMBEDDED_T3
 export const NEVER_RESTORED_PREFIXES = [
   EMBEDDED_T3_IN_EXPORT,
   `state/${pathIn(LIFE_STATE_DIR, SECRET_DIRS.activityBindings)}`,
+  `state/${pathIn(LIFE_STATE_DIR, SECRET_DIRS.browserProfiles)}`,
   `state/${pathIn(LIFE_STATE_DIR, SECRET_DIRS.pluginChat)}`,
   `state/${pathIn(LIFE_STATE_DIR, HOST_UPDATE_STATE)}`,
   `state/${pathIn(LIFE_STATE_DIR, MIGRATIONS_BACKUP_STATE)}`,
