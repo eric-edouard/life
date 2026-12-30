@@ -66,7 +66,8 @@ import {
 import { readMoveReceipt } from "./move-receipt";
 import { restoreFromMove } from "./move-restore";
 import { beginMoveSwap } from "./move-swap";
-import { type Install, restore } from "./restore";
+import { restore } from "./restore";
+import type { Install } from "./restore";
 
 const temps: string[] = [];
 const makeTemp = (prefix = "life-move-") => {

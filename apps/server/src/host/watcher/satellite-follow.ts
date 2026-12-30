@@ -3,13 +3,13 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { exec, execOk } from "../../core/proc";
 import {
-  type HelperFollow,
   readHelperFollow,
   readHelperUpdateState,
   readSatelliteToken,
   SATELLITE_ROOT,
   writeHelperFollow,
 } from "./satellite-store";
+import type { HelperFollow } from "./satellite-store";
 
 // The collector looks after Life.app on a helper Mac: Life installs the host's version (HelperUpdates.swift), and this
 // notices when it does not. It opens a Life that is not running and never quits or signals one that is: he may be using

@@ -88,7 +88,7 @@ async function sendAndCrash(
     deliver: async (_d, _txn, steps) => {
       await steps.beforeHandOff?.();
       sends += 1;
-      return deliver(() => steps.onStep?.("handed"));
+      return await deliver(() => steps.onStep?.("handed"));
     },
     now: NOW,
     via: "connector",

@@ -13,10 +13,8 @@ import { sentDraftsNow } from "../../memory/owner-requests/submitted-requests";
 import { readHiddenSubjectsNow } from "../../memory/reads/hidden-visibility";
 import { deepLinkOf } from "../../memory/refs/refs";
 import { readPerson } from "../../personal/person-parts";
-import {
-  type MatterListQuery,
-  MatterListRow,
-} from "../../wire/matter-list-query";
+import { MatterListRow } from "../../wire/matter-list-query";
+import type { MatterListQuery } from "../../wire/matter-list-query";
 import {
   answerVersionOf,
   readOpenRequestsAndKey,

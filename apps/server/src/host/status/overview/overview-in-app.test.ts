@@ -375,7 +375,7 @@ testWithBrowser(
         );
       });
       const headerPaddingLeft = await page.evaluate(() =>
-        parseFloat(
+        Number.parseFloat(
           getComputedStyle(
             document.querySelector(".home > header") ?? document.body
           ).paddingLeft

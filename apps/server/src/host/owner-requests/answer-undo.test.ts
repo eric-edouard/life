@@ -194,7 +194,7 @@ test("Undo while the send his answer started is under way: refused with nothing 
     deliver: async (_d, _txn, steps) => {
       await steps.beforeHandOff?.();
       started();
-      return handed;
+      return await handed;
     },
     via: "connector",
   });

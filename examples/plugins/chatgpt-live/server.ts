@@ -245,7 +245,7 @@ export class ChatGPTLiveSession {
   private turnAsked = false;
   private turnHeard: string | undefined;
   private turnTellsAnswer = false;
-  private waitingNews: string[] = [];
+  private readonly waitingNews: string[] = [];
 
   constructor(params: {
     apiKey: string;

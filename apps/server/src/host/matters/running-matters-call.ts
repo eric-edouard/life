@@ -1,10 +1,8 @@
 import { z } from "zod";
 
 import { RunningMatter } from "../../memory/needs-owner/matter-list";
-import {
-  type MatterListQuery,
-  MatterListRow,
-} from "../../wire/matter-list-query";
+import { MatterListRow } from "../../wire/matter-list-query";
+import type { MatterListQuery } from "../../wire/matter-list-query";
 import { LOCAL_PORT } from "../connector/connector-http";
 import { localKey } from "../connector/local-key";
 import { LatestMessages } from "../messaging/latest-messages";

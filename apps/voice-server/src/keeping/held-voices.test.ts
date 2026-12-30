@@ -205,7 +205,9 @@ test("a conversation without the owner is heard here once, leaves no word, and g
   expect(speech.blocks).toBe(1);
   expect(speech.languages).toEqual([false]);
   expect(heldBlocks(db)[0]?.voices).toMatchObject([{ turnIndex: 0 }]);
-  for (const file of readdirSync(folder).filter((f) => /^holding\./.test(f))) {
+  for (const file of readdirSync(folder).filter((f) =>
+    f.startsWith("holding.")
+  )) {
     expect(readFileSync(join(folder, file)).includes(SECRET)).toBe(false);
   }
   setSystemTime(at(60 + 24 * 60 - 1));
