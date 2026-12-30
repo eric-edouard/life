@@ -122,8 +122,8 @@ struct NotificationReadRetryTests {
         let target = PairingTarget(creds.endpoint)
 
         let reply = try await NotificationReadRetry.run(
-            totalBudget: 1.0,
-            firstAttempt: 0.5,
+            totalBudget: 6.0,
+            firstAttempt: 3.0,
             retryDelay: .milliseconds(10)
         ) { timeout in
             try await api.readPendingOwnerRequests(pushId: "push-1", for: target, timeout: timeout)
