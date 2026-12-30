@@ -69,6 +69,8 @@ Later, only when next touched: reminders and plugin chat out of `main-session/`,
 
 - **#6730 and #6731 broke three tests on main** (`tick-budget`, `source-names`, `plugin-actions`), which their builders called unrelated or did not run, and I did not check. Repaired by another thread in #6734. From now on a failure a builder calls unrelated is run on the base before merging.
 
+- **#6732 and #6733 broke two more gates on main**, which the hosted static group does not run: `baselines` (`KNOWN_GAPS` never registered; #6737 removes it) and `ios-life-store` (#6739). From now on run all of `scripts/gates` before each merge and compare with main. `query-plans` failed before this work (`9d8c3b79df`).
+
 ## Dropped
 
 - The Mac release filter: `2026-12-29-mac-follows-production.md` deletes that code.
@@ -86,8 +88,8 @@ Not in this work until he answers: deleting the behaviour baseline (after its un
 - [x] Plugins declare · B (#6731, merged as `e6e5d79d97`)
 - [x] Agent facts · C (#6730, merged as `1377983b24`)
 - [x] Phones say what is true · D (#6733, merged as `1be908831c`)
-- [ ] Deletion gaps · I (#6737, being narrowed: only quotes a deletion reached)
-- [ ] Move stages · F (#6736, review clear, static run pending)
-- [ ] Helper Mac · G (#6735, review fixes made, re-check running)
-- [ ] Proof viewed, per option · E (building)
+- [ ] Deletion gaps · I (#6737, in review at `59ce2fcebe`)
+- [x] Move stages · F (#6736, merged as `0480e1eac4`)
+- [x] Helper Mac · G (#6735, merged as `3527e468c0`)
+- [ ] Proof viewed, per option · E (#6738, in review at `ca9c972ed9`)
 - [ ] Tidy · H (after the others)
