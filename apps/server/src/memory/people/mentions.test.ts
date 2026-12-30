@@ -157,7 +157,7 @@ test("a name is placed; a possessive and a name not on the line are not; a fold 
   expect(place(first, folded)?.ref).toBe("person:alma-rey");
 });
 
-test("the night keeps mentions one file a month, with no person in them; a month with none left goes; a failed source leaves the files standing", () => {
+test("the night keeps mentions one file a month, with no person in them; a month with none left goes; a failed source leaves the files standing", async () => {
   const nov = {
     ...msg(0, false, "Dinner with Zoe"),
     at: "2026-11-05T12:00:00.000Z",
@@ -180,13 +180,15 @@ test("the night keeps mentions one file a month, with no person in them; a month
       "2026-10.json",
       "2026-11.json",
     ]);
-    expect(Object.keys(readMentions() ?? {})).toEqual([
+    expect(Object.keys((await readMentions()) ?? {})).toEqual([
       "2026-10-01",
       "2026-10-03",
       "2026-11-05",
     ]);
-    expect(readMentionsOn("2026-11-05").map((m) => m.who)).toEqual(["Zoe"]);
-    expect(readMentionsOn("2026-12-01")).toEqual([]);
+    expect((await readMentionsOn("2026-11-05")).map((m) => m.who)).toEqual([
+      "Zoe",
+    ]);
+    expect(await readMentionsOn("2026-12-01")).toEqual([]);
     expect(readFileSync(mentionsPath("2026-10"), "utf8")).not.toContain(
       "person:"
     );

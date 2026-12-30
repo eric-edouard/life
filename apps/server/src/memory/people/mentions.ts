@@ -8,9 +8,13 @@ import type { Episode } from "../../records/episode";
 import { isoDateTime } from "../../records/fields";
 import type { ModelAnalysisResult } from "../../records/model-analysis-result";
 import type { SourceEvent } from "../../records/source";
-import { OWNER } from "../identity/read-truth";
+import { deletionsNow } from "../corrections/corrections";
+import type { Deletions } from "../corrections/deletions";
+import { isGone } from "../corrections/deletions";
+import { loadTruth, OWNER } from "../identity/read-truth";
 import { MENTIONS, mentionsPath } from "../store/memory-paths";
 import { dayUnitId } from "../units/unit-ids";
+import { deletedQuotesOf, quoteKeyOf } from "../units/unit-lines";
 import { textOf } from "../units/units";
 import { checkedOf } from "./moves";
 import { READS } from "./read-replies";
@@ -84,20 +88,66 @@ export const monthsKept = () =>
 
 /**
  * The kept mentions by local day, of these months (`YYYY-MM`) or all of them, or null when there are none.
+ * Drops mentions whose unit is deleted or whose quote no longer stands in its unit's words after deletions.
  */
-export function readMentions(months = monthsKept()) {
-  const days = Object.assign(
-    {},
-    ...months.map(
-      (m) => MentionsFile.safeParse(readJson(mentionsPath(m))).data?.days
-    )
-  ) as Record<string, Mention[]>;
-  return Object.keys(days).length > 0 ? days : null;
+export async function readMentions(
+  months = monthsKept(),
+  d: Deletions = deletionsNow(),
+  resolve: (nameOrHandle: string) => string | null = () => null
+): Promise<Record<string, Mention[]> | null> {
+  const days: Record<string, Mention[]> = {};
+  for (const m of months) {
+    const parsed = MentionsFile.safeParse(readJson(mentionsPath(m)));
+    if (parsed.success) {
+      Object.assign(days, parsed.data.days);
+    }
+  }
+  if (Object.keys(days).length === 0) {
+    return null;
+  }
+  const hasDeletions =
+    d.refs.size > 0 || d.cuts.size > 0 || d.oldHashes.size > 0;
+  if (!hasDeletions) {
+    return days;
+  }
+  const all = Object.values(days).flat();
+  const goneByUnit = all.filter((m) => isGone(m.unit, d));
+  const live = all.filter((m) => !isGone(m.unit, d));
+  const checkText = (m: Mention) => m.line || m.quote;
+  const missing =
+    live.length > 0
+      ? await deletedQuotesOf(
+          live.map((m) => ({ quote: checkText(m), unit: m.unit })),
+          resolve,
+          await loadTruth(),
+          d
+        )
+      : new Set<string>();
+  const dropped = new Set([
+    ...goneByUnit.map((m) => quoteKeyOf(m.unit, checkText(m))),
+    ...missing,
+  ]);
+  if (dropped.size === 0) {
+    return days;
+  }
+  const filtered: Record<string, Mention[]> = {};
+  for (const [day, list] of Object.entries(days)) {
+    const kept = list.filter(
+      (m) => !dropped.has(quoteKeyOf(m.unit, checkText(m)))
+    );
+    if (kept.length > 0) {
+      filtered[day] = kept;
+    }
+  }
+  return Object.keys(filtered).length > 0 ? filtered : null;
 }
 
 /** The mentions kept for one local day: one month's file is parsed, never every year's. */
-export const readMentionsOn = (day: string) =>
-  readMentions([day.slice(0, 7)])?.[day] ?? [];
+export const readMentionsOn = async (
+  day: string,
+  d: Deletions = deletionsNow(),
+  resolve?: (nameOrHandle: string) => string | null
+) => (await readMentions([day.slice(0, 7)], d, resolve))?.[day] ?? [];
 
 /**
  * The people an episode's units had talked about, in the order first named: whom `place` says each mention means, less

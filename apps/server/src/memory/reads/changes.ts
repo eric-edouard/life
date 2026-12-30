@@ -6,7 +6,6 @@ import { filesIn } from "../../core/files";
 import { git } from "../../core/git";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { Correction } from "../../records/correction";
-import { Extracted } from "../../records/extracted";
 import { FactCheckAnswer } from "../../records/fact-check-answer";
 import { INFERRED_USE_AT, InferredPerson } from "../../records/inferred-person";
 import {
@@ -18,17 +17,13 @@ import {
 } from "../../records/ledger-entry";
 import { Observation, ObservationId } from "../../records/observation";
 import { Supersession } from "../../records/supersession";
-import type { Unit } from "../../records/unit";
-import { withCaughtUpStore } from "../../voice-server/voice-store";
-import type { VoiceTurn } from "../../voice-server/voice-turns";
-import { turnsBetween } from "../../voice-server/voice-turns";
 import { readCorrections } from "../corrections/corrections";
-import type { Deletions } from "../corrections/deletions";
+import type { WhyOf } from "../corrections/deletions";
 import {
-  isCut,
   isGone,
   isObservationDeleted,
   NO_DELETIONS,
+  whyNow,
 } from "../corrections/deletions";
 import {
   hiddenRecordWordsOf,
@@ -71,10 +66,8 @@ import {
   withoutLinesCiting,
 } from "../search/index-rows";
 import { lifeNameWords, lifeNamesOfTurns } from "../search/named-by-life";
-import { readAppendedList } from "../store/appended-reads";
 import {
   CORRECTIONS,
-  EXTRACTED,
   FACT_CHECK_ANSWERS,
   INFERRED,
   LEDGER,
@@ -83,9 +76,9 @@ import {
 } from "../store/memory-paths";
 import { PAGE } from "../store/page-cursor";
 import { readIndex } from "../store/read-index";
-import { readUnit, readUnitsFor } from "../units/read-units";
+import { readUnit } from "../units/read-units";
 import { kindOf } from "../units/sources";
-import { turnsOnUnitDay } from "../units/unit-words";
+import { deletedQuotesOf, quoteKeyOf } from "../units/unit-lines";
 import type { Source } from "./feed-page";
 import { feedPage, fileSource, listSource, parseCursor } from "./feed-page";
 
@@ -443,77 +436,6 @@ async function readGoneObservations(ids: string[], ctx: Context) {
 const goneCitesOf = (lines: string[], ctx: Context) =>
   readGoneObservations(lines.flatMap(citesOf), ctx);
 
-/**
- * The voice units among `units` holding a turn he deleted or cut, here or in the other recording of that moment, by the turns the watcher's store holds in their span
- * (as `spokenLines` reads their words). A chapter is never read again under a new hash, nor is a day not yet read again.
- */
-async function readUnitsWithDeletedTurns(units: string[], d: Deletions) {
-  if (d.refs.size + d.cuts.size === 0) {
-    return [];
-  }
-  const cachedUnits = readUnitsFor(units);
-  const found = new Set(cachedUnits.map((u) => u.id));
-  // shortcut: with no index, `readUnit` scans only the last week's days, so an older voice unit's quote is kept. Upgrade if an index can be missing for long.
-  const rest = await Promise.all(
-    [...new Set(units)].filter((id) => !found.has(id)).map(readUnit)
-  );
-  const voice = [...cachedUnits, ...rest].filter(
-    (u): u is Unit => u !== undefined && kindOf(u.source) === "voice"
-  );
-  if (voice.length === 0) {
-    return [];
-  }
-  try {
-    return await withCaughtUpStore((store) => {
-      const held = voice.map((u) => ({
-        id: u.id,
-        turns: turnsOnUnitDay(turnsBetween(store, u.key, u.start, u.end), u),
-      }));
-      const isDeletedTurn = (t: VoiceTurn) => {
-        const ref = `${t.jobId}:${t.turnIndex}`;
-        return isGone(ref, d) || isCut(ref, d);
-      };
-      return held.filter((u) => u.turns.some(isDeletedTurn)).map((u) => u.id);
-    });
-  } catch {
-    // No caught-up store to tell which turns they hold: their quotes may be his deleted words.
-    return voice.map((u) => u.id);
-  }
-}
-
-/**
- * The units among `units` a deletion reached: deleted whole, read under a hash a deletion changed, or a voice unit
- * holding a turn he deleted. A quote from one may hold his deleted words.
- */
-async function readDeletedUnits(units: string[], ctx: Context) {
-  const d = ctx.deleted ?? NO_DELETIONS;
-  const wanted = new Set(units);
-  // shortcut: a chat or mail unit not yet read again under the deleted hash is missed. Upgrade when evidence carries refs.
-  return new Set([
-    ...units.filter((u) => isGone(u, d)),
-    ...(d.oldHashes.size > 0 && wanted.size > 0
-      ? readAppendedList(EXTRACTED, Extracted)
-          .filter((r) => wanted.has(r.unit) && d.oldHashes.has(r.unitHash))
-          .map((r) => r.unit)
-      : []),
-    ...(await readUnitsWithDeletedTurns(units, d)),
-  ]);
-}
-
-/** What a why rests on: a supersession's two observations, or a retired status's `by`. */
-interface WhyOf {
-  by?: string | null;
-  observation?: string;
-  why?: string | null;
-}
-
-/** A why is written from the words of the observations it names: none when he deleted either, their ids kept. */
-const whyNow = <T extends WhyOf>(r: T, gone: ReadonlySet<string>): T =>
-  typeof r.why === "string" &&
-  [r.by, r.observation].some((id) => id && gone.has(id))
-    ? { ...r, why: null }
-    : r;
-
 /** The observation ids an item's why rests on. */
 const whyIdsOf = (it: Item) => {
   const r = (it.type === "observation.superseded" ? it.record : it.status) as
@@ -593,26 +515,40 @@ export async function changeFeed(f: ChangeFilter = {}) {
     ],
     ctx
   );
-  const deletedUnits = await readDeletedUnits(
-    page.items.flatMap((it) =>
-      it.type === "inferred_person"
-        ? (it.record as InferredPerson).evidence.map((e) => e.unit)
-        : []
-    ),
-    ctx
+  const inferredPairs = page.items.flatMap((it) =>
+    it.type === "inferred_person" ? (it.record as InferredPerson).evidence : []
   );
+  const d = ctx.deleted ?? NO_DELETIONS;
+  const hasDeletions =
+    d.refs.size > 0 || d.cuts.size > 0 || d.oldHashes.size > 0;
+  const deletedEvidence =
+    inferredPairs.length > 0 && hasDeletions
+      ? await (async () => {
+          const people = await readPeople();
+          return deletedQuotesOf(
+            inferredPairs,
+            people.resolve,
+            people.truth,
+            d
+          );
+        })()
+      : new Set<string>();
   const recordNow = (it: Item) => {
     if (it.type === "observation.superseded") {
       return whyNow(it.record as Supersession, gone);
     }
     if (it.type === "inferred_person") {
       const p = it.record as InferredPerson;
-      return {
-        ...p,
-        evidence: p.evidence.map((e) =>
-          deletedUnits.has(e.unit) ? { deleted: true, unit: e.unit } : e
-        ),
-      };
+      const evidence = p.evidence.map((e) =>
+        deletedEvidence.has(quoteKeyOf(e.unit, e.quote))
+          ? { deleted: true as const, unit: e.unit }
+          : e
+      );
+      const allGone =
+        evidence.length > 0 && evidence.every((e) => "deleted" in e);
+      return allGone
+        ? { ...p, evidence, name: null, relation: null }
+        : { ...p, evidence };
     }
     return it.record;
   };
@@ -721,6 +657,20 @@ export async function readObservation(id: string) {
     ],
     ctx
   );
+  const inferredEvidence = now.subjects.flatMap(
+    (ref) => inferred.get(ref)?.evidence ?? []
+  );
+  const deletedInferredEvidence = await deletedQuotesOf(
+    inferredEvidence,
+    people.resolve,
+    people.truth,
+    ctx.deleted ?? NO_DELETIONS
+  );
+  const isAllEvidenceGone = (p: InferredPerson) =>
+    p.evidence.length > 0 &&
+    p.evidence.every((e) =>
+      deletedInferredEvidence.has(quoteKeyOf(e.unit, e.quote))
+    );
   return {
     corrections: [
       ...hiding(ctx.corrections, id),
@@ -763,15 +713,17 @@ export async function readObservation(id: string) {
     status: whyNow(status, goneNamed),
     subjects: now.subjects.map((ref) => {
       const inferredPerson = inferred.get(ref);
+      const isGuessGone =
+        inferredPerson !== undefined && isAllEvidenceGone(inferredPerson);
       return {
         filed: o.subjects.includes(ref),
         inferred: inferredPerson
           ? {
               confidence: inferredPerson.confidence,
-              relation: inferredPerson.relation,
+              relation: isGuessGone ? null : inferredPerson.relation,
             }
           : null,
-        name: people.names.get(ref) ?? null,
+        name: isGuessGone ? null : (people.names.get(ref) ?? null),
         ref,
       };
     }),

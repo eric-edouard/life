@@ -374,7 +374,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 12
+      "count": 11
     }
   },
   "apps/server/src/agent-service/assignments/assignment-ownership.test.ts": {
@@ -5930,9 +5930,6 @@
     }
   },
   "apps/server/src/memory/people/mentions.ts": {
-    "typescript/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "typescript/strict-boolean-expressions": {
       "count": 1
     }
@@ -6182,7 +6179,7 @@
       "count": 11
     },
     "typescript/strict-boolean-expressions": {
-      "count": 14
+      "count": 12
     }
   },
   "apps/server/src/memory/reads/instructions-view.ts": {

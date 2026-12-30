@@ -21,7 +21,7 @@ import type { SourceLine } from "../units/quote-check";
 import { locate } from "../units/quote-check";
 import { readUnitsFor } from "../units/read-units";
 import { kindOf, sourceByName, sourceOf } from "../units/sources";
-import { unitLines } from "../units/unit-lines";
+import { deletedQuotesOf, unitLines } from "../units/unit-lines";
 import { readEach, spokenLines } from "../units/unit-words";
 import { isFrozen } from "../units/units";
 import type { Quote } from "./owner-request-quotes";
@@ -391,8 +391,18 @@ export async function readSentences(c: {
     ...wanted.map((w) => w.line.unit),
     ...said,
   ]);
-  const nameContexts = await readNameContexts(wanted, c.people, units);
+  const [nameContexts, deletedEvidence] = await Promise.all([
+    readNameContexts(wanted, c.people, units),
+    deletedQuotesOf(
+      c.people.inferred.flatMap((p) => p.evidence),
+      c.people.resolve,
+      c.people.truth,
+      deletionsNow(),
+      units
+    ),
+  ]);
   return {
+    deletedEvidence,
     nameContexts,
     titles: new Map(
       units.flatMap((u) => (u.title === u.key ? [] : [[u.id, u.title]]))

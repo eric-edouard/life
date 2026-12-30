@@ -29,6 +29,26 @@ export const readUnitsWithHisWords = (ids: readonly string[]) =>
     readUnitsFor([...ids]).flatMap((u) => (u.stats.fromMe > 0 ? [u.id] : []))
   );
 
+/** Stored unit hashes by id from `unit_lines`, read-only without syncing. */
+export const readUnitHashesByIds = (
+  ids: readonly string[]
+): Map<string, string> | null =>
+  ids.length === 0
+    ? new Map()
+    : readIndex(
+        (db) =>
+          new Map(
+            db
+              .query<{ hash: string | null; id: string }, [string]>(
+                `select id, json_extract(raw_json, '$.hash') as hash
+                 from unit_lines
+                 where id in (select value from json_each(?))`
+              )
+              .all(JSON.stringify([...new Set(ids)]))
+              .flatMap((r) => (r.hash === null ? [] : [[r.id, r.hash]]))
+          )
+      );
+
 /** Units named by their references: the index supplies their days, with source dates for units not indexed yet. */
 export function readUnitsFor(ids: string[], dates: string[] = []) {
   if (ids.length === 0) {
