@@ -162,10 +162,10 @@ export async function confirmRefusedWake(
       throw notDone("that recording is no longer there.");
     }
     const answer = await confirmOwnerVoice({ ...wakeTurn, end, start });
-    if (answer.state !== "added") {
+    // A repeat of a tap whose reply was lost comes back "answered": only the turn itself says whose it is.
+    if (answer.state !== "added" && answer.reason !== "answered") {
       return answer;
     }
-    // "Answered" may have meant someone else: only the turn itself says whose it is.
     const who = await readConfirmedWhose(store, wakeTurn);
     if (who === "other") {
       return { reason: "answered" as const, state: "refused" as const };
@@ -174,6 +174,6 @@ export async function confirmRefusedWake(
       throw notDone("Life is still reading that recording. Try again.");
     }
     await askConfirmedWake(store, refused, wakeTurn);
-    return answer;
+    return { reason: null, state: "added" as const };
   }, open);
 }
