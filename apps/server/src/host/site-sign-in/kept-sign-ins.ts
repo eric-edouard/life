@@ -153,19 +153,38 @@ const keptProfileFor = async (
   );
 };
 
-/** Leases kept sign-in `id`, waiting a little for another's use of it to end. */
+/** Why kept sign-in `profile` can't be used any more: a newer one replaced it, or he signed out. */
+const goneOf = async (
+  store: BrowserProfileStore,
+  { account, origin }: BrowserProfileRecord
+): Promise<Error> =>
+  notDone(
+    (await store.list()).some(
+      (p) =>
+        p.state === "active" &&
+        p.origin === origin &&
+        p.account.toLowerCase() === account.toLowerCase()
+    )
+      ? "a newer sign-in took its place meanwhile: try again, no card is needed."
+      : "he signed out of it meanwhile."
+  );
+
+/** Leases kept sign-in `profile`, waiting a little for another's use of it to end. */
 const leaseKept = async (
   store: BrowserProfileStore,
-  id: string,
+  profile: BrowserProfileRecord,
   waitMs: number
 ): Promise<ProfileLease> => {
   const until = clock().getTime() + waitMs;
   for (;;) {
     try {
-      return await store.acquireLease(id);
+      return await store.acquireLease(profile.id);
     } catch (error: unknown) {
       if (!(error instanceof ProfileInUse)) {
-        throw notDone("he signed out of it.");
+        const isKept = (await store.list()).some(
+          (p) => p.id === profile.id && p.state === "active"
+        );
+        throw isKept ? error : await goneOf(store, profile);
       }
       if (clock().getTime() >= until) {
         throw notDone(
@@ -177,44 +196,68 @@ const leaseKept = async (
   }
 };
 
+/** Opens Life's browser on the leased profile, reads one page or file of `origin`, and closes it. */
+const readInBrowser = async (
+  lease: ProfileLease,
+  origin: string,
+  { open, save }: Pick<KeptRead, "open" | "save">,
+  browser: KeptReadDeps["browser"]
+): Promise<{ file: FetchedFile } | { page: ShownPage }> => {
+  const b = await launchSiteBrowser(origin, {
+    ...browser,
+    profileDir: lease.dir,
+    shouldAbort: lease.isRevoked,
+  });
+  lease.setRevoker(b.close);
+  const page: SignedInPage = {
+    isClosed: b.isClosed,
+    origin,
+    send: b.send,
+    session: b.session,
+  };
+  try {
+    if (save === undefined) {
+      return { page: await openOnSite(page, open ?? origin) };
+    }
+    // The file is fetched by a page of its own site: Life's blank one, since any of the site's may refuse or redirect.
+    await b.answerNextPageBlank();
+    await openOnSite(page, `${origin}/`);
+    return { file: await fetchOnSite(page, save) };
+  } finally {
+    await b.close();
+  }
+};
+
 /** Reads one page or file with kept sign-in `profile`, for the assignment, checked before and after. */
 const readWithKept = async (
   profile: BrowserProfileRecord,
   { assignment, open, save }: Omit<KeptRead, "account">,
   deps: KeptReadDeps = {}
 ): Promise<SavedFile | ShownPage> => {
-  const { browser = {}, store = keptProfiles, waitMs = LEASE_WAIT_MS } = deps;
+  const { browser, store = keptProfiles, waitMs = LEASE_WAIT_MS } = deps;
   const { id, origin } = profile;
-  await refuseKeptUse(assignment, origin, deps);
-  const lease = await leaseKept(store, id, waitMs);
-  let read: { file: FetchedFile } | { page: ShownPage };
+  const lease = await leaseKept(store, profile, waitMs);
+  // Held until the answer is ready, so that a sign-out at any moment is seen.
   try {
-    const b = await launchSiteBrowser(origin, {
-      ...browser,
-      profileDir: lease.dir,
-      shouldAbort: lease.isRevoked,
-    });
-    lease.setRevoker(b.close);
-    const page: SignedInPage = {
-      isClosed: b.isClosed,
-      origin,
-      send: b.send,
-      session: b.session,
-    };
-    try {
-      if (save === undefined) {
-        read = { page: await openOnSite(page, open ?? origin) };
-      } else {
-        // The file is fetched by a page of its own site: a light one every site answers, if only with an error page.
-        await openOnSite(page, `${origin}/robots.txt`);
-        read = { file: await fetchOnSite(page, save) };
-      }
-    } finally {
-      await b.close();
+    await refuseKeptUse(assignment, origin, deps);
+    const read = await readInBrowser(lease, origin, { open, save }, browser);
+    await refuseKeptUse(assignment, origin, deps);
+    const answer = "page" in read ? read.page : await keepFile(id, read.file);
+    if (lease.isRevoked()) {
+      await forgetSignInFiles(id);
+      throw await goneOf(store, profile);
     }
+    if ("path" in answer) {
+      setTimeout((): void => {
+        rm(answer.path, { force: true }).catch((error: unknown): void => {
+          log("run.error", { ...errorOf(error), step: "kept-sign-ins.files" });
+        });
+      }, FILE_MS).unref();
+    }
+    return answer;
   } catch (error: unknown) {
     if (lease.isRevoked()) {
-      throw notDone("he signed out of it meanwhile.");
+      throw await goneOf(store, profile);
     }
     if (error instanceof OffSite) {
       throw notDone("the site sent the browser elsewhere, so Life closed it.");
@@ -223,20 +266,6 @@ const readWithKept = async (
   } finally {
     await lease.release();
   }
-  await refuseKeptUse(assignment, origin, deps);
-  if (lease.isRevoked()) {
-    throw notDone("he signed out of it meanwhile.");
-  }
-  if ("page" in read) {
-    return read.page;
-  }
-  const file = await keepFile(id, read.file);
-  setTimeout((): void => {
-    rm(file.path, { force: true }).catch((error: unknown): void => {
-      log("run.error", { ...errorOf(error), step: "kept-sign-ins.files" });
-    });
-  }, FILE_MS).unref();
-  return file;
 };
 
 /** A worker's read of a site he is kept signed in to, with no card: one page (`open`) or one file (`save`) of it. */

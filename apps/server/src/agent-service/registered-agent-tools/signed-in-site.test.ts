@@ -112,6 +112,7 @@ void mock.module("../../host/site-sign-in/site-browser", () => ({
     keptOpened.push(profileDir);
     let isClosed = false;
     return Promise.resolve({
+      answerNextPageBlank: (): Promise<void> => Promise.resolve(),
       close: (): Promise<void> => {
         keptClosed += isClosed ? 0 : 1;
         isClosed = true;
@@ -682,6 +683,49 @@ describe("a sign-in he chose to keep", () => {
     release();
     gate = undefined;
     expect(await reading).toContain("he signed out of it meanwhile");
+  });
+
+  test("work closed while it waited opens no browser; a sign-out during the last check hands nothing over", async () => {
+    const asked = await askedSignIn("keeps");
+    gatewaySees(asked.agentService);
+    await signIn(asked.id, true);
+    const [profile] = await listRetainedSessions();
+    const id = profile?.id ?? "";
+    /** Reads with `onCheck` run at each of the read's checks of the work: before the lease, with it, before the answer. */
+    const readWith = (
+      onCheck: (n: number) => Promise<"closed" | "open">
+    ): Promise<string> => {
+      let checks = 0;
+      return refusalOf(
+        readKeptSite(
+          { assignment: "asg_made_up", save: `${SITE}/bill.pdf` },
+          {
+            hasOwnerApp: () => true,
+            readWork: async () => {
+              checks += 1;
+              return (await onCheck(checks)) === "open"
+                ? { matter: undefined, power: "full" }
+                : undefined;
+            },
+          }
+        )
+      );
+    };
+    const count = keptOpened.length;
+    expect(
+      await readWith((n) => Promise.resolve(n === 2 ? "closed" : "open"))
+    ).toContain("closed");
+    expect(keptOpened.length).toBe(count);
+
+    expect(
+      await readWith(async (n) => {
+        if (n === 3) {
+          await revokeRetainedSession(id);
+        }
+        return "open";
+      })
+    ).toContain("he signed out of it meanwhile");
+    expect(keptOpened.length).toBe(count + 1);
   });
 
   test("refused for work he declined that site for, a stranger's work, closed work, and with no app of his paired", async () => {

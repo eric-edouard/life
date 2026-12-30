@@ -24,6 +24,8 @@ import { makeThrowawayProfile } from "../platform/throwaway-profile";
 
 /** Where the browser stands on the card's origin: what it refused to send elsewhere, and the main page's last status. */
 interface Guard {
+  /** The next page load is answered blank by Life (`answerNextPageBlank`). */
+  answersBlank?: boolean;
   /** Since the last submit, the first host a form, a page or a redirect was refused on (a form's `action`, a navigation, a popup, a redirect); never a third-party frame. */
   blockedHost?: string;
   /** Since the last submit, the site sent a request of its own that isn't a GET. */
@@ -37,6 +39,8 @@ interface Guard {
 }
 
 export interface SiteBrowser {
+  /** Answers the next page of the site with a blank one of Life's, the site never asked. */
+  answerNextPageBlank: () => Promise<void>;
   close: () => Promise<void>;
   guard: Guard;
   isClosed: () => boolean;
@@ -178,6 +182,23 @@ const guardOrigin = async (
     const { requestId } = paused.data;
     const isAllowed = isAllowedOf(paused.data, origin);
     noteRequest(b.guard, paused.data, isAllowed);
+    if (
+      isAllowed &&
+      b.guard.answersBlank === true &&
+      paused.data.resourceType === "Document"
+    ) {
+      b.guard.answersBlank = false;
+      b.send(
+        "Fetch.fulfillRequest",
+        {
+          requestId,
+          responseCode: 200,
+          responseHeaders: [{ name: "content-type", value: "text/html" }],
+        },
+        sessionId
+      ).catch(noteUnanswered);
+      return;
+    }
     b.send(
       isAllowed ? "Fetch.continueRequest" : "Fetch.failRequest",
       isAllowed ? { requestId } : { errorReason: "BlockedByClient", requestId },
@@ -441,6 +462,15 @@ export const launchSiteBrowser = async (
     const { listen, send } = pipeOf(started, (): boolean => isGone);
     const { frameId, sessionId } = await attachToPage(send);
     const b: SiteBrowser = {
+      answerNextPageBlank: async (): Promise<void> => {
+        // A service worker of the site would answer before Life does.
+        await send(
+          "Network.setBypassServiceWorker",
+          { bypass: true },
+          sessionId
+        );
+        b.guard.answersBlank = true;
+      },
       close,
       guard: { hasOwnSubmit: false, topFrames: new Set() },
       isClosed: (): boolean => isGone || closing !== undefined,

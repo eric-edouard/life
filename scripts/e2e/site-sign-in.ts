@@ -513,7 +513,7 @@ const proveTaskReads = async (tls: Tls): Promise<void> => {
   expectSame("nothing posted elsewhere", elsewhere.posts, []);
 };
 
-/** A made-up site that remembers him in a cookie the browser forgets at its end, as most do. */
+/** A made-up site that remembers him in a cookie the browser forgets at its end, as most do; its other pages allow no script to fetch. */
 const serveMembers = (tls: Tls): { stop: () => void; url: string } => {
   const cookie = "__Host-sid=made-up; Path=/; Secure; HttpOnly; SameSite=Lax";
   const server = Bun.serve({
@@ -521,9 +521,6 @@ const serveMembers = (tls: Tls): { stop: () => void; url: string } => {
       const { pathname } = new URL(req.url);
       const isMember =
         req.headers.get("cookie")?.includes("__Host-sid=made-up") === true;
-      if (pathname === "/robots.txt") {
-        return new Response("none", { status: 404 });
-      }
       if (req.method === "POST") {
         const form = new URLSearchParams(await req.text());
         return form.get("email") === ACCOUNT && form.get("pw") === PASSWORD
@@ -539,7 +536,12 @@ const serveMembers = (tls: Tls): { stop: () => void; url: string } => {
         ? new Response("%PDF-1.4 members", {
             headers: { "content-type": "application/pdf" },
           })
-        : page("<p>Members only</p>");
+        : new Response("<p>Members only</p>", {
+            headers: {
+              "content-security-policy": "default-src 'none'",
+              "content-type": "text/html",
+            },
+          });
     },
     hostname: "127.0.0.1",
     port: 0,
