@@ -5,7 +5,7 @@ import {
   MatterWatch,
   titleOfMatter,
 } from "../../records/matter-event";
-import type { WaitFilter } from "../../records/registered-agent";
+import type { WaitFilter, WaitSchedule } from "../../records/registered-agent";
 import { eventFilterOf } from "../../records/registered-agent";
 
 const MAX_WATCH_TRIGGERS = 20;
@@ -22,6 +22,8 @@ const matterWatchOf = (wait: {
   fallbackReason?: string;
   origin?: "standing" | "inferred";
   reason: string;
+  schedule?: WaitSchedule;
+  scheduleZone?: string;
   stepId?: string;
   until?: string;
 }): MatterWatch | undefined => {
@@ -36,6 +38,8 @@ const matterWatchOf = (wait: {
     expects: wait.reason,
     ...optField("fallbackReason", wait.fallbackReason),
     ...optField("origin", wait.origin),
+    ...(wait.schedule === undefined ? {} : { schedule: wait.schedule }),
+    ...optField("scheduleZone", wait.scheduleZone),
     ...(standingTriggers.length > 0 ? { standingTriggers } : {}),
     ...optField("stepId", wait.stepId),
     triggers: capped.map(eventFilterOf),

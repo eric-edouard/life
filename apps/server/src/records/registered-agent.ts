@@ -248,3 +248,132 @@ export const AgentChange = z
   })
   .strict();
 export type AgentChange = z.infer<typeof AgentChange>;
+
+const WALL = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/u;
+const RING_TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/u;
+export const DAY_NAMES = [
+  "mon",
+  "tue",
+  "wed",
+  "thu",
+  "fri",
+  "sat",
+  "sun",
+] as const;
+
+export const isWall = (s: string) => {
+  try {
+    Temporal.PlainDateTime.from(s);
+    return WALL.test(s);
+  } catch {
+    return false;
+  }
+};
+
+/** A wall time, `YYYY-MM-DDTHH:MM`, read in the reminder's zone. */
+export const WallTime = z
+  .string()
+  .refine(isWall, "a wall time, YYYY-MM-DDTHH:MM, with no offset");
+const HourMinute = z.string().regex(RING_TIME, "HH:MM");
+
+/** A schedule's fields, before they are checked together (`TimedSchedule` / `ReminderSchedule`). */
+export const ScheduleFields = z.strictObject({
+  at: z.union([WallTime, z.iso.datetime()]),
+  between: z.strictObject({ from: HourMinute, to: HourMinute }).optional(),
+  days: z.array(z.enum(DAY_NAMES)).min(1).optional(),
+  every: z
+    .strictObject({
+      n: z.int().min(1).max(100_000),
+      unit: z.enum(["minute", "hour", "day", "week", "month", "year"]),
+    })
+    .optional(),
+  look: z.enum(["good_moment", "already_done"]).optional(),
+  monthDays: z
+    .array(
+      z
+        .int()
+        .min(-31)
+        .max(31)
+        .refine((d) => d !== 0)
+    )
+    .min(1)
+    .optional(),
+  times: z.array(HourMinute).min(1).optional(),
+  until: WallTime.optional(),
+});
+type ScheduleFieldsValue = z.infer<typeof ScheduleFields>;
+
+export const isByTheClock = (s: Pick<ScheduleFieldsValue, "every">) =>
+  s.every?.unit === "minute" || s.every?.unit === "hour";
+
+const scheduleProblemOf = (s: ScheduleFieldsValue) => {
+  const hasDays = s.days !== undefined || s.monthDays !== undefined;
+  if (
+    s.every === undefined &&
+    (hasDays || s.times !== undefined || s.between !== undefined)
+  ) {
+    return "days, monthDays, times and between need `every`";
+  }
+  if (s.between !== undefined && !isByTheClock(s)) {
+    return "`between` goes with every minute or hour";
+  }
+  if (s.between !== undefined && s.between.from >= s.between.to) {
+    return "`between` starts before it ends, the same day";
+  }
+  if (s.times !== undefined && isByTheClock(s)) {
+    return "`times` goes with every day, week, month or year";
+  }
+  if (s.every !== undefined && !isByTheClock(s) && !isWall(s.at)) {
+    return "a day's schedule starts at a wall time";
+  }
+  if (s.look !== undefined && (isByTheClock(s) || !isWall(s.at))) {
+    return "`look` goes with one wall time, or every day, week, month or year";
+  }
+  return undefined;
+};
+
+/**
+ * A reminder's schedule as stored. `at`: its first time, a wall time where he is (or in the reminder's own zone), or an
+ * instant (ending in Z) for a duration he said ("in 20 minutes"), which no trip or clock change moves. With `every`, it
+ * repeats from there: `days` and `monthDays` keep only those days (both: "the first Monday" is mon and 1 to 7), `times`
+ * several times a day, `between` the hours a minute or hour repetition runs each day, `until` its end. With `look` `good_moment` its times
+ * don't ring: from each on, a turn looks for a good moment (docs/glossary.md, "judged reminder"). With `already_done`
+ * they ring, and a turn looks shortly before each whether it is already done (`isLookedBefore`).
+ */
+export const TimedSchedule = ScheduleFields.superRefine((s, ctx) => {
+  const problem = scheduleProblemOf(s);
+  if (problem !== undefined) {
+    ctx.addIssue({ code: "custom", message: problem });
+  }
+});
+export type TimedSchedule = z.infer<typeof TimedSchedule>;
+
+/** Recurring wall-time schedule for a worker's wait (`set_assignment_wake_conditions` / `MatterWatch`): `TimedSchedule` without reminder-only `look`. */
+export const WaitSchedule = TimedSchedule.refine(
+  (s) => s.look === undefined,
+  "`look` is for reminders only"
+);
+export type WaitSchedule = z.infer<typeof WaitSchedule>;
+
+const isZone = (zone: string) => {
+  try {
+    Temporal.Instant.fromEpochMilliseconds(0).toZonedDateTimeISO(zone);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** An IANA time zone (e.g. `Asia/Bangkok`, `Europe/Paris`); omit to follow the owner's current zone. */
+export const WaitScheduleZone = z
+  .string()
+  .min(1)
+  .max(80)
+  .refine(isZone, "not a valid IANA time zone");
+
+/** Stored cursor value for an assignment's standing recurring wait schedule. */
+export const StoredWaitSchedule = z.strictObject({
+  schedule: WaitSchedule,
+  zone: WaitScheduleZone.optional(),
+});
+export type StoredWaitSchedule = z.infer<typeof StoredWaitSchedule>;

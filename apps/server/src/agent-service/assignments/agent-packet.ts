@@ -7,10 +7,8 @@ import {
   agentOf,
   intentionOf,
   queuedEvents,
-  readWaitSchedule,
 } from "../../agent-service-reads/agent-service-read";
 import { activeConnectedLifeNames } from "../../agent-service-reads/peer-reads";
-import { hasCurrentWait } from "../../agent-service-reads/requested-work";
 import type { AgentPower } from "../../core/agent-role";
 import { asDataOf } from "../../core/data-tag";
 import { DEVELOPER_CONTACT } from "../../core/life-names";
@@ -47,6 +45,7 @@ import {
   handStepsTo,
   hisDraftChangesOf,
   pendingCardsOf,
+  readAssignmentWaitSchedule,
   waitLinesOf,
   saidLineOf,
   intentionLineOf,
@@ -345,7 +344,7 @@ export async function readAgentTurnContext(
       a,
       s,
       false,
-      hasCurrentWait(db, s) ? readWaitSchedule(db, s.id) : undefined
+      readAssignmentWaitSchedule(db, s, storedMatter)
     ),
     ...(power === "full" ? priorAsksOf(agentService, s) : []),
     ...draftChanges,

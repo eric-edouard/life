@@ -22,6 +22,7 @@ import {
 } from "../../memory/matters/matter-index-reads";
 import { GoalText } from "../../records/matter";
 import { isOneOfTheFour } from "../../records/matter-event";
+import { openAssignment } from "../assignments/assignment-writes";
 import {
   askLifeRefOf,
   hisWordsIn,
@@ -104,13 +105,17 @@ function verifiedAskOf(
   return { at, matter, origin: "agent", sourceRef: o.ask, words };
 }
 
-/** Binds direct-task assignment `s` (and its active turn + credential) to canonical open unheld Matter `matterId`. */
+/**
+ * Binds direct-task assignment `s` (and its active turn + credential) to canonical open unheld Matter `matterId`,
+ * or — when `s.matter_id !== null` — opens a separate open assignment on the same agent without touching `s` or focus.
+ */
 function attachAssignmentToMatter(
   agentService: AgentService,
   s: AssignmentRow,
   turn: TurnRow | null | undefined,
-  matterId: string
-): string {
+  matterId: string,
+  allowSameAgent = false
+): { assignmentId?: string; id: string } {
   const canonical = readMergedInto()(matterId);
   const target = readMatterById(canonical);
   if (!(target && isEligibleForMatterReview(target))) {
@@ -118,9 +123,22 @@ function attachAssignmentToMatter(
   }
   const other = openAssignmentOfMatter(agentService.db, canonical);
   if (other !== null && other.id !== s.id) {
+    if (allowSameAgent && other.agent_id === s.agent_id) {
+      return { assignmentId: other.id, id: canonical };
+    }
     throw notDone(
       `cannot attach: ${canonical} is already held by ${other.id}.`
     );
+  }
+  if (s.matter_id !== null) {
+    if (other?.id === s.id) {
+      return { id: canonical };
+    }
+    const assignmentId = openAssignment(agentService, s.agent_id, {
+      matter: canonical,
+      openedBy: "owner",
+    });
+    return { assignmentId, id: canonical };
   }
   runAgentServiceTransaction(agentService.db, () => {
     setAssignmentAndTurnMatter(agentService.db, s.id, turn?.id, canonical);
@@ -128,8 +146,32 @@ function attachAssignmentToMatter(
   if (turn !== null && turn !== undefined) {
     setTurnCredentialSubject(agentService.db, turn.id, canonical);
   }
-  return canonical;
+  return { id: canonical };
 }
+
+const existingCreateResult = (
+  agentService: AgentService,
+  s: AssignmentRow,
+  turn: TurnRow | null | undefined,
+  attach: boolean,
+  matterId: string
+) => {
+  const attached = attach
+    ? attachAssignmentToMatter(agentService, s, turn, matterId, true)
+    : undefined;
+  return {
+    ...(attached
+      ? {
+          attached: true as const,
+          ...(attached.assignmentId === undefined
+            ? {}
+            : { assignmentId: attached.assignmentId }),
+        }
+      : {}),
+    id: attached?.id ?? matterId,
+    state: "already_open" as const,
+  };
+};
 
 /**
  * `create_matter`: opens a durable matter directly from the owner's verbatim words (`verifiedAskOf`) via
@@ -146,17 +188,8 @@ export async function createMatter(
     agentOf(agentService.db, s.agent_id)
   ).requiresSaid;
   const attach = o.attach === true;
-  if (attach) {
-    if (isMain) {
-      throw notDone(
-        "`attach` is for workers on a direct task, not the main session."
-      );
-    }
-    if (s.matter_id !== null) {
-      throw notDone(
-        `this assignment is already bound to ${s.matter_id}; cannot attach another Matter.`
-      );
-    }
+  if (attach && isMain) {
+    throw notDone("`attach` is for workers, not the main session.");
   }
   const { at, matter, origin, sourceRef, words } = verifiedAskOf(
     agentService,
@@ -173,27 +206,18 @@ export async function createMatter(
   );
   const existing = readMatterByKey(sourceRef);
   if (existing) {
-    const id = attach
-      ? attachAssignmentToMatter(agentService, s, turn, existing.id)
-      : existing.id;
-    return {
-      ...(attach ? { attached: true as const } : {}),
-      id,
-      state: "already_open" as const,
-    };
+    return existingCreateResult(agentService, s, turn, attach, existing.id);
   }
   // An ask handed on a matter (`forward_owner_ask_to_agent` `matter`) already has it: no second matter for it.
   if (matter !== undefined) {
-    const id = attach
-      ? attachAssignmentToMatter(agentService, s, turn, matter)
-      : matter;
-    return {
-      ...(attach ? { attached: true as const } : {}),
-      id,
-      state: "already_open" as const,
-    };
+    return existingCreateResult(agentService, s, turn, attach, matter);
   }
   const truth = await loadTruth();
+  // Re-check after the async read so concurrent calls for the same ask cannot open duplicates.
+  const concurrent = readMatterByKey(sourceRef);
+  if (concurrent) {
+    return existingCreateResult(agentService, s, turn, attach, concurrent.id);
+  }
   const knownProjects = new Map(truth.projects.map((p) => [p.id, p]));
   const asked = [...new Set(o.projects)];
   const projects = asked.filter((id) => knownProjects.has(id));
@@ -221,18 +245,25 @@ export async function createMatter(
   if ("refused" in written) {
     throw notDone(`matter log refused open (${written.refused}).`);
   }
-  if (attach) {
-    attachAssignmentToMatter(agentService, s, turn, matterId);
-  }
+  const attached = attach
+    ? attachAssignmentToMatter(agentService, s, turn, matterId)
+    : undefined;
   log("agent-service.change", {
     agent: s.agent_id,
-    ...(attach ? { attached: true } : {}),
+    ...(attached ? { attached: true } : {}),
     matter: matterId,
     origin,
     what: "create_matter",
   });
   return {
-    ...(attach ? { attached: true as const } : {}),
+    ...(attached
+      ? {
+          attached: true as const,
+          ...(attached.assignmentId === undefined
+            ? {}
+            : { assignmentId: attached.assignmentId }),
+        }
+      : {}),
     id: matterId,
     state: "opened" as const,
     // Tags it could not file under: no project of his has that id (`read_area_page_by_area_or_project` lists them).

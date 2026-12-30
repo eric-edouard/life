@@ -1,4 +1,4 @@
-import { describe, expect, test as it, test } from "bun:test";
+import { describe, expect, test as it, spyOn, test } from "bun:test";
 import { existsSync, mkdtempSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -6,12 +6,15 @@ import { join } from "node:path";
 
 import type { ListenedSource } from "../../events/events";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
+import * as matterDirect from "../../memory/matters/matter-direct";
 import {
   readMatterById,
+  readOpenMatters,
   readUnmergedMatters,
 } from "../../memory/matters/matter-index-reads";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
-import type { MatterNow, MatterWatch } from "../../records/matter-event";
+import * as zoneStore from "../../memory/time/zone-store";
+import { type MatterNow, MatterWatch } from "../../records/matter-event";
 import {
   expiredWatchesOf,
   lookForMatterWaits,
@@ -641,4 +644,305 @@ describe("matter-waits replay recovery", () => {
       recovered.wakes[0]?.source?.sourceRef,
     ]).toStrictEqual([[], "matter_00000000c231", "msg:whatsapp|m_intervening"]);
   });
+});
+
+test("scheduled Matter watch advances watch.until on expiry while emitting matter.woke and keeping wake active", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "matter-waits-sched-"));
+  const logFile = join(dir, "matter-log.jsonl");
+  const indexFile = join(dir, "matter-index.sqlite");
+  const cursorFile = join(dir, "matter-waits.json");
+  const id = "matter_00000000c240";
+  const firstUntil = "2026-11-28T09:00:00.000Z";
+  const schedule = {
+    at: "2026-11-28T09:00",
+    every: { n: 1, unit: "day" as const },
+  };
+  appendMatterEvent(
+    {
+      at: SINCE,
+      by: "owner",
+      goal: "Daily status check",
+      kind: "opened",
+      matterId: id,
+      origin: "ask",
+      people: [],
+      primary: { at: SINCE, ref: "msg:whatsapp|s0" },
+      projects: [],
+    },
+    { file: logFile }
+  );
+  appendMatterEvent(
+    {
+      at: SINCE,
+      by: "code",
+      kind: "watch",
+      matterId: id,
+      watch: {
+        ends: false,
+        expects: "Daily status check",
+        schedule,
+        triggers: [],
+        until: firstUntil,
+      },
+    },
+    { file: logFile }
+  );
+
+  // Older watch without `schedule` still parses cleanly
+  const legacyParsed = MatterWatch.safeParse({
+    ends: false,
+    expects: "Legacy watch",
+    triggers: [],
+    until: firstUntil,
+  });
+  expect(legacyParsed.success).toBe(true);
+
+  const fireAt = new Date("2026-11-28T09:01:00.000Z");
+  const first = await lookForMatterWaits(fireAt, {
+    channels: [],
+    cursorFile,
+    indexFile,
+    logFile,
+    sources: [],
+  });
+  expect(first.wakes).toHaveLength(1);
+  expect(first.wakes[0]).toMatchObject({
+    matter: id,
+    until: firstUntil,
+    why: "until",
+  });
+
+  // MatterWatch.until advanced to the next scheduled occurrence while preserving `schedule`
+  const afterFire = readOpenMatters(NO_DELETIONS, logFile, indexFile).find(
+    (m) => m.id === id
+  );
+  expect(afterFire?.watch?.schedule).toEqual(schedule);
+  expect(afterFire?.watch?.until).toBeDefined();
+  expect(Date.parse(afterFire?.watch?.until ?? "")).toBeGreaterThan(
+    fireAt.getTime()
+  );
+
+  // Next tick keeps the emitted `until` wake in `readMatterWakes` even though watch.until advanced
+  const second = await lookForMatterWaits(
+    new Date("2026-11-28T09:02:00.000Z"),
+    {
+      channels: [],
+      cursorFile,
+      indexFile,
+      logFile,
+      sources: [],
+    }
+  );
+  expect(second.wakes).toHaveLength(0);
+  expect(
+    readMatterWakes(cursorFile, new Date("2026-11-28T09:02:00.000Z"))
+  ).toEqual(first.wakes);
+});
+
+test("scheduled Matter watch preserves explicit scheduleZone across owner zone changes and DST transitions", async () => {
+  using _z = spyOn(zoneStore, "zoneNow").mockReturnValue("Europe/Paris");
+  const dir = mkdtempSync(join(tmpdir(), "matter-waits-zone-"));
+  const logFile = join(dir, "matter-log.jsonl");
+  const indexFile = join(dir, "matter-index.sqlite");
+  const cursorFile = join(dir, "matter-waits.json");
+
+  // 1) Explicit Asia/Bangkok stays at 09:00+07:00 (02:00Z) even while owner is in Europe/Paris.
+  const bkkId = "matter_00000000c241";
+  const bkkFirst = "2026-11-28T02:00:00.000Z";
+  const bkkSchedule = {
+    at: "2026-11-28T09:00",
+    every: { n: 1, unit: "day" as const },
+  };
+  appendMatterEvent(
+    {
+      at: "2026-11-27T02:00:00.000Z",
+      by: "owner",
+      goal: "Bangkok morning check",
+      kind: "opened",
+      matterId: bkkId,
+      origin: "ask",
+      people: [],
+      primary: { at: "2026-11-27T02:00:00.000Z", ref: "msg:whatsapp|bkk0" },
+      projects: [],
+    },
+    { file: logFile }
+  );
+  appendMatterEvent(
+    {
+      at: "2026-11-27T02:00:00.000Z",
+      by: "code",
+      kind: "watch",
+      matterId: bkkId,
+      watch: {
+        ends: false,
+        expects: "Bangkok morning check",
+        schedule: bkkSchedule,
+        scheduleZone: "Asia/Bangkok",
+        triggers: [],
+        until: bkkFirst,
+      },
+    },
+    { file: logFile }
+  );
+  await lookForMatterWaits(new Date("2026-11-28T02:01:00.000Z"), {
+    channels: [],
+    cursorFile,
+    indexFile,
+    logFile,
+    sources: [],
+  });
+  const bkkAfter = readOpenMatters(NO_DELETIONS, logFile, indexFile).find(
+    (m) => m.id === bkkId
+  );
+  expect(bkkAfter?.watch?.scheduleZone).toBe("Asia/Bangkok");
+  expect(bkkAfter?.watch?.until).toBe("2026-11-29T02:00:00Z");
+
+  // 2) DST spring-forward in Europe/Paris: 2026-03-28 09:00 CET (08:00Z) -> 2026-03-29 09:00 CEST (07:00Z).
+  const dstId = "matter_00000000c242";
+  const dstFirst = "2026-03-28T08:00:00.000Z";
+  const dstSchedule = {
+    at: "2026-03-28T09:00",
+    every: { n: 1, unit: "day" as const },
+  };
+  appendMatterEvent(
+    {
+      at: "2026-03-27T08:00:00.000Z",
+      by: "owner",
+      goal: "Paris DST check",
+      kind: "opened",
+      matterId: dstId,
+      origin: "ask",
+      people: [],
+      primary: { at: "2026-03-27T08:00:00.000Z", ref: "msg:whatsapp|dst0" },
+      projects: [],
+    },
+    { file: logFile }
+  );
+  appendMatterEvent(
+    {
+      at: "2026-03-27T08:00:00.000Z",
+      by: "code",
+      kind: "watch",
+      matterId: dstId,
+      watch: {
+        ends: false,
+        expects: "Paris DST check",
+        schedule: dstSchedule,
+        scheduleZone: "Europe/Paris",
+        triggers: [],
+        until: dstFirst,
+      },
+    },
+    { file: logFile }
+  );
+  await lookForMatterWaits(new Date("2026-03-28T08:01:00.000Z"), {
+    channels: [],
+    cursorFile,
+    indexFile,
+    logFile,
+    sources: [],
+  });
+  const dstAfter = readOpenMatters(NO_DELETIONS, logFile, indexFile).find(
+    (m) => m.id === dstId
+  );
+  expect(dstAfter?.watch?.scheduleZone).toBe("Europe/Paris");
+  expect(dstAfter?.watch?.until).toBe("2026-03-29T07:00:00Z");
+});
+
+test("refused schedule advancement retries on next tick without duplicating wakes", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "matter-waits-retry-"));
+  const logFile = join(dir, "matter-log.jsonl");
+  const indexFile = join(dir, "matter-index.sqlite");
+  const cursorFile = join(dir, "matter-waits.json");
+  const id = "matter_00000000c243";
+  const firstUntil = "2026-11-28T09:00:00.000Z";
+  const schedule = {
+    at: "2026-11-28T09:00",
+    every: { n: 1, unit: "day" as const },
+  };
+  appendMatterEvent(
+    {
+      at: SINCE,
+      by: "owner",
+      goal: "Retry check",
+      kind: "opened",
+      matterId: id,
+      origin: "ask",
+      people: [],
+      primary: { at: SINCE, ref: "msg:whatsapp|r0" },
+      projects: [],
+    },
+    { file: logFile }
+  );
+  appendMatterEvent(
+    {
+      at: SINCE,
+      by: "code",
+      kind: "watch",
+      matterId: id,
+      watch: {
+        ends: false,
+        expects: "Retry check",
+        schedule,
+        scheduleZone: "UTC",
+        triggers: [],
+        until: firstUntil,
+      },
+    },
+    { file: logFile }
+  );
+
+  // First tick: transient `busy` refusal leaves watch.until unchanged while emitting the wake once.
+  const orig = matterDirect.appendMatterEvent;
+  let calls = 0;
+  const spy = spyOn(matterDirect, "appendMatterEvent").mockImplementation(
+    (input, opts) => {
+      calls += 1;
+      if (calls === 1) {
+        return { refused: "busy" };
+      }
+      return orig(input, opts);
+    }
+  );
+  try {
+    const first = await lookForMatterWaits(
+      new Date("2026-11-28T09:01:00.000Z"),
+      {
+        channels: [],
+        cursorFile,
+        indexFile,
+        logFile,
+        sources: [],
+      }
+    );
+    expect(first.wakes).toHaveLength(1);
+    const afterRefused = readOpenMatters(NO_DELETIONS, logFile, indexFile).find(
+      (m) => m.id === id
+    );
+    expect(afterRefused?.watch?.until).toBe(firstUntil);
+
+    // Second tick: retries appendMatterEvent, advances watch.until, and does not duplicate wakes.
+    const second = await lookForMatterWaits(
+      new Date("2026-11-28T09:02:00.000Z"),
+      {
+        channels: [],
+        cursorFile,
+        indexFile,
+        logFile,
+        sources: [],
+      }
+    );
+    expect(calls).toBe(2);
+    expect(second.wakes).toHaveLength(0);
+    const afterRetry = readOpenMatters(NO_DELETIONS, logFile, indexFile).find(
+      (m) => m.id === id
+    );
+    expect(afterRetry?.watch?.until).toBe("2026-11-29T09:00:00Z");
+    expect(afterRetry?.watch?.firedUntil).toBe(firstUntil);
+    expect(
+      readMatterWakes(cursorFile, new Date("2026-11-28T09:02:00.000Z"))
+    ).toEqual(first.wakes);
+  } finally {
+    spy.mockRestore();
+  }
 });

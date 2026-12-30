@@ -23,8 +23,11 @@ import { parseJsonWith } from "../../core/json";
 import { setSettings, settings } from "../../core/settings";
 import { SEEN_FOR } from "../../events/event-channels";
 import { MATTER_HANDED_BACK } from "../../events/events";
-import type { MatterWake } from "../../host/matters/matter-waits";
-import { MATTER_WOKE } from "../../host/matters/matter-waits";
+import {
+  lookForMatterWaits,
+  MATTER_WOKE,
+  type MatterWake,
+} from "../../host/matters/matter-waits";
 import { NO_DELETIONS, sourceRefOf } from "../../memory/corrections/deletions";
 import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
 import { INSTRUCTIONS, readInForce } from "../../memory/matters/instructions";
@@ -648,7 +651,9 @@ it("claimed-matter-holds-no-said: work claimed on a matter he asked for never ke
   await wakeDue(s.agentService);
   const at = clock().toISOString();
   const before = settings();
-  onTestFinished(() => setSettings(before));
+  onTestFinished(() =>
+    setSettings({ ...before, agentService: before.agentService ?? null })
+  );
   setSettings({
     agentService: { ...before.agentService, requestedWorkSince: at },
   });
@@ -820,4 +825,115 @@ it("unleased-watch-wakes-drop-absent-and-expired: pollMatterWakes drops wakes fo
     wakes: [],
   });
   expect(readCursor(s.agentService.db, "unleased_watch_wakes")).toBeNull();
+});
+
+it("recurring Matter wake reaches the worker via routeMatterWakes after watch.until advances, and replaced watches reject stale wakes", async () => {
+  const s = setup();
+  const matterId = "matter_00000000c250";
+  const cursorFile = join(tmpdir(), `matter-waits-route-${process.pid}.json`);
+  onTestFinished(() => rmSync(cursorFile, { force: true }));
+  const now = clock();
+  const dayStart = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 9, 0)
+  );
+  const firstUntilDate = new Date(dayStart.getTime() + 24 * 60 * MIN);
+  const firstUntil = firstUntilDate.toISOString();
+  const nextUntil = new Date(
+    firstUntilDate.getTime() + 24 * 60 * MIN
+  ).toISOString();
+  const replacedUntil = new Date(
+    firstUntilDate.getTime() + 48 * 60 * MIN
+  ).toISOString();
+  const schedule = {
+    at: `${firstUntil.slice(0, 10)}T09:00`,
+    every: { n: 1, unit: "day" as const },
+  };
+  appendMatterEvent({
+    at: now.toISOString(),
+    by: "owner",
+    goal: "Daily check",
+    kind: "opened",
+    matterId,
+    origin: "ask",
+    people: [],
+    primary: { at: now.toISOString(), ref: "msg:whatsapp|s250" },
+    projects: [],
+  });
+  appendMatterEvent({
+    at: now.toISOString(),
+    by: "code",
+    kind: "watch",
+    matterId,
+    watch: {
+      ends: false,
+      expects: "Daily check",
+      schedule,
+      scheduleZone: "UTC",
+      triggers: [],
+      until: firstUntil,
+    },
+  });
+  const workerId = await s.waiting();
+  const asgId = openAssignment(s.agentService, workerId, {
+    matter: matterId,
+    openedBy: "owner",
+  });
+
+  const fired = await lookForMatterWaits(
+    new Date(firstUntilDate.getTime() + MIN),
+    {
+      channels: [],
+      cursorFile,
+      logFile: MATTER_LOG,
+      sources: [],
+    }
+  );
+  expect(fired.wakes).toHaveLength(1);
+
+  const after = readOpenMatters(NO_DELETIONS, MATTER_LOG).find(
+    (m) => m.id === matterId
+  );
+  expect(Date.parse(after?.watch?.until ?? "")).toBe(Date.parse(nextUntil));
+  expect(after?.watch?.firedUntil).toBe(firstUntil);
+
+  // Route through routeMatterWakes: worker gets exactly one queued wake.
+  const routeOpts = {
+    isOwnerHolding: () => false,
+    matterFile: MATTER_LOG,
+    matterNow: (id: string) => id,
+  };
+  const firstRoute = routeMatterWakes(s.agentService, fired.wakes, routeOpts);
+  expect(firstRoute.queued).toHaveLength(1);
+  // Repeating the same wake does not duplicate the queued event.
+  routeMatterWakes(s.agentService, fired.wakes, routeOpts);
+  const events = queuedEvents(s.agentService.db, asgId);
+  expect(events).toHaveLength(1);
+  expect(events[0]?.name).toBe(MATTER_WOKE);
+
+  // Replacing watch.until without matching firedUntil rejects a stale wake.
+  appendMatterEvent({
+    at: new Date(firstUntilDate.getTime() + 5 * MIN).toISOString(),
+    by: "code",
+    kind: "watch",
+    matterId,
+    watch: {
+      ends: false,
+      expects: "Replaced daily check",
+      schedule,
+      scheduleZone: "UTC",
+      triggers: [],
+      until: replacedUntil,
+    },
+  });
+  const [firstWake] = fired.wakes;
+  if (!firstWake) {
+    throw new Error("Expected recurring wake");
+  }
+  const staleWake: MatterWake = {
+    ...firstWake,
+    eventId: `${matterId}:until:${firstUntil}:stale`,
+  };
+  const staleRoute = routeMatterWakes(s.agentService, [staleWake], routeOpts);
+  expect(staleRoute.queued).toHaveLength(0);
+  expect(queuedEvents(s.agentService.db, asgId)).toHaveLength(1);
 });
