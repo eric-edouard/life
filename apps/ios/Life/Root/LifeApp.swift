@@ -172,7 +172,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             PhoneSettings.apply(view, life: life, sync: sync, capture: capture, onboarding: onboarding)
             guard let target = life.pairedLife?.target else { return }
             let isChanged = AppGroup.notificationSounds.save(
-                view.setting(PhoneSettingValues.Key.notificationSounds)?.value, for: target)
+                view.setting("phone.notificationSounds")?.value, for: target)
             Task {
                 await AppGroup.notificationSounds.fetchChosen(from: life.api, for: target)
                 if isChanged { await self.syncRings() }
