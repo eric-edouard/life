@@ -294,9 +294,13 @@ test("askAgent: omitting wait_seconds returns immediately and delivers the reply
     [new Date().toISOString()]
   );
   turnsIn(agentService.db).set(1, {
+    acts: [],
     entry: 7,
+    followUps: new Map(),
+    isTap: false,
+    say: () => undefined,
     words: [{ ask: "entry:7", isSpoken: false, screen: "", text: "Status?" }],
-  } as never);
+  });
   const receipt = await askAgent(agentService, agent, "Status?", 1, s.id);
   expect(receipt).toMatchObject({
     assignment: s.id,
@@ -304,10 +308,10 @@ test("askAgent: omitting wait_seconds returns immediately and delivers the reply
     reply: null,
     waiting: false,
   });
-  expect("question" in receipt && typeof receipt.question === "string").toBe(
-    true
-  );
-  const questionId = "question" in receipt ? (receipt.question as string) : "";
+  if (!("question" in receipt) || typeof receipt.question !== "string") {
+    throw new Error("Expected async receipt with question id");
+  }
+  const questionId = receipt.question;
   expect(
     await answerAssignmentQuestion(
       agentService,
@@ -335,7 +339,11 @@ test("askAgent: steered second ask in the same turn follows the second entry and
     [now]
   );
   turnsIn(agentService.db).set(1, {
+    acts: [],
     entry: 7,
+    followUps: new Map(),
+    isTap: false,
+    say: () => undefined,
     words: [
       {
         ask: "entry:7",
@@ -350,7 +358,7 @@ test("askAgent: steered second ask in the same turn follows the second entry and
         text: "Ask the plumber for the quote",
       },
     ],
-  } as never);
+  });
   const first = await askAgent(
     agentService,
     agent,
@@ -358,8 +366,10 @@ test("askAgent: steered second ask in the same turn follows the second entry and
     1,
     s.id
   );
-  const q1 = "question" in first ? (first.question as string) : "";
-  expect(q1).not.toBe("");
+  if (!("question" in first) || typeof first.question !== "string") {
+    throw new Error("Expected async receipt with question id");
+  }
+  const q1 = first.question;
   expect(
     await answerAssignmentQuestion(agentService, s, q1, "Quote is 400.")
   ).toEqual({ answered: q1, late: true });
@@ -379,7 +389,10 @@ test("askAgent: steered second ask in the same turn follows the second entry and
     1,
     s.id
   );
-  const q2 = "question" in second ? (second.question as string) : "";
+  if (!("question" in second) || typeof second.question !== "string") {
+    throw new Error("Expected async receipt with question id");
+  }
+  const q2 = second.question;
   seeding(agentService.db).run(
     "update thread_entry set deleted_at = ? where id = 8",
     [now]
@@ -412,14 +425,16 @@ test("askAgent: passing explicit wait_seconds waits synchronously and returns th
       "select id from main_question where assignment_id = ?"
     )
     .get(s.id);
-  expect(row).not.toBeNull();
+  if (!row) {
+    throw new Error("Expected pending main_question row");
+  }
   const answered = await answerAssignmentQuestion(
     agentService,
     s,
-    row?.id ?? "",
+    row.id,
     "All green."
   );
-  expect(answered).toEqual({ answered: row?.id });
+  expect(answered).toEqual({ answered: row.id });
   expect(await pending).toEqual({ assignment: s.id, reply: "All green." });
   setSystemTime();
 });
