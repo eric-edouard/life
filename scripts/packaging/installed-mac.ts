@@ -139,6 +139,20 @@ export function setUp(zip: string) {
   must(["ditto", "-x", "-k", zip, "/Applications"]);
   mkdirSync(join(SUPPORT, "voice"), { recursive: true });
   answerOf("init --name Avery --engine codex --language English".split(" "));
+  // This release enables reporting on first launch unless it already has a refusal.
+  if (installed() === "1.7.0") {
+    for (const kind of ["setup", "analytics", "diagnostics"]) {
+      answerOf([
+        "settings",
+        "set",
+        `reporting.${kind}`,
+        "false",
+        "--said",
+        "rehearsal",
+        "--yes",
+      ]);
+    }
+  }
   writeFileSync(join(SUPPORT, "voice/archive.sqlite"), "");
   answerOf(["voice", "start"]);
 }

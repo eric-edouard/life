@@ -126,6 +126,17 @@ async function upgrade(zip: string, next: string) {
   setUp(zip);
   const old = installed();
   const modern = old === "1.7.0";
+  const checkReporting = () => {
+    const off = z.literal(false);
+    const saved = z.object({
+      reporting: z.object({ setup: off, analytics: off, diagnostics: off }),
+    });
+    assert(
+      saved.safeParse(JSON.parse(readFileSync(SETTINGS, "utf8"))).success,
+      "the reporting refusals are missing"
+    );
+  };
+  if (modern) checkReporting();
   must(["open", APP]);
   await until(`${old} to serve`, 240, isServing);
   await until("voice to answer", 180, voicePid);
@@ -190,6 +201,7 @@ async function upgrade(zip: string, next: string) {
     ? answerOf(["backup", "start", mkdtempSync(join(tmpdir(), "backup-"))])
     : undefined;
   const checkKey = () => {
+    checkReporting();
     assert(
       key !== undefined &&
         key.length > 0 &&
