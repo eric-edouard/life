@@ -357,14 +357,22 @@ test("agents: missing CLI executable, unsigned-in provider, and disconnected Chr
   });
   expect(looks(idleBrowser)[0]).toBe("ok");
 
-  const missingBrowser = agentsNodeOf({
+  const notInstalled = agentsNodeOf({
+    browserReadiness: "not_installed",
+    now,
+    tools: "ok",
+    work: onWork,
+  });
+  expect(looks(notInstalled)[0]).toBe("ok");
+
+  const brokenBrowser = agentsNodeOf({
     browserReadiness: "unavailable",
     now,
     tools: "ok",
     work: onWork,
   });
-  expect(looks(missingBrowser)).toEqual(["broken", "Browser missing", null]);
-  expect(missingBrowser.status).toContain("browser");
+  expect(looks(brokenBrowser)).toEqual(["broken", "Browser broken", null]);
+  expect(brokenBrowser.status).toContain("browser");
 
   const unchecked = agentsNodeOf({
     browserReadiness: "unknown",

@@ -290,8 +290,8 @@ export function agentsNodeOf(r: AgentsRead): OverviewNode {
       ...node,
       action: null,
       health: "broken",
-      line: "Browser missing",
-      status: "Life’s isolated browser isn’t installed yet.",
+      line: "Browser broken",
+      status: "Life’s isolated browser failed verification.",
     };
   }
   if (r.work?.state === "on" && r.browserReadiness === "unknown") {

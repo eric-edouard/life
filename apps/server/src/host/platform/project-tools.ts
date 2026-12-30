@@ -9,7 +9,7 @@ import type { BrowserReadiness } from "../browser/browser-probe";
 import { checkBrowserReadiness } from "../browser/browser-probe";
 import { bundledBunPath } from "./host-platform";
 
-export type { BrowserReadiness };
+export type { BrowserReadiness } from "../browser/browser-probe";
 
 export type ToolHealth = "ok" | "unknown" | "project" | "desktop" | "skills";
 

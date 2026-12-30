@@ -100,8 +100,8 @@ export function headlineOf(
       headline:
         first.id === "agents" && r.hasBrokenTools === true
           ? "Some agent tools don’t work"
-          : first.id === "agents" && first.line === "Browser missing"
-            ? "Life’s browser isn’t installed"
+          : first.id === "agents" && first.line === "Browser broken"
+            ? "Life’s browser failed verification"
             : first.id === "agents" && first.line === "CLI missing"
               ? "Agent CLI not installed"
               : first.id === "agents" && first.line === "Not ready"

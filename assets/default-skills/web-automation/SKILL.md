@@ -1,21 +1,26 @@
 ---
 name: web-automation
-description: Default web automation skill shipped by Life. Browse public websites and logged-in portals with Life's isolated Stagehand browser and native Vault sign-in cards, with no personal browser extensions or manual CLI setup. Freely editable or removable; defer to any browser skill or tool the owner already prefers.
+description: Default web automation skill shipped by Life. Browse public websites and logged-in portals with Life's isolated Stagehand browser (`life browser`) and native Vault sign-in cards, with no personal browser extensions or manual relay setup. Freely editable or removable; defer to any browser skill or tool the owner already prefers.
 ---
 
 # Web Automation (Life Default Browser Skill)
 
 This is Life's editable default skill for web tasks. It is only a default: if the owner already configured or prefers another browser skill or MCP server, use that instead. If the owner asks to edit, replace, disable, or remove this skill, honor that preference.
 
-**Core principle:** technology disappears. Never burden the owner with browser extension clicks, developer toggles, or manual CLI setup. Life runs an isolated local Chromium-based browser driven by Stagehand over a private pipe, and handles website passwords through native Vault sign-in cards on the owner's phone.
+**Core principle:** technology disappears. Never burden the owner with browser extension clicks, developer toggles, or manual relay setup. Life runs an isolated local browser driven by Stagehand over a private pipe (`life browser`), and handles website passwords through native Vault sign-in cards on the owner's phone.
 
 ## 1. Choose the Simplest Working Path
 
 ### A. Public pages (no login or cookies needed)
 
-1. Use Life's isolated local browser (Stagehand over Life's private pipe, headless, disposable profile — zero personal cookies, zero extensions to install, works with the computer locked).
-2. On macOS, `/usr/bin/safaridriver --mcp` is also available for isolated public reads when explicitly requested.
-3. Clean up temporary tabs and close disposable browser sessions when done.
+1. Check readiness or open a public `http`/`https` page directly with Life's isolated Stagehand browser (headless, disposable profile, zero personal cookies, works with the computer locked):
+   ```bash
+   life browser status
+   life browser open "https://example.com"
+   life browser screenshot "https://example.com" /tmp/page.png
+   ```
+2. On macOS, if `life browser status` reports `not_installed`, you can also use `/usr/bin/safaridriver --mcp` for isolated public reads when enabled.
+3. Each `life browser` call cleans up its own temporary profile and closes its browser before exiting.
 
 ### B. Authenticated Sites & Life Vault
 

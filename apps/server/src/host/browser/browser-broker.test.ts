@@ -1,7 +1,19 @@
 import { expect, test } from "bun:test";
+import { existsSync } from "node:fs";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { z } from "zod";
 
 import type { Listen, Send } from "../platform/browser-pipe";
-import { createPipeBroker } from "./browser-broker";
+import { createPipeBroker, launchIsolatedBrowser } from "./browser-broker";
+
+const ReplySchema = z.object({
+  error: z.object({ code: z.number(), message: z.string() }).optional(),
+  id: z.number(),
+  result: z.unknown().optional(),
+});
 
 async function expectRefused(url: string): Promise<void> {
   const socket = new WebSocket(url);
@@ -33,25 +45,20 @@ test("createPipeBroker enforces one-use endpoints, denies HTTP discovery and Web
 
   const broker = await createPipeBroker(send, listen);
   try {
-    // HTTP discovery must be rejected with 426 Upgrade Required.
     const discovery = await fetch(`http://${broker.address}/json/version`);
     expect(discovery.status).toBe(426);
 
-    // Unknown path must be refused.
     await expectRefused(`ws://${broker.address}/unknown-token`);
 
-    // Valid cdpUrl connects once; replay is refused.
     const sdk = await openSocket(broker.cdpUrl);
     await expectRefused(broker.cdpUrl);
 
-    // Valid extensionCdpUrl connects once; replay is refused.
     const ext = await openSocket(broker.extensionCdpUrl);
     await expectRefused(broker.extensionCdpUrl);
 
-    // Valid CDP command is forwarded.
-    const okReply = new Promise<Record<string, unknown>>((resolve) => {
+    const okReply = new Promise<z.infer<typeof ReplySchema>>((resolve) => {
       sdk.onmessage = (event) => {
-        resolve(JSON.parse(String(event.data)) as Record<string, unknown>);
+        resolve(ReplySchema.parse(JSON.parse(String(event.data))));
       };
     });
     sdk.send(
@@ -63,10 +70,9 @@ test("createPipeBroker enforces one-use endpoints, denies HTTP discovery and Web
     });
     expect(seenMethods).toEqual(["Browser.getVersion"]);
 
-    // WebMCP.* commands are refused without reaching the pipe.
-    const webMcpReply = new Promise<Record<string, unknown>>((resolve) => {
+    const webMcpReply = new Promise<z.infer<typeof ReplySchema>>((resolve) => {
       sdk.onmessage = (event) => {
-        resolve(JSON.parse(String(event.data)) as Record<string, unknown>);
+        resolve(ReplySchema.parse(JSON.parse(String(event.data))));
       };
     });
     sdk.send(JSON.stringify({ id: 2, method: "WebMCP.listTools", params: {} }));
@@ -75,7 +81,6 @@ test("createPipeBroker enforces one-use endpoints, denies HTTP discovery and Web
     expect(refused.error).toBeDefined();
     expect(seenMethods).toEqual(["Browser.getVersion"]);
 
-    // Malformed JSON terminates the offending client cleanly.
     const extClosed = new Promise<void>((resolve) => {
       ext.onclose = () => resolve();
     });
@@ -86,4 +91,20 @@ test("createPipeBroker enforces one-use endpoints, denies HTTP discovery and Web
   } finally {
     await broker.close();
   }
+});
+
+test("launchIsolatedBrowser cleans up its temporary profile directory when spawn fails", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "life-browser-fail-"));
+  expect(existsSync(dir)).toBe(true);
+  await expect(
+    launchIsolatedBrowser({
+      executablePath: "/fake/browser",
+      makeTempDir: () => Promise.resolve(dir),
+      spawnBrowser: () => {
+        throw new Error("simulated spawn failure");
+      },
+      verify: () => Promise.resolve(),
+    })
+  ).rejects.toThrow("simulated spawn failure");
+  expect(existsSync(dir)).toBe(false);
 });

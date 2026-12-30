@@ -115,6 +115,10 @@ under the Apache License 2.0 (licenses/Apache-2.0.txt), and SLF4J
 whose text is above. The app says so on its Licences page
 (apps/android/app/src/main/res/raw/licences.txt).
 
+Life uses Stagehand (https://github.com/browserbase/stagehand,
+@browserbasehq/stagehand), licensed under the MIT License, Copyright (c)
+Browserbase Inc.
+
 The Android app links commonmark-java (https://github.com/commonmark/commonmark-java)
 and its table, task list and strikethrough extensions, unchanged, licensed under
 the BSD 2-Clause License:

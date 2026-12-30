@@ -9,52 +9,60 @@ beforeEach(() => {
   clearBrowserReadinessCache();
 });
 
-test("checkBrowserReadiness returns unavailable when binary or extension is missing", async () => {
+test("checkBrowserReadiness distinguishes not_installed from missing extension", async () => {
   expect(
     await checkBrowserReadiness({
       extensionDir: () => "/ext",
       findBrowser: () => undefined,
-      verifyBrowser: () => Promise.resolve(),
+      verifyBrowser: () => Promise.resolve("ok"),
     })
-  ).toBe("unavailable");
+  ).toBe("not_installed");
 
   expect(
     await checkBrowserReadiness({
       extensionDir: () => undefined,
       findBrowser: () => "/bin/brave",
-      verifyBrowser: () => Promise.resolve(),
+      verifyBrowser: () => Promise.resolve("ok"),
     })
   ).toBe("unavailable");
 });
 
-test("checkBrowserReadiness returns idle on verified browser and caches per path pair", async () => {
+test("checkBrowserReadiness caches by path + mtime/size and invalidates when the binary updates in place", async () => {
   let verifyCalls = 0;
+  let mtimeMs = 1000;
+  let size = 500;
   const verify = () => {
     verifyCalls += 1;
-    return Promise.resolve();
+    return Promise.resolve("ok" as const);
   };
+  const statFile = () => ({ mtimeMs, size });
 
   expect(
     await checkBrowserReadiness({
       extensionDir: () => "/ext",
-      findBrowser: () => "/bin/brave-v1",
+      findBrowser: () => "/bin/brave",
+      statFile,
       verifyBrowser: verify,
     })
   ).toBe("idle");
   expect(
     await checkBrowserReadiness({
       extensionDir: () => "/ext",
-      findBrowser: () => "/bin/brave-v1",
+      findBrowser: () => "/bin/brave",
+      statFile,
       verifyBrowser: verify,
     })
   ).toBe("idle");
   expect(verifyCalls).toBe(1);
 
-  // Path change invalidates cache.
+  // Same path updated in place (mtime/size changed) must invalidate cache.
+  mtimeMs = 2000;
+  size = 600;
   expect(
     await checkBrowserReadiness({
       extensionDir: () => "/ext",
-      findBrowser: () => "/bin/brave-v2",
+      findBrowser: () => "/bin/brave",
+      statFile,
       verifyBrowser: verify,
     })
   ).toBe("idle");
@@ -66,8 +74,8 @@ test("checkBrowserReadiness distinguishes signature failure (unavailable) from t
     await checkBrowserReadiness({
       extensionDir: () => "/ext",
       findBrowser: () => "/bin/brave",
-      verifyBrowser: () =>
-        Promise.reject(new Error("Life’s browser isn’t signed")),
+      statFile: () => ({ mtimeMs: 1, size: 1 }),
+      verifyBrowser: () => Promise.resolve("invalid"),
     })
   ).toBe("unavailable");
 
@@ -75,10 +83,8 @@ test("checkBrowserReadiness distinguishes signature failure (unavailable) from t
     await checkBrowserReadiness({
       extensionDir: () => "/ext",
       findBrowser: () => "/bin/brave",
-      verifyBrowser: () =>
-        Promise.reject(
-          new Error("Life couldn’t finish verifying its browser signature")
-        ),
+      statFile: () => ({ mtimeMs: 1, size: 1 }),
+      verifyBrowser: () => Promise.resolve("timeout"),
     })
   ).toBe("unknown");
 });

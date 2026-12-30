@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { join } from "node:path";
 
 import {
   findLifeBrowser,
   lifeBrowserCandidatesOf,
+  stagehandExtensionDir,
   verifyLifeBrowser,
 } from "./browser-binary";
 
@@ -113,4 +115,14 @@ describe("verifyLifeBrowser", () => {
       })
     ).rejects.toThrow("isn’t signed");
   });
+});
+
+test("stagehandExtensionDir resolves packaged LIFE_CODE_DIR/assets/stagehand-extension first", () => {
+  const packaged = join("/app/Resources/life", "assets", "stagehand-extension");
+  expect(
+    stagehandExtensionDir(
+      (p) => p === join(packaged, "manifest.json"),
+      "/app/Resources/life"
+    )
+  ).toBe(packaged);
 });

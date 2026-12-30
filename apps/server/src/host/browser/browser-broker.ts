@@ -1,3 +1,4 @@
+import type { ChildProcess } from "node:child_process";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
@@ -11,7 +12,9 @@ import { localBrowser, Stagehand } from "@browserbasehq/stagehand";
 import { WebSocketServer } from "ws";
 import { z } from "zod";
 
-import { chromeEnvOf } from "../../core/chrome";
+import { clock } from "../../core/clock";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { WINDOWS } from "../../core/platform";
 import type { Listen, Send } from "../platform/browser-pipe";
 import { pipeOf } from "../platform/browser-pipe";
@@ -172,21 +175,52 @@ export async function createPipeBroker(
 }
 
 export interface LaunchIsolatedBrowserOptions {
-  /** Override executable path (must still pass publisher verification unless `skipVerify` is true in tests). */
+  /** Override executable path (still passes publisher verification). */
   executablePath?: string;
-  /** Extra Chromium flags for tests (e.g. self-signed localhost fixture). */
-  extraArgs?: readonly string[];
-  /** Skip publisher signature verification (tests only). */
-  skipVerify?: boolean;
+  /** Test hook for temp profile directory creation. */
+  makeTempDir?: () => Promise<string>;
+  /** Test hook for browser process spawning. */
+  spawnBrowser?: (
+    executable: string,
+    args: readonly string[],
+    dir: string,
+    env: Record<string, string>
+  ) => ChildProcess;
+  /** Test hook for publisher verification (defaults to `verifyLifeBrowser`). */
+  verify?: (executablePath: string) => Promise<void>;
 }
 
 export interface IsolatedBrowserSession {
   readonly browser: Awaited<ReturnType<typeof localBrowser.connect>>;
-  readonly listen: Listen;
   readonly send: Send;
   readonly stagehand: Stagehand;
   close: () => Promise<void>;
 }
+
+const isolatedBrowserEnvOf = (dir: string): Record<string, string> => {
+  if (!WINDOWS) {
+    return { HOME: dir, TMPDIR: dir };
+  }
+  const systemRoot = process.env.SystemRoot;
+  const winDir = process.env.WINDIR;
+  return {
+    LOCALAPPDATA: dir,
+    TEMP: dir,
+    TMP: dir,
+    USERPROFILE: dir,
+    ...(systemRoot !== undefined && systemRoot !== ""
+      ? { SystemRoot: systemRoot }
+      : {}),
+    ...(winDir !== undefined && winDir !== "" ? { WINDIR: winDir } : {}),
+  };
+};
+
+const warnClose = (step: string, error: unknown): void => {
+  log.warn("isolated browser cleanup failed", {
+    error: errorOf(error),
+    step,
+  });
+};
 
 /**
  * Launches a disposable, isolated Stagehand browser over a private CDP pipe (`--remote-debugging-pipe`).
@@ -201,23 +235,84 @@ export async function launchIsolatedBrowser(
       "Life’s isolated browser isn’t installed on this computer."
     );
   }
-  if (!options.skipVerify) {
-    await verifyLifeBrowser(executable);
-  }
+  const verify = options.verify ?? verifyLifeBrowser;
+  await verify(executable);
   const extension = stagehandExtensionDir();
   if (extension === undefined) {
     throw new Error("Stagehand’s bundled browser extension is missing.");
   }
 
-  const dir = await mkdtemp(join(tmpdir(), "life-browser-"));
-  if (!WINDOWS) {
-    await chmod(dir, 0o700);
-  }
-
+  const makeTempDir =
+    options.makeTempDir ?? (() => mkdtemp(join(tmpdir(), "life-browser-")));
+  const dir = await makeTempDir();
   const profileDir = join(dir, "profile");
-  const child = spawn(
-    executable,
-    [
+
+  let child: ChildProcess | undefined;
+  let exited: Promise<void> | undefined;
+  let broker: PipeBroker | undefined;
+  let browser: Awaited<ReturnType<typeof localBrowser.connect>> | undefined;
+  let stagehand: Stagehand | undefined;
+  let closed = false;
+
+  const isGone = (): boolean =>
+    child === undefined || child.exitCode !== null || child.signalCode !== null;
+
+  const close = async (): Promise<void> => {
+    if (closed) {
+      return;
+    }
+    closed = true;
+    if (stagehand !== undefined) {
+      try {
+        await stagehand.close();
+      } catch (error) {
+        warnClose("stagehand", error);
+      }
+    }
+    if (browser !== undefined) {
+      try {
+        await browser.disconnect();
+      } catch (error) {
+        warnClose("browser", error);
+      }
+    }
+    if (broker !== undefined) {
+      try {
+        await broker.close();
+      } catch (error) {
+        warnClose("broker", error);
+      }
+    }
+    if (child !== undefined && !isGone()) {
+      child.kill();
+      const waitExit = exited ?? Promise.resolve();
+      await Promise.race([
+        waitExit,
+        delay(KILL_WAIT_MS).then(() => {
+          if (child !== undefined && !isGone()) {
+            child.kill("SIGKILL");
+          }
+        }),
+      ]);
+      await waitExit;
+    }
+    try {
+      await rm(dir, {
+        force: true,
+        maxRetries: CLEANUP_RETRIES,
+        recursive: true,
+        retryDelay: 200,
+      });
+    } catch (error) {
+      warnClose("profile", error);
+    }
+  };
+
+  try {
+    if (!WINDOWS) {
+      await chmod(dir, 0o700);
+    }
+    const args = [
       "--remote-debugging-pipe",
       `--user-data-dir=${profileDir}`,
       `--load-extension=${extension}`,
@@ -227,64 +322,29 @@ export async function launchIsolatedBrowser(
       "--disable-background-networking",
       "--no-default-browser-check",
       "--headless=new",
-      ...(options.extraArgs ?? []),
       "about:blank",
-    ],
-    {
-      cwd: dir,
-      env: chromeEnvOf({ home: dir, tmp: dir }),
-      stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"],
-      windowsHide: true,
-    }
-  );
+    ];
+    const env = isolatedBrowserEnvOf(dir);
+    child = options.spawnBrowser
+      ? options.spawnBrowser(executable, args, dir, env)
+      : spawn(executable, args, {
+          cwd: dir,
+          env,
+          stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"],
+          windowsHide: true,
+        });
+    const proc = child;
+    exited = new Promise<void>((resolve) => {
+      proc.once("close", () => resolve());
+    });
+    const { listen, send } = pipeOf(proc, isGone);
 
-  const exited = new Promise<void>((resolve) => {
-    child.once("close", () => resolve());
-  });
-  const isGone = (): boolean =>
-    child.exitCode !== null || child.signalCode !== null;
-  const { listen, send } = pipeOf(child, isGone);
-
-  let broker: PipeBroker | undefined;
-  let browser: Awaited<ReturnType<typeof localBrowser.connect>> | undefined;
-  let stagehand: Stagehand | undefined;
-  let closed = false;
-
-  const close = async (): Promise<void> => {
-    if (closed) {
-      return;
-    }
-    closed = true;
-    await stagehand?.close().catch(() => undefined);
-    await browser?.disconnect().catch(() => undefined);
-    await broker?.close().catch(() => undefined);
-    if (!isGone()) {
-      child.kill();
-      await Promise.race([
-        exited,
-        delay(KILL_WAIT_MS).then(() => {
-          if (!isGone()) {
-            child.kill("SIGKILL");
-          }
-        }),
-      ]);
-      await exited;
-    }
-    await rm(dir, {
-      force: true,
-      maxRetries: CLEANUP_RETRIES,
-      recursive: true,
-      retryDelay: 200,
-    }).catch(() => undefined);
-  };
-
-  try {
     await send("Browser.getVersion", {});
     broker = await createPipeBroker(send, listen);
 
-    const deadline = Date.now() + EXTENSION_READY_MS;
+    const deadline = clock().getTime() + EXTENSION_READY_MS;
     let extensionReady = false;
-    while (Date.now() < deadline && !isGone()) {
+    while (clock().getTime() < deadline && !isGone()) {
       const { targetInfos } = TargetList.parse(
         await send("Target.getTargets", {})
       );
@@ -311,7 +371,7 @@ export async function launchIsolatedBrowser(
       extensionCdpUrl: broker.extensionCdpUrl,
     });
     stagehand = await Stagehand.create({ browser });
-    return { browser, close, listen, send, stagehand };
+    return { browser, close, send, stagehand };
   } catch (error) {
     await close();
     throw error;

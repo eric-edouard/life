@@ -1,9 +1,9 @@
 import { existsSync } from "node:fs";
-import { posix, win32 } from "node:path";
+import { join, posix, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { chromeEnvOf } from "../../core/chrome";
-import { LIFE_STATE_DIR } from "../../core/paths";
+import { LIFE_CODE_DIR, LIFE_STATE_DIR } from "../../core/paths";
 import { HOME, WINDOWS } from "../../core/platform";
 import { powershellCommandOf } from "../../core/windows-powershell";
 
@@ -21,6 +21,8 @@ const WINDOWS_VERIFY_SCRIPT =
   `if ($s.Status -eq 'Valid' -and $s.SignerCertificate.Subject -match '(?:^|,\\s*)${WINDOWS_BRAVE_SIGNER}(?:,|$)') { exit 0 } else { exit 1 }`;
 
 const VERIFY_TIMEOUT_MS = 10_000;
+
+export type VerifyBrowserOutcome = "ok" | "invalid" | "timeout";
 
 export interface FindLifeBrowserOptions {
   env?: Record<string, string | undefined>;
@@ -138,17 +140,33 @@ const defaultRun = async (
   }
 };
 
-function requireVerified(status: number | null): void {
+/** Checks publisher signature and returns a typed outcome without throwing. */
+export async function verifyLifeBrowserOutcome(
+  executablePath: string,
+  options: VerifyLifeBrowserOptions = {}
+): Promise<VerifyBrowserOutcome> {
+  const windows = options.windows ?? WINDOWS;
+  const run = options.run ?? defaultRun;
+  const status = windows
+    ? await (() => {
+        const [powershell = "", ...args] = powershellCommandOf(
+          WINDOWS_VERIFY_SCRIPT
+        );
+        return run(powershell, args, {
+          ...chromeEnvOf({ windows: true }),
+          LIFE_BROWSER_PATH: executablePath,
+        });
+      })()
+    : await run("/usr/bin/codesign", [
+        "--verify",
+        "-R",
+        MAC_BRAVE_REQUIREMENT,
+        executablePath,
+      ]);
   if (status === null) {
-    throw new Error(
-      "Life couldn’t finish verifying its browser signature, so it didn’t open it. Try again."
-    );
+    return "timeout";
   }
-  if (status !== 0) {
-    throw new Error(
-      "Life’s browser isn’t signed by its expected publisher, so it didn’t open it."
-    );
-  }
+  return status === 0 ? "ok" : "invalid";
 }
 
 /** Verifies the isolated browser executable is signed by its publisher before launching it. Fails closed on timeout or bad signature. */
@@ -156,45 +174,37 @@ export async function verifyLifeBrowser(
   executablePath: string,
   options: VerifyLifeBrowserOptions = {}
 ): Promise<void> {
-  const windows = options.windows ?? WINDOWS;
-  const run = options.run ?? defaultRun;
-  if (windows) {
-    const [powershell = "", ...args] = powershellCommandOf(
-      WINDOWS_VERIFY_SCRIPT
+  const outcome = await verifyLifeBrowserOutcome(executablePath, options);
+  if (outcome === "timeout") {
+    throw new Error(
+      "Life couldn’t finish verifying its browser signature, so it didn’t open it. Try again."
     );
-    requireVerified(
-      await run(powershell, args, {
-        ...chromeEnvOf({ windows: true }),
-        LIFE_BROWSER_PATH: executablePath,
-      })
-    );
-    return;
   }
-  requireVerified(
-    await run("/usr/bin/codesign", [
-      "--verify",
-      "-R",
-      MAC_BRAVE_REQUIREMENT,
-      executablePath,
-    ])
-  );
+  if (outcome === "invalid") {
+    throw new Error(
+      "Life’s browser isn’t signed by its expected publisher, so it didn’t open it."
+    );
+  }
 }
 
-/** Resolves Life's bundled Stagehand extension directory, returning undefined when absent. */
+/**
+ * Resolves Life's bundled Stagehand extension directory.
+ * Checks packaged `LIFE_CODE_DIR/assets/stagehand-extension` first (works inside compiled binaries),
+ * then falls back to `import.meta.resolve("@browserbasehq/stagehand")` for dev checkouts.
+ */
 export function stagehandExtensionDir(
-  exists: (path: string) => boolean = existsSync
+  exists: (path: string) => boolean = existsSync,
+  codeDir: string = LIFE_CODE_DIR
 ): string | undefined {
+  const packaged = join(codeDir, "assets", "stagehand-extension");
+  if (exists(join(packaged, "manifest.json"))) {
+    return packaged;
+  }
   try {
     const dir = fileURLToPath(
       new URL("extension", import.meta.resolve("@browserbasehq/stagehand"))
     );
-    return exists(
-      WINDOWS
-        ? win32.join(dir, "manifest.json")
-        : posix.join(dir, "manifest.json")
-    )
-      ? dir
-      : undefined;
+    return exists(join(dir, "manifest.json")) ? dir : undefined;
   } catch {
     return undefined;
   }
