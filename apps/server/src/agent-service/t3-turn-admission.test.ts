@@ -1522,6 +1522,8 @@ describe("native T3 turn admission", () => {
 
     // Reconnect snapshot delivers run_2 already completed with its providerTurn usage.
     handle.feedSnapshot({
+      messages: [],
+      providerThreads: [],
       providerTurns: [
         {
           id: "pt_2",
