@@ -119,7 +119,7 @@ export interface ChatAttachment {
 export interface Agent {
   assignmentId?: string;
   isAccessCurrent?: () => boolean;
-  previousWorkerSession?: string | null;
+  previousWorkerSession?: () => string | null | undefined;
   isolated?: {
     arm: (
       thread: string,

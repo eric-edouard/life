@@ -216,7 +216,8 @@ export function sessionAgentFor(
     }),
     ...(grant &&
       a.role === null && {
-        previousWorkerSession: previousWorkerSessionOf(db, grant.assignmentId),
+        previousWorkerSession: () =>
+          previousWorkerSessionOf(db, grant.assignmentId),
       }),
     ...(isolated && {
       isolated: {
