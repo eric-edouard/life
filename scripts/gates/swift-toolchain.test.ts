@@ -108,7 +108,6 @@ const ESCAPE = /@unchecked\s+Sendable|nonisolated\(unsafe\)/;
 const ESCAPES: Record<string, number> = {
   "apps/ios/Kit/Sources/LifeMessaging/Messaging/MemoryAudioAsset.swift": 1,
   "apps/ios/Kit/Sources/LifeTransport/LifeToken.swift": 1,
-  "apps/ios/Kit/Sources/LifeTransport/NotificationSounds.swift": 1,
   "apps/ios/Kit/Sources/MacLink/MacLinkURLProtocol.swift": 2,
   "apps/ios/Kit/Sources/ServerAPI/DeviceToken.swift": 1,
   "apps/ios/Kit/Tests/LifeConnectorTests/ChatSendsTests.swift": 1,
