@@ -53,6 +53,7 @@
     "@life/push-relay": "workspace:*",
     "@life/server": "workspace:*",
     "@number0/iroh": "catalog:",
+    "jsqr": "^1.4.0",
     "yaml": "2.9.1",
     "zod": "catalog:"
   },
