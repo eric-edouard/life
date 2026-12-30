@@ -237,5 +237,27 @@ struct MainSessionPillTests {
         #expect(retentionPicker.settingValue(forModel: "openrouter/retains", onAccount: "pi") == nil)
         #expect(retentionPicker.settingValue(forModel: "openrouter/clean", onAccount: "pi") != nil)
         #expect(retentionPicker.settingValue(forModel: "openrouter/accepted", onAccount: "pi") != nil)
+
+        // Price-suffixed catalog names ("Claude Sonnet 5.6 · Mid list price") still match live status ("Claude Sonnet 5.6").
+        let suffixedJson = """
+            {"settings":[{
+              "key":"agentService.roleSelections","label":"Ask Life","section":"agents",
+              "control":{"kind":"page"},"value":null,
+              "choices":[
+                {"label":"Same as agents","value":null},
+                \(choice("claudeAgent", "Claude", "opus", "Claude Opus 5.6 · High list price", "High")),
+                \(choice("claudeAgent", "Claude", "sonnet", "Claude Sonnet 5.6 · Mid list price", "Low")),
+                \(choice("claudeAgent", "Claude", "sonnet", "Claude Sonnet 5.6 · Mid list price", "High"))
+              ]
+            }]}
+            """
+        let suffixedPicker = MainSessionPickerModel(
+            status: MainSessionStatus(
+                provider: "claudeAgent", providerName: "Claude", model: "Claude Sonnet 5.6", effort: "Low"),
+            settings: try SettingsView.parsed(suffixedJson)
+        )
+        #expect(suffixedPicker.currentModelId == "sonnet")
+        #expect(suffixedPicker.efforts.count == 2)
+        #expect(suffixedPicker.currentEffortFraction == 0.5)
     }
 }

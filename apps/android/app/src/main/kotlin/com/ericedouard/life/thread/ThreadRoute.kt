@@ -157,6 +157,9 @@ fun ThreadRoute(app: App) {
     LaunchedEffect(app.pages.isThreadOnTop, isInterviewing) {
         if (!app.pages.isThreadOnTop || isInterviewing) app.isSessionPillOpen = false
     }
+    LaunchedEffect(isPillOpen, app.store.settingsModel.view == null) {
+        if (app.store.settingsModel.view == null) app.store.settingsModel.refresh()
+    }
     BackHandler(isPillOpen && app.pages.isThreadOnTop) { app.isSessionPillOpen = false }
     val hasAgents by remember { derivedStateOf { agents.work?.label != null } }
     val blocks by remember(agents) { derivedStateOf { agents.work?.pillBlocks.orEmpty() } }
