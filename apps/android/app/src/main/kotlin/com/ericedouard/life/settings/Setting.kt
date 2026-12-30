@@ -119,6 +119,8 @@ import com.ericedouard.life.settings.agents.AISelection
     @SerialName("isUnavailable") private val saidUnavailable: Boolean? = null,
     /** The pairing it was read from: a tap on it goes to that Life or nowhere. */
     @Transient internal val readFrom: String = "",
+    /** Every sound a notification can play, on `phone.notificationSounds` alone. */
+    val sounds: List<Sound> = emptyList(),
 ) {
     /** What its "i" says. */
     @Serializable data class Info(
@@ -126,6 +128,8 @@ import com.ericedouard.life.settings.agents.AISelection
     )
 
     @Serializable data class Choice(val label: String, val value: JsonElement = JsonNull, val agent: AgentOption? = null)
+
+    @Serializable data class Sound(val id: String, val name: String)
 
     @Serializable data class AgentOption(
         val account: String,

@@ -294,6 +294,11 @@ public struct MCPClient: Sendable {
         try await download("files/\(id)", for: target)
     }
 
+    /// A notification sound's audio (`GET /notification-sounds/<id>`): a file of its caller's to move or delete.
+    func readNotificationSound(_ id: String, for target: PairingTarget) async throws -> URL {
+        try await download("notification-sounds/\(id)", for: target)
+    }
+
     /// The `index`th file of card `card`'s draft (`GET /files/<card>/<index>`), while the card is his; with `thumb`, a
     /// picture of it for a tile (`?form=thumb`): a file of its caller's to move or delete.
     func readCardFile(_ card: String, index: Int, thumb: Bool, for target: PairingTarget) async throws -> URL {

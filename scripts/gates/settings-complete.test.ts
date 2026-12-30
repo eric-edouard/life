@@ -374,6 +374,10 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
     "short-lived on-device Hey Life wake timestamp for cold-tap pending bubble",
   notificationWording:
     "paired cache of phone.notificationWording for the push extension",
+  notificationSounds:
+    "paired cache of phone.notificationSounds for the push extension",
+  notificationSoundsPairing:
+    "the pairing the notificationSounds cache was read from",
   phoneSettingsMovedKeys: "per-key settings migration markers",
   playbackEvictedAt: "last playback-cache eviction time",
   pushToken: "device APNs registration",
@@ -391,6 +395,7 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   watchSnapshotSequence: "monotonic Watch snapshot relay cursor",
   webAddressDone: "pairings whose one-time web-address setup completed",
   webAddressTried: "retry timing for one-time web-address setup",
+  reminderMinuteSounds: "the sound each minute-by-minute reminder was set with",
   reminderAnswers: "his reminder answers waiting to reach Life",
   reminderPlan: "reminder rings no longer set, for a Later after one sounded",
   reminderPlanToSet: "the reminder rings this phone is to have set",

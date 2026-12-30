@@ -79,6 +79,8 @@ public struct ThreadNotification: Sendable, Equatable {
     public let body: String
     /// The ring it shows, as `reminder(in:)` reads it back; nil for anything but a reminder.
     public var reminder: String?
+    /// What that ring plays; nil: his choice for reminders.
+    public var sound: String?
     /// The answer kept to be drawn whole; nil for a failure, a receipt or a reminder.
     public var answer: String?
     /// The entry it came from, when that is not `entryId`.
@@ -138,7 +140,7 @@ public struct ThreadNotification: Sendable, Equatable {
             return Self(
                 kind: "thread.answered", entryId: entry.id, title: reminder.title,
                 body: clipped(plainPreview(of: rest), to: previewLimit),
-                reminder: encoded)
+                reminder: encoded, sound: reminder.sound)
         }
 
         // Direct answer or own error always takes precedence over a shared steered reply.

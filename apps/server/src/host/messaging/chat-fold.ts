@@ -852,7 +852,7 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
       marks,
       matters: hiddenMatters ?? {},
       messagingOf,
-      /** His notify marks on a person and on a network (`chat-marks.json`), each absent while unset. */
+      /** His notify and sound marks on a person and on a network (`chat-marks.json`), each absent while unset. */
       notify: { people: notifyPeople, sources: notifySources },
       people: fold.people,
       pictures,

@@ -149,6 +149,8 @@ public protocol LifeAPI: Sendable {
     ) async throws -> String
     /// A file an entry of his thread shows (`GET /files/<id>`), bound to `target`: its caller's, to move or delete.
     func readFile(_ id: String, for target: PairingTarget) async throws -> URL
+    /// A notification sound's audio (`GET /notification-sounds/<id>`), bound to `target`: its caller's, to move or delete.
+    func readNotificationSound(_ id: String, for target: PairingTarget) async throws -> URL
     /// Fetches and verifies one private artifact preview over the paired channel (`GET /artifacts/<id>/revisions/<rev>/...`).
     func readArtifactPreview(_ ref: ArtifactRef, for target: PairingTarget) async throws -> ArtifactPreviewPayload
     /// The `index`th file of card `card`'s draft (`GET /files/<card>/<index>`), bound to `target`: its caller's, to move
@@ -669,6 +671,10 @@ public struct MCPLifeAPI: LifeAPI {
 
     public func readFile(_ id: String, for target: PairingTarget) async throws -> URL {
         try await client.readFile(id, for: target)
+    }
+
+    public func readNotificationSound(_ id: String, for target: PairingTarget) async throws -> URL {
+        try await client.readNotificationSound(id, for: target)
     }
 
     public func readArtifactPreview(_ ref: ArtifactRef, for target: PairingTarget) async throws

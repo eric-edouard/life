@@ -18,6 +18,7 @@ import com.ericedouard.life.livevoice.LiveVoicePresenceStore
 import com.ericedouard.life.maclink.Seal
 import com.ericedouard.life.onboarding.SetupWalkCursor
 import com.ericedouard.life.settings.phone.SettingsStore
+import com.ericedouard.life.push.NotificationSounds
 import com.ericedouard.life.push.NotificationWordingStore
 import com.ericedouard.life.thread.ReplyStore
 import com.ericedouard.life.thread.ReminderRingerStore
@@ -181,7 +182,7 @@ class PairingStore(
         val OF_COMPUTER = listOf("pendantPresses", "pendantWakePresses", "pendantLastPress.", "pendantPressPairing")
         val OF_PAIRING = listOf(
             AnswerStore.PREFIX, ToldStore.NAME, CardsTold.NAME, ReachStore.NAME, HostMoveState.NAME, SettingsStore.REMINDERS, HostUpdates.NAME,
-            NotificationWordingStore.KEY, ReplyStore.KEY, SetupWalkCursor.KEY,
+            NotificationWordingStore.KEY, NotificationSounds.KEY, ReplyStore.KEY, SetupWalkCursor.KEY,
             ReminderRingerStore.PLAN_KEY, ReminderRingerStore.PAST_KEY, ReminderRingerStore.ALARMS_KEY,
             ReminderRingerStore.WARNED_INEXACT_KEY, UnlockStore.PREFIX, HealthCursorStore.PREFIX, WebAddressProver.PREFIX,
             LiveVoicePresenceStore.PREFIX,

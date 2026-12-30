@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { DAY, MIN } from "../core/clock";
 import { parseJsonWith } from "../core/json";
+import type { NotificationSound } from "../core/notification-sound";
 import { systemZone } from "../core/platform";
 import { pushIdOf } from "../core/push-id";
 import { deletionsNow } from "../memory/corrections/corrections";
@@ -51,6 +52,8 @@ interface ReminderRow {
   said: string;
   schedule: string;
   since_ring: number;
+  /** What its ring plays; null: his choice for reminders. */
+  sound: NotificationSound | null;
   stale_minutes: number | null;
   state: "done" | "open" | "stopped";
   /** What to do, in his language. */
@@ -236,6 +239,8 @@ export interface ShownReminder {
   ring: number;
   /** Life skipped this ring on proof it was done: why, as the row's second line, in place of when he did it. */
   skipped?: string;
+  /** What its ring plays; none: his choice for reminders. */
+  sound?: NotificationSound;
   /** `set`: nothing to answer, it rings at `next`. `over`: a ring left behind by a new time. */
   state: "done" | "later" | "over" | "set" | "stopped" | "waiting";
   title: string;
@@ -306,6 +311,7 @@ const shownReminderOf = (
     ...(r.before === null ? {} : { undo: true }),
     ...(r.due_at === null ? {} : { due: r.due_at }),
     ...(r.line === null ? {} : { line: r.line }),
+    ...(r.sound === null ? {} : { sound: r.sound }),
     ...(state === "waiting" && isRungLate(r) ? { late: true } : {}),
     ...(next ? { next: next.toInstant().toString() } : {}),
     ...(when === undefined ? {} : { when }),

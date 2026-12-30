@@ -19,6 +19,7 @@ import {
 } from "../../messaging/hidden-in-life";
 import { readListedRequests } from "../../open-requests/open-requests";
 import { readYesterdayNotifications } from "../../owner-requests/yesterday-notifications";
+import { withKeptSounds } from "../../settings/kept-sounds";
 import {
   changeSettingOf,
   reportingPeriodsOf,
@@ -252,7 +253,9 @@ export const CHANGE_SETTING = sharedWrite({
     const isPairedOwnerTap =
       isOwnersApp(caller) && authorization.from === "tap";
     const kept = await changeSettingOf(
-      changes,
+      await withKeptSounds(changes, {
+        canReadFiles: caller.askedVia.via === "session",
+      }),
       authorization.words,
       authorization.from,
       initialReporting

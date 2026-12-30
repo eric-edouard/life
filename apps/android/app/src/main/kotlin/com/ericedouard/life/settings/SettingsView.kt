@@ -248,8 +248,9 @@ data class SettingsView(
         }
 
         /** How chats are grouped is picked in the chat list. Siri is the iPhone's. `phone.noPendant` is replaced by
-         * Add a pendant / Pair a pendant / I don't use one. */
-        private val NOT_LISTED = setOf(PhoneSettings.MESSAGING_ROWS, "phone.siri", PhoneSettings.NO_PENDANT)
+         * Add a pendant / Pair a pendant / I don't use one. Notification sounds he asks Life for: a row would show ids. */
+        private val NOT_LISTED =
+            setOf(PhoneSettings.MESSAGING_ROWS, "phone.siri", PhoneSettings.NO_PENDANT, SettingsMap.NOTIFICATION_SOUNDS)
     }
 }
 

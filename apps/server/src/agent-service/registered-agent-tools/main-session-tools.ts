@@ -3,6 +3,7 @@ import { z } from "zod";
 import { HANDED_KINDS } from "../../agent-service-reads/agent-service-turn-reads";
 import { eventChannelsOf } from "../../agent-service-reads/owner-day";
 import { SECOND } from "../../core/clock";
+import { keepSound } from "../../core/notification-sounds";
 import { notDone } from "../../core/refused";
 import {
   CONVERSATION_RECORDED,
@@ -257,7 +258,13 @@ export function mainSessionToolsOf(
         }
         const { result, what } = changeReminder(
           agentService.db,
-          change,
+          {
+            ...change,
+            sound:
+              typeof change.sound === "string"
+                ? await keepSound(change.sound, { canReadFiles: true })
+                : change.sound,
+          },
           said,
           hisQuotedEntryOf(agentService, turn?.id, change.said) ?? null
         );

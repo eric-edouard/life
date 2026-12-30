@@ -195,8 +195,8 @@ const changeLocalChatStateOf = (
       return done;
     },
     says: [
-      "Life-only chat marks: pin, mute, archive, hide, filter.",
-      "On {{owner}}'s tap, or on {{owner}}'s words. Changes Life-only marks, never the network's: for `chats` (one, or a merged row's members) pin (an order), notify, mute until, archive, marked unread, hide or unhide messages, read in Life through; for a `person` or a `source` only `notify` (`null`: back to the default); `filter` alone changes one of {{owner}}'s chat filters, {{owner}}'s words for what to keep out of {{owner}}'s list: `words` adds one; with its `id`, new `words`, `on` or `remove`. A chat {{owner}} unarchives stays listed whatever they say. Exactly one scope. Each is one action log line naming the app or {{owner}}'s words.",
+      "Life-only chat marks: pin, mute, archive, hide, filter, notification sound.",
+      "On {{owner}}'s tap, or on {{owner}}'s words. Changes Life-only marks, never the network's: for `chats` (one, or a merged row's members) pin (an order), notify, mute until, archive, marked unread, hide or unhide messages, read in Life through; for a `person` or a `source` only `notify` (`null`: back to the default) and `sound`; `sound` is what a message plays, the chat's own before its person's before its network's; `filter` alone changes one of {{owner}}'s chat filters, {{owner}}'s words for what to keep out of {{owner}}'s list: `words` adds one; with its `id`, new `words`, `on` or `remove`. A chat {{owner}} unarchives stays listed whatever they say. Exactly one scope. Each is one action log line naming the app or {{owner}}'s words.",
     ],
   });
 

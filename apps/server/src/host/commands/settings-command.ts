@@ -11,6 +11,7 @@ import { notDone } from "../../core/refused";
 import { settings } from "../../core/settings";
 import { hostPlatform } from "../platform/host-platform";
 import { liftNeverSleep, readHostPower } from "../platform/never-sleep";
+import { withKeptSounds } from "../settings/kept-sounds";
 import { changeMacSleep, changeSetting } from "../settings/settings-gate";
 import { SETUP_SETTINGS } from "../settings/setup-settings";
 import { openMacSetupStep } from "../setup/mac-steps";
@@ -215,7 +216,7 @@ export function buildSettingsCommand(slot: ExitSlot): Command {
         }
         return printJson(
           await changeSetting(
-            changes,
+            await withKeptSounds(changes, { canReadFiles: true }),
             opts.said,
             "terminal",
             opts.yes === true ? { by: "yes-flag" } : undefined

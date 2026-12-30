@@ -34,6 +34,7 @@ data class LocalRing(
     val pairingId: String,
     val origin: String,
     val clientId: String?,
+    val sound: String? = null,
 ) {
     @Serializable
     sealed interface Trigger {
@@ -60,7 +61,7 @@ data class LocalRing(
         is Trigger.At -> Instant.ofEpochMilli(t.epochMillis)
     }
 
-    fun toReminder(): Reminder = Reminder(id = reminderId, revision = revision, ring = ring, state = Reminder.State.WAITING, title = title)
+    fun toReminder(): Reminder = Reminder(id = reminderId, revision = revision, ring = ring, state = Reminder.State.WAITING, title = title, sound = sound)
 
     /** The instant the reminder was originally due, computed from when the alarm actually sounded. */
     fun dueAt(delivered: Instant): Instant = delivered.minusMillis(afterMillis)
@@ -124,6 +125,7 @@ data class LocalRing(
                 pairingId = pairing.pairingId,
                 origin = pairing.origin,
                 clientId = pairing.clientId,
+                sound = ring.sound,
             )
         }
 

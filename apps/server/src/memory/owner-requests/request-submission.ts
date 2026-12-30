@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { sliceWellFormedOf } from "../../core/clip-words";
 import { HOUR } from "../../core/clock";
+import { SoundInput } from "../../core/notification-sound";
 import { SourceName } from "../../core/source-name";
 import { ContextMarkdown, isoDateTime } from "../../records/fields";
 import { BLOCKS } from "../../wire/answer-blocks";
@@ -345,6 +346,8 @@ export const Ask = z
       .string()
       .regex(/^dec_[0-9a-f]{12}$/)
       .optional(),
+    /** What its notification plays. Unset: his choice for questions, else the phone's own. */
+    sound: SoundInput.optional(),
     /** A matter's id or a step's (it rides on that matter: listed while the matter is open; an id is stored as its newest step), or `project:<id>` or `area:<id>`; none for a task with neither. */
     subject: z.string().min(1).optional(),
     title: oneLine(80),

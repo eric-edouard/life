@@ -1,5 +1,6 @@
 import { Command } from "commander";
 
+import { listNotificationSounds } from "../../core/notification-sounds";
 import { chatFiltersOf } from "../messaging/chat-filter-change";
 import {
   ChatMarksChange,
@@ -28,6 +29,7 @@ export function buildChatMarksCommand(slot: ExitSlot): Command {
               chats: marks.chats,
               filters: chatFiltersOf(marks),
               people: marks.people,
+              sounds: listNotificationSounds(),
               sources: marks.sources,
             });
           }

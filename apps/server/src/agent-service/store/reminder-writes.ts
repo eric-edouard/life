@@ -78,6 +78,7 @@ const UNDONE = [
   "line",
   "said",
   "schedule",
+  "sound",
   "stale_minutes",
   "state",
   "title",
@@ -113,6 +114,7 @@ export const insertReminder = (
     | "line"
     | "said"
     | "schedule"
+    | "sound"
     | "stale_minutes"
     | "title"
     | "zone"
@@ -120,7 +122,7 @@ export const insertReminder = (
 ) =>
   runWrite(
     db,
-    "insert into reminder (id, said, title, line, schedule, zone, again_minutes, stale_minutes, asked_entry, last, created_at, alarm, state, revision) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', 1)",
+    "insert into reminder (id, said, title, line, schedule, zone, again_minutes, stale_minutes, asked_entry, last, created_at, alarm, sound, state, revision) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', 1)",
     [
       r.id,
       r.said,
@@ -134,6 +136,7 @@ export const insertReminder = (
       stored(r.last),
       r.created_at,
       r.alarm,
+      r.sound,
     ]
   );
 

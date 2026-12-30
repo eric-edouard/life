@@ -618,6 +618,8 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
         public let ring: Int
         /// Life skipped this ring on proof it was done: why, as the row's second line.
         public let skipped: String?
+        /// What its ring plays; nil: his choice for reminders.
+        public var sound: String?
         public var state: State
         public let title: String
         /// His newest change or answer can be taken back.

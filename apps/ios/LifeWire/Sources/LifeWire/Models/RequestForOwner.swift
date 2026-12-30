@@ -606,6 +606,8 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
     /// The ask this card belongs to (`read_life_conversation`'s `ask`), and the option Life suggests (its id).
     public let ask: String?
     public let recommended: String?
+    /// What its notification plays; nil: his choice for its kind.
+    public let sound: String?
     /// He may tick several options and send them together with Done (`multiSelect`); its plain no stays one tap.
     public let multiSelect: Bool?
     public var isMultiSelect: Bool { multiSelect == true }

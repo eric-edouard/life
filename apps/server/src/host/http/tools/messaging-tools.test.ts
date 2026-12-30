@@ -1058,6 +1058,15 @@ test("read_chat_notification: phone/Mac reads compact rich context by pushId or 
   expect(byChat.pushId).toBe(benPushId);
   expect(byChat.messages).toEqual(byPushId.messages);
 
+  // The sound chosen for the network reaches the phone with the words; none chosen, none said.
+  expect(byChatRes.content[0]?.text).not.toContain('"sound"');
+  const setSound = (sound: string | null) =>
+    callTool("change_local_chat_state", { sound, source: "whatsapp" }, phone);
+  await setSound("Drop");
+  const sounded = await callNotif({ chat: benRef }, phone);
+  await setSound(null);
+  expect(sounded.content[0]?.text).toMatch(/"sound":\s*"snd_/);
+
   // Individually hidden message is omitted and never leaks into replyToSnippet.
   const secretId = id("secret-parent");
   wa.add(BEN, {

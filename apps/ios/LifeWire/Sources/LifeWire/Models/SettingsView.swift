@@ -353,10 +353,10 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
     }
 
     /// Whether Settings lists it: a Pendant's only with one, and never how the chat list groups chats or no-pendant,
-    /// whose controls live on their own pages.
+    /// whose controls live on their own pages, nor notification sounds, which he asks Life for: a row would show ids.
     public func isVisible(hasPendant: Bool) -> Bool {
         !RecordingPrivacy.keys.contains(key) && key != PhoneSettingValues.Key.messagingRows
-            && key != PhoneSettingValues.Key.noPendant
+            && key != PhoneSettingValues.Key.noPendant && key != PhoneSettingValues.Key.notificationSounds
             && (needs != "pendant" || hasPendant)
     }
 
@@ -1178,6 +1178,7 @@ public struct PhoneSettingValues: Equatable, Sendable {
         static let noPendant = "phone.noPendant"
         static let androidSyncOn = "phone.androidSyncOn"
         static let siri = "phone.siri"
+        static let notificationSounds = "phone.notificationSounds"
         static let composerScreenCapture = "phone.composerScreenCapture"
         static let pendantLightOff = "phone.pendantLightOff"
         static let haptics = "phone.haptics"

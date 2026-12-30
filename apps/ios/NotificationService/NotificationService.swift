@@ -9,7 +9,8 @@ import UserNotifications
 /// carries a count any more, `apps/push-relay/push.ts`). Anything else, or any failure (offline, the Mac asleep, the card answered
 /// meanwhile, the time iOS gives running out), shows the push as it came: it still opens its card (`NotificationRoute`,
 /// which reads the same `pushId`). An appointment Life added (`life.calendar`) is written the same way from
-/// `read_life_calendar_appointment`.
+/// `read_life_calendar_appointment`. The words are held first, then its sound is looked for (`NotificationSounds`): neither a
+/// slow sound nor a missing one costs him the words.
 /// The extension is called on SDK threads; pending is accessed only under lock and taken before delivery.
 nonisolated final class NotificationService: UNNotificationServiceExtension, @unchecked Sendable {
     /// One session for the process: several pushes at once make one refresh.
@@ -31,8 +32,9 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
         let original: UNNotificationContent
         let life: URL?
         let client: String?
+        let target: PairingTarget
         var received = ContinuousClock.now
-        /// Its words are Life's already: a chat message still waiting for its picture.
+        /// Its words are Life's already: it waits for its sound, or a chat message's picture.
         var isWritten = false
     }
     /// The push waiting for its words, behind `lock`: the read and iOS's time limit end on any thread.
@@ -57,13 +59,15 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
         let paired: URL = endpoint.origin
         let clientID: String = endpoint.clientID
         let fallback: UNNotificationContent = content.worded(kind: kind, life: paired, client: clientID)
+        let target: PairingTarget = .init(endpoint)
         guard let pushId = request.content.userInfo["pushId"] as? String, kind != "exactAlert.matched" else {
-            contentHandler(fallback)
+            // Shown with no read of Life: a sound already here, or the default.
+            contentHandler(fallback.sounding(kind: kind, for: target))
             return
         }
-        let target: PairingTarget = .init(endpoint)
         lock.withLock {
-            pending = Pending(deliver: contentHandler, original: fallback, life: paired, client: clientID)
+            pending = Pending(
+                deliver: contentHandler, original: fallback, life: paired, client: clientID, target: target)
         }
         if kind == "chat.message" || request.content.categoryIdentifier == ChatMessageNotification.unreadCategory {
             Task { await writeChatMessage(pushId: pushId, life: paired, client: clientID, target: target) }
@@ -74,7 +78,9 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
                 let read = try? await NotificationReadRetry.run { timeout in
                     try await Self.api.readAppointment(.pushId(pushId), for: target, timeout: timeout)
                 }
-                deliver { $0.written(byAppointment: read, life: paired, client: clientID) }
+                await deliver(kind: "calendar.added", target: target) {
+                    $0.written(byAppointment: read, life: paired, client: clientID)
+                }
             }
             return
         }
@@ -99,7 +105,12 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
                         in: AppGroup.defaults)
                     AppGroup.pingThreadCached()
                 }
-                deliver { $0.written(byThread: read, kind: kind, life: paired, client: clientID) }
+                let shown = read.flatMap { ThreadNotification.of(kind: kind, read: $0) }
+                await deliver(
+                    own: shown?.sound, kind: shown?.reminder == nil ? shown?.kind ?? kind : "reminder", target: target
+                ) {
+                    $0.written(byThread: read, kind: kind, life: paired, client: clientID)
+                }
             }
             return
         }
@@ -111,7 +122,14 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
                     try await Self.api.readPendingOwnerRequests(pushId: pushId, for: readTarget, timeout: timeout)
                 }
             }
-            finish(with: read?.card, life: read?.life, client: clientID, badge: read?.badge)
+            guard let card = read?.card else {
+                finish(badge: read?.badge)
+                return
+            }
+            await deliver(
+                own: card.sound, kind: "requestForOwner.new", isDraftReady: card.draftReady != nil, target: target,
+                write: { $0.written(by: card, life: read?.life, client: clientID, badge: read?.badge) },
+                last: { NotificationFace.adding(card.face, to: $0, from: AppGroup.pictures) })
         }
     }
 
@@ -131,7 +149,7 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
                 deliver { $0.silencedChatRefusal(life: life, client: client) }
             default:
                 recordChat("notification.fallback", ["reason": "unread", "kind": error.kind])
-                deliver { $0.stamped(life: life, client: client) }
+                deliver { $0.stamped(life: life, client: client).sounding(kind: "chat.message", for: target) }
             }
             return
         }
@@ -140,55 +158,79 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
             payload = try .parsed(read)
         } catch {
             recordChat("notification.fallback", ["reason": "unreadable"])
-            deliver { $0.stamped(life: life, client: client) }
+            deliver { $0.stamped(life: life, client: client).sounding(kind: "chat.message", for: target) }
             return
         }
-        hold { $0.written(byChatMessage: payload, raw: read, life: life, client: client) }
+        let sounds = AppGroup.notificationSounds
+        let sound = sounds.sound(own: payload.sound, kind: "chat.message", for: target)
+        hold {
+            sounds.applying(
+                sound, to: $0.written(byChatMessage: payload, raw: read, life: life, client: client))
+        }
+        async let isFetched = sounds.fetch(sound, from: Self.api, for: target)
         let found = await ChatNotificationPicture.find(for: payload, from: Self.api, target: target)
+        _ = await isFetched
         let received = lock.withLock { pending?.received }
         deliver { written in
-            let (content, outcome) = ChatNotificationPicture.adding(found, to: written, from: payload)
+            let (content, outcome) = ChatNotificationPicture.adding(
+                found, to: sounds.applying(sound, to: written), from: payload)
             recordChat("notification.written", outcome, since: received)
             return content
         }
     }
 
     override func serviceExtensionTimeWillExpire() {
-        finish(with: nil, life: nil, client: nil, badge: nil, timedOut: true)
+        finish(badge: nil, timedOut: true)
     }
 
-    /// Delivers once, whichever of the read and the time limit comes first: the card's words and the badge, or the push
-    /// as it came.
+    /// Holds the push as `write` makes it, then delivers it with the sound chosen for it, read from Life when this phone
+    /// lacks it. `last` is what must come after everything else (a face in front).
+    private func deliver(
+        own: String? = nil, kind: String?, isDraftReady: Bool = false, target: PairingTarget,
+        write: (UNNotificationContent) -> UNNotificationContent,
+        last: (UNNotificationContent) -> UNNotificationContent = { $0 }
+    ) async {
+        let sounds = AppGroup.notificationSounds
+        let sound = sounds.sound(own: own, kind: kind, isDraftReady: isDraftReady, for: target)
+        hold(write)
+        await sounds.fetch(sound, from: Self.api, for: target)
+        deliver { last(sounds.applying(sound, to: $0)) }
+    }
+
+    /// The push with no words of Life's, or out of time: delivered once, whichever of the read and the time limit comes
+    /// first, with the words held if any, else as it came.
     /// A push shown as it came is a `notification.fallback` event: why (`timedOut`: iOS's time limit, `unread`: no card
     /// came back; the library's own events say why) and after how long, read with `bun run events notification`. Kept
     /// before the push is delivered: iOS may end the extension right after.
-    private func finish(
-        with card: OwnerRequestNotification?, life: URL?, client: String?, badge: Int?, timedOut: Bool = false
-    ) {
+    private func finish(badge: Int?, timedOut: Bool = false) {
         guard let held = take() else { return }
-        if card == nil, held.isWritten {
-            // Out of time on the picture alone: the words are there.
-            recordChat("notification.written", ["picture": "timedOut", "front": "no"], since: held.received)
+        let kind = held.original.userInfo["kind"] as? String
+        if held.isWritten {
+            // Out of time on the picture or the sound alone: the words are there.
+            if kind == "chat.message" {
+                recordChat("notification.written", ["picture": "timedOut", "front": "no"], since: held.received)
+            } else {
+                AppEvents.record(
+                    "notification.written",
+                    ["push": kind ?? "card", "sound": "timedOut", "ms": Self.milliseconds(since: held.received)])
+            }
             held.deliver(held.original)
             return
         }
-        if card == nil {
-            let kind = held.original.userInfo["kind"] as? String ?? "card"
-            AppEvents.record(
-                "notification.fallback",
-                [
-                    "push": kind == "chat.message" ? "chat" : kind,
-                    "reason": timedOut ? "timedOut" : "unread",
-                    "ms": String(Int((ContinuousClock.now - held.received) / .milliseconds(1))),
-                ])
-        }
+        AppEvents.record(
+            "notification.fallback",
+            [
+                "push": kind == "chat.message" ? "chat" : kind ?? "card",
+                "reason": timedOut ? "timedOut" : "unread",
+                "ms": Self.milliseconds(since: held.received),
+            ])
         held.deliver(
-            card.map {
-                NotificationFace.adding(
-                    $0.face, to: held.original.written(by: $0, life: life, client: client, badge: badge),
-                    from: AppGroup.pictures)
-            }
-                ?? held.original.stamped(life: held.life, client: held.client, badge: badge))
+            held.original.stamped(life: held.life, client: held.client, badge: badge)
+                .sounding(kind: kind, for: held.target))
+    }
+
+    private static func milliseconds(since start: ContinuousClock.Instant) -> String {
+        String(Int((ContinuousClock.now - start) / .milliseconds(1)))
     }
 
     /// How a thread push's read went, before it is delivered (iOS may end the extension right after), while iOS's time
@@ -221,7 +263,7 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
             guard let held = pending else { return }
             pending = Pending(
                 deliver: held.deliver, original: write(held.original), life: held.life, client: held.client,
-                received: held.received, isWritten: true)
+                target: held.target, received: held.received, isWritten: true)
         }
     }
 
@@ -241,6 +283,12 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
 }
 
 extension UNNotificationContent {
+    /// The sound he chose for `kind`, if this phone holds it already: nothing is read from Life.
+    nonisolated fileprivate func sounding(kind: String?, for target: PairingTarget) -> UNNotificationContent {
+        let sounds = AppGroup.notificationSounds
+        return sounds.applying(sounds.sound(own: nil, kind: kind, for: target), to: self)
+    }
+
     /// An answered or failed push under the category of what has ended (`ThreadNotification.category(ofPush:)`).
     nonisolated fileprivate func ended(kind: String?) -> UNNotificationContent {
         guard let category = ThreadNotification.category(ofPush: kind),

@@ -93,6 +93,7 @@ export const submittedRequestOf = (
   ...(d.reviewFiles !== undefined && d.reviewFiles.length > 0
     ? { reviewFiles: shownReviewFilesOf(d.reviewFiles) }
     : {}),
+  ...(d.sound === undefined ? {} : { sound: d.sound }),
   revised: revisedWordsOf(d),
   revision: revisionShownOf(d),
   visual: d.visual ?? readCachedAskVisual(d),
