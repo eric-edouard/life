@@ -157,6 +157,14 @@ data class PluginChatBudget(
     val text: String,
 )
 
+/** Optional icon metadata carried on `/plugin-chat` responses. */
+@Serializable
+data class PluginChatAppearance(
+    val symbol: String? = null,
+    val path: String? = null,
+    val iconPaths: List<String>? = null,
+)
+
 /** Whole wire state of `/plugin-chat` and `{"chat": ...}` stream events (plan decision 7). */
 @Serializable
 data class PluginChatState(
@@ -171,6 +179,7 @@ data class PluginChatState(
     val deletion: String? = null,
     val unavailable: String? = null,
     val pluginId: String? = null,
+    val appearance: PluginChatAppearance? = null,
 ) {
     val isDeleting: Boolean get() = deletion == "deleting" || deletion == "retrying"
     val isRetryingDelete: Boolean get() = deletion == "retrying"

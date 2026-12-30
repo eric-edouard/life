@@ -4,13 +4,15 @@ import LifeUI
 import LifeWire
 import SwiftUI
 
-/// The agents in the open session pill (glossary, "agent work overview"): each worker's turn under way, then "Just
-/// finished" for ten minutes. One list keyed by turn, so a turn that ends glides to the top of "Just finished", its ring
-/// closing in `ok`; nothing jumps. Past the room it is given it scrolls. Nothing to say: it takes no place at all.
+/// The agents in the open session pill (glossary, "agent work overview"): each worker's turn under way, followed by
+/// recently finished turns in the same list. One list keyed by turn, so a turn that ends glides down, its ring closing
+/// in `ok`; nothing jumps. Past the room it is given it scrolls. Nothing to say: it takes no place at all.
 struct AgentWorkList<Footer: View>: View {
     /// None while his computer is out of reach, or before its first read.
     let work: AgentWorkNow?
     let isOutOfReach: Bool
+    /// The main thread's current model title; agents running on the same model omit the redundant model mention.
+    let mainModel: String?
     let now: Date
     let open: (MatterPresentation) -> Void
     @ViewBuilder let footer: () -> Footer
@@ -21,22 +23,9 @@ struct AgentWorkList<Footer: View>: View {
     /// Why its first read failed: stays through the poll's next tries, until one succeeds.
     @State private var failure: String?
 
-    private enum Line: Identifiable, Equatable {
-        case work(AgentWork)
-        case finishedHeading
-
-        var id: String {
-            switch self {
-            case .work(let work): "turn.\(work.turn)"
-            case .finishedHeading: "finished"
-            }
-        }
-    }
-
-    private var lines: [Line] {
+    private var turns: [AgentWork] {
         guard let work else { return [] }
-        return work.running.map(Line.work) + (work.finished.isEmpty ? [] : [.finishedHeading])
-            + work.finished.map(Line.work)
+        return work.running + work.finished
     }
 
     var body: some View {
@@ -53,14 +42,14 @@ struct AgentWorkList<Footer: View>: View {
                     notice(failure).frame(maxWidth: .infinity, alignment: .leading)
                     Button(PhoneCopy.tryAgain, action: retry).buttonStyle(.pill(.quiet))
                 }
-            } else if !lines.isEmpty || work?.pillBlocks?.isEmpty == false {
+            } else if !turns.isEmpty || work?.pillBlocks?.isEmpty == false {
                 ViewThatFits(in: .vertical) {
                     rows
                     scrollingRows
                 }
             }
         }
-        .animation(Motion.toast, value: lines.map(\.id))
+        .animation(Motion.toast, value: turns.map(\.turn))
         .onChange(of: agentWork[""].phase, initial: true) { _, phase in
             switch phase {
             case .failed(let why):
@@ -77,18 +66,8 @@ struct AgentWorkList<Footer: View>: View {
 
     private var rows: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-            ForEach(lines) { line in
-                switch line {
-                case .finishedHeading:
-                    Text("Just finished")
-                        .font(.metaStrong)
-                        .foregroundStyle(Palette.muted)
-                        .padding(.top, Metrics.Spacing.s)
-                        .accessibilityAddTraits(.isHeader)
-                        .appears()
-                case .work(let work):
-                    AgentWorkRow(work: work, now: now, open: open).appears()
-                }
+            ForEach(turns) { turn in
+                AgentWorkRow(work: turn, mainModel: mainModel, now: now, open: open).appears()
             }
             footer()
         }
@@ -131,6 +110,7 @@ struct AgentWorkList<Footer: View>: View {
 /// step in its own words, where it stands and what runs it. With no matter there is nothing more to open: no button.
 private struct AgentWorkRow: View {
     let work: AgentWork
+    let mainModel: String?
     let now: Date
     let open: (MatterPresentation) -> Void
     @Environment(LifeReachability.self) private var reachability
@@ -170,10 +150,14 @@ private struct AgentWorkRow: View {
                         .foregroundStyle(Palette.fg.opacity(0.85))
                         .contentTransition(.interpolate)
                 }
-                Text([work.meta(at: now), work.runsOn?.words].compactMap { $0 }.joined(separator: " · "))
-                    .contentTransition(.numericText())
-                    .font(.meta)
-                    .foregroundStyle(Palette.muted)
+                Text(
+                    [work.meta(at: now), work.runsOn?.displayModel(matching: mainModel)]
+                        .compactMap { $0 }
+                        .joined(separator: " · ")
+                )
+                .contentTransition(.numericText())
+                .font(.meta)
+                .foregroundStyle(Palette.muted)
             }
             .multilineTextAlignment(.leading)
             Spacer(minLength: 0)

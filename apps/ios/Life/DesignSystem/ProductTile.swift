@@ -67,7 +67,9 @@ struct ProductMark: View {
                     .scaledToFit()
             }
         case nil:
-            if let glyph = Self.glyph(for: appearance?.symbol) {
+            if let paths = appearance?.iconPaths, !paths.isEmpty {
+                LifeIcon(paths: paths, size: size)
+            } else if let glyph = Self.glyph(for: appearance?.symbol) {
                 Glyph(glyph, size: size)
             } else {
                 Text(name.prefix(1).uppercased())
@@ -76,7 +78,7 @@ struct ProductMark: View {
         }
     }
 
-    private static func glyph(for raw: String?) -> Glyph.Mark? {
+    static func glyph(for raw: String?) -> Glyph.Mark? {
         guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
         return symbolMarks[trimmed]
     }

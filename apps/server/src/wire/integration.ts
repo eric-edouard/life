@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { isSafeSvgPath, MAX_PLUGIN_ICON_PATH_LENGTH } from "./plugin-icon";
+
 // An integration is anything a user turns on that needs something from them to work: a source, a messaging network,
 // Google, the AI, the voice engine, the pendant, the way the phone reaches the host. It is not the connector (Life's MCP
 // server, which keeps that name), an output (`core/outputs.ts`) or an add-on (`core/add-ons.ts`), which are settings with
@@ -34,6 +36,10 @@ export type Requirement =
 /** Optional visual metadata for an integration, sent over the wire so clients can render built-in or plugin sources without client-side changes. */
 export interface IntegrationAppearance {
   accent?: string | { dark: string; light: string };
+  /** Server-resolved 24x24 SVG path strings for native rendering across clients. */
+  iconPaths?: string[];
+  /** Optional custom 24x24 SVG path string declared by a plugin. */
+  path?: string;
   symbol?: string;
 }
 
@@ -84,5 +90,12 @@ const ColourPair = z.union([
 
 export const IntegrationAppearanceSchema = z.object({
   accent: ColourPair.optional(),
+  path: z
+    .string()
+    .trim()
+    .min(1)
+    .max(MAX_PLUGIN_ICON_PATH_LENGTH)
+    .refine(isSafeSvgPath, "invalid SVG path")
+    .optional(),
   symbol: z.string().min(1).max(64).optional(),
 });
