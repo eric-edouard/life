@@ -1,12 +1,13 @@
 import "./only-in-tests";
 import type { ChildProcess } from "node:child_process";
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { chromeEnvOf, findSignInBrowser } from "../core/chrome";
-import { WINDOWS } from "../core/platform";
+import { isMac, WINDOWS } from "../core/platform";
 import { findLifeBrowser } from "../host/platform/browser-binary";
 import type { Listen, Send } from "../host/platform/browser-pipe";
 import { pipeOf } from "../host/platform/browser-pipe";
@@ -156,19 +157,47 @@ export class TestBrowser {
   }
 }
 
+const LINUX_CHROME_CANDIDATES = [
+  "/usr/bin/google-chrome",
+  "/usr/bin/google-chrome-stable",
+  "/usr/bin/chromium",
+  "/usr/bin/chromium-browser",
+] as const;
+
+/**
+ * Finds a Chromium executable for headless UI tests: Life's Chrome for Testing, then installed Chrome/Edge,
+ * then standard Linux system Chrome/Chromium paths (used on hosted Ubuntu CI runners).
+ */
+export function findTestBrowserExecutable(options?: {
+  exists?: (path: string) => boolean;
+  platform?: NodeJS.Platform;
+}): string | undefined {
+  const exists = options?.exists ?? existsSync;
+  const platform =
+    options?.platform ?? (WINDOWS ? "win32" : isMac ? "darwin" : "linux");
+  const found =
+    findLifeBrowser({ exists }) ??
+    findSignInBrowser({ exists, windows: platform === "win32" })?.path;
+  if (found !== undefined) {
+    return found;
+  }
+  if (platform === "linux") {
+    return LINUX_CHROME_CANDIDATES.find((candidate) => exists(candidate));
+  }
+  return undefined;
+}
+
 /**
  * Launches headless Chromium over Life's private CDP pipe (`--remote-debugging-pipe`) for UI tests and E2E scripts.
- * Prefers Life's Chrome for Testing, then installed desktop Chrome/Edge. Returns `null` when no browser is installed.
+ * Prefers Life's Chrome for Testing, then installed desktop Chrome/Edge, then Linux system Chrome/Chromium.
+ * Returns `null` when no browser is installed.
  */
 export async function launchTestBrowser(options?: {
   args?: readonly string[];
   executablePath?: string;
   throwOnMissing?: boolean;
 }): Promise<TestBrowser | null> {
-  const executable =
-    options?.executablePath ??
-    findLifeBrowser() ??
-    findSignInBrowser({ windows: WINDOWS })?.path;
+  const executable = options?.executablePath ?? findTestBrowserExecutable();
   if (executable === undefined) {
     if (options?.throwOnMissing === true) {
       throw new Error("No Chromium browser installed for test-browser");
