@@ -31,7 +31,7 @@ import { PressTurns } from "../../../../wire/main-session-wire";
 import { ask, readAskForRef, readAsksForRefs } from "../../../acts/asks";
 import type { Turn } from "../heard-turn";
 import { overlapsWakeRange, wakeOf, wakesIn, wakeWords } from "../heard-turn";
-import { NAMING_MS } from "../hearing-queue";
+import { LATE_NAMING_MS, NAMING_MS } from "../hearing-queue";
 
 // Hears "hey Life" in his recorded speech: his turns that follow are a span (someone else's words in between are left
 // out and end nothing; the ask says only that someone spoke, `interjected`). Every span is recorded in the store as a
@@ -618,7 +618,8 @@ export const hear = async (
   store: Store,
   conversation: string,
   since: string,
-  now = clock().getTime()
+  now = clock().getTime(),
+  queuedAt?: number
 ) => {
   const { firstAtFrom, from, turns } = await readHeardTurns(
     store,
@@ -698,6 +699,15 @@ export const hear = async (
       return false;
     }
     const spanTurns = span.turns.flatMap((i) => turns[i] ?? []);
+    // Life got these words long before this hearing, so only whose they are changed: teaching his voice credits old
+    // speech to him, and none of it is a new ask. Words that just arrived are asked however old.
+    if (
+      queuedAt !== undefined &&
+      Math.max(...spanTurns.map((t) => Date.parse(t.seen))) <
+        queuedAt - LATE_NAMING_MS
+    ) {
+      return false;
+    }
     if (hasSilentMarkedWakeEnd(spanTurns)) {
       return false;
     }

@@ -542,7 +542,8 @@ export async function hearPage(
       ...t,
       unnamed: t.ref === undefined || t.ref === "",
     })),
-    clock().getTime()
+    clock().getTime(),
+    true
   );
   if (page.owner.length) {
     saveHearings(store, pending);
@@ -561,7 +562,9 @@ export async function hearPage(
       const { heard, marked, retryAt } = await hear(
         store,
         h.conversation,
-        h.from
+        h.from,
+        clock().getTime(),
+        h.queuedAt
       );
       if (marked) {
         nextOwed = earliest(nextOwed, new Date(h.from));
@@ -569,6 +572,7 @@ export async function hearPage(
       if (!heard) {
         pending.set(h.conversation, {
           ...(retryAt !== undefined && { retryAt }),
+          ...(h.queuedAt !== undefined && { queuedAt: h.queuedAt }),
           at: clock().getTime(),
           from: h.from,
           tries: 0,

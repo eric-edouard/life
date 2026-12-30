@@ -48,6 +48,14 @@ Settled by the independent plan review (30 Dec):
 - Accent: ChatGPT's blue (`#0285FF`, from its own stylesheet).
 - Liquid Glass chips and controls, Life's spinner while voices load, animated filter, list and selection changes, Reduce Motion. Existing components only.
 
+## 3. Old words credited to him later are no new ask
+
+On 30 Dec, teaching his voice credited week-old recordings to him. The watcher heard that conversation again and asked words said after a wake of 23 Dec as its follow-up. The follow-up was tied to the right old wake; the fault was asking it a week late. The new tap teaches his voice too, so it could cause the same.
+
+- A queued hearing remembers when the feed queued it (`queuedAt`), through waits, retries and restarts. `hear` asks no unasked span whose newest words Life first got more than 10 minutes before that (`LATE_NAMING_MS`, as far back as a restart hears).
+- Unchanged: a late upload, an outage, a failed transcript and a restart still ask, however old the words. A name that comes within 10 minutes still asks.
+- The confirmed wake is asked by its own path, so this never holds it back.
+
 ## Checks
 
 - Server tests for each row above, through the real feed harness (`spoken-and-told-asks.test.ts`) and the connector (`mcp-main-session.test.ts`). "Late naming never reactivates" keeps passing.
@@ -59,4 +67,5 @@ Settled by the independent plan review (30 Dec):
 - [x] Phones · iPhone and Android use the one tap
 - [x] Voices · Filters, blue and polish
 - [x] Rules · Docs, glossary and the dated ruling
+- [x] Replay · Old words credited later stay quiet
 - [ ] Land · Review, gates, merge

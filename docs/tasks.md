@@ -42,7 +42,7 @@ When a default runtime is set, a worker waits for its configured runtime, model 
     - `noRequest`: his voice at the wake with no ask (a misheard name, a greeting the hearing dropped), or no turns at all. "Life didn't hear “Hey Life”, so it did nothing."
     - `wordsFailed`: the job's `state` is `failed`. "Your words didn't come through. Say it again."
   - It reads only the job's `state`, `wakeRange` and its turns' speakers, never their words. Unmarked speech stays silent.
-  - A late re-credit (the voice server names his voice after the end was recorded) makes a real ask of the same turns, which still runs. If the intake has not shown the end yet, it drops it (`isOvertakenEnd`). If it already showed it, both stay: the end, then the answer.
+  - A late re-credit (the voice server names his voice after the end was recorded) makes a real ask of the same turns, which still runs when Life first got them at most 10 minutes earlier (`LATE_NAMING_MS`). Older words credited to him later, as teaching his voice does to old recordings, are never a new ask or follow-up. Words that only just arrived run however old. If the intake has not shown the end yet, it drops it (`isOvertakenEnd`). If it already showed it, both stay: the end, then the answer.
 - `ask` (`apps/server/src/host/acts/asks.ts`) records it in `memory/ledger.jsonl` (`kind: "ask"`, `target` `AGENT_WORD`), once
   per `ref`; `asksFor` is how the agent service reads his changes of it.
 - An ask line's `instruction.quote` keeps the owner's words whole (clipped at 50,000 characters). This is the one place memory

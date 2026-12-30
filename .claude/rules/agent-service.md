@@ -330,7 +330,7 @@ The local phone overview includes active reminder checks and T3 subtasks. The ag
 
 His thread entry, a receipt and a separate outcome push (opaque IDs only), then the answer or why
 not. A wake his phone marked that the hearing dropped (another voice, a voice not identified as his, no request, its words never written down) still
-ends as an entry with its reason and no turn (`markedWakeEnd`, `host/watcher/spoken-ask/wake/marked-wake-ends.ts`), never anyone's words, and with no push but for lost words or a voice never taught (`isFalseWake`, the owner, 25 Dec 2026). One already received never runs again; however old, it runs, told when it was said (`askLife`, `spoken-and-told-asks.test.ts`).
+ends as an entry with its reason and no turn (`markedWakeEnd`, `host/watcher/spoken-ask/wake/marked-wake-ends.ts`), never anyone's words, and with no push but for lost words or a voice never taught (`isFalseWake`, the owner, 25 Dec 2026). One already received never runs again; however old, it runs, told when it was said (`askLife`, `spoken-and-told-asks.test.ts`). Words Life has held for over 10 minutes are no new ask when only whose they are changes (`LATE_NAMING_MS`, 30 Dec 2026).
 
 Before device delivery, `nightly-qa.ts release-check` runs `spoken-and-told-asks.test.ts` (feed to outcome)
 and `host/watcher/watch.test.ts` (outage recovery) in separate Bun processes. A failure stops delivery.
