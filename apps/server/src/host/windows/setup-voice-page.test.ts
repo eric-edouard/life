@@ -146,6 +146,9 @@ async function open(browserNow: Browser, step: string, life = lifeOf()) {
           },
         }[args[1] ?? ""] ?? answer;
     }
+    if (args[0] === "backup" && args[1] === "key-saved") {
+      life.app.backupKeyUnsaved = false;
+    }
     if (args[1] === "unsaved-key") {
       await route.fulfill({ body: "MADE-UP-KEY\nexit: 0" });
       return;
@@ -437,7 +440,6 @@ inChrome(
     // Saved, also after a reload: the page he had opened comes back.
     await tray.page.reload();
     await tray.page.getByText("MADE-UP-KEY").waitFor();
-    life.app.backupKeyUnsaved = false;
     await tray.press("I saved it");
     await tray.title(WORDS.listen.title);
     life.app.backupKeyUnsaved = true;
