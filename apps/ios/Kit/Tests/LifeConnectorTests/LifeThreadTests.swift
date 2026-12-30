@@ -1453,6 +1453,25 @@ func wireEntry(
     #expect(stillRunning.running == true)
 }
 
+@MainActor @Test func aConfirmedWakeIsSentWithItsEntryAndItsRequestIsAwaited() async throws {
+    let life = FakeLife()
+    life.asked = { _ in #"{"state":"added","reason":null}"# }
+    let thread = LifeThread(api: life)
+    let refused = try wireEntry(103, words: "", answer: "Not recognized.")
+    thread.adopt([refused])
+    let row = try #require(thread.entries.first(where: { $0.entry == 103 }))
+    #expect(thread.rereadsEvery == nil)
+
+    let reply = try await thread.confirmVoice(row.id, start: 1.5, end: 4)
+    #expect(reply.state == .added)
+    #expect(life.askedRequests.withLock { $0 } == [.confirmVoice(entry: 103, start: 1.5, end: 4)])
+    #expect(thread.rereadsEvery == 2)
+
+    let asked = try wireEntry(104, words: "Book the dentist", answer: "Booked.")
+    thread.adopt([refused, asked])
+    #expect(thread.rereadsEvery == nil)
+}
+
 @MainActor @Test func aRefusedAskNeverGoesByItselfTypedOrHeyLife() async throws {
     let dir = FileManager.default.temporaryDirectory.appending(path: "refused-ask-\(UUID())")
     let cache = ReadCache(directory: dir)

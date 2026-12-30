@@ -6,8 +6,8 @@ import LifeUI
 import LifeWire
 import SwiftUI
 
-/// Voice picker opened by a `voice` control row: language picker on top, horizontal filter chips
-/// (gender, pitch, accent place), and a lazy list of up to 2,150 voices with one-at-a-time preview playback.
+/// Voice picker opened by a `voice` control row: language picker on top when its voices name languages, the filter chips
+/// that find something (gender, pitch, accent place), and a lazy list of up to 2,150 voices with one-at-a-time preview playback.
 struct PluginVoicePage: View {
     private static let noVoices = "Could not load voices."
 
@@ -27,13 +27,19 @@ struct PluginVoicePage: View {
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    @State private var isLoading = false
+    @State private var isLoading = true
+    /// The list had to be read before it could draw: its parts rise in after the spinner.
+    @State private var didLoad = false
     @State private var failure: String?
+    /// The voice he just tapped, ticked at once while Life saves it.
+    @State private var picked: String?
     @State private var player = VoiceSamplePlayer()
     @State private var filter = LiveVoiceFilter()
     @State private var hasInitializedLanguage = false
     @State private var filteredVoices: [LiveVoiceVoice] = []
     @State private var languageGroups: [LiveVoiceCatalog.LanguageGroup] = []
+    @State private var genders: [LiveVoiceVoice.Gender] = []
+    @State private var pitches: [LiveVoiceVoice.Pitch] = []
     @State private var availablePlaces: [String] = []
 
     private var plugin: SettingsView.PluginSummary? {
@@ -45,7 +51,7 @@ struct PluginVoicePage: View {
     }
 
     private var selectedVoiceID: String? {
-        setting?.value.text
+        picked ?? setting?.value.text
     }
 
     private var accent: Color {
@@ -55,31 +61,34 @@ struct PluginVoicePage: View {
     var body: some View {
         SettingsPageScaffold(title: "Voice", ask: .home) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                if let failure {
-                    Text(failure)
-                        .font(.line)
-                        .foregroundStyle(Palette.flag)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                if isLoading && voices.all.isEmpty {
-                    Spinner(size: .regular)
-                        .foregroundStyle(Palette.muted)
-                        .frame(maxWidth: .infinity, alignment: .center)
-                        .padding(.vertical, Metrics.Spacing.xl)
-                } else if !voices.all.isEmpty {
+                if !voices.all.isEmpty {
+                    if let failure {
+                        Text(failure)
+                            .font(.line)
+                            .foregroundStyle(Palette.flag)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .appears(Motion.appears)
+                    }
                     if talk?.isOpen == true {
                         Text("You’ll hear a new voice the next time you talk. Playing a sample ends this conversation.")
                             .font(.line)
                             .foregroundStyle(Palette.muted)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    languageButton
-                    filterChipsRow
-                    voiceListContent
+                    // One language is no choice.
+                    if languageGroups.count > 1 { languageButton.arrivesAfterLoading(1) }
+                    if !genders.isEmpty || !pitches.isEmpty || !availablePlaces.isEmpty {
+                        filterChipsRow.arrivesAfterLoading(2)
+                    }
+                    voiceListContent.arrivesAfterLoading(3)
+                } else if !isLoading {
+                    PageLoadNotice.failed(Self.noVoices) { Task { await loadVoices() } }
                 }
             }
+            .environment(\.didPageLoad, didLoad)
+            .motion(Motion.standard, value: failure)
         }
+        .overlay { if isLoading && voices.all.isEmpty { PageLoading() } }
         .task {
             await loadVoices()
         }
@@ -140,42 +149,44 @@ struct PluginVoicePage: View {
             .padding(.horizontal, Metrics.Spacing.l)
             .padding(.vertical, Metrics.Spacing.content)
             .frame(maxWidth: .infinity, minHeight: Metrics.Settings.row, alignment: .leading)
-            .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.block))
+            .contentTransition(.numericText())
             .contentShape(.rect)
+            .glassEffect(.control.interactive(), in: .rect(cornerRadius: Metrics.Radius.block))
         }
-        .buttonStyle(SpringPressStyle(pressedScale: 0.98))
+        .buttonStyle(.plain)
         .accessibilityLabel("\(name), \(countText)")
         .accessibilityHint("Choose a language")
     }
 
     private var filterChipsRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: Metrics.Spacing.s) {
-                filterChip("Women", isSelected: filter.gender == .female) {
-                    filter.toggleGender(.female)
-                }
-                filterChip("Men", isSelected: filter.gender == .male) {
-                    filter.toggleGender(.male)
-                }
-                filterChip("Low pitch", isSelected: filter.pitch == .low) {
-                    filter.togglePitch(.low)
-                }
-                filterChip("Medium pitch", isSelected: filter.pitch == .medium) {
-                    filter.togglePitch(.medium)
-                }
-                filterChip("High pitch", isSelected: filter.pitch == .high) {
-                    filter.togglePitch(.high)
-                }
-                ForEach(availablePlaces, id: \.self) { place in
-                    filterChip(place, isSelected: filter.place == place) {
-                        filter.togglePlace(place)
+        ScrollView(.horizontal) {
+            GlassEffectContainer(spacing: Metrics.Spacing.zero) {
+                HStack(spacing: Metrics.Spacing.s) {
+                    ForEach(genders, id: \.self) { gender in
+                        filterChip(gender == .female ? "Women" : "Men", isSelected: filter.gender == gender) {
+                            filter.toggleGender(gender)
+                        }
+                    }
+                    ForEach(pitches, id: \.self) { pitch in
+                        filterChip("\(pitch.rawValue.capitalized) pitch", isSelected: filter.pitch == pitch) {
+                            filter.togglePitch(pitch)
+                        }
+                    }
+                    ForEach(availablePlaces, id: \.self) { place in
+                        filterChip(place, isSelected: filter.place == place) {
+                            filter.togglePlace(place)
+                        }
                     }
                 }
             }
-            .padding(.horizontal, Metrics.gutter)
-            .padding(.vertical, Metrics.Spacing.optical)
         }
+        .contentMargins(.horizontal, Metrics.gutter, for: .scrollContent)
+        .scrollIndicators(.hidden)
+        // The glass swells past the row under his finger.
+        .scrollClipDisabled()
+        .chipScrollFade()
         .padding(.horizontal, -Metrics.gutter)
+        .motion(Motion.standard, value: filter)
     }
 
     private func filterChip(_ title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
@@ -184,17 +195,20 @@ struct PluginVoicePage: View {
             action()
         } label: {
             Text(title)
-                .font(isSelected ? .lineStrong : .line)
-                .foregroundStyle(isSelected ? Palette.fg : Palette.muted)
+                .font(.lineStrong)
+                .foregroundStyle(Palette.fg)
                 .fixedSize()
-                .padding(.horizontal, Metrics.Spacing.content)
+                .padding(.horizontal, Metrics.Spacing.l)
                 .frame(minHeight: Metrics.Search.chip)
-                .background(
-                    Capsule().fill(isSelected ? accent.opacity(0.24) : Palette.tile)
+                .glassEffect(
+                    isSelected
+                        ? .regular.tint(accent.opacity(Metrics.Opacity.faded)).interactive() : .control.interactive(),
+                    in: .capsule
                 )
-                .contentShape(.capsule)
+                .frame(minHeight: Metrics.tapTarget)
+                .contentShape(.rect)
         }
-        .buttonStyle(SpringPressStyle(pressedScale: 0.97))
+        .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
@@ -216,6 +230,7 @@ struct PluginVoicePage: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, Metrics.Spacing.xxl)
+            .appears(Motion.fade)
         } else {
             LazyVStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                 ForEach(filteredVoices) { voice in
@@ -228,6 +243,7 @@ struct PluginVoicePage: View {
                         onPlayToggle: { togglePlay(voice) },
                         onSelect: { select(voice) }
                     )
+                    .transition(Motion.fade)
                 }
             }
         }
@@ -244,6 +260,8 @@ struct PluginVoicePage: View {
     private func syncCatalog() {
         guard !voices.all.isEmpty else {
             languageGroups = []
+            genders = []
+            pitches = []
             availablePlaces = []
             filteredVoices = []
             return
@@ -285,12 +303,16 @@ struct PluginVoicePage: View {
     }
 
     private func recomputeFiltered() {
+        genders = LiveVoiceCatalog.genders(in: voices.all, forLanguage: filter.language)
+        pitches = LiveVoiceCatalog.pitches(in: voices.all, forLanguage: filter.language)
         availablePlaces = LiveVoiceCatalog.places(in: voices.all, forLanguage: filter.language)
         if let activePlace = filter.place, !availablePlaces.contains(activePlace) {
             filter.place = nil
             return
         }
-        filteredVoices = LiveVoiceCatalog.filter(voices.all, by: filter)
+        let found = LiveVoiceCatalog.filter(voices.all, by: filter)
+        // The first list arrives by itself; a filter's rows fade and close up.
+        if filteredVoices.isEmpty { filteredVoices = found } else { Motion.animate { filteredVoices = found } }
     }
 
     private func loadVoices() async {
@@ -298,14 +320,11 @@ struct PluginVoicePage: View {
             syncCatalog()
         }
         isLoading = voices.all.isEmpty
+        if isLoading { didLoad = true }
         defer { isLoading = false }
-        do {
-            try await voices.refresh()
-            failure = voices.all.isEmpty ? Self.noVoices : nil
-            syncCatalog()
-        } catch {
-            if voices.all.isEmpty { failure = Self.noVoices }
-        }
+        // A read that failed with a list on screen changes nothing on it; with none, the notice says so.
+        do { try await voices.refresh() } catch { return }
+        syncCatalog()
     }
 
     private func togglePlay(_ voice: LiveVoiceVoice) {
@@ -322,12 +341,15 @@ struct PluginVoicePage: View {
     }
 
     private func select(_ voice: LiveVoiceVoice) {
-        if let setting {
+        if let setting, selectedVoiceID?.lowercased() != voice.id.lowercased() {
+            failure = nil
+            picked = voice.id
             Task {
-                let result = await actions.changeSetting(setting, to: .string(voice.id), confirmed: false)
-                if let refusal = result.refusal {
-                    failure = refusal
-                }
+                let refusal = await actions.changeSetting(setting, to: .string(voice.id), confirmed: false).refusal
+                // A newer tap has its own answer.
+                guard picked == voice.id else { return }
+                picked = nil
+                if let refusal { failure = refusal }
             }
         }
         togglePlay(voice)
@@ -357,11 +379,13 @@ private struct VoicePickerRow: View {
                         Spinner(size: .small)
                     } else {
                         Glyph(isPlaying ? .stop : .play, size: isPlaying ? 14 : 18)
+                            .id(isPlaying)
+                            .transition(Motion.fade)
                     }
                 }
                 .foregroundStyle(isPlaying ? accent : Palette.fg)
                 .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
-                .glassEffect(Glass.bar.interactive(), in: .circle)
+                .glassEffect(.control.interactive(), in: .circle)
                 .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
                 .contentShape(.rect)
             }
@@ -392,8 +416,10 @@ private struct VoicePickerRow: View {
                         Glyph(.tick, size: 18)
                             .foregroundStyle(accent)
                             .accessibilityLabel("Selected")
+                            .appears(Motion.lands)
                     }
                 }
+                .motion(Motion.standard, value: isSelected)
                 .frame(minHeight: Metrics.Settings.row)
                 .contentShape(.rect)
             }

@@ -66,6 +66,13 @@ describe("chatgpt-live plugin", () => {
     ).not.toThrow();
     expect(OPENAI_REALTIME_VOICES.map((v) => v.id)).toContain("marin");
     expect(OPENAI_REALTIME_VOICES.map((v) => v.id)).toContain("cedar");
+    // A voice with no gender is found by no filter in the picker.
+    expect(OPENAI_REALTIME_VOICES.filter((v) => !v.gender)).toEqual([]);
+    for (const gender of ["female", "male"]) {
+      expect(
+        OPENAI_REALTIME_VOICES.filter((v) => v.gender === gender).length
+      ).toBeGreaterThan(1);
+    }
 
     const tickBuf = Buffer.from(buildSoftTickPcm(), "base64");
     expect(tickBuf.byteLength).toBe(960 * 2);

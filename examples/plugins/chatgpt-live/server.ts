@@ -54,21 +54,68 @@ export interface ListedVoice {
   name: string;
 }
 
+/** OpenAI names no genders: these are how each voice sounds, judged from its own samples. */
 export const OPENAI_REALTIME_VOICES: readonly ListedVoice[] = [
   {
     detail: "Natural and expressive (recommended)",
+    gender: "female",
     id: "marin",
     name: "Marin",
   },
-  { detail: "Warm and steady (recommended)", id: "cedar", name: "Cedar" },
-  { detail: "Balanced and neutral", id: "alloy", name: "Alloy" },
-  { detail: "Clear and confident", id: "ash", name: "Ash" },
-  { detail: "Soft and melodic", id: "ballad", name: "Ballad" },
-  { detail: "Warm and friendly", id: "coral", name: "Coral" },
-  { detail: "Smooth and resonant", id: "echo", name: "Echo" },
-  { detail: "Calm and measured", id: "sage", name: "Sage" },
-  { detail: "Bright and airy", id: "shimmer", name: "Shimmer" },
-  { detail: "Lively and versatile", id: "verse", name: "Verse" },
+  {
+    detail: "Warm and steady (recommended)",
+    gender: "male",
+    id: "cedar",
+    name: "Cedar",
+  },
+  {
+    detail: "Balanced and neutral",
+    gender: "neutral",
+    id: "alloy",
+    name: "Alloy",
+  },
+  {
+    detail: "Clear and confident",
+    gender: "male",
+    id: "ash",
+    name: "Ash",
+  },
+  {
+    detail: "Soft and melodic",
+    gender: "male",
+    id: "ballad",
+    name: "Ballad",
+  },
+  {
+    detail: "Warm and friendly",
+    gender: "female",
+    id: "coral",
+    name: "Coral",
+  },
+  {
+    detail: "Smooth and resonant",
+    gender: "male",
+    id: "echo",
+    name: "Echo",
+  },
+  {
+    detail: "Calm and measured",
+    gender: "female",
+    id: "sage",
+    name: "Sage",
+  },
+  {
+    detail: "Bright and airy",
+    gender: "female",
+    id: "shimmer",
+    name: "Shimmer",
+  },
+  {
+    detail: "Lively and versatile",
+    gender: "male",
+    id: "verse",
+    name: "Verse",
+  },
 ];
 
 export interface RealtimeSettings {

@@ -4,7 +4,7 @@
   "description": "Talk with Life out loud.",
   "appearance": {
     "symbol": "wave",
-    "accent": "#10A37F"
+    "accent": "#0285FF"
   },
   "capabilities": ["live_voice"],
   "command": ["bun", "server.ts"],

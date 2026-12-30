@@ -65,11 +65,14 @@ data class AskRequest(
     val reminder: ReminderAnswer? = null,
     /** This phone's reminder ringing sync (`PhoneRinging`, `reminder-ringing.ts`), alone. */
     val ringing: PhoneRinging? = null,
+    /** His "That was me" on a refused wake, alone: Life learns the voice and runs the request in it, once. */
+    val confirmVoice: ConfirmVoice? = null,
     /** His reaction to one of Life's entries, alone (A078). */
     val react: Reaction? = null,
     val press: PressAsk? = null,
 ) {
     @Serializable data class Reaction(val entry: Int, val with: String)
+    @Serializable data class ConfirmVoice(val entry: Int, val start: Double, val end: Double)
     @Serializable data class HandedStop(val entry: Int, val kind: String)
 }
 
@@ -196,6 +199,12 @@ suspend fun LifeAPI.answerReminderResult(answer: ReminderAnswer): ReminderAnswer
 suspend fun LifeAPI.ringing(request: PhoneRinging): PhoneRings {
     val text = askLife(AskRequest(ringing = request))
     return failingAsLifeError { wireJson.decodeFromString<PhoneRings>(text) }
+}
+
+/** "That was me" on a refused wake: whether Life took it. Safe to repeat. */
+suspend fun LifeAPI.confirmVoice(entry: Int, start: Double, end: Double): Boolean {
+    val text = askLife(AskRequest(confirmVoice = AskRequest.ConfirmVoice(entry, start, end)))
+    return failingAsLifeError { (wireJson.parseToJsonElement(text).jsonObject["state"] as? JsonPrimitive)?.contentOrNull == "added" }
 }
 
 /** Sends a reaction on a thread entry and requires explicit `{"done": true}` in the JSON response. */

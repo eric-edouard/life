@@ -466,9 +466,9 @@ public enum OwnerVoiceRecovery {
     }
 
     /// Inline state machine for confirming one validated candidate clip.
-    /// No error or refusal copy is ever surfaced to the user: confirm failures and rare refusals hide quietly.
+    /// No error or refusal copy is ever surfaced to the user: a rare refusal hides quietly, a lost call offers the pill again.
     public enum ConfirmState: Sendable, Equatable {
-        /// Quietly hidden after a failed or refused confirm.
+        /// Quietly hidden after a refused confirm.
         case hidden
         /// Valid candidate ready: shows the single "That was me" pill.
         case ready
@@ -485,8 +485,8 @@ public enum OwnerVoiceRecovery {
         }
     }
 
-    /// Runs confirmation and retries once automatically on a transient failure; if it still fails or is refused,
-    /// hides quietly (never surfaces an error state).
+    /// Runs confirmation and retries once automatically on a transient failure; if it still fails, goes
+    /// back to the pill, since the same tap is safe to repeat. A refusal hides quietly.
     @preconcurrency
     public static func confirmWithSingleRetry(
         _ attempt: @Sendable () async throws -> OwnerVoiceConfirmation
@@ -501,7 +501,7 @@ public enum OwnerVoiceRecovery {
             } catch let error as ServerClient.ClientError where error.refusesVoiceSetup {
                 return .hidden
             } catch {
-                if index == 1 { return .hidden }
+                if index == 1 { return .ready }
             }
         }
         return .hidden

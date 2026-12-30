@@ -71,7 +71,7 @@ object OwnerVoiceRecovery {
         val resultMessage: String? get() = if (this == Added) ADDED_MESSAGE else null
     }
 
-    /** Runs confirm with one automatic retry on transient failure; hides quietly on pairing change, cancellation, 403/404, or refusal. */
+    /** Runs confirm with one automatic retry on transient failure; then offers the pill again, the tap being safe to repeat; hides quietly on pairing change, cancellation, 403/404, or refusal. */
     suspend fun confirmWithSingleRetry(
         stillValid: () -> Boolean = { true },
         attempt: suspend () -> Boolean,
@@ -84,9 +84,9 @@ object OwnerVoiceRecovery {
                 return ConfirmState.Hidden
             } catch (e: LifeError) {
                 if (e is LifeError.Failed && e.refusesVoiceSetup) return ConfirmState.Hidden
-                if (index == 1) return ConfirmState.Hidden
+                if (index == 1) return ConfirmState.Ready
             } catch (_: Throwable) {
-                if (index == 1) return ConfirmState.Hidden
+                if (index == 1) return ConfirmState.Ready
             }
         }
         return ConfirmState.Hidden

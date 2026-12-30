@@ -532,6 +532,22 @@ class ThreadModel(
     }
 
     /** Life's record holds `ask` now, as its entry `entry`, in the same row. */
+    /** "That was me" on a refused wake: Life runs the request in it, which arrives as an entry of its own a moment later. */
+    suspend fun confirmVoice(rowId: String, start: Double, end: Double): Boolean {
+        val api = current() ?: return false
+        val number = entries.firstOrNull { it.id == rowId }?.entry ?: return false
+        val newest = entries.maxOf { it.entry ?: 0 }
+        val isAdded = api.confirmVoice(number, start, end)
+        if (isAdded) scope.launch {
+            repeat(15) {
+                if (!holds(api) || !isInFront || entries.any { (it.entry ?: 0) > newest }) return@launch
+                refresh()
+                pause(2_000)
+            }
+        }
+        return isAdded
+    }
+
     /**
      * Owner reaction on an answer or late reply (row A078): never queued behind asks.
      * Resolves active pairing FIRST, searches both `entries` and `lateReplies`, rolls back on failure/refusal,

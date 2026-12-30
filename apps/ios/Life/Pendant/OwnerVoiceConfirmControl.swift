@@ -9,8 +9,9 @@ import SwiftUI
 /// `OwnerVoiceCandidateBatcher` (makes no candidate requests of its own). Tapping plays `#4350`'s shared
 /// `ReadAlong` voice clip (19 pt timed-highlighting words, no speed row), prompts
 /// "Is this your voice? This helps Life recognize you next time.", and confirms `{ jobId, turnIndex, start, end }`
-/// via `ServerClient.confirmOwnerVoice` with one automatic retry on failure. Never re-runs the request and hides
-/// quietly on persistent failure or rare refusal (zero error states).
+/// with one automatic retry on failure, then its pill again; a rare refusal hides quietly (zero error states).
+/// By itself it only teaches the voice (`ServerClient.confirmOwnerVoice`); a refused wake in the thread gives its own
+/// `confirmAction`, which also runs the request.
 struct OwnerVoiceConfirmControl: View {
     let candidate: OwnerVoiceCandidate
     var actionLabel: String = OwnerVoiceRecovery.actionLabel
@@ -158,7 +159,8 @@ struct OwnerVoiceConfirmControl: View {
             guard !Task.isCancelled else { return }
             Motion.animate(Motion.standard) {
                 state = outcome
-                onConfirmFinished?(outcome)
+                // The pill again: nothing finished, and its clip is still needed.
+                if outcome != .ready { onConfirmFinished?(outcome) }
             }
         }
     }
