@@ -1,13 +1,14 @@
 import { z } from "zod";
 
 import { agentOf } from "../../agent-service-reads/agent-service-read";
+import { notDone } from "../../core/refused";
 import { same } from "../../core/secret";
 import { AGENT_TOOL_PORT } from "../../host/connector/connector-http";
-import { recordModelAttempt } from "../../models/ai-privacy";
+import { recordIsolatedModelAttempt } from "../../models/ai-privacy";
 import {
+  isolatedModelRefOf,
   readIsolatedModel,
-  readRouterKey,
-  ROUTERS,
+  readIsolatedModelGateway,
 } from "../../models/runtime-auth";
 import { activeTurnOf } from "../agent-turns/active-turns";
 import { isolatedAccessOf } from "../runtimes/isolated-access";
@@ -122,23 +123,17 @@ export async function isolatedProviderRequest(
       !live() ||
       signal.aborted ||
       (input.operation === "admit"
-        ? pin !== undefined || input.model !== `openrouter/${model}`
+        ? pin !== undefined || input.model !== isolatedModelRefOf(model)
         : !pin || input.body.model !== model)
     )
       return refuse();
     const route = await readIsolatedModel(model, pin?.host);
-    const { key, url } = ROUTERS.openrouter;
-    const secret = readRouterKey(key);
-    if (
-      secret === undefined ||
-      secret.length === 0 ||
-      !route ||
-      !route.isCurrent() ||
-      !live()
-    ) {
-      recordModelAttempt("openrouter", false, "blocked");
+    const gateway = readIsolatedModelGateway();
+    if (!gateway || !route || !route.isCurrent() || !live()) {
+      recordIsolatedModelAttempt(false, "blocked");
       return refuse();
     }
+    const { key: secret, url } = gateway;
     const { host } = route;
     if (input.operation === "admit") {
       access.route = { host, zdr: route.provider.zdr === true };
@@ -165,7 +160,7 @@ export async function isolatedProviderRequest(
     );
     if (!live() || !route.isCurrent()) return refuse();
     // Privacy: selected OpenRouter host sees this turn's messages and tools under the owner's route consent. Stop revokes access.
-    recordModelAttempt("openrouter", images, "attempted");
+    recordIsolatedModelAttempt(images, "attempted");
     const upstream = await fetch(url, {
       body,
       redirect: "manual",
@@ -193,7 +188,7 @@ export async function isolatedProviderRequest(
         async pull(stream) {
           try {
             const chunk = await reader.read();
-            if (!live()) throw new Error("Inactive agent grant");
+            if (!live()) throw notDone("Inactive agent grant");
             if (chunk.done) {
               release();
               stream.close();

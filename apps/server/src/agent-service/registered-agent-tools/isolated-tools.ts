@@ -7,6 +7,7 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { CHAT_LOOKUPS } from "../../core/agent-tool-wire";
 import { log } from "../../core/log";
+import { notDone } from "../../core/refused";
 import { same } from "../../core/secret";
 import { buildServer } from "../../host/http/mcp";
 import type { LifeServer } from "../../host/http/mcp-tool";
@@ -17,6 +18,7 @@ import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
 import { AGENT_TOOL_PREFIX, CONNECTOR_TOOL } from "../runtimes/tool-results";
 import type { AgentService } from "../store/agent-service-writes";
 import { registeredAgentToolServer } from "./agent-tool-mcp";
+import { isolatedToolRoleOf } from "./registered-agent-tool";
 
 // In-process scoped Life tool dispatch for isolated Pi runs (D05f revision 2): positive allowlist of read-only
 // reader-role context tools (`agent_service`) and `onlyLifeLookups` connector reads (`life_connector`) when
@@ -72,7 +74,7 @@ const isPlainRecord = (value: unknown): value is Record<string, unknown> => {
 const assertWithinLimit = (value: unknown, limitBytes: number): void => {
   const bytes = Buffer.byteLength(JSON.stringify(value), "utf8");
   if (bytes > limitBytes) {
-    throw new Error("Isolated tool response exceeds 2 MiB limit.");
+    throw notDone("Isolated tool response exceeds 2 MiB limit.");
   }
 };
 
@@ -83,7 +85,7 @@ function requireLiveGrant(
   live: () => boolean
 ): { hasAgentContextTools: boolean } {
   if (!live()) {
-    throw new Error("Isolated tool grant is no longer live.");
+    throw notDone("Isolated tool grant is no longer live.");
   }
   const active = activeTurnCredentialOf(service.db, grant.turnId);
   if (
@@ -96,14 +98,15 @@ function requireLiveGrant(
     active.turnId !== grant.turnId ||
     activeTurnOf(service.db, grant.turnId)?.isToolAccessClosed === true
   ) {
-    throw new Error("Isolated tool grant is no longer valid.");
+    throw notDone("Isolated tool grant is no longer valid.");
   }
   const agent = agentOf(service.db, grant.agentId);
   if (agent === null || agent.status !== "active") {
-    throw new Error("Isolated tool agent is not active.");
+    throw notDone("Isolated tool agent is not active.");
   }
-  if (agent.role !== null && agent.role !== "main") {
-    throw new Error("Isolated tool role is not permitted.");
+  const isolatedRole = isolatedToolRoleOf(agent);
+  if (!isolatedRole) {
+    throw notDone("Isolated tool role is not permitted.");
   }
   const turn = turnOf(service.db, grant.turnId);
   const assignment = assignmentOf(service.db, grant.assignmentId);
@@ -116,9 +119,9 @@ function requireLiveGrant(
     assignment.closed_at !== null ||
     (assignment.matter_id ?? undefined) !== (grant.subjectId ?? undefined)
   ) {
-    throw new Error("Isolated tool turn authority has ended.");
+    throw notDone("Isolated tool turn authority has ended.");
   }
-  return { hasAgentContextTools: agent.role === null };
+  return isolatedRole;
 }
 
 /** Reads a response body up to `limitBytes` UTF-8 bytes without unbounded buffering. */
@@ -145,7 +148,7 @@ async function readBoundedText(
             refused: error instanceof Error ? error.name : "cancel",
           });
         }
-        throw new Error("Isolated tool response exceeds 2 MiB limit.");
+        throw notDone("Isolated tool response exceeds 2 MiB limit.");
       }
       chunks.push(part.value);
       part = await reader.read();
@@ -174,11 +177,11 @@ function parseMcpJsonRpc(res: Response, body: string): Record<string, unknown> {
       dataLine !== undefined ? dataLine.slice(DATA_PREFIX.length).trim() : "";
   }
   if (raw === "") {
-    throw new Error("Empty MCP response.");
+    throw notDone("Empty MCP response.");
   }
   const parsed: unknown = JSON.parse(raw);
   if (!isPlainRecord(parsed)) {
-    throw new Error("Invalid MCP response.");
+    throw notDone("Invalid MCP response.");
   }
   return parsed;
 }
@@ -210,16 +213,16 @@ async function invokeMcp(
       { authInfo: { clientId, extra, scopes: [], token: "" } }
     );
     if (!res.ok) {
-      throw new Error(`MCP handler failed (${res.status}).`);
+      throw notDone(`MCP handler failed (${res.status}).`);
     }
     // Allow small JSON-RPC/SSE envelope overhead above the final response byte cap while still bounding reads.
     const raw = await readBoundedText(res, limitBytes + 64 * 1024);
     const parsed = parseMcpJsonRpc(res, raw);
     if ("error" in parsed && parsed.error !== undefined) {
-      throw new Error("MCP protocol error.");
+      throw notDone("MCP protocol error.");
     }
     if (!isPlainRecord(parsed.result)) {
-      throw new Error("Missing MCP result.");
+      throw notDone("Missing MCP result.");
     }
     return parsed.result;
   } finally {
@@ -249,7 +252,7 @@ function parseListedTools(
       typeof item.name !== "string" ||
       !allowed.has(item.name)
     ) {
-      throw new Error("Unexpected tool in isolated catalog.");
+      throw notDone("Unexpected tool in isolated catalog.");
     }
     tools.push({
       description: typeof item.description === "string" ? item.description : "",
@@ -275,7 +278,7 @@ function parseCallResult(
       item.type !== "text" ||
       typeof item.text !== "string"
     ) {
-      throw new Error("Unsupported content in isolated tool result.");
+      throw notDone("Unsupported content in isolated tool result.");
     }
     content.push({ text: item.text, type: "text" });
   }
@@ -323,7 +326,7 @@ export function isolatedToolsOf(
 
     if (operation === "list") {
       if (issuedNames !== undefined) {
-        throw new Error("Repeated tool discovery is not allowed.");
+        throw notDone("Repeated tool discovery is not allowed.");
       }
       const tools: IsolatedToolDefinition[] = [];
       if (hasAgentContextTools) {
@@ -370,7 +373,7 @@ export function isolatedToolsOf(
     }
 
     if (operation !== "call") {
-      throw new Error("Unsupported isolated tool operation.");
+      throw notDone("Unsupported isolated tool operation.");
     }
     const callName = raw.name;
     const callArgs = raw.arguments;
@@ -381,10 +384,10 @@ export function isolatedToolsOf(
     const serverName = matched?.groups?.server;
     const toolName = matched?.groups?.tool;
     if (serverName === undefined || toolName === undefined) {
-      throw new Error("Malformed isolated tool name.");
+      throw notDone("Malformed isolated tool name.");
     }
     if (issuedNames !== undefined && !issuedNames.has(callName)) {
-      throw new Error("Tool is not in the issued isolated catalog.");
+      throw notDone("Tool is not in the issued isolated catalog.");
     }
 
     let rawResult: Record<string, unknown>;
@@ -392,7 +395,7 @@ export function isolatedToolsOf(
       if (
         !(hasAgentContextTools && ISOLATED_AGENT_SERVICE_TOOLS.has(toolName))
       ) {
-        throw new Error("Disallowed agent_service tool.");
+        throw notDone("Disallowed agent_service tool.");
       }
       rawResult = await invokeMcp(
         registeredAgentToolServer(service, grant.agentId, grant, {
@@ -406,7 +409,7 @@ export function isolatedToolsOf(
       );
     } else if (serverName === "life_connector") {
       if (!(isReadingThisLife() && ISOLATED_CONNECTOR_TOOLS.has(toolName))) {
-        throw new Error("Disallowed life_connector tool.");
+        throw notDone("Disallowed life_connector tool.");
       }
       rawResult = await invokeMcp(
         buildServer("reads", { onlyLifeLookups: true }),
@@ -417,7 +420,7 @@ export function isolatedToolsOf(
         limitBytes
       );
     } else {
-      throw new Error("Unknown isolated tool server.");
+      throw notDone("Unknown isolated tool server.");
     }
 
     requireLiveGrant(service, grant, live);

@@ -489,3 +489,17 @@ function answerOf(
     text: reply.text,
   };
 }
+
+/** Prefixed model reference expected by the isolated provider admission check. */
+export const isolatedModelRefOf = (model: string): string =>
+  `openrouter/${model}`;
+
+/** Endpoint and API key for an isolated model turn, if configured. */
+export const readIsolatedModelGateway = ():
+  | { key: string; url: string }
+  | undefined => {
+  const { key, url } = ROUTERS.openrouter;
+  const secret = readRouterKey(key);
+  if (secret === undefined || secret.length === 0) return undefined;
+  return { key: secret, url };
+};

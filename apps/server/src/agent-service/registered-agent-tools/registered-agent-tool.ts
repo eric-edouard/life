@@ -79,6 +79,15 @@ export const agentToolRoleOf = (
 export const isReadsDoorOnly = (a: AgentRow | null): boolean =>
   a?.role === "plugin_chat";
 
+/** Whether agent `a` may use isolated tools, and whether it receives read-only agent context tools. */
+export const isolatedToolRoleOf = (
+  a: AgentRow | null
+): { hasAgentContextTools: boolean } | undefined => {
+  if (a === null || a.status !== "active") return undefined;
+  if (a.role !== null && a.role !== "main") return undefined;
+  return { hasAgentContextTools: a.role === null };
+};
+
 /** What each agent tool server role may do (`Caller.can`): the role policy, one row per role; a new role is one row. */
 export const capabilitiesOfRole: Record<AgentToolRole, CallerCapabilities> = {
   plugin_chat: {
