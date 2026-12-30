@@ -527,7 +527,7 @@ internal fun RemovedByYours() = BasicText(
 )
 
 /** Takes its room and nothing else while `isOn`: not drawn, not tappable, not read out. */
-internal fun Modifier.keepsRoomOnly(isOn: Boolean): Modifier = if (!isOn) this else layout { measurable, constraints ->
+internal fun Modifier.keepsRoomOnly(isOn: Boolean): Modifier = if (!isOn) this else clearAndSetSemantics {}.layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)
     layout(placeable.width, placeable.height) {}
 }
