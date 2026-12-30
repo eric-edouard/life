@@ -11,7 +11,7 @@ code:
   - apps/android/app/src/main/kotlin/com/ericedouard/life/signin/**
 ---
 
-When an agent needs a signed-in website, Life asks you on a sign-in card. Life opens a clean browser on your computer and types your credentials directly over a private pipe, so the agent does not see your password or two-factor code.
+When an agent needs a signed-in website, it first uses access it already has on your computer, such as a browser that is signed in or a login it can read in your password manager. Otherwise Life asks you on a sign-in card. Life then opens a clean browser on your computer and types your credentials directly over a private pipe, so the agent does not see your password or two-factor code.
 
 ## How sign-in works
 
