@@ -22,9 +22,14 @@ public struct LiveVoiceWords: View {
             withAnimation(reduceMotion ? nil : Motion.standard) { height = needed }
         }
         .frame(height: min(max(height ?? 0, heights.lowerBound), heights.upperBound))
-        .accessibilityElement()
-        .accessibilityLabel(words)
-        .accessibilityAddTraits(.updatesFrequently)
+        // Read from a SwiftUI element of its own: made from the UIKit view, it stays readable once the bar is hidden.
+        .accessibilityHidden(true)
+        .overlay {
+            Color.clear
+                .accessibilityElement()
+                .accessibilityLabel(words)
+                .accessibilityAddTraits(.updatesFrequently)
+        }
     }
 }
 

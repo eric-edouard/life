@@ -212,7 +212,7 @@
             let ready = [LiveVoiceEvent.ready(conversation: "lv_long", speed: 1.0)] + pause
             let mine = [LiveVoiceEvent.heard(text: "I was thinking")] + pause + [.heard(text: longMine)] + pause
             let grows = [LiveVoiceEvent.heard(text: longMine + "And bring the big umbrella.")] + pause
-            let answer = said(longAnswer, by: 3) + pause
+            let answer = said(longAnswer, by: 1) + pause
             switch selected {
             case "long-mine": return ready + mine
             case "long-answer": return ready + [.said(text: longAnswer)]
