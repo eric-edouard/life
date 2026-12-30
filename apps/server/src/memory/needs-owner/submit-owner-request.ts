@@ -6,6 +6,7 @@ import { newId } from "../../core/hash";
 import { appendJsonl } from "../../core/jsonl";
 import { LIFE_ASKER, OWNER_ASKER } from "../../core/life-names";
 import { log } from "../../core/log";
+import { keepSound } from "../../core/notification-sounds";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { notDone } from "../../core/refused";
 import { isOnlyWhatHeAsks } from "../../core/settings";
@@ -626,7 +627,14 @@ async function submitRequestForOwner(
       "quiet"
     ) !== true;
   const id = requestId ?? newId("dec");
-  const { draft: _asked, reviewFiles: _reviewInput, ...given } = ask; // Stored as Life resolved it.
+  const { draft: _asked, reviewFiles: _files, sound: _given, ...given } = ask; // Stored as Life resolved it.
+  const sound =
+    ask.sound === undefined
+      ? undefined
+      : await keepSound(ask.sound, {
+          // Only an agent working on this computer has files here to bring.
+          canReadFiles: resolveReviewFiles !== undefined,
+        });
   // The contest, the claim and the write in one turn across processes, the cards read again in it: a card it
   // withdraws, merges or replaces that changed since the first read (his edit, his answer, a send) refuses it, and
   // the agent reads again. The agent service's own writes (`claim`) run inside this turn, never the other way.
@@ -700,6 +708,7 @@ async function submitRequestForOwner(
           ...(reviewFiles !== undefined && reviewFiles.length > 0
             ? { reviewFiles }
             : {}),
+          ...(sound === undefined ? {} : { sound }),
           ...(subject !== undefined && subject !== "" ? { subject } : {}),
           ...(typed ? { origin: "typed" as const } : {}),
           ...(seenUpTo ? { seenUpTo } : {}),

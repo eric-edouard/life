@@ -2093,3 +2093,27 @@ test("Mac reminder taps through MCP persist Done, Later and Stop, each with its 
     writeSettings(SETTINGS, before);
   }
 });
+
+test("a reminder's own sound reaches the phone that rings it, and Undo puts the old one back", () => {
+  const { agentService } = setup();
+  const { db } = agentService;
+  at("2026-11-18T10:00:00Z");
+  const said = "remind me with a knock";
+  const { id } = changeReminder(
+    db,
+    { ...ONCE, sound: "default" },
+    said,
+    null
+  ).result;
+  expect(phoneRingsOf(db)[0]).toMatchObject({ id, sound: "default" });
+  const sound = `snd_${"a".repeat(16)}`;
+  change(db, { action: "change", reminder: id, said, sound });
+  expect(phoneRingsOf(db)[0]).toMatchObject({ sound });
+  // Another change leaves it, null clears it.
+  change(db, { action: "change", reminder: id, said, title: "Call them" });
+  expect(phoneRingsOf(db)[0]).toMatchObject({ sound });
+  change(db, { action: "change", reminder: id, said, sound: null });
+  expect(phoneRingsOf(db)[0]).not.toHaveProperty("sound");
+  answer(db, id, "undo");
+  expect(phoneRingsOf(db)[0]).toMatchObject({ sound });
+});

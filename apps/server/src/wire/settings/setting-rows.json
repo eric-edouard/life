@@ -1,5 +1,19 @@
 [
   {
+    "key": "phone.notificationSounds",
+    "label": "Sounds",
+    "section": "notifications",
+    "caption": "What each kind of notification plays.",
+    "default": {},
+    "info": {
+      "title": "Sounds",
+      "what": "Choose the sound of each kind of notification. A person, a chat or a messaging app can have its own.",
+      "effect": "Your phone plays it when the notification arrives. Muted and quiet notifications stay silent.",
+      "default": "Your phone’s own sound.",
+      "note": "Ask Life for a sound that isn’t listed and it can find or make one, under 30 seconds long."
+    }
+  },
+  {
     "key": "phone.notificationWording",
     "label": "Notification wording",
     "section": "notifications",

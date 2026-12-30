@@ -79,7 +79,7 @@ Left out until asked: trimming or volume controls, a sound per group member or p
 ## Milestones
 
 - [x] Plan reviewed (30 Dec: seven findings, folded in) · N0
-- [ ] Server: sounds, marks, setting, route · N1
+- [x] Server: sounds, marks, setting, route · N1
 - [ ] iPhone and Mac play them · N2
 - [ ] Android plays them · N3
 - [ ] Screens, after his pick · N4

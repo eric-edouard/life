@@ -1,5 +1,6 @@
 import { sliceWellFormedOf } from "../../core/clip-words";
 import { byInstant } from "../../core/clock";
+import type { NotificationSound } from "../../core/notification-sound";
 import { pushIdOf } from "../../core/push-id";
 import { notDone } from "../../core/refused";
 import { secretIn } from "../../core/secret";
@@ -20,7 +21,7 @@ import {
   personOfChat,
   previewOf,
 } from "./chat-list";
-import { foldedRefOf, isPast } from "./chat-marks";
+import { chatSoundOf, foldedRefOf, isPast } from "./chat-marks";
 import {
   hasAnyHidden,
   isChatHidden,
@@ -77,6 +78,8 @@ export type ChatNotificationPayload = {
     onText: string | null;
     senderName: string;
   } | null;
+  /** The sound chosen for this chat, its person or its network (`chatSoundOf`); absent: the phone's choice for messages. */
+  sound?: NotificationSound;
   source: SourceName;
   unreadNewCount: number;
 };
@@ -339,6 +342,16 @@ export function readChatNotificationOf(
     ? 0
     : Math.max(entry.unread, unreadInWindow, reaction !== null ? 1 : 0);
 
+  const sound = chatSoundOf(
+    {
+      chats: fold.marks,
+      people: fold.notify.people,
+      sources: fold.notify.sources,
+    },
+    entry.ref,
+    entry.summary.isGroup ? null : person,
+    entry.source
+  );
   return {
     canSend,
     cantSendReason,
@@ -353,6 +366,7 @@ export function readChatNotificationOf(
     person,
     pushId: chatPushIdOf(entry.ref),
     reaction,
+    ...(sound === undefined ? {} : { sound }),
     source: entry.source,
     unreadNewCount,
   };

@@ -56,6 +56,7 @@ import {
   createPromotableGateway,
   minimalGatewayRoutes,
 } from "./minimal-gateway";
+import { notificationSoundRoutes } from "./notification-sound-routes";
 import { phoneReportingRoute } from "./phone-reporting-route";
 import { pluginActionRoutes } from "./plugin-action-route";
 import { pluginChatRoutes } from "./plugin-chat-route";
@@ -513,6 +514,7 @@ export function publicPortRoutes(
     .route("/", macOverviewRoutes({ readOverview }))
     .route("/", hostUpdateRoutes())
     .route("/", notificationsTestRoute())
+    .route("/", notificationSoundRoutes())
     .route("/", codeSaveRoutes())
     .route("/", backupRoutes())
     .route("/", computerSignInRoutes())

@@ -72,6 +72,7 @@
           "apps/server/src/core/jsonl.ts",
           "apps/server/src/core/lock.ts",
           "apps/server/src/core/log.ts",
+          "apps/server/src/core/notification-sounds.ts",
           "apps/server/src/core/outputs.ts",
           "apps/server/src/core/paths.ts",
           "apps/server/src/core/pi-login.ts",

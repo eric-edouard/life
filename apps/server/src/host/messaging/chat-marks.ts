@@ -5,6 +5,12 @@ import { z } from "zod";
 import { clock } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { oneAtATimeAcross } from "../../core/lock";
+import type { NotificationSound } from "../../core/notification-sound";
+import { SoundInput } from "../../core/notification-sound";
+import {
+  keepSound,
+  listNotificationSounds,
+} from "../../core/notification-sounds";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { notDone } from "../../core/refused";
 import type { GroupNotifications } from "../../core/settings-schema";
@@ -34,7 +40,7 @@ import {
 /**
  * One change of chat marks (`change_local_chat_state`): exactly one scope, `chats`, `person`, `matter`, `source` or `filter`.
  * Each field applies to every chat listed but `readInLifeThrough` (a `msg:` ref), which each chat carries; `null` clears a
- * pin, a mute or a notify (back to the default: a chat's person's, then its network's, then `on`). `hiddenInLife` toggles
+ * pin, a mute, a sound or a notify (back to the default: a chat's person's, then its network's, then `on`). `hiddenInLife` toggles
  * reversible visibility for a chat, person or matter without altering data, capture or independent marks. `filter`, alone,
  * changes one of his chat filters (`ChatFilterChange`).
  */
@@ -61,6 +67,7 @@ export const ChatMarksChange = z
     notify: ChatNotify.nullish(),
     person: z.string().startsWith("person:").nullish(),
     pinned: z.int().min(1).nullish(),
+    sound: SoundInput.nullish(),
     source: SourceName.nullish(),
     unhide: z.array(z.string().startsWith("msg:")).optional(),
   })
@@ -171,13 +178,14 @@ const isFoldedArchivedOf = (
 /**
  * Several chats' marks as one (a merged row, or stored keys that fold to one chat): the smallest pin, the latest mute
  * (`"always"` wins), marked unread if any is, archived only when every one is (else unarchived when one was), every
- * hidden message, the first notify.
+ * hidden message, the first notify and sound.
  */
 export function foldedMarksOf(list: readonly ChatMarks[]): ChatMarks {
   const pins = list.flatMap((m) => m.pinned ?? []);
   const mutes = list.flatMap((m) => m.mutedUntil ?? []);
   const hidden = [...new Set(list.flatMap((m) => m.hidden ?? []))];
   const notify = list.find((m) => m.notify)?.notify;
+  const sound = list.find((m) => m.sound)?.sound;
   let mutedUntil: ChatMarks["mutedUntil"];
   if (mutes.includes("always")) {
     mutedUntil = "always";
@@ -195,6 +203,7 @@ export function foldedMarksOf(list: readonly ChatMarks[]): ChatMarks {
     ...(mutedUntil !== undefined && mutedUntil !== "" ? { mutedUntil } : {}),
     ...(notify ? { notify } : {}),
     ...(pins.length > 0 ? { pinned: Math.min(...pins) } : {}),
+    ...(sound ? { sound } : {}),
   };
 }
 
@@ -286,6 +295,20 @@ export const messageNotifyOf = (
   return "on";
 };
 
+/**
+ * The sound chosen for a chat's messages: its own, else its 1:1 person's, else its network's; none when nothing is chosen,
+ * and the kind's (`phone.notificationSounds`) or the phone's own plays. Never a level: what is silent stays silent. Pure.
+ */
+export const chatSoundOf = (
+  marks: Pick<ChatMarksFile, "chats" | "people" | "sources">,
+  ref: string,
+  person: string | null,
+  source: SourceName
+): NotificationSound | undefined =>
+  marks.chats[ref]?.sound ??
+  (person !== null ? marks.people[person]?.sound : undefined) ??
+  marks.sources[source]?.sound;
+
 /** Where Life read each chat through, under its chat ref as its source names it now; two stored keys of one chat take the later. */
 export function readChatReadThrough(messaging = messagingNow) {
   const messagingOf = readOnceEach(messaging);
@@ -298,6 +321,11 @@ export function readChatReadThrough(messaging = messagingNow) {
   }
   return { chats, seq: file.seq };
 }
+
+/** A change whose sound is one Life keeps (`keepSound`). */
+type KeptChange = Omit<ChatMarksChange, "sound"> & {
+  sound?: NotificationSound | null;
+};
 
 /** Refuses `c` with words when its shape is wrong, before anything is read. */
 function checkChange(c: ChatMarksChange) {
@@ -320,16 +348,14 @@ function checkChange(c: ChatMarksChange) {
     c.pinned,
     c.unhide,
   ].some((v) => v !== undefined);
-  if (
-    c.filter &&
-    (isChatOnly || c.notify !== undefined || c.hiddenInLife !== undefined)
-  ) {
+  const isNotifying = c.notify !== undefined || c.sound !== undefined;
+  if (c.filter && (isChatOnly || isNotifying || c.hiddenInLife !== undefined)) {
     throw notDone("filter takes no other scope or mark.");
   }
   if (
     c.matter !== undefined &&
     c.matter !== "" &&
-    (isChatOnly || c.notify !== undefined || c.hiddenInLife === undefined)
+    (isChatOnly || isNotifying || c.hiddenInLife === undefined)
   ) {
     throw notDone("matter takes only hiddenInLife.");
   }
@@ -339,14 +365,14 @@ function checkChange(c: ChatMarksChange) {
     c.source !== "" &&
     c.hiddenInLife !== undefined
   ) {
-    throw notDone("source takes only notify.");
+    throw notDone("source takes only notify and sound.");
   }
   if (c.person === "person:me" && c.hiddenInLife === true) {
     throw notDone("you cannot hide yourself in Life.");
   }
   if (!c.chats && isChatOnly) {
     throw notDone(
-      "Marks are per chat; a person or a network takes only notify."
+      "Marks are per chat; a person or a network takes only notify and sound."
     );
   }
 }
@@ -388,7 +414,7 @@ function pin(
 /** One chat's marks after `c` (every field but the pin, which is the order's). */
 function chatMarksAfter(
   m: ChatMarks,
-  c: ChatMarksChange,
+  c: KeptChange,
   source: string
 ): ChatMarks {
   const next: ChatMarks = { ...m };
@@ -404,6 +430,9 @@ function chatMarksAfter(
   }
   if (c.notify !== undefined) {
     next.notify = c.notify ?? undefined;
+  }
+  if (c.sound !== undefined) {
+    next.sound = c.sound ?? undefined;
   }
   if (c.hiddenInLife !== undefined) {
     next.hiddenInLife = c.hiddenInLife ? true : undefined;
@@ -427,7 +456,7 @@ function chatMarksAfter(
 }
 
 /** The lines an action log shows for `c` over `before`, one per mark he set; a read (with its unread mark cleared) and an unhide show none. */
-function ownerChangeLinesOf(c: ChatMarksChange, before: ChatMarksFile) {
+function ownerChangeLinesOf(c: KeptChange, before: ChatMarksFile) {
   const isRead =
     c.chats?.some(
       (x) =>
@@ -462,6 +491,11 @@ function ownerChangeLinesOf(c: ChatMarksChange, before: ChatMarksFile) {
   }
   if (c.notify !== undefined) {
     lines.push(`notify set to ${c.notify ?? "default"}`);
+  }
+  if (c.sound !== undefined) {
+    const name =
+      listNotificationSounds().find((s) => s.id === c.sound)?.name ?? c.sound;
+    lines.push(name === null ? "sound cleared" : `sound set to ${name}`);
   }
   if (c.filter) {
     lines.push(filtersAfter(chatFiltersOf(before), c.filter).line);
@@ -541,6 +575,7 @@ function compactPersonMarks(m: PersonMarks): PersonMarks | undefined {
   const next: PersonMarks = {
     ...(m.hiddenInLife ? { hiddenInLife: true } : {}),
     ...(m.notify ? { notify: m.notify } : {}),
+    ...(m.sound ? { sound: m.sound } : {}),
   };
   return Object.keys(next).length > 0 ? next : undefined;
 }
@@ -548,7 +583,7 @@ function compactPersonMarks(m: PersonMarks): PersonMarks | undefined {
 /** The marks after `c` over `before`, refused with words as a whole (a scope, a hide, the ceiling). */
 function marksAfter(
   before: ChatMarksFile,
-  c: ChatMarksChange,
+  c: KeptChange,
   canonOf?: (ref: string) => string
 ): ChatMarksFile {
   checkChange(c);
@@ -571,7 +606,7 @@ function marksAfter(
     const canon = canonOf ?? ((ref: string) => ref);
     const target = c.hiddenInLife !== undefined ? canon(c.person) : c.person;
     if (c.hiddenInLife === false) {
-      // Clear hiddenInLife on the canonical key and any merged aliases while preserving each key's notify choice.
+      // Clear hiddenInLife on the canonical key and any merged aliases while preserving each key's notify and sound.
       for (const [key, entry] of Object.entries(after.people)) {
         if (key === target || canon(key) === target) {
           const { hiddenInLife: _, ...rest } = entry;
@@ -588,6 +623,7 @@ function marksAfter(
     const updated: PersonMarks = {
       ...existing,
       ...(c.notify !== undefined ? { notify: c.notify ?? undefined } : {}),
+      ...(c.sound !== undefined ? { sound: c.sound ?? undefined } : {}),
       ...(c.hiddenInLife === true ? { hiddenInLife: true } : {}),
     };
     const compact = compactPersonMarks(updated);
@@ -621,12 +657,22 @@ function marksAfter(
     c.source !== undefined &&
     c.source !== null &&
     c.source !== "" &&
-    c.notify !== undefined
+    (c.notify !== undefined || c.sound !== undefined)
   ) {
-    const { [c.source]: _, ...sources } = after.sources;
-    after.sources = c.notify
-      ? { ...sources, [c.source]: { notify: c.notify } }
-      : sources;
+    const { [c.source]: was, ...sources } = after.sources;
+    // Each alone: a sound chosen never touches the drafts' level, nor the level the sound.
+    const notify = c.notify === undefined ? was?.notify : c.notify;
+    const sound = c.sound === undefined ? was?.sound : c.sound;
+    after.sources =
+      notify || sound
+        ? {
+            ...sources,
+            [c.source]: {
+              ...(notify ? { notify } : {}),
+              ...(sound ? { sound } : {}),
+            },
+          }
+        : sources;
   }
   const marked = (f: ChatMarksFile): number => Object.keys(f.chats).length;
   if (marked(after) > MARKED_CHATS_MAX && marked(after) > marked(before)) {
@@ -641,7 +687,7 @@ function marksAfter(
 export const LIST_SCOPE = "list";
 
 /** The scopes `c` names: its chats as listed, or its one person, matter or network, or the list. */
-const scopesOf = (c: ChatMarksChange) => {
+const scopesOf = (c: KeptChange) => {
   if (c.chats) {
     return [...new Set(c.chats.map((x) => x.chat))];
   }
@@ -682,7 +728,7 @@ export function raiseChatMarks(file: ChatMarksFile, scopes: readonly string[]) {
 function writeMarks(
   before: ChatMarksFile,
   after: ChatMarksFile,
-  c: ChatMarksChange,
+  c: KeptChange,
   by: ChatMarksBy
 ) {
   const scopes = scopesOf(c);
@@ -721,18 +767,24 @@ export async function changeLocalChatState(
     hasPerson && change.hiddenInLife !== undefined
       ? (canonOf ?? (await readPeople()).canon)
       : canonOf;
-  const normalizedChange: ChatMarksChange =
+  checkChange(change);
+  // Kept before the marks' turn: reading and converting a file takes a while.
+  const sound =
+    change.sound === undefined || change.sound === null
+      ? change.sound
+      : await keepSound(change.sound, { canReadFiles: "said" in by });
+  const normalizedChange: KeptChange =
     hasPerson &&
     change.person !== undefined &&
     change.person !== null &&
     change.hiddenInLife !== undefined &&
     resolvedCanon !== undefined
-      ? { ...change, person: resolvedCanon(change.person) }
-      : change;
+      ? { ...change, person: resolvedCanon(change.person), sound }
+      : { ...change, sound };
   return await inChatMarksTurn(() => {
     const messagingOf = readOnceEach(messaging);
     // Stored keys and the change's refs both as their sources name the chats now, so the write lands on the keys a read shows.
-    const c: ChatMarksChange = normalizedChange.chats
+    const c: KeptChange = normalizedChange.chats
       ? {
           ...normalizedChange,
           chats: normalizedChange.chats.map((x) => ({

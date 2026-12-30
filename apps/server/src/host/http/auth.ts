@@ -252,6 +252,7 @@ export const PUBLIC_PORT_ROUTES: Readonly<
     "/plugins/propose-action",
     "/host-update",
     "/notifications-test",
+    "/notification-sounds/:id",
     "/code-saves",
     "/backup",
     "/backup/start",

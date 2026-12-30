@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { NotificationSound } from "../core/notification-sound";
 import { SourceName } from "../core/source-name";
 import { isoDateTime } from "./fields";
 
@@ -55,18 +56,26 @@ export const ChatMarks = z
     mutedUntil: z.union([isoDateTime, z.literal("always")]).optional(),
     notify: ChatNotify.optional(),
     pinned: z.int().min(1).optional(),
+    sound: NotificationSound.optional(),
   })
   .strict();
 
 export type ChatMarks = z.infer<typeof ChatMarks>;
 
-const NotifyOnly = z.object({ notify: ChatNotify }).strict();
+/** A network's marks: `notify`, its drafts' level alone, and `sound`, what a message there plays. */
+const SourceMarks = z
+  .object({
+    notify: ChatNotify.optional(),
+    sound: NotificationSound.optional(),
+  })
+  .strict();
 
-/** A person's Life-only marks: independent notification level and reversible visibility hide. */
+/** A person's Life-only marks: independent notification level and sound, and reversible visibility hide. */
 export const PersonMarks = z
   .object({
     hiddenInLife: z.literal(true).optional(),
     notify: ChatNotify.optional(),
+    sound: NotificationSound.optional(),
   })
   .strict();
 
@@ -95,7 +104,7 @@ export const ChatMarksFile = z
     matters: z.record(z.string(), MatterMarks).optional(),
     people: z.record(z.string(), PersonMarks),
     seq: z.int().min(0),
-    sources: z.partialRecord(SourceName, NotifyOnly),
+    sources: z.partialRecord(SourceName, SourceMarks),
   })
   .strict();
 

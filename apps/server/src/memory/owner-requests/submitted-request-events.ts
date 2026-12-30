@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { NotificationSound } from "../../core/notification-sound";
 import { permissionsHelperPath } from "../../core/platform";
 import { payments } from "../../payments/backend";
 import { InstructionId, isoDateTime } from "../../records/fields";
@@ -63,6 +64,8 @@ export const SubmittedRequestDetails = Ask.extend({
   schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
   /** His typed card's: the newest message his phone showed when he started typing, and those shown in its second (`Cursor`): "someone wrote since" counts from it (`sinceOf`). */
   seenUpTo: Cursor.optional(),
+  /** What its notification plays, as Life keeps it (`keepSound`). */
+  sound: NotificationSound.optional(),
   /** An agent ask's seen chat cursor, or a hand-edit copy's or remainder's original cursor: where "someone wrote since" had reached, carried whole (`sinceOf`). */
   since: Cursor.optional(),
   /** The fingerprint of its matter's cited sources when asked (`sourceVersionsOf`), the agent service's: a card on the same matter after his Drop or Discard is asked again only once it changed (`repeatProblemOf`). Cards before 3 Dec 2026, or off a matter, have none. */

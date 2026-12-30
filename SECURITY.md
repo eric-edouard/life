@@ -46,6 +46,7 @@ agents that act for him. This page says what it protects and what it does not.
   writes no Keychain item; one an older Life left there is still handed to the helper in its environment.
 - Messaging's Life-only state under `LIFE_STATE_DIR`: `chat-marks.json`, `chat-read-through.json`, `portal-joins.json`,
   `imessage-automation.json` (what its live test proved, and the ids of the rows it made) and `imessage-cli/` (the pinned tool),
+  `notification-sounds/` (sounds made or brought for his notifications),
   `style-wants.jsonl` (the styles a read wanted made), `draft-files/` (a typed card's files, until no card names one),
   `send-files/` (one send's own copy of a card's files, until that send ends; in no export or backup);
   the chat file token's key, `chatFileKey`, beside `pushIdKey`; and the double-puppet registration, in `BRIDGES` (Life's
@@ -834,6 +835,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   routes to a worker on his default agent runtime even while Only what I ask for is on. Its runtime receives the chat
   words, style and related records the worker reads, like any matter. Turn it off in Messaging settings or by asking Life.
   The same explicit approval is required before a send.
+- Notification sounds (`GET /notification-sounds/<id>`, `host/http/notification-sound-routes.ts`): the audio of a sound he or Life
+  chose, to his own apps on their token only, never a paired agent. Nothing about a sound goes to Apple, Google or the relay: a push
+  still names the default one, and the phone puts the chosen one on itself. Off: choose no sound.
 - His chats in Messaging (`read_chat_list`, `read_messaging_chat_page`, `read_message_versions`, `search_chat_messages`,
   `adapt_message_to_chat_language`, `/chat-files`, chat pictures, voice-note timings: `read_voice_note_transcript`): to his apps on his token only, never a paired agent, except that his registered agents (the main session, workers and read-only turns, excluding narrow roles) also read budgeted, redacted chat lists with `read_chat_list` (previews, drafts and filter reasons passed through `redact()`, UI fields stripped, `includeHidden` refused) and search exact words with `search_chat_messages`, whose results reach their model's provider like any read, without deleted or hidden chats (`includeHidden` is refused to them; his yes of 28 Dec 2026; off: his `agentService` switch): his phone over
   the Mac link (end to end encrypted), and any app on his token that is a chat with a model (his Claude or ChatGPT

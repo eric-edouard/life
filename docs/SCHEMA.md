@@ -963,10 +963,10 @@ migrated.
 
 `LIFE_STATE_DIR/chat-marks.json`, written whole by its one writer, `changeLocalChatState` (`host/messaging/chat-marks.ts`; schema
 `records/chat-mark.ts`): `{seq, changed: [{seq, scope}], filters?: [{id, on, words}], chats: {<chat ref>: {pinned?, mutedUntil?,
-archived?, markedUnread?, hidden?, notify?}}, people: {<person ref>: {notify}}, sources: {<source>: {notify}}}`. `pinned`
+archived?, markedUnread?, hidden?, notify?, sound?}}, people: {<person ref>: {notify?, sound?}}, sources: {<source>: {notify?, sound?}}}`. `pinned`
 is an order (1 the top), `mutedUntil` an instant or `"always"` (a past instant reads as unmuted), `archived` `true`
 (he archived it) or `false` (he unarchived it, which beats every filter), `hidden` at most 500 read ids, `notify`
-`on`, `quiet` or `off`; an unset mark is absent. `filters` holds his chat filters once he changed one (at most 10, `words`
+`on`, `quiet` or `off`, `sound` a notification sound (below); an unset mark is absent. `filters` holds his chat filters once he changed one (at most 10, `words`
 at most 300 characters): absent, the default (ads, on); empty, he removed them all; its scope in `changed` is `list`. `seq` rises with each write and `changed` keeps its last
 200 scopes. At most 4,000 chats carry a mark. `LIFE_STATE_DIR/chat-read-through.json`, by the same writer under the
 same lock: `{seq, chats: {<chat ref>: {at, id}}}`, where Life read a chat through, kept only past the network's own.
@@ -978,6 +978,13 @@ listed the chat again by itself. Rebuildable: without it every chat is listed an
 `chat-marks.json`'s `seq`, the chat in `changed`.
 Keys are chat refs as written, folded through their source's `readChatKeyOf` when read. State: never rebuilt, migrated by
 hand or exported away.
+
+## Notification sounds (not in memory/)
+
+`LIFE_STATE_DIR/notification-sounds/`, written by `keepSound` alone (`core/notification-sounds.ts`) under its own lock: `<id>.wav`
+(mono or stereo 16-bit PCM, under 30 s), `id` being `snd_` and 16 hex of the file's SHA-256, and `index.json`, each id's name. The
+five Life ships are read from `assets/notification-sounds/`, never copied. A file is never changed or removed: a mark, a setting
+(`phone.notificationSounds`), a card or a reminder may name it. `default` is the device's own sound and has no file.
 
 ## iMessage automation (not in memory/)
 

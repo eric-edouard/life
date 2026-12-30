@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 
 import { rowsOf } from "../../core/jsonl";
+import { listNotificationSounds } from "../../core/notification-sounds";
 import { SECRETS, writeSecret } from "../../core/secret";
 import { HIDDEN_MAX } from "../../records/chat-mark";
 import { OwnerChange } from "../../records/owner-change";
@@ -17,6 +18,7 @@ import {
   ChatMarksChange,
   changeLocalChatState,
   chatNotifyOf,
+  chatSoundOf,
   foldedMarksOf,
   MARKED_CHATS_MAX,
   messageNotifyOf,
@@ -608,4 +610,80 @@ test("messageNotifyOf: mute > chat > 1:1 person > groupDefault > on, and network
   );
   expect(messageNotifyOf(marks, CAI, "person:ana", true, "off")).toBe("off");
   expect(messageNotifyOf(marks, BEN, null, true, "off")).toBe("quiet");
+});
+
+describe("sounds", () => {
+  const idOf = (name: string) =>
+    listNotificationSounds().find((s) => s.name === name)?.id;
+  const soundOf = (person: string | null = "person:ben") =>
+    chatSoundOf(readChatMarks(), BEN, person, "whatsapp");
+
+  test("the chat's own plays before its person's, before its network's", async () => {
+    await change({ sound: "Drop", source: "whatsapp" });
+    expect(soundOf()).toBe(idOf("Drop"));
+    await change({ person: "person:ben", sound: "Glass" });
+    expect(soundOf()).toBe(idOf("Glass"));
+    // A group has no one person.
+    expect(soundOf(null)).toBe(idOf("Drop"));
+    await change({ chats: [{ chat: BEN }], sound: "default" });
+    expect(soundOf()).toBe("default");
+    await change({ chats: [{ chat: BEN }], sound: null });
+    await change({ person: "person:ben", sound: null });
+    await change({ sound: null, source: "whatsapp" });
+    expect(soundOf()).toBeUndefined();
+    expect(marksFile()).toMatchObject({ chats: {}, people: {}, sources: {} });
+  });
+
+  test("a sound and a level are set and cleared apart, on a network and a person", async () => {
+    await change({ sound: "Drop", source: "whatsapp" });
+    expect(chatNotifyOf(readChatMarks(), BEN, null, "whatsapp")).toBe("on");
+    await change({ notify: "quiet", source: "whatsapp" });
+    await change({ notify: null, source: "whatsapp" });
+    expect(marksFile().sources).toEqual({ whatsapp: { sound: idOf("Drop") } });
+    await change({ notify: "off", source: "whatsapp" });
+    await change({ sound: null, source: "whatsapp" });
+    expect(marksFile().sources).toEqual({ whatsapp: { notify: "off" } });
+
+    await change({ notify: "quiet", person: "person:ben" });
+    await change({ person: "person:ben", sound: "Knock" });
+    await change({ notify: null, person: "person:ben" });
+    expect(marksFile().people).toEqual({
+      "person:ben": { sound: idOf("Knock") },
+    });
+  });
+
+  test("his words may bring a file, an app's tap may not; the action log names the sound", async () => {
+    const path = `${import.meta.dir}/../../../../../assets/notification-sounds/Marimba.wav`;
+    await change(
+      { person: "person:ben", sound: path },
+      { from: "spoken", said: "make Ben sound like a marimba" }
+    );
+    expect(marksFile().people["person:ben"].sound).toBe(idOf("Marimba"));
+    expect(rowsOf(OWNER_CHANGES, OwnerChange).at(-1)?.what).toBe(
+      "sound set to Marimba"
+    );
+    const before = marksFile();
+    for (const [sound, by] of [
+      [path, PHONE],
+      ["Trumpet", { from: "spoken", said: "a trumpet" }],
+    ] as const) {
+      await change({ person: "person:ben", sound }, by).then(
+        () => expect.unreachable(),
+        (error: unknown) => expect(String(error)).toContain("no sound")
+      );
+    }
+    expect(marksFile()).toEqual(before);
+  });
+
+  test("a sound is no mark of a filter or a Matter", async () => {
+    for (const scope of [
+      { filter: { words: "ads" } },
+      { hiddenInLife: true, matter: "matter_made_up" },
+    ]) {
+      await change({ ...scope, sound: "Drop" }).then(
+        () => expect.unreachable(),
+        (error: unknown) => expect(String(error)).toContain("takes")
+      );
+    }
+  });
 });

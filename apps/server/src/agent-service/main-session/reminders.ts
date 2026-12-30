@@ -609,6 +609,7 @@ export const reminderLineOf = (db: Database, r: Reminder) => {
     ...(r.again_minutes === null
       ? {}
       : { ringsAgainEveryMinutes: r.again_minutes }),
+    ...(r.sound === null ? {} : { sound: r.sound }),
     ...(r.stale_minutes === null
       ? {}
       : { stopsMatteringAfterMinutes: r.stale_minutes }),

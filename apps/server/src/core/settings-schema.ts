@@ -11,6 +11,7 @@ import {
   SelectionOption,
   SettingSelection,
 } from "./model-selection";
+import { KindSounds } from "./notification-sound";
 import { Preferences } from "./preferences";
 import { Reporting } from "./reporting-consent";
 import { SourceName } from "./source-name";
@@ -380,6 +381,8 @@ export const Settings = z
         haptics: z.boolean().optional(),
         /** How Messaging lists his chats: one row per chat, or one per person, their 1:1 chats merged. */
         messagingRows: z.enum(["chat", "person"]).optional(),
+        /** What each kind of notification plays; a chat's, a card's or a reminder's own sound comes first. */
+        notificationSounds: KindSounds.optional(),
         notificationWording: z
           .strictObject({
             answer: notificationFields,
