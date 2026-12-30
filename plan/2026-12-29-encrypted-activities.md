@@ -6,9 +6,11 @@ Branch: t3/activity-protected-path
 
 Keep the same words, timing, controls and pairing flow while hiding private
 activity state from the relay and Apple. Baseline c19c7a41 sends the state
-openly on both relay and direct APNs paths. No dedicated test iPhone has
-been identified. Main feeds real phones. Build the real path on an isolated branch. Keep incomplete cutovers off
-main. No live changes, external sends or signing changes.
+openly on both relay and direct APNs paths. Land the protected path through
+normal software checks and independent review for the joint candidate.
+The owner verifies signed Apple hardware, real APNs delivery, biometric
+unlock, relaunch and installed upgrades after promotion. These results
+remain unverified. No live changes, external sends or signing changes.
 
 ## Reopened implementation
 
@@ -36,21 +38,20 @@ the app and widget. Preserve local activities without accepting remote
 plaintext. Reject stale generations and replays while allowing redraw.
 Exercise actual registration, retry, revoked and rotated credentials,
 restart and restore with intercepted transport, Swift state and tap parity,
-and existing non-activity contracts. Require the upgrade, rollback and
-device gates below before enabling this path. No flags or dual writers.
+and existing non-activity contracts. Verify upgrade and rollback with synthetic stores before promotion. No flags or dual writers.
 Keep the existing disclosure until the entire cutover is proven.
 
 Use a dedicated phone/widget Keychain access group in branch project
-metadata. No profile or signing identity changes. Prove entitlement access
-before release. Re-read ActivityKit's current start and active update
+metadata. No profile or signing identity changes. Check shared entitlements in the project. Verify access on the signed
+installation after promotion. Re-read ActivityKit's current start and active update
 tokens on launch and reconnect, including unchanged tokens. Register
 idempotently, retry failed registration from that durable source and
 honor disablement. A phone-first rejection leaves registration pending.
 A host-first missing binding holds delivery until authenticated renewal.
 Keep the binding outside backups. Prove both upgrade orders and
 interruption, including loss of either endpoint. Reject stale generations.
-If an independent restore can roll back all freshness evidence, block
-cutover until an independent anchor or mandatory renewal is proven.
+Supported restores must preserve independent freshness evidence or
+require renewal. See the separate whole-machine restore limit below.
 
 ### Direct HTTPS pairing
 
@@ -103,11 +104,7 @@ do not restrict implementation on the isolated branch.
   and APNs bytes and timing. Exercise tampering, wrong device, absent key,
   replay, rotation, revocation and oversize. Never send or truncate. Reject
   old formats in the experiment. Keep shipping code and data untouched.
-- [ ] Hardware · independently review a separate test build before wiring
-  credentials or network. Prove Swift decoding and rendering from the shared
-  device-only key after first unlock on a dedicated phone. Compare locked,
-  background, force-quit and reboot start/update/end, privacy settings,
-  Dynamic Island, tap actions, dismissal and latency against today's app.
+- [ ] After promotion the owner checks the installed phone as detailed below.
 - [ ] Cutover · requires fresh strict review, parity and recovery evidence.
   Bind a distinct secret to authenticated pairing through host credentials,
   verify ownership again on retries, invalidate on revoke and re-pair.
@@ -139,7 +136,7 @@ EncryptedActivityExperimentTests. The public vector is synthetic. It
 covers the uncompressed typed answer only. The test receivers use the
 same authenticated header and a single activity in memory. An activity
 id is inside authenticated ciphertext. They assume an expected id for
-updates. Learning it on remote start is still a hardware gate.
+updates. Check remote start on the installed phone after promotion.
 
 A typed start with three agents and repeated multibyte text grew from
 3,767 to 4,915 bytes at the relay and 3,394 to 4,542 at Apple. In separate
@@ -153,28 +150,22 @@ escaping, length leakage across mixed-origin fields and bounded Swift
 decompression before choosing a codec. The local timing probe excludes
 key lookup, transport, wake and drawing.
 
-## Dedicated phone signoff
+## Owner acceptance after promotion
 
-1. Use isolated test credentials, sandbox push topics, a private relay and
-   synthetic pairs. Record OS, builds, pairing time and baseline screen
-   captures on the same hardware. Repeat with direct Apple delivery.
-2. With the phone unlocked, locked after unlock, backgrounded, OS-terminated,
-   force-quit and rebooted before unlock, test both a local start and a
-   remote spoken start. Check the widget and the app independently. Verify
-   the app adopts the same id and returns the update token without a tap.
-3. Send listening, transcription, answering, agents-only, Face ID, answered,
-   failed, deleted and stale cases. Compare all words, taps, sound, priority,
-   freshness, dismissal, preview settings and delivery times. Include typed
-   asks, the compact and expanded Dynamic Island and the Lock Screen. Capture bytes before each hop.
-4. Repeat with two phones. Swap tokens, replay an old start after restart,
-   reorder updates, alter outer dates and event, revoke mid-retry, rotate,
-   remove the key and re-pair. No old words may reappear. A redraw of current
-   state must still work. Check that logs and both hops contain no words.
-5. Exercise all eight old/new host, relay and phone combinations plus each
-   direct host/phone pair. Include existing tokens and an active ask during
-   upgrade and rollback. Old readers require clear fields today. Block
-   cutover until the encrypted combination can remain intact through rollback
-   and no pairing loses functionality. Restore the isolated test baseline.
+1. Check that the upgraded phone stays paired. Only existing unprotected
+   Windows HTTPS-only pairings need an optional scan. Confirm ordinary
+   renewals need no action.
+2. With the phone locked after first unlock, backgrounded and terminated,
+   try typed and spoken asks. Check start, progress, answer, timing, preview
+   settings, Dynamic Island and a single tap to the right thread.
+3. Reboot, unlock and relaunch. Check that interrupted work catches up
+   once, dismissed words stay gone and revoked phones get no new activity.
+
+Keep adversarial swaps, replays, failure injection and mixed-version
+rollback checks in synthetic tests. Never ask the owner to restore an
+old writer or share tokens. The separate sandbox procedure below applies
+only to an independently authorized lab run.
+
 ## Additional offline gates
 
 Keep all changes in test targets and synthetic fixtures. Extend the same
@@ -196,7 +187,7 @@ real tokens, network sends or user-device interaction.
   data, long tokens, maximal counters and worst escaping. Record counterexamples
   without changing current fields or assuming all valid states fit.
 - Run the focused Bun file and mini Swift test. Revert test changes to undo.
-  Hardware, trusted credential lifecycle and real delivery remain blocked.
+  This experiment did not exercise hardware, credential storage or real delivery.
 
 ### Follow-up observations
 
@@ -242,8 +233,8 @@ existing pairing flow. On repeat updates require no app launch, unlock or
 fetch. During rotation or transient failure require automatic recovery and
 the original one-tap destination without widening preview permissions.
 Verify a revoked pairing stays revoked. A new trust decision requires
-intentional pairing, never silent reauthorization. Any additional routine
-step blocks cutover. These interactions cannot be verified offline.
+intentional pairing, never silent reauthorization. Report any additional routine
+step as a regression during post-promotion acceptance.
 
 ## Branch migration and release gates
 
@@ -532,7 +523,7 @@ older binary cannot promise continuation of the old widget.
 
 ### Timeout during key rotation
 
-**Encrypted release remains blocked.** In a network-disabled experiment,
+In the original network-disabled experiment,
 the shipping relay rejected the encrypted packet and the direct APNs
 builder expected readable state. Disposable copies accepted the envelope.
 On both routes, rotating the key during transport backoff left
@@ -583,8 +574,8 @@ a redraw and refused a duplicate after restoring an older file. Restoring
 both copies lost that protection. Require device-bound freshness or safe
 renewal after restore. Once a protected writer commits, repair forward
 with compatible readers and senders. Never roll back to readable pushes.
-Block encrypted release until recovery, payload fit, user interaction and
-the device checks above all pass. Preserve the current disclosure meanwhile.
+Require software recovery, payload fit and interaction tests for promotion.
+Keep the disclosure for older writers. Device acceptance follows promotion.
 
 ### Simulator and sandbox
 

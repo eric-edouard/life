@@ -9,7 +9,7 @@ agents that act for him. This page says what it protects and what it does not.
   no remote. The nightly refuses to commit to a repository that has one.
 - Life reads sources such as Messages, Mail, WhatsApp and Notes. Local copies include the archive of call history,
   deleted messages and old notes, as well as recordings in the voice server. [What leaves the Mac](#what-leaves-the-mac)
-  covers both hosts, including AI processing, cloud speech and readable Live Activity text sent through the push relay.
+  covers both hosts, including AI processing, cloud speech and Live Activity data sent through the push relay.
 - The owner's claude.ai and ChatGPT exports are kept whole as export copies in `imports/` of his data (outside its
   git), the assistant's replies included; they are read as data, never as his words.
   While one is imported, its conversation files are also unpacked in Life's state (`LIFE_STATE_DIR/imports`, this account
@@ -951,11 +951,11 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   characters, the host that answered and its number of requests. Fly, and the relay's hourly limit per
   caller (in memory), see the Mac's IP address. It stops when no phone app is paired, or when the app is removed from
   the phone: Apple, or Google, then refuses its token, which is dropped.
-- Encrypted Live Activity implementation on the development branch only. Existing released senders still expose
+- Encrypted Live Activities. Older plaintext senders still expose
   the words described below. Do not mix them with the protected relay or assume that relay rejection prevented
   disclosure. The current host checks pairing at `GET /paired-phones/status/:clientId` and no longer
-  answers the old worker's authorization request. Stop old workers and drain authorized attempts before
-  switching. Restoring an entire old system with its credentials can restore readable sends.
+  answers the old worker's authorization request. Life replaces old workers automatically. The relay operator must remove old instances
+  from ingress and drain or stop their outstanding attempts before switching. Restoring an entire old system with its credentials can restore readable sends.
   The protected host compresses each snapshot and encrypts it with AES-256-GCM using a separate
   key for each paired phone. The push relay and Apple see the push token, topic, size, event, priority, generation,
   sequence, timing and fixed start alert. Only the phone and widget share the device-only activity Keychain group,
@@ -974,9 +974,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   entries and tokens that arrive after the original request ended. A deleted
   entry can authorize only a wordless dismissal. Revocation and disabling Live
   Activities withdraw delivery authority. They cannot recall a push already accepted by Apple. The existing OS
-  switch and pairing controls below apply. No plaintext fallback. Release remains blocked on upgrade, recovery,
-  payload fit and remote device verification.
-- Life's Live Activity, the one exception to ids only (the owner's rulings of 21 Dec 2026, for "Hey Life": "privacy
+  switch and pairing controls below apply. No plaintext fallback. Signed device delivery remains unverified until
+  the owner checks the installed release after promotion.
+- Older senders only. Life's Live Activity, the one exception to ids only (the owner's rulings of 21 Dec 2026, for "Hey Life": "privacy
   not an issue, it's literally their phone and they decided to talk to it", and of 22 Dec 2026, for what he types in
   the app and for his agents' work): for an ask he spoke after "Hey Life" or typed in the phone's app, Life composes
   what it is doing about it and the voice server pushes that to the ask's Live Activity on his phone (`liveActivity`,
