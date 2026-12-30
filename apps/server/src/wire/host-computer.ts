@@ -36,9 +36,9 @@ export const SATELLITE_VERSION = z
   .max(32)
   .regex(/^\d+\.\d+\.\d+$/u);
 
-/** Reply from `GET /satellite/config` shared by host route and helper runner. */
+/** What the helper reads from `GET /satellite/config`. The host also sends its `hostComputer`, left out so a shape this
+ * helper doesn't know never fails the whole config. */
 export const RemoteSatelliteConfig = z.object({
-  hostComputer: HostComputer.optional(),
   name: z.string().optional(),
   paused: z.boolean().optional(),
   photos: z.object({
@@ -81,7 +81,6 @@ export type SatelliteHeartbeat = z.infer<typeof SatelliteHeartbeat>;
 
 /** Reply from `POST /satellite/heartbeat` shared by host route and helper runner. */
 export const SatelliteHeartbeatReply = z.object({
-  ok: z.boolean().optional(),
   updates: z.boolean(),
   version: SATELLITE_VERSION,
 });

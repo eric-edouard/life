@@ -17,6 +17,7 @@ import { promptText } from "../../models/prompt-parts";
 import {
   descriptionsFromBatch,
   readDescriptionDetails,
+  SATELLITE_PHOTO_LIMITS,
   SATELLITE_PHOTOS_DB,
   SatellitePhotosBatch,
   upsertSatellitePhotos,
@@ -81,9 +82,17 @@ const SatelliteDescribedCheckBody = z.object({
   items: z
     .array(
       z.object({
-        cloudGuid: z.string().min(1).max(200).optional(),
-        fingerprint: z.string().min(1).max(400).optional(),
-        uuid: z.string().min(1).max(128),
+        cloudGuid: z
+          .string()
+          .min(1)
+          .max(SATELLITE_PHOTO_LIMITS.cloudGuid)
+          .optional(),
+        fingerprint: z
+          .string()
+          .min(1)
+          .max(SATELLITE_PHOTO_LIMITS.fingerprint)
+          .optional(),
+        uuid: z.string().min(1).max(SATELLITE_PHOTO_LIMITS.uuid),
       })
     )
     .max(MAX_DESCRIBED_CHECK),
@@ -300,6 +309,7 @@ export function satelliteRoutes(deps: SatelliteRouteDeps = {}) {
     writeSatelliteHeartbeat(clientId, parsed.data, nowOf(), statusFile);
     // The helper updates itself to this version, from the feed set on that Mac, and only while this host's own update checks are on.
     const reply: Omit<SatelliteHeartbeatReply, "version"> & {
+      ok: true;
       version: string | undefined;
     } = {
       ok: true,
