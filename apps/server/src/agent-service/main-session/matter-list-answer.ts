@@ -8,6 +8,7 @@ import {
 } from "../../wire/matter-list-query";
 
 const Selector = z.strictObject({ matters: MatterListQuery });
+const MATTERS_SELECTOR = /^\{\s*"matters"\s*:/u;
 const failed = "I couldn’t load your matters. Ask me again.";
 const plain = (s: string) =>
   s
@@ -32,7 +33,7 @@ export function matterListAnswer(
   f: FencedBlock,
   isOpen?: boolean
 ): Promise<string> | undefined {
-  if (f.kind !== "items" || !f.json.trimStart().startsWith("{"))
+  if (f.kind !== "items" || !MATTERS_SELECTOR.test(f.json.trimStart()))
     return undefined;
   return expand(f.json, isOpen).then((text) => `\n\n${text}\n\n`);
 }
