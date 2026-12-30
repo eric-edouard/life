@@ -495,8 +495,7 @@ async function tryRemind(
   usage: Usage | undefined
 ) {
   const { db } = agentService;
-  const isolatedMode =
-    (readSettings() as { agentAccess?: string }).agentAccess === "isolated";
+  const isolatedMode = readSettings().agentAccess === "isolated";
   const decision = db.transaction(() => {
     const cur = turnOf(db, t.id);
     const curAgent = agentOf(db, a.id);
@@ -511,8 +510,7 @@ async function tryRemind(
     if (
       isolatedMode ||
       targetSession?.startsWith("life-isolated-") === true ||
-      (activeTurnCredentialOf(db, t.id) as { isolated?: boolean } | undefined)
-        ?.isolated === true
+      activeTurnCredentialOf(db, t.id)?.isolated === true
     ) {
       return { kind: "skip_nudge" as const };
     }

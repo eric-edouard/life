@@ -1,4 +1,4 @@
-import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
+import { afterEach, expect, setSystemTime, test } from "bun:test";
 
 import {
   agentOf,
@@ -35,25 +35,13 @@ import { settleAgentTurn } from "./settle-agent-turn";
 // preserve open assignments, consume only still-matching expired SQL waits and applied matter.woke (`why: "until"`)
 // deadline events, and keep future timers and unrelated/new/changed events intact. Synthetic fixtures only.
 
-let readSettingsSpy: ReturnType<typeof spyOn> | undefined;
-
 afterEach(() => {
-  readSettingsSpy?.mockRestore();
-  readSettingsSpy = undefined;
   setSystemTime();
-  settingsModule.setSettings({ agentService: null });
+  settingsModule.setSettings({ agentService: null, agentAccess: null });
 });
 
-const setIsolatedAccessMode = () => {
-  const realRead = settingsModule.readSettings;
-  readSettingsSpy = spyOn(settingsModule, "readSettings").mockImplementation(
-    (path?: string) =>
-      ({
-        ...realRead(path),
-        agentAccess: "isolated",
-      }) as settingsModule.Settings
-  );
-};
+const setIsolatedAccessMode = () =>
+  settingsModule.setSettings({ agentAccess: "isolated" });
 
 const usageOf = (tokensOut: number) => ({
   contextFirst: null,

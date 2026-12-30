@@ -42,13 +42,17 @@ function fixture() {
 test("a fresh isolated worker holds only the provider door and waits for strict cleanup", async () => {
   const { f, agent, doors, closed, runtime } = fixture();
   const done = Promise.withResolvers<void>();
-  f.client.unloadThread = () => done.promise;
+  const unloading = Promise.withResolvers<void>();
+  f.client.unloadThread = () => {
+    unloading.resolve();
+    return done.promise;
+  };
   const run = await runtime.start(agent, "Look up today.");
   expect(run.ref).toStartWith("life-isolated-worker-");
   expect(doors).toEqual([["isolated_provider"]]);
   f.run(run.ref, "id_2", "running");
   f.run(run.ref, "id_2", "completed");
-  await Bun.sleep(5);
+  await unloading.promise;
   expect(closed).toEqual([run.ref]);
   expect(doors).toHaveLength(1);
   done.resolve();
@@ -59,6 +63,15 @@ test("no ordinary fallback after access changes or a missing isolation hook", as
   await expect(
     runtime.start({ ...agent, isAccessCurrent: () => false }, "one")
   ).rejects.toThrow();
+  await expect(
+    runtime.start(
+      {
+        ...agent,
+        selection: { instanceId: "pi", model: "openrouter/example/missing" },
+      },
+      "unsupported"
+    )
+  ).rejects.toMatchObject({ refusal: { reason: "isolated_unavailable" } });
   delete f.client.armMcpDoors;
   await expect(runtime.start(agent, "two")).rejects.toThrow();
   expect(f.calls.filter((c) => c.kind === "launch")).toHaveLength(0);

@@ -320,6 +320,10 @@ async function checkSelection(client: T3Client, agent: Agent) {
       return await check();
     });
   } catch (error) {
+    if (agent.isolated)
+      throw new PrePromptCancelled(whyOf(error), {
+        reason: "isolated_unavailable",
+      });
     if (error instanceof SelectionRefused) {
       throw new PrePromptCancelled(whyOf(error), error.refusal);
     }
