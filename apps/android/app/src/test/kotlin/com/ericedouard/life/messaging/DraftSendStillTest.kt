@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -60,7 +61,7 @@ class DraftSendStillTest {
                     translation = ChatMessage.Translation(into = "en", text = english[i]), sentByCard = "dec_a",
                 )
             }
-            Column(Modifier.fillMaxWidth().testTag("foot")) {
+            Column(Modifier.fillMaxWidth().testTag("foot"), horizontalAlignment = Alignment.End) {
                 // As the page draws them: its rows, no date line while the draft stands, then what has not landed.
                 for (row in messageRows(listOf(before) + sent, emptySet(), zone)) MessageView(
                     row, isGroup = false, delivery = null, time = "", isFlashed = false, pictures,
