@@ -94,11 +94,39 @@ Stage only in protected memory or device-bound encrypted scratch excluded from b
 
 Hard acceptance condition on both Mac and Windows, with an awake, logged-in host and locked screen. [Headless Chromium](https://developer.chrome.com/docs/chromium/headless) is the target. No global keyboard, desktop capture, Accessibility, unlock command or foreground switch. Test cold launch after lock and a session locked mid-task. Sleeping, signed out, awaiting first unlock after reboot or unavailable OS key prompts are distinct waiting states. Resume on actual readiness without retrying a possible submission.
 
-**Cross-origin challenge policy requires explicit owner approval and a SECURITY.md update.** Today isAllowedOf blocks cross-origin frame documents and POSTs. Default deny remains. For the duration of a single paired challenge card allow only explicitly approved HTTPS provider origins, paths, methods, frame lineage and required requests for that widget. Bind to the original document, task, phone and short expiry. No site or model can grant an exception. Never permit a top-level transition, arbitrary redirects, password fill, unrelated siblings or agent access to the challenge. Keep secret entry and agent actions suspended. Revoke on completion, disconnect, navigation, timeout or cancellation. If a widget cannot be isolated, explain the blocked step. D01 uses a synthetic nested cross-origin frame with a required POST alongside a disallowed sibling. Verify only the widget works, the sibling and top navigation fail, and the same POST fails after expiry.
+### CAPTCHA from the phone (30 Dec 2026, his "option 4, i want captcha")
 
-Reuse ComputerScreenFocus.swift, ComputerScreenSurface.swift and Android ComputerScreenCard.kt / ComputerScreenHands.kt for the familiar focus, zoom, touch mapping, pan and accessible escape. Introduce a distinct browser target with no path to desktop input. The trusted host captures only the leased tab and delivers frames over the paired encrypted transport to the verified phone. No model or recording receives these frames. Show site identity in native chrome. Bind input to the authenticated phone, task, tab, frame generation, viewport and short-lived nonce. Recompute coordinates on resize, rotation, zoom and scroll. Reject stale taps, tab swaps, disallowed navigation and disconnected input. Disable clipboard, file dialogs and OS shortcuts. No background agent clicks while the person controls the page.
+This replaces the earlier stream design. A spike on the providers' public test keys showed that headless Chrome for Testing draws reCAPTCHA, hCaptcha and Turnstile, that one CDP mouse event sent to the page passes them through their cross-origin frames, and that a JPEG of the page takes about 20 ms and 8 to 28 KB. So the phone gets a picture and sends taps. No video, no helper, no code from the desktop screen control.
 
-On challenge show “Finish the check on example.com” and focus the actual widget, with full-tab view if bounds are unknown. The person solves it. Verify the intended postcondition, release control, withdraw the card and resume exactly once. Test simultaneous Done and automatic completion, rejection, timeout, lost phone, delayed frames, nested frames, and cancellation. If a site blocks headless browsers, do not spoof or circumvent it. Keep progress and name the specific step the site requires. Never silently fall back to desktop sharing.
+**Goal.** When a site shows a CAPTCHA in Life's browser, he solves it on the card and the same task continues. Life never solves, scores or bypasses one, and never hides that the browser is automated. A site that still refuses is named on the card.
+
+**Two places, one mechanism.**
+
+1. Signing in: `SiteSignInOutcome` gains `captchaNeeded`. The held session stays open, as for `codeNeeded`, and the sign-in form shows the CAPTCHA as its next step. Passed, the sign-in goes on by itself to signed in, code needed or failed. A password is never submitted twice.
+2. Reading a public site: the worker asks a card with one new `captcha` need naming its open `life browser` session. That session is held until the card is answered, withdrawn or 30 minutes pass, and refuses the worker's acts meanwhile. Solved, the card is answered in code and the worker wakes to the same page.
+
+**Routes**, owner apps only (`isOwnersApp`), never a connector tool, an agent or the local key:
+
+- `POST /captcha/picture` `{ref, cardVersion}` returns `{state, picture, generation, width, height}`. State is `showing`, `passed`, `refused` or `ended`.
+- `POST /captcha/touch` `{ref, cardVersion, generation, points}` presses, moves and lets go along at most 200 points inside the picture, then returns the next picture. This covers taps and sliders. Typing is left out until a real site needs it.
+
+The browser comes from the stored card, never from the caller. A touch naming an older generation is refused with the current picture: the generation changes when the top document or the CAPTCHA's box changes, not on every repaint. One touch at a time per card. Pictures stay in memory and reach no log, model or memory.
+
+**What the picture shows.** The CAPTCHA's own box, found from its frame element. The whole viewport only if the box cannot be found. During a sign-in the picture leaves out the site's fields, so a typed password never shows. The viewport is phone-shaped (400 by 760), because the default cut off the picture grid.
+
+**What the sign-in browser may now load.** Today `isAllowedOf` refuses other sites' frames and their POSTs, which blocks every CAPTCHA, invisible ones included. A fixed list in code opens these, over HTTPS, in subframes only and never as the top page: `www.google.com/recaptcha/` and `www.recaptcha.net/recaptcha/`, `hcaptcha.com` and its subdomains, `challenges.cloudflare.com`. A POST passes only from a frame of that provider to that provider. The password is never typed in such a frame and the origin check before each fill stays. Neither a site nor a model can add to the list. Public browsing already loads other sites' public frames and needs no change.
+
+`SECURITY.md` says it in "What leaves the Mac": a sign-in page with a CAPTCHA contacts its provider, which sees his internet address, browser details and the page's address, as in any browser. **This is his to approve, asked with the design.**
+
+**Passed** means the provider's response field in the site's page is filled, or its frame is gone and the page moved on. The token is never returned or logged. The usual `settleOutcome` then decides.
+
+**Ends.** Signed in, Undo, withdrawal, a newer card version, 30 minutes, or the browser closing. Each one closes the held browser and ends the card's step in words. A gateway restart ends it as timed out, never resubmits.
+
+**Order.** Server and tests, then the picked screen on iPhone and Mac app (shared), then Android, in one PR. `ask-sign-in-page.v3` does not change.
+
+**Proof.** Unit: each input class of the guard (provider frame, provider as top page, sibling host, HTTP, POST from the site to the provider, unlisted provider), stale generation, points outside the picture, wrong app, wrong card version, two touches at once. Real browser, synthetic site: CAPTCHA before and after submit, code step after it, slider, expiry, closed mid-solve, no second submit. Official test keys on a local page for the three providers. Live: one public demo solved by him on his phone.
+
+**Limits said to him.** Windows and real sites with strict bot checks are unproven until tried. Audio CAPTCHAs do not play on the phone. Other providers show as blocked until added.
 
 ## Complete retirement of the previous tools
 
