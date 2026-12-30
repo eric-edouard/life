@@ -494,6 +494,7 @@ function commitConfirmedTurn(
   ref: OwnerVoiceTurnRef,
   validated: ValidatedTurn,
   embedRange: [number, number],
+  minSeconds: number,
   fresh?: FreshSample
 ): OwnerVoiceConfirmResult {
   try {
@@ -524,7 +525,8 @@ function commitConfirmedTurn(
             ref,
             validated.speakerLabel,
             validated.parsed,
-            embedRange
+            embedRange,
+            minSeconds
           );
       if (!sample) {
         throw new RefusedTx("identity_unavailable");
@@ -635,6 +637,7 @@ export async function confirmOwnerVoiceTurn(
     ref,
     validated,
     embedRange,
+    floor.confirmSeconds,
     fresh
   );
   if (outcome.state === "added") {

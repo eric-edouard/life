@@ -331,11 +331,11 @@ test("candidates unions refused turns with 30-day Maybe-you turns, filters every
   // Invalid caller-supplied turns (one per rule).
   const shortJob = seedJob({
     at: NOW - 10 * MIN,
-    turns: [turn("speaker_0", 0, 2.5)],
+    turns: [turn("speaker_0", 0, 1.4)],
   });
   const overlapJob = seedJob({
     at: NOW - 10 * MIN,
-    turns: [turn("speaker_0", 0, 6), turn("speaker_1", 2.5, 8)],
+    turns: [turn("speaker_0", 0, 6), turn("speaker_1", 1.2, 8)],
   });
   const mediaJob = seedJob({
     at: NOW - 10 * MIN,
@@ -652,7 +652,7 @@ test("confirm refuses every refusal reason and writes nothing on refusal", async
 
   await expectRefused(
     app,
-    seedJob({ at: at10m, turns: [turn("speaker_0", 0, 2.9)] }).jobId,
+    seedJob({ at: at10m, turns: [turn("speaker_0", 0, 1.4)] }).jobId,
     "too_short"
   );
   await expectRefused(
@@ -660,7 +660,11 @@ test("confirm refuses every refusal reason and writes nothing on refusal", async
     seedJob({
       at: at10m,
       turns: [turn("speaker_0", 0, 8)],
-      words: [word(0, 2, "hi", ""), word(2, 6, "long"), word(6, 8, "bye")],
+      words: [
+        word(0, 1.2, "hi", ""),
+        word(1.2, 6.8, "long"),
+        word(6.8, 8, "bye"),
+      ],
     }).jobId,
     "too_short"
   );
@@ -668,7 +672,7 @@ test("confirm refuses every refusal reason and writes nothing on refusal", async
     app,
     seedJob({
       at: at10m,
-      turns: [turn("speaker_0", 0, 6), turn("speaker_1", 2, 9)],
+      turns: [turn("speaker_0", 0, 6), turn("speaker_1", 1.2, 9)],
     }).jobId,
     "overlap"
   );

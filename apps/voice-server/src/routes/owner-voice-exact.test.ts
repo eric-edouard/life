@@ -436,4 +436,36 @@ test("short 1.55–3 s clips are refused before the owner has a >=3 s sample, an
   });
   expect(confirmRes.status).toBe(200);
   expect(await confirmRes.json()).toEqual({ reason: null, state: "added" });
+
+  // Confirming a pre-existing 2.4 s sample in voice_samples succeeds without re-embedding.
+  const preExisting = seedJob({ at: NOW - 9 * MIN, turns: [turn(0, 2.4)] });
+  env.db
+    .insert(voiceSamples)
+    .values({
+      conversationId: preExisting.jobId,
+      createdAt: new Date(NOW - 9 * MIN),
+      durationSeconds: 2.4,
+      embedding: Array.from({ length: 192 }, (_, i) => (i === 3 ? 1 : 0)),
+      jobId: preExisting.jobId,
+      modelId: pin.modelId,
+      modelRevision: pin.modelRevision,
+      speakerLabel: "speaker_0",
+      turnIndex: 0,
+    })
+    .run();
+  embedAnswer = () => {
+    throw new Error("should reuse pre-existing short sample");
+  };
+  const reuseRes = await app.request("/owner-voice/confirm", {
+    body: JSON.stringify({
+      end: 2.4,
+      jobId: preExisting.jobId,
+      start: 0,
+      turnIndex: 0,
+    }),
+    headers: { ...auth, "content-type": "application/json" },
+    method: "POST",
+  });
+  expect(reuseRes.status).toBe(200);
+  expect(await reuseRes.json()).toEqual({ reason: null, state: "added" });
 });
