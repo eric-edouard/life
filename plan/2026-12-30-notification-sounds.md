@@ -1,4 +1,4 @@
-# Notification sounds [REVIEWING]
+# Notification sounds [IMPLEMENTING]
 
 Created: 2026-12-30
 Updated: 2026-12-30
@@ -34,13 +34,16 @@ The owner asked for customizable notification sounds, "properly unhobbled" (30 D
 1. **A sound is a file named by its content.** `LIFE_STATE_DIR/notification-sounds/` holds `<id>.wav` (id: a hash of the bytes) and an index of names.
    Life ships five in the same form. Because an id never changes meaning, a phone keeps a file for good and no cache needs refreshing.
 2. **Two existing stores, no new tool.** `sound` joins `notify` on a chat's, a person's and a network's marks; `phone.notificationSounds` maps a kind to a sound.
-   Both optional and additive. Kinds: `message`, `request`, `draftReady`, `answer`, `failure`, `reminder`, `calendar`, `exactAlert`, `voiceWaiting`.
+   Both optional and additive. On a network's marks `notify` becomes optional, each field is changed and cleared alone, and the draft level a network's
+   `notify` sets stays apart from its sound. Kinds: `message`, `request`, `draftReady`, `answer`, `failure`, `reminder`, `calendar`, `exactAlert`, `voiceWaiting`.
    `draftReady` falls back to `request`, `failure` to `answer`.
 3. **The agent brings any sound.** At the agent tool and `bun life chat-marks` / `settings`, `sound` takes a name, an id, `default` (the system's sound, whatever the app or kind has), `null` (no choice here), or the absolute
    path of an audio file. Life checks and copies it. How to find or make the audio is the agent's choice, with the shell it already has: no synthesizer, prompt recipe or
-   catalogue rule. The connector (his apps) takes ids only, never a path. The settings and marks reads list every sound by id and name.
+   catalogue rule. The connector (his apps) takes ids only: one resolver in code refuses a name or path there. The settings and marks reads list every sound by id and name.
 4. **Code guards what the phone needs, with errors an agent can act on.** Life decodes the file (a PCM wav itself; anything else through `ffmpeg` or macOS's `afconvert`, bounded in
-   time and size) to mono 44.1 kHz 16-bit wav. Refused with the measured fact: not audio, silent, 30 s or longer (never cut quietly), no converter on this computer.
+   time and size) to mono 44.1 kHz 16-bit wav. Only a regular file under a size limit is opened, and the converter reads audio containers from that file alone: no playlist, no
+   network, no other file. Audio already in his data may be used (a voice note as that person's sound, on his ask): the copy goes to his own apps only. Converted audio is
+   refused with the measured fact, never its content. Refused with the measured fact: not audio, silent, 30 s or longer (never cut quietly), no converter on this computer.
    **Life's own judgment:** `sound`, optional, also joins a card (`submit_request_for_owner`) and a reminder (`ReminderChange`), so whoever raises one can fit its sound to what it is.
    The tool help says it exists and what it takes, never when to use it. A message from someone else plays by the stored choices, with no model in its path; a broad wish of his
    ("give my people sounds that suit them") is enough for Life to choose them all, through the marks tool with his words as today.
@@ -48,11 +51,15 @@ The owner asked for customizable notification sounds, "properly unhobbled" (30 D
    refused notification gets no sound whatever is chosen. A sound never changes a level.
 6. **Delivery.** `read_chat_notification` returns the resolved `sound` id, and a card's and a reminder's read carry their own. Other kinds read the paired copy of the setting, as wording does. The file comes from
    `GET /notification-sounds/<id>`, his app's token only, like `/files`. The apps fetch chosen sounds when they read the setting or marks; the extension fetches one it lacks,
-   beside the picture, within its existing hold. Missing, late or failed: the default sound. The words never wait past today's limit, and a name is set only once its file is whole on disk (written aside, then moved).
-7. **Local notifications** use the same choice: chat banners on the Mac (its own `Library/Sounds`, as it has no app group) and reminders the phone rings itself, set again when the choice changes. Hey Life's cues stay as they are.
+   beside the picture, within its existing hold. On every path of the extension the words are held written first, then the sound is looked for, so running out of time
+   delivers the words with the default sound. A push shown without a read (`exactAlert`, `voiceWaiting`) uses a sound already on the phone and never fetches. Missing, late or failed: the default sound. The words never wait past today's limit, and a name is set only once its file is whole on disk (written aside, then moved).
+7. **Local notifications** use the same choice: chat banners on the Mac (its own `Library/Sounds`, as it has no app group) and reminders the phone rings itself, set again when the choice changes (a minute repeat too, whose unchanged revision skips it today). Hey Life's cues stay as they are.
 8. **Android:** one channel per base channel and sound (`messages~<id>`), made when first needed, sound by a `FileProvider` address readable by the system. With no choice the
    base channel is used, so changes he made in Android's settings stand. A base channel he turned off or quieted still decides: its present importance is taken, and off stays off.
-   Channels of sounds no longer chosen are deleted. Alarms keep the alarm sound.
+   The base channel is read again at each post, so one turned off later silences its sounds too. Unused sound channels go only past a small cap, oldest first: deleting one at once would lose
+   what he changed on it. Alarms keep the alarm sound.
+   **Stored shapes.** `chat-marks.json`, `settings.json` and cards: optional fields, no migration. `agent-service.sqlite` gets one nullable column by a store step (backup, parity test).
+   An older Life refuses these files once a sound is chosen: accepted in the pilot, as for every additive field; its backup restores. Sounds are exported with the state folder.
 9. **Privacy:** nothing new goes to Apple, Google or the relay; pushes still say `default`. `SECURITY.md` gets the new route.
 10. **Screens** wait for his pick (card asked 30 Dec): a Sounds page plus a row in each chat, that row alone, or words only. The page also lists messaging apps, which the drawing lacks (he asked for them after it).
     [Design](../docs/design/2026-12-30-notification-sounds/visual.html). Decisions 1 to 9 hold under all three.
@@ -61,8 +68,9 @@ Left out until asked: trimming or volume controls, a sound per group member or p
 
 ## Checks
 
-- Server: every input class of `sound` at each door (id, name, `default`, `null`, unknown, path from an agent, path from an app refused, a text file named `.wav`, silence, 29 s, 30 s, no converter);
+- Server: every input class of `sound` at each door (id, name, `default`, `null`, unknown, path from an agent, path from an app refused, a text file named `.wav`, a playlist naming another file, a folder, a pipe, too large, silence, 29 s, 30 s, no converter);
   card or reminder over chat over person over network over kind; the marks and settings files of today parse unchanged; the route refuses another token, a path in the id and an unknown id.
+- A network's sound without `notify`, and each cleared alone, leaving the draft level as it was.
 - iOS (Mac mini): the extension's choice as a pure function over (level, read state, chosen, file present); a pushed notification in a simulator plays from the group folder. Heard once on the owner's iPhone, since a simulator does not prove it.
 - Mac: a chat banner with a chosen sound. Android emulator: the channel's sound uri, its importance after the base channel was turned off, and the system reading the address.
 - Agent, three asks in different words: an existing sound for a person, one that must be made for an app, and an urgent card with no word about sounds. Judge that the first two were set and are audible, never how; the card may keep the default.
@@ -70,7 +78,7 @@ Left out until asked: trimming or volume controls, a sound per group member or p
 
 ## Milestones
 
-- [ ] Plan reviewed · N0
+- [x] Plan reviewed (30 Dec: seven findings, folded in) · N0
 - [ ] Server: sounds, marks, setting, route · N1
 - [ ] iPhone and Mac play them · N2
 - [ ] Android plays them · N3
