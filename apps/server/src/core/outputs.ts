@@ -18,6 +18,9 @@ const TODO_BACKEND_RUNS: Record<
   reminders: (windows) => !windows,
 };
 
+export const isAgentServiceEnabled = (s: Settings = settings()): boolean =>
+  isAgentServiceOn(s);
+
 /** Whether his to-do list is set and its backend can run on this computer. */
 export const isTodoListAvailable = (
   list: TodoListSetting | undefined,
