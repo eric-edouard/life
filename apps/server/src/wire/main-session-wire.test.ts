@@ -365,6 +365,18 @@ test("pre-prompt refusal wire encoding maps every reason to fixed copy, action, 
       reason: "missing_host_hooks",
       text: "Life can't run safely on Claude right now.",
     },
+    {
+      action: "open_agents_settings",
+      canContinue: false,
+      reason: "isolated_unavailable",
+      text: "This can't run in Isolated mode right now. Choose a supported OpenRouter model or switch to Full Access in Settings.",
+    },
+    {
+      action: undefined,
+      canContinue: true,
+      reason: "previous_work_unconfirmed",
+      text: "Life couldn't confirm that earlier work on this finished. Check the computer where it ran, or start a new request.",
+    },
   ] as const;
 
   for (const c of cases) {

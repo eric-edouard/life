@@ -57,7 +57,7 @@ async function spendingFetch(
 }
 
 /** Authenticates a bearer token for agent `id`: requires a live turn-scoped grant (`trn_…`). */
-function authenticateAgentRequest(
+export function authenticateAgentRequest(
   agentService: AgentService,
   id: string,
   given: string
@@ -170,6 +170,7 @@ export function agentToolRequestHandler(agentService: AgentService) {
     const auth = authenticateAgentRequest(agentService, id, given);
     if (
       !auth.ok ||
+      (auth.grant.isolated === true && path !== "spending") ||
       (path !== "spending" &&
         activeTurnOf(agentService.db, auth.grant.turnId)?.isToolAccessClosed ===
           true) ||

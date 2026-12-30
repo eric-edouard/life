@@ -72,3 +72,24 @@ export function whyNotKeptWarm(
   );
   return waking ? `a ${waking.toolName} call` : undefined;
 }
+
+/** A task which ran elsewhere needs a delivered result. A local Stop cannot attest to its exit. */
+export function canChangeWorkerAccess(projection: T3Projection) {
+  const ids = new Set(
+    T3Run.array()
+      .parse(projection.runs)
+      .map((run) => run.id)
+  );
+  return (
+    whyNotKeptWarm(projection, ids) === undefined &&
+    T3Subagent.array()
+      .parse(projection.subagents)
+      .every((task) => {
+        const state = task.completionDelivery?.state;
+        if (state === "pending" || state === "claimed") return false;
+        if (task.childThreadId === null && task.origin !== "provider_native")
+          return task.status === "completed" && state === "delivered";
+        return true;
+      })
+  );
+}

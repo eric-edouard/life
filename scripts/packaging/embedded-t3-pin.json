@@ -127,6 +127,16 @@
       "file": "0019-purge-session-errors.patch",
       "purpose": "Delete quoted provider errors from a deleted thread’s provider sessions before marking its purge complete. Clear late errors before storing the event. Remove when upstream T3 purges these errors and prevents their return.",
       "sha256": "781c33435b8cf194d40aa0375305e56d3f89db5759e0bc0f0954c289e615258c"
+    },
+    {
+      "file": "0020-isolated-pi-rpc.patch",
+      "purpose": "Use a host-owned process and its teardown for isolated Pi RPC. Remove when upstream supports supplying an isolated process.",
+      "sha256": "251aa1d6e61e056a0438e683e384c2f43d47c89023cbcd8d5672ccbb6be6831c"
+    },
+    {
+      "file": "0021-isolated-pi-session.patch",
+      "purpose": "Bind Pi to the live host grant and refuse cross-session reuse. Remove when the upstream session manager supports per-run confinement.",
+      "sha256": "379db85a5dd621f8bb992fa4b1b71cc7b4540e4ff819ef1609f6129b3b63597b"
     }
   ],
   "production": {

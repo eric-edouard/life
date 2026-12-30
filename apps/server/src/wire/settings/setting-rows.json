@@ -1383,6 +1383,28 @@
     }
   },
   {
+    "key": "agentAccess",
+    "label": "Access for new agent work",
+    "section": "agents",
+    "default": "full",
+    "choices": [
+      {
+        "label": "Full Access",
+        "value": "full"
+      },
+      {
+        "label": "Isolated",
+        "value": "isolated"
+      }
+    ],
+    "info": {
+      "title": "Access for new agent work",
+      "what": "Chooses what new agent work can reach when it starts.",
+      "effect": "Full Access uses your computer, connected services and paired devices with your existing permissions. Isolated uses Life tools in a protected workspace and needs a supported OpenRouter model.",
+      "default": "Full Access."
+    }
+  },
+  {
     "key": "agentService.defaultSelection",
     "label": "Agents run on",
     "caption": "For Ask Life and other agents unless you choose a different model for them.",

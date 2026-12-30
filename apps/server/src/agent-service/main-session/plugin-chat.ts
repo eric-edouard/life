@@ -615,6 +615,7 @@ async function send(
       if (!allowed()) abort.abort();
     }, 500);
     launched = true;
+    let refusedText: string | undefined;
     void runChatTurn(service, {
       access: switches.accessToLife,
       ...(attachments.length > 0 ? { attachments } : {}),
@@ -625,6 +626,9 @@ async function send(
       model: model.id,
       prompt,
       signal: abort.signal,
+      onRefusal: (line) => {
+        refusedText = line;
+      },
       update: (words) => {
         job.reply += words;
         if (job.step !== undefined) {
@@ -677,7 +681,7 @@ async function send(
       });
     changed();
     if (await dispatched.promise) return accepted();
-    return isAborted() ? aborted() : text(missing, 503);
+    return isAborted() ? aborted() : text(refusedText ?? missing, 503);
   } catch (error) {
     if (isAborted()) return aborted();
     throw error;

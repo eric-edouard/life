@@ -117,7 +117,14 @@ class SettingsMapTest {
     }
 
     @Test fun speechAndAiSettingsOpenOnTheirOwnPages() {
-        val view = view("voice.transcriber" to "developer", "transcription" to "pendant", "engine" to "ai", "memoryTier" to "ai", SettingsMap.limits[1] to "ai")
+        val view = view(
+            "voice.transcriber" to "developer",
+            "transcription" to "pendant",
+            "engine" to "ai",
+            "memoryTier" to "ai",
+            SettingsMap.AGENT_ACCESS to "agents",
+            SettingsMap.limits[1] to "ai",
+        )
         val speech = listOf(Area(SettingsArea.Pendant), SpeechToText)
         assertEquals(Place(speech), SettingsMap.place("voice.transcriber", view))
         assertEquals(Place(speech, "transcription"), SettingsMap.place("transcription", view))
@@ -136,6 +143,14 @@ class SettingsMapTest {
         val ai = Area(SettingsArea.AiUsage)
         assertEquals(Place(listOf(ai, Ai(AiPage.Memory))), SettingsMap.place("engine", view))
         assertEquals(Place(listOf(ai, Ai(AiPage.Memory)), "memoryTier"), SettingsMap.place("memoryTier", view))
+        assertEquals(
+            Place(listOf(ai, Ai(AiPage.Agents)), SettingsMap.AGENT_ACCESS),
+            SettingsMap.place(SettingsMap.AGENT_ACCESS, view),
+        )
+        assertEquals(
+            SettingsOpening(sheet = SettingsSheet.Detail("", listOf(SettingsMap.AGENT_ACCESS))),
+            SettingsMap.openingOf(view.setting(SettingsMap.AGENT_ACCESS)!!),
+        )
         assertEquals(
             Place(listOf(ai, More(SettingsArea.AiUsage), Ai(AiPage.Limits)), SettingsMap.limits[1]),
             SettingsMap.place(SettingsMap.limits[1], view),

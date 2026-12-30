@@ -1,5 +1,8 @@
 import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { agentInRole } from "../../agent-service-reads/agent-service-read";
 import { threadEntriesAskedIn } from "../../agent-service-reads/thread-reads";
@@ -10,6 +13,7 @@ import { setSettings } from "../../core/settings";
 import { readLifeConversation } from "../../host/life-thread/life-thread";
 import { presentThreadFailure } from "../../wire/main-session-wire";
 import type { Runtime } from "../contracts/contract";
+import { PrePromptCancelled } from "../contracts/contract";
 import { T3CallFailed } from "../runtimes/t3/t3-client";
 import { t3RuntimesOf } from "../runtimes/t3/t3-runtime";
 import { T3ServerRefused } from "../runtimes/t3/t3-server";
@@ -23,8 +27,15 @@ import {
   setup,
   askedOf,
 } from "../test-support/test-agent-service";
+import {
+  isHostUpdatedHandled,
+  recordVerifiedHostUpdate,
+  runPendingHostUpdatedTurn,
+} from "./host-updated-turn";
 import { askLife } from "./main-session";
 import { COULD_NOT_START } from "./main-turn-end";
+import { chatPrefix } from "./plugin-chat-record";
+import { runChatTurn } from "./plugin-chat-turn";
 
 // Acceptance cases 1, 2, 6: classified pre-prompt refusals show fixed owner lines, one action each,
 // fixed telemetry categories, only check_unavailable is resumable, and raw block/provider text stays in logs only.
@@ -597,5 +608,159 @@ test("a paused model keeps the ask through restart and Continue carries its word
   } finally {
     db.close();
     setSettings({ openrouter: null });
+  }
+});
+
+test("scoped pre-prompt refusals surface actionable text in Ask Life, plugin chat and host update without leaking raw errors", async () => {
+  const reports = spyOn(reporting, "reportToDeveloper").mockImplementation(
+    () => undefined
+  );
+  const stateDir = mkdtempSync(join(tmpdir(), "life-scoped-refusal-"));
+  try {
+    setSettings({
+      agentService: {
+        defaultSelection: { instanceId: "pi", model: "openrouter/test/m" },
+      },
+    });
+    // 1. Ask Life: isolated_unavailable and previous_work_unconfirmed
+    for (const [reason, expected] of [
+      [
+        "isolated_unavailable",
+        {
+          action: "open_agents_settings",
+          category: "ask_refused_account_unavailable",
+          code: undefined,
+          text: "This can't run in Isolated mode right now. Choose a supported OpenRouter model or switch to Full Access in Settings.",
+        },
+      ],
+      [
+        "previous_work_unconfirmed",
+        {
+          action: undefined,
+          category: "ask_refused_check_unavailable",
+          code: "interrupted",
+          text: "Life couldn't confirm that earlier work on this finished. Check the computer where it ran, or start a new request.",
+        },
+      ],
+    ] as const) {
+      t.agentService.runtimes = {
+        pi: {
+          ...t.fake.runtime,
+          talk: () =>
+            Promise.reject(
+              new PrePromptCancelled("RAW_INTERNAL_DETAIL_DO_NOT_LEAK", {
+                reason,
+              })
+            ),
+        },
+      };
+      const answer = await askLife(
+        t.agentService,
+        { key: `scoped-${reason}`, words: "Check my notes" },
+        () => undefined
+      );
+      expect(answer).toMatchObject({ kind: "error", what: expected.text });
+      expect("action" in answer ? answer.action : undefined).toBe(
+        expected.action
+      );
+      expect("code" in answer ? answer.code : undefined).toBe(expected.code);
+      expect(JSON.stringify(answer)).not.toContain(
+        "RAW_INTERNAL_DETAIL_DO_NOT_LEAK"
+      );
+      expect(reports.mock.calls.at(-1)?.[1]).toBe(expected.category);
+    }
+
+    // 2. Plugin chat: runChatTurn surfaces scoped refusal text and invokes onRefusal
+    const seenRefusals: string[] = [];
+    t.agentService.runtimes["plugin-chat"] = {
+      ...t.fake.runtime,
+      talk: () =>
+        Promise.reject(
+          new PrePromptCancelled("RAW_PLUGIN_DETAIL", {
+            reason: "isolated_unavailable",
+          })
+        ),
+    };
+    const chatErr = await runChatTurn(t.agentService, {
+      access: true,
+      dispatched: () => undefined,
+      fresh: true,
+      messageId: randomUUID(),
+      model: "example/model",
+      onRefusal: (line) => {
+        seenRefusals.push(line);
+      },
+      prompt: "Hello",
+      signal: new AbortController().signal,
+      stillAllowed: () => true,
+      switches: {
+        accessToLife: true,
+        continueConversation: false,
+        knowsSituation: false,
+      },
+      threadId: chatPrefix(true) + randomUUID(),
+      update: () => undefined,
+    });
+    expect(chatErr).toBe(
+      "This can't run in Isolated mode right now. Choose a supported OpenRouter model or switch to Full Access in Settings."
+    );
+    expect(seenRefusals).toEqual([chatErr ?? ""]);
+
+    // 3. Host update: isolated_unavailable settles permanently on first attempt with actionable scoped notice
+    const updateDir = join(stateDir, "host-update");
+    mkdirSync(updateDir, { recursive: true });
+    writeFileSync(
+      join(updateDir, "status.json"),
+      JSON.stringify({
+        at: Date.now(),
+        current: "1.9.0",
+        dataState: "ok",
+        notes: "Release notes",
+        phase: "updated",
+        platform: "mac",
+        stageAt: Date.now(),
+        startedAt: Date.now() - 10_000,
+        target: "1.9.0",
+      })
+    );
+    const recorded = recordVerifiedHostUpdate(t.agentService.db, {
+      readNotes: () => "Release notes",
+      stateDir,
+    });
+    expect(recorded?.key).toBe("host_updated:previous>1.9.0");
+    t.agentService.runtimes = {
+      pi: {
+        ...t.fake.runtime,
+        talk: () =>
+          Promise.reject(
+            new PrePromptCancelled("RAW_HOST_UPDATE_DETAIL", {
+              reason: "isolated_unavailable",
+            })
+          ),
+      },
+    };
+    const out = await runPendingHostUpdatedTurn(t.agentService, {
+      isAgentsOn: () => true,
+      maxAttempts: 2,
+    });
+    expect(out.kind).toBe("fallback");
+    expect(
+      isHostUpdatedHandled(t.agentService.db, "host_updated:previous>1.9.0")
+    ).toBe(true);
+    const row = t.agentService.db
+      .query<{ answer: string }, [string]>(
+        "select answer from thread_entry where ask_key = ?"
+      )
+      .get("host_updated:previous>1.9.0");
+    expect(row?.answer).toContain(
+      "Life is updated. Your computer has Life 1.9.0."
+    );
+    expect(row?.answer).toContain(
+      "This can't run in Isolated mode right now. Choose a supported OpenRouter model or switch to Full Access in Settings."
+    );
+    expect(row?.answer).not.toContain("RAW_HOST_UPDATE_DETAIL");
+  } finally {
+    rmSync(stateDir, { force: true, recursive: true });
+    reports.mockRestore();
   }
 });

@@ -6,7 +6,10 @@ import {
   assignmentOf,
 } from "../../agent-service-reads/agent-service-read";
 import { readCannotRun } from "../../agent-service-reads/cannot-run";
-import { latestMoveOf } from "../../agent-service-reads/move-read";
+import {
+  latestMoveOf,
+  runtimeBlocksOf,
+} from "../../agent-service-reads/move-read";
 import { threadEntriesAskedIn } from "../../agent-service-reads/thread-reads";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import type { PrePromptRefusal } from "../../core/pre-prompt-refusal";
@@ -331,4 +334,57 @@ test("refused agent starts back off immediately from the first refusal (15 s -> 
   advance(15_000);
   await wakeDue(s);
   expect(tries()).toBe(2);
+});
+
+test("scoped refusals (isolated_unavailable, previous_work_unconfirmed) notify per agent without runtime-wide block or dedup", async () => {
+  for (const reason of [
+    "isolated_unavailable",
+    "previous_work_unconfirmed",
+  ] as const) {
+    const t = setup();
+    const s = t.agentService;
+    const blockedA = await t.waiting(10 * MIN);
+    const blockedB = await t.waiting(10 * MIN);
+    const healthy = await t.waiting(10 * MIN);
+    named(s, blockedA, "Alpha");
+    named(s, blockedB, "Beta");
+    named(s, healthy, "Gamma");
+    const baseStart = t.fake.runtime.start.bind(t.fake.runtime);
+    const baseSend = t.fake.runtime.send.bind(t.fake.runtime);
+    const ranAgents: string[] = [];
+    const refuseScoped = (agentId: string) => {
+      if (agentId === blockedA || agentId === blockedB) {
+        throw new PrePromptCancelled("SECRET_RAW_SCOPED_DETAIL", { reason });
+      }
+    };
+    t.fake.runtime.start = async (agent, message) => {
+      refuseScoped(agent.id);
+      ranAgents.push(agent.id);
+      return await baseStart(agent, message);
+    };
+    t.fake.runtime.send = async (agent, ref, message) => {
+      refuseScoped(agent.id);
+      ranAgents.push(agent.id);
+      return await baseSend(agent, ref, message);
+    };
+    advance(10 * MIN);
+    await ticks(s, 12);
+    // Scoped refusals never set a runtime-wide block and never stop a sibling agent on the same runtime.
+    expect(runtimeBlocksOf(s.db).fake ?? null).toBeNull();
+    expect(ranAgents).toContain(healthy);
+    expect(readCannotRun(s.db, blockedA)?.kind).toBe("agent");
+    expect(readCannotRun(s.db, blockedB)?.kind).toBe("agent");
+    const notices = toldIn(s);
+    expect(notices).toHaveLength(2);
+    expect(
+      notices.some((n) => n.startsWith("“Alpha” can’t run right now."))
+    ).toBe(true);
+    expect(
+      notices.some((n) => n.startsWith("“Beta” can’t run right now."))
+    ).toBe(true);
+    expect(notices.some((n) => n.includes("Your agents on"))).toBe(false);
+    expect(notices.some((n) => n.includes("SECRET_RAW_SCOPED_DETAIL"))).toBe(
+      false
+    );
+  }
 });

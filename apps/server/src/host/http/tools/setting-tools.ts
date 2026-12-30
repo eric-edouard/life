@@ -249,6 +249,8 @@ export const CHANGE_SETTING = sharedWrite({
         (caller.askedVia.via === "session" &&
           caller.can.word === "his" &&
           caller.isAssistantWords?.(authorization.words) === true));
+    const isPairedOwnerTap =
+      isOwnersApp(caller) && authorization.from === "tap";
     const kept = await changeSettingOf(
       changes,
       authorization.words,
@@ -259,7 +261,8 @@ export const CHANGE_SETTING = sharedWrite({
       undefined,
       acceptsRetention,
       authorization.isPhoneTap,
-      isFromConnectedAssistant
+      isFromConnectedAssistant,
+      isPairedOwnerTap
     );
     // A setting set to the value it had changed nothing: no receipt for it.
     const moved = kept.filter((s) => s.changed);

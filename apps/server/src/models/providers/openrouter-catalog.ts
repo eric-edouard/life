@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { clock, HOUR } from "../../core/clock";
 import { FLASH_MODEL } from "../../core/model-selection";
+import { readOpenRouterKey } from "../../core/secret";
 import { settings } from "../../core/settings";
 import type { OpenRouterSpeed } from "../../core/settings";
 
@@ -51,6 +52,7 @@ interface TokenPricing {
 }
 
 interface OpenRouterModelEntry extends TokenPricing {
+  hasTools?: boolean;
   contextLength: number;
   maxOutputTokens?: number;
   created: number;
@@ -170,6 +172,7 @@ const parseModelEntry = (row: RawRecord): OpenRouterModelEntry | undefined => {
   }
   const pricing = recordOf(row.pricing);
   return {
+    hasTools: params.includes("tools"),
     contextLength: ctx,
     maxOutputTokens: numberOf(top?.[WIRE_KEYS.maxCompletionTokens]),
     created: numberOf(row.created) ?? 0,
@@ -587,6 +590,52 @@ export function openRouterLimits(
     ...endpoints.map((e) => e.maxOutputTokens ?? LIMITS.minOutputTokens)
   );
   return { context, output };
+}
+
+/** Exact chat model for a private worker. Its offline catalog may predate the selected revision. */
+export async function readIsolatedModel(model: string, pin?: string) {
+  if (
+    model.length > 256 ||
+    !/^[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*$/iu.test(model)
+  )
+    return undefined;
+  const route = await readOpenRouterRoute(
+    model,
+    settings().openrouter?.speed ?? "balanced",
+    { pin }
+  );
+  if ("pause" in route) return undefined;
+  const [host] = route.hosts;
+  const row = cachedOpenRouterCatalog()?.models.find((m) => m.id === model);
+  if (
+    host === undefined ||
+    host.length === 0 ||
+    row?.hasTools !== true ||
+    (pin !== undefined && (pin !== host || route.hosts.length !== 1))
+  )
+    return undefined;
+  const isCurrent = () => route.isCurrent() && Boolean(readOpenRouterKey());
+  if (!isCurrent()) return undefined;
+  const { context, output } = openRouterLimits(model, 0, host);
+  const contextWindow = Math.min(context, row.contextLength);
+  const maxTokens = Math.min(
+    output,
+    contextWindow,
+    row.maxOutputTokens ?? output
+  );
+  if (
+    !Number.isSafeInteger(contextWindow) ||
+    !Number.isSafeInteger(maxTokens) ||
+    maxTokens < 1
+  )
+    return undefined;
+  const metadata = {
+    contextWindow,
+    maxTokens,
+    input: row.inputPerM,
+    output: row.outputPerM,
+  };
+  return { host, isCurrent, metadata, provider: route.provider };
 }
 
 /** The name a reply from `host` carries, by the catalog. */

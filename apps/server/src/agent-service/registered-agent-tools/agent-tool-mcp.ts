@@ -185,7 +185,8 @@ const agentToolInputOf = (name: string, input: z.ZodObject): z.ZodObject => {
 export function registeredAgentToolServer(
   agentService: AgentService,
   id: string,
-  grant: TurnCredentialGrant
+  grant: TurnCredentialGrant,
+  options?: { allowedTools?: ReadonlySet<string> }
 ) {
   const server = lifeServerOf(
     "registered-agent-tools",
@@ -255,11 +256,19 @@ export function registeredAgentToolServer(
         w.turnRules ?? (role === "worker" ? ACTS_ON_HIS_WORDS : undefined),
     });
   };
+  const allowedTools = options?.allowedTools;
   for (const t of registeredAgentToolsOf(agentService, id)) {
-    agentTool(t);
+    if (
+      allowedTools === undefined ||
+      (t.access === "read" && allowedTools.has(t.name))
+    ) {
+      agentTool(t);
+    }
   }
-  for (const w of SHARED_WRITES) {
-    sharedWithAgentTools(w);
+  if (allowedTools === undefined) {
+    for (const w of SHARED_WRITES) {
+      sharedWithAgentTools(w);
+    }
   }
   return server;
 }

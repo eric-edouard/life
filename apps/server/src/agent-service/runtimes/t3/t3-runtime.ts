@@ -70,6 +70,7 @@ import {
 import type { ActiveT3Turn, RunningT3, T3TurnDeps } from "./t3-turn";
 import { runT3Turn } from "./t3-turn";
 import { readT3Usage } from "./t3-usage";
+import { canChangeWorkerAccess } from "./t3-warm-session";
 import { T3ProviderThread, T3Run, t3RowsOf } from "./t3-wire";
 
 // The one runtime for every instance T3 lists: agents on the embedded T3 server (`plan/2026-12-18-finish-t3.md`), Life's
@@ -299,7 +300,12 @@ async function unlistedRefusal(
  */
 async function checkSelection(client: T3Client, agent: Agent) {
   const check = () =>
-    requireT3Selection(client, agent.selection, !!agent.pluginChat);
+    requireT3Selection(
+      client,
+      agent.selection,
+      !!agent.pluginChat,
+      !!agent.isolated
+    );
   try {
     return await check().catch(async (firstError: unknown) => {
       if (!(firstError instanceof SelectionRefused)) {
@@ -314,6 +320,10 @@ async function checkSelection(client: T3Client, agent: Agent) {
       return await check();
     });
   } catch (error) {
+    if (agent.isolated)
+      throw new PrePromptCancelled(whyOf(error), {
+        reason: "isolated_unavailable",
+      });
     if (error instanceof SelectionRefused) {
       throw new PrePromptCancelled(whyOf(error), error.refusal);
     }
@@ -333,7 +343,7 @@ async function selectionForTurn(
   projectId: string
 ): Promise<ModelSelection> {
   const primary = await checkSelection(client, agent);
-  if (!agent.recordBackup) return primary;
+  if (agent.isolated || !agent.recordBackup) return primary;
   const decision = await readT3Usage(client, { primary, projectId });
   const selected = decision?.selection;
   if (
@@ -382,6 +392,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
   const active = new Map<string, ActiveT3Turn>();
   /** Each thread's unload after its last run: the next turn on it waits for it. */
   const unloading = new Map<string, Promise<void>>();
+  const unconfirmed = new Map<string, string>();
   /** Aborts a post-turn prompt-suggestion wait immediately when a new turn or stop begins. */
   const suggestionAborts = new Map<string, () => void>();
   /** The title Life last gave each thread in this process: a turn renames its thread only when its title differs. */
@@ -639,7 +650,35 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       suggestionAborts.get(ref)?.();
     }
     const r = await up();
-    await syncLiveSettings(r);
+    const scope = agent.assignmentId;
+    const pending = scope !== undefined ? unconfirmed.get(scope) : undefined;
+    const uncertain = () =>
+      new PrePromptCancelled(
+        "Check the previous work on its original computer.",
+        { reason: "previous_work_unconfirmed" }
+      );
+    if (scope !== undefined && pending !== undefined) {
+      await unloading.get(pending);
+      if (unconfirmed.has(scope)) {
+        if (!r.client.unloadThread || !(await unload(r.client, pending)))
+          throw uncertain();
+        unconfirmed.delete(scope);
+      }
+    }
+    const prior = agent.previousWorkerSession;
+    if (prior === null && agent.isolated) throw uncertain();
+    if (
+      typeof prior === "string" &&
+      prior.startsWith("life-isolated-") !== !!agent.isolated
+    ) {
+      try {
+        if (!canChangeWorkerAccess(await r.client.projection(prior)))
+          throw uncertain();
+      } catch {
+        throw uncertain();
+      }
+    }
+    if (!agent.isolated) await syncLiveSettings(r);
     const projectId = projectIdOf(agent.folder);
     const modelSelection = await selectionForTurn(r.client, agent, projectId);
     const toolStateNow = currentToolState();
@@ -687,15 +726,30 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     if (ref !== null) {
       lastToolStates.set(ref, toolStateNow);
     }
-    const stopRenewing = renewPiRoute(modelSelection.model);
+    if (agent.isAccessCurrent && !agent.isAccessCurrent())
+      throw new PrePromptCancelled("Access changed.", {
+        reason: "isolated_unavailable",
+      });
+    const stopRenewing = agent.isolated
+      ? undefined
+      : renewPiRoute(modelSelection.model);
     const run = await runT3Turn(
       {
         active,
         deps,
         dirtyThreads,
-        instructionsText: agent.pluginChat
-          ? (agent.rules ?? "")
-          : instructionsOf(agent, Object.keys(toolDoorsOf())),
+        unconfirmed,
+        instructionsText: agent.isolated
+          ? [
+              agent.rules,
+              agent.inForce,
+              "Isolated work can use only the listed Life lookups. Report missing access and any uncertainty.",
+            ]
+              .filter(Boolean)
+              .join("\n\n")
+          : agent.pluginChat
+            ? (agent.rules ?? "")
+            : instructionsOf(agent, Object.keys(toolDoorsOf())),
         lastKnownRuns,
         observed: agent.pluginChat
           ? (what) => () => observed(what)(new Error("Plugin chat"))
@@ -724,13 +778,13 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
         signal,
       }
     ).catch((error: unknown) => {
-      stopRenewing();
+      stopRenewing?.();
       throw error;
     });
     return {
       ...run,
       ended: run.ended.finally(stopRenewing).then(async (end) => {
-        if (end.ok || end.failure !== "provider") {
+        if (agent.isolated || end.ok || end.failure !== "provider") {
           return usedBackup ? { ...end, usedBackup } : end;
         }
         const provider = providerFamilyOf(modelSelection.instanceId);
@@ -773,6 +827,10 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     let isTaken = false;
     try {
       const r = await up();
+      if (active.get(threadId) !== a || a.isAccessCurrent?.() === false) {
+        a.dropSteered(messageId);
+        return false;
+      }
       await r.client.dispatch({
         attachments: [],
         createdBy: "user",

@@ -18,6 +18,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import { isScopedPrePromptRefusal } from "../../core/pre-prompt-refusal";
 import {
   callOwnerSituation,
   callRunningMatters,
@@ -30,6 +31,8 @@ import {
 } from "../../host/updates/recovery-handshake";
 import { standingInstructionsFor } from "../../memory/matters/instructions";
 import { briefText, readOwnerName } from "../../models/prompt-parts";
+import type { PrePromptRefusal } from "../../wire/main-session-wire";
+import { presentPrePromptRefusal } from "../../wire/main-session-wire";
 import { closeTurnToolAccess } from "../agent-turns/active-turns";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";
 import { standingAgentOf } from "../assignments/role-agents";
@@ -79,6 +82,7 @@ const PERMANENT_REFUSALS = new Set([
   "model_unavailable",
   "account_unavailable",
   "account_mismatch",
+  "isolated_unavailable",
 ]);
 
 const SUPPRESSION_LINE = /^SUPPRESS_HOST_UPDATE:([a-z0-9_-]+)$/iu;
@@ -381,11 +385,17 @@ export function parseVerifiedSuppression(
 
 function postFallbackInTx(
   db: Database,
-  pending: PendingHostUpdatedEvent
+  pending: PendingHostUpdatedEvent,
+  refusal?: PrePromptRefusal
 ): number | null {
   const now = clock();
+  const base = plainHostUpdatedFallback(pending.payload.to);
+  const answer =
+    refusal !== undefined && isScopedPrePromptRefusal(refusal.reason)
+      ? `${base}\n\n${presentPrePromptRefusal(refusal).text}`
+      : base;
   const entryId = insertHostUpdatedEntry(db, {
-    answer: plainHostUpdatedFallback(pending.payload.to),
+    answer,
     at: now.toISOString(),
     key: pending.key,
   });
@@ -691,7 +701,7 @@ export async function runPendingHostUpdatedTurn(
         closeOpenAssignment(db, newAssignmentId, { outcome: result.why });
         const nextAttempts = pending.attempts + 1;
         if (permanent || nextAttempts >= maxAttempts) {
-          pushed.entryId = postFallbackInTx(db, pending);
+          pushed.entryId = postFallbackInTx(db, pending, result.refusal);
           outcome = { entryId: pushed.entryId, kind: "fallback" };
         } else {
           savePendingHostUpdatedEvent(db, {

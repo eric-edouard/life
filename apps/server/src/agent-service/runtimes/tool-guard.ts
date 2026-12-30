@@ -92,7 +92,8 @@ export const readsRefusalOf = (threadId: string, toolName: string) =>
     (!toolName.startsWith(CONNECTOR_TOOL) ||
       !CHAT_LOOKUPS.includes(toolName.slice(CONNECTOR_TOOL.length))))
     ? "This chat cannot use that tool."
-    : threadId.startsWith(READS_THREAD) &&
+    : (threadId.startsWith(READS_THREAD) ||
+          threadId.startsWith("life-isolated-reads-")) &&
         !SCHEMA_LOOKUPS.has(toolName) &&
         !toolName.startsWith(AGENT_TOOL_PREFIX) &&
         !toolName.startsWith(CONNECTOR_TOOL)
@@ -117,7 +118,8 @@ const TURN_HELPERS = new Set([
  * any other thread. Pure.
  */
 export const mainHelperRefusalOf = (threadId: string, toolName: string) =>
-  threadId.startsWith(MAIN_THREAD) &&
+  (threadId.startsWith(MAIN_THREAD) ||
+    threadId.startsWith("life-isolated-main-")) &&
   TURN_HELPERS.has(toolName.split(/\.|__/u).at(-1) ?? "")
     ? "Life's send guard refused this: a helper inside this turn holds the conversation until it ends, unseen. Start a worker (`change_registered_agent` `start`; `runtime`, `model`, `options` for a program, model or speed he wants) or pass the ask to one (`forward_owner_ask_to_agent`), then end the turn."
     : undefined;
@@ -140,7 +142,8 @@ export const providerAskRefusalOf = (threadId: string, toolName: string) => {
     return undefined;
   }
   return `Life's send guard refused this (a provider's own question): nobody sees it, and a turn waits on its answer forever. ${
-    threadId.startsWith(MAIN_THREAD)
+    threadId.startsWith(MAIN_THREAD) ||
+    threadId.startsWith("life-isolated-main-")
       ? "Ask in your answer instead, with a `life:question` block: nothing waits on it, and an answer may come at any time."
       : "Ask on a request card instead (`submit_request_for_owner`), or in your result when you have no such tool, and go on with what doesn't depend on it."
   }`;

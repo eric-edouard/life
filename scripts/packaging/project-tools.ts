@@ -14,6 +14,11 @@ import { join } from "node:path";
 import { WINDOWS, WINDOWS_SYSTEM } from "@life/server/src/core/platform";
 import { execOk } from "@life/server/src/core/proc";
 
+import {
+  smokeIsolatedRuntime,
+  stageIsolatedRuntime,
+} from "./isolated-pi/isolated-package";
+
 const scripts = {
   bun: "",
   life: "life",
@@ -98,6 +103,7 @@ export async function stageProjectTools(dir: string, windows: boolean) {
     await mkdir(dest, { recursive: true });
     await cp(modules, join(dest, "node_modules"), { recursive: true });
     await writeLaunchers(bin, windows);
+    await stageIsolatedRuntime(dir, windows);
   } finally {
     await rm(temp, { recursive: true, force: true });
   }
@@ -146,4 +152,9 @@ export async function smokeProjectTools(dir: string, helper: string) {
   } finally {
     await rm(scratch, { force: true, recursive: true });
   }
+  await smokeIsolatedRuntime(
+    dir,
+    join(bin, WINDOWS ? "node.exe" : "node"),
+    WINDOWS
+  );
 }

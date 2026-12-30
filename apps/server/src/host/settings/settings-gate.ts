@@ -74,6 +74,11 @@ import {
 import { hasVoiceJobs, voiceStart } from "../processes/voice";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { clearDisplayProbes } from "./display-probes";
+import type { IsolatedPreflightSnapshot } from "./isolated-access-preflight";
+import {
+  assertIsolatedPreflightCurrent,
+  preflightIsolatedAccess,
+} from "./isolated-access-preflight";
 import {
   automationPartsNow,
   keysNear,
@@ -622,8 +627,25 @@ export async function changeSettingOf(
   /** His tap on his paired phone, proved by its own token: what he keeps of recordings changes no other way. */
   isPhoneTap = false,
   /** True when the change came from a connected assistant (directly or via `ask_life`). */
-  isFromConnectedAssistant = false
+  isFromConnectedAssistant = false,
+  /** True only when a verified paired phone or Mac app sent a direct UI tap via `change_setting`. */
+  isPairedOwnerTap = false
 ): Promise<ChangedSetting[]> {
+  if (changes.some((c) => c.key === "agentAccess")) {
+    if (!isPairedOwnerTap || from !== "tap") {
+      throw notDone(
+        "Only your tap in Life Settings on your phone or Mac can change Access for new agent work."
+      );
+    }
+    if (changes.length !== 1) {
+      throw notDone("Change Access for new agent work on its own.");
+    }
+    if (acceptsRetention !== undefined) {
+      throw notDone(
+        "Change Access for new agent work without model retention edits."
+      );
+    }
+  }
   if (
     confirmed?.initialReporting &&
     (confirmed.by !== "tap" ||
@@ -851,6 +873,14 @@ async function changePartsOf(
       );
     }
   }
+  let isolatedPreflight: IsolatedPreflightSnapshot | undefined;
+  if (
+    checked.some(
+      ({ def, value }) => def.key === "agentAccess" && value === "isolated"
+    )
+  ) {
+    isolatedPreflight = await preflightIsolatedAccess(current);
+  }
   const inFile = checked.filter(({ def }) => def.store === "settings");
   const nextOf = (now: Record<string, unknown>) => {
     const isRestored = (key: string) =>
@@ -912,6 +942,9 @@ async function changePartsOf(
         // The first device to finish owns both answers, including two explicit refusals.
         if (confirmed?.initialReporting && !reportingUnanswered(now))
           throw alreadyAnswered;
+        if (isolatedPreflight !== undefined) {
+          assertIsolatedPreflightCurrent(isolatedPreflight, now);
+        }
         const next = nextOf(now);
         // Only the writer that created this consent can announce Start.
         if (

@@ -12,6 +12,7 @@ import { liveVoiceExchangeFetch } from "./main-session/live-voice-exchange";
 import { mainSessionFetch } from "./main-session/main-session-requests";
 import { pluginChatFetch } from "./main-session/plugin-chat";
 import { agentToolRequestHandler } from "./registered-agent-tools/agent-tool-server";
+import { isolatedProviderRequest } from "./registered-agent-tools/isolated-provider";
 import { admissionOf } from "./runtimes/agent-tool-port-requests";
 import {
   t3OwnerPairingFetch,
@@ -24,7 +25,7 @@ import type { AgentService } from "./store/agent-service-writes";
 
 /** How long a provider setup may stay silent: T3's start and a provider's update can each take most of a minute (`CALL_TIMEOUT_MS`). */
 const SETUP_IDLE_S = 130;
-/** Default body cap for every route on the agent tool port except `POST /plugin-chat?op=send`. */
+/** Default body cap for every route on the agent tool port except authenticated plugin sends and isolated provider traffic. */
 const AGENT_TOOL_PORT_BODY = 256 * 1024;
 
 async function limitRequestBody(
@@ -112,6 +113,18 @@ export function agentToolPortHandler(agentService: AgentService) {
   ) => {
     const url = new URL(req.url);
     const path = url.pathname;
+    if (path.startsWith("/isolated/")) {
+      return await isolatedProviderRequest(
+        agentService,
+        path,
+        url.search,
+        req,
+        (limit) => {
+          server?.timeout(req, SETUP_IDLE_S);
+          return limitRequestBody(req, limit);
+        }
+      );
+    }
     const route = AGENT_TOOL_PORT_ROUTES.get(path);
     if (path === PLUGIN_CHAT_PATH && url.searchParams.get("op") === "send") {
       // Authenticate and require POST before the larger cap applies, and pass the stream through without copying.

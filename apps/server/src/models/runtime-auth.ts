@@ -9,6 +9,8 @@ export {
 } from "./providers/api-engines";
 export {
   MAX_TOKENS,
+  ROUTERS,
+  readRouterKey,
   type RouterSpent,
   routingOf,
 } from "./providers/api-routes";
@@ -46,6 +48,7 @@ export {
   cachedOpenRouterCatalog,
   readOpenRouterCatalog,
   readOpenRouterRoute,
+  readIsolatedModel,
   openRouterMemoryStatus,
   retentionLabel,
   isMemoryModelPaused,

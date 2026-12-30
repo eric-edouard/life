@@ -65,6 +65,7 @@ object SettingsMap {
     const val CUSTOM_WORDS = "vocabulary"
     const val AGENT_AI = "agentService.defaultSelection"
     const val ASK_LIFE_AI = "agentService.roleSelections"
+    const val AGENT_ACCESS = "agentAccess"
     const val MEMORY_AI = "engine"
     const val MEMORY_EFFORT = "memoryTier"
     const val OPENROUTER_MODEL = "openrouter.model"
@@ -114,7 +115,7 @@ object SettingsMap {
     /** The settings changed right on an AI usage page, in its order. */
     fun keysOn(page: AiPage): List<String> = when (page) {
         AiPage.Memory -> listOf(MEMORY_AI, MEMORY_EFFORT, OPENROUTER_MODEL, OPENROUTER_SPEED)
-        AiPage.Agents -> listOf(AGENT_AI, ASK_LIFE_AI)
+        AiPage.Agents -> listOf(AGENT_AI, ASK_LIFE_AI, AGENT_ACCESS)
         AiPage.SpendingLimit -> listOf(SPENDING_LIMIT)
         AiPage.Limits -> limits
         AiPage.Models -> listOf(ACCOUNT_DEFAULTS)
@@ -227,7 +228,7 @@ object SettingsMap {
         more.forEach { (area, groups) -> groups.keys.forEach { put(it, Home.More(area)) } }
         privacy.forEach { (page, groups) -> groups.keys.forEach { put(it, Home.Privacy(page)) } }
         privacyInPlace.forEach { (key, page) -> put(key, Home.Privacy(page)) }
-        (listOf(MEMORY_AI, MEMORY_EFFORT, OPENROUTER_MODEL, OPENROUTER_SPEED, AGENT_AI, ASK_LIFE_AI, SPENDING_LIMIT) + limits)
+        (listOf(MEMORY_AI, MEMORY_EFFORT, OPENROUTER_MODEL, OPENROUTER_SPEED, AGENT_AI, ASK_LIFE_AI, AGENT_ACCESS, SPENDING_LIMIT) + limits)
             .forEach { put(it, Home.Page(SettingsArea.AiUsage)) }
         developer.keys.forEach { put(it, Home.Developer) }
     }
@@ -334,7 +335,7 @@ object SettingsMap {
             SettingsArea.AiUsage -> {
                 val page = aiPage(key)
                 // Opened over its page when the page only leads to it.
-                val isOver = page == AiPage.Limits || key == MEMORY_EFFORT || key == ASK_LIFE_AI
+                val isOver = page == AiPage.Limits || key == MEMORY_EFFORT || key == ASK_LIFE_AI || key == AGENT_ACCESS
                 val under = if (page == AiPage.Limits) listOf(More(SettingsArea.AiUsage)) else emptyList()
                 Place(listOf(Area(SettingsArea.AiUsage)) + under + listOfNotNull(page?.let(::Ai)), key.takeIf { isOver })
             }
@@ -370,7 +371,7 @@ object SettingsMap {
             key == MESSAGE_NOTIFICATIONS || key == GROUP_NOTIFICATIONS -> SettingsOpening(listOf(MessageNotifications))
             key in ownSheets -> SettingsOpening(sheet = SettingsSheet.Own(key))
             key in recordingPrivacy -> SettingsOpening(listOf(RecordingPrivacy))
-            page != null && key != MEMORY_EFFORT -> SettingsOpening(listOf(Ai(page)))
+            page != null && key != MEMORY_EFFORT && key != AGENT_ACCESS -> SettingsOpening(listOf(Ai(page)))
             setting.changesInOneTap -> SettingsOpening(sheet = SettingsSheet.Detail(setting.label, listOf(key)))
             else -> SettingsOpening(listOf(Value(key)))
         }

@@ -9,6 +9,7 @@ import type {
 import {
   assignmentOf,
   otherMatterCountOf,
+  previousWorkerSessionOf,
   runSelectionOf,
   selectionOf,
 } from "../../agent-service-reads/agent-service-read";
@@ -21,7 +22,11 @@ import {
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOwnLife } from "../../core/platform";
-import { requestedWorkSince, settings } from "../../core/settings";
+import {
+  requestedWorkSince,
+  settings,
+  readSettings,
+} from "../../core/settings";
 import { readInForce } from "../../memory/matters/instructions";
 import {
   readMatterById,
@@ -36,6 +41,7 @@ import { briefText } from "../../models/prompt-parts";
 import { titleOfMatter } from "../../records/matter-event";
 import type { Agent as SessionAgent } from "../contracts/contract";
 import { PrePromptCancelled } from "../contracts/contract";
+import { armIsolatedProvider } from "../runtimes/isolated-access";
 import type { TurnCredentialGrant } from "../runtimes/session-tool-credentials";
 import {
   activeTurnCredentialOf,
@@ -175,6 +181,20 @@ export function sessionAgentFor(
       !isRegistrationAssignment(db, a.id, start.assignmentId));
   const profile = isOtherWork ? { ...a, brief: readWorkerBrief() } : a;
   const grant = turnGrantOf(db, a, start);
+  const isolated = grant?.isolated === true;
+  const isAccessCurrent = () =>
+    isolated === (readSettings().agentAccess === "isolated");
+  if (
+    grant &&
+    (!isAccessCurrent() ||
+      (isolated &&
+        ((a.role !== null && a.role !== "main") ||
+          selection.model?.startsWith("openrouter/") !== true)))
+  )
+    throw new PrePromptCancelled(
+      "This work requires a supported Pi selection.",
+      { reason: "isolated_unavailable" }
+    );
   const recipients = scopeRecipientsOf(scope);
   // A registered worker can name the same instance as the default. Its stored runtime
   // alone cannot establish consent to move that conversation to a different provider.
@@ -189,8 +209,29 @@ export function sessionAgentFor(
     !isAgentRuntimePinned(db, a.id);
   return {
     selection,
-    ...(grant ? { turnId: grant.turnId } : {}),
-    ...(inherited
+    ...(grant && {
+      turnId: grant.turnId,
+      assignmentId: grant.assignmentId,
+      isAccessCurrent,
+    }),
+    ...(grant &&
+      a.role === null && {
+        previousWorkerSession: previousWorkerSessionOf(db, grant.assignmentId),
+      }),
+    ...(isolated && {
+      isolated: {
+        arm: (thread: string, model: string, signal?: AbortSignal) =>
+          armIsolatedProvider(
+            db,
+            grant,
+            thread,
+            model,
+            () => activeTurnCredentialOf(db, grant.turnId) === grant,
+            signal
+          ),
+      },
+    }),
+    ...(inherited && !isolated
       ? {
           recordBackup: ({ instanceId, model }) => {
             if (
@@ -232,7 +273,7 @@ export function sessionAgentFor(
         ? briefText(REMINDER_PROMPT)
         : a.role === "plugin_chat" || a.role === "host_update"
           ? a.brief
-          : rulesOf(profile, isOwnLife()),
+          : rulesOf(profile, isOwnLife(), isolated),
     title: sessionTitleOf(
       a,
       a.role ? undefined : readAssignmentMatters(db, start.assignmentId)

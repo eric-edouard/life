@@ -103,6 +103,10 @@ export const OPENROUTER_MODEL_PATTERN =
 export const OpenRouterSpeed = z.enum(["balanced", "cheapest", "fastest"]);
 export type OpenRouterSpeed = z.infer<typeof OpenRouterSpeed>;
 
+/** Access mode for new managed Life agent work (`agentAccess`): absent (`full`) or `isolated`. */
+export const AgentAccess = z.enum(["full", "isolated"]);
+export type AgentAccess = z.infer<typeof AgentAccess>;
+
 const notificationWords = z.string().trim().min(1).max(240).optional();
 const notificationFields = z
   .strictObject({
@@ -113,6 +117,8 @@ const notificationFields = z
 
 export const Settings = z
   .object({
+    /** Access mode for new managed Life agent work: absent means Full Access; `"isolated"` only by direct owner tap in Settings. */
+    agentAccess: AgentAccess.optional(),
     /** Who mails him his agents' reports: the night judges them; the arrival reader skips them, message by message. */
     agentReportSenders: z.array(z.email()).default([]),
     /** His calendar (Google's, through `gog` as `account`) that Life keeps its appointments in, marked unconfirmed (`host/outputs/appointments-calendar.ts`); the voice naming also reads its events of a recording's day (`memory/people/naming-day.ts`). */

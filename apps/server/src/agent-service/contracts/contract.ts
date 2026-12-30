@@ -117,6 +117,19 @@ export interface ChatAttachment {
 
 /** What the agent service gives a session it starts or wakes: the agent, where it runs, its model, and its agent tool server (its MCP address and key). */
 export interface Agent {
+  assignmentId?: string;
+  isAccessCurrent?: () => boolean;
+  previousWorkerSession?: string | null;
+  isolated?: {
+    arm: (
+      thread: string,
+      model: string,
+      signal?: AbortSignal
+    ) => {
+      door: { bearer: string; url: string };
+      close: () => void;
+    };
+  };
   pluginChat?: {
     access: boolean;
     attachments?: readonly ChatAttachment[];

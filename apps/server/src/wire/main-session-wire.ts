@@ -455,6 +455,19 @@ export function presentPrePromptRefusal(refusal: PrePromptRefusal): {
         isBlocked: false,
         text: `Life can't run safely on ${program} right now.`,
       };
+    case "isolated_unavailable":
+      return {
+        action: "open_agents_settings",
+        canContinue: false,
+        isBlocked: false,
+        text: "This can't run in Isolated mode right now. Choose a supported OpenRouter model or switch to Full Access in Settings.",
+      };
+    case "previous_work_unconfirmed":
+      return {
+        canContinue: true,
+        isBlocked: false,
+        text: "Life couldn't confirm that earlier work on this finished. Check the computer where it ran, or start a new request.",
+      };
     default: {
       const unreachable: never = refusal.reason;
       throw new Error(
@@ -624,7 +637,8 @@ export const isInterrupted = (error: string | null | undefined): boolean => {
     return (
       stored.failure === "usage_limit" ||
       stored.reason === "check_unavailable" ||
-      stored.reason === "model_paused"
+      stored.reason === "model_paused" ||
+      stored.reason === "previous_work_unconfirmed"
     );
   }
   return (

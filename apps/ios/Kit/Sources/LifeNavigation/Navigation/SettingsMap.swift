@@ -103,6 +103,7 @@ public enum SettingsMap {
 
     public static let agentAI = "agentService.defaultSelection"
     public static let askLifeAI = "agentService.roleSelections"
+    public static let agentAccess = "agentAccess"
     public static let memoryAI = "engine"
     public static let memoryEffort = "memoryTier"
     public static let openRouterModel = "openrouter.model"
@@ -118,7 +119,7 @@ public enum SettingsMap {
     public static func aiPage(of key: String) -> AIPage? {
         switch key {
         case memoryAI, memoryEffort, openRouterModel, openRouterSpeed: .memory
-        case agentAI, askLifeAI: .agents
+        case agentAI, askLifeAI, agentAccess: .agents
         case spendingLimit: .spendingLimit
         case accountDefaults: .models
         default: limits.contains(key) ? .limits : nil
@@ -244,7 +245,9 @@ public enum SettingsMap {
             for key in groups.flatMap(\.entries).flatMap(\.keys) { homes[key] = .privacy(part) }
         }
         for (key, part) in privacyInPlace { homes[key] = .privacy(part) }
-        for key in [memoryAI, memoryEffort, openRouterModel, openRouterSpeed, agentAI, askLifeAI, spendingLimit]
+        for key in [
+            memoryAI, memoryEffort, openRouterModel, openRouterSpeed, agentAI, askLifeAI, agentAccess, spendingLimit,
+        ]
             + limits
         {
             homes[key] = .page(.aiUsage)
@@ -347,7 +350,7 @@ public enum SettingsMap {
             case .page(.aiUsage):
                 let page = aiPage(of: raw)
                 // Opened over its page when the page only leads to it.
-                let isOver = page == .limits || raw == memoryEffort
+                let isOver = page == .limits || raw == memoryEffort || raw == agentAccess
                 return Place(
                     path: [.area(.aiUsage)] + (page == .limits ? [.more(.aiUsage)] : [])
                         + (page.map { [.ai($0)] } ?? []),

@@ -43,6 +43,8 @@ describe("the pin", () => {
       "0017-longer-idle-by-thread.patch",
       "0018-prepared-compaction.patch",
       "0019-purge-session-errors.patch",
+      "0020-isolated-pi-rpc.patch",
+      "0021-isolated-pi-session.patch",
     ]);
   });
 

@@ -1,4 +1,7 @@
-import { revokeTurnCredential } from "../runtimes/session-tool-credentials";
+import {
+  closeIsolatedAccess,
+  revokeTurnCredential,
+} from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 
 // The turns this process claimed or drives, in memory only: a restart cuts them (`endLostTurns`).
@@ -52,6 +55,7 @@ export const activeTurnOf = (db: AgentService["db"], turn: number) =>
 export function closeTurnToolAccess(db: AgentService["db"], turn: number) {
   const active = activeTurnOf(db, turn);
   if (active) active.isToolAccessClosed = true;
+  closeIsolatedAccess(db, turn);
 }
 
 export const isWatchedTurn = (db: AgentService["db"], turn: number) =>
