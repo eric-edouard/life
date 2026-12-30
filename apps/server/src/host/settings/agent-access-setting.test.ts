@@ -30,11 +30,9 @@ import {
 } from "../../wire/settings/setting-definitions";
 import { CHANGE_SETTING } from "../http/tools/setting-tools";
 import type { WriteCaller } from "../http/tools/shared-write";
+import { checkIsolatedRuntimeAssets } from "../platform/isolated-runtime-assets";
 import { readSettingsView } from "../setup/settings-view";
-import {
-  checkIsolatedRuntimeAssets,
-  isolatedPreflightDeps,
-} from "./isolated-access-preflight";
+import { isolatedPreflightDeps } from "./isolated-access-preflight";
 import { changeSettingOf } from "./settings-gate";
 
 const PI_MODEL = "openrouter/deepseek/deepseek-v4-flash-0826";

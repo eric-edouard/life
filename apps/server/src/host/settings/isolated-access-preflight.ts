@@ -8,15 +8,8 @@ import type { Settings } from "../../core/settings";
 import * as runtimeAuth from "../../models/runtime-auth";
 import {
   checkIsolatedRuntimeAssets,
-  type IsolatedAssetsCheckOptions,
   type IsolatedAssetsCheckResult,
 } from "../platform/isolated-runtime-assets";
-
-export {
-  checkIsolatedRuntimeAssets,
-  type IsolatedAssetsCheckOptions,
-  type IsolatedAssetsCheckResult,
-};
 
 export interface IsolatedModelRoute {
   isCurrent: () => boolean;
