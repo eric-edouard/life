@@ -77,6 +77,11 @@ export const SECRET_DIRS = {
   /** Per-pairing Live Activity delivery keys. A restored host needs fresh registration from the phone. */
   activityBindings: join(LIFE_STATE_DIR, "activity-bindings"),
   /**
+   * Explicitly opted-in retained browser profiles (`host/platform/browser-profiles.ts`): registry and per-account
+   * Chromium cookies/storage. Mode 0700/0600, kept out of every export, backup and restore.
+   */
+  browserProfiles: join(LIFE_STATE_DIR, "browser-profiles"),
+  /**
    * Paired peer Lives (`host/connector/peer-store.ts`): peer endpoint ids, pairing invites, exchange ledger and inbound
    * queue. Mode 0700/0600, kept out of every export and backup.
    */

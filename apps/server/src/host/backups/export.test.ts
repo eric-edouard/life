@@ -33,7 +33,7 @@ import {
   OWNER_DATA_DIR,
   PROJECT_WORK_FOLDERS,
 } from "../../core/paths";
-import { SECRETS, writeSecret } from "../../core/secret";
+import { SECRET_DIRS, SECRETS, writeSecret } from "../../core/secret";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
 import { MATTER_INDEX } from "../../memory/matters/matter-index";
 import {
@@ -865,6 +865,68 @@ test("export and restore both exclude plugin chat and activity credentials", asy
   } finally {
     rmSync(activityFile, { force: true });
     rmSync(pluginChatDir, { force: true, recursive: true });
+    rmSync(staged, { force: true, recursive: true });
+    rmSync(archive, { force: true, recursive: true });
+    rmSync(targetRoot, { force: true, recursive: true });
+  }
+});
+
+test("retained browser profiles (registry and cookies) are excluded from backups and never restored", async () => {
+  const archive = mkdtempSync(join(tmpdir(), "life-archive-"));
+  const staged = mkdtempSync(join(tmpdir(), "life-staged-"));
+  const targetRoot = mkdtempSync(join(tmpdir(), "life-restore-"));
+  const profilesDir = SECRET_DIRS.browserProfiles;
+  const profileCookieDir = join(
+    profilesDir,
+    "prof_0123456789abcdef01234567",
+    "Default"
+  );
+  const registryFile = join(profilesDir, "registry.json");
+  const cookieFile = join(profileCookieDir, "Cookies");
+  mkdirSync(profileCookieDir, { recursive: true });
+  writeFileSync(registryFile, JSON.stringify({ profiles: [], version: 1 }));
+  writeFileSync(cookieFile, "synthetic-session-cookie");
+  try {
+    const m = await stage(staged, archive);
+    expect(
+      m.files.some((f) => f.path.startsWith("state/browser-profiles/"))
+    ).toBe(false);
+    expect(existsSync(join(staged, "state", "browser-profiles"))).toBe(false);
+
+    // Even if a crafted or older export contained browser-profiles, restore must refuse to copy them.
+    const injectedDir = join(
+      staged,
+      "state",
+      "browser-profiles",
+      "prof_0123456789abcdef01234567",
+      "Default"
+    );
+    mkdirSync(injectedDir, { recursive: true });
+    const injectedCookie = join(injectedDir, "Cookies");
+    writeFileSync(injectedCookie, "old-cookie");
+    const manifest = {
+      ...m,
+      files: [
+        ...m.files,
+        {
+          mtime: Date.now(),
+          path: "state/browser-profiles/prof_0123456789abcdef01234567/Default/Cookies",
+          sha256: await sha256Of(injectedCookie),
+          size: readFileSync(injectedCookie).length,
+        },
+      ],
+    };
+    writeFileSync(join(staged, "manifest.json"), JSON.stringify(manifest));
+
+    const target = {
+      archive: join(targetRoot, "archive"),
+      data: join(targetRoot, "data"),
+      state: join(targetRoot, "state"),
+    };
+    await restore(staged, target);
+    expect(existsSync(join(target.state, "browser-profiles"))).toBe(false);
+  } finally {
+    rmSync(profilesDir, { force: true, recursive: true });
     rmSync(staged, { force: true, recursive: true });
     rmSync(archive, { force: true, recursive: true });
     rmSync(targetRoot, { force: true, recursive: true });
