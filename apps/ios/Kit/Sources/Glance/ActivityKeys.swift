@@ -58,7 +58,9 @@ public struct ActivityKeys: Sendable {
                 guard floor >= 0, floor < 9_007_199_254_740_991 else { throw ActivityFailure.invalid }
                 let generation = max(Int64(Date.now.timeIntervalSince1970 * 1000), floor + 1)
                 let key = enabled ? SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) } : nil
-                held = ActivityBinding(owner: owner, generation: generation, key: key)
+                // A restored sender can reseal old snapshots under a fresh key for this same grant.
+                let receipts = held?.owner == owner ? held?.receipts ?? [:] : [:]
+                held = ActivityBinding(owner: owner, generation: generation, key: key, receipts: receipts)
             }
             result = held
         }

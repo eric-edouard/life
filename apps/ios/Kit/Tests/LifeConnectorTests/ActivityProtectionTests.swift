@@ -41,9 +41,28 @@ struct ActivityProtectionTests {
         #expect(throws: (any Error).self) {
             try JSONDecoder().decode(ProtectedActivityContent.self, from: JSONEncoder().encode(state))
         }
+        let clear = try AES.GCM.open(
+            AES.GCM.SealedBox(combined: try #require(Data(base64Encoded: vectors[0]))),
+            using: SymmetricKey(data: Data(repeating: 2, count: 32)), authenticating: Data("2|7|end|3".utf8))
+        func resealed(_ binding: ActivityBinding, _ event: String, _ sequence: Int64) throws -> ActivityPacket {
+            let aad = Data("2|\(binding.generation)|\(event)|\(sequence)".utf8)
+            let key = try #require(binding.key)
+            let sealed = try AES.GCM.seal(clear, using: SymmetricKey(data: key), authenticating: aad)
+            return ActivityPacket(
+                v: 2, generation: binding.generation, event: event, sequence: sequence,
+                box: try #require(sealed.combined).base64EncodedString())
+        }
+        let rotated = try keys.binding(owner: "test", enabled: true, replacing: 7)
+        #expect(throws: (any Error).self) { try resealed(rotated, "update", 2).open(keys: keys, now: now) }
+        #expect(try resealed(rotated, "end", 3).open(keys: keys, now: now) == state)
+        _ = try keys.binding(owner: "test", enabled: false)
+        let resumed = try keys.binding(owner: "test", enabled: true)
+        #expect(throws: (any Error).self) { try resealed(resumed, "update", 2).open(keys: keys, now: now) }
+        #expect(try resealed(resumed, "end", 3).open(keys: keys, now: now) == state)
         try keys.forget()
         #expect(throws: (any Error).self) { try packet.open(keys: keys, now: now) }
-        _ = try keys.binding(owner: "new", enabled: true)
+        let next = try keys.binding(owner: "new", enabled: true)
+        #expect(try resealed(next, "update", 2).open(keys: keys, now: now) == state)
         #expect(throws: (any Error).self) { try packet.open(keys: keys, now: now) }
     }
 

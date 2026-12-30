@@ -125,6 +125,7 @@ public struct MCPClient: Sendable {
         "Passwords leave this phone only over Life’s encrypted link. Pair it again by scanning the code on your computer."
 
     var activityKeys = ActivityKeys.device
+    var enrollment = ActivityEnrollment.device
     let session: LifeSession
     let http: LifeHTTP
     internal var readBody: @Sendable (URLRequest, Bool) async throws -> (Data, HTTPURLResponse)
@@ -479,7 +480,35 @@ public struct MCPClient: Sendable {
 
     private struct StaleActivityKey: Decodable, Error { let generation: Int64 }
 
-    /// Keep a private key inside the authenticated Mac link, even when a paired endpoint can also use direct HTTP.
+    /// Pin the exact grant for bearer refresh. Direct requests reserve a new counter on each attempt, including 401.
+    private func registerActivity(_ method: String, pairing: LifeEndpoint, body: Data) async throws {
+        if pairing.macLink != nil {
+            return try await sendActivityRequest(method, pairing: pairing, body: body)
+        }
+        try await session.registerActivity {
+            try await self.sendActivityRequest(method, pairing: pairing, body: body)
+        }
+    }
+
+    private func sendActivityRequest(_ method: String, pairing: LifeEndpoint, body: Data) async throws {
+        _ = try await files(
+            method: method, path: "live-activity-token", type: "application/json", timeout: Self.readTimeoutSeconds,
+            of: pairing, words: Self.refusal
+        ) { request in
+            var request = request
+            if pairing.macLink != nil {
+                request.httpBody = body
+                return try await http.data(for: request, followingRedirects: false)
+            }
+            let exchange = try enrollment.request(for: pairing, method: method)
+            let message = try exchange.seal(body)
+            request.httpBody = try JSONEncoder().encode(message)
+            let (data, reply) = try await http.data(for: request, followingRedirects: false)
+            if reply.statusCode == 401 { return (Data(), reply) }
+            return (try exchange.open(data, status: reply.statusCode, request: message.box), reply)
+        }
+    }
+
     internal func setLiveActivityToken(_ hex: String, askId: UUID?) async throws {
         struct Body: Encodable {
             let askId: UUID?
@@ -488,16 +517,14 @@ public struct MCPClient: Sendable {
             let activityKey: Data
         }
         let pairing = try await session.pairing()
-        guard let link = pairing.macLink else { throw MCPError.notPaired }
-        let owner = link.mac + ":" + pairing.clientID
+        let owner = pairing.activityOwner
+        guard pairing.macLink != nil || enrollment.read(owner) != nil else { throw MCPError.notPaired }
         let target = PairingTarget(origin: pairing.origin, clientID: pairing.clientID)
         let binding = try activityKeys.binding(owner: owner, enabled: true)
         guard let key = binding.key else { throw MCPError.notPaired }
         let body = Body(askId: askId, token: hex, generation: binding.generation, activityKey: key)
         do {
-            _ = try await files(
-                method: "PUT", path: "live-activity-token", body: try JSONEncoder().encode(body),
-                type: "application/json", for: target)
+            try await registerActivity("PUT", pairing: pairing, body: JSONEncoder().encode(body))
         } catch let stale as StaleActivityKey {
             guard stale.generation >= binding.generation, try await session.pairing(for: target) == pairing else {
                 throw MCPError.notPaired
@@ -511,12 +538,9 @@ public struct MCPClient: Sendable {
     /// Erase local authority before a potentially offline DELETE. Older clears cannot retire a renewed registration.
     internal func clearLiveActivityTokens() async throws {
         let pairing = try await session.pairing()
-        guard let link = pairing.macLink else { throw MCPError.notPaired }
-        let binding = try activityKeys.binding(owner: link.mac + ":" + pairing.clientID, enabled: false)
-        _ = try await files(
-            method: "DELETE", path: "live-activity-token",
-            body: try JSONEncoder().encode(["generation": binding.generation]), type: "application/json",
-            for: PairingTarget(origin: pairing.origin, clientID: pairing.clientID))
+        let binding = try activityKeys.binding(owner: pairing.activityOwner, enabled: false)
+        try await registerActivity(
+            "DELETE", pairing: pairing, body: JSONEncoder().encode(["generation": binding.generation]))
     }
 
     /// One exchange with Life's file door, its body and answer in memory.

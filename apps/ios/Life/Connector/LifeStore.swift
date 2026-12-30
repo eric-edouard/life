@@ -1143,7 +1143,7 @@ final class LifeStore {
     func pair(_ link: LifePairing, onStep: (PairStep) -> Void = { _ in }) async throws {
         onStep(.accepting)
         let credentials = try await approve(link)
-        guard tokens.save(credentials) else { throw Pairing.NotKept() }
+        guard try tokens.savePairing(credentials, scanned: link) else { throw Pairing.NotKept() }
         reachability.setPairing(origin: credentials.endpoint.origin, clientID: credentials.endpoint.clientID)
         unlock.paired(credentials.endpoint.computer)
         // Another Life may be this one: nothing of the last one stays.

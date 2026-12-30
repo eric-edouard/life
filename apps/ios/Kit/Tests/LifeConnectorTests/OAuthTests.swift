@@ -48,10 +48,19 @@ private func life(host: String, code: String = "ABC234") -> @Sendable (Seen) -> 
         return handler(request)
     }
     let steps = Mutex<[LifeOAuth.Step]>([])
-    let found = try await LifeOAuth(session: session, now: { epoch }).pair(
-        LifePairing(
-            origin: URL(string: "https://\(host)")!, code: "ABC234", phoneProof: String(repeating: "p", count: 43))
-    ) { step in steps.withLock { $0.append(step) } }
+    let proof = String(Data(repeating: 42, count: 32).base64EncodedString().dropLast())
+    let qr =
+        "life://pair?life=https://\(host)&code=ABC234&phoneProof=" + String(repeating: "p", count: 43)
+        + "&activityProof=" + proof
+    let link = try #require(PairLink(link: testURL(qr), destination: .phone)?.life)
+    let found = try await LifeOAuth(session: session, now: { epoch }).pair(link) { step in
+        steps.withLock { $0.append(step) }
+    }
+    for request in posts.withLock({ Array($0.values) }) {
+        #expect(!request.url.absoluteString.contains(proof))
+        #expect(!String(decoding: request.body, as: UTF8.self).contains(proof))
+        #expect(request.form["activityProof"] == nil)
+    }
     #expect(steps.withLock { $0 } == [.registering, .approving, .exchanging])
     #expect(found.endpoint.clientID == "client-9")
     #expect(found.endpoint.resource == "https://\(host)/mcp")
