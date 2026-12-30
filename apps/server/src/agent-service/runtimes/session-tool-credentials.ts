@@ -19,6 +19,7 @@ const TURN_TOKEN_BYTES = 32;
 
 /** A revocable in-memory credential bound to one claimed agent service turn and its subject. */
 export interface TurnCredentialGrant {
+  readonly isolated?: boolean;
   readonly agentId: string;
   readonly assignmentId: string;
   readonly key: string;
@@ -67,7 +68,11 @@ export function issueChildTurnCredential(
   turnKey: string
 ): string | undefined {
   for (const turn of grants.get(db)?.values() ?? []) {
-    if (turn.grant.power === "full" && same(turnKey, turn.grant.key)) {
+    if (
+      turn.grant.isolated !== true &&
+      turn.grant.power === "full" &&
+      same(turnKey, turn.grant.key)
+    ) {
       const key = newKey();
       turn.childKeys.add(key);
       return key;
@@ -141,7 +146,9 @@ export function verifyTurnCredential(
     if (
       grant.agentId === agentId &&
       (same(given, grant.key) ||
-        (grant.power === "full" && [...childKeys].some((k) => same(given, k))))
+        (grant.isolated !== true &&
+          grant.power === "full" &&
+          [...childKeys].some((k) => same(given, k))))
     ) {
       return grant;
     }

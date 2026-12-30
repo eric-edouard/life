@@ -16,6 +16,7 @@ import { clock } from "../../core/clock";
 import { checkHostTakeover } from "../../core/host-lease";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { readSettings } from "../../core/settings";
 import {
   readScopeOfMatter,
   scopeRefusalOf,
@@ -114,6 +115,7 @@ export function claimAgentTurn(
   db: AgentService["db"],
   input: ClaimTurnInput
 ): number | null {
+  const isolated = readSettings().agentAccess === "isolated";
   const turn = db.transaction(() => {
     const startedAt = now();
     if (openTurn(db, input.agent.id)) {
@@ -148,6 +150,7 @@ export function claimAgentTurn(
   })();
   if (turn !== null) {
     issueTurnCredential(db, {
+      ...(isolated && { isolated: true }),
       agentId: input.agent.id,
       assignmentId: input.assignmentId,
       power: input.power ?? "reads",
@@ -507,6 +510,15 @@ export async function runAgentTurn(
   try {
     // Claimed at `reads`, then its assignment's own power, read now, before anything is dispatched; a read that
     // fails leaves it at `reads`.
+    const isolated = activeTurnCredentialOf(db, turn)?.isolated === true;
+    if (
+      isolated !== (readSettings().agentAccess === "isolated") ||
+      (isolated && options.agent.role !== null && options.agent.role !== "main")
+    )
+      throw new PrePromptCancelled(
+        "This work cannot start with the selected access.",
+        { reason: "isolated_unavailable" }
+      );
     const held = assignmentOf(db, options.assignmentId);
     // His own work is full at once (nothing to read), so a turn of his keeps its timing.
     setTurnCredentialPower(

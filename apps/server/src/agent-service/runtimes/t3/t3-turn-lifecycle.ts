@@ -50,6 +50,7 @@ const nextRevision = () => {
 };
 
 export type HostMcpDoors = {
+  isolated_provider?: { bearer: string; url: string };
   agent_service?: { bearer: string; url: string };
   life_connector?: { bearer: string; url: string };
 };
@@ -58,11 +59,28 @@ export type HostMcpDoors = {
 // tools alone (`readsRefusalOf`), or a main-session thread (`MAIN_THREAD`), which T3's patch 0010 allows prompt
 // suggestions on; a new one of either kind is named so.
 export function resolveT3ThreadId(
-  agent: Pick<Agent, "isMainSession" | "power" | "pluginChat">,
+  agent: Pick<Agent, "isMainSession" | "power" | "pluginChat" | "isolated">,
   ref: string | null,
   isNew: boolean | undefined,
   newId: () => string
 ): string {
+  if (agent.isolated) {
+    if (agent.pluginChat || ref !== null)
+      throw new PrePromptCancelled("Start a fresh isolated turn.", {
+        reason: "isolated_unavailable",
+      });
+    const kind =
+      agent.power === "reads"
+        ? "reads"
+        : agent.isMainSession === true
+          ? "main"
+          : "worker";
+    return `life-isolated-${kind}-${newId()}`;
+  }
+  if (ref?.startsWith("life-isolated-"))
+    throw new PrePromptCancelled("Start a fresh session.", {
+      reason: "isolated_unavailable",
+    });
   if (agent.pluginChat) {
     const { access, threadId } = agent.pluginChat;
     if (
@@ -190,6 +208,7 @@ export async function prepareT3TurnHost(
   },
   params: {
     agent: Agent;
+    isolatedDoor?: HostMcpDoors["isolated_provider"];
     signal: AbortSignal | undefined;
     threadId: string;
   }
@@ -218,7 +237,19 @@ export async function prepareT3TurnHost(
   }
   armManagedT3Turn(deps, agent, threadId);
 
-  const hostDoors = hostDoorsOf(agent);
+  if (
+    agent.isolated &&
+    (!params.isolatedDoor ||
+      !client.armMcpDoors ||
+      !client.disarmMcpDoors ||
+      !client.unloadThread)
+  )
+    throw new PrePromptCancelled("Isolated worker support is unavailable.", {
+      reason: "isolated_unavailable",
+    });
+  const hostDoors: HostMcpDoors | undefined = params.isolatedDoor
+    ? { isolated_provider: params.isolatedDoor }
+    : hostDoorsOf(agent);
   const checkNotCancelled = () => {
     if (active.has(threadId)) {
       throw new SessionLive(`session ${threadId} runs a turn`);
@@ -249,7 +280,7 @@ export async function prepareT3TurnHost(
       const needsUnload =
         reason.includes("unload required") ||
         reason.includes("stray MCP traffic while disarmed");
-      if (needsUnload && (await unload(client, threadId))) {
+      if (!agent.isolated && needsUnload && (await unload(client, threadId))) {
         checkNotCancelled();
         try {
           await client.setInstructions({

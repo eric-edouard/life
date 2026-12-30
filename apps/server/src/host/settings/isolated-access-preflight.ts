@@ -146,17 +146,7 @@ export const isolatedPreflightDeps = {
   readIsolatedModel: async (
     model: string
   ): Promise<IsolatedModelRoute | undefined> => {
-    const fn = (
-      runtimeAuth as {
-        readIsolatedModel?: (
-          id: string
-        ) => Promise<IsolatedModelRoute | undefined>;
-      }
-    ).readIsolatedModel;
-    if (typeof fn !== "function") {
-      return undefined;
-    }
-    return await fn(model);
+    return await runtimeAuth.readIsolatedModel(model);
   },
 };
 

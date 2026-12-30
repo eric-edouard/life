@@ -2,6 +2,7 @@ import { afterEach, expect, mock, spyOn, test } from "bun:test";
 
 import { agentOf } from "../../agent-service-reads/agent-service-read";
 import * as secret from "../../core/secret";
+import * as config from "../../core/settings";
 import {
   DEFAULT_OPENROUTER_MODEL as model,
   readOpenRouterRoute,
@@ -17,6 +18,7 @@ import { register } from "../assignments/assignment-writes";
 import { armIsolatedProvider } from "../runtimes/isolated-access";
 import {
   activeTurnCredentialOf,
+  issueChildTurnCredential,
   revokeTurnCredential,
   setTurnCredentialPower,
   setTurnCredentialSubject,
@@ -43,6 +45,10 @@ function fixture(
   const id = register(service, { brief: "Fixture worker", runtime: "fake" });
   const agent = agentOf(db, id);
   if (!agent) throw new Error("Missing agent");
+  spyOn(config, "readSettings").mockReturnValue({
+    ...config.readSettings(),
+    agentAccess: "isolated",
+  });
   const turn = claimAgentTurn(db, {
     agent,
     assignmentId: asgOf(service, id),
@@ -94,7 +100,7 @@ function fixture(
         body: value instanceof ReadableStream ? value : JSON.stringify(value),
       })
     );
-  return { send, sends, close, db, turn, grant };
+  return { send, sends, close, db, turn, grant, handle, door };
 }
 
 test("isolated dispatch keeps ordinary authority current and pins only one host", async () => {
@@ -249,4 +255,21 @@ test("the private door lists once and dispatches only declared reads", async () 
   ).toBe(403);
   expect((await send(call)).status).toBe(403);
   expect(sends).toHaveLength(0);
+});
+
+test("an isolated full-power claim cannot delegate or use ordinary Life tools", async () => {
+  const { grant, db, handle, door, close } = fixture();
+  expect(grant.isolated).toBe(true);
+  expect(issueChildTurnCredential(db, grant.key)).toBeUndefined();
+  for (const path of ["mcp", "reads"]) {
+    const response = await handle(
+      new Request(new URL(`/${path}/${grant.agentId}`, door.url), {
+        method: "POST",
+        headers: { authorization: `Bearer ${grant.key}` },
+        body: "{}",
+      })
+    );
+    expect(response.status).toBe(401);
+  }
+  close();
 });

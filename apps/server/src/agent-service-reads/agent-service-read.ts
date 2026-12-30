@@ -245,6 +245,13 @@ export const ownAssignmentOf = (db: Database, agent: string) =>
     .get(agent)?.id;
 
 /** An assignment's last turns, newest first: enough for its last one and a run of failures. */
+export const previousWorkerSessionOf = (db: Database, id: string) =>
+  db
+    .query<{ session: string | null }, [string]>(
+      `select session from turn where assignment_id = ? and begun_at is not null and ${AGENT_SERVICE_RUN} order by id desc limit 1`
+    )
+    .get(id)?.session;
+
 export const lastTurns = (db: Database, id: string, n = 4) =>
   db
     .query<TurnRow, [string, number]>(

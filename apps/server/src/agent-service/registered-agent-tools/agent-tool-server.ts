@@ -170,6 +170,7 @@ export function agentToolRequestHandler(agentService: AgentService) {
     const auth = authenticateAgentRequest(agentService, id, given);
     if (
       !auth.ok ||
+      (auth.grant.isolated === true && path !== "spending") ||
       (path !== "spending" &&
         activeTurnOf(agentService.db, auth.grant.turnId)?.isToolAccessClosed ===
           true) ||

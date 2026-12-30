@@ -36,6 +36,7 @@ export function armIsolatedProvider(
   const path = `/isolated/${thread}`;
   const doors = armed.get(db) ?? new Map<string, Access>();
   if (
+    grant.isolated !== true ||
     doors.has(path) ||
     signal?.aborted === true ||
     !isCurrent() ||

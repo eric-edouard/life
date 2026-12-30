@@ -504,7 +504,8 @@ export async function requireT3Selection(
     model?: string | null;
     options?: readonly SelectionOption[];
   },
-  pluginChat = false
+  pluginChat = false,
+  isolated = false
 ): Promise<ModelSelection> {
   if (
     (s.instanceId === "plugin-chat") !== pluginChat ||
@@ -539,7 +540,22 @@ export async function requireT3Selection(
   const name = accountNameOf(instance);
   const model = resolveCatalogModel(instance, name, s.model ?? null);
   assertSelectionOptions(name, model, s.options);
-  if (instance.driver === "pi" && model.slug.startsWith("openrouter/")) {
+  if (
+    isolated &&
+    (pluginChat ||
+      instance.driver !== "pi" ||
+      model.slug !== s.model ||
+      !model.slug.startsWith("openrouter/"))
+  )
+    throw new SelectionRefused(
+      "Choose a supported OpenRouter model for Isolated work.",
+      { reason: "isolated_unavailable" }
+    );
+  if (
+    !isolated &&
+    instance.driver === "pi" &&
+    model.slug.startsWith("openrouter/")
+  ) {
     const pause = await preparePiRoute(model.slug.slice("openrouter/".length));
     if (pause)
       throw new SelectionRefused(pause.name, {

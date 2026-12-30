@@ -81,19 +81,21 @@ const BLOCK_GUIDE = Object.keys(BLOCKS).join(", ");
  * an answer opens; regression (4 Dec 2026): asked who his usual taxi was, the answer drafted the card first, then
  * retold the draft at length instead of naming her.
  */
-export const readMainBrief = () =>
+export const readMainBrief = (isolated = false) =>
   briefText(MAIN_BRIEF_PROMPT, [], {
     answerFirst: briefText("answer-first.v3"),
     blockGuide: BLOCK_GUIDE,
-    designHelper: JSON.stringify({
-      argv: selfCommandOf(["design", "list"]),
-      env: {
-        BUN_BE_BUN: "",
-        LIFE_CODE_DIR,
-        LIFE_OWNER_DATA_DIR: OWNER_DATA_DIR,
-        LIFE_STATE_DIR,
-      },
-    }),
+    designHelper: isolated
+      ? "Unavailable in Isolated mode"
+      : JSON.stringify({
+          argv: selfCommandOf(["design", "list"]),
+          env: {
+            BUN_BE_BUN: "",
+            LIFE_CODE_DIR,
+            LIFE_OWNER_DATA_DIR: OWNER_DATA_DIR,
+            LIFE_STATE_DIR,
+          },
+        }),
     developerContact: DEVELOPER_CONTACT,
     recipientRule: RECIPIENT_RULE,
   });
@@ -109,8 +111,10 @@ function connectedLivesRulesLine(): string {
 /** What every session of `a` must always hold, its brief (main session's `readMainBrief`, else `a.brief`) then the agent tool contract (workers): every agent service runtime pins it natively as standing instructions; `read_agent_turn_context` includes it only for a standalone packet. */
 export const rulesOf = (
   a: Pick<AgentRow, "brief" | "id" | "role">,
-  isOwn: boolean
+  isOwn: boolean,
+  isolated = false
 ) => {
+  if (isolated) return a.role === "main" ? readMainBrief(true) : a.brief;
   if (a.role === "main") {
     return `${readMainBrief()}\n\n${connectedLivesRulesLine()}`;
   }

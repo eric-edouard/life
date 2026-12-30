@@ -63,6 +63,7 @@ export interface T3TurnDeps {
 
 /** A turn under way on a thread. */
 export interface ActiveT3Turn {
+  isAccessCurrent?: () => boolean;
   agentId: string;
   /** Ends the run now, with `end`, whatever T3 says next (its server lost). */
   cut: (end: RunEnd) => void;
@@ -95,6 +96,7 @@ export interface RunningT3 {
 }
 
 export interface T3TurnContext {
+  unconfirmed: Map<string, string>;
   active: Map<string, ActiveT3Turn>;
   deps: T3TurnDeps;
   dirtyThreads: Set<string>;
@@ -174,6 +176,20 @@ export async function runT3Turn(
         })
       : undefined;
 
+  const access = agent.isolated?.arm(threadId, modelSelection.model, signal);
+  const cleanup = async () => {
+    if (agent.assignmentId) ctx.unconfirmed.set(agent.assignmentId, threadId);
+    access?.close();
+    await r.client.disarmMcpDoors?.(threadId).catch(observed("disarm"));
+    deps.holdRecipients(threadId, undefined);
+    ctx.titles.delete(threadId);
+    if (
+      (await unload(r.client, threadId)) &&
+      agent.assignmentId &&
+      ctx.unconfirmed.get(agent.assignmentId) === threadId
+    )
+      ctx.unconfirmed.delete(agent.assignmentId);
+  };
   const hostDoors = await prepareT3TurnHost(
     {
       active,
@@ -183,8 +199,11 @@ export async function runT3Turn(
       instructionsText: ctx.instructionsText,
       unload,
     },
-    { agent, signal, threadId }
-  );
+    { agent, signal, threadId, isolatedDoor: access?.door }
+  ).catch(async (error: unknown) => {
+    if (access) await cleanup();
+    throw error;
+  });
 
   const messageId = agent.pluginChat?.messageId ?? deps.newId();
   const begun = Promise.withResolvers<void>();
@@ -327,6 +346,24 @@ export async function runT3Turn(
         : undefined;
     statusTracker?.settle(settledCompleted, completedRunId);
 
+    if (access) {
+      unfollow?.();
+      tasks.unlink();
+      const done = cleanup()
+        .catch((error: unknown) => {
+          if (agent.assignmentId)
+            ctx.unconfirmed.set(agent.assignmentId, threadId);
+          observed("isolated cleanup")(error);
+        })
+        .finally(() => {
+          unloading.delete(threadId);
+          ended.resolve(
+            mergedTurnEndOf(end, followers.length, doneUsages, tasks.usd())
+          );
+        });
+      unloading.set(threadId, done);
+      return;
+    }
     // Only completed non-continuation main-session turns on drivers that emit suggestions wait briefly;
     // Pi emits no prompt suggestions, continuation runs emit none, and non-main turns never sample (patch 0010).
     const waitForSuggestion =
@@ -526,6 +563,7 @@ export async function runT3Turn(
 
   followRun(messageId);
   active.set(threadId, {
+    isAccessCurrent: agent.isAccessCurrent,
     agentId: agent.id,
     cut: finish,
     dropSteered: (id) => {
@@ -571,7 +609,10 @@ export async function runT3Turn(
         titles: ctx.titles,
       },
       {
-        stillAllowed: agent.pluginChat?.stillAllowed,
+        stillAllowed: () =>
+          agent.isAccessCurrent?.() !== false &&
+          agent.pluginChat?.stillAllowed?.() !== false &&
+          signal?.aborted !== true,
         agentFolder: agent.folder,
         attachments: agent.pluginChat?.attachments,
         messageId,
@@ -583,7 +624,8 @@ export async function runT3Turn(
     );
   } catch (error) {
     active.delete(threadId);
-    void r.client.disarmMcpDoors?.(threadId).catch(observed("disarm"));
+    if (access) await cleanup();
+    else void r.client.disarmMcpDoors?.(threadId).catch(observed("disarm"));
     ctx.dirtyThreads.add(threadId);
     isEnded = true;
     // Refused by T3: nothing was dispatched. Lost on the way: T3 may have taken it, so it is never sent again.
@@ -592,7 +634,7 @@ export async function runT3Turn(
         `the embedded T3 server refused the turn: ${error.message}`
       );
     }
-    void unload(r.client, threadId);
+    if (!access) void unload(r.client, threadId);
     throw error;
   }
 
@@ -668,6 +710,7 @@ export async function runT3Turn(
         f.runId !== undefined ? [f.runId] : []
       );
       if (
+        !access &&
         hostDoors !== undefined &&
         r.client.armMcpDoors &&
         afterRuns.length > 0 &&
