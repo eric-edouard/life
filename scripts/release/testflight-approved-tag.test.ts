@@ -11,6 +11,7 @@ import {
   needsTestFlightWorker,
   runExternalDelivery,
   runTestFlightDelivery,
+  verifyReleaseTag,
 } from "./testflight-delivery";
 import { readTestFlightState, RELEASE_DIR_NAME } from "./testflight-state";
 
@@ -168,6 +169,49 @@ describe("internal Pilots at the approved tag", () => {
         join(repo.common, RELEASE_DIR_NAME)
       );
       expect(lastConfirmed?.external?.error).toContain("superseded");
+    },
+    TEST_TIMEOUT_MS
+  );
+
+  it(
+    "takes a newer release's side from origin, never from a local tag, and refuses when origin is unreadable",
+    async () => {
+      using ws = testWorkspace();
+      const { commit, fx, repo } = await approvedTag(ws.path, {
+        published: ["v0.9.0", "v0.10.0", "v0.11.0"],
+      });
+      const newer = repo.commit("Newer work");
+      repo.git("update-ref", "refs/remotes/origin/production", newer);
+      const messageOf = (ships: string) =>
+        `Life v0.11.0\nCommit: ${newer}\nSince: v0.10.0\nVoice server contract: unchanged\n${ships}Independent privacy audit: safe\n\nNotes.\n`;
+      repo.tagMinor({
+        commit: newer,
+        message: messageOf("Ships: host\n"),
+        version: "v0.11.0",
+      });
+      const verifyWith = (message: string | undefined) => () =>
+        verifyReleaseTag(
+          {
+            ...fx.io,
+            readRemoteTagDetails: (version) => {
+              if (version !== "v0.11.0") {
+                return fx.io.readRemoteTagDetails(version);
+              }
+              return message === undefined
+                ? undefined
+                : { isAnnotated: true, message, peeledCommit: newer };
+            },
+          },
+          {
+            expectedCommit: commit,
+            isPublicationRequired: true,
+            published: fx.io.readPublished(),
+            version: "v0.10.0",
+          }
+        );
+      expect(verifyWith(messageOf(""))).toThrow("superseded");
+      expect(verifyWith(undefined)).toThrow("Could not read newer release tag");
+      expect(verifyWith(messageOf("Ships: host\n"))().version).toBe("v0.10.0");
     },
     TEST_TIMEOUT_MS
   );

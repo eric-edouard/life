@@ -169,17 +169,13 @@ if (import.meta.main) {
       "--jq",
       ".assets[].name",
     ]);
-    mac =
-      only !== "mobile" &&
-      changedPlatforms(
-        `refs/tags/${macBaseline(names.split("\n"))}`,
-        GITHUB_SHA
-      ).mac;
-    const baseline = windowsBaseline(names.split("\n"));
+    const changedSince = (baseline: string) =>
+      changedPlatforms(`refs/tags/${baseline}`, GITHUB_SHA);
+    mac = only !== "mobile" && changedSince(macBaseline(names.split("\n"))).mac;
     windows =
       only !== "mobile" &&
-      WINDOWS_ENABLED === "enabled" &&
-      changedPlatforms(`refs/tags/${baseline}`, GITHUB_SHA).windows;
+      changedSince(windowsBaseline(names.split("\n"))).windows &&
+      WINDOWS_ENABLED === "enabled";
   }
   const plan = `previous=${previous}\nmac=${mac}\nwindows=${windows}\nmobile=${mobile}\n`;
   appendFileSync(GITHUB_OUTPUT, plan);

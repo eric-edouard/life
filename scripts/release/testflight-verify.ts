@@ -5,7 +5,7 @@ import { gitOut } from "@life/server/src/core/git";
 import { execSyncResult } from "../shared/script-cli";
 import { releaseNotesBodyOf } from "./embed-release-notes";
 import type { RemoteTagDetails } from "./release-notes";
-import { readTagMessage, verifiedNotes } from "./release-notes";
+import { verifiedNotes } from "./release-notes";
 import { onlySideOf, shipsLinesOf } from "./release-only";
 import type { changedPlatforms } from "./release-platforms";
 import type { BuildAndPublishOptions } from "./testflight";
@@ -227,8 +227,8 @@ const assertExpectedTagMessage = (
 
 /**
  * Verifies that `version` is an immutable minor release tag on `origin` and locally, not superseded by a newer
- * published release that ships mobile (one that ships the host alone leaves the phone's build due), pointing to exact promoted production commit `expectedCommit`, with safe audit and approved
- * notes. The external hop also requires its publication (`isPublicationRequired`); internal Pilots delivery does not,
+ * published release that ships mobile (one that ships the host alone leaves the phone's build due), pointing to exact
+ * promoted production commit `expectedCommit`, with safe audit and approved notes. The external hop also requires its publication (`isPublicationRequired`); internal Pilots delivery does not,
  * since its trigger already required an approved run or publication. The previous tag is the newest published one
  * before it. When `worktreeDir` is supplied, also verifies clean detached HEAD equality and runs `verifiedNotes()`
  * directly against the pinned checkout.
@@ -247,8 +247,14 @@ export const verifyReleaseTag = (
   const gitDir = worktreeDir ?? io.cwd;
   const newer = published.filter((tag) => compareVersionTags(tag, version) > 0);
   const laterHostReleases = newer.filter((tag) => {
-    ensureLocalTag(io, gitDir, tag);
-    return onlySideOf(readTagMessage(gitDir, tag)) === "host";
+    // origin's tag decides, never a local copy: a wrong one would let a superseded build through.
+    const details = io.readRemoteTagDetails(tag);
+    if (details === undefined) {
+      throw new Error(
+        `Could not read newer release tag ${tag} on origin to tell whether it supersedes ${version}`
+      );
+    }
+    return details.isAnnotated && onlySideOf(details.message) === "host";
   });
   const remote = assertRemoteReleaseTag(io, {
     ...args,
