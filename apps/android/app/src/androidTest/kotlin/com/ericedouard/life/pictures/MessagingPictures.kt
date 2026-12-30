@@ -244,11 +244,22 @@ class MessagingPictures : Pictures() {
         }
     }
 
-    @Test fun draftWaits() = withDraft("waits", "A draft waits: “Message Ben” under it, nothing dashed, the draft's own Send in its row.") { see("Message Ben") }
+    @Test fun draftWaits() = withDraft("waits", "A draft waits: “Message Ben” under it, nothing dashed, the draft's own Send in its row.") { see("Send") }
 
     @Test fun draftUnderHisOwnWords() = withDraft("own", "He writes his own: the draft fades, its Send is gone, the row says his removes it, and nothing moved.") {
         write("Running ten minutes late")
         see("Sending yours removes this draft")
+    }
+
+    @Test fun draftByHandOverHisOwnWords() = withDraft("pencil-over-own", "He was writing his own and tapped a faded message: it is in the dashed composer, his own words waiting.") {
+        write("Running ten minutes late")
+        see("Sending yours removes this draft")
+        tap("I'll bring the wine")
+        see("Editing message 2 of 3")
+        tapIcon("Stop editing")
+        see("Running ten minutes late")
+        tap("I'll bring the wine")
+        see("Editing message 2 of 3")
     }
 
     @Test fun draftByHand() = withDraft("pencil", "The pencil: the composer is dashed, holds one message of the draft, a tick and ✕, no send arrow.") {
@@ -261,6 +272,7 @@ class MessagingPictures : Pictures() {
         tapIcon("Ask Life to change it")
         seeIcon("Stop editing")
         write("Say I bring dessert too")
+        see("Life changes the draft")
     }
 
     private fun withDraft(name: String, shows: String, walk: Walk.() -> Unit) = picture(

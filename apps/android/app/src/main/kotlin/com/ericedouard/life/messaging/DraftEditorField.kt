@@ -1,6 +1,7 @@
 package com.ericedouard.life.messaging
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +28,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -111,19 +113,19 @@ internal fun DraftEditorField(
                     onTextChange = onWordsChange,
                     landedWords,
                     maxLines = 5,
-                    keyboardOptions = if (kind == DraftEditKind.ByWords) KeyboardOptions(imeAction = ImeAction.Send) else KeyboardOptions.Default,
-                    keyboardActions = KeyboardActions(onSend = { if (canGo) onGo() }),
+                    keyboardOptions = if (kind == DraftEditKind.ByWords) KeyboardOptions(imeAction = ImeAction.Done) else KeyboardOptions.Default,
+                    keyboardActions = KeyboardActions(onDone = { if (canGo) onGo() }),
                     fieldModifier = Modifier.focusRequester(focus).then(dictation.modifier),
                 )
             }
             if (dictationHost != null && dictation.isOwnerActive) DictationMicKey(dictationHost.dictation)
-            IconButton(
-                onClick = { if (canGo) onGo() },
-                enabled = canGo,
-                modifier = Modifier.size(40.dp).clip(CircleShape).background(if (canGo) brand.ink else brand.tint),
-            ) {
-                Icon(painterResource(kind.icon), kind.keyLabel, Modifier.size(18.dp), tint = if (canGo) brand.page else brand.muted)
-            }
+            // Send's size and place.
+            Icon(
+                painterResource(kind.icon), kind.keyLabel,
+                Modifier.clip(CircleShape).background(if (canGo) brand.ink else brand.tint)
+                    .clickable(enabled = canGo, role = Role.Button, onClick = onGo).padding(10.dp).size(18.dp),
+                tint = if (canGo) brand.page else brand.muted,
+            )
         }
         note?.let { BasicText(it, Modifier.padding(start = 10.dp, top = 4.dp, bottom = 4.dp), style = small(brand.muted)) }
     }

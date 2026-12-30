@@ -376,7 +376,7 @@ fun RequestCard(
         card?.plan?.takeIf { it.isNotEmpty() }?.let { PlanSentences(it) }
         card?.takeIf { it.needs.isNotEmpty() }?.let { CardNeedsSection(it, openLink, tell) }
         card?.computerHandoff?.let { handoff -> ComputerHandoffStatusView(handoff, card.desktopSurface) }
-        val isHoldingSend = isSavingEdit || isEditingDraft
+        val isHoldingSend = isSavingEdit || isEditingDraft || draftEdits?.changingRef == ask.ref
         ask.draft?.let { draft ->
             val shownCard = card ?: ask.asked
             val editableCard = shownCard?.takeIf {

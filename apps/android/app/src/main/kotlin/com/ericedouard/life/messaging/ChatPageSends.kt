@@ -386,7 +386,7 @@ internal fun ChatPageSends(
                                 whyNotSend = whyNotSend,
                                 isBusy = isBusy,
                                 isSavingEdit = isSavingEdit,
-                                isEditing = activeEdit != null,
+                                isEditing = activeEdit != null || app.draftEdits.changingRef == ref,
                                 isLifeOutOfReach = isLifeOutOfReach,
                                 canEdit = canEdit || (isHeld && shownCard.canHandEdit),
                                 isHeld = isHeld,

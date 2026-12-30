@@ -768,7 +768,7 @@ private fun DraftEditor(
     val words = edits.changeWords(ref)
     DraftEditorField(
         DraftEditKind.ByWords,
-        label = "Changing draft",
+        label = "Life changes the draft",
         words = words,
         onWordsChange = { edits.setChangeWords(ref, it) },
         canGo = canChange && words.isNotBlank(),
