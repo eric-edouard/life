@@ -1,5 +1,5 @@
 {
-  "codeSha256": "42b5283b938a4522653d8cd467a9d41c7fddbe7a71d54cdb689101f73d4a141f",
+  "codeSha256": "0c3274eb6aff86f830cc3905265d1f3053c87f816212f1d8a92fe380dc3fa8a6",
   "engine": "openrouter",
   "file": "setup-interview.v4.md",
   "mode": "live",
@@ -21,8 +21,8 @@
     }
   ],
   "outputs": "prompts/rechecks/setup-interview.calls.json",
-  "outputsSha256": "3c07cf746df6b09c63835f8829c532c49790af39b27127bdf6bdeea4633beaa0",
+  "outputsSha256": "cf0840b4999511e4f80aef59e9bf588b82d05f30b9ef3fdfaf77988a3e36ee7a",
   "promptSha256": "d173f841b6e0b7c75a994a92334f3f33e71f77326733e59063bb88203b27b9b8",
   "realCalls": 2,
-  "routes": ["openrouter:Ornn"]
+  "routes": ["openrouter:pareto-inference/fp8"]
 }
