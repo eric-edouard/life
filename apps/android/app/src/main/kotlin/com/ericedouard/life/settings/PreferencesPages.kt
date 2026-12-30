@@ -55,7 +55,7 @@ internal fun PreferencesRows(app: App) {
             }
         }
     }
-    SettingsHeading("How Life responds")
+    SettingsHeading("Instructions")
     SettingsRow("Your instructions", "Personality, replies and defaults") {
         app.pages.open(OwnWordsPage(null))
     }
