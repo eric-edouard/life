@@ -63,13 +63,13 @@ struct MatterBriefingTests {
         #expect(matter.briefingParts.isEmpty)
     }
 
-    @Test func branchNameAndPromptTitleNeverReachPageWordsWithOrWithoutBriefing() throws {
+    @Test func branchNameAndAgentLabelNeverReachPageWordsWithOrWithoutBriefing() throws {
         let branch = "feat/piano-lift-automation"
-        let promptTitle = "Check lift booking and parse dec_99887766"
+        let label = "Move Rowan’s piano +2 · since 10 Dec"
         let agentsJSON = #"""
             [{
               "id": "agt_worker_99",
-              "title": "\#(promptTitle)",
+              "title": "\#(label)",
               "status": "running",
               "runtime": "pi",
               "branch": "\#(branch)",
@@ -81,7 +81,7 @@ struct MatterBriefingTests {
         let extraJSON = #"""
             ,
             "work": {"agent": "agt_worker_99", "lease": "running", "lastResult": "checked dec_99887766"},
-            "situation": [{"cites": ["obs_1"], "markdown": "Internal notes mentioning \#(branch) and \#(promptTitle)"}]
+            "situation": [{"cites": ["obs_1"], "markdown": "Internal notes mentioning \#(branch) and \#(label)"}]
             """#
 
         let withoutBriefing = try decodeMatter(agents: agentsJSON, extraJSON)
@@ -98,13 +98,13 @@ struct MatterBriefingTests {
         )
 
         for matter in [withoutBriefing, withBriefing] {
+            #expect(!matter.pageWords().joined(separator: "\n").contains(label))
             let shown = (matter.pageWords() + [matter.workerDisplayName, matter.workerStatusLine].compactMap(\.self))
                 .joined(separator: "\n")
             #expect(!shown.contains(branch))
-            #expect(!shown.contains(promptTitle))
             #expect(!shown.contains("agt_worker_99"))
             #expect(!shown.contains("dec_99887766"))
-            #expect(matter.workerDisplayName == "Worker")
+            #expect(matter.workerDisplayName == label)
         }
     }
 

@@ -259,11 +259,11 @@ public struct Matter: Decodable, Sendable, Equatable {
         return words
     }
 
-    /// A worker's safe display label for History: its user-facing name or "Worker", never its prompt title, branch, runtime or id.
+    /// A worker's label for History, as the agent list shows it (`title`), never its branch, runtime or id.
     public var workerDisplayName: String? {
         guard let worker else { return nil }
         let name = worker.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return name.isEmpty ? "Worker" : name
+        return name.isEmpty ? worker.title : name
     }
 
     /// A worker's safe status line for History.

@@ -82,8 +82,8 @@ fun Matter.Watch.detail(clock: HisClock, now: Instant): String? =
 /** The agent that works on it, if one does. */
 val Matter.worker: Matter.Agent? get() = work.agent?.let { id -> agents.firstOrNull { it.id == id } }
 
-/** Safe display name for the worker: never its prompt title, branch name, or id. */
-val Matter.Agent.shownName: String get() = name?.trim()?.ifEmpty { null } ?: "Worker"
+/** The worker's label, as the agent list shows it (`title`): never its branch name or id. */
+val Matter.Agent.shownName: String get() = name?.trim()?.ifEmpty { null } ?: title
 
 val Matter.workerStands: String
     get() = when {

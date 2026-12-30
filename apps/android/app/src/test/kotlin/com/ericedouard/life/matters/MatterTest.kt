@@ -242,9 +242,9 @@ class MatterTest {
 
     @Test fun saysHowItsWorkerStandsAndValidatesLinks() {
         fun working(lease: String, control: String = "life", link: String = "https://agents.example/1", statusSince: String? = null) = made(
-            """"control":"$control","work":{"agent":"agt_1","lease":"$lease"},"agents":[{"id":"agt_1","title":"Prompt title","name":null,"link":"$link"${statusSince?.let { ""","statusSince":"$it"""" }.orEmpty()}}]""",
+            """"control":"$control","work":{"agent":"agt_1","lease":"$lease"},"agents":[{"id":"agt_1","title":"Mend the gate +2 · since 10 Dec","name":null,"link":"$link"${statusSince?.let { ""","statusSince":"$it"""" }.orEmpty()}}]""",
         )
-        assertEquals("Worker", working("running").worker?.shownName)
+        assertEquals("Mend the gate +2 · since 10 Dec", working("running").worker?.shownName)
         assertEquals("Working now", working("running").workerStands)
         assertEquals("Stopped", working("parked").workerStands)
         assertEquals("Between turns", working("newer").workerStands)
