@@ -33,7 +33,7 @@ class DraftSendStillTest {
     private val english = listOf("Perfect, see you there at eight", "I'll bring the wine and some dessert for everyone", "Save me a seat, please")
     private val draft = Draft(to = "Ana", channel = "instagram", bubbles = words, translations = english)
     private val tappedAt = Instant.parse("2026-12-09T12:00:00Z")
-    private val before = ChatMessage("instagram:a/1", "instagram:a", tappedAt.minusSeconds(6_000), fromMe = false, text = "Dinner at 8 tonight?")
+    private val before = ChatMessage("msg:instagram|1", "chat:instagram|a", tappedAt.minusSeconds(6_000), fromMe = false, text = "Dinner at 8 tonight?")
     private val pictures = ChatPictures(api = { null }, decode = { null })
 
     private var landed by mutableStateOf(0)
@@ -48,7 +48,7 @@ class DraftSendStillTest {
         rule.setContent {
             val sent = words.take(landed).mapIndexed { i, text ->
                 ChatMessage(
-                    "instagram:a/${i + 2}", "instagram:a", tappedAt.plusSeconds(i + 1L), fromMe = true, text = text,
+                    "msg:instagram|${i + 2}", "chat:instagram|a", tappedAt.plusSeconds(i + 1L), fromMe = true, text = text,
                     translation = ChatMessage.Translation(into = "en", text = english[i]), sentByCard = "dec_a",
                 )
             }
