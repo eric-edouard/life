@@ -1,11 +1,15 @@
 import { expect, test } from "bun:test";
 
+import { isHandCommand } from "../../core/helper-environment";
 import { parsePublicBrowserUrl } from "./browser-command";
 
-test("parsePublicBrowserUrl allows http/https and refuses unsafe or malformed URLs", () => {
+test("parsePublicBrowserUrl allows http/https (including & and parentheses) and refuses unsafe or malformed URLs", () => {
   expect(parsePublicBrowserUrl("https://example.com/docs")).toBe(
     "https://example.com/docs"
   );
+  expect(
+    parsePublicBrowserUrl("https://site.test/wiki/Mercury_(planet)?a=1&b=2")
+  ).toBe("https://site.test/wiki/Mercury_(planet)?a=1&b=2");
   expect(parsePublicBrowserUrl("http://127.0.0.1:8080/health")).toBe(
     "http://127.0.0.1:8080/health"
   );
@@ -13,4 +17,9 @@ test("parsePublicBrowserUrl allows http/https and refuses unsafe or malformed UR
   expect(() => parsePublicBrowserUrl("data:text/html,hi")).toThrow("Refused");
   expect(() => parsePublicBrowserUrl("chrome://settings")).toThrow("Refused");
   expect(() => parsePublicBrowserUrl("not a url")).toThrow("Invalid URL");
+});
+
+test("isHandCommand admits browser alongside events, pair and visual", () => {
+  expect(isHandCommand(["browser", "status"])).toBe(true);
+  expect(isHandCommand(["memory", "validate"])).toBe(false);
 });

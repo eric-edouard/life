@@ -26,8 +26,19 @@ export function parsePublicBrowserUrl(raw: string): string {
   return parsed.toString();
 }
 
+const readStdinUrl = async (): Promise<string> => {
+  const chunks: Buffer[] = [];
+  for await (const chunk of process.stdin) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
+  }
+  return Buffer.concat(chunks).toString("utf8").trim();
+};
+
+const resolveInputUrl = async (rawUrl: string): Promise<string> =>
+  parsePublicBrowserUrl(rawUrl === "-" ? await readStdinUrl() : rawUrl);
+
 const openPublicPage = async (rawUrl: string): Promise<0 | 1> => {
-  const url = parsePublicBrowserUrl(rawUrl);
+  const url = await resolveInputUrl(rawUrl);
   const session = await launchIsolatedBrowser();
   try {
     const [page] = await session.browser.context.pages();
@@ -37,7 +48,9 @@ const openPublicPage = async (rawUrl: string): Promise<0 | 1> => {
     await page.goto(url);
     const title = await page.title();
     const currentUrl = page.url();
-    const bodyText = await page.evaluate(() => document.body.innerText);
+    const bodyText = await page.evaluate(
+      () => document.querySelector("body")?.innerText ?? ""
+    );
     const text =
       typeof bodyText === "string"
         ? bodyText.trim().slice(0, MAX_TEXT_CHARS)
@@ -55,7 +68,7 @@ const screenshotPublicPage = async (
   rawUrl: string,
   outPath: string
 ): Promise<0 | 1> => {
-  const url = parsePublicBrowserUrl(rawUrl);
+  const url = await resolveInputUrl(rawUrl);
   const session = await launchIsolatedBrowser();
   try {
     const [page] = await session.browser.context.pages();

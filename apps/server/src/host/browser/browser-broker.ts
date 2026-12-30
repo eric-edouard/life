@@ -80,10 +80,10 @@ const isolatedBrowserEnvOf = (dir: string): Record<string, string> => {
 };
 
 const warnClose = (step: string, error: unknown): void => {
-  log("warn", {
+  log("run.error", {
+    detail: step,
     error: errorOf(error),
-    event: "isolated_browser.cleanup_failed",
-    step,
+    step: "isolated_browser.cleanup",
   });
 };
 

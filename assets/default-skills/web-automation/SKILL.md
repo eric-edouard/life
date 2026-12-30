@@ -17,8 +17,10 @@ This is Life's editable default skill for web tasks. It is only a default: if th
    ```bash
    life browser status
    life browser open "https://example.com"
+   printf '%s' "https://example.com/?a=1&b=2" | life browser open -
    life browser screenshot "https://example.com" /tmp/page.png
    ```
+   On Windows PowerShell, pass URLs containing `&` or `)` via stdin (`life browser open -`) so `cmd.exe` never parses query delimiters.
 2. On macOS, if `life browser status` reports `not_installed`, you can also use `/usr/bin/safaridriver --mcp` for isolated public reads when enabled.
 3. Each `life browser` call cleans up its own temporary profile and closes its browser before exiting.
 

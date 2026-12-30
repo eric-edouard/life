@@ -78,7 +78,7 @@ test.skipIf(process.platform === "win32")(
       // `life` launcher clears BUN_BE_BUN even when inherited from the agent env and invokes Helpers/life.
       await writeFile(
         lifeHelper,
-        '#!/bin/sh\ntest -z "${BUN_BE_BUN:-}" && echo "life:$*"\n',
+        '#!/bin/sh\ntest -z "$BUN_BE_BUN" && echo "life:$*"\n',
         { mode: 0o755 }
       );
       const lifeOut = await execOk([join(bin, "life"), "browser", "status"], {

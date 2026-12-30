@@ -30,7 +30,7 @@ export async function writeLaunchers(bin: string, windows: boolean) {
     const target = `../project-tools/node_modules/${entry}`;
     const shell =
       name === "life"
-        ? `base=\${0%/*}\nunset BUN_BE_BUN\nif [ -n "\${LIFE_HELPER:-}" ]; then\n  exec "$LIFE_HELPER" "$@"\nelse\n  exec "$base/${bunFallback}" "$@"\nfi`
+        ? `base=\${0%/*}\nunset BUN_BE_BUN\nexec "$base/${bunFallback}" "$@"`
         : entry
           ? `base=\${0%/*}\nexec "$base/node" "$base/${target}" "$@"`
           : `base=\${0%/*}\nexport BUN_BE_BUN=1\nif [ -n "\${LIFE_BUN:-}" ]; then\n  exec "$LIFE_BUN" "$@"\nelif [ -x "$base/${bunPrimary}" ]; then\n  exec "$base/${bunPrimary}" "$@"\nelse\n  exec "$base/${bunFallback}" "$@"\nfi`;
@@ -38,7 +38,7 @@ export async function writeLaunchers(bin: string, windows: boolean) {
     if (windows) {
       const cmd =
         name === "life"
-          ? 'set "BUN_BE_BUN="\r\nif defined LIFE_HELPER ("%LIFE_HELPER%" %*) else ("%~dp0..\\..\\life.exe" %*)'
+          ? 'set "BUN_BE_BUN="\r\n"%~dp0..\\..\\life.exe" %*'
           : entry
             ? `"%~dp0node.exe" "%~dp0${target.replaceAll("/", "\\")}" %*`
             : 'set "BUN_BE_BUN=1"\r\nif not defined LIFE_BUN if exist "%~dp0..\\..\\bun.exe" set "LIFE_BUN=%~dp0..\\..\\bun.exe"\r\nif not defined LIFE_BUN set "LIFE_BUN=%~dp0..\\..\\life.exe"\r\n"%LIFE_BUN%" %*';
@@ -107,15 +107,21 @@ export async function stageProjectTools(dir: string, windows: boolean) {
 export async function smokeProjectTools(dir: string, helper: string) {
   const bin = join(dir, "bin");
   const git = join(dir, "..", "tools", "git");
+  const scratch = await mkdtemp(join(tmpdir(), "life-smoke-tools-"));
   const env = {
     DO_NOT_TRACK: "1",
+    HOME: scratch,
     LIFE_BUN: helper,
+    LIFE_OWNER_DATA_DIR: join(scratch, "data"),
+    LIFE_STATE_DIR: join(scratch, "state"),
     PATH: WINDOWS
       ? [bin, join(git, "usr", "bin"), WINDOWS_SYSTEM].join(";")
       : `${bin}:/usr/bin:/bin`,
     ...(WINDOWS && {
-      SystemRoot: process.env.SystemRoot,
+      LOCALAPPDATA: scratch,
       PATHEXT: ".EXE;.CMD",
+      SystemRoot: process.env.SystemRoot,
+      USERPROFILE: scratch,
     }),
   };
   const names = [
@@ -133,7 +139,11 @@ export async function smokeProjectTools(dir: string, helper: string) {
         [join(git, "bin", "bash.exe"), "--noprofile", "--norc", "-c"],
       ]
     : [["/bin/sh", "-c"]];
-  for (const shell of shells) {
-    await execOk([...shell, commands], { cwd: bin, env, timeout: 30_000 });
+  try {
+    for (const shell of shells) {
+      await execOk([...shell, commands], { cwd: bin, env, timeout: 30_000 });
+    }
+  } finally {
+    await rm(scratch, { force: true, recursive: true });
   }
 }
