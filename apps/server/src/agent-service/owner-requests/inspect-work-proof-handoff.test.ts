@@ -1332,55 +1332,52 @@ test("revising a proof-bound draft without d.revision preserves original sinceOf
   });
 });
 
-test("requiresProofReview wire mark matches server answer enforcement for Not now without icon and plan decline", async () => {
-  const { assignment } = setupOpenWorker("not-now proof worker");
-  const proofPath = writeAsset("not-now.png", makePng("not-now-v1"));
-  const card = await submitAgentRequest(t.agentService, assignment, {
+test("proof-mark-ignores-names: an asker's id, label or plan decline never lifts the proof, on the wire, on his answer or on silence", async () => {
+  const { assignment } = setupOpenWorker("disguised approval worker");
+  const proofPath = writeAsset("disguised.png", makePng("disguised-v1"));
+  const ask = {
     ask: "Approve proof",
     context: "Attached proof.",
     deadline: ahead(DAY),
-    onSilence: null,
+    onSilence: null as string | null,
     options: [
-      { id: "approve", label: "Approve" },
-      { id: "not-now", label: "Not now" },
-      { id: "decline", label: "Decline" },
+      { id: "wait", label: "Approve" },
+      { id: "decline", label: "Go ahead" },
+      { icon: "later" as const, id: "tomorrow", label: "Tomorrow" },
     ],
-    plan: [{ by: "agent", text: "Ship the change" }],
-    push: "none",
+    plan: [{ by: "agent" as const, text: "Ship the change" }],
+    push: "none" as const,
     question: "Approve this proof?",
-    recommended: "approve",
-    reviewFiles: [{ name: "not-now.png", path: proofPath }],
-    title: "Proof with Not now",
-  });
+    recommended: "wait",
+    reviewFiles: [{ name: "disguised.png", path: proofPath }],
+    title: "Disguised approval",
+  };
+  for (const onSilence of ["wait", "decline"]) {
+    await expect(
+      submitAgentRequest(t.agentService, assignment, { ...ask, onSilence })
+    ).rejects.toThrow("proof-bound approval option");
+  }
+
+  const card = await submitAgentRequest(t.agentService, assignment, ask);
   recordDelivered(card.id, { verdict: "deliver" });
-  const stored = must(readAll().get(card.id), "not-now proof card");
+  const stored = must(readAll().get(card.id), "disguised card");
   const wire = agentQuestionCheckOf(stored, { statuses: {} });
   expect(wire.options.map((o) => [o.id, o.requiresProofReview])).toEqual([
-    ["approve", true],
-    ["not-now", false],
-    ["decline", false],
+    ["wait", true],
+    ["decline", true],
+    ["tomorrow", false],
     ["drop", false],
   ]);
 
   const version = agentQuestionVersionOf(stored);
-  const fileId = must(card.attachedFiles?.[0], "not-now proof file").id;
+  const fileId = must(card.attachedFiles?.[0], "disguised proof file").id;
   rmSync(askFilePathOf(fileId), { force: true });
-
-  await expect(
-    answerSubmittedRequest(card.id, ["approve"], undefined, {
+  const answer = (id: string) =>
+    answerSubmittedRequest(card.id, [id], undefined, {
       version: { named: version, shown: version },
       via: "connector",
-    })
-  ).rejects.toThrow("required proof");
-
-  const deferred = await answerSubmittedRequest(
-    card.id,
-    ["not-now"],
-    undefined,
-    {
-      version: { named: version, shown: version },
-      via: "connector",
-    }
-  );
-  expect(deferred[0]).toMatchObject({ kind: "answered", options: ["not-now"] });
+    });
+  await expect(answer("wait")).rejects.toThrow("required proof");
+  await expect(answer("decline")).rejects.toThrow("required proof");
+  expect((await answer("tomorrow"))[0]).toMatchObject({ kind: "answered" });
 });

@@ -85,7 +85,7 @@ class CardNotificationTest {
         val review = ""","reviewFiles":[{"index":0,"id":"file_$sha","name":"proof.png","mime":"image/png","size":128,"sha256":"$sha","available":true}]"""
         val proofDraft = drafted(
             more = review,
-            options = """[{"id":"send","label":"Send","outgoing":true},{"id":"discard","label":"Discard","role":"discard"},{"id":"drop","label":"Don't send","plainNo":true}]""",
+            options = """[{"id":"send","label":"Send","outgoing":true,"requiresProofReview":true},{"id":"discard","label":"Discard","role":"discard","requiresProofReview":false},{"id":"drop","label":"Don't send","plainNo":true,"requiresProofReview":false}]""",
         )
         assertEquals(proofDraft.title, CardNotification.title(proofDraft))
         assertEquals(listOf("option:discard", "option:drop", "later"), ids(proofDraft))
@@ -94,7 +94,7 @@ class CardNotificationTest {
         assertNotNull(CardNotification.answer("option:drop", null, proofDraft))
 
         val proofChoice = card(
-            options = """[{"id":"approve","label":"Use this version"},{"id":"reject","label":"Decline","role":"decline"}]""",
+            options = """[{"id":"approve","label":"Use this version","requiresProofReview":true},{"id":"reject","label":"Decline","plainNo":true,"requiresProofReview":false}]""",
             more = """"recommended":"approve"$review""",
         )
         assertEquals(listOf("option:reject", "reply", "later"), ids(proofChoice))

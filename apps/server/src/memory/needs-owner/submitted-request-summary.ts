@@ -73,18 +73,12 @@ export const submittedRequestOf = (
     );
     const isAskerPlainNo =
       closesReply !== true && !isPutOffRole(role) && isPlainNoOf(option);
-    const hasReviewFiles =
-      d.reviewFiles !== undefined && d.reviewFiles.length > 0;
     return {
       ...o,
       ...(isAskerPlainNo ? { plainNo: true as const } : {}),
-      ...(hasReviewFiles
+      ...(d.reviewFiles !== undefined && d.reviewFiles.length > 0
         ? {
-            requiresProofReview: requiresProofReviewOf(
-              option,
-              role,
-              d.reviewFiles
-            ),
+            requiresProofReview: requiresProofReviewOf(option, d.reviewFiles),
           }
         : {}),
       ...(closesReply === true ? { role: "no-reply" as const } : {}),
