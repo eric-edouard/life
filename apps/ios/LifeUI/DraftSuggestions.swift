@@ -1,7 +1,8 @@
 import LifeWire
 import SwiftUI
 
-/// In the draft's own bubble when nothing obvious waits to be written: what the message could be about, a tap each. The
+/// In the draft's own bubble when no draft came: what the message could be about, a tap each. With no idea to tap, the ask
+/// may have failed, so it never says there was nothing to write. The
 /// bubble he watched Life work in opens to hold them, and closes on the one he picks.
 struct DraftSuggestions: View {
     let suggestions: [LifeBlock.Question.Answer]
@@ -18,7 +19,8 @@ struct DraftSuggestions: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
-                Text("Nothing obvious to send right now").font(.line).foregroundStyle(Self.quiet)
+                Text(suggestions.isEmpty ? "No draft came back" : "Nothing obvious to send right now")
+                    .font(.line).foregroundStyle(Self.quiet)
                 Text("What should it be about?").font(.bodyStrong).accessibilityAddTraits(.isHeader)
             }
             .fixedSize(horizontal: false, vertical: true)

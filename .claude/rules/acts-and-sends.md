@@ -163,9 +163,11 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   when the card is asked (refused unless exactly one) and what he sees is stamped; the send reads only that stored
   line, and each file is copied to the send's own folder (`memory/owner-requests/send-files.ts`); that copy must hash to
   its digest or nothing goes, and it is what goes.
-- A draft to copy (life#2088): when its send path is blocked when asked (its bridge isn't on this Mac), a text draft
+- A draft to copy (life#2088): when its send path is blocked when asked (its bridge isn't on this Mac), or holds no room for a chat named by its key, a text draft
   is still stored, its chat read from the archive alone, with `sendBlocked`; Life never sends it (`isSendable`) and its
   card has no outgoing option (`outgoingProblemOf`). He copies it and sends it himself.
+- A bridged chat whose homeserver was made again is drafted into by the room it is in now, only on proof (`roomsNowOf`,
+  `sources/bridges/bridged-rooms.ts`): someone else's message, same instant, sender and words, in a chat of the same name, and one room that fits. Never by name or person alone.
 - What a chat takes comes from its bridge's room features (`com.beeper.room_features`), never a table of Life's or a
   branch on a network's name; checked when asked and again before the send.
 - It sends only on his pick of that option alone through `answer_request_for_owner` with his app's token (never a paired agent, a

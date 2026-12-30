@@ -66,15 +66,18 @@ import {
   readRoomMembers,
 } from "./bridged-read-through";
 import { asReadOf, readBridged } from "./bridged-reads";
+import { bridgedChatKeysOf, roomsNowOf } from "./bridged-rooms";
 
 // A bridged network's chats as Messaging reads them (glossary "messaging reads"), from its archive: pages over the
 // `(chat, at)` index of `messages` (never `LATEST_VERSIONS`), each message's latest version as `read` takes it
 // (`asReadOf`), its stickers, chat reactions and details beside it. Read through is `bridged-read-through.ts`'s. A chat
-// is its room (an export's chat its own key): nothing folds.
+// is its room (an export's chat its own key), with the rooms it had on an earlier homeserver (`roomsNowOf`): a page reads
+// every key, and ids keep the key a row was archived under.
 
 /** One bridged network's archive and homeserver, as its chat reads use them. */
 interface Ctx {
   archive: string;
+  bridges: string;
   callOf?: (text: string) => CallNotice | undefined;
   linkTitleOf?: Network["linkTitleOf"];
   source: Network["name"];
@@ -162,8 +165,19 @@ const withArchive = <T>(ctx: Ctx, read: (db: Database) => T, none: T): T =>
     `${BRIDGED_CHAT_TABLES}; ${messageDetailsOf("eventId")}`
   );
 
-const streamOf = (ctx: Ctx, id: string) =>
-  Number(idPartsOf(ctx.source, id)?.key);
+/** The key a message was archived under and its number there, from its id. */
+const storedOf = (ctx: Ctx, id: string) => {
+  const parts = idPartsOf(ctx.source, id);
+  return { stored: parts?.chat ?? "", stream: Number(parts?.key) };
+};
+
+const keyOf = (ctx: Ctx) => {
+  const rooms = roomsNowOf(ctx.source, ctx);
+  return (key: string) => rooms.get(key) ?? key;
+};
+
+const keysOf = (ctx: Ctx, chat: string) =>
+  bridgedChatKeysOf(chat, roomsNowOf(ctx.source, ctx));
 
 /** A file the archive names (a message's, a sticker's, a preview image), at the homeserver's copy or an import's. */
 function chatFileOf(
@@ -444,6 +458,18 @@ function messagesOf(
   chat: string,
   rows: (MessageRow | StickerRow)[]
 ): ChatMessage[] {
+  const byKey = Map.groupBy(rows, (r) => r.chat);
+  if (byKey.size > 1) {
+    const read = new Map(
+      [...byKey.values()]
+        .flatMap((of) => messagesOf(ctx, db, history, chat, of))
+        .map((m) => [m.id, m])
+    );
+    return rows.flatMap(
+      (r) => read.get(archivedMessageId(ctx.source, r.chat, r.id)) ?? []
+    );
+  }
+  const stored = rows[0]?.chat ?? chat;
   const events = JSON.stringify(rows.map((r) => r.eventId));
   const reactions = Map.groupBy(
     db
@@ -456,7 +482,7 @@ function messagesOf(
             and not exists (select 1 from reactions x where x.chat = r.chat and x.eventId = r.eventId and x.removed = 1)
           order by r.at`
       )
-      .all(chat, events),
+      .all(stored, events),
     (r) => r.onEventId
   );
   const details = Map.groupBy(
@@ -465,10 +491,10 @@ function messagesOf(
         `select eventId, stream, editedAt, replyTo, kind, preview, thumbnail from message_details
           where chat = ?1 and eventId in (select value from json_each(?2)) order by stream`
       )
-      .all(chat, events),
+      .all(stored, events),
     (d) => d.eventId
   );
-  const calls = callsOf(ctx, db, history, chat, rows);
+  const calls = callsOf(ctx, db, history, stored, rows);
   return rows.flatMap((r): ChatMessage[] => {
     const call = calls.get(r.eventId);
     if (call === null) {
@@ -481,13 +507,13 @@ function messagesOf(
         chat,
         delivery: null,
         fromMe: r.fromMe === 1,
-        id: archivedMessageId(ctx.source, chat, r.id),
+        id: archivedMessageId(ctx.source, stored, r.id),
         reactions: (reactions.get(r.eventId) ?? []).map((x) => ({
           fromMe: x.fromMe === 1,
           key: x.key,
           sender: x.fromMe ? "me" : x.sender,
         })),
-        replyTo: readMessageIdOfEvent(ctx, db, chat, d[0]?.replyTo ?? null),
+        replyTo: readMessageIdOfEvent(ctx, db, stored, d[0]?.replyTo ?? null),
         sender: r.fromMe ? "me" : (r.sender ?? ""),
         ...("file" in r
           ? stickerMessageOf(r)
@@ -507,27 +533,27 @@ function readRows(
 ) {
   const m = sideSql(side, "m", "id");
   const s = sideSql(side, "s", "stream");
-  const bindings: SQLQueryBindings[] = [
-    chat,
+  const bindingsOf = (key: string): SQLQueryBindings[] => [
+    key,
     side.cursor?.at ?? null,
-    side.cursor ? streamOf(ctx, side.cursor.id) : null,
+    side.cursor ? storedOf(ctx, side.cursor.id).stream : null,
     side.limit,
   ];
-  const messages = db
-    .query<MessageRow, SQLQueryBindings[]>(
-      `${VISIBLE} and m.chat = ?1 ${m.where} and ${history} order by ${m.order} limit ?4`
-    )
-    .all(...bindings);
-  const stickers = db
-    .query<StickerRow, SQLQueryBindings[]>(
-      `select s.eventId, s.stream as id, s.chat, s.sender, s.fromMe, s.at, s.alt, s.file from stickers s
+  const messages = db.query<MessageRow, SQLQueryBindings[]>(
+    `${VISIBLE} and m.chat = ?1 ${m.where} and ${history} order by ${m.order} limit ?4`
+  );
+  const stickers = db.query<StickerRow, SQLQueryBindings[]>(
+    `select s.eventId, s.stream as id, s.chat, s.sender, s.fromMe, s.at, s.alt, s.file from stickers s
         where s.chat = ?1 ${s.where} and s.removed = 0
           and not exists (select 1 from stickers r where r.chat = s.chat and r.eventId = s.eventId and r.removed = 1)
         order by ${s.order} limit ?4`
-    )
-    .all(...bindings);
+  );
   return mergedSide<MessageRow | StickerRow>(
-    [messages, stickers],
+    // Each key's own rows, by its index: never one sort over them all.
+    keysOf(ctx, chat).flatMap((key) => [
+      messages.all(...bindingsOf(key)),
+      stickers.all(...bindingsOf(key)),
+    ]),
     side.direction,
     (r) => r.id,
     side.limit
@@ -555,7 +581,10 @@ function readSide(
       return kept;
     }
     next = {
-      cursor: { at: last.at, id: archivedMessageId(ctx.source, chat, last.id) },
+      cursor: {
+        at: last.at,
+        id: archivedMessageId(ctx.source, last.chat, last.id),
+      },
       direction: side.direction,
       isInclusive: false,
       limit: side.limit - kept.length,
@@ -564,19 +593,19 @@ function readSide(
 }
 
 /** Where a page around a message starts: that message's (or sticker's) `(at, id)`. */
-function cursorOf(ctx: Ctx, db: Database, chat: string, id: string) {
-  const stream = streamOf(ctx, id);
+function cursorOf(ctx: Ctx, db: Database, id: string) {
+  const { stored, stream } = storedOf(ctx, id);
   const row =
     db
       .query<{ at: string }, [string, number]>(
         "select at from messages where chat = ? and id = ? limit 1"
       )
-      .get(chat, stream) ??
+      .get(stored, stream) ??
     db
       .query<{ at: string }, [string, number]>(
         "select at from stickers where chat = ? and stream = ? limit 1"
       )
-      .get(chat, stream);
+      .get(stored, stream);
   return row ? { at: row.at, id } : undefined;
 }
 
@@ -593,6 +622,7 @@ function readChanged(ctx: Ctx, from: Record<string, number>) {
   return withArchive(
     ctx,
     (db) => {
+      const canonical = keyOf(ctx);
       const chats = new Set<string>();
       const messages = new Map<string, string>();
       const to = { ...from };
@@ -604,13 +634,13 @@ function readChanged(ctx: Ctx, from: Record<string, number>) {
           id: number | null;
         }>(db, table, `chat, ${id} as id, ${eventId} as eventId`, from, to);
         for (const r of rows) {
-          chats.add(r.chat);
+          chats.add(canonical(r.chat));
           const read =
             r.id === null
               ? readMessageIdOfEvent(ctx, db, r.chat, r.eventId)
               : archivedMessageId(ctx.source, r.chat, r.id);
           if (read) {
-            messages.set(read, r.chat);
+            messages.set(read, canonical(r.chat));
           }
         }
       }
@@ -629,7 +659,8 @@ const readFilesOf = (db: Database, chat: string, eventId: string) =>
     .get(chat, eventId)?.files ?? null;
 
 /** A message's text versions, oldest first: the original at its own instant, each edit at its `editedAt` (stream order). */
-function readVersions(ctx: Ctx, chat: string, id: string) {
+function readVersions(ctx: Ctx, id: string) {
+  const { stored, stream } = storedOf(ctx, id);
   return withArchive(
     ctx,
     (db) => {
@@ -637,7 +668,7 @@ function readVersions(ctx: Ctx, chat: string, id: string) {
         .query<{ eventId: string }, [string, number]>(
           "select eventId from messages where chat = ? and id = ? limit 1"
         )
-        .get(chat, streamOf(ctx, id))?.eventId;
+        .get(stored, stream)?.eventId;
       const texts = event
         ? textVersionsOf(
             db
@@ -648,7 +679,7 @@ function readVersions(ctx: Ctx, chat: string, id: string) {
                 `select at, seenAt, ${wordsSqlOf("text", "?3")} as text from messages
                   where chat = ?1 and eventId = ?2 and deleted = 0 order by rowid`
               )
-              .all(chat, event, readFilesOf(db, chat, event))
+              .all(stored, event, readFilesOf(db, stored, event))
           )
         : [];
       if (texts.length < 2) {
@@ -658,7 +689,7 @@ function readVersions(ctx: Ctx, chat: string, id: string) {
         .query<{ editedAt: string }, [string, string]>(
           "select editedAt from message_details where chat = ? and eventId = ? and editedAt is not null order by stream"
         )
-        .all(chat, event as string);
+        .all(stored, event as string);
       return texts.map((t, i) => ({
         at: i === 0 ? t.at : (edits[i - 1]?.editedAt ?? t.seenAt),
         text: t.text,
@@ -669,18 +700,18 @@ function readVersions(ctx: Ctx, chat: string, id: string) {
 }
 
 /** The file a token names: a sticker's, a message's nth, or its link preview's image (the newest). */
-function readFile(ctx: Ctx, chat: string, id: string, part: FilePart) {
+function readFile(ctx: Ctx, id: string, part: FilePart) {
+  const { stored, stream } = storedOf(ctx, id);
   return withArchive(
     ctx,
     (db): ChatFile | undefined => {
-      const stream = streamOf(ctx, id);
       if (part === "sticker") {
         const f = parseChatJson(
           db
             .query<{ file: string }, [string, number]>(
               "select file from stickers where chat = ? and stream = ? limit 1"
             )
-            .get(chat, stream)?.file,
+            .get(stored, stream)?.file,
           StickerFile,
           {}
         );
@@ -700,10 +731,10 @@ function readFile(ctx: Ctx, chat: string, id: string, part: FilePart) {
         .query<{ eventId: string; type: string }, [string, number]>(
           "select eventId, type from messages where chat = ? and id = ? limit 1"
         )
-        .get(chat, stream);
+        .get(stored, stream);
       const event = message?.eventId;
       if (message && typeof part === "object") {
-        const files = readFilesOf(db, chat, message.eventId);
+        const files = readFilesOf(db, stored, message.eventId);
         const f = parseChatJson(files, StoredFile.array(), [])[part.file];
         return (
           f &&
@@ -718,7 +749,7 @@ function readFile(ctx: Ctx, chat: string, id: string, part: FilePart) {
             .query<{ preview: string }, [string, string]>(
               "select preview from message_details where chat = ? and eventId = ? and preview is not null order by stream desc limit 1"
             )
-            .get(chat, event)?.preview
+            .get(stored, event)?.preview
         : undefined;
       const url = parseChatJson(preview, StoredChatPreview.partial(), {}).image;
       return url ? chatFileOf(ctx, { id: url }) : undefined;
@@ -758,6 +789,12 @@ function isPortalRoom(ctx: Ctx, room: string) {
   );
 }
 
+/** The newest of the rows each of a chat's keys gave. */
+const newestOf = <T extends { at: string }>(rows: (T | null)[]) =>
+  rows
+    .filter((r) => r !== null)
+    .toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at))[0];
+
 /** One bridged network's messaging reads, over its archive and the homeserver, both read-only. */
 export function bridgedMessaging(
   network: Network,
@@ -765,6 +802,7 @@ export function bridgedMessaging(
 ): MessagingReads {
   const ctx: Ctx = {
     archive,
+    bridges,
     callOf: network.callOf,
     linkTitleOf: network.linkTitleOf,
     source: network.name,
@@ -779,12 +817,14 @@ export function bridgedMessaging(
         ctx,
         (db) => {
           const history = asReadOf(readHomeserverRooms(ctx.synapse));
-          const chats = new Set([
-            ...(only
-              ? []
-              : readChatsActive(db, ["messages", "stickers"], since, before)),
-            ...named,
-          ]);
+          const chats = new Set(
+            [
+              ...(only
+                ? []
+                : readChatsActive(db, ["messages", "stickers"], since, before)),
+              ...named,
+            ].map(keyOf(ctx))
+          );
           if (!only) {
             for (const room of readReadOnlyRooms(ctx.source, ctx.synapse, [
               ...chats,
@@ -802,17 +842,22 @@ export function bridgedMessaging(
             if (!last) {
               return [];
             }
-            const name = db
-              .query<{ chatName: string | null }, [string]>(
-                "select chatName from messages where chat = ? order by at desc limit 1"
-              )
-              .get(chat)?.chatName;
-            const incoming = db
-              .query<{ at: string; id: number }, [string]>(
-                `select m.id, m.at from messages m where m.chat = ? and m.fromMe = 0 and ${history}
+            const keys = keysOf(ctx, chat);
+            const nameOf = db.query<
+              { at: string; chatName: string | null },
+              [string]
+            >(
+              "select at, chatName from messages where chat = ? order by at desc limit 1"
+            );
+            const incomingOf = db.query<
+              { at: string; chat: string; id: number },
+              [string]
+            >(
+              `select m.id, m.at, m.chat from messages m where m.chat = ? and m.fromMe = 0 and ${history}
               order by m.at desc, m.id desc limit 1`
-              )
-              .get(chat);
+            );
+            const name = newestOf(keys.map((k) => nameOf.get(k)))?.chatName;
+            const incoming = newestOf(keys.map((k) => incomingOf.get(k)));
             const members =
               rooms.get(chat) ??
               db
@@ -829,12 +874,18 @@ export function bridgedMessaging(
                 lastIncoming: incoming
                   ? {
                       at: incoming.at,
-                      id: archivedMessageId(ctx.source, chat, incoming.id),
+                      id: archivedMessageId(
+                        ctx.source,
+                        incoming.chat,
+                        incoming.id
+                      ),
                     }
                   : null,
                 members,
                 name: shownChatNameOf(name),
-                reactionsToHim: readReactionsToHim(ctx, db, chat, last.at),
+                reactionsToHim: keys
+                  .flatMap((k) => readReactionsToHim(ctx, db, k, last.at))
+                  .sort((a, b) => Date.parse(b.at) - Date.parse(a.at)),
               },
             ];
           };
@@ -853,14 +904,18 @@ export function bridgedMessaging(
           ),
         {}
       ),
-    fileOf: (chat, id, part) => readFile(ctx, chat, id, part),
+    fileOf: (_chat, id, part) => readFile(ctx, id, part),
     messagesById: (wanted) =>
       withArchive(
         ctx,
         (db) => {
           const history = asReadOf(readHomeserverRooms(synapse));
+          const canonical = keyOf(ctx);
           const pairs = JSON.stringify(
-            wanted.map((r) => ({ chat: r.chat, id: streamOf(ctx, r.id) }))
+            wanted.map((r) => {
+              const { stored, stream } = storedOf(ctx, r.id);
+              return { chat: stored, id: stream };
+            })
           );
           const rows = db
             .query<MessageRow, [string]>(
@@ -868,7 +923,8 @@ export function bridgedMessaging(
             )
             .all(pairs);
           return [...Map.groupBy(rows, (r) => r.chat)].flatMap(
-            ([chat, group]) => messagesOf(ctx, db, history, chat, group)
+            ([stored, group]) =>
+              messagesOf(ctx, db, history, canonical(stored), group)
           );
         },
         []
@@ -882,29 +938,42 @@ export function bridgedMessaging(
             at,
             limit,
             (side) => readSide(ctx, db, history, chat, side),
-            (id) => cursorOf(ctx, db, chat, id)
+            (id) => cursorOf(ctx, db, id)
           );
         },
         []
       ),
-    readChatKeyOf: () => (key) => key,
+    readChatKeyOf: () => keyOf(ctx),
     readEvents: (chat, since, before) =>
       withArchive(
         ctx,
-        () => readBridged(network, since, before, { archive, chat, synapse }),
+        () =>
+          keysOf(ctx, chat)
+            .flatMap((key) =>
+              readBridged(network, since, before, {
+                archive,
+                chat: key,
+                synapse,
+              })
+            )
+            .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)),
         []
       ),
     readThrough: (chats) =>
       withArchive(
         ctx,
-        (db) => readBridgedThrough(ctx.source, db, synapse, chats, bridges),
+        (db) =>
+          readBridgedThrough(ctx.source, db, synapse, chats, bridges, (chat) =>
+            keysOf(ctx, chat)
+          ),
         new Map()
       ),
     titleBefore: archivedTitleReader({
       archive,
+      chatsOf: (chat: string) => keysOf(ctx, chat),
       extraSqlOf: (): string => asReadOf(readHomeserverRooms(synapse)),
       source: ctx.source,
     }),
-    versions: (chat, id) => readVersions(ctx, chat, id),
+    versions: (_chat, id) => readVersions(ctx, id),
   };
 }

@@ -234,7 +234,13 @@ function ambiguousChatErrorOf(
   );
 }
 
-/** The one chat a draft names on source `s`, and the events read to find it. Throws `Not done: …`. */
+/** A chat he has that Life can't send into now: its text draft is his to copy (`readStoredDraftCopy`). */
+class UnsendableChat extends Error {}
+
+/**
+ * The one chat a draft names on source `s`, by the key it goes by now (`readChatKeyOf`), and the events read to find it,
+ * under that key. Throws `Not done: …`, or `UnsendableChat` for a chat named by its key that no send path holds.
+ */
 async function resolveDraftChat(
   draft: MessageDraft,
   s: Sending,
@@ -248,8 +254,12 @@ async function resolveDraftChat(
   if (named && named.source !== s.name) {
     throw notDone(`${draft.to} is no chat of ${s.name}.`);
   }
-  const to = named?.chat ?? draft.to;
-  const events = readRaw(s, new Date(now.getTime() - KNOWN_FOR));
+  const keyNow = s.messaging?.readChatKeyOf() ?? ((key: string) => key);
+  const to = keyNow(named?.chat ?? draft.to);
+  const events = readRaw(s, new Date(now.getTime() - KNOWN_FOR)).map((e) => ({
+    ...e,
+    chat: keyNow(e.chat),
+  }));
   const byKey = events.filter((e) => e.chat === to);
   const [person] = named || byKey.length ? [] : directOf([to], events, people);
   const chats = send.holds([
@@ -268,6 +278,8 @@ async function resolveDraftChat(
     // The name its owner gave himself, never the account's id: the draft's `chat` keeps the id.
     chat = to;
     name = shownChatNameOf(opened) ?? opened;
+  } else if (!chats.length && byKey.length) {
+    throw new UnsendableChat(`${s.label} doesn't hold this chat now`);
   } else if (chats.length !== 1) {
     throw ambiguousChatErrorOf(to, s.name, chats, send.opensHint);
   }
@@ -614,7 +626,7 @@ function checkForwardDigest(draft: MessageDraft, hashes: string[]): void {
  * key there, or a person with exactly one 1:1 chat there the source can send into, else a chat the source can open: a
  * new 1:1 chat by its id), the message it replies to or reacts to, how many people a group holds, the chat's last messages (`recentOf`), its files as read now, the chat's own refusal of
  * anything it can't take. A forward is the message it names, copied now (`forwardedOf`), its digest stamped only when
- * it is still the one his preview showed; an edit names his own message still in the chat. A send path blocked now (its bridge isn't on this Mac) still stores a text draft, its chat read
+ * it is still the one his preview showed; an edit names his own message still in the chat. A send path blocked now (its bridge isn't on this Mac), or one that doesn't hold a chat named by its key, still stores a text draft, its chat read
  * from the archive alone, with `sendBlocked`: his to copy, never sent. Throws `Not done: …` in words the asking agent can fix.
  */
 export async function resolveDraft(
@@ -644,13 +656,25 @@ export async function resolveDraft(
   if (block) {
     return await readStoredDraftCopy(draft, s, s.send, block, now, origin);
   }
-  const { chat, name, quoted, recent, since } = await readWhere(
-    draft,
-    s,
-    s.send,
-    now,
-    origin
+  const where = await readWhere(draft, s, s.send, now, origin).catch(
+    (error: unknown) => {
+      if (error instanceof UnsendableChat) {
+        return error;
+      }
+      throw error;
+    }
   );
+  if (where instanceof UnsendableChat) {
+    return await readStoredDraftCopy(
+      draft,
+      s,
+      s.send,
+      where.message,
+      now,
+      origin
+    );
+  }
+  const { chat, name, quoted, recent, since } = where;
   onSeen?.(since);
   const { files: paths, ...rawFields } = await withoutNeedlessTranslation(
     draft,

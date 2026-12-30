@@ -280,7 +280,7 @@ export const bridgeStampOf = (
 
 /**
  * The rooms on Life's homeserver (a room's id has no server part since room version 12, so only the homeserver can say
- * which are its own); the homeserver is never made again, so the set only grows. One read per call, never per event.
+ * which are its own). A homeserver made again (Life moved to another computer) has none of the earlier ones (`roomsNowOf`). One read per call, never per event.
  */
 export function readHomeserverRooms(synapse = SYNAPSE) {
   return (
