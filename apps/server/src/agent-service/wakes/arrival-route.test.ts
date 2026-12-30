@@ -925,8 +925,12 @@ it("recurring Matter wake reaches the worker via routeMatterWakes after watch.un
       until: replacedUntil,
     },
   });
+  const [firstWake] = fired.wakes;
+  if (!firstWake) {
+    throw new Error("Expected recurring wake");
+  }
   const staleWake: MatterWake = {
-    ...fired.wakes[0]!,
+    ...firstWake,
     eventId: `${matterId}:until:${firstUntil}:stale`,
   };
   const staleRoute = routeMatterWakes(s.agentService, [staleWake], routeOpts);

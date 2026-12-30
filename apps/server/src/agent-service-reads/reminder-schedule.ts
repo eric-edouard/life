@@ -7,11 +7,7 @@ import {
   isByTheClock,
   isWall,
   ScheduleFields,
-  StoredWaitSchedule,
   TimedSchedule,
-  WaitSchedule,
-  WaitScheduleZone,
-  WallTime,
 } from "../records/registered-agent";
 
 export {
@@ -21,7 +17,9 @@ export {
   WaitSchedule,
   WaitScheduleZone,
   WallTime,
-};
+} from "../records/registered-agent";
+
+type Fields = z.infer<typeof ScheduleFields>;
 
 // When a reminder rings (docs/glossary.md, "reminder"): the wall times of its schedule in a zone, and from them its next
 // ring. Pure. No next time is ever stored: it is worked out from the schedule, the last time considered and the zone he is

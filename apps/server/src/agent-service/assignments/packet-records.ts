@@ -1,3 +1,5 @@
+import type { Database } from "bun:sqlite";
+
 import type {
   AgentRow,
   AssignmentRow,

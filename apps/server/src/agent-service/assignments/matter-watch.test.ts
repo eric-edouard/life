@@ -1,5 +1,4 @@
-import { expect, test as it } from "bun:test";
-import { spyOn } from "bun:test";
+import { expect, spyOn, test as it } from "bun:test";
 import { readFileSync } from "node:fs";
 
 import { readWaitSchedule } from "../../agent-service-reads/agent-service-read";

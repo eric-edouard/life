@@ -547,10 +547,11 @@ export function recordWaitMatches(
         );
         if ("refused" in res) {
           advanceRefused = true;
-          log("matter.wait_schedule_advance_failed", {
+          log("matter.wait_matched", {
             matter: w.id,
             reason: res.refused,
             until: nextUntil,
+            what: "schedule_advance_refused",
             ...(w.waitId === "default" ? {} : { waitId: w.waitId }),
           });
         }
