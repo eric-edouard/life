@@ -518,8 +518,15 @@ describe("A release build's hop to the pilots' external group", () => {
     "never sends a release that a newer published release superseded",
     async () => {
       using ws = testWorkspace();
-      const { fx, stateDir } = await releaseConfirmedInPilots(ws.path, {
+      const { fx, repo, stateDir } = await releaseConfirmedInPilots(ws.path, {
         published: ["v0.9.0", "v0.10.0", "v0.11.0"],
+      });
+      const newer = repo.commit("Newer release");
+      repo.tagMinor({
+        commit: newer,
+        previous: "v0.10.0",
+        taggerDate: "2026-12-20T18:12:00Z",
+        version: "v0.11.0",
       });
       await runExternalDelivery(fx.io, { outcome: "idle" });
       expect(
