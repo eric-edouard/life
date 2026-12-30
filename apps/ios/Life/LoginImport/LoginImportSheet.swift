@@ -101,16 +101,13 @@ struct LoginImportSheet: View {
             Glyph(mark, size: 44).foregroundStyle(color).accessibilityHidden(true)
             Text(title).font(.onboardingTitle).foregroundStyle(Palette.fg).accessibilityAddTraits(.isHeader)
             if !detail.isEmpty { Text(detail).font(.onboardingLead).foregroundStyle(Palette.muted) }
+            Button(button, action: close).buttonStyle(.pill(.filled)).accessibilityIdentifier("logins.done")
         }
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity)
-        .sheetScroll {
-            SheetHeader(close: close)
-        } buttons: {
-            Button(button, action: close).buttonStyle(.pill(.filled)).accessibilityIdentifier("logins.done")
-        }
-        // Each stage measures its own scroll: one measure kept across them leaves the next cut off.
+        .sheetScroll { SheetHeader(close: close) }
+        // The button is content, so the sheet's height counts it.
         .fittedSheet()
     }
 
