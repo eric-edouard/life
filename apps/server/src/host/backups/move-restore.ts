@@ -18,6 +18,7 @@ import { MACHINE_DIR } from "../../core/platform";
 import type { exec } from "../../core/proc";
 import { writePrivate } from "../../core/secret";
 import { ARCHIVE } from "../../sources/archive/archived";
+import { MOVE_STAGES } from "../../wire/settings/mac-step-catalog";
 import { hostPlatform } from "../platform/host-platform";
 import type { VoicePaths } from "../processes/voice";
 import { voicePathsHere, voiceStart } from "../processes/voice";
@@ -397,7 +398,7 @@ export async function restoreFromMove(
     );
   }
 
-  emitMoveProgress(deps, 0, "verifying", "Unlocking your backup");
+  emitMoveProgress(deps, 0, "verifying", MOVE_STAGES.arrive[0]);
   const {
     existingLease,
     key,
@@ -453,7 +454,7 @@ export async function restoreFromMove(
       );
     }
 
-    emitMoveProgress(deps, 1, "restoring_life", "Restoring memory and archive");
+    emitMoveProgress(deps, 1, "restoring_life", MOVE_STAGES.arrive[1]);
     await quiesceHostWriters(deps);
     const localSaves = beforeCodeRestore(install.state, lifeRoot, parked);
     swap = await beginMoveSwap(install, Boolean(parked));
@@ -467,12 +468,7 @@ export async function restoreFromMove(
     mergeCodeSaves(install.state, localSaves);
     restoredLifeFiles = restoredLife.files;
     if (voiceRoot !== undefined) {
-      emitMoveProgress(
-        deps,
-        2,
-        "importing_voice",
-        "Restoring voice recordings"
-      );
+      emitMoveProgress(deps, 2, "importing_voice", MOVE_STAGES.arrive[2]);
       await importVoiceForMove(
         voiceRoot,
         voicePaths,
@@ -482,7 +478,7 @@ export async function restoreFromMove(
       );
     }
 
-    emitMoveProgress(deps, 3, "committing", "Finishing up on this computer");
+    emitMoveProgress(deps, 3, "committing", MOVE_STAGES.arrive[3]);
     restoredAt = commitRestoredHost({
       existingLease,
       hostId,
