@@ -26,11 +26,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** Regression case `draft-send-moves-nothing`: a translated draft of three, sent after an hour of quiet, stands still from
- * his tap to its last message, each bubble with its translation. */
+ * his tap to its last message, each bubble with its translation. Real fonts: with stub ones "Send" is narrower than its spinner. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w412dp-h915dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DraftSendStillTest {
     @get:Rule val rule = createComposeRule()
 
