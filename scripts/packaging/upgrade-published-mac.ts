@@ -217,7 +217,7 @@ async function upgrade(zip: string, next: string) {
   // 2. The new one in its place.
   await quit();
   // Voice can restart during setup and outlive the app. Sample it just before replacement.
-  const oldVoice = await voicePid();
+  const oldVoice = await until("the old voice server", 60, voicePid);
   const was = {
     agents: String(one(AGENTS_DB, "pragma user_version")),
     migrations: String(
