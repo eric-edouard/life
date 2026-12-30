@@ -32,8 +32,9 @@ import SwiftUI
     /// Whether the film now floats. False where iOS can't or won't, within two seconds: the guide works without it.
     func float() async -> Bool {
         guard AVPictureInPictureController.isPictureInPictureSupported() else { return false }
-        lease = try? AudioSessionOwner.shared.take(.silentFilm) { [weak self] in self?.end() }
-        guard lease != nil else { return false }
+        do {
+            lease = try AudioSessionOwner.shared.take(.silentFilm) { [weak self] in self?.end() }
+        } catch { return false }
         let controller = AVPictureInPictureController(
             contentSource: .init(sampleBufferDisplayLayer: layer, playbackDelegate: self))
         controller.delegate = self
@@ -65,14 +66,15 @@ import SwiftUI
     }
 
     private func draw() {
-        guard pictures.indices.contains(step), let frame = Self.frame(of: pictures[step]) else { return }
+        guard pictures.indices.contains(step) else { return }
         let renderer = layer.sampleBufferRenderer
         if renderer.status == .failed { renderer.flush() }
-        renderer.enqueue(frame)
+        // A picture that can't be drawn leaves the one before.
+        do { if let frame = try Self.frame(of: pictures[step]) { renderer.enqueue(frame) } } catch { return }
     }
 
     /// A picture as a frame of film, shown at once.
-    private static func frame(of picture: CGImage) -> CMSampleBuffer? {
+    private static func frame(of picture: CGImage) throws -> CMSampleBuffer? {
         var buffer: CVPixelBuffer?
         CVPixelBufferCreate(
             nil, picture.width, picture.height, kCVPixelFormatType_32BGRA,
@@ -85,13 +87,11 @@ import SwiftUI
             bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpaceCreateDeviceRGB(),
             bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
         )?.draw(picture, in: CGRect(x: 0, y: 0, width: picture.width, height: picture.height))
-        guard let format = try? CMVideoFormatDescription(imageBuffer: buffer),
-            let frame = try? CMSampleBuffer(
-                imageBuffer: buffer, formatDescription: format,
-                sampleTiming: CMSampleTimingInfo(
-                    duration: .invalid, presentationTimeStamp: CMClockGetTime(CMClockGetHostTimeClock()),
-                    decodeTimeStamp: .invalid))
-        else { return nil }
+        let frame = try CMSampleBuffer(
+            imageBuffer: buffer, formatDescription: CMVideoFormatDescription(imageBuffer: buffer),
+            sampleTiming: CMSampleTimingInfo(
+                duration: .invalid, presentationTimeStamp: CMClockGetTime(CMClockGetHostTimeClock()),
+                decodeTimeStamp: .invalid))
         frame.sampleAttachments[0][.displayImmediately] = true
         return frame
     }
