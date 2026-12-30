@@ -70,6 +70,7 @@ import com.ericedouard.life.messaging.DraftLandingPage
 import com.ericedouard.life.messaging.NotifiedDraft
 import com.ericedouard.life.messaging.isRemovedByHisOwn
 import com.ericedouard.life.messaging.toPageTarget
+import com.ericedouard.life.messaging.target
 import com.ericedouard.life.people.NetworkIdentityRow
 import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.settings.SettingsOpening
