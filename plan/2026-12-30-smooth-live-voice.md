@@ -1,4 +1,4 @@
-# Smooth Live voice [IMPLEMENTING]
+# Smooth Live voice [DONE]
 
 Created: 2026-12-30
 Updated: 2026-12-30
@@ -79,4 +79,4 @@ his approval; until then names are already gone, because the host stops sending 
 - [x] Hand over · L03
 - [x] Live words, glass and gear on iPhone and Mac · L04
 - [x] The same on Android · L05
-- [ ] Proof, review, landing · L06
+- [x] Proof, review, landing · L06
