@@ -280,6 +280,16 @@ test("chat-ids-are-read-refs: a page's ids, readThrough, replyTo and around name
   expect(around.messages.map((m) => m.id)).toStrictEqual([
     `msg:whatsapp|${waId(1)}`,
   ]);
+  expect(around.later).not.toBeNull();
+  const aroundNewest = await page({
+    around: `msg:whatsapp|${waId(2)}`,
+    chat: `chat:whatsapp|${WA}`,
+    limit: 1,
+  });
+  expect(aroundNewest.messages.map((m) => m.id)).toStrictEqual([
+    `msg:whatsapp|${waId(2)}`,
+  ]);
+  expect(aroundNewest.later).toBeNull();
   await expect(
     page({ around: `msg:imessage|${imId(1)}`, chat: `chat:whatsapp|${WA}` })
   ).rejects.toThrow("is not a message of this chat");

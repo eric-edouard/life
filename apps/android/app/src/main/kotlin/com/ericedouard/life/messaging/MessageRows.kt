@@ -37,8 +37,9 @@ fun messageRows(messages: List<ChatMessage>, firstUnread: Set<String>, zone: Zon
 
 /** What he sends, as the message it will be. */
 fun pendingMessage(
-    chat: String, sentAtMs: Long, text: String = "", id: Int = 0, files: List<ChatMessage.File> = emptyList(), replyTo: ChatMessage.ReplyTo? = null,
-) = ChatMessage("pending-$id", chat, Instant.ofEpochMilli(sentAtMs), fromMe = true, text = text, files = files, replyTo = replyTo)
+    chat: String, sentAtMs: Long, text: String = "", id: Int = 0, files: List<ChatMessage.File> = emptyList(),
+    replyTo: ChatMessage.ReplyTo? = null, translation: ChatMessage.Translation? = null,
+) = ChatMessage("pending-$id", chat, Instant.ofEpochMilli(sentAtMs), fromMe = true, text = text, files = files, replyTo = replyTo, translation = translation)
 
 /** What he sends, placed after `before` as its messages will be, so nothing moves as they take its place. */
 fun pendingRows(sent: List<ChatMessage>, before: ChatMessage?, zone: ZoneId): List<MessageRow> =

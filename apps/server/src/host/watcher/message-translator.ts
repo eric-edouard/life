@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { sliceWellFormedOf } from "../../core/clip-words";
 import { clock, DAY, HOUR, MIN, SECOND } from "../../core/clock";
+import type { Engine } from "../../core/engine";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import {
@@ -16,7 +17,8 @@ import type { Deletions } from "../../memory/corrections/deletions";
 import type { ReadabilityOf } from "../../memory/identity/languages";
 import { loadReadability } from "../../memory/identity/languages";
 import { begin, checkedEntries, readsOf } from "../../memory/runs/run";
-import { mainSessionLlm } from "../../models/llm";
+import type { Llm } from "../../models/contract/model-call";
+import { llmFor, mainSessionLlm, readEngine } from "../../models/llm";
 import type { ChatMessage } from "../../wire/chat-message";
 import { spendGuard } from "../health/spending";
 import type { ChatFoldNow } from "../messaging/chat-fold";
@@ -110,12 +112,13 @@ export interface MessageTranslatorDeps {
 
 async function askModel(
   input: ReturnType<typeof receivedInputOf>["input"],
-  reads: Parameters<typeof readsOf>[0]
+  reads: Parameters<typeof readsOf>[0],
+  llm: Llm = mainSessionLlm()
 ) {
   // Ephemeral: a run folder would keep other people's words past his deletion of them.
   const run = await begin(
     "messaging-translate-received",
-    mainSessionLlm(),
+    llm,
     { prompt: RECEIVED_PROMPT },
     undefined,
     { ephemeral: true }
@@ -136,22 +139,57 @@ async function askModel(
   }
 }
 
+/**
+ * Picks the model for message translations: the main session's model when its spend guard passes, else the owner's
+ * configured Life engine (`readEngine`, pinned to `main` tier) when that is a different engine whose guard passes.
+ * Only uses engines the owner explicitly chose.
+ */
+export async function resolveTranslationLlm(deps: {
+  fallbackEngine?: () => Engine;
+  fallbackLlm?: (engine: Engine) => Llm;
+  guard: (engine: Engine) => Promise<void>;
+  primary: () => Llm;
+}): Promise<Llm> {
+  const primary = deps.primary();
+  try {
+    await deps.guard(primary.engine);
+    return primary;
+  } catch (primaryError) {
+    const fallback = (deps.fallbackEngine ?? readEngine)();
+    if (fallback === primary.engine) {
+      throw primaryError;
+    }
+    await deps.guard(fallback);
+    return (
+      deps.fallbackLlm ?? ((e) => llmFor("main", e, { isTierPinned: true }))
+    )(fallback);
+  }
+}
+
 export const messageTranslatorDepsNow = (
   fold = chatFoldReader()
-): MessageTranslatorDeps => ({
-  ask: askModel,
-  changesPath: CHAT_CHANGES,
-  deletions: deletionsNow,
-  fold,
-  guard: async () => {
-    await spendGuard(mainSessionLlm().engine);
-  },
-  now: clock,
-  path: MESSAGE_TRANSLATIONS,
-  readability: loadReadability,
-  rule: readTranslationRule,
-  stamp: MESSAGE_TRANSLATIONS_WRITTEN,
-});
+): MessageTranslatorDeps => {
+  let llm: Llm | undefined;
+  return {
+    ask: (input, reads) => askModel(input, reads, llm ?? mainSessionLlm()),
+    changesPath: CHAT_CHANGES,
+    deletions: deletionsNow,
+    fold,
+    guard: async () => {
+      llm = await resolveTranslationLlm({
+        guard: async (engine) => {
+          await spendGuard(engine);
+        },
+        primary: mainSessionLlm,
+      });
+    },
+    now: clock,
+    path: MESSAGE_TRANSLATIONS,
+    readability: loadReadability,
+    rule: readTranslationRule,
+    stamp: MESSAGE_TRANSLATIONS_WRITTEN,
+  };
+};
 
 /**
  * What the model is shown: his languages, the target, and a stretch of the chat oldest first, each message to translate
@@ -564,11 +602,19 @@ export function messageTranslator(
     if (now >= guardedUntil) {
       try {
         await deps.guard();
-      } catch {
+      } catch (e) {
+        if (noteOf(AWAY) === undefined) {
+          log("run.error", { ...errorOf(e), step: "watch.translations.guard" });
+        }
         pause(PAUSE_SPENT);
         return;
       }
       guardedUntil = now + GUARD_HOLDS;
+      if (noteOf(AWAY) !== undefined) {
+        write((db) => {
+          db.query("delete from notes where name = ?").run(AWAY);
+        });
+      }
     }
     for (const chat of chatsDue()) {
       if (inFlight.size >= CALLS_AT_ONCE) {

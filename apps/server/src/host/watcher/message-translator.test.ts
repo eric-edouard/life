@@ -32,7 +32,7 @@ import {
   readLandedChats,
 } from "../messaging/message-translations";
 import type { MessageTranslatorDeps } from "./message-translator";
-import { messageTranslator } from "./message-translator";
+import { messageTranslator, resolveTranslationLlm } from "./message-translator";
 
 // Message translations, from a message that arrives to the page that shows it. The model is a stand-in that answers as
 // told; what it answers on real calls is `prompts/rechecks/messaging-translate-received.json`. Made-up chats and people.
@@ -250,8 +250,7 @@ test("a burst goes in one call, a chat a call", async () => {
   ]);
 });
 
-test("never his own, a deleted, unavailable, hidden or secret one, a call or a network's line", async () => {
-  arrives(DINNER, { fromMe: true });
+test("never a deleted, unavailable, hidden or secret one, a call or a network's line", async () => {
   arrives(DINNER, { deleted: { at: at() } });
   arrives(DINNER, {
     unavailable: { kind: "message", reason: "undecryptable" },
@@ -272,6 +271,105 @@ test("never his own, a deleted, unavailable, hidden or secret one, a call or a n
   expect(await shown()).not.toContainEqual(PENDING);
   await look();
   expect(asked).toHaveLength(0);
+});
+
+test("his own foreign message is translated, while his own readable or short ambiguous one costs no call", async () => {
+  arrives("On my way there now", { fromMe: true });
+  arrives("Order 1234", { fromMe: true });
+  arrives(DINNER, { fromMe: true });
+  await look();
+  expect(asked.map(toTranslate)).toStrictEqual([[DINNER]]);
+  expect(await shown()).toStrictEqual([null, null, english(DINNER)]);
+});
+
+test("a sent draft keeps its approved translation with zero model call, and re-translates if edited", async () => {
+  const sentId = id(1);
+  const sentCard: ReturnType<ChatReadDeps["cards"]>[number] = {
+    at: at(),
+    context: "",
+    deadline: at(t + HOUR),
+    draft: {
+      channel: "whatsapp",
+      chat: MAI,
+      text: DINNER,
+      to: MAI,
+      translation: "Dinner tomorrow?",
+    },
+    id: "dec_sent_1",
+    options: [],
+    question: "",
+    schemaVersion: 1,
+    send: {
+      at: at(),
+      eventId: sentId,
+      id: "dec_sent_1",
+      kind: "sent",
+      schemaVersion: 1,
+    },
+    state: "answered",
+    title: "Mai",
+  };
+  const withCards = chatPageReader(
+    chatFoldReader({
+      ...foldDeps,
+      cards: () => [sentCard],
+    }),
+    () => [],
+    pageTranslator({
+      now: () => new Date(t),
+      onAnswered: (work) => {
+        after.push(work);
+      },
+      path: file("translations.sqlite"),
+      readability: () => Promise.resolve(readability),
+      rule: () => rule,
+      stamp: file("translations.stamp"),
+    })
+  );
+  wa.add(MAI, { at: at(), fromMe: true, id: sentId, text: DINNER });
+  const first = await withCards({ chat: MAI_REF }, true);
+  for (const work of after.splice(0)) {
+    work();
+  }
+  expect(first.messages[0]?.translation).toStrictEqual({
+    into: "en",
+    text: "Dinner tomorrow?",
+  });
+  expect(kept()).toStrictEqual([]);
+  // Once edited to different foreign words, the stale draft translation no longer applies and a fresh translation is requested.
+  wa.edit(MAI, sentId, LATE);
+  const afterEdit = await withCards({ chat: MAI_REF }, true);
+  for (const work of after.splice(0)) {
+    work();
+  }
+  expect(afterEdit.messages[0]?.translation).toStrictEqual(PENDING);
+});
+
+test("resolveTranslationLlm falls back to the owner's configured Life engine when the main session engine is over reserve", async () => {
+  const claude = { engine: "claude" as const, model: "claude-opus-5-6" };
+  const openrouter = {
+    engine: "openrouter" as const,
+    model: "openrouter:test",
+  };
+  const chosen = await resolveTranslationLlm({
+    fallbackEngine: () => "openrouter",
+    fallbackLlm: () => openrouter,
+    guard: (engine) =>
+      engine === "claude"
+        ? Promise.reject(new Error("Claude quota: 98% used"))
+        : Promise.resolve(),
+    primary: () => claude,
+  });
+  expect(chosen).toStrictEqual(openrouter);
+  // Same engine: does not invent another provider and rethrows.
+  await expect(
+    resolveTranslationLlm({
+      fallbackEngine: () => "claude",
+      fallbackLlm: () => claude,
+      guard: () => Promise.reject(new Error("Claude quota: 98% used")),
+      primary: () => claude,
+    })
+  ).rejects.toThrow("Claude quota: 98% used");
 });
 
 test.each([0x20, 0xa0, 0x202f])(

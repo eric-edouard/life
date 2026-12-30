@@ -34,7 +34,7 @@ import {
 import { openProjection } from "../../memory/store/memory-lock";
 import type { ChatMessage, MessageTranslation } from "../../wire/chat-message";
 import { voiceNoteOf } from "../../wire/chat-message";
-import type { ChatFoldNow } from "./chat-fold";
+import type { ChatFoldNow, SentTranslation } from "./chat-fold";
 
 // Message translations (glossary): others' messages in his language, kept in one rebuildable store. A chat page shows
 // what is kept and asks for what it lacks (`pageTranslator`), never waiting; the one maker is the watcher's worker
@@ -195,10 +195,13 @@ export interface ReadChat {
   fileTexts: ReadonlyMap<string, { text?: string }>;
   hidden: ReadonlySet<string>;
   messages: readonly ChatMessage[];
+  /** Approved draft/composer translations for his own sent messages, keyed by message ref. */
+  sentTranslations?: ReadonlyMap<string, SentTranslation>;
   source: SourceName;
 }
 export const readChatOf = (
-  fold: Pick<ChatFoldNow, "deletions" | "fileTexts" | "marks">,
+  fold: Pick<ChatFoldNow, "deletions" | "fileTexts" | "marks"> &
+    Partial<Pick<ChatFoldNow, "sentTranslations">>,
   chat: string,
   source: SourceName,
   messages: readonly ChatMessage[]
@@ -208,6 +211,7 @@ export const readChatOf = (
   fileTexts: fold.fileTexts(),
   hidden: new Set(fold.marks[chat]?.hidden),
   messages,
+  ...(fold.sentTranslations ? { sentTranslations: fold.sentTranslations } : {}),
   source,
 });
 
@@ -237,9 +241,9 @@ export function wordsShownOf(
     .find((words) => words !== "");
 }
 
-/** The words of a message to translate: someone else's, and none with a secret `redact` would take out, which stays as it came. Pure. */
+/** The words of a message to translate: any message (his own included, so sent foreign-language bubbles keep translations), excluding secrets `redact` would take out. Pure. */
 export function wordsToTranslateOf(read: ReadChat, m: ChatMessage) {
-  const words = m.fromMe ? undefined : wordsShownOf(read, m);
+  const words = wordsShownOf(read, m);
   return words !== undefined && redact(words) === words ? words : undefined;
 }
 
@@ -311,6 +315,17 @@ export function translationPlanOf(a: {
     if (words === undefined || made === undefined) {
       return;
     }
+    if (m.fromMe) {
+      const sent = read.sentTranslations?.get(message);
+      if (
+        sent &&
+        sent.texts.some((t) => t.trim() === words) &&
+        readabilityOf(words, rule.languages) !== "reads"
+      ) {
+        plan.shown.set(message, { into: rule.into, text: sent.translation });
+        return;
+      }
+    }
     if (kept && kept.state !== "wanted") {
       if (kept.state === "translated" && kept.text !== null) {
         plan.shown.set(message, { into: kept.target, text: kept.text });
@@ -322,7 +337,7 @@ export function translationPlanOf(a: {
       if (
         !a.isAsking ||
         readability === "reads" ||
-        (readability === "unsure" && !isChatForeign())
+        (readability === "unsure" && (m.fromMe || !isChatForeign()))
       ) {
         return;
       }

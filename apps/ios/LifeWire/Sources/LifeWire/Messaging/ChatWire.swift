@@ -717,6 +717,10 @@ public struct ChatMessage: Decodable, Sendable, Equatable, RunItem {
         public let into: String
         public let text: String?
         public let pending: Bool?
+
+        public init(into: String, text: String?, pending: Bool? = nil) {
+            (self.into, self.text, self.pending) = (into, text, pending)
+        }
     }
 
     public let id: MessageRef
@@ -798,10 +802,10 @@ public struct ChatMessage: Decodable, Sendable, Equatable, RunItem {
         }
     }
 
-    /// The words he may read translated: another's text, else their voice note's transcript.
+    /// The words he may read translated: text, else a voice note's transcript (theirs or his own in another language).
     public var translatable: String? {
         let words = text.isEmpty ? voice?.transcript ?? "" : text
-        return fromMe || words.isEmpty || unavailable != nil ? nil : words
+        return words.isEmpty || unavailable != nil ? nil : words
     }
 }
 
