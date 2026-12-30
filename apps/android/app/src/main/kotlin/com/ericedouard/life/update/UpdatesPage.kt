@@ -358,7 +358,7 @@ internal fun HostUpdateThreadRow(app: App, target: String) {
                     "import" -> "Waiting, bringing in older messages…"
                     "voice" -> "Waiting, finishing a recording…"
                     "ownerStep", "recoveryKey" -> "Needs you on your computer"
-                    else -> "Waiting to restart…"
+                    else -> if (status.stage == "preparing") "Getting ready…" else "Waiting to restart…"
                 }
                 status?.phase == Phase.Installing -> "Restarting your computer…"
                 status?.phase == Phase.Checking -> "Checking your data…"

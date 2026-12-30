@@ -283,10 +283,7 @@ struct UpdatesPage: View {
                 if updates.isWaitingForClickOnMac {
                     return "Choose Install and Relaunch there."
                 }
-                if updates.status?.stage == "preparing" {
-                    return "Getting ready."
-                }
-                return waitingCopy(for: updates.status?.reason, since: updates.waitingSince)
+                return updates.waitingLine()
             case .installing:
                 return "Life is restarting there. This \(DestinationCopy.phone) reconnects by itself."
             case .checking:
@@ -356,37 +353,6 @@ struct UpdatesPage: View {
             }
             return "This takes a few seconds."
         }
-    }
-
-    private func waitingCopy(for reason: String?, since: Date?) -> String {
-        switch reason {
-        case "ownerStep":
-            return "Your computer has a step waiting for you."
-        case "recoveryKey":
-            return "Save your recovery key on your computer first."
-        default:
-            break
-        }
-        if let since, Date().timeIntervalSince(since) >= 300 {
-            let mins = max(5, Int(Date().timeIntervalSince(since) / 60))
-            let activity: String =
-                switch reason {
-                case "nightly": "updating your memory"
-                case "import": "bringing in your older messages"
-                case "voice": "finishing with a recording"
-                default: "finishing its current work"
-                }
-            return
-                "It is \(activity), and started \(mins) minutes ago. The update is downloaded and goes in right after."
-        }
-        let first: String =
-            switch reason {
-            case "nightly": "Life is updating your memory first"
-            case "import": "Life is bringing in your older messages first"
-            case "voice": "Life is finishing with a recording first"
-            default: "Life is finishing its current work first"
-            }
-        return "Downloaded. \(first), then it restarts by itself."
     }
 
     private var lastCheckedCopy: String? {
@@ -879,7 +845,7 @@ struct HostUpdateThreadRow: View {
             case "import": return "Waiting, bringing in older messages…"
             case "voice": return "Waiting, finishing a recording…"
             case "ownerStep", "recoveryKey": return "Needs you on your computer"
-            default: return "Waiting to restart…"
+            default: return updates.status?.stage == "preparing" ? "Getting ready…" : "Waiting to restart…"
             }
         case .installing: return "Restarting your computer…"
         case .checking: return "Checking your data…"
