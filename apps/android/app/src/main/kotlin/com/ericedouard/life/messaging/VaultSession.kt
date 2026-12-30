@@ -41,7 +41,8 @@ internal class VaultSession(
             }
         }
 
-        fun active() = now() < expires
+        fun remaining() = (expires - now()).coerceAtLeast(0L)
+        fun active() = remaining() > 0
     }
 
     companion object {
@@ -67,7 +68,7 @@ internal class VaultSession(
     fun label(message: VaultMessage) = vault.row(message, null)
     fun identifier(ref: String) = vault.identifier(ref)
     suspend fun authenticate(fresh: Boolean) = check(checkNotNull(visit).approve(fresh))
-    fun authorized() = check(visit?.active() == true)
+    fun remaining() = checkNotNull(visit).remaining()
 
     private fun current() = checkNotNull(api()).also { check(it.pairingId == pairing) }
 

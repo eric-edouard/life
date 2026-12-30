@@ -1,6 +1,12 @@
 package com.ericedouard.life.settings
 
-import android.view.WindowManager
+import android.app.KeyguardManager
+import android.content.Intent
+import android.provider.Settings
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.key
+import com.ericedouard.life.messaging.VaultMessage
+import com.ericedouard.life.ui.SecureWindow
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -32,17 +38,15 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun OwnerCodesPage(codes: OwnerCodes, padding: PaddingValues, openMessage: (String) -> Unit) {
     val scope = rememberCoroutineScope()
-    val time = remember { DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault()) }
     var selected by remember(codes.unlocked) { mutableStateOf<OwnerCodes.Item?>(null) }
     var deleting by remember(codes.unlocked) { mutableStateOf<String?>(null) }
-    val window = LocalActivity.current?.window
+    val activity = LocalActivity.current
+    val window = activity?.window
     DisposableEffect(codes, window) {
-        val secure = WindowManager.LayoutParams.FLAG_SECURE
-        val alreadySecure = ((window?.attributes?.flags ?: 0) and secure) != 0
-        window?.addFlags(secure)
+        val release = SecureWindow.hold(window)
         onDispose {
             codes.lock()
-            if (!alreadySecure) window?.clearFlags(secure)
+            release()
         }
     }
     @Composable fun action(label: String, primary: Boolean = false, perform: suspend () -> Unit) {
@@ -52,6 +56,11 @@ internal fun OwnerCodesPage(codes: OwnerCodes, padding: PaddingValues, openMessa
     }
     SettingsColumn(padding) {
         Said("What people sent you, kept locked.", isLarge = true)
+        if (activity?.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == false) {
+            Said("Set a screen lock first. Life keeps codes only on a device that locks.")
+            action("Open security settings", true) { activity.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
+            return@SettingsColumn
+        }
         codes.failure?.let { Said(it, isProblem = true) }
         if (codes.pending) {
             Said("Waiting for your computer. This save isn’t confirmed.")
@@ -73,23 +82,15 @@ internal fun OwnerCodesPage(codes: OwnerCodes, padding: PaddingValues, openMessa
             }
             !codes.unlocked -> {
                 Said("${codes.items.size} on this device · Locked")
-                action("Show codes and passwords", true) { codes.open() }
+                action("Show codes", true) { codes.open() }
             }
             else -> {
                 if (codes.items.isEmpty()) Said("None yet. Open a message with a code to find it here.")
-                for (item in codes.items) {
+                val sensitive = codes.items.filter { it.sensitive }
+                for (item in codes.items.filterNot { it.sensitive } + sensitive) key(item.id) {
+                    if (item === sensitive.firstOrNull()) Said("Asks every time", isLarge = true)
                     val saved = item.record != null
-                    PlainRow(item.title, item.row.network + " · " + time.format(item.row.at) + if (saved) " · Saved copy" else " · Linked to message")
-                    if (codes.showing == item.id) {
-                        codes.revealed?.value?.let {
-                            Text(it, Modifier.inset)
-                            if (!item.sensitive) CopyButton(it, isSecret = true)
-                            Said("Hides automatically within 30 seconds.")
-                        }
-                        codes.verified?.let { Said("Offline. Last checked " + time.format(it) + ". Later changes may be missing.") }
-                        if (!saved && codes.verified == null) action("Open message") { codes.revealed?.let { openMessage("life:" + it.id) } }
-                        action("Hide") { codes.hide() }
-                    } else action(if (item.sensitive && !saved) "See source" else "Show", true) { codes.open(item) }
+                    CodeRevealRow(codes, item, openMessage = openMessage)
                     when {
                         deleting == item.id -> {
                             Said("Delete this saved copy from your devices and computer?")
@@ -124,4 +125,56 @@ internal fun OwnerCodesPage(codes: OwnerCodes, padding: PaddingValues, openMessa
             action("Keep them ready", true) { codes.toggle() }
         }
     }
+}
+
+@Composable
+internal fun InlineCodes(codes: OwnerCodes, items: List<OwnerCodes.Item>, search: Boolean = false, openMessage: (String) -> Unit) {
+    if (items.isEmpty()) return
+    Column {
+        if (search) Said("Codes and passwords", isLarge = true)
+        for (item in items) key(item.id) {
+            CodeRevealRow(codes, item, inlineRow = true, openMessage = openMessage)
+        }
+    }
+}
+
+@Composable
+private fun CodeRevealRow(codes: OwnerCodes, item: OwnerCodes.Item, inlineRow: Boolean = false, openMessage: (String) -> Unit) {
+    val time = remember { DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault()) }
+    val presenter = remember(item.id) { Any() }
+    val scope = rememberCoroutineScope()
+    val window = LocalActivity.current?.window
+    val owns = codes.presenter === presenter
+    val shown = owns && codes.showing == item.id
+    DisposableEffect(codes, presenter) { onDispose { codes.leave(presenter) } }
+    if (inlineRow && owns) DisposableEffect(window) {
+        val release = SecureWindow.hold(window)
+        onDispose { release() }
+    }
+    val name = codes.context(item)
+    val state = when {
+        item.record != null -> "Saved copy"
+        item.sensitive -> "Not kept"
+        else -> "Linked to message"
+    }
+    val detail = listOfNotNull(item.title.takeIf { name != null }, item.row.network, time.format(item.row.at), state)
+    PlainRow(name ?: item.title, detail.joinToString(" · "), trailing = if (shown) null else ({
+        Pill(if (item.sensitive && item.record == null) "See source" else "Show", true) {
+            if (!codes.busy) scope.launch { codes.open(item, presenter = presenter) }
+        }
+    }))
+    if (inlineRow && codes.failedPresenter === presenter) codes.failure?.let { Said(it, isProblem = true) }
+    if (!shown) return
+    codes.revealed?.value?.let { value ->
+        if (item.row.kind == VaultMessage.Kind.PhraseCopy) {
+            value.split(' ').forEachIndexed { index, word -> Text("${index + 1}. $word", Modifier.inset) }
+        } else Text(value, Modifier.inset)
+        if (!item.sensitive) CopyButton(value, isSecret = true)
+        Said("Hides automatically within 30 seconds.")
+    }
+    codes.verified?.let { Said("Offline. Last checked " + time.format(it) + ". Later changes may be missing.") }
+    if (codes.hasSource) Pill("Open message", false, Modifier.inset) {
+        codes.revealed?.let { codes.lock(); openMessage("life:" + it.id) }
+    }
+    Pill("Hide", false, Modifier.inset) { if (inlineRow) codes.lock() else codes.hide() }
 }

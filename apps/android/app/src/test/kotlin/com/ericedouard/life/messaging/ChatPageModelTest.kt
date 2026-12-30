@@ -5,6 +5,8 @@ import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.Json
@@ -36,6 +38,7 @@ class ChatPageModelTest {
     private val api = { store.held?.let { LifeAPI(client, it.pairingId) } }
     private val chat = ChatPageModel(api, ChatTarget(chat = CHAT))
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     @Test fun codesKeepOnlyConfirmedCopiesThroughHideRevocationAndRestart() = runBlocking {
         val root = Files.createTempDirectory("vault-controller").toFile()
         val copies = MessageVaultTest.SyntheticKey()
@@ -54,7 +57,6 @@ class ChatPageModelTest {
         val record = recovery.seal(message, Instant.now())
         val host = CodeSaves(recovery.identity, listOf(CodeSaves.Record(record)), emptyList())
         journal.reconcile(host, recovery)
-        journal.prepare(recovery.seal(message, Instant.now()), record.id, recovery)
         journal.write(file)
         val offline = java.util.concurrent.atomic.AtomicBoolean()
         life.route("/code-saves") { exchange ->
@@ -64,30 +66,128 @@ class ChatPageModelTest {
                 else -> exchange.answer(413, "Encrypted saves are full", "text/plain")
             }
         }
-        fun controller() = OwnerCodes(this, api, root, com.ericedouard.life.cards.OwnerPrompt(), Chats(api) { false },
+        val prompts = java.util.concurrent.atomic.AtomicInteger()
+        val timers = TestScope(UnconfinedTestDispatcher())
+        val clock = timers.testScheduler
+        fun advance(ms: Long) {
+            clock.advanceTimeBy(ms)
+            clock.runCurrent()
+        }
+        var approve: suspend () -> Boolean = { advance(35_000); true }
+        lateinit var currentVisit: VaultSession.Visit
+        fun controller() = OwnerCodes(timers, api, root, com.ericedouard.life.cards.OwnerPrompt(), Chats(api) { false },
             deviceKey = { if (it.startsWith("copies.")) copies else linked },
             newSession = { pairing ->
-                VaultSession(this, pairing, api, MessageVault(folder, pairing, linked) { true }, VaultSession.Visit({ 1L }) { true })
+                val visit = VaultSession.Visit({ clock.currentTime }) { prompts.incrementAndGet(); approve() }
+                currentVisit = visit
+                VaultSession(this, pairing, api, MessageVault(folder, pairing, linked, visit::approve), visit)
             })
         val codes = controller()
         val restarted = controller()
         try {
             vault.enable()
-            vault.capture(page, checkNotNull(vault.ticket()))
+            fun wire(messages: List<ChatMessage>) = """{"chat":""" + Json.encodeToString(header) + ""","messages":""" + Json.encodeToString(messages) + "}"
+            val reference = secret.copy(id = "msg:whatsapp|whatsapp:test/2",
+                text = "Recovery phrase: alpha beta gamma delta one two three four five six seven eight")
+            vault.capture(page.copy(messages = listOf(secret, reference)), checkNotNull(vault.ticket()))
             val hidden = setOf("person:test")
             codes.updateHidden(hidden)
             codes.pair()
-            assertEquals(1, codes.items.size)
+            assertEquals(2, codes.items.size)
+            life.answer = { wire(listOf(reference)) }
+            val sensitive = codes.items.single { it.sensitive }
+            codes.open(sensitive)
+            assertTrue(codes.hasSource && codes.revealed?.value == null)
+            assertEquals(1, prompts.get())
+            assertEquals(30_000L, currentVisit.remaining())
+            advance(29_999)
+            assertTrue(codes.unlocked && codes.hasSource)
+            assertEquals(1L, currentVisit.remaining())
+            codes.open(sensitive)
+            assertEquals(2, prompts.get())
+            assertEquals(30_000L, currentVisit.remaining())
+            advance(29_999)
+            assertTrue(codes.unlocked && codes.hasSource)
+            advance(1)
+            assertTrue(!codes.unlocked && !codes.hasSource)
+            approve = { false }
+            codes.open(sensitive)
+            assertTrue(!codes.unlocked && !codes.hasSource)
+            val started = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val resume = kotlinx.coroutines.CompletableDeferred<Boolean>()
+            approve = { started.complete(Unit); resume.await() }
+            val pending = launch { codes.open(sensitive) }
+            kotlinx.coroutines.withTimeout(5_000) { started.await() }
+            codes.lock()
+            resume.complete(true)
+            pending.join()
+            assertTrue(!codes.unlocked && !codes.hasSource && !currentVisit.active())
+            approve = { true }
+            codes.open(sensitive)
+            assertTrue(codes.unlocked)
+            val denied = Any()
+            approve = { false }
+            codes.open(sensitive, save = true, presenter = denied)
+            assertTrue(!codes.unlocked && codes.failure != null && codes.failedPresenter === denied)
+            assertTrue(!currentVisit.active() && VaultCopies.read(file).pending == null)
+            approve = { advance(35_000); true }
+            codes.open(sensitive)
+            advance(29_999)
+            codes.open(sensitive, save = true)
+            assertTrue(codes.unlocked && codes.pending && codes.failure?.contains("full") == true)
+            val prepared = checkNotNull(VaultCopies.read(file).pending?.save)
+            assertEquals(VaultMessage.Kind.PhraseCopy, recovery.restore(prepared.decoded()).message.kind)
+            advance(29_999)
+            assertTrue(codes.unlocked)
+            advance(1)
+            assertFalse(codes.unlocked)
+            approve = { true }
             codes.updateHidden(hidden)
-            assertTrue(codes.items.isEmpty())
+            assertTrue(codes.items.single().record != null)
             codes.open()
             assertTrue(codes.unlocked && codes.pending && codes.failure?.contains("full") == true)
             val saved = codes.items.single()
             codes.updateHidden(hidden)
             assertTrue(codes.unlocked && saved.record != null)
+            for (name in listOf("Beach house", "Inês", "Paulo’s garage", "Jean-Luc", "京都")) assertEquals(name, OwnerCodes.safeName(name))
+            for (name in listOf("PIN", "code", "OTP", "abc123", "key: blue", "a@b", "abc\nxyz", "one two three four five")) assertNull(OwnerCodes.safeName(name))
+            val chatRow = ChatRow(person = "person:test", source = "whatsapp", name = "Beach house",
+                last = ChatRow.Last(secret.id, secret.at), merged = listOf(ChatRow.Member(secret.chat, ChatRow.Newest(secret.id, secret.at))))
+            fun label(rows: List<ChatRow>, omitted: Set<String> = emptySet()) = OwnerCodes.context(saved, rows, omitted, vault::identifier)
+            assertEquals(listOf(saved), OwnerCodes.matching("beach house", listOf(saved)) { label(listOf(chatRow)) })
+            assertNull(label(listOf(chatRow), hidden))
+            assertNull(label(listOf(chatRow), setOf(secret.chat)))
+            assertNull(label(listOf(chatRow.copy(marks = ChatRow.Marks(hiddenInLife = true)))))
+            assertNull(label(listOf(chatRow, chatRow.copy(name = "Other"))))
+            life.answer = { wire(listOf(secret)) }
             codes.open(saved)
             assertEquals("syntheticviolet", codes.revealed?.value)
+            assertFalse(codes.hasSource)
+            codes.updateHidden(emptySet())
+            val presenter = Any()
+            codes.open(saved, presenter = presenter)
+            codes.leave(Any())
+            assertTrue(codes.presenter === presenter && codes.hasSource)
+            codes.leave(presenter)
+            assertTrue(codes.revealed == null && !codes.unlocked)
+            for (messages in listOf(listOf(secret.copy(text = "Password: different")), emptyList())) {
+                life.answer = { wire(messages) }
+                codes.open(saved)
+                assertFalse(codes.hasSource)
+                assertEquals("syntheticviolet", codes.revealed?.value)
+            }
             offline.set(true)
+            codes.open(saved)
+            assertTrue(!codes.hasSource && codes.verified != null && codes.revealed?.value == "syntheticviolet")
+            advance(29_999)
+            approve = { advance(35_000); true }
+            codes.open(showKey = true)
+            assertNotNull(codes.recoveryCode)
+            advance(29_999)
+            assertNotNull(codes.recoveryCode)
+            advance(1)
+            assertNull(codes.recoveryCode)
+            approve = { true }
             codes.open(showKey = true)
             assertNotNull(codes.recoveryCode)
             codes.open(acknowledged = true)
