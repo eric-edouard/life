@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 @testable import LifeTransport
 import LifeWire
@@ -132,6 +133,45 @@ struct NotificationReadRetryTests {
         #expect(recorded.count == 2)
         // Second internal retry inside `MCPClient` received a strictly smaller remaining timeout than attempt 1.
         #expect(recorded[1] < recorded[0])
+    }
+
+    @Test func stalledIndependentTokenRefreshLockHonorsDeadlineWithoutBlocking() async throws {
+        let host = newHost()
+        let lockURL = FileManager.default.temporaryDirectory
+            .appending(path: "life-refresh-lock-\(UUID().uuidString).lock")
+        let fd = open(lockURL.path, O_CREAT | O_RDWR, 0o600)
+        #expect(fd >= 0)
+        #expect(flock(fd, LOCK_EX | LOCK_NB) == 0)
+        defer {
+            close(fd)
+            try? FileManager.default.removeItem(at: lockURL)
+        }
+
+        // Expired token forces `LifeSession.refreshed(from:)` to contend on the held `lockURL` (normally a 30 s wait).
+        let urlSession = Stub.session(host: host) { _ in .json(resultMessage(#"{"requestsForOwner":[],"waiting":0}"#)) }
+        let expired = credentials(host: host, expiresIn: -60)
+        let life = LifeSession(
+            store: MemoryStore(expired),
+            lockURL: lockURL,
+            oauth: LifeOAuth(session: urlSession, now: { epoch }),
+            now: { epoch })
+        let mcp = MCPClient(session: life, urlSession: urlSession)
+        let api = MCPLifeAPI(client: mcp)
+        let target = PairingTarget(expired.endpoint)
+
+        let started = ContinuousClock.now
+        await #expect(throws: MCPError.unreachable) {
+            let _: String = try await NotificationReadRetry.run(
+                totalBudget: 0.25,
+                firstAttempt: 0.1,
+                retryDelay: .milliseconds(10)
+            ) { timeout in
+                try await api.readPendingOwnerRequests(pushId: "push-1", for: target, timeout: timeout)
+            }
+        }
+        let elapsed = started.duration(to: ContinuousClock.now)
+        // Must abort right at the 0.1 s deadline (remaining < 0.5 s skips retry), nowhere near the 30 s lock wait.
+        #expect(elapsed < .seconds(1))
     }
 
     @Test func exhaustedDeadlineSkipsSecondAttemptAndNonTransientNeverRetries() async {
