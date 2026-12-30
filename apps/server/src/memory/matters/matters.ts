@@ -10,6 +10,7 @@ import type {
 import { sourcesOfMatter, titleOfMatter } from "../../records/matter-event";
 import { todoItemsOf } from "../../todo-list/todo-items-from-ledger";
 import { deletionsNow } from "../corrections/corrections";
+import { isGone, isObservationDeleted, whyNow } from "../corrections/deletions";
 import {
   agentReportsRetiredOf,
   isAgentReportSpeaker,
@@ -125,22 +126,36 @@ export function retiredObservationIdsOf(
   const atOf = new Map<string, string>(observations.map((o) => [o.id, o.at]));
   const reopenedAt = reopenedAtOf(people.corrections);
   const succeeded = new Set(observations.flatMap((o) => o.succeeds ?? []));
+  const d = statusInputs.deleted ?? deletionsNow();
+  const retiredList = [
+    ...agentReportsRetiredOf(observations, isAgentReportSpeaker(isAgentReport)),
+    ...outdatedBy(people.corrections).filter((r) =>
+      succeeded.has(r.observation)
+    ),
+    ...statusInputs.retired.values(),
+  ];
+  const obsById = new Map([...now.all, ...observations].map((o) => [o.id, o]));
+  const gone = new Set(
+    retiredList.flatMap((r) =>
+      [r.observation, r.by].filter((id) => {
+        if (!id) {
+          return false;
+        }
+        const o = obsById.get(id);
+        return isGone(id, d) || (o !== undefined && isObservationDeleted(o, d));
+      })
+    )
+  );
   const retired = new Map(
-    [
-      ...agentReportsRetiredOf(
-        observations,
-        isAgentReportSpeaker(isAgentReport)
-      ),
-      ...outdatedBy(people.corrections).filter((r) =>
-        succeeded.has(r.observation)
-      ),
-      ...statusInputs.retired.values(),
-    ].map((r) => [
-      r.observation,
-      r.by === r.observation
-        ? { at: r.at, why: r.why, ...(r.dropped ? { dropped: r.dropped } : {}) }
-        : { at: atOf.get(r.by) ?? r.at, replacedBy: r.by, why: r.why },
-    ])
+    retiredList.map((r) => {
+      const why = whyNow(r, gone).why;
+      return [
+        r.observation,
+        r.by === r.observation
+          ? { at: r.at, why, ...(r.dropped ? { dropped: r.dropped } : {}) }
+          : { at: atOf.get(r.by) ?? r.at, replacedBy: r.by, why },
+      ];
+    })
   );
   inheritEndings(retired, observations, reopenedAt);
   return new Set(retired.keys());
@@ -207,23 +222,37 @@ const recordsOf = (
   ]);
   const reopenedAt = reopenedAtOf(people.corrections);
   const succeeded = new Set(observations.flatMap((o) => o.succeeds ?? []));
+  const d = statusInputs.deleted ?? deletionsNow();
+  const retiredList = [
+    // First, so a recorded retirement of the same fact (later in the list) wins.
+    ...agentReportsRetiredOf(observations, isAgentReportSpeaker(isAgentReport)),
+    ...outdatedBy(people.corrections).filter((r) =>
+      succeeded.has(r.observation)
+    ),
+    ...statusInputs.retired.values(),
+  ];
+  const obsById = new Map([...now.all, ...observations].map((o) => [o.id, o]));
+  const gone = new Set(
+    retiredList.flatMap((r) =>
+      [r.observation, r.by].filter((id) => {
+        if (!id) {
+          return false;
+        }
+        const o = obsById.get(id);
+        return isGone(id, d) || (o !== undefined && isObservationDeleted(o, d));
+      })
+    )
+  );
   const retired = new Map(
-    [
-      // First, so a recorded retirement of the same fact (later in the list) wins.
-      ...agentReportsRetiredOf(
-        observations,
-        isAgentReportSpeaker(isAgentReport)
-      ),
-      ...outdatedBy(people.corrections).filter((r) =>
-        succeeded.has(r.observation)
-      ),
-      ...statusInputs.retired.values(),
-    ].map((r) => [
-      r.observation,
-      r.by === r.observation
-        ? { at: r.at, why: r.why, ...(r.dropped ? { dropped: r.dropped } : {}) }
-        : { at: atOf.get(r.by) ?? r.at, replacedBy: r.by, why: r.why },
-    ])
+    retiredList.map((r) => {
+      const why = whyNow(r, gone).why;
+      return [
+        r.observation,
+        r.by === r.observation
+          ? { at: r.at, why, ...(r.dropped ? { dropped: r.dropped } : {}) }
+          : { at: atOf.get(r.by) ?? r.at, replacedBy: r.by, why },
+      ];
+    })
   );
   inheritEndings(retired, observations, reopenedAt);
   return {

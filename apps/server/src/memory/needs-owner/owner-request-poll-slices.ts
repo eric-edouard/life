@@ -220,7 +220,7 @@ async function buildBaseProjection(today: string) {
   const ask = moveGateNow(storedMatters);
   lap("requests.matters", matters.length);
   await letWaitingRequestsRun();
-  const { nameContexts, titles, where } = await readSentences({
+  const { deletedEvidence, nameContexts, titles, where } = await readSentences({
     lines,
     names: nameGroups,
     people,
@@ -230,6 +230,7 @@ async function buildBaseProjection(today: string) {
   await letWaitingRequestsRun();
   return {
     ask,
+    deletedEvidence,
     forAutomaticAssignment,
     kept,
     lines,

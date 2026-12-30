@@ -60,6 +60,8 @@ export interface RequestInputs {
   atOrganizations: readonly AtOrganization[];
   /** Every ref he deleted (`deletionsOf`): a card on one never shows again. */
   deleted: ReadonlySet<string>;
+  /** Inferred-person evidence keys (`quoteKeyOf(unit, quote)`) whose quote no longer stands in its unit after deletions. */
+  deletedEvidence?: ReadonlySet<string>;
   /** The ids of the matters he said no agent should start on (`readDismissedMatterIds`). */
   dismissed: ReadonlySet<string>;
   /** Life's own questions he said are not worth asking, by subject (`requestSubjectOf`, `readDismissedChecks`): never asked again. */

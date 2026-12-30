@@ -111,6 +111,11 @@ const MEMORY_COVERAGE: Record<string, Coverage> = {
     mechanism: "none",
     why: "snapshot of Contacts app entries, not captured messages",
   },
+  "people-inferred.jsonl": {
+    file: "memory/needs-owner/owner-request-model.ts",
+    mechanism: "atRead",
+    why: "drops quotes whose unit is gone or whose quote no longer stands in its unit after deletions (`deletedQuotesOf`), and hides guess cards/descriptions when all evidence is gone",
+  },
   "personas/*": {
     file: "personal/personas.ts",
     mechanism: "hiddenByKey",
@@ -153,10 +158,25 @@ const MEMORY_COVERAGE: Record<string, Coverage> = {
     mechanism: "none",
     why: "incremental cursor and day-cell bookkeeping only, no content shown",
   },
+  "supersessions.jsonl": {
+    file: "memory/matters/matters.ts",
+    mechanism: "atRead",
+    why: "blanks `why` when either observation is deleted via shared `whyNow` (also used by `memory/reads/changes.ts`)",
+  },
   "told-life.jsonl": {
     file: "memory/units/sources.ts",
     mechanism: "atRead",
     why: "read through `deletedReadOf` / `deletedEventsOf` like every chat source",
+  },
+  "unresolved.jsonl": {
+    file: "memory/people/read-people.ts",
+    mechanism: "atRead",
+    why: "filters unresolved rows whose unit or observation is gone, or whose words were cut (`isGone`/`isDeleted` and `oldHashes`)",
+  },
+  "verdicts.jsonl": {
+    file: "memory/units/unit-verdicts.ts",
+    mechanism: "atRead",
+    why: "drops verdicts of deleted units or oldHashes in `readVerdicts`/`verdictOf` (and `memory/reads/read-area-page.ts` filters `unit_topics`)",
   },
   "zones.jsonl": {
     mechanism: "none",
@@ -185,6 +205,11 @@ const DERIVED_COVERAGE: Record<string, Coverage> = {
     mechanism: "atRead",
     why: "tracks log refs and applies `isGone`/`isCut` on read",
   },
+  mentions: {
+    file: "memory/people/mentions.ts",
+    mechanism: "atRead",
+    why: "drops mentions whose unit is deleted (`isGone`) or whose quote no longer stands in its unit after deletions (`deletedQuotesOf`)",
+  },
   passages: {
     file: "memory/units/passages.ts",
     mechanism: "atRead",
@@ -212,23 +237,6 @@ const DERIVED_COVERAGE: Record<string, Coverage> = {
     mechanism: "atRead",
     why: "vector search hits are filtered against `isGone` and `isDeleted`",
   },
-};
-
-/**
- * Known gaps: stored text that currently ignores deletions. Listed separately so it is never
- * misreported as covered, and stays visible until fixed.
- */
-const KNOWN_GAPS: Record<string, string> = {
-  "people-inferred.jsonl":
-    "memory/needs-owner/owner-request-model.ts shows an `evidence` quote on a guessed person's card without checking its unit; only memory/reads/changes.ts drops quotes of deleted units, and `name` and `relation` stay",
-  "supersessions.jsonl":
-    "memory/reads/changes.ts blanks the `why` of a deleted observation; memory/matters/matters.ts passes it on unchecked",
-  "unresolved.jsonl":
-    "memory/people/read-people.ts reads each `nameAsWritten` without checking whether its unit is deleted",
-  "verdicts.jsonl":
-    "memory/pages/pages.ts and memory/reads/read-area-page.ts count the `topics` of units without checking whether they are deleted",
-  mentions:
-    "memory/people/mentions.ts reads stored `quote` and `line` (full message text) without filtering deleted units (`isGone`) or message cuts",
 };
 
 /** Stored text shown again that lives outside `memory-writers.json` and `DERIVED_STORES`. */
@@ -301,16 +309,11 @@ const checkCoverage = (entries: Record<string, Coverage>): string[] => {
 test("deletion-coverage: every store in memory-writers.json and DERIVED_STORES is classified", () => {
   const writers = writersInventory();
   const derived = derivedInventory();
-  const listed = { ...MEMORY_COVERAGE, ...DERIVED_COVERAGE, ...KNOWN_GAPS };
+  const listed = { ...MEMORY_COVERAGE, ...DERIVED_COVERAGE };
   expect(unlistedOf([...writers, ...derived], listed)).toEqual([]);
-  // Stale entries fail too, and a known gap is never also claimed as covered.
+  // Stale entries fail too.
   expect(
     Object.keys(listed).filter((k) => ![...writers, ...derived].includes(k))
-  ).toEqual([]);
-  expect(
-    Object.keys(KNOWN_GAPS).filter(
-      (k) => k in MEMORY_COVERAGE || k in DERIVED_COVERAGE
-    )
   ).toEqual([]);
 });
 

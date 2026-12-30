@@ -7,11 +7,11 @@ import {
 
 /** The kept mention counts and how they were placed, shared without a terminal context. */
 export const readMentionSummary = async () => {
-  const kept = readMentions();
+  const kept = await readMentions();
   return kept ? await readMentionPlacements(kept) : undefined;
 };
 const readMentionPlacements = async (
-  kept: NonNullable<ReturnType<typeof readMentions>>
+  kept: NonNullable<Awaited<ReturnType<typeof readMentions>>>
 ) => {
   const people = await readPeople();
   const ties = tiesNow(people);

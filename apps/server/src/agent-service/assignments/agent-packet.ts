@@ -187,7 +187,7 @@ const endingOf = ({ ending }: PacketStep) => {
   }
   return ending.by === "todo_item"
     ? `${dropped} ${ending.at} on his to-do list`
-    : `${dropped} ${ending.at}: ${ending.why}${ending.replacedBy ? `, replaced by ${ending.replacedBy}` : ""}`;
+    : `${dropped} ${ending.at}${ending.why !== null && ending.why !== "" ? `: ${ending.why}` : ""}${ending.replacedBy !== undefined && ending.replacedBy !== "" ? `, replaced by ${ending.replacedBy}` : ""}`;
 };
 
 /**

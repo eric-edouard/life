@@ -23,6 +23,8 @@ import { DEFAULT_RADIUS_M } from "../../core/distance";
 import { holder } from "../../core/lock";
 import { callFilterOf } from "../../events/ended-calls";
 import type { EventChannel } from "../../events/event-channels";
+import { deletionsNow } from "../../memory/corrections/corrections";
+import { isGone } from "../../memory/corrections/deletions";
 import type { Party } from "../../memory/identity/party";
 import { readDirectoryChangesSince } from "../../memory/identity/read-truth";
 import { readOpenMatters } from "../../memory/matters/matter-index-reads";
@@ -550,8 +552,11 @@ export async function readAgentSection(since: string, lastNeedsYou?: number) {
  */
 async function readPeopleRows(people: People, since: string) {
   try {
+    const d = deletionsNow();
     const guesses = [...latestInUseOf(people.inferred)].flatMap(([ref, g]) =>
-      people.canon(ref) === ref && people.isGuess(ref)
+      people.canon(ref) === ref &&
+      people.isGuess(ref) &&
+      !g.evidence.every((e) => isGone(e.unit, d))
         ? [{ evidence: g.evidence.map((e) => e.unit), id: g.id, name: g.name }]
         : []
     );
