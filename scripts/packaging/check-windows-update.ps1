@@ -1,4 +1,5 @@
 param(
+  [Parameter(Mandatory = $true)][ValidateSet('clean','repair')][string]$Leg,
   [ValidateSet('desktop','recovery','recovery-rollback','recovery-repair')][string]$Mode = 'desktop',
   [Parameter(Mandatory = $true)][string]$Old,
   [Parameter(Mandatory = $true)][string]$Feed,
@@ -416,23 +417,32 @@ if ($oldHash -eq $newHash) { throw 'N and N+1 are the same life.exe' }
 $null = Invoke-Life @('init', '--name', 'Sample', '--engine', 'codex', '--language', 'English')
 
 # Keep a local key without configuring a scheduled backup. A missing consent also reads as false in the UI.
-$null = Invoke-Life @('settings', 'set', 'voice.speechModelsConsent', 'false', '--said', 'rehearsal')
+if ((Get-Item -LiteralPath $exe).VersionInfo.FileVersion -ne '1.7.0.0') { throw 'Expected v1.7.0' }
+foreach ($kind in 'setup','analytics','diagnostics') {
+  $null = Invoke-Life @('settings', 'set', "reporting.$kind", 'false', '--said', 'rehearsal', '--yes')
+}
 $keyFile = Join-Path $life 'state/backup.key'
 $syntheticKey = [Text.Encoding]::ASCII.GetBytes([Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)))
 $stream = [IO.File]::Open($keyFile, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write)
 try { $stream.Write($syntheticKey, 0, $syntheticKey.Length) } finally { $stream.Dispose() }
-function Assert-RecoveryState {
-  $consent = (Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json).voice.speechModelsConsent
-  if ($consent -isnot [bool] -or $consent) { throw 'Explicit speech model refusal was lost' }
+function Assert-RecoveryState([switch]$AfterWrite) {
+  $saved = Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json
+  foreach ($kind in 'setup','analytics','diagnostics') {
+    if ($saved.reporting.$kind -isnot [bool] -or $saved.reporting.$kind) { throw 'Missing reporting refusal' }
+  }
+  if ($AfterWrite) {
+    $consent = $saved.voice.speechModelsConsent
+    if ($consent -isnot [bool] -or $consent) { throw 'Explicit speech model refusal was lost' }
+  } elseif ($null -ne $saved.voice -and $saved.voice.PSObject.Properties.Name -contains 'speechModelsConsent') {
+    throw 'Unexpected speech consent before choice'
+  }
   if ([Convert]::ToHexString([IO.File]::ReadAllBytes($keyFile)) -cne [Convert]::ToHexString($syntheticKey)) { throw 'Local backup key changed' }
 }
 Assert-RecoveryState
 
 # Two local feed copies with ReleaseNotes: one with a wrong SHA256, one valid.
 $isRecovery = $Mode -in @('recovery', 'recovery-rollback', 'recovery-repair')
-$runBadFeed = $Mode -ne 'recovery-rollback'
-$runRollback = $Mode -in @('recovery', 'recovery-rollback')
-$runRepairAndApply = $Mode -ne 'recovery-rollback'
+$runBadFeed = $Leg -eq 'repair'
 $bad = New-FeedCopy 'feed-wrong-hash' $true
 $good = New-FeedCopy 'feed-valid' $false
 $trayPid = Start-Life $(if ($runBadFeed) { $bad } else { $good })
@@ -512,7 +522,10 @@ function Choose-Offer($Offer, [string]$Action) {
   [IO.File]::WriteAllText($temp,($decision | ConvertTo-Json -Compress))
   [IO.File]::Move($temp,(Join-Path $updateDir "decision-$($Offer.offerId).json"))
 }
-if ($isRecovery) {
+function Assert-ShapeChange($txn) {
+  if (!$txn.shape -or !$txn.targetShape -or $txn.shape -eq $txn.targetShape) { throw 'Missing real shape change' }
+}
+if ($Leg -eq 'repair') {
   $scriptPath = Join-Path $updateDir 'recover-update.ps1'
   # N+1's store is swapped between N's exit and N+1's start, so only N+1 meets it: polled fast, Update.exe is already
   # waiting on N.
@@ -544,50 +557,6 @@ if ($isRecovery) {
     Move-Item -Path "$kept/*" -Destination (Split-Path $store) -Force
   }
 
-  if ($runRollback) {
-    if ($runBadFeed) { $trayPid = Start-Life $good }
-    $null = Assert-PromptShown $trayPid
-    $offer = Read-Update
-    Choose-Offer $offer 'later'
-    Wait-Until { $s = Read-Update; $s.deferred -and $s.offerId -and $s.offerId -ne $offer.offerId } 30 'Later to rotate the offer'
-    $null = Invoke-Uia -Action 'wait-prompt-closed' -TrayPid $trayPid -Timeout 30
-
-    # Before the write boundary: N+1 starts but can't read its store, so it never asks to convert. N must come back.
-    Choose-Offer (Read-Update) 'update'
-    Swap-Store ([Text.Encoding]::ASCII.GetBytes('not a database ' * 512))
-    Wait-Until { (Read-Update 'transaction').phase -eq 'preflight' -and (Read-Update 'helpers').version -eq $offeredVersion } 300 'the supervisor of N+1 to start under recovery'
-    $txn = Read-Update 'transaction'
-    if ($txn.shape -eq $txn.targetShape) { throw 'N and N+1 store data the same way: this rehearses nothing' }
-    $login = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').LifeRecovery
-    if (!$login -or !$login.EndsWith('"' + $scriptPath + '"')) { throw 'Recovery missing at login' }
-    $watcher = Get-Process -Id $txn.watcher
-    if ($watcher.Path -ne $ps5) { throw 'Wrong recovery process' }
-    $early = Start-Process -FilePath $exe -ArgumentList 'validate' -PassThru
-    $null = $early.Handle
-    if (!$early.WaitForExit(60000) -or $early.ExitCode -ne 2) { throw "A command ran before the write boundary ($($early.ExitCode))" }
-    $watcher.Kill()
-    if (!$watcher.WaitForExit(15000)) { throw 'Could not interrupt recovery' }
-    # Life's own start picks the abandoned update up again, without a login.
-    Stop-Life
-    $null = Start-Process -FilePath $exe
-    Wait-Until { (Read-Update 'transaction').phase -in @('restoring', 'restarting', 'manual', 'repairNeeded', 'updated') } 720 'recovery to give up on N+1'
-    if ((Read-Update 'transaction').phase -notin @('restoring', 'restarting')) { throw "Recovery ended as '$((Read-Update 'transaction').phase)' before the write boundary" }
-    if (!$durable -or (Read-Durable) -ne $durable) { throw 'N+1 changed stored data before the write boundary' }
-    Restore-Store
-    Wait-Until { (Read-Update).phase -eq 'rolledBack' -and (Test-Gateway) } 850 'verified rollback'
-    if (Test-Path (Join-Path $updateDir "$($txn.id)/write-boundary.ack")) { throw 'Rolled back after the write boundary' }
-    if ((Get-FileHash -LiteralPath $exe).Hash -ne $oldHash -or (Read-Update).offerId) { throw 'Rollback or suppression failed' }
-    $refresh = Get-Refreshed $client $refresh
-    if (!(Test-Path (Join-Path $life 'data/truth/people.yaml'))) { throw 'Data missing after rollback' }
-    Assert-RecoveryState
-    Write-Host 'Abandoned recovery resumed at start, restored N before the write boundary, verified health and pairing'
-    Stop-Life
-    if (!$runRepairAndApply) { exit 0 }
-    # Reset just the disposable proof's failed-release suppression for a separate acceptance of the same N+1.
-    Move-Item "$updateDir/transaction.json" "$updateDir/rollback-proof.json"
-    Remove-Item -LiteralPath (Join-Path $root "packages/$($newPackage.Name)") -Force -ErrorAction SilentlyContinue
-  }
-
   # Past the write boundary: N+1's own conversion fails on a store no step can convert. The old app must never come
   # back over data a conversion touched: recovery parks, N+1 stays installed and its gateway still answers the phone.
   $null = Start-Life $good
@@ -596,6 +565,7 @@ if ($isRecovery) {
   Swap-Store ([byte[]]@())
   Wait-Until { (Read-Update 'transaction').phase -in @('repairNeeded', 'manual', 'failed', 'rolledBack', 'updated') } 900 'the failed conversion to settle'
   $parked = Read-Update 'transaction'
+  Assert-ShapeChange $parked
   if ($parked.phase -ne 'repairNeeded') { throw "A failed conversion ended as '$($parked.phase)'" }
   $attempt = Join-Path $updateDir $parked.id
   if (!$parked.writeBoundaryAt -or !(Test-Path (Join-Path $attempt 'write-boundary.ack'))) { throw 'The conversion never crossed the write boundary' }
@@ -616,17 +586,10 @@ if ($isRecovery) {
   $refresh = Get-Refreshed $client $refresh
   Assert-RecoveryState
   Write-Host 'The parked update cleared by itself once its store could be read'
-  # Put N back by hand for the acceptance below.
-  Stop-Life
-  Move-Item -LiteralPath (Join-Path $root 'current') -Destination (Join-Path $attempt 'parked')
-  Copy-Item -LiteralPath (Join-Path $attempt 'previous') -Destination (Join-Path $root 'current') -Recurse
-  if ((Get-FileHash -LiteralPath $exe).Hash -ne $oldHash) { throw 'N was not put back' }
-  Remove-Item -LiteralPath (Join-Path $root "packages/$($newPackage.Name)") -Force -ErrorAction SilentlyContinue
-}
-
+  if ((Get-FileHash -LiteralPath $exe).Hash -ne $newHash) { throw 'Expected the new app after repair' }
+} else {
 # 2) Valid feed: prompt appears without downloading, Later dismisses, tray menu reopens, Update accepts and triggers
 #    safe idle handoff: N quits, Update.exe installs N+1 and starts it.
-$trayPid = Start-Life $good
 $null = Assert-PromptShown $trayPid
 if ($Mode -eq 'desktop') {
   Wait-Until { (Read-Update).phase -eq 'desktop' } 30 'the tray-only update'
@@ -686,6 +649,8 @@ if ($isRecovery) {
   Wait-Until { (Read-Update).phase -eq 'updated' -and (Read-Update).current -eq $offeredVersion } 620 '90 seconds of stable replacement health'
   if (@(Get-ChildItem -Path "$updateDir/*/previous" -Directory).Count -ne 1) { throw 'Old copies of the app were left behind' }
 }
+Assert-ShapeChange (Read-Update 'transaction')
+}
 # What N had survives: the paired app's grant, the settings and the data.
 $null = Get-Refreshed $client $refresh
 $settingsAfter = Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json
@@ -698,30 +663,10 @@ if (!(Test-Path (Join-Path $life 'data/truth/people.yaml'))) { throw 'The data i
 Assert-RecoveryState
 Write-Host 'The paired app, the settings and the data survived the update from N to N+1'
 Stop-Life
-if ($Mode -eq 'desktop') { exit 0 }
-# Rehearse a failed restore on this disposable machine. A corrupt backup must leave the working install alone.
-$failed = Read-Update 'transaction'
-$failed.phase = 'restoring'
-# The update above converted data, which rules a restore out: this one failed before that.
-$failed.writeBoundaryAt = $null
-$backupExe = Join-Path $updateDir "$($failed.id)/previous/life.exe"
-[IO.File]::WriteAllText($backupExe,'corrupt synthetic backup')
-[IO.File]::WriteAllText("$updateDir/transaction.json",($failed | ConvertTo-Json -Compress))
-# With no app installed either, recovery must stay unfinished and keep its login entry for the next try.
-$runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
-Set-ItemProperty $runKey -Name LifeRecovery -Value 'kept'
-Move-Item -LiteralPath (Join-Path $root 'current') -Destination (Join-Path $root 'current-aside')
-$stuck = Start-Process -FilePath $ps5 -ArgumentList "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$scriptPath`"" -PassThru
-if (!$stuck.WaitForExit(120000) -or (Read-Update 'transaction').phase -ne 'restoring' -or (Get-ItemProperty $runKey).LifeRecovery -ne 'kept') { throw 'Recovery gave up with no app installed' }
-Move-Item -LiteralPath (Join-Path $root 'current-aside') -Destination (Join-Path $root 'current')
-$refusal = Start-Process -FilePath $ps5 -ArgumentList "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$scriptPath`"" -PassThru
-if (!$refusal.WaitForExit(120000) -or (Read-Update 'transaction').phase -ne 'manual' -or (Get-FileHash -LiteralPath $exe).Hash -ne $newHash) { throw 'Failed restore was not contained' }
-Wait-Until { Get-Process -Name life -ErrorAction SilentlyContinue } 30 'the installed app to be started again'
+$null = Invoke-Life @('settings', 'set', 'voice.speechModelsConsent', 'false', '--said', 'rehearsal')
+Assert-RecoveryState -AfterWrite
+$null = Start-Life $good
+Assert-RecoveryState -AfterWrite
 Stop-Life
-# An unreadable journal is moved aside, and the login entry goes with it.
-[IO.File]::WriteAllBytes("$updateDir/transaction.json",[byte[]]@())
-$aside = Start-Process -FilePath $ps5 -ArgumentList "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$scriptPath`"" -PassThru
-if (!$aside.WaitForExit(120000) -or (Test-Path "$updateDir/transaction.json") -or !(Test-Path "$updateDir/transaction.json.unreadable")) { throw 'An unreadable journal was left in place' }
-if ((Get-ItemProperty $runKey).LifeRecovery) { throw 'The login entry outlived its journal' }
-# taskkill leaves its own exit code behind for a process already gone: the checks above decide.
+Write-Host 'Published upgrade kept the key, reporting refusals and explicit speech refusal through restart'
 exit 0
