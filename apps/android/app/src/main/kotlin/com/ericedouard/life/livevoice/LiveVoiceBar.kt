@@ -87,7 +87,8 @@ fun LiveVoiceBar(
         }
 
         Column(Modifier.fillMaxWidth()) {
-            LiveVoiceWords(displayWords, wordsColor, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp))
+            // As far from the pill's top as the field's words are from its bottom.
+            LiveVoiceWords(displayWords, wordsColor, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp))
 
             Row(
                 Modifier
