@@ -51,7 +51,7 @@
 		<string>messages</string>
 	</array>
 	<key>LifeActivityKeyGroup</key>
-	<string>$(AppIdentifierPrefix)$(PHONE_BUNDLE_ID).live-activity</string>
+	<string>$(DEVELOPMENT_TEAM).$(PHONE_BUNDLE_ID).live-activity</string>
 	<key>LifeAppGroup</key>
 	<string>group.$(PHONE_BUNDLE_ID)</string>
 	<key>LifeBundleID</key>

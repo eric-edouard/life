@@ -71,8 +71,8 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
         }
         if request.content.categoryIdentifier == CalendarNotification.category {
             Task {
-                let read = try? await Self.readWithRetry {
-                    try await Self.api.readAppointment(.pushId(pushId), for: target, timeout: Self.readBudgetSeconds)
+                let read = try? await NotificationReadRetry.run { timeout in
+                    try await Self.api.readAppointment(.pushId(pushId), for: target, timeout: timeout)
                 }
                 deliver { $0.written(byAppointment: read, life: paired, client: clientID) }
             }
@@ -83,9 +83,8 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
                 let read: ThreadRead?
                 var failure: String?
                 do {
-                    read = try await Self.readWithRetry {
-                        try await Self.api.readLifeConversation(
-                            pushId: pushId, for: target, timeout: Self.readBudgetSeconds)
+                    read = try await NotificationReadRetry.run { timeout in
+                        try await Self.api.readLifeConversation(pushId: pushId, for: target, timeout: timeout)
                     }
                 } catch {
                     read = nil
@@ -108,9 +107,8 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
             let read = await OwnerRequestNotification.read(
                 pushId: pushId, pairedWith: target
             ) { readTarget in
-                try await Self.readWithRetry {
-                    try await Self.api.readPendingOwnerRequests(
-                        pushId: pushId, for: readTarget, timeout: Self.readBudgetSeconds)
+                try await NotificationReadRetry.run { timeout in
+                    try await Self.api.readPendingOwnerRequests(pushId: pushId, for: readTarget, timeout: timeout)
                 }
             }
             finish(with: read?.card, life: read?.life, client: clientID, badge: read?.badge)
@@ -122,9 +120,8 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
     private func writeChatMessage(pushId: String, life: URL, client: String, target: PairingTarget) async {
         let read: String
         do {
-            read = try await Self.readWithRetry {
-                try await Self.api.readChatNotification(
-                    pushId: pushId, chat: nil, for: target, timeout: Self.readBudgetSeconds)
+            read = try await NotificationReadRetry.run { timeout in
+                try await Self.api.readChatNotification(pushId: pushId, chat: nil, for: target, timeout: timeout)
             }
         } catch {
             let error = MCPError.of(error)
@@ -188,22 +185,6 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
     }
     /// How long the picture may go without an answer; a dropped connection is tried once more.
     private static let pictureSeconds: TimeInterval = 4
-
-    /// Per-attempt read budget inside iOS's ~28 s extension window: gives a cold Mac Link dial room to land instead of
-    /// falling back at `MCPClient`'s 10 s default.
-    private static let readBudgetSeconds: TimeInterval = 20
-
-    /// Retries once on a transient transport drop (cold Mac Link dial reset) before falling back.
-    private static func readWithRetry<Value: Sendable>(_ read: @Sendable () async throws -> Value) async throws -> Value
-    {
-        do {
-            return try await read()
-        } catch {
-            guard MCPError.of(error).isTransient else { throw error }
-            try await Task.sleep(for: .milliseconds(350))
-            return try await read()
-        }
-    }
 
     override func serviceExtensionTimeWillExpire() {
         finish(with: nil, life: nil, client: nil, badge: nil, timedOut: true)

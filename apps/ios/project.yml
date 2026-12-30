@@ -269,7 +269,7 @@ targets:
       path: Life/Info.plist
       properties:
         # The app group, read at run time (Shared/AppGroup.swift).
-        LifeActivityKeyGroup: $(AppIdentifierPrefix)$(PHONE_BUNDLE_ID).live-activity
+        LifeActivityKeyGroup: $(DEVELOPMENT_TEAM).$(PHONE_BUNDLE_ID).live-activity
         LifeAppGroup: group.$(PHONE_BUNDLE_ID)
         # The app's own bundle id, which names its Keychain service in every target that reads it (`Keychain.app`, Kit MacLink).
         LifeBundleID: $(PHONE_BUNDLE_ID)
@@ -344,7 +344,7 @@ targets:
       path: Widgets/Info.plist
       properties:
         # The app group, read at run time (Shared/AppGroup.swift).
-        LifeActivityKeyGroup: $(AppIdentifierPrefix)$(PHONE_BUNDLE_ID).live-activity
+        LifeActivityKeyGroup: $(DEVELOPMENT_TEAM).$(PHONE_BUNDLE_ID).live-activity
         LifeAppGroup: group.$(PHONE_BUNDLE_ID)
         CFBundleDevelopmentRegion: en
         UIAppFonts: [DMSans.ttf]

@@ -26,11 +26,22 @@ struct ActivityEnrollment: Sendable {
     }
 
     private static let lock = Mutex(())
+    /// Resolves `LifeActivityKeyGroup` for enrollment storage, stripping a leading `.` on unsigned builds where
+    /// `DEVELOPMENT_TEAM` is empty and rejecting unexpanded build variables (`$(...)`).
+    static func accessGroup(from raw: String?) -> String? {
+        guard let raw, !raw.isEmpty, !raw.contains("$(") else { return nil }
+        let normalized = raw.hasPrefix(".") ? String(raw.dropFirst()) : raw
+        guard !normalized.isEmpty else { return nil }
+        return normalized + "-enrollment"
+    }
+
     static let device: Self = {
-        guard let group = Bundle.main.object(forInfoDictionaryKey: "LifeActivityKeyGroup") as? String else {
+        guard
+            let group = accessGroup(from: Bundle.main.object(forInfoDictionaryKey: "LifeActivityKeyGroup") as? String)
+        else {
             return Self(read: { _ in nil }, add: { _, _ in false }, write: { _, _ in false }, delete: { _ in })
         }
-        let store = Keychain(appID: "activity-enrollment", accessGroup: group + "-enrollment")
+        let store = Keychain(appID: "activity-enrollment", accessGroup: group)
         return Self(read: store.read, add: store.add, write: store.save, delete: store.delete)
     }()
 

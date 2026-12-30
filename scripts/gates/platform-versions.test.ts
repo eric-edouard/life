@@ -238,6 +238,56 @@ describe("cross-platform deterministic version alignment", () => {
     }
   });
 
+  test("iOS Info.plists never use $(AppIdentifierPrefix) and Live Activity Keychain entitlements stay isolated", async () => {
+    const projectText = await read("apps/ios/project.yml");
+    const project = IOS_PROJECT_SCHEMA.parse(YAML.parse(projectText));
+    for (const [name, target] of Object.entries(project.targets)) {
+      const props = target.info?.properties ?? {};
+      for (const [key, value] of Object.entries(props)) {
+        if (typeof value === "string") {
+          expect(value, `${name} info.${key}`).not.toContain(
+            "$(AppIdentifierPrefix)"
+          );
+        }
+      }
+    }
+    for (const plist of IOS_INFO_PLISTS) {
+      const content = await read(plist);
+      expect(content, plist).not.toContain("$(AppIdentifierPrefix)");
+    }
+
+    for (const plist of [
+      "apps/ios/Life/Info.plist",
+      "apps/ios/Widgets/Info.plist",
+    ]) {
+      const parsed = parsePlistXml(await read(plist));
+      expect(parsed.LifeActivityKeyGroup, plist).toBe(
+        "$(DEVELOPMENT_TEAM).$(PHONE_BUNDLE_ID).live-activity"
+      );
+    }
+
+    const groupsOf = async (rel: string) =>
+      parsePlistXml(await read(rel))["keychain-access-groups"] as string[];
+    const appGroups = await groupsOf("apps/ios/Life/Life.entitlements");
+    const widgetGroups = await groupsOf(
+      "apps/ios/Widgets/Widgets.entitlements"
+    );
+    const notifGroups = await groupsOf(
+      "apps/ios/NotificationService/NotificationService.entitlements"
+    );
+
+    const activityGroup =
+      "$(AppIdentifierPrefix)$(PHONE_BUNDLE_ID).live-activity";
+    const enrollmentGroup =
+      "$(AppIdentifierPrefix)$(PHONE_BUNDLE_ID).live-activity-enrollment";
+    expect(appGroups).toContain(activityGroup);
+    expect(appGroups).toContain(enrollmentGroup);
+    expect(widgetGroups).toContain(activityGroup);
+    expect(widgetGroups).not.toContain(enrollmentGroup);
+    expect(notifGroups).not.toContain(activityGroup);
+    expect(notifGroups).not.toContain(enrollmentGroup);
+  });
+
   test("iOS TestFlight delivery passes MARKETING_VERSION from the release tag and verifies the archive", async () => {
     const delivery = await read("scripts/release/testflight-delivery.ts");
     expect(delivery).toContain(
