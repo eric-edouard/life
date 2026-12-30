@@ -140,6 +140,11 @@
   },
   {
     "locked": "always",
+    "stored": "plugin-sources.jsonl",
+    "writers": ["memory/units/record-plugin-source.ts:recordPluginSources"]
+  },
+  {
+    "locked": "always",
     "stored": "project-situations/*",
     "writers": ["memory/pages/project-situations.ts:projectSituations"]
   },

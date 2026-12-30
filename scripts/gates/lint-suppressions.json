@@ -374,7 +374,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 12
+      "count": 11
     }
   },
   "apps/server/src/agent-service/assignments/assignment-ownership.test.ts": {
@@ -405,11 +405,6 @@
   },
   "apps/server/src/agent-service/assignments/marks-lines.test.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "apps/server/src/agent-service/assignments/packet-records.ts": {
-    "typescript/no-unnecessary-condition": {
       "count": 1
     }
   },
@@ -4496,7 +4491,7 @@
   },
   "apps/server/src/memory/delete-from-memory.ts": {
     "typescript/no-unnecessary-condition": {
-      "count": 6
+      "count": 5
     },
     "typescript/no-unsafe-type-assertion": {
       "count": 2
@@ -5935,9 +5930,6 @@
     }
   },
   "apps/server/src/memory/people/mentions.ts": {
-    "typescript/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "typescript/strict-boolean-expressions": {
       "count": 1
     }
@@ -6187,7 +6179,7 @@
       "count": 11
     },
     "typescript/strict-boolean-expressions": {
-      "count": 14
+      "count": 12
     }
   },
   "apps/server/src/memory/reads/instructions-view.ts": {
@@ -6937,7 +6929,7 @@
   },
   "apps/server/src/memory/units/sources.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 2
+      "count": 1
     },
     "typescript/strict-boolean-expressions": {
       "count": 3

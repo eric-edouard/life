@@ -60,8 +60,9 @@ private func card(draft: String = #"{"to":"Mai Tran","channel":"whatsapp","text"
 @Test func aChatDraftWithReviewFilesRoutesToCardAndNeverBecomesDraftReady() throws {
     let sha = String(repeating: "a", count: 64)
     let options =
-        #"[{"id":"send","label":"Send","outgoing":true},{"id":"drop","label":"Don't send","plainNo":true},"#
-        + #"{"id":"later","label":"Later","role":"later"}]"#
+        #"[{"id":"send","label":"Send","outgoing":true,"requiresProofReview":true},"#
+        + #"{"id":"drop","label":"Don't send","plainNo":true,"requiresProofReview":false},"#
+        + #"{"id":"later","icon":"later","label":"Later","role":"later","requiresProofReview":false}]"#
     let json =
         #"{"ref":"dec_proof","cardVersion":"0000000000000000","pushId":"push_proof","group":"agent question","#
         + #""title":"Approve flyer reply","question":"Send this flyer?","asker":"agent_service","options":\#(options),"#

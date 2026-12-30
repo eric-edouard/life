@@ -46,12 +46,10 @@ const readFastIntegrations = (): ReturnType<typeof integrationsNow> =>
 
 // The Mac app's local routes (`/status/integrations` and `/network/sign-in`) answer only on loopback `Host`, with no
 // browser `Origin`, and with the local key as a bearer.
-const reads = createStatusReads(
-  keyRefusal(),
-  LOCAL_PORT,
-  undefined,
-  readFastIntegrations
-);
+const reads = createStatusReads(keyRefusal(), {
+  port: LOCAL_PORT,
+  readIntegrations: readFastIntegrations,
+});
 const req = (path: string, init: RequestInit & { host?: string } = {}) => {
   const { host, headers, ...rest } = init;
   const merged = new Headers(headers);
@@ -67,18 +65,11 @@ const req = (path: string, init: RequestInit & { host?: string } = {}) => {
 };
 
 test("host-update-local-gate: before an update's write boundary only its progress answers on the local port", async () => {
-  const gated = createStatusReads(
-    () => Promise.resolve(null),
-    LOCAL_PORT,
-    undefined,
-    readFastIntegrations,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    () => true
-  );
+  const gated = createStatusReads(() => Promise.resolve(null), {
+    isBeforeBoundary: () => true,
+    port: LOCAL_PORT,
+    readIntegrations: readFastIntegrations,
+  });
   const ask = async (path: string, method = "GET") => {
     const answer = await gated.request(
       `http://127.0.0.1:${LOCAL_PORT}${path}`,
@@ -192,9 +183,10 @@ test("POST /network/sign-in requires local key, rejects Origin/rebound Host, san
   });
 
   const rejected = (failure: Error): Response | Promise<Response> =>
-    createStatusReads(keyRefusal(), LOCAL_PORT, () =>
-      Promise.reject(failure)
-    ).request(`http://127.0.0.1:${LOCAL_PORT}/network/sign-in`, {
+    createStatusReads(keyRefusal(), {
+      port: LOCAL_PORT,
+      signIn: () => Promise.reject(failure),
+    }).request(`http://127.0.0.1:${LOCAL_PORT}/network/sign-in`, {
       body: JSON.stringify({ network: "line" }),
       headers: {
         authorization: `Bearer ${key}`,
@@ -229,12 +221,10 @@ test("POST /network/sign-in requires local key, rejects Origin/rebound Host, san
 test("POST /sign-in/use takes only the local key on loopback, a card id and one of open or save, and is absent on the public port", async () => {
   const key = localKey();
   const seen: unknown[] = [];
-  const reading = createStatusReads(
-    keyRefusal(),
-    LOCAL_PORT,
-    undefined,
-    readFastIntegrations,
-    (use) => {
+  const reading = createStatusReads(keyRefusal(), {
+    port: LOCAL_PORT,
+    readIntegrations: readFastIntegrations,
+    readSite: (use) => {
       seen.push(use);
       return Promise.resolve({
         links: [],
@@ -243,8 +233,8 @@ test("POST /sign-in/use takes only the local key on loopback, a card id and one 
         truncated: false,
         url: "https://portal.example.com/bills",
       });
-    }
-  );
+    },
+  });
   const post = (
     body: unknown,
     headers: Record<string, string> = { authorization: `Bearer ${key}` },
@@ -342,13 +332,8 @@ test("S6 /status/handoffs routes require local key, loopback Host, no Origin, an
   const opened: string[] = [];
   const acked: string[] = [];
   const cleared: string[] = [];
-  const app = createStatusReads(
-    keyRefusal(),
-    LOCAL_PORT,
-    undefined,
-    readFastIntegrations,
-    undefined,
-    {
+  const app = createStatusReads(keyRefusal(), {
+    handoffOps: {
       ack: (ids) => {
         acked.push(...ids);
         return [{ ...sample, acknowledgedAt: "2026-12-18T14:00:01.000Z" }];
@@ -362,8 +347,10 @@ test("S6 /status/handoffs routes require local key, loopback Host, no Origin, an
         return Promise.resolve({ id, opened: "setup-page" as const });
       },
       read: () => Promise.resolve({ handoffs: [sample], version: "v1" }),
-    }
-  );
+    },
+    port: LOCAL_PORT,
+    readIntegrations: readFastIntegrations,
+  });
   const call = (path: string, init: RequestInit = {}) =>
     app.request(new Request(`http://127.0.0.1:${LOCAL_PORT}${path}`, init));
 
@@ -422,10 +409,9 @@ test("POST /network/sign-in streams live stages as NDJSON and aborts server work
   // Use a real loopback Bun.serve socket so client TCP disconnect triggers Hono/Bun abort end-to-end.
   const srv = Bun.serve({
     fetch: (request) => {
-      const boundApp = createStatusReads(
-        keyRefusal(),
-        srv.port,
-        async (input, _report, _deps, opts) => {
+      const boundApp = createStatusReads(keyRefusal(), {
+        port: srv.port,
+        signIn: async (input, _report, _deps, opts) => {
           if (input.network === "whatsapp") {
             opts?.onStage?.("installing_python");
             serverStarted.resolve();
@@ -446,8 +432,8 @@ test("POST /network/sign-in streams live stages as NDJSON and aborts server work
           opts?.onStage?.("starting_server");
           opts?.onStage?.("starting_login");
           return { network: input.network, status: "done" as const };
-        }
-      );
+        },
+      });
       return boundApp.fetch(request);
     },
     hostname: "127.0.0.1",
@@ -529,14 +515,9 @@ test("GET and POST /status/embedder require local key, loopback Host, no Origin,
   try {
     setSettings({ search: { semanticModel: true } });
     const key = localKey();
-    const reading = createStatusReads(
-      keyRefusal(),
-      LOCAL_PORT,
-      undefined,
-      readFastIntegrations,
-      undefined,
-      {},
-      () => ({
+    const reading = createStatusReads(keyRefusal(), {
+      port: LOCAL_PORT,
+      readEmbedder: () => ({
         downloadedBytes:
           settings().search?.semanticModel === false ? 0 : 120_000_000,
         state:
@@ -544,8 +525,9 @@ test("GET and POST /status/embedder require local key, loopback Host, no Origin,
             ? "disabled"
             : "downloading",
         totalBytes: 333_590_944,
-      })
-    );
+      }),
+      readIntegrations: readFastIntegrations,
+    });
     const ok = await reading.request(
       new Request(`http://127.0.0.1:${LOCAL_PORT}/status/embedder`, {
         headers: {

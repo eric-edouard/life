@@ -17,7 +17,7 @@ cross a boundary and are never stored live in `apps/server/src/wire/`):
 | `records/unit.ts`                                                                                                                                                                                                       | units (`memory/units/`), with their thresholds                                                     |
 | `records/verdict.ts`, `records/file-entry.ts`, `records/zone.ts`, `records/memory-label.ts`                                                                                                                             | a unit's verdict, a source file's entry, his zones (`zones.jsonl`), his labels (`labels.jsonl`)    |
 | `records/episode.ts`, `records/observation.ts`, `records/situation.ts`, `records/persona.ts`, `records/history.ts`                                                                                                      | episodes, observations, situations, personas, histories                                            |
-| `records/communication-style.ts`, `records/publication.ts`, `records/model-analysis-result.ts`                                                                                                                          | communication styles, publications, stored read replies                                            |
+| `records/communication-style.ts`, `records/plugin-source.ts`, `records/publication.ts`, `records/model-analysis-result.ts`                                                                                              | communication styles, plugin sources, publications, stored read replies                            |
 | `records/appointment.ts`, `records/ledger-entry.ts`, `records/owner-change.ts`                                                                                                                                          | appointments, the actions ledger, the owner changes                                                |
 | `records/fact-check.ts`, `records/eval-score.ts`                                                                                                                                                                        | fact checks and his answers, the eval's scores                                                     |
 | `records/matter.ts`, `records/matter-event.ts`                                                                                                                                                                          | matters (the matters rebuild owns them)                                                            |
@@ -474,6 +474,14 @@ append-only: `at`, `from` and `to` (local days, both included), `sources` (the n
 days), `schemaVersion`. No content. `coverage.ts` reads it to tell a day Life read with nothing in it from a day it
 did not read; before its first line, a day with no unit of a source is unknown. The watcher's writing of today adds no
 line.
+
+## plugin-sources.jsonl
+
+Each plugin source's last declared `kind` and `label`, append-only (`recordPluginSources`, called from `writeUnits`
+before writing a plugin source's units when either differs from its last line): `at`, `name`, `kind`, `label`. So a
+stored unit keeps its kind and label after its plugin is unloaded (`sourceOf`, `memory/units/sources.ts`). A missing or
+damaged file, or a source with no line, reads as `chat` with no reader (`read` absent) and no `group` rule
+(`isDirect` uses `others <= 1`).
 
 ## told-life.jsonl
 

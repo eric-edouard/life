@@ -60,6 +60,7 @@ import { requestSubjectOf } from "../people/voice-guesses";
 import { shownCardOf } from "../refs/refs";
 import { isLocked } from "../store/memory-lock";
 import { dayNow, localDate } from "../time/zone-store";
+import { quoteKeyOf } from "../units/unit-lines";
 import { UNKNOWN } from "../units/units";
 import type {
   Ctx,
@@ -271,8 +272,18 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
       if (!(matter && people.isGuess(ref) && people.refOf(ref) === ref)) {
         return [];
       }
+      // Drop evidence quotes whose unit is gone or whose quote no longer stands in its unit after deletions.
+      // When all evidence of a guess is gone, skip the card (its name/relation may come from deleted words).
+      const liveEvidence = p.evidence.filter(
+        (e) =>
+          !c.deleted.has(e.unit) &&
+          !(c.deletedEvidence?.has(quoteKeyOf(e.unit, e.quote)) ?? false)
+      );
+      if (p.evidence.length > 0 && liveEvidence.length === 0) {
+        return [];
+      }
       // The message it rests on, shown whole (the phone translates it); none from a recording, whose quote is Life's summary.
-      const message = p.evidence
+      const message = liveEvidence
         .map((e) => ({ quote: e.quote, where: c.where.get(e.unit) }))
         .find((e) => e.where && !e.where.isHeard);
       return ranked(

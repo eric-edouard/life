@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import type { AgentDriverId } from "./agent-providers";
 import { OPENROUTER_DEEPSEEK } from "./prices";
 
 export const FLASH_MODEL = OPENROUTER_DEEPSEEK.slice("openrouter:".length);
@@ -35,7 +36,7 @@ export type ModelSelection = z.infer<typeof ModelSelection>;
 /** What an agent runs on before T3 confirms it (`requireT3Selection`): an instance, a model (null: the instance's default), its options. */
 export interface AgentSelection {
   /** A setup default must prove access again before each turn. */
-  setupProvider?: "codex" | "claudeAgent" | "pi" | "none";
+  setupProvider?: AgentDriverId | "none";
   instanceId: string;
   model: string | null;
   options?: SelectionOption[];

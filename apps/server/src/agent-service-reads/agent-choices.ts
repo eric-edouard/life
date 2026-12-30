@@ -1,5 +1,10 @@
 import { z } from "zod";
 
+import {
+  AGENT_PROVIDERS,
+  agentProviderByDriver,
+  providerNameOfDriver,
+} from "../core/agent-providers";
 import { clock, MIN } from "../core/clock";
 import { readJson } from "../core/files";
 import type { SelectionOption } from "../core/model-selection";
@@ -163,23 +168,20 @@ export function subscriptionReserveOf(
     : undefined;
 }
 
+const ACCOUNT_PREFIXES = AGENT_PROVIDERS.flatMap((p) =>
+  p.alias === undefined ? [p.driver] : [p.alias, p.driver]
+).join("|");
+const ACCOUNT_ID_RE = new RegExp(
+  `^(${ACCOUNT_PREFIXES})_([23]|[0-9a-f]{12})$`,
+  "iu"
+);
+
 /** The program T3's own instance `instanceId` runs, when T3's catalog gives it no name; none for any other instance. */
 export const builtInProgramNameOf = (
   instanceId: string | undefined
-): string | undefined => {
-  if (instanceId === "codex") {
-    return "Codex";
-  }
-  if (instanceId === "claudeAgent") {
-    return "Claude";
-  }
-  if (instanceId === "pi") {
-    return "OpenRouter";
-  }
-  return undefined;
-};
+): string | undefined => agentProviderByDriver(instanceId)?.name;
 
-/** T3's own name for an account, else its id in words: `claude_2` is "Claude, second account". */
+/** T3's own name for an account, else its id in words: `claude_2` is "Claude, second account", `codex_0b8f3c2e1d4a` is "Codex, another account". */
 export const accountNameOf = ({
   displayName,
   instanceId,
@@ -190,18 +192,23 @@ export const accountNameOf = ({
   if (displayName !== undefined && displayName !== "") {
     return displayName;
   }
-  const [, program = instanceId, nth] =
-    /^(codex|claude|claudeAgent|pi)_([23])$/u.exec(instanceId) ?? [];
-  const name = builtInProgramNameOf(
-    program === "claude" ? "claudeAgent" : program
-  );
+  const [, program = instanceId, suffix] = ACCOUNT_ID_RE.exec(instanceId) ?? [];
+  const name =
+    AGENT_PROVIDERS.find((p) => p.driver === program || p.alias === program)
+      ?.name ?? undefined;
   if (name === undefined) {
     return instanceId;
   }
-  if (nth === undefined) {
+  if (suffix === undefined) {
     return name;
   }
-  return `${name}, ${nth === "2" ? "second" : "third"} account`;
+  if (suffix === "2") {
+    return `${name}, second account`;
+  }
+  if (suffix === "3") {
+    return `${name}, third account`;
+  }
+  return `${name}, another account`;
 };
 
 /** Resolve secondary accounts by their T3 driver. Never derive a provider from a custom account label. */
@@ -212,13 +219,7 @@ export function providerFamilyOf(
   const driver =
     choices?.instances.find((i) => i.instanceId === instanceId)?.driver ??
     instanceId;
-  return driver === "codex"
-    ? "Codex"
-    : driver === "claudeAgent"
-      ? "Claude"
-      : driver === "pi"
-        ? "OpenRouter"
-        : "AI provider";
+  return providerNameOfDriver(driver);
 }
 
 /** Display label for an instance id from `choices`, falling back to known driver names. */

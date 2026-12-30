@@ -335,7 +335,7 @@ const buildDayEpisode = (
   episode: Episode,
   observationsOf: (m: Episode | undefined) => string[],
   ctx: {
-    mentions: ReturnType<typeof readMentionsOn>;
+    mentions: Awaited<ReturnType<typeof readMentionsOn>>;
     ofDays: Awaited<ReturnType<typeof placedOn>>;
     people: Awaited<ReturnType<typeof readPeople>>;
     place: (m: Mention) => string | undefined;
@@ -375,7 +375,7 @@ interface AssembleDayPartsArgs {
   date: string;
   episodes: Episode[];
   held: Awaited<ReturnType<typeof currentSummaries>>;
-  mentions: ReturnType<typeof readMentionsOn>;
+  mentions: Awaited<ReturnType<typeof readMentionsOn>>;
   ofDays: Awaited<ReturnType<typeof placedOn>>;
   people: Awaited<ReturnType<typeof readPeople>>;
   spans: ReturnType<typeof readEpisodeSpans>;
@@ -521,7 +521,7 @@ export const readDayParts = async (
     date,
     episodes,
     held: summariesList.filter((h) => localDate(h.at) === date),
-    mentions: readMentionsOn(date),
+    mentions: await readMentionsOn(date, undefined, people.resolve),
     ofDays,
     people,
     spans,

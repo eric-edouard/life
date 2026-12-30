@@ -2,6 +2,7 @@ import { join, sep } from "node:path";
 
 import { z } from "zod";
 
+import { agentProviderByDriver } from "./agent-providers";
 import { clock, isMeasuredCopy } from "./clock";
 import { readJson } from "./files";
 import { Reporting } from "./reporting-consent";
@@ -39,12 +40,8 @@ export function providerDiagnosticOf(
   driver: string | undefined,
   issue: z.infer<typeof ProviderIssue>
 ): ProviderDiagnostic {
-  const family =
-    driver === "codex"
-      ? "codex"
-      : driver === "claudeAgent"
-        ? "claude"
-        : "other";
+  const engine = agentProviderByDriver(driver)?.engine;
+  const family = engine === "codex" || engine === "claude" ? engine : "other";
   return `provider_${family}_${issue}`;
 }
 

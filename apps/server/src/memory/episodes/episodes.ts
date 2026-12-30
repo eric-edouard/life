@@ -53,7 +53,11 @@ import { appendVerdicts } from "../units/record-verdicts";
 import { areaLookup } from "../units/tags";
 import { unitNow } from "../units/unit-now";
 import type { Verdicts } from "../units/unit-verdicts";
-import { readVerdicts, verdictOf } from "../units/unit-verdicts";
+import {
+  readVerdicts,
+  readVerdictsRaw,
+  verdictOf,
+} from "../units/unit-verdicts";
 import { voiceText } from "../units/unit-words";
 import { publishUnits } from "../units/unit-writer";
 import type { Built } from "../units/units";
@@ -309,6 +313,8 @@ export async function episodes(evidence: Evidence, limit = Infinity) {
   step.stats.failed += failed.length;
   const days = [...new Set(all.map((b) => b.unit.date))].sort();
   let verdicts = readVerdicts();
+  // Unfiltered cache so a unit whose current hash is in `oldHashes` is never sent back to the model on every run.
+  let cachedVerdicts = readVerdictsRaw();
   const {
     outsideDirectory,
     canon,
@@ -366,7 +372,7 @@ export async function episodes(evidence: Evidence, limit = Infinity) {
     let before = lines.filter((m) => m.day === day);
     while (
       step.stats.calls + step.stats.failed < limit &&
-      unread(units, verdicts, rereads)
+      unread(units, cachedVerdicts, rereads)
     ) {
       // Who they are today, as the units and the directory show them; his corrections as they stand now, so a hide or
       // deletion recorded while an earlier day or part was read is not shown standing (cached: `readCorrections`).
@@ -374,7 +380,7 @@ export async function episodes(evidence: Evidence, limit = Infinity) {
         episodeNow(m, refOf)
       );
       // New: not judged on its current content by this prompt (or reread since); the rest go as stubs.
-      const isNew = (b: Built) => !judged(b.unit, verdicts, rereads);
+      const isNew = (b: Built) => !judged(b.unit, cachedVerdicts, rereads);
       const got = await step.attempt(async () => {
         refuseIfDeletedSince(evidence.at);
         // The new conversations with their words: fetched only now, for the day being read; as many as fit, at least one.
@@ -519,7 +525,9 @@ export async function episodes(evidence: Evidence, limit = Infinity) {
         });
         // A reply that judged none of the new units is a failed reading, never a day replaced by nothing (#1852); the
         // day waits for the next run.
-        if (fresh(reading.verdicts, units, verdicts, rereads).length === 0) {
+        if (
+          fresh(reading.verdicts, units, cachedVerdicts, rereads).length === 0
+        ) {
           throw new Error(
             `episodes ${day}: the reply judged none of its ${texts.size} new units`
           );
@@ -550,10 +558,11 @@ export async function episodes(evidence: Evidence, limit = Infinity) {
       await writeDay(day, kept);
       // Who the day's unknown people are (the resolver's from the next run on), before the verdicts mark the day read.
       recordInferred(got.who);
-      const judgedNow = fresh(got.verdicts, units, verdicts, rereads);
+      const judgedNow = fresh(got.verdicts, units, cachedVerdicts, rereads);
       await appendVerdicts(judgedNow);
       named.push(...got.who);
       verdicts = readVerdicts();
+      cachedVerdicts = readVerdictsRaw();
       missing += got.sent - judgedNow.length;
       lines = [...lines.filter((m) => m.day !== day), ...kept].toSorted(
         (a, b) => a.day.localeCompare(b.day)

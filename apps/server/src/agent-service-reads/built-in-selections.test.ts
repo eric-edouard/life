@@ -59,6 +59,9 @@ test("an account is called what T3 calls it, else its id in words", () => {
     [{ displayName: "Work", instanceId: "claude_2" }, "Work"],
     [{ displayName: "", instanceId: "codex" }, "Codex"],
     [{ instanceId: "claude_2" }, "Claude, second account"],
+    [{ instanceId: "codex_3" }, "Codex, third account"],
+    [{ instanceId: "codex_0b8f3c2e1d4a" }, "Codex, another account"],
+    [{ instanceId: "claudeAgent_0123456789ab" }, "Claude, another account"],
     [{ instanceId: "made_up" }, "made_up"],
   ] as const;
   for (const [account, name] of rows) {

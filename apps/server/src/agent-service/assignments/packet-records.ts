@@ -40,11 +40,11 @@ import { isPending } from "../../memory/owner-requests/draft-contest";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
   askerStateOf,
+  cardRestsOnRefsOf,
   isHiddenByDeletion,
   STEP_DELETED,
 } from "../../memory/owner-requests/submitted-request-state";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
-import { lifeRefsOf } from "../../memory/refs/refs";
 import { clip } from "../../memory/units/units";
 import { MatterId } from "../../wire/matter-id";
 import { pendingOwnerRequestsOf } from "../owner-requests/owner-request-asks";
@@ -401,7 +401,7 @@ export function visibleCardsOf(all: SubmittedRequestForOwner[]) {
   // What a card rests on, as a deletion's cascade reads it (`dependentsOf`): its step and the refs its links name.
   const restsOn = (d: SubmittedRequestForOwner) => [
     ...(d.subject === undefined ? [] : [d.subject]),
-    ...lifeRefsOf(d.context ?? ""),
+    ...cardRestsOnRefsOf(d),
   ];
   const hasDeletions =
     deleted.refs.size + deleted.cuts.size + deleted.oldHashes.size > 0;

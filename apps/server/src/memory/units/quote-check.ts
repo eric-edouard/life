@@ -131,6 +131,20 @@ function find(text: string, quote: string, endAfter = 0) {
   return null;
 }
 
+/** Whether `quote` still stands in `texts`: `locate` for quotes of length >= `MIN_QUOTE`, else `holdsWholeWords`. */
+export function isQuoteInTexts(quote: string, texts: readonly string[]) {
+  if (texts.length === 0) {
+    return false;
+  }
+  const q = folded(quote).out.trim();
+  if (q.length === 0) {
+    return false;
+  }
+  return q.length < MIN_QUOTE
+    ? holdsWholeWords(texts.join("\n"), quote)
+    : locate(quote, [...texts]) !== null;
+}
+
 /**
  * The quote check: where `quote` sits in the unit's lines, compared without accents, case, quote style or spacing;
  * the hinted line first (one before a continued unit's first new line `from` is looked past), then the first occurrence

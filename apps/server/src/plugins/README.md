@@ -8,7 +8,7 @@ On Windows, Life cannot stop descendants through a plugin process that has alrea
 
 Each plugin lives in its own immediate subdirectory named after its `PluginId`:
 
-- `plugin.json` — manifest validated by `PluginManifest` (`contract.ts`): `{ id, name }`, optional `description` and `appearance`, and at least one of `command` or `chat`.
+- `plugin.json` — manifest validated by `PluginManifest` (`contract.ts`): `{ id, name, capabilities }` (non-empty list of what the plugin does), optional `description` and `appearance`, and at least one of `command` or `chat`.
   - `chat` supplies the model host for one separate conversation. A chat alone starts no subprocess.
   - `live_voice` supplies two-way spoken conversations with Life (`capabilities: ["live_voice"]` alone, no `events` or `memoryRead`, one enabled at a time). The loader never starts a `live_voice` plugin; the HTTP gateway spawns one subprocess per conversation and stops it at the end.
   - `command` — out-of-process stdio JSON-RPC 2.0 command argv (e.g. `["bun", "server.mjs"]`), with optional `permissions` (`dataDir`, informational `network` metadata such as `["api.example.com"]` — not OS-enforced, `secrets`) and `timeoutMs` (500–60,000 ms, default 10,000 ms).

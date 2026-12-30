@@ -8,7 +8,13 @@ import type { Supersession } from "../../records/supersession";
 import type { Unit } from "../../records/unit";
 import { KEEP_AT } from "../../records/unit";
 import { deletionsNow } from "../corrections/corrections";
-import { refKeyOf } from "../corrections/deletions";
+import {
+  isGone,
+  isObservationDeleted,
+  NO_DELETIONS,
+  refKeyOf,
+  whyNow,
+} from "../corrections/deletions";
 import type { ObservationStatusInputs } from "../corrections/status-folds";
 import {
   shownOf,
@@ -199,6 +205,33 @@ export function hydrateObservationsInDb(
     origins: allChecked,
     supersessions: supRows,
   });
+  // Decide deleted `why` here where `extraObs` is loaded, so every consumer gets the complete answer.
+  const deleted = statusInputs.deleted ?? NO_DELETIONS;
+  if (
+    statusInputs.retired.size > 0 &&
+    (deleted.refs.size > 0 ||
+      deleted.cuts.size > 0 ||
+      deleted.oldHashes.size > 0)
+  ) {
+    const gone = new Set(
+      allChecked.flatMap((o) =>
+        isGone(o.id, deleted) || isObservationDeleted(o, deleted) ? [o.id] : []
+      )
+    );
+    for (const [id, r] of statusInputs.retired) {
+      if (isGone(id, deleted)) {
+        gone.add(id);
+      }
+      if (isGone(r.by, deleted)) {
+        gone.add(r.by);
+      }
+    }
+    if (gone.size > 0) {
+      statusInputs.retired = new Map(
+        [...statusInputs.retired].map(([id, r]) => [id, whyNow(r, gone)])
+      );
+    }
+  }
   const shown = shownOf(rawRows, statusInputs);
   const byUnit = new Map(allChecked.map((o) => [o.id, o.unit]));
   return { all: rawRows, byUnit, shown, statusInputs };

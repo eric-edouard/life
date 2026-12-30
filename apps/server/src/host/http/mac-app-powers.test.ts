@@ -536,7 +536,7 @@ test("signed callers on the public port: both tool doors, device powers, revoke 
 }, 20_000);
 
 test("only the native local port mints a no-store Mac link without a voice secret", async () => {
-  const local = createStatusReads(keyRefusal("synthetic"), 12_345);
+  const local = createStatusReads(keyRefusal("synthetic"), { port: 12_345 });
   const path = "http://127.0.0.1:12345/mac-app/pair-link";
   const issue = (headers: Record<string, string>) =>
     local.request(path, { method: "POST", headers });

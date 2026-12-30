@@ -13,6 +13,7 @@ import Foundation
 import Glance
 import Incidents
 import OwnerSettings
+import PendantProtocol
 import ServerAPI
 import UIKit
 import UserNotifications
@@ -359,7 +360,11 @@ final class IncidentNotifier: NSObject {
             content.body = PhoneCopy.IncidentNotification.integrityBody
         case .pendantStorageLow:
             content.title = PhoneCopy.IncidentNotification.pendantStorageLowTitle
-            content.body = PhoneCopy.IncidentNotification.pendantStorageLowBody
+            content.body =
+                switch CaptureStore.pairedKind {
+                case .limitless: PhoneCopy.IncidentNotification.pendantStorageLowBody
+                case .omi: PhoneCopy.IncidentNotification.pendantStorageLowReplacingBody
+                }
         case .phoneStorageLow:
             content.title = PhoneCopy.IncidentNotification.phoneStorageLowTitle
             content.body = PhoneCopy.IncidentNotification.phoneStorageLowBody

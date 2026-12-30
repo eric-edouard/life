@@ -143,7 +143,7 @@ internal fun personNow(text: String): PersonNow? {
                 @SerialName("coming") Coming,
                 @SerialName("todo") Todo,
                 @SerialName("open") Open,
-                Unknown,
+                @SerialName("unknown") Unknown,
             }
 
             fun label(): String = when (kind) {

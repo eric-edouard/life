@@ -1,5 +1,6 @@
 // What every model runner shares: the call it gets, the answer it gives, the tokens it spent, the JSON in its reply,
 // and the shape of a provider's entry.
+import type { AgentDriverId } from "../../core/agent-providers";
 import { MIN } from "../../core/clock";
 import type { Engine } from "../../core/engine";
 import type { SourceName } from "../../core/source-name";
@@ -208,7 +209,7 @@ export interface Provider {
   /** Whether T3 accounts on this driver must use Life's isolated home instead of a user or managed home. */
   requiresIsolatedHome?: true;
   /** T3 agent instance id corresponding to this provider when chosen in setup (`setupProvider`). */
-  setupInstanceId?: "claudeAgent" | "codex" | "pi";
+  setupInstanceId?: AgentDriverId;
   /** Subscription plan wording shown in setup refusals (e.g. "Claude Pro or Max"); defaults to `accountLabel ?? label`. */
   subscriptionLabel?: string;
 }

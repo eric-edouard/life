@@ -36,6 +36,7 @@ import {
   NewestSchema,
   PluginManifest,
   parsePluginToolAnswer,
+  pluginManifestErrorOf,
 } from "./contract";
 import {
   clearPluginSubmitCardRateLimits,
@@ -339,13 +340,10 @@ function preparePluginActions(
   return prepared;
 }
 
-function assertDeclaredCapabilities(
+export function assertDeclaredCapabilities(
   manifest: PluginManifest,
   plugin: LifePlugin
 ): void {
-  if (manifest.capabilities === undefined) {
-    return;
-  }
   const allowed = new Set<PluginCapability>(manifest.capabilities);
   const attempted: PluginCapability[] = [];
   if (plugin.actions !== undefined) attempted.push("actions");
@@ -493,10 +491,7 @@ async function reconcile(
         throw new Error(
           `manifest id "${manifest.id}" does not match folder "${id}"`
         );
-      if (
-        !manifest.command ||
-        manifest.capabilities?.includes("live_voice") === true
-      ) {
+      if (!manifest.command || manifest.capabilities.includes("live_voice")) {
         drop(id);
         result.loaded.push(id);
         continue;
@@ -553,7 +548,7 @@ async function reconcile(
       close();
       if (epoch !== generation) break;
       drop(id);
-      skip(id, reasonOf(error), inputs);
+      skip(id, pluginManifestErrorOf(error), inputs);
     }
   }
   return result;

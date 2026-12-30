@@ -1,6 +1,8 @@
+import Incidents
 import LifeActions
 import LifeMessaging
 import LifeNavigation
+import PendantProtocol
 import LifeReadState
 import LifeThreadState
 import LifeUI
@@ -18,8 +20,11 @@ extension SettingsAlert {
     /// - Parameters:
     ///   - window: its window waiting on the computer (`windowWaiting`).
     ///   - didNotHold: it is back within a week of its fix (`SettingsRepairs`).
-    func words(lastSeen: Date? = nil, window: FinishStage.State? = nil, didNotHold: Bool = false) -> Words {
-        var words = words(lastSeen: lastSeen)
+    func words(
+        lastSeen: Date? = nil, window: FinishStage.State? = nil, didNotHold: Bool = false,
+        backup: ListedSetupStep?, pendant: DeviceKind
+    ) -> Words {
+        var words = words(lastSeen: lastSeen, backup: backup, pendant: pendant)
         if didNotHold { words.line = Self.didNotHold + words.line }
         if let window {
             words.line =
@@ -29,7 +34,7 @@ extension SettingsAlert {
         return words
     }
 
-    private func words(lastSeen: Date?) -> Words {
+    private func words(lastSeen: Date?, backup: ListedSetupStep?, pendant: DeviceKind) -> Words {
         switch self {
         case .leftTyped:
             Words(title: UnlockTrouble.leftTyped.title, line: UnlockTrouble.leftTyped.detail)
@@ -57,17 +62,21 @@ extension SettingsAlert {
             Words(title: "Life can’t learn right now", line: why ?? "Nothing new is added to your memory.")
         case .accessGone:
             Words(title: "Life can’t read your messages", line: "Your computer took back Full Disk Access.")
-        case .backupStopped: Words(title: "Backup stopped", line: "Nothing new is copied.", wayOut: "Go without")
+        case .backupStopped:
+            backupAlertWords(for: backup)
         case .signedOut(_, let name, _):
             Words(
                 title: "\(name) is signed out", line: "Its messages don’t reach Life.", wayOut: "Stop using \(name)")
         case .pendantFull:
-            Words(
-                title: "Your pendant is full", line: "It stopped recording. It records again once its audio is in Life."
-            )
+            Words(title: "Your pendant is full", line: CaptureCondition.pendantFullLine(for: pendant))
         case .stepStopped(_, let name, let about):
             Words(title: "\(name) stopped working", line: about ?? "It worked before.")
         }
+    }
+
+    private func backupAlertWords(for step: ListedSetupStep?) -> Words {
+        let backupWords = Self.backupWords(for: step)
+        return Words(title: backupWords.title, line: backupWords.line, wayOut: "Go without")
     }
 }
 
@@ -221,8 +230,10 @@ struct SettingsAlertCard: View {
 
     var body: some View {
         let window = alert.windowWaiting(in: settings.value)
+        let pendant = CaptureStore.pairedKind
         let words = alert.words(
-            lastSeen: requests.readConfirmedAt, window: window, didNotHold: repairs.didNotHold(alert, now: .now))
+            lastSeen: requests.readConfirmedAt, window: window, didNotHold: repairs.didNotHold(alert, now: .now),
+            backup: settings.value?.backupStep, pendant: pendant)
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             HStack(alignment: .top, spacing: Metrics.Spacing.m) {
                 SettingsAlertMark(size: Metrics.Settings.alertMark)

@@ -1303,6 +1303,8 @@ if (out !== "ok") throw new Error("expected ok");
         if (href.endsWith("/satellite/config")) {
           return Promise.resolve(
             Response.json({
+              // A newer host's unknown computer shape never stops the helper's sync.
+              hostComputer: { shape: "tower" },
               photos: {
                 describeEnabled: true,
                 enabled: true,

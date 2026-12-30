@@ -37,9 +37,11 @@ const endingWords = ({ ending: e }: Pick<MatterStepNow, "ending">) => {
   if (e.by === "todo_item") {
     return ` (${e.dropped ? "dropped" : "ticked"} ${on})`;
   }
-  return e.replacedBy
-    ? ` (ended ${on}: replaced by ${e.replacedBy})`
-    : ` (${e.dropped ? "dropped" : "ended"} ${on}: "${oneLineOf(e.why, QUOTE_MAX)}")`;
+  if (e.replacedBy) {
+    return ` (ended ${on}: replaced by ${e.replacedBy})`;
+  }
+  const why = e.why === null ? "" : `: "${oneLineOf(e.why, QUOTE_MAX)}"`;
+  return ` (${e.dropped ? "dropped" : "ended"} ${on}${why})`;
 };
 
 /** An open matter (or owner step) as `read_day` and a person's page list it: the open step it ranks as (`next`), who it is with, where it stands. */

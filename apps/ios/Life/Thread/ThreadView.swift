@@ -418,13 +418,13 @@ struct ThreadView: View, Equatable {
         let pairing = sync.pairedServerID
         return thread.entries.compactMap { entry in
             guard let turn = entry.spoken?.turn,
-                !OwnerVoiceRecovery.isNoVoiceProfileMessage(entry.failure),
                 OwnerVoiceRecovery.canConfirmSpokenRefusal(
                     isFailed: entry.phase == .failed,
                     hasAnswer: entry.answer != nil,
                     jobId: turn.jobId,
                     turnIndex: turn.turnIndex,
-                    isHostSupported: sync.client != nil
+                    isHostSupported: sync.client != nil,
+                    failure: entry.failure
                 )
             else { return nil }
             if let pairing,
@@ -1703,7 +1703,8 @@ private struct PausedPressResumeControl: View {
                 }
                 .frame(minHeight: Metrics.tapTarget)
                 if let failure = resumeFailure {
-                    SettingsFailure(text: CaptureCondition.recordingControlFailed(failure).means)
+                    SettingsFailure(
+                        text: CaptureCondition.recordingControlFailed(failure).means(for: CaptureStore.pairedKind))
                 }
             } else if isRecording, sawPaused {
                 HStack(spacing: Metrics.Spacing.xs) {

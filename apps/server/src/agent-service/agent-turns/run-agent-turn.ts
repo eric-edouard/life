@@ -10,7 +10,10 @@ import {
   turnModelOf,
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
-import { readAssignmentPower } from "../../agent-service-reads/assignment-power";
+import {
+  knownAssignmentPowerOf,
+  readMatterAssignmentPower,
+} from "../../agent-service-reads/assignment-power";
 import type { AgentPower } from "../../core/agent-role";
 import { clock } from "../../core/clock";
 import { checkHostTakeover } from "../../core/host-lease";
@@ -520,13 +523,14 @@ export async function runAgentTurn(
         { reason: "isolated_unavailable" }
       );
     const held = assignmentOf(db, options.assignmentId);
-    // His own work is full at once (nothing to read), so a turn of his keeps its timing.
+    // His own work is full at once (nothing to read), so a turn of his keeps its timing; read-only roles and reminders stay `reads`.
     setTurnCredentialPower(
       db,
       turn,
-      held?.opened_by === "owner"
-        ? "full"
-        : await readAssignmentPower(db, held, handedEventsOf(context))
+      knownAssignmentPowerOf(db, held, options.agent.role) ??
+        (held
+          ? await readMatterAssignmentPower(db, held, handedEventsOf(context))
+          : "reads")
     );
     if (controller.signal.aborted) {
       rollbackUnstartedTurn(db, turn);

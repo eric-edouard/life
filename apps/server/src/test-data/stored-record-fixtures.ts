@@ -330,6 +330,13 @@ export const HISTORICAL_STORED_LINES = [
       '{"at":"2026-10-09T10:00:00.000Z","description":"Keep scheduling replies to Sam short with one concrete time.","id":"lsk_0123456789ab","kind":"learned","madeBy":{"engine":"claude","model":"m","prompt":"memory-learned-skills.v1","run":"r1"},"reason":"Avery shortened multi-option drafts to Sam.","refs":["dec_0123456789ab"],"schemaVersion":99,"text":"Suggest one concrete time in a short reply.","extra":true}',
     source: "learned-skills-v1:first stored shape of learned-skills.jsonl",
   },
+  {
+    line: '{"at":"2026-10-09T10:00:00.000Z","kind":"chat","label":"Made-up chat","name":"made-up-plugin"}',
+    name: "PluginSource",
+    reject:
+      '{"at":"2026-10-09T10:00:00.000Z","kind":"chat","label":"Made-up chat","name":"made-up-plugin","extra":true}',
+    source: "plugin-sources-v1:first stored shape of plugin-sources.jsonl",
+  },
 ] as const;
 
 // Discriminants and optional-field omissions of the same pre-B-BASE schemas (5cb86cd05).

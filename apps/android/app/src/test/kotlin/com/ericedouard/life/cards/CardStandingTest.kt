@@ -330,7 +330,7 @@ class CardStandingTest {
         val single = page(
             cardJson(
                 "p1",
-                options = """[{"id":"approve","label":"Approve"},{"id":"other","label":"Other"},{"id":"drop","label":"Drop","plainNo":true}]""",
+                options = """[{"id":"approve","label":"Approve","requiresProofReview":true},{"id":"other","label":"Other","requiresProofReview":false},{"id":"drop","label":"Drop","plainNo":true,"requiresProofReview":false}]""",
                 extra = ""","recommended":"approve"$review""",
             ),
         ).card("p1")!!.card!!
@@ -340,7 +340,7 @@ class CardStandingTest {
         val multi = page(
             cardJson(
                 "p2",
-                options = """[{"id":"approve","label":"Approve"},{"id":"other","label":"Other"},{"id":"none","label":"None","plainNo":true}]""",
+                options = """[{"id":"approve","label":"Approve","requiresProofReview":true},{"id":"other","label":"Other","requiresProofReview":false},{"id":"none","label":"None","plainNo":true,"requiresProofReview":false}]""",
                 extra = ""","multiSelect":true$review""",
             ),
         ).card("p2")!!.card!!

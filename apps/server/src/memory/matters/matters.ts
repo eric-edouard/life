@@ -8,8 +8,10 @@ import type {
   RawRef,
 } from "../../records/matter-event";
 import { sourcesOfMatter, titleOfMatter } from "../../records/matter-event";
+import type { Observation } from "../../records/observation";
 import { todoItemsOf } from "../../todo-list/todo-items-from-ledger";
 import { deletionsNow } from "../corrections/corrections";
+import { isGone, isObservationDeleted, whyNow } from "../corrections/deletions";
 import {
   agentReportsRetiredOf,
   isAgentReportSpeaker,
@@ -107,6 +109,58 @@ let keptMatterRecords:
     }
   | undefined;
 
+const retiredOf = (
+  observations: ReturnType<typeof succeedsOf<Shown>>,
+  allObservations: readonly Observation[],
+  people: People,
+  statusInputs: Awaited<
+    ReturnType<typeof readStepBookInputs<Shown>>
+  >["now"]["statusInputs"],
+  atOf: ReadonlyMap<string, string>
+) => {
+  const succeeded = new Set(observations.flatMap((o) => o.succeeds ?? []));
+  const d = statusInputs.deleted ?? deletionsNow();
+  const hasDeletions =
+    d.refs.size > 0 || d.cuts.size > 0 || d.oldHashes.size > 0;
+  const retiredList = [
+    // First, so a recorded retirement of the same fact (later in the list) wins.
+    ...agentReportsRetiredOf(observations, isAgentReportSpeaker(isAgentReport)),
+    ...outdatedBy(people.corrections).filter((r) =>
+      succeeded.has(r.observation)
+    ),
+    ...statusInputs.retired.values(),
+  ];
+  const obsById = hasDeletions
+    ? new Map([...allObservations, ...observations].map((o) => [o.id, o]))
+    : null;
+  const gone = obsById
+    ? new Set(
+        retiredList.flatMap((r) =>
+          [r.observation, r.by].filter((id) => {
+            if (!id) {
+              return false;
+            }
+            const o = obsById.get(id);
+            return (
+              isGone(id, d) || (o !== undefined && isObservationDeleted(o, d))
+            );
+          })
+        )
+      )
+    : null;
+  return new Map(
+    retiredList.map((r) => {
+      const why = gone ? whyNow(r, gone).why : r.why;
+      return [
+        r.observation,
+        r.by === r.observation
+          ? { at: r.at, why, ...(r.dropped ? { dropped: r.dropped } : {}) }
+          : { at: atOf.get(r.by) ?? r.at, replacedBy: r.by, why },
+      ];
+    })
+  );
+};
+
 /** Computes retired observation ids for a hydrated observation slice (matching `recordsOf`'s re-read succession + `inheritEndings`). */
 export function retiredObservationIdsOf(
   people: People,
@@ -124,24 +178,7 @@ export function retiredObservationIdsOf(
   );
   const atOf = new Map<string, string>(observations.map((o) => [o.id, o.at]));
   const reopenedAt = reopenedAtOf(people.corrections);
-  const succeeded = new Set(observations.flatMap((o) => o.succeeds ?? []));
-  const retired = new Map(
-    [
-      ...agentReportsRetiredOf(
-        observations,
-        isAgentReportSpeaker(isAgentReport)
-      ),
-      ...outdatedBy(people.corrections).filter((r) =>
-        succeeded.has(r.observation)
-      ),
-      ...statusInputs.retired.values(),
-    ].map((r) => [
-      r.observation,
-      r.by === r.observation
-        ? { at: r.at, why: r.why, ...(r.dropped ? { dropped: r.dropped } : {}) }
-        : { at: atOf.get(r.by) ?? r.at, replacedBy: r.by, why: r.why },
-    ])
-  );
+  const retired = retiredOf(observations, now.all, people, statusInputs, atOf);
   inheritEndings(retired, observations, reopenedAt);
   return new Set(retired.keys());
 }
@@ -206,25 +243,7 @@ const recordsOf = (
     ...now.extraAtById,
   ]);
   const reopenedAt = reopenedAtOf(people.corrections);
-  const succeeded = new Set(observations.flatMap((o) => o.succeeds ?? []));
-  const retired = new Map(
-    [
-      // First, so a recorded retirement of the same fact (later in the list) wins.
-      ...agentReportsRetiredOf(
-        observations,
-        isAgentReportSpeaker(isAgentReport)
-      ),
-      ...outdatedBy(people.corrections).filter((r) =>
-        succeeded.has(r.observation)
-      ),
-      ...statusInputs.retired.values(),
-    ].map((r) => [
-      r.observation,
-      r.by === r.observation
-        ? { at: r.at, why: r.why, ...(r.dropped ? { dropped: r.dropped } : {}) }
-        : { at: atOf.get(r.by) ?? r.at, replacedBy: r.by, why: r.why },
-    ])
-  );
+  const retired = retiredOf(observations, now.all, people, statusInputs, atOf);
   inheritEndings(retired, observations, reopenedAt);
   return {
     episodeOf: readBy(episodes),

@@ -66,22 +66,23 @@ sealed class SettingsAlert(
     data class StepStopped(val step: ListedSetupStep) :
         SettingsAlert("step:${step.id}", step.label, step.label, "Fix it", step.landing ?: Landing.ComputerStep(step.id), "Computer setup")
 
-    val title: String
-        get() = when (this) {
-            Offline -> "This phone is offline"
-            OutOfReach -> "Can’t reach your computer"
-            is NotLetIn -> "Not connected"
-            is MemoryAiUsedUp, is MemoryAiSignedOut, is MemoryAiStopped -> "Life can’t learn right now"
-            AccessGone -> "Life can’t read your messages"
-            BackupStopped -> "Backup stopped"
-            is SignedOut -> "$app is signed out"
-            PendantFull -> "Your pendant is full"
-            UnheardVoices -> "Life couldn’t check some voices for a day."
-            is StepStopped -> "${step.label} stopped working"
-        }
+    val title: String get() = title(null)
+
+    fun title(backup: ListedSetupStep?): String = when (this) {
+        Offline -> "This phone is offline"
+        OutOfReach -> "Can’t reach your computer"
+        is NotLetIn -> "Not connected"
+        is MemoryAiUsedUp, is MemoryAiSignedOut, is MemoryAiStopped -> "Life can’t learn right now"
+        AccessGone -> "Life can’t read your messages"
+        BackupStopped -> if (backup?.problem == "unchecked") "Backup couldn’t be checked" else "Backup stopped"
+        is SignedOut -> "$app is signed out"
+        PendantFull -> "Your pendant is full"
+        UnheardVoices -> "Life couldn’t check some voices for a day."
+        is StepStopped -> "${step.label} stopped working"
+    }
 
     /** `since`: when the computer stopped answering. `window`: its window waiting there. */
-    fun line(since: Long?, window: Window?, clock: (Long) -> String): String {
+    fun line(since: Long?, window: Window?, backup: ListedSetupStep? = null, clock: (Long) -> String): String {
         if (window == Window.Locked) return "Unlock your computer there. Life’s window is waiting."
         if (window == Window.Open) return "Life’s window is open on your computer."
         val said = when (this) {
@@ -92,7 +93,11 @@ sealed class SettingsAlert(
             is MemoryAiSignedOut -> "$ai is signed out. Nothing new is added to your memory."
             is MemoryAiStopped -> why ?: "Nothing new is added to your memory."
             AccessGone -> "Your computer took back Full Disk Access."
-            BackupStopped -> "Nothing new is copied."
+            BackupStopped -> backup?.reason ?: if (backup?.problem == "unchecked") {
+                "The last backup was made, but checking it failed."
+            } else {
+                "Nothing new is copied."
+            }
             is SignedOut -> "Its messages don’t reach Life."
             PendantFull -> "New audio replaces the oldest until it syncs. Keep it near your phone."
             UnheardVoices -> "Open New voices to keep or delete them."

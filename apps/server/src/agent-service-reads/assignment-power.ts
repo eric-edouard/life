@@ -20,7 +20,11 @@ import { readPeople, withWakingSenders } from "../memory/people/read-people";
 import { parseRef } from "../memory/refs/refs";
 import { isReplyMatterKeyOf } from "../memory/replies/reply-matter";
 import { messageSenderOf } from "../memory/units/message-by-id";
-import type { AssignmentRow, SelectedEvent } from "./agent-service-read";
+import type {
+  AgentRow,
+  AssignmentRow,
+  SelectedEvent,
+} from "./agent-service-read";
 import { agentOf, assignmentOf } from "./agent-service-read";
 import {
   isStandingAskEvent,
@@ -137,38 +141,46 @@ const isLastWordStrangers = (
   });
 
 /**
- * `powerOf` assignment `s`, its matter and the people read now; `reads` for no assignment or a read that fails. On an
- * inferred reply matter, `events` handed to it count too: a stranger's message is `reads` before the observer reads it.
- * Where only his standing ask authorizes the work (under requests-only, or on a matter `powerOf` would not trust), it is
- * `full` until a stranger's message reaches it (`isLastWordStrangers`); an ask since withdrawn grants nothing more.
+ * Synchronous power decision when it needs no disk read: `reads` for no assignment, a judged reminder, or a read-only
+ * role (`peers`, `plugin_chat`, `host_update`); `full` for ordinary work the owner opened; `undefined` when
+ * `readAssignmentPower` must read the matter and people.
  */
-export const readAssignmentPower = async (
+export const knownAssignmentPowerOf = (
   db: Database,
   s:
-    | (Pick<AssignmentRow, "id" | "matter_id" | "opened_by"> &
+    | (Pick<AssignmentRow, "opened_by"> &
         Partial<Pick<AssignmentRow, "agent_id" | "reminder_id">>)
     | null
     | undefined,
-  events: readonly Pick<SelectedEvent, "name" | "payload">[] = []
-): Promise<AgentPower> => {
-  // Judged reminder, peer-ask, and post-update (`host_update`) turns always stay `reads`.
+  knownRole?: AgentRow["role"]
+): AgentPower | undefined => {
+  if (s === null || s === undefined || typeof s.reminder_id === "string") {
+    return "reads";
+  }
   const agentRole =
-    s !== null && s !== undefined && typeof s.agent_id === "string"
-      ? agentOf(db, s.agent_id)?.role
-      : undefined;
+    knownRole !== undefined
+      ? knownRole
+      : typeof s.agent_id === "string"
+        ? agentOf(db, s.agent_id)?.role
+        : undefined;
   if (
-    s === null ||
-    s === undefined ||
-    typeof s.reminder_id === "string" ||
     agentRole === "peers" ||
     agentRole === "plugin_chat" ||
     agentRole === "host_update"
   ) {
     return "reads";
   }
-  if (s.opened_by === "owner") {
-    return "full";
-  }
+  return s.opened_by === "owner" ? "full" : undefined;
+};
+
+/**
+ * Reads an assignment's matter and people to decide power after `knownAssignmentPowerOf(db, s)` returned `undefined`.
+ */
+export const readMatterAssignmentPower = async (
+  db: Database,
+  s: Pick<AssignmentRow, "id" | "matter_id" | "opened_by">,
+  events: readonly Pick<SelectedEvent, "name" | "payload">[] = []
+): Promise<AgentPower> => {
   const id = s.matter_id;
   try {
     const people = await readPeople();
@@ -202,6 +214,30 @@ export const readAssignmentPower = async (
   } catch {
     return "reads";
   }
+};
+
+/**
+ * `powerOf` assignment `s`, its matter and the people read now; `reads` for no assignment or a read that fails. On an
+ * inferred reply matter, `events` handed to it count too: a stranger's message is `reads` before the observer reads it.
+ * Where only his standing ask authorizes the work (under requests-only, or on a matter `powerOf` would not trust), it is
+ * `full` until a stranger's message reaches it (`isLastWordStrangers`); an ask since withdrawn grants nothing more.
+ */
+export const readAssignmentPower = (
+  db: Database,
+  s:
+    | (Pick<AssignmentRow, "id" | "matter_id" | "opened_by"> &
+        Partial<Pick<AssignmentRow, "agent_id" | "reminder_id">>)
+    | null
+    | undefined,
+  events: readonly Pick<SelectedEvent, "name" | "payload">[] = []
+): Promise<AgentPower> => {
+  const known = knownAssignmentPowerOf(db, s);
+  if (known !== undefined) {
+    return Promise.resolve(known);
+  }
+  return s
+    ? readMatterAssignmentPower(db, s, events)
+    : Promise.resolve("reads");
 };
 
 /**

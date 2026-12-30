@@ -366,6 +366,8 @@ export interface SetupStep {
   isTested?: boolean;
   label: string;
   macStep?: string;
+  /** Why a backup step is broken or needed, when Life knows (`BackupProblem`). */
+  problem?: string;
   /** Why it is needed or broken, when Life knows. */
   reason?: string;
   state: SetupStepState;
@@ -425,6 +427,7 @@ export function setupStepsOf(
       {
         ...base,
         by: fact.by ?? by,
+        ...(fact.problem === undefined ? {} : { problem: fact.problem }),
         ...(fact.reason === undefined ? {} : { reason: words(fact.reason) }),
         state:
           macStep !== undefined && opened.has(macStep) ? "waiting" : fact.state,

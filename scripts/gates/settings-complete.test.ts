@@ -613,3 +613,56 @@ test("a pendant brightness sync never prompts for a hardware check", () => {
   expect(capture).not.toContain("needsLightCheck");
   expect(capture).toContain("setLightBrightness(wanted)");
 });
+
+/** The keys a phone's code asks Life for or changes; a route (`.setting("privacy/hidden")`) is not a key. */
+const phoneKeysIn = (source: string) =>
+  [
+    ...source.matchAll(
+      /(?:\.setting|\bchangeSetting|\bSettingChangeRequest(?:\.Change)?)\(\s*(?:key:\s*)?"([a-z][\w.]*)"/g
+    ),
+  ].flatMap((m) => m[1] ?? []);
+
+/** Every key a phone's `SettingNames` names, with the words after it: its name, then the older ones. */
+const phoneNamesIn = (source: string) =>
+  source
+    .slice(source.search(/\b(?:let|val) all\b/))
+    .split(/(?="[a-z][\w.]*"(?::| to )\s*)/)
+    .slice(1)
+    .map((entry) => [...entry.matchAll(/"([^"]+)"/g)].map((m) => m[1] ?? ""))
+    .toSorted((a, b) => (a[0] ?? "").localeCompare(b[0] ?? ""));
+
+test("the phones name only settings Life has, and call each by the same names", () => {
+  const swift = readFileSync(
+    "apps/ios/LifeWire/Sources/LifeWire/Models/SettingNames.swift",
+    "utf-8"
+  );
+  const kotlin = readFileSync(
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/settings/SettingNames.kt",
+    "utf-8"
+  );
+  expect(phoneNamesIn(swift).length).toBeGreaterThan(20);
+  expect(phoneNamesIn(swift)).toEqual(phoneNamesIn(kotlin));
+
+  const named = [swift, kotlin].flatMap((source) =>
+    [...source.matchAll(/"([a-z][\w.]*)"(?::| to )/g)].flatMap(
+      (m) => m[1] ?? []
+    )
+  );
+  const asked = ["apps/ios", "apps/mac", "apps/android/app/src/main"].flatMap(
+    (root) =>
+      [...new Glob("**/*.{swift,kt}").scanSync(root)]
+        .filter((path) => !/(?:^|\/)(?:Tests|LifeE2E|\.build)\//.test(path))
+        .flatMap((path) => phoneKeysIn(readFileSync(join(root, path), "utf-8")))
+  );
+  expect(asked.length).toBeGreaterThan(5);
+  expect([...named, ...asked].filter((key) => !KEYS.has(key))).toEqual([]);
+});
+
+test("a phone's made-up setting key is caught, a route is not", () => {
+  expect(
+    phoneKeysIn(`case .look: view.setting("not.aSetting")
+      api.changeSetting("bogus.key", true)
+      SettingChangeRequest(key: "fake.key", value: .bool(true))
+      case .settings(.setting("privacy/hidden")): return true`)
+  ).toEqual(["not.aSetting", "bogus.key", "fake.key"]);
+});

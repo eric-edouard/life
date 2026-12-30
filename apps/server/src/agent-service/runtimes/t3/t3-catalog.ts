@@ -5,6 +5,7 @@ import {
   AccountPlanUsage,
   accountNameOf,
 } from "../../../agent-service-reads/agent-choices";
+import type { AgentDriverId } from "../../../core/agent-providers";
 import { clock, MIN, realTime } from "../../../core/clock";
 import { memoryCodexHome } from "../../../core/codex-login";
 import { writeJson } from "../../../core/files";
@@ -298,11 +299,7 @@ export function t3RefusalOf(
 
 /** Only the primary subscription named in setup. T3 reports API keys and custom endpoints separately.
  * Check the same fresh snapshot as the model, including on resumed turns. Manual picks stay available. */
-function setupRefusalOf(
-  config: T3Config,
-  id: string,
-  picked: "codex" | "claudeAgent" | "pi"
-) {
+function setupRefusalOf(config: T3Config, id: string, picked: AgentDriverId) {
   const accounts = config.providers.filter(
     (p) =>
       p.driver === picked &&
@@ -416,7 +413,7 @@ function assertSetupProviderSelection(
   instance: T3Catalog[number],
   s: {
     instanceId: string;
-    setupProvider: "codex" | "claudeAgent" | "pi" | "none";
+    setupProvider: AgentDriverId | "none";
     model?: string | null;
   }
 ): void {
@@ -500,7 +497,7 @@ export async function requireT3Selection(
   client: T3CatalogClient,
   s: {
     instanceId: string;
-    setupProvider?: "codex" | "claudeAgent" | "pi" | "none";
+    setupProvider?: AgentDriverId | "none";
     model?: string | null;
     options?: readonly SelectionOption[];
   },

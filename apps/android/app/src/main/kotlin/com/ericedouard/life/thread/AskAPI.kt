@@ -39,6 +39,8 @@ const val THREAD_TAB = "thread"
  * nothing in it, that he is here. */
 @Serializable
 data class AskRequest(
+    /** Answer-block catalog version this app draws; sent on typed asks only (Press and Siri reject extra fields). */
+    val catalog: Int? = null,
     val words: String? = null,
     /** With his words or alone; their `size` stays here. */
     val files: List<ThreadFile>? = null,

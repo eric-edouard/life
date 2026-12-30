@@ -192,32 +192,46 @@ const isOverviewStatusPath = (path: string) =>
 /** The Mac app's local routes behind `refusal` (`keyRefusal`: the local key the app holds). */
 export function createStatusReads(
   refusal: (req: Request) => Promise<Response | null>,
-  port = LOCAL_PORT,
-  signIn = signInToNetwork,
-  readIntegrations = integrationsNow,
-  readSite = readSignedInSite,
-  handoffOps: {
-    ack?: typeof acknowledgeComputerHandoffs;
-    clear?: typeof clearComputerHandoff;
-    open?: typeof openComputerHandoffAction;
-    read?: typeof readComputerHandoffsReply;
-  } = {},
-  readEmbedder = readEmbedderModelStatus,
-  toggleEmbedder = async (enabled: boolean) => {
-    await changeSetting(
-      [{ key: "search.semanticModel", value: enabled }],
-      "menu: semantic search model",
-      "tap",
-      { by: "tap" }
-    );
-  },
-  pairedPhoneCheck: {
-    isPaired?: (clientId: string) => boolean;
-    refusal?: (req: Request) => Promise<Response | null>;
-  } = {},
-  isBeforeBoundary = () => isBeforeWriteBoundary(),
-  readOverview = createOverview(webAddressStatus)
+  deps: {
+    handoffOps?: {
+      ack?: typeof acknowledgeComputerHandoffs;
+      clear?: typeof clearComputerHandoff;
+      open?: typeof openComputerHandoffAction;
+      read?: typeof readComputerHandoffsReply;
+    };
+    isBeforeBoundary?: () => boolean;
+    pairedPhoneCheck?: {
+      isPaired?: (clientId: string) => boolean;
+      refusal?: (req: Request) => Promise<Response | null>;
+    };
+    port?: number;
+    readEmbedder?: typeof readEmbedderModelStatus;
+    readIntegrations?: typeof integrationsNow;
+    readOverview?: ReturnType<typeof createOverview>;
+    readSite?: typeof readSignedInSite;
+    signIn?: typeof signInToNetwork;
+    toggleEmbedder?: (enabled: boolean) => Promise<void>;
+  } = {}
 ) {
+  const {
+    handoffOps = {},
+    isBeforeBoundary = () => isBeforeWriteBoundary(),
+    pairedPhoneCheck = {},
+    port = LOCAL_PORT,
+    readEmbedder = readEmbedderModelStatus,
+    readIntegrations = integrationsNow,
+    readOverview = createOverview(webAddressStatus),
+    readSite = readSignedInSite,
+    signIn = signInToNetwork,
+    toggleEmbedder = async (enabled: boolean) => {
+      await changeSetting(
+        [{ key: "search.semanticModel", value: enabled }],
+        "menu: semantic search model",
+        "tap",
+        { by: "tap" }
+      );
+    },
+  } = deps;
   const admit = localAdmission(port, refusal);
   const admitOverview = async (req: Request) => {
     const host = req.headers.get("host") ?? new URL(req.url).host;

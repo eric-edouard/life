@@ -50,6 +50,7 @@ test("every records/ file is named in docs/SCHEMA.md", (): void => {
 
 // Runtime and development imports have separate inventories; scripts never expand voice's shipped core surface.
 const CORE_USED_BY_VOICE = [
+  "agent-providers",
   "cached",
   "clock",
   "developer-reporting",
@@ -417,6 +418,7 @@ const STORED_IN: Record<string, string> = {
   "unit.ts": "memory/units/",
   "unresolved.ts": "memory/unresolved.jsonl",
   "verdict.ts": "memory/verdicts.jsonl",
+  "plugin-source.ts": "memory/plugin-sources.jsonl",
   "zone.ts": "memory/zones.jsonl",
 };
 

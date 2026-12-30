@@ -46,7 +46,7 @@ import { isWithPeople, kindOf } from "../units/sources";
 import { areaLookup } from "../units/tags";
 import { unitNow } from "../units/unit-now";
 import type { Verdicts } from "../units/unit-verdicts";
-import { readVerdicts, verdictOf } from "../units/unit-verdicts";
+import { readVerdictsRaw, verdictOf } from "../units/unit-verdicts";
 import { chatLines, spokenLines } from "../units/unit-words";
 import type { Built } from "../units/units";
 import { linesHashOf, MARKED, UNKNOWN } from "../units/units";
@@ -455,7 +455,8 @@ export async function extract(
   // A source that could not be read counts as a failure: the night must not commit a partial day.
   step.stats.failed += failed.length;
   const closed = closedConversations(conversations);
-  const verdicts = readVerdicts();
+  // Raw verdicts so `stale` and `demoted` behave identically to main (deletions never re-judge units).
+  const verdicts = readVerdictsRaw();
   const people = await readPeople();
   const { corrections, refOf, resolve } = people;
   // Who each unit is with as of now: the people the episodes step just inferred included.

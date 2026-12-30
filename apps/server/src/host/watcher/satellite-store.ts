@@ -17,6 +17,7 @@ import { APP_MACHINE_DIR } from "../../core/platform";
 import { writePrivate } from "../../core/secret";
 import { openReadOnly, openWritable } from "../../core/sqlite";
 import { purgePrimarySentinelDescriptions } from "../../sources/photos/photos-satellite";
+import { SATELLITE_VERSION } from "../../wire/host-computer";
 import { satelliteConfigPath } from "../platform/host-role";
 
 // Isolated satellite storage under `APP_MACHINE_DIR/satellite/` (mode 0700): config, OAuth tokens (0600),
@@ -87,11 +88,6 @@ const RefreshTokenReply = z.object({
   expires_in: z.number().optional(),
   refresh_token: z.string().optional(),
 });
-
-export const SATELLITE_VERSION = z
-  .string()
-  .max(32)
-  .regex(/^\d+\.\d+\.\d+$/u);
 
 /** What the host said at the last heartbeat: its version, and whether its own update checks are on. */
 const HostVersion = z.object({

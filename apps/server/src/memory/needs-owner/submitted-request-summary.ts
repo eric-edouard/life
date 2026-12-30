@@ -10,6 +10,7 @@ import { needsShownOf } from "../asks/needs";
 import { shownReviewFilesOf } from "../asks/review-files";
 import { readCachedAskVisual } from "../owner-requests/ask-visual-cache";
 import { effectiveAskAgainAtOf } from "../owner-requests/later-time";
+import { requiresProofReviewOf } from "../owner-requests/owner-request-problems";
 import type {
   RequestVersionAction,
   RequestVersionClosure,
@@ -75,6 +76,11 @@ export const submittedRequestOf = (
     return {
       ...o,
       ...(isAskerPlainNo ? { plainNo: true as const } : {}),
+      ...(d.reviewFiles !== undefined && d.reviewFiles.length > 0
+        ? {
+            requiresProofReview: requiresProofReviewOf(option, d.reviewFiles),
+          }
+        : {}),
       ...(closesReply === true ? { role: "no-reply" as const } : {}),
       takes: o.takes ?? null,
     };
