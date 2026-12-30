@@ -1202,6 +1202,7 @@ describe("Hey Life from the voice feed to the phone relay", () => {
     let words = `${greeting} Life, water plant ${n}`;
     let available = true;
     let isTaught = true;
+    let isAnsweredWhileBusy = false;
     const isOwnStore = spyOn(
       serviceReads,
       "readAgentServiceStore"
@@ -1212,11 +1213,15 @@ describe("Hey Life from the voice feed to the phone relay", () => {
     const server = voiceServer({
       [`/transcription-jobs/${job}/transcript`]: () =>
         available ? { turns: [{ speakerId: null, text: words }] } : null,
-      "/owner-voice": () => ({ state: "ready" }),
-      "/owner-voice/confirm": () =>
-        isTaught
+      "/owner-voice": () => ({ state: isAnsweredWhileBusy ? "busy" : "ready" }),
+      "/owner-voice/confirm": () => {
+        if (isAnsweredWhileBusy) {
+          return { reason: "answered", state: "refused" };
+        }
+        return isTaught
           ? { reason: null, state: "added" }
-          : { reason: "overlap", state: "refused" },
+          : { reason: "overlap", state: "refused" };
+      },
     });
     const feed = (
       who: "owner" | "other" | null = "owner",
@@ -1280,6 +1285,10 @@ describe("Hey Life from the voice feed to the phone relay", () => {
       },
       teaches(value: boolean) {
         isTaught = value;
+      },
+      /** An earlier tap was saved and its answer lost, and the voice server can't say now that it knows his voice. */
+      isAnsweredWhileBusy() {
+        isAnsweredWhileBusy = true;
       },
       feed,
       ledger,
@@ -1563,6 +1572,23 @@ describe("Hey Life from the voice feed to the phone relay", () => {
       await settle();
       expect(c.s.fake.said).toHaveLength(0);
       expect(c.ledger()?.after.confidence).toBe("low");
+    }
+  );
+
+  test.each([
+    ["owner", "added", 1],
+    ["other", "refused", 0],
+  ] as const)(
+    "a repeated confirmation of a turn already answered as %s's is %s",
+    async (who, state, said) => {
+      using c = chain();
+      using _heard = heardOwner(true);
+      const refusal = await c.refused();
+      c.isAnsweredWhileBusy();
+      expect((await c.confirm(refusal, who)).state).toBe(state);
+      await c.run();
+      await settle();
+      expect(c.s.fake.said).toHaveLength(said);
     }
   );
 
