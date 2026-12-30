@@ -103,6 +103,10 @@ private func vaultPage(_ text: String, hidden: Bool = false, cut: Bool? = false,
     let keySave = try await other.open(keyRow, reason: "save", preserve: recovery) { _ in keyPage }
     let keyRecord = try #require(keySave.prepared)
     #expect(try recipient.restore(keyRecord).message.kind == .keyCopy)
+    let token = try vaultPage("API key: synthetictoken")
+    await #expect(throws: VaultFailure.self) {
+        try await restarted.open(row, reason: "save", preserve: recovery) { _ in token }
+    }
     let changed = try vaultPage("Password: changed42")
     let hidden = try vaultPage("Password: syntheticviolet", hidden: true)
     for refusal in ["chat", "person", "deleted", "unavailable"] {
@@ -132,6 +136,8 @@ private func vaultPage(_ text: String, hidden: Bool = false, cut: Bool? = false,
     let phrase = try vaultPage("Recovery phrase: alpha beta gamma delta one two three four five six seven eight")
     try await restarted.capture(phrase, ticket: current)
     let ref = try #require(try await restarted.rows().first)
+    let reference = try await restarted.open(ref, reason: "show") { _ in phrase }
+    #expect(throws: VaultFailure.self) { try recovery.seal(reference.message, verified: Date()) }
     let saved = try await restarted.open(ref, reason: "save", preserve: recovery) { _ in phrase }
     #expect(saved.message.kind == .phraseCopy)
     let phraseRecord = try #require(saved.prepared)
@@ -237,6 +243,15 @@ private func vaultPage(_ text: String, hidden: Bool = false, cut: Bool? = false,
     #expect(throws: VaultFailure.self) { try VaultRecovery(code: String(repeating: "B", count: 43)) }
     #expect(throws: VaultFailure.self) {
         try recovery.restore(.init(id: String(repeating: "b", count: 32), sealed: bytes))
+    }
+    // Authenticated, but a reference, an empty value, or a different chat network.
+    for encoded in [
+        "P1Vcp2tjG01XwSIfIx4ELEKUjbfMCuuNtad6yBYEm0fsny8lV/1DWzrEo/naSL2QDEk3/9bp44bD33uvSZ82JBTh1C8/2EyCoxymQygbGOyR+tqrpjNltGo5GmYVAHzifDLtpoWCYPjxG7ANKJP7xmU9qrsS/EqBM7CWI34GAz0yERaOjM5AlnkZ+eNpjZEYCZIUCIuAZEVbvoPA9w==",
+        "3VnbNMZR5u2IaBjad2QimAna0YitxJhOHn8YN2QOCjokB/YF0nXcgfZsEicCUriwrevNUYQe0Nmb5f/AiJgGqvWxZLezGPbfYGbOJHHV8QWRybmt8QZtg1QgrNHmRcEK62kZ+yMv1c5S5rbDrGx0n2zK8rzGp+9wry411tylARC0ltcakGqgax6CzU4=",
+        "bNyx6TD7mso9ia6wD9HxKA2x2M23DhLPy1XuRg11cHiAIrx2cwE+YnNIZqnBxKQVLiVmAo+ZceCyNUM7Z4YwZ+Lc9rOBzGhCAe8u0mW2SsTMmUgkxO8/c6TfUEi38nsRdKQHr8QybnuA82Emq/2sj4ql8WZL7JJLaoQQILVgnYM6ZAO+gaAVtUzoO77I5pDaLo659g==",
+    ] {
+        let invalid = try #require(Data(base64Encoded: encoded))
+        #expect(throws: VaultFailure.self) { try recovery.restore(.init(id: id, sealed: invalid)) }
     }
     var tampered = bytes
     tampered[13] ^= 1

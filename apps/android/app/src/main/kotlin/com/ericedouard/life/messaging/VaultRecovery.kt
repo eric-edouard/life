@@ -25,7 +25,7 @@ internal class VaultRecovery private constructor(private val key: SecretKeySpec)
 
     companion object {
         fun from(code: String): VaultRecovery {
-            require(code.length == 43)
+            require(code.matches(Regex("[A-Za-z0-9_-]{43}")))
             val bytes = Base64.getUrlDecoder().decode(code)
             require(bytes.size == 32)
             return VaultRecovery(SecretKeySpec(bytes, "AES")).also { require(it.code == code) }

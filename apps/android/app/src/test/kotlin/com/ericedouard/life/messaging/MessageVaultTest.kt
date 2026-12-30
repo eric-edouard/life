@@ -39,6 +39,15 @@ class MessageVaultTest {
         assertTrue(runCatching { VaultRecovery.from("") }.isFailure)
         assertTrue(runCatching { VaultRecovery.from("B".repeat(43)) }.isFailure)
         assertTrue(runCatching { recovery.restore(VaultRecovery.Record("b".repeat(32), bytes)) }.isFailure)
+        // Authenticated, but a reference, an empty value, or a different chat network.
+        for (encoded in listOf(
+            "P1Vcp2tjG01XwSIfIx4ELEKUjbfMCuuNtad6yBYEm0fsny8lV/1DWzrEo/naSL2QDEk3/9bp44bD33uvSZ82JBTh1C8/2EyCoxymQygbGOyR+tqrpjNltGo5GmYVAHzifDLtpoWCYPjxG7ANKJP7xmU9qrsS/EqBM7CWI34GAz0yERaOjM5AlnkZ+eNpjZEYCZIUCIuAZEVbvoPA9w==",
+            "3VnbNMZR5u2IaBjad2QimAna0YitxJhOHn8YN2QOCjokB/YF0nXcgfZsEicCUriwrevNUYQe0Nmb5f/AiJgGqvWxZLezGPbfYGbOJHHV8QWRybmt8QZtg1QgrNHmRcEK62kZ+yMv1c5S5rbDrGx0n2zK8rzGp+9wry411tylARC0ltcakGqgax6CzU4=",
+            "bNyx6TD7mso9ia6wD9HxKA2x2M23DhLPy1XuRg11cHiAIrx2cwE+YnNIZqnBxKQVLiVmAo+ZceCyNUM7Z4YwZ+Lc9rOBzGhCAe8u0mW2SsTMmUgkxO8/c6TfUEi38nsRdKQHr8QybnuA82Emq/2sj4ql8WZL7JJLaoQQILVgnYM6ZAO+gaAVtUzoO77I5pDaLo659g==",
+        )) {
+            val invalid = VaultRecovery.Record(id, java.util.Base64.getDecoder().decode(encoded))
+            assertTrue(runCatching { recovery.restore(invalid) }.isFailure)
+        }
         val tampered = bytes.clone().apply { this[13] = (this[13].toInt() xor 1).toByte() }
         for (bad in listOf(tampered, bytes.copyOf(bytes.size - 1), ByteArray(65537))) {
             assertTrue(runCatching { recovery.restore(VaultRecovery.Record(id, bad)) }.isFailure)
@@ -121,6 +130,8 @@ class MessageVaultTest {
             other.capture(keyPage, checkNotNull(other.ticket()))
             val keySave = other.open(other.rows().single(), recovery) { keyPage }
             assertEquals(VaultMessage.Kind.KeyCopy, recipient.restore(checkNotNull(keySave.prepared)).message.kind)
+            val token = page(message.copy(text = "API key: synthetictoken"))
+            assertTrue(runCatching { restarted.open(row, recovery) { token } }.isFailure)
             val change = page(message.copy(text = "Password: changed42"))
             for (refused in listOf(change, page(message.copy(hidden = true)), page(message.copy(deleted = ChatMessage.Deleted(Instant.EPOCH))),
                 page(message.copy(unavailable = ChatMessage.Unavailable())), page(header = chat.copy(marks = ChatRow.Marks(hiddenInLife = true))),
@@ -142,6 +153,8 @@ class MessageVaultTest {
             val phrase = page(message.copy(text = "Recovery phrase: alpha beta gamma delta one two three four five six seven eight"))
             restarted.capture(phrase, current)
             val ref = restarted.rows().single()
+            val reference = restarted.open(ref) { phrase }
+            assertTrue(runCatching { recovery.seal(reference.message, Instant.now()) }.isFailure)
             val saved = restarted.open(ref, recovery) { phrase }
             assertEquals(VaultMessage.Kind.PhraseCopy, saved.message.kind)
             assertTrue(recipient.restore(checkNotNull(saved.prepared)).message.matches(saved.message))
