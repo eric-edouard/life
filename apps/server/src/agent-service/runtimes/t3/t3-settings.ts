@@ -172,6 +172,8 @@ export const T3_SETTINGS_LIFE_HOLDS = {
   // Predict the owner's next prompt on main-session threads only (line 1616; scoped by Life's T3 patch 0010).
   promptSuggestionsEnabled: true,
   promptSuggestionsOnThreads: [MAIN_THREAD],
+  // Life's threads sit in one group of his T3 app (`t3-thread-list.ts`); T3 refuses groups while this is off.
+  threadGroupsEnabled: true,
   // No workflow runs (line 1610).
   workflowsEnabled: false,
   // Life's T3 patch 0006 and the server's `CODEX_HOME`: agents start fresh, with only what Life gives them (the owner's ruling of 23 Dec
