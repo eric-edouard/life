@@ -3,6 +3,7 @@ import LifeMessaging
 import LifeReadState
 import LifeNavigation
 import LifeThreadState
+import LifeTransport
 import LifeWire
 import LifeUI
 import Library
@@ -45,6 +46,7 @@ struct RootView: View {
     @Environment(HostMoveState.self) private var hostMove
     @Environment(PartyBook.self) private var parties
     @Environment(Toasts.self) private var toasts
+    @Environment(LiveVoiceSession.self) private var talk
     @Environment(ReadStore<PersonNow>.self) private var person
     @Environment(ReadStore<Matter>.self) private var matters
     @Environment(ReadStore<SettingsView>.self) private var settings
@@ -346,6 +348,8 @@ struct RootView: View {
             sync.becameActive()
             if life.isPaired { await messaging.readListFirst(on: door.selectedTab) }
             await life.refreshOnForeground()
+            // Asked by the pendant while the app was away, and read before it came forward.
+            if let ask = thread.spokenLiveVoiceAsk { thread.onSpokenLiveVoiceAsk?(ask) }
             await flushOnReconnect()
             await thread.keepWarm()
             // On its own: Life's first message never waits for it, nor it for Life.
@@ -381,11 +385,10 @@ struct RootView: View {
         // A draft for the chat he is looking at lands on it: no banner says so again.
         .onAppear {
             life.readScreenInFront = { [door, cards] in door.screenInFront(cards: cards) }
-            thread.onLiveVoiceAct = { [life, library, sync] in
-                guard UIApplication.shared.applicationState == .active else { return }
-                life.startLiveVoice(greets: true, library: library) { from, to in
-                    await sync.perform(.playbackQuiet(from: from, to: to))
-                }
+            thread.onLiveVoiceAct = { startLiveVoice(askedIn: $0) }
+            // The phone he is looking at hears better than the pendant. Never the Mac app, which would answer too.
+            if PhoneServices.takesSpokenLiveVoice {
+                thread.onSpokenLiveVoiceAsk = { startLiveVoice(askedIn: $0) }
             }
             dictationRun.dictation.liveDestination = { [door, cards, matters, person, life] in
                 guard door.hasLifeComposer else { return nil }
@@ -934,7 +937,7 @@ struct RootView: View {
                         Motion.animate { thread.replyTarget = nil }
                     },
                     liveVoice: threadLiveVoice(isNaming: isNaming, isEditingDraft: isEditingDraft),
-                    liveVoiceSession: fieldOwner == .thread ? life.liveVoiceSession : nil,
+                    liveVoiceSession: fieldOwner == .thread ? talk : nil,
                     pickQuickEdit: { label in
                         cards.setDraftEditWords(label)
                         send(label, owner: owner, edit: edit)
@@ -1560,7 +1563,7 @@ struct RootView: View {
         guard fieldOwner == .thread, !isNaming, !isEditingDraft, life.liveVoiceInfo != nil else { return nil }
         return ComposerLiveVoice(
             isAvailable: true,
-            isActive: life.liveVoiceSession.isOpen,
+            isActive: talk.isOpen,
             start: { startLiveVoice(greets: false) }
         )
     }
@@ -1571,11 +1574,18 @@ struct RootView: View {
         }
     }
 
+    /// He asked Life to talk, in thread entry `entry`: only with the app in front, where iOS lets it open the microphone.
+    private func startLiveVoice(askedIn entry: Int) {
+        guard UIApplication.shared.applicationState == .active, life.liveVoiceInfo != nil,
+            life.takeLiveVoiceAsk(entry)
+        else { return }
+        startLiveVoice(greets: true)
+    }
+
     private func readForTap(pushId: String? = nil, entryId: Int? = nil) {
         Task {
-            let startsLiveVoice = await life.readForTap(pushId: pushId, entryId: entryId, calendar: Calendar.current)
-            if startsLiveVoice, UIApplication.shared.applicationState == .active {
-                startLiveVoice(greets: true)
+            if let ask = await life.readForTap(pushId: pushId, entryId: entryId, calendar: Calendar.current) {
+                startLiveVoice(askedIn: ask)
             }
         }
     }

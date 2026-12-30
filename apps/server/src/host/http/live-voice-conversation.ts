@@ -12,23 +12,25 @@ import { PluginManifest } from "../../plugins/contract";
 import { PluginHostRpcError } from "../../plugins/host-rpc";
 import {
   isValidPcmBase64,
-  type LiveVoiceProcessHandle,
   runLiveVoiceShortCall,
   startLiveVoiceProcess,
 } from "../../plugins/plugin-process";
+import type { LiveVoiceProcessHandle } from "../../plugins/plugin-process";
 import { readPluginSecrets } from "../../plugins/plugin-secrets";
 import { readPluginSettings } from "../../plugins/plugin-settings";
 import { findEnabledLiveVoicePlugin } from "../../plugins/plugin-state";
 import {
   LIVE_VOICE_MAX_SPEED,
   LIVE_VOICE_MIN_SPEED,
-  type LiveVoiceEndReason,
-  type LiveVoiceEvent,
   LiveVoiceExchange,
-  type LiveVoiceInfo,
-  type LiveVoiceInputRequest,
-  type LiveVoiceScreenRequest,
   LiveVoiceVoicesResponse,
+} from "../../wire/live-voice";
+import type {
+  LiveVoiceEndReason,
+  LiveVoiceEvent,
+  LiveVoiceInfo,
+  LiveVoiceInputRequest,
+  LiveVoiceScreenRequest,
 } from "../../wire/live-voice";
 import type {
   MainSessionAnswer,
@@ -39,11 +41,12 @@ import type {
 import { isPairedClient } from "../connector/oauth-store";
 import {
   defaultIsOpenDraftCard,
-  type LiveVoiceContext,
   liveVoiceNewsReader,
+  lookUpNameForVoice,
   readLiveVoiceContext,
   speechWordsOf,
 } from "./live-voice-context";
+import type { LiveVoiceContext } from "./live-voice-context";
 import { askLifeMainSession, keepVoiceExchange } from "./tools/agent-tools";
 
 // One subprocess per live voice conversation, owned by the gateway.
@@ -77,6 +80,11 @@ const AskLifeParamsSchema = z.object({
   words: z.string().trim().min(1).max(8000),
 });
 
+const LookUpNameParamsSchema = z.object({
+  conversation: z.string().min(1).max(64).optional(),
+  name: z.string().trim().min(1).max(100),
+});
+
 const PluginEndedReason = z.enum(["failed", "goodbye", "provider"]);
 
 export interface LiveVoiceAuth {
@@ -97,6 +105,7 @@ export interface LiveVoiceDeps {
   isOpenDraftCard?: (id: string) => boolean;
   isPaired?: (clientId: string) => boolean;
   keepExchange?: (exchange: LiveVoiceExchange) => Promise<void>;
+  lookUpName?: (said: string) => Promise<string[]>;
   maxUnreadBytes?: number;
   newsMs?: number;
   noInputMs?: number;
@@ -235,6 +244,7 @@ export function createLiveVoiceManager(
   const readContext = deps.readContext ?? readLiveVoiceContext;
   const readNews = deps.readNews ?? liveVoiceNewsReader;
   const keepExchange = deps.keepExchange ?? keepVoiceExchange;
+  const lookUpName = deps.lookUpName ?? lookUpNameForVoice;
   const askLife =
     deps.askLife ??
     (async (
@@ -503,6 +513,24 @@ export function createLiveVoiceManager(
         }
       };
 
+      const onLookUpName = async (rawParams: unknown): Promise<unknown> => {
+        const parsed = LookUpNameParamsSchema.safeParse(rawParams);
+        if (!parsed.success) {
+          throw new PluginHostRpcError(
+            -32_602,
+            "invalid params: expected { name }"
+          );
+        }
+        if (isEnded || (parsed.data.conversation ?? id) !== id) {
+          throw new PluginHostRpcError(
+            -32_003,
+            "host.lookUpName is allowed only inside its own open conversation"
+          );
+        }
+        lastActivityAt = clock().getTime();
+        return { names: await lookUpName(parsed.data.name) };
+      };
+
       const handleNotification = (method: string, params: unknown): void => {
         if (isEnded || !isObject(params)) return;
         if (params.conversation !== id) return;
@@ -583,7 +611,7 @@ export function createLiveVoiceManager(
             target.settings,
             target.installId,
             target.secrets,
-            { onAskLife, onExit, onNotification },
+            { onAskLife, onExit, onLookUpName, onNotification },
             startTimeoutMs
           ),
           readContext(),
@@ -609,7 +637,6 @@ export function createLiveVoiceManager(
             conversation: id,
             greets,
             instructions: context.instructions,
-            names: context.names,
           },
           startTimeoutMs
         );

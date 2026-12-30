@@ -176,7 +176,7 @@ class LiveVoicePluginCardPictures : Pictures() {
                         buildJsonObject {
                             put("icon", "chat")
                             put("title", "Sees your Life chat")
-                            put("detail", "Recent messages and your contacts’ names")
+                            put("detail", "Recent messages, and names close to one you say")
                         },
                     )
                     add(

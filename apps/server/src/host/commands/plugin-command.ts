@@ -79,7 +79,7 @@ function approvalContextOf(info: InstalledPluginInfo): string {
       : []),
     ...(info.capabilities?.includes("live_voice") === true
       ? [
-          "During a voice conversation, receives microphone audio, your recent Life messages and those that come meanwhile, contact names and Life's answers.",
+          "During a voice conversation, receives microphone audio, your recent Life messages and those that come meanwhile, Life's answers and the names a name you say sounds like.",
         ]
       : []),
     `Plugin: ${info.name ?? id} (${id})`,

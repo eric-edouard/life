@@ -5,12 +5,6 @@
 
     @MainActor
     enum E2ELiveVoice {
-        static let demoInfo = LiveVoiceInfo(
-            id: "gemini-live",
-            name: "Gemini Live",
-            appearance: IntegrationAppearance(accent: .solid("#8AB4F8"), symbol: "wave")
-        )
-
         static let demoVoices: [LiveVoiceVoice] = [
             LiveVoiceVoice(
                 id: "aoede", name: "Aoede", detail: "Soft, calm, and soothing",
@@ -96,9 +90,12 @@
             return list
         }()
 
+        /// `E2E_LIVE_VOICE`: the id of the plugin he talks through, one of the scenario's.
         static func configureIfRequested(_ life: LifeStore) {
-            guard ProcessInfo.processInfo.environment["E2E_LIVE_VOICE"] == "1" else { return }
-            life.liveVoiceInfo = demoInfo
+            guard let plugin = ProcessInfo.processInfo.environment["E2E_LIVE_VOICE"] else { return }
+            life.liveVoiceInfo = LiveVoiceInfo(
+                id: plugin, name: "Live voice",
+                appearance: IntegrationAppearance(accent: .solid("#8AB4F8"), symbol: "wave"))
             life.liveVoiceDemoDriver = (ScriptedLiveVoiceNetwork(), ScriptedLiveVoiceAudio())
             life.liveVoiceVoices.demo = demoVoicesLarge
         }

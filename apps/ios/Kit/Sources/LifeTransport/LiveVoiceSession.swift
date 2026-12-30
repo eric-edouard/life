@@ -81,6 +81,10 @@ public final class LiveVoiceSession {
     public private(set) var step: String?
     public var problem: Problem?
 
+    /// The phone's microphone is this conversation's now; `hearing` says since when, and when before.
+    public private(set) var isHearing = false
+    @ObservationIgnored nonisolated public let hearing = LiveVoiceHearing()
+
     public var isOpen: Bool { phase == .starting || phase == .active || phase == .draining }
 
     /// Called whenever `asked` or `answered` arrives so the thread refreshes.
@@ -199,6 +203,7 @@ public final class LiveVoiceSession {
                 await audio.stop()
                 return
             }
+            self.setHearing(true)
             do {
                 try await network.stream(greets: greets) { [weak self] event in
                     self?.handle(event, generation: gen)
@@ -319,6 +324,12 @@ public final class LiveVoiceSession {
         }
     }
 
+    private func setHearing(_ isOn: Bool) {
+        guard isOn != isHearing else { return }
+        isHearing = isOn
+        if isOn { hearing.opened(at: .now) } else { hearing.closed(at: .now) }
+    }
+
     private func syncPlaybackQuiet() {
         let active = pendingPlaybackCount > 0
         guard active != isReportingPlayback else { return }
@@ -341,6 +352,7 @@ public final class LiveVoiceSession {
         screenTask?.cancel()
         screenTask = nil
         audio?.stopCapture()
+        setHearing(false)
         if !unsent.isEmpty {
             onRestoreUnsentTexts?(unsent)
         }
@@ -539,6 +551,7 @@ public final class LiveVoiceSession {
             notifyPlayback?(false)
         }
         isMicAboveNoiseFloor = false
+        setHearing(false)
         phase = .idle
         speaker = .idle
         words = ""

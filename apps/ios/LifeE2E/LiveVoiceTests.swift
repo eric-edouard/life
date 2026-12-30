@@ -37,6 +37,9 @@ import XCTest
 
         let mute = app.buttons[AID.liveVoiceMute].firstMatch
         appears(mute, "mute button")
+        let settings = app.buttons[AID.liveVoiceSettings].firstMatch
+        appears(settings, "the voice's settings, left of the microphone")
+        XCTAssertLessThanOrEqual(settings.frame.maxX, mute.frame.minX)
         tapAtRest(mute)
 
         let end = app.buttons[AID.liveVoiceEnd].firstMatch
@@ -44,5 +47,20 @@ import XCTest
         tapAtRest(end)
         vanishes(bar, "live voice bar closes on End")
         appears(dictate, "microphone returns after End")
+    }
+
+    func testGearOpensTheRunningPluginsPage() {
+        app.launchEnvironment["E2E_LIVE_VOICE"] = "weather"
+        launch("PLUG1")
+        let talk = app.buttons["Talk with Life"].firstMatch
+        appears(talk, "voice button")
+        tapAtRest(talk)
+        let settings = app.buttons[AID.liveVoiceSettings].firstMatch
+        appears(settings, "the voice's settings")
+        tapAtRest(settings)
+        appears(text("Chats it sees"), "the plugin's own page")
+        // Reading a page ends nothing: the conversation is still there on the way back.
+        app.navigationBars.buttons.firstMatch.tap()
+        appears(app.buttons[AID.liveVoiceEnd].firstMatch, "the same conversation")
     }
 }

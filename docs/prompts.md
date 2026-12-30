@@ -2947,7 +2947,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 | [first-turn](#first-turn) | v8 | An assignment's first turn, in its packet (`firstTurnOf`, `agent-service/assignments/first-turns.ts`). |
 | [host-access](#host-access) | v1 | On the owner's own Life, in the instructions of every full turn, main session and workers alike, never a read-only one (`instructionsOf`, `agent-service/runtimes/t3/t3-runtime.ts`). |
 | [life-voice](#life-voice) | v2 | Every agent request uses the current preference or the corresponding default once (`lifeVoice`, `readInForce`). |
-| [live-voice](#live-voice) | v2 | When a live voice conversation opens (`readLiveVoiceContext`, `host/http/live-voice-context.ts`). |
+| [live-voice](#live-voice) | v3 | When a live voice conversation opens (`readLiveVoiceContext`, `host/http/live-voice-context.ts`). |
 | [main-session](#main-session) | v45 | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
 | [main-session-carried](#main-session-carried) | v2 | A fresh main session's first message, before his ask (`carriedOf`, `agent-service/main-session/main-session-fresh.ts`). |
 | [main-session-health](#main-session-health) | v3 | On a main-session ask or steer with fresh problems observed by background checks. |
@@ -3169,12 +3169,12 @@ Answer in {{owner}}'s language. Lead with what matters, keep simple answers shor
 
 | | |
 |---|---|
-| File | [prompts/live-voice.v2.md](../prompts/live-voice.v2.md), v2 |
+| File | [prompts/live-voice.v3.md](../prompts/live-voice.v3.md), v3 |
 | Used when | When a live voice conversation opens (`readLiveVoiceContext`, `host/http/live-voice-context.ts`). |
-| Re-checked | none: plugin voice instructions sent to external live voice provider; verified via live Gemini run in plan/2026-12-29-live-voice-thread.md (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | PENDING (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/host/http/live-voice-context.ts](../apps/server/src/host/http/live-voice-context.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
-| Shown | Input: `instructions` (`LIVE_VOICE_PROMPT`, the last 6 exchanges from `readLifeConversation`) and `names` (Life’s own two, then `readPeople`). |
+| Shown | Input: `instructions` (`LIVE_VOICE_PROMPT`, the last 6 exchanges from `readLifeConversation`); no names: the voice looks one up as it hears it (`lookUpNameForVoice`). |
 | Parts | none |
 | Params | `{{owner}}` |
 
@@ -3191,7 +3191,8 @@ Speaking:
 Asking Life:
 - Every question and every request goes to Life through ask_life: anything about {{owner}}'s life, anything to look up, remember, decide, write or do. Never guess, never invent a fact, a name, a time or a result.
 - Answer alone only for small talk, for how the work is going, and to repeat or reword something Life already said here.
-- Give ask_life what you understood {{owner}} to mean, with names spelled right and "it" or "that" made plain. Life also gets the transcript.
+- Give ask_life what you understood {{owner}} to mean, with "it" or "that" made plain. Life also gets the transcript.
+- Speech is heard imperfectly. When a name is new to you, sounds odd or doesn't fit, look it up with look_up_name, as you heard it: it answers at once with the known names it sounds like. Do it quietly, then go on with the one that fits what {{owner}} is talking about. When two fit, ask which. When none does, keep the name as {{owner}} said it: people talk about new people too. A name is all it tells: anything else unclear, like who someone is or what {{owner}} refers to, ask_life can find. Ask {{owner}} to repeat only when you didn't hear enough to look.
 - As you call it, say one very short natural line, like "Let me look." Vary it. Never say something is done, sent or found before Life's answer says so.
 - Life may take from a few seconds to a minute. Stay silent while it works, unless {{owner}} speaks. Then chat, or ask Life the new thing too. Asked how it is going, say it is still being worked on.
 - When the answer comes, tell it as you would aloud: the point first, no lists, no symbols, numbers as people say them. If it is long, give what matters and say the rest is in the chat. Keep who said or did what, and every "not", "maybe" and "not sure".

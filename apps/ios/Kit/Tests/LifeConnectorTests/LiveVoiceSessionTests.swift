@@ -884,6 +884,94 @@ struct LiveVoiceSessionTests {
         network.finishStream()
     }
 
+    @Test("the phone hears from the moment its microphone opens until the conversation ends, by time")
+    @MainActor
+    func hearsOnlyWhileTheMicrophoneIsOpen() async {
+        let network = FakeLiveVoiceNetwork()
+        let audio = FakeLiveVoiceAudio()
+        audio.suspendStart = true
+        let session = LiveVoiceSession()
+        let before = Date.now
+        session.start(greets: true, network: network, audio: audio)
+        await waitUntil { audio.startEntered }
+        // Not open yet: the pendant still listens.
+        #expect(!session.isHearing && !session.hearing.overlaps(before..<Date.now.addingTimeInterval(60)))
+        audio.resumeStart()
+        await waitUntil { session.isHearing }
+        let opened = Date.now
+        #expect(session.hearing.overlaps(before..<opened.addingTimeInterval(1)))
+        // Words that ended before it opened stay the pendant's.
+        #expect(!session.hearing.overlaps(before.addingTimeInterval(-5)..<before))
+        session.end()
+        #expect(!session.isHearing)
+        let after = Date.now
+        #expect(!session.hearing.overlaps(after.addingTimeInterval(1)..<after.addingTimeInterval(5)))
+        // What was said to it a moment ago is still its own.
+        #expect(session.hearing.overlaps(before..<after.addingTimeInterval(1)))
+        network.finishStream()
+    }
+
+    @Test("a refused microphone leaves every word to the pendant")
+    @MainActor
+    func refusedMicrophoneHearsNothing() async {
+        let network = FakeLiveVoiceNetwork()
+        let audio = FakeLiveVoiceAudio()
+        audio.shouldDenyPermission = true
+        let session = LiveVoiceSession()
+        let before = Date.now
+        session.start(greets: true, network: network, audio: audio)
+        await waitUntil { session.problem == .micDenied }
+        #expect(!session.isHearing && !session.hearing.overlaps(before..<Date.now.addingTimeInterval(60)))
+        network.finishStream()
+    }
+
+    @Test("goodbye gives the pendant back its ears while the last sound plays")
+    @MainActor
+    func goodbyeStopsHearing() async {
+        let network = FakeLiveVoiceNetwork()
+        let audio = FakeLiveVoiceAudio()
+        let session = LiveVoiceSession(goodbyeDrainCap: .seconds(10))
+        session.start(greets: false, network: network, audio: audio)
+        await waitUntil { audio.started }
+        network.emit(.ready(conversation: "lv_bye", speed: 1.0))
+        network.emit(.sound(pcm: Data([0x01, 0x02])))
+        await waitUntil { audio.playedChunks.count == 1 }
+        #expect(session.isHearing)
+        network.emit(.ended(reason: .goodbye, message: nil))
+        await waitUntil { session.phase == .draining }
+        #expect(session.isOpen && !session.isHearing)
+        audio.finishAllPlayback()
+        network.finishStream()
+    }
+
+    @Test("only a fresh spoken ask to talk moves the conversation to this phone")
+    @MainActor
+    func spokenAskToTalk() throws {
+        let now = Date(timeIntervalSince1970: 1_767_000_000)
+        func ask(_ id: Int, secondsAgo: TimeInterval, wake: Bool = true, talks: Bool = true) throws -> ThreadWireEntry {
+            let at = now.addingTimeInterval(-secondsAgo).ISO8601Format()
+            let json = """
+                {"id": \(id), "at": "\(at)", "words": "Let’s talk", "answer": "Sure.", "answeredAt": "\(at)",
+                 "handed": [], "reactions": [], "refs": [], "startsLiveVoice": \(talks)
+                 \(wake ? #", "wakeStart": "\#(at)""# : "")}
+                """
+            return try JSONDecoder.wire.decode(ThreadWireEntry.self, from: Data(json.utf8))
+        }
+        func told(_ entries: [ThreadWireEntry]) -> [Int] {
+            let thread = LifeThread(api: FakeLife(), cache: nil, now: { now })
+            var told: [Int] = []
+            thread.onSpokenLiveVoiceAsk = { told.append($0) }
+            thread.adopt(entries)
+            return told
+        }
+        #expect(try told([ask(1, secondsAgo: 5)]) == [1])
+        #expect(try told([ask(1, secondsAgo: 90)]).isEmpty)
+        #expect(try told([ask(1, secondsAgo: 5, wake: false)]).isEmpty)
+        #expect(try told([ask(1, secondsAgo: 5, talks: false)]).isEmpty)
+        // One older than the newest still counts; it is the newest such ask that does.
+        #expect(try told([ask(1, secondsAgo: 30), ask(2, secondsAgo: 5), ask(3, secondsAgo: 1, talks: false)]) == [2])
+    }
+
     @Test("ThreadWireEntry decodes with and without voiceExchange")
     @MainActor
     func decodesThreadEntryWithAndWithoutVoiceExchange() throws {

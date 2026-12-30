@@ -280,6 +280,7 @@ internal fun PluginVoicePickerPage(
     val view = model.view
     val setting = view?.setting(settingKey)
     val titleText = setting?.label ?: "Voice"
+    val talk by app.store.liveVoice.state.collectAsStateWithLifecycle()
 
     PageFrame(app, titleText, field = { AskForChange(app, SettingsAsk.home) }) { padding ->
         if (view == null) {
@@ -296,6 +297,8 @@ internal fun PluginVoicePickerPage(
                 model = model,
                 api = app.store::api,
                 contentPadding = padding,
+                isTalking = talk.isLive,
+                onEndTalk = { app.store.liveVoice.end() },
                 onOpenLanguages = { options, currentLanguage ->
                     app.pages.open(
                         PluginVoiceLanguagePage(

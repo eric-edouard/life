@@ -168,10 +168,10 @@ const checks: Record<string, () => void> = {
         "public static var bar: Glass { .regular",
         CLEAR_BAR_RECIPE,
       ],
-      ["Life/Field/AskField", "ComposerGlass {", FROSTED_GLASS],
+      ["Life/Field/AskField", "ComposerGlass(", FROSTED_GLASS],
       [
         "Life/Field/ComposerGlass",
-        ".barGlass(in: .rect(cornerRadius: Metrics.Radius.pill))",
+        ".glassEffect(isOverWords ? .overWords : .bar, in: .rect(cornerRadius: Metrics.Radius.pill))",
         FROSTED_GLASS,
       ],
       [
@@ -181,7 +181,7 @@ const checks: Record<string, () => void> = {
       ],
       [
         "Life/Messaging/NewMessagesPill",
-        ".glassEffect(.bar.interactive(), in: .capsule)",
+        ".glassEffect((words == nil ? Glass.bar : .overWords).interactive(), in: .capsule)",
         FROSTED_GLASS,
       ],
       [
@@ -847,7 +847,7 @@ describe("composer", () => {
       ".glassEffect(glass.interactive(isEnabled), in: .capsule)"
     );
     expect(app("Messaging/NewMessagesPill")).toContain(
-      ".glassEffect(.bar.interactive(), in: .capsule)"
+      ".glassEffect((words == nil ? Glass.bar : .overWords).interactive(), in: .capsule)"
     );
   });
 

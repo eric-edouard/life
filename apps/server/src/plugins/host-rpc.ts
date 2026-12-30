@@ -367,10 +367,10 @@ export async function dispatchPluginHostCall(
   if (method === "host.deleteAnnotation") {
     return handleDeleteAnnotation(pluginId, capabilities, params, dataRoot);
   }
-  if (method === "host.askLife") {
+  if (method === "host.askLife" || method === "host.lookUpName") {
     throw new PluginHostRpcError(
       -32_003,
-      "host.askLife is allowed only inside an open live voice conversation"
+      `${method} is allowed only inside an open live voice conversation`
     );
   }
   throw new PluginHostRpcError(-32_601, "method not found");

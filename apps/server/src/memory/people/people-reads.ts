@@ -3,12 +3,14 @@ import { directoryPartiesOf, OWNER } from "../identity/read-truth";
 import type { PeopleReads } from "../index/memory-reads";
 import { readUnitsFor } from "../units/read-units";
 import { UNKNOWN } from "../units/units";
+import { namesHeardAs } from "./names-heard";
 import type { People, Shown } from "./read-people";
-import { aboutNow, readUnresolvedPeople } from "./read-people";
+import { aboutNow, nameable, readUnresolvedPeople } from "./read-people";
 import { chatHandles } from "./who";
 
 // Observations as people read them today: the shown ones with who they are about now (`aboutNow`), and the indexed
-// readers' view of the people fold (`PeopleReads`), which the index (below people) is given by its callers.
+// readers' view of the people fold (`PeopleReads`), which the index (below people) is given by its callers. And the names
+// one said aloud sounds like (`namesOnFileHeardAs`).
 
 /** The indexed readers' view of `people` (`PeopleReads`): its corrections and `refOf`, and `projectObservationsNow` over it. */
 export const peopleReadsOf = (people: People): PeopleReads<Shown> => ({
@@ -41,4 +43,17 @@ export async function projectObservationsNow(
     people,
     chatHandles(units)
   );
+}
+
+/** The people, organizations and projects `said` sounds like, their names alone, nearest first; none that `isHidden`. */
+export function namesOnFileHeardAs(
+  said: string,
+  people: People,
+  isHidden: (ref: string) => boolean
+): string[] {
+  const known = [
+    ...nameable(people).filter((p) => !isHidden(`person:${p.id}`)),
+    ...people.truth.projects.map((p) => ({ aliases: [], name: p.name })),
+  ];
+  return namesHeardAs(said, known).map((p) => p.name);
 }

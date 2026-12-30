@@ -1,6 +1,7 @@
 import AudioPipeline
 import CaptureTypes
 import LifeThreadState
+import LifeTransport
 import LifeUI
 import SwiftUI
 
@@ -15,15 +16,17 @@ struct WorkingLine: View {
     @Environment(CaptureStore.self) private var capture
     @Environment(SyncStore.self) private var sync
     @Environment(PlaybackStore.self) private var playback
+    /// None in a preview.
+    @Environment(LiveVoiceSession.self) private var talk: LiveVoiceSession?
 
     /// Still true for the padding after `isDeaf` ends: what the pendant hears then is kept from every ask too.
     @State private var wasDeaf = false
 
-    /// A dictation, a recording played out loud or a paused pendant: his words would go to no ask.
+    /// A dictation, a live conversation, a recording played out loud or a paused pendant: his words would go to no ask.
     private var isDeaf: Bool {
         switch capture.status.recording {
         case .paused, .pauseRequested: true
-        default: sync.isDictating || playback.isHeardByPendant
+        default: sync.isDictating || talk?.isHearing == true || playback.isHeardByPendant
         }
     }
 

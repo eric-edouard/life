@@ -37,8 +37,7 @@ class NewWords {
     private var length = 0
 
     /** Notes the words past the last length, which start once those before them are in, never more than a sweep behind. */
-    fun grew(to: Int, now: Long) {
-        val from = length
+    fun grew(to: Int, now: Long, from: Int = length) {
         length = to
         // Written over (a link's address folding away): what stood past there is no more.
         fresh = fresh.filter { it.ends + FADE > now && (to >= from || it.to <= to) }

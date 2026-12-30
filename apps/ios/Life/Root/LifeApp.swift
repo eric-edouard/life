@@ -366,10 +366,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         }
         if let library {
             let sync = self.sync
+            // Words said to a live conversation on this phone are its own, never also a "Hey Life" ask.
+            let live = life.liveVoiceSession.hearing
             capture.heyLifeDetector.setIsQuiet(
-                now: { range, _ in sync.isDictatingNow || library.isQuietNow(overlapping: range) },
+                now: { range, _ in
+                    sync.isDictatingNow || live.overlaps(range.dates) || library.isQuietNow(overlapping: range)
+                },
                 full: { range, _ in
-                    if sync.isDictatingNow { return true }
+                    if sync.isDictatingNow || live.overlaps(range.dates) { return true }
                     do {
                         return try await library.isQuiet(overlapping: range)
                     } catch {
@@ -379,13 +383,18 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 })
             let quiet = SpokenAskLiveAudio.QuietGuard(
                 isActiveDictation: { _ in sync.isDictatingNow },
-                quietRanges: { library.recentQuietRanges(overlapping: $0) })
+                quietRanges: { range in
+                    library.recentQuietRanges(overlapping: range)
+                        + live.ranges(overlapping: range.dates).map {
+                            CaptureInstant($0.lowerBound)..<CaptureInstant($0.upperBound)
+                        }
+                })
             capture.heyLifeLiveWords.setQuietGuard(quiet)
             capture.pressAudio.setQuietGuard(quiet)
             HeyLifeCue.isQuietRange = {
                 let now = Date.now
                 let span = CaptureInstant(now)..<CaptureInstant(now.addingTimeInterval(1))
-                return sync.isDictatingNow || library.isQuietNow(overlapping: span)
+                return sync.isDictatingNow || live.overlaps(span.dates) || library.isQuietNow(overlapping: span)
             }
         }
         Task { await HeyLifeCue.refreshNotificationSoundSetting() }
@@ -516,6 +525,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     private func makeHeyLifeRun() -> HeyLifeRun {
         let (capture, sync, library, thread, api) = (capture, sync, library, life.thread, life.api)
         let (words, voice) = (capture.heyLifeLiveWords, capture.heyLifeDetector.voice)
+        let live = life.liveVoiceSession.hearing
         return HeyLifeRun(
             HeyLifeRun.Needs(
                 now: { .now },
@@ -524,9 +534,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 shown: { thread.heyLife.shown },
                 isDictating: { sync.isDictating },
                 isQuiet: { span in
-                    library?.isQuietNow(
-                        overlapping: CaptureInstant(span.lowerBound)..<CaptureInstant(span.upperBound))
-                        == true
+                    live.overlaps(span)
+                        || library?.isQuietNow(
+                            overlapping: CaptureInstant(span.lowerBound)..<CaptureInstant(span.upperBound))
+                            == true
                 },
                 listen: { [weak self] isOn in
                     guard isOn else { return capture.heyLifeDetector.setOnLevel(nil) }
@@ -594,8 +605,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     /// the async handoff window between the background detector and an opening dictation.
     private func isWakeSuppressed(start: Date, end: Date) async -> Bool {
         if sync.isDictating { return true }
-        guard let library else { return false }
         let span = CaptureInstant(min(start, end))..<CaptureInstant(max(start, end))
+        if life.liveVoiceSession.hearing.overlaps(span.dates) { return true }
+        guard let library else { return false }
         do {
             return try await library.isQuiet(overlapping: span)
         } catch {
@@ -801,5 +813,6 @@ extension View {
             .environment(life.peopleStore).environment(life.personStore).environment(life.personReachStore)
             .environment(life.mattersStore).environment(life.projectsStore)
             .environment(life.linksStore).environment(life.connectedLivesStore).environment(life.liveVoiceVoices)
+            .environment(life.liveVoiceSession)
     }
 }

@@ -35,7 +35,7 @@ const CAPABILITY_FACTS: Record<PluginCapability, readonly PluginFact[]> = {
       title: "Hears you",
     },
     {
-      detail: "Recent messages and your contacts’ names",
+      detail: "Recent messages, and names close to one you say",
       icon: "chat",
       title: "Sees your Life chat",
     },

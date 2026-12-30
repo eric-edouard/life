@@ -1,5 +1,5 @@
 // Zero-dependency Bun stdio JSON-RPC live_voice plugin for Google Gemini Live.
-// Privacy: sends microphone audio, recent exchanges with Life, what lands in the Life chat meanwhile, contact names and Life answers to generativelanguage.googleapis.com during a live voice conversation; turn off by disabling or removing the gemini-live plugin.
+// Privacy: sends microphone audio, recent exchanges with Life, what lands in the Life chat meanwhile, the names a name said aloud sounds like and Life answers to generativelanguage.googleapis.com during a live voice conversation; turn off by disabling or removing the gemini-live plugin.
 
 import { createInterface } from "node:readline";
 
@@ -263,7 +263,6 @@ export class GeminiLiveSession {
   private readonly instructions: string;
   private readonly io: LiveVoiceIO;
   private isModelSpeaking = false;
-  private readonly names: readonly string[];
   private pendingAsks = 0;
   private pendingGoodbye = false;
   private playbackEndMs = 0;
@@ -291,7 +290,6 @@ export class GeminiLiveSession {
     greets: boolean;
     instructions: string;
     io: LiveVoiceIO;
-    names: readonly string[];
     settings: PluginSettings;
   }) {
     this.apiKey = params.apiKey;
@@ -299,7 +297,6 @@ export class GeminiLiveSession {
     this.greets = params.greets;
     this.instructions = params.instructions;
     this.io = params.io;
-    this.names = params.names.slice(0, 100);
     this.settings = params.settings;
     this.speed = SPEED_MAP[params.settings.speed] ?? 1;
   }
@@ -335,8 +332,8 @@ export class GeminiLiveSession {
           },
           thinkingConfig: { thinkingLevel: "MINIMAL" },
         },
-        inputAudioTranscription:
-          this.names.length > 0 ? { customVocabulary: [...this.names] } : {},
+        // No `customVocabulary`: a hint the transcriber can write down as his words.
+        inputAudioTranscription: {},
         model: MODEL,
         outputAudioTranscription: {},
         realtimeInputConfig: {
@@ -372,6 +369,22 @@ export class GeminiLiveSession {
                     },
                   },
                   required: ["words"],
+                  type: "OBJECT",
+                },
+              },
+              {
+                // Blocking: it answers in milliseconds, and the voice needs the name before it goes on.
+                description:
+                  "Look up the name of a person, organization or project the user said, as you heard it. Answers at once with the known names that sound like it, best first.",
+                name: "look_up_name",
+                parameters: {
+                  properties: {
+                    name: {
+                      description: "The name as you heard it.",
+                      type: "STRING",
+                    },
+                  },
+                  required: ["name"],
                   type: "OBJECT",
                 },
               },
@@ -675,6 +688,8 @@ export class GeminiLiveSession {
         if (name === "ask_life") {
           this.turnAsked = true;
           void this.handleAskLifeCall(callId, args);
+        } else if (name === "look_up_name") {
+          void this.handleLookUpNameCall(callId, args);
         } else if (name === "end_conversation") {
           this.handleEndConversationCall(callId);
         }
@@ -761,6 +776,30 @@ export class GeminiLiveSession {
         this.finishAndNotify("goodbye");
       }
     }
+  }
+
+  private async handleLookUpNameCall(
+    callId: string,
+    args: Record<string, unknown>
+  ): Promise<void> {
+    let found: Record<string, unknown>;
+    try {
+      const result = await this.io.callHost("host.lookUpName", {
+        conversation: this.conversation,
+        name: args.name,
+      });
+      found = isRecord(result) ? result : { names: [] };
+    } catch (error) {
+      found = { error: error instanceof Error ? error.message : String(error) };
+    }
+    if (this.closed) return;
+    this.sendJson({
+      toolResponse: {
+        functionResponses: [
+          { id: callId, name: "look_up_name", response: found },
+        ],
+      },
+    });
   }
 
   private async handleAskLifeCall(
@@ -982,7 +1021,6 @@ export async function synthesizeGeminiSample(
       },
       wsBase,
     },
-    names: [],
     settings: {
       language,
       softTicks: false,
@@ -1127,9 +1165,6 @@ function runStdioServer(): void {
         typeof params.conversation === "string" ? params.conversation : "";
       const instructions =
         typeof params.instructions === "string" ? params.instructions : "";
-      const names = Array.isArray(params.names)
-        ? params.names.filter((n): n is string => typeof n === "string")
-        : [];
       const greets = params.greets === true;
       const session = new GeminiLiveSession({
         apiKey: key,
@@ -1137,7 +1172,6 @@ function runStdioServer(): void {
         greets,
         instructions,
         io: { callHost, notify },
-        names,
         settings,
       });
       active = session;

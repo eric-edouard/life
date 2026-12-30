@@ -28,6 +28,7 @@ extension CaptureInstant {
 extension Range where Bound == CaptureInstant {
     /// Length in milliseconds.
     public var millis: Int64 { lowerBound.distance(to: upperBound) }
+    public var dates: Range<Date> { lowerBound.date..<upperBound.date }
 }
 
 /// A stretch of capture time recorded in an audio file, starting `fileMillis` into it. The file plays linearly

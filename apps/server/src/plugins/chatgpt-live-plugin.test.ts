@@ -162,7 +162,6 @@ describe("chatgpt-live plugin", () => {
         tickIntervalMs: 20,
         wsBase: `ws://127.0.0.1:${server.port}`,
       },
-      names: ["Nora", "Sam"],
       settings: {
         language: "French",
         softTicks: true,
@@ -186,7 +185,6 @@ describe("chatgpt-live plugin", () => {
     expect(asRecord(audioCfg.input).transcription).toEqual({
       language: "fr",
       model: "gpt-4o-mini-transcribe",
-      prompt: "Nora, Sam",
     });
 
     const ws = sockets[0];
@@ -573,47 +571,50 @@ describe("chatgpt-live plugin", () => {
     ).rejects.toThrow("Invalid API key");
   });
 
-  test("caps transcription.prompt at OpenAI's 1024-char limit on whole contact names", async () => {
-    let capturedPrompt = "";
+  test("an unclear name is looked up inside the turn: his words still reach Life with the ask that follows", async () => {
+    const sent: Record<string, unknown>[] = [];
+    let socket: Bun.ServerWebSocket | undefined;
     const server = Bun.serve({
-      fetch(req, srv) {
-        if (srv.upgrade(req)) return undefined;
-        return new Response("not ws", { status: 400 });
-      },
+      fetch: (req, srv) =>
+        srv.upgrade(req) ? undefined : new Response("not ws", { status: 400 }),
       port: 0,
       websocket: {
         message(ws, raw) {
-          const parsed: unknown = JSON.parse(String(raw));
-          const msg = asRecord(parsed);
+          const msg = asRecord(JSON.parse(String(raw)));
+          sent.push(msg);
           if (msg.type === "session.update") {
-            const audio = asRecord(asRecord(msg.session).audio);
-            const tx = asRecord(asRecord(audio.input).transcription);
-            capturedPrompt = typeof tx.prompt === "string" ? tx.prompt : "";
             ws.send(JSON.stringify({ type: "session.updated" }));
           }
         },
         open(ws) {
+          socket = ws;
           ws.send(JSON.stringify({ type: "session.created" }));
         },
       },
     });
     servers.push(server);
-
-    const longNames = Array.from(
-      { length: 100 },
-      (_, i) => `Alexander Bartholomew-Montgomery ${i}`
-    );
+    const asked: unknown[] = [];
+    const told: { method: string; params: unknown }[] = [];
     const session = new ChatGPTLiveSession({
       apiKey: "sk-test",
-      conversation: "lv_cap",
+      conversation: "lv_name",
       greets: false,
       instructions: "You are Life.",
       io: {
-        callHost: () => Promise.resolve({}),
-        notify: () => undefined,
+        askLifeHeardWaitMs: 0,
+        callHost: (method, params) => {
+          asked.push({ method, params });
+          return Promise.resolve(
+            method === "host.lookUpName"
+              ? { names: ["Yannick Kowalczyk"] }
+              : { text: "He said yes." }
+          );
+        },
+        notify: (method, params) => {
+          told.push({ method, params });
+        },
         wsBase: `ws://127.0.0.1:${server.port}`,
       },
-      names: longNames,
       settings: {
         language: "Automatic",
         softTicks: false,
@@ -622,12 +623,79 @@ describe("chatgpt-live plugin", () => {
       },
     });
     await session.start();
-    session.end();
+    const says = async (...events: Record<string, unknown>[]) => {
+      for (const event of events) socket?.send(JSON.stringify(event));
+      await Bun.sleep(20);
+    };
+    const call = (name: string, args: unknown) => ({
+      arguments: JSON.stringify(args),
+      call_id: `c_${name}`,
+      name,
+      type: "response.function_call_arguments.done",
+    });
+    const done = { response: { status: "completed" }, type: "response.done" };
+    const said = (delta: string) => ({
+      delta,
+      type: "response.output_audio_transcript.delta",
+    });
+    const heard = "Did Janik Kovalchik reply?";
+    await says(
+      { item_id: "i1", type: "input_audio_buffer.committed" },
+      {
+        item_id: "i1",
+        transcript: heard,
+        type: "conversation.item.input_audio_transcription.completed",
+      },
+      { type: "response.created" },
+      said("Let me see."),
+      call("look_up_name", { name: "Janik Kovalchik" }),
+      done
+    );
+    expect(asked).toEqual([
+      {
+        method: "host.lookUpName",
+        params: { conversation: "lv_name", name: "Janik Kovalchik" },
+      },
+    ]);
+    const output = sent
+      .map((m) => (typeof m.item === "object" ? asRecord(m.item) : {}))
+      .find((i) => i.type === "function_call_output");
+    expect(output?.output).toBe('{"names":["Yannick Kowalczyk"]}');
+    expect(sent.at(-1)?.type).toBe("response.create");
 
-    expect(capturedPrompt.length).toBeGreaterThan(900);
-    expect(capturedPrompt.length).toBeLessThanOrEqual(1_024);
-    for (const part of capturedPrompt.split(", ")) {
-      expect(longNames).toContain(part);
-    }
+    await says(
+      { type: "response.created" },
+      said("One second."),
+      call("ask_life", { words: "Did Yannick Kowalczyk reply?" }),
+      done
+    );
+    expect(asked.at(-1)).toEqual({
+      method: "host.askLife",
+      params: {
+        conversation: "lv_name",
+        reading: "Did Yannick Kowalczyk reply?",
+        words: heard,
+      },
+    });
+    expect(told.findLast((t) => t.method === "liveVoice.said")?.params).toEqual(
+      { conversation: "lv_name", text: "Let me see. One second." }
+    );
+    // Looked up for an ask, never kept as an answer of the voice's own.
+    expect(told.some((t) => t.method === "liveVoice.exchanged")).toBe(false);
+
+    // Two names in one breath: both found before the voice goes on, once.
+    const before = sent.length;
+    await says(
+      { type: "response.created" },
+      call("look_up_name", { name: "Janik" }),
+      call("look_up_name", { name: "Kovalchik" }),
+      done
+    );
+    expect(sent.slice(before).map((m) => m.type)).toEqual([
+      "conversation.item.create",
+      "conversation.item.create",
+      "response.create",
+    ]);
+    session.end();
   });
 });

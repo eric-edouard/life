@@ -22,6 +22,7 @@ struct PluginVoicePage: View {
     @Environment(LifeSettingsActions.self) private var actions
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LiveVoiceVoices.self) private var voices
+    @Environment(LiveVoiceSession.self) private var talk: LiveVoiceSession?
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -67,6 +68,12 @@ struct PluginVoicePage: View {
                         .frame(maxWidth: .infinity, alignment: .center)
                         .padding(.vertical, Metrics.Spacing.xl)
                 } else if !voices.all.isEmpty {
+                    if talk?.isOpen == true {
+                        Text("You’ll hear a new voice the next time you talk. Playing a sample ends this conversation.")
+                            .font(.line)
+                            .foregroundStyle(Palette.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     languageButton
                     filterChipsRow
                     voiceListContent

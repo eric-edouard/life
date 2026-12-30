@@ -1,5 +1,7 @@
 package com.ericedouard.life.livevoice
 
+import androidx.compose.ui.graphics.Color
+import com.ericedouard.life.ui.NewWords
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.settings.PluginVoiceCache
@@ -1159,6 +1161,29 @@ class LiveVoiceSessionTest {
             """{"conversation":"lv_1","screen":{"open":"dec_1","tab":"thread","visible":["dec_1"]}}""",
             buildLiveVoiceScreenBody("lv_1", AskedFrom(open = "dec_1", tab = "thread", visible = listOf("dec_1"))),
         )
+    }
+
+    @Test fun wordsGrowInPlaceAndOtherWordsAreAnotherRun() {
+        val his = Color(0xFFFFFFFF)
+        val life = Color(0xFF8AB4F8)
+        val first = LiveVoiceRun(0, "We leave early", his)
+        val long = "We leave early " + "and stop for lunch by the lake ".repeat(40)
+        assertEquals(LiveVoiceRun(0, "We leave early and stop", his), first.then("We leave early and stop", his))
+        // So many at once that nothing in sight stays: the old words fade as the new end comes in.
+        assertEquals(LiveVoiceRun(1, long, his), first.then(long, his))
+        // The transcriber heard the last word better.
+        assertEquals(0, first.then("We leave earlier on Friday", his).id)
+        assertEquals(1, first.then("Is it far?", his).id)
+        assertEquals(1, first.then("We leave early too", life).id)
+        assertEquals(14, keptWords("We leave early", long))
+        assertEquals(0, keptWords("", long))
+    }
+
+    @Test fun aChunkFadesInOnlyFromWhereItIsInSight() {
+        val words = NewWords()
+        words.grew(1_300, 0L, from = 1_150)
+        assertEquals(listOf(1_150 to 1_300), words.fresh.map { it.from to it.to })
+        assertTrue(words.fresh.single().ends <= NewWords.SWEEP)
     }
 
     @Test fun decodesThreadEntriesWithAndWithoutVoiceExchange() {

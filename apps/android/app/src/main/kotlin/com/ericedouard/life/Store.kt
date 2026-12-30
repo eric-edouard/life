@@ -463,14 +463,20 @@ class Store(private val context: Context) {
         ).resetWith { onPairingChanged(liveVoicePresence.load()) }
     }
 
-    internal fun startLiveVoiceFromAct() {
-        if (isAppInFront) liveVoice.start(greets = true)
+    private val liveVoiceAsksTaken = mutableSetOf<Pair<String?, Int>>()
+
+    /** He asked Life to talk, in thread entry `entry`: starts once, however many ways it reaches this phone (its own ask's answer, a
+     * read of the thread, a tap on its notification), so ending the conversation never opens it again. Only with the app in front. */
+    internal fun startLiveVoiceAskedIn(entry: Int) {
+        if (!isAppInFront || !liveVoice.state.value.isAvailable) return
+        val isNew = synchronized(liveVoiceAsksTaken) { liveVoiceAsksTaken.add(currentVoicePairingId() to entry) }
+        if (isNew) liveVoice.start(greets = true)
     }
 
     /** What stands in front of him now (`App.screenInFront`); nothing with no window up. */
     var readScreenInFront: (() -> AskedFrom?)? = null
     private val heyLifeAskTransport by lazy {
-        HeyLifeAskTransport(scope, ::api, { readScreenInFront?.invoke() }, onLiveVoiceAct = ::startLiveVoiceFromAct)
+        HeyLifeAskTransport(scope, ::api, { readScreenInFront?.invoke() }, onLiveVoiceAct = ::startLiveVoiceAskedIn)
     }
 
     private val liveAudio: HeyLifeAudioController = HeyLifeAudioController(
@@ -481,7 +487,7 @@ class Store(private val context: Context) {
         httpClientFor = { voiceHttp(it) },
         api = ::api,
         isPlaybackHeard = { playbackOrNull?.isHeardByPendant == true },
-        isDictating = { dictationCapture.isRecording || liveVoice.isConversationActive },
+        isDictating = { dictationCapture.isRecording || liveVoice.isHearing },
         quietOutbox = { quietOutbox },
         hapticsEnabled = { settings.phone.value.isHapticsOn != false },
         encodeOggOpus = { packets ->
@@ -824,7 +830,7 @@ class Store(private val context: Context) {
             receipt = { isPaused -> SystemPendantNotices(context).pressed(isPaused) },
             hurry = { UploadWorker.start(context, now = true) },
             clearReceipt = { SystemPendantNotices(context).clearPress() },
-            onLiveVoiceAct = ::startLiveVoiceFromAct,
+            onLiveVoiceAct = ::startLiveVoiceAskedIn,
             pressStatus = {
                 if (pendant.kind == com.ericedouard.life.pendant.PendantKind.Limitless) pendant.pressStatus?.await() else null
             },

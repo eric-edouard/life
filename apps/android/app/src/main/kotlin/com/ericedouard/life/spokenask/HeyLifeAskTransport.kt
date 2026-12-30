@@ -23,7 +23,7 @@ internal class HeyLifeAskTransport(
     private val scope: CoroutineScope,
     private val api: () -> LifeAPI?,
     private val readScreenInFront: () -> AskedFrom? = { null },
-    private val onLiveVoiceAct: () -> Unit = {},
+    private val onLiveVoiceAct: (entry: Int) -> Unit = {},
 ) {
     /** What stood in front of him as he said the wake of the ask heard now, kept for its words however late they go. In
      * memory alone: an ask the app no longer remembers names no screen, never the one in front by then. */
@@ -80,7 +80,7 @@ internal class HeyLifeAskTransport(
         return when (val result = AskResult.parse(raw)) {
             is AskResult.Reply -> {
                 if (result.acts.any { it is MainSessionAct.LiveVoice }) {
-                    scope.launch(Dispatchers.Main.immediate) { onLiveVoiceAct() }
+                    scope.launch(Dispatchers.Main.immediate) { onLiveVoiceAct(result.entry) }
                 }
                 HeyLifeSendOutcome.Answered(result.entry, result.text.lineSequence().firstOrNull()?.take(120))
             }

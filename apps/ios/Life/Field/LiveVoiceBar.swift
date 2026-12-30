@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Live voice bar drawn inside `ComposerGlass` above everything else in `AskField`:
 /// live words (his in `fg`, Life's in `ai`, idle `"Listening"` in `muted`, last lines kept in view),
-/// 24 level bars that move only while someone speaks, mute, and end.
+/// 24 level bars that move only while someone speaks, the voice's own settings, mute, and end.
 struct LiveVoiceBar: View {
     private static let wordsMinHeight: CGFloat = 50
     private static let wordsMaxHeight: CGFloat = 98
@@ -15,6 +15,9 @@ struct LiveVoiceBar: View {
     let words: String
     let level: Float
     let isMuted: Bool
+    var isOpen = true
+    /// Opens the page of the plugin he talks through.
+    var openSettings: (() -> Void)?
     let toggleMute: () -> Void
     let end: () -> Void
 
@@ -44,29 +47,12 @@ struct LiveVoiceBar: View {
         }
     }
 
-    private var wordsText: some View {
-        Text(shownWords)
-            .font(.ownerMessage)
-            .foregroundStyle(wordsColor)
-            .frame(maxWidth: .infinity, minHeight: Self.wordsMinHeight, alignment: .bottomLeading)
-            .fixedSize(horizontal: false, vertical: true)
-            .animation(Motion.standard, value: wordsColor)
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            ViewThatFits(in: .vertical) {
-                wordsText
-                ScrollView(.vertical, showsIndicators: false) {
-                    wordsText
-                }
-                .defaultScrollAnchor(.bottom)
-                .frame(height: maxWordsHeight)
-            }
-            .frame(maxHeight: maxWordsHeight)
-            .padding(.top, Metrics.Spacing.xl)
-            .padding(.horizontal, Metrics.Spacing.l)
-            .accessibilityIdentifier(AID.liveVoiceWords)
+            LiveVoiceWords(shownWords, ink: wordsColor, isOpen: isOpen, heights: Self.wordsMinHeight...maxWordsHeight)
+                .padding(.top, Metrics.Spacing.xl)
+                .padding(.horizontal, Metrics.Spacing.l)
+                .accessibilityIdentifier(AID.liveVoiceWords)
 
             HStack(spacing: Metrics.Spacing.s) {
                 LiveVoiceLevelBars(
@@ -77,6 +63,23 @@ struct LiveVoiceBar: View {
                 )
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityHidden(true)
+
+                if let openSettings {
+                    Button {
+                        Haptics.play(.light)
+                        openSettings()
+                    } label: {
+                        Glyph(.settings, size: 20)
+                            .foregroundStyle(Palette.fg)
+                            .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
+                            .glassEffect(Glass.bar.interactive(), in: .circle)
+                            .frame(width: Metrics.Dictation.cardDiscMin, height: Metrics.tapTarget)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Voice settings")
+                    .accessibilityIdentifier(AID.liveVoiceSettings)
+                }
 
                 Button {
                     Haptics.play(.light)

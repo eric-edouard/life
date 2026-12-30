@@ -193,7 +193,7 @@ export const CATALOG: Record<string, Entry> = {
   "live-voice": {
     frame: "brief",
     input:
-      "Input: `instructions` (`LIVE_VOICE_PROMPT`, the last 6 exchanges from `readLifeConversation`) and `names` (Life’s own two, then `readPeople`).",
+      "Input: `instructions` (`LIVE_VOICE_PROMPT`, the last 6 exchanges from `readLifeConversation`); no names: the voice looks one up as it hears it (`lookUpNameForVoice`).",
     subgroup: "Briefs",
     when: "When a live voice conversation opens (`readLiveVoiceContext`, `host/http/live-voice-context.ts`).",
   },

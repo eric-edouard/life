@@ -202,7 +202,8 @@ test("live_voice approval card discloses audio, messages, names and answers, no 
   expect(ask.context).toContain("recent Life messages");
   expect(ask.context).toContain("those that come meanwhile");
   expect(ask.context).not.toContain("situation");
-  expect(ask.context).toContain("contact names");
+  expect(ask.context).not.toContain("contact names");
+  expect(ask.context).toContain("a name you say");
   expect(ask.context).toContain("Life's answers");
   // Words Life reads as Later would hide his no.
   expect(

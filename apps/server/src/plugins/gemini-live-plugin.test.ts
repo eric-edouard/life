@@ -156,7 +156,6 @@ describe("gemini-live plugin", () => {
         tickIntervalMs: 30,
         wsBase: `ws://127.0.0.1:${server.port}`,
       },
-      names: ["Nora", "Sam"],
       settings: {
         language: "English (UK)",
         softTicks: true,
@@ -180,6 +179,9 @@ describe("gemini-live plugin", () => {
       },
       model: "models/gemini-live-1",
     });
+    // No list of names a transcriber could write down as his words.
+    expect(setups[0]).toMatchObject({ inputAudioTranscription: {} });
+    expect(JSON.stringify(setups[0])).not.toContain("customVocabulary");
 
     const ws1 = sockets[0];
     if (ws1 === undefined) throw new Error("missing socket 1");
@@ -404,7 +406,6 @@ describe("gemini-live plugin", () => {
         },
         wsBase: `ws://127.0.0.1:${server.port}`,
       },
-      names: [],
       settings: {
         language: "Automatic",
         softTicks: false,
@@ -494,6 +495,30 @@ describe("gemini-live plugin", () => {
     expect(exchanges.splice(0)).toEqual([exchange("Nice.", "It is,")]);
     await says(said("Tom is in."), done);
     expect(exchanges).toEqual([]);
+
+    // A name is looked up inside the turn, which stays the voice's own.
+    sent.length = 0;
+    await says(heard("Is it Janik?"));
+    await calls("look_up_name");
+    answer?.({ names: ["Yannick"] });
+    await Bun.sleep(20);
+    expect(sent).toEqual([
+      {
+        toolResponse: {
+          functionResponses: [
+            {
+              id: "c",
+              name: "look_up_name",
+              response: { names: ["Yannick"] },
+            },
+          ],
+        },
+      },
+    ]);
+    await says(said("Yannick, yes."), done);
+    expect(exchanges.splice(0)).toEqual([
+      exchange("Is it Janik?", "Yannick, yes."),
+    ]);
 
     // News while it speaks wait for the end of its turn, and never ask for an answer.
     sent.length = 0;

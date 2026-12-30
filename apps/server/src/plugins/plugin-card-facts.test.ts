@@ -42,7 +42,7 @@ describe("plugin card", () => {
       PluginCard.parse(card).facts.map((f) => [f.title, f.detail])
     ).toEqual([
       ["Hears you", "Only while you talk with it"],
-      ["Sees your Life chat", "Recent messages and your contacts’ names"],
+      ["Sees your Life chat", "Recent messages, and names close to one you say"],
       ["Sends this to Google", "With your own key"],
       ["Runs on your computer", "Add only plugins you trust"],
     ]);

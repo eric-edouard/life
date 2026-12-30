@@ -6,31 +6,30 @@ import { join } from "node:path";
 import type { AuthInfo } from "@modelcontextprotocol/server";
 import { Hono } from "hono";
 
+import { LIFE_STATE_DIR } from "../../core/paths";
 import * as recentSleep from "../../memory/pages/recent-sleep";
 import * as situationReads from "../../memory/pages/situation-reads";
+import { nameable, readPeople } from "../../memory/people/read-people";
 import { dispatchPluginHostCall } from "../../plugins/host-rpc";
 import { writePluginSetting } from "../../plugins/plugin-settings";
 import {
   installPluginFromDir,
   setPluginEnabled,
 } from "../../plugins/plugin-state";
-import {
-  LiveVoiceEvent,
-  type LiveVoiceEvent as LiveVoiceEventType,
-} from "../../wire/live-voice";
+import { LiveVoiceEvent } from "../../wire/live-voice";
+import type { LiveVoiceEvent as LiveVoiceEventType } from "../../wire/live-voice";
 import * as macLink from "../connector/mac-link";
 import * as lifeThread from "../life-thread/life-thread";
 import type { Admitted } from "./auth";
 import {
   liveVoiceNewsReader,
+  lookUpNameForVoice,
   readThreadForVoice,
   readLiveVoiceContext,
   speechWordsOf,
 } from "./live-voice-context";
-import {
-  createLiveVoiceManager,
-  type LiveVoiceDeps,
-} from "./live-voice-conversation";
+import { createLiveVoiceManager } from "./live-voice-conversation";
+import type { LiveVoiceDeps } from "./live-voice-conversation";
 import { liveVoiceRoutes } from "./live-voice-routes";
 
 const ACCENT = ["#", "8A", "B4", "F8"].join("");
@@ -142,6 +141,16 @@ rl.on("line", async (line) => {
       }
       return;
     }
+    if (text.startsWith("LOOK_UP ")) {
+      const [, conversation, name] = text.split(" ");
+      try {
+        const res = await callHost("host.lookUpName", { conversation, name });
+        send({ jsonrpc: "2.0", method: "liveVoice.said", params: { conversation: conv, text: res.names.join(", ") } });
+      } catch (err) {
+        send({ jsonrpc: "2.0", method: "liveVoice.said", params: { conversation: conv, text: "ERR:" + err.message } });
+      }
+      return;
+    }
     if (text === "ASK_READING") {
       await callHost("host.askLife", { conversation: conv, reading: "Did Nora reply?", words: "Ask Leif did Nora reply" });
       return;
@@ -220,8 +229,7 @@ function makeApp(
 ) {
   const manager = createLiveVoiceManager({
     isPaired: () => true,
-    readContext: () =>
-      Promise.resolve({ instructions: "Be helpful.", names: ["Nora"] }),
+    readContext: () => Promise.resolve({ instructions: "Be helpful." }),
     ...deps,
   });
   const app = new Hono<Admitted>()
@@ -377,6 +385,49 @@ describe("live-voice routes and conversation manager", () => {
         words: "hi",
       })
     ).rejects.toThrow(/live voice conversation/);
+    await expect(
+      dispatchPluginHostCall("other-plugin", undefined, "host.lookUpName", {
+        name: "Nora",
+      })
+    ).rejects.toThrow(/live voice conversation/);
+  });
+
+  test("a name he said is looked up among all he knows, but those he hid, and none when what he hid can't be read", async () => {
+    const marks = join(LIFE_STATE_DIR, "chat-marks.json");
+    const people = await readPeople();
+    const [someone, other] = nameable(people).filter(
+      (p) => p.id !== "me" && p.name.length > 4
+    );
+    if (someone === undefined || other === undefined)
+      throw new Error("fewer than two people in the made-up truth");
+    try {
+      rmSync(marks, { force: true });
+      expect(await lookUpNameForVoice(someone.name)).toContain(someone.name);
+      writeFileSync(
+        marks,
+        JSON.stringify({
+          changed: [],
+          chats: {},
+          filters: [],
+          people: {
+            [people.refOf(`person:${someone.id}`)]: {
+              hiddenInLife: true,
+            },
+          },
+          seq: 1,
+          sources: {},
+        })
+      );
+      expect(await lookUpNameForVoice(someone.name)).not.toContain(
+        someone.name
+      );
+      // The marks were read: the others are still found.
+      expect(await lookUpNameForVoice(other.name)).toContain(other.name);
+      writeFileSync(marks, "{ cut off");
+      expect(await lookUpNameForVoice(someone.name)).toEqual([]);
+    } finally {
+      rmSync(marks, { force: true });
+    }
   });
 
   test("streams conversation, handles input deduplication, host.askLife steps, voices, sample WAV, and end", async () => {
@@ -385,7 +436,12 @@ describe("live-voice routes and conversation manager", () => {
     installFakeVoicePlugin(pluginsDir, true);
 
     const askedInputs: unknown[] = [];
+    const lookedUp: string[] = [];
     const { app } = makeApp({
+      lookUpName: (said) => {
+        lookedUp.push(said);
+        return Promise.resolve(["Nora Lind"]);
+      },
       askLife: (ask, report) => {
         askedInputs.push(ask);
         report({ kind: "step", verb: "Reading", what: "your messages" });
@@ -504,6 +560,24 @@ describe("live-voice routes and conversation manager", () => {
       },
     ]);
 
+    // A name is looked up inside its own conversation alone, and never counts as an ask.
+    const lookUp = async (n: number, text: string) => {
+      await app.request("/live-voice/input", {
+        body: JSON.stringify({ conversation: convId, n, text }),
+        method: "POST",
+      });
+      return await nextEvent();
+    };
+    expect(await lookUp(3, `LOOK_UP ${convId} Norah`)).toEqual({
+      kind: "said",
+      text: "Nora Lind",
+    });
+    expect(JSON.stringify(await lookUp(4, "LOOK_UP lv_other Norah"))).toContain(
+      "only inside its own open conversation"
+    );
+    expect(lookedUp).toEqual(["Norah"]);
+    expect(askedInputs).toHaveLength(1);
+
     // End by owner -> 204, stream closes with reason "owner", subsequent input -> 409.
     const endRes = await app.request("/live-voice/end", {
       body: JSON.stringify({ conversation: convId }),
@@ -513,7 +587,7 @@ describe("live-voice routes and conversation manager", () => {
     expect(await nextEvent()).toEqual({ kind: "ended", reason: "owner" });
 
     const afterEnd = await app.request("/live-voice/input", {
-      body: JSON.stringify({ conversation: convId, n: 3 }),
+      body: JSON.stringify({ conversation: convId, n: 5 }),
       method: "POST",
     });
     expect(afterEnd.status).toBe(409);
@@ -761,7 +835,7 @@ describe("live-voice routes and conversation manager", () => {
     expect(afterCrash.status).toBe(409);
   });
 
-  test("a voice is told its prompt, Life's names first, and his last exchanges whole: never his situation, nor what he hid", async () => {
+  test("a voice is told its prompt and his last exchanges whole: never his contacts or situation, nor what he hid", async () => {
     const situation = spyOn(situationReads, "readOwnerSituationNow");
     const sleep = spyOn(recentSleep, "readRecentSleep");
     const long = `The whole list: ${"apples, ".repeat(200)}and pears.`;
@@ -774,10 +848,11 @@ describe("live-voice routes and conversation manager", () => {
     try {
       await readThreadForVoice();
       expect(thread).toHaveBeenCalledWith({ isForProvider: true });
-      const { instructions, names } = await readLiveVoiceContext(() =>
+      const context = await readLiveVoiceContext(() =>
         Promise.resolve({ items })
       );
-      expect(names.slice(0, 2)).toEqual(["Life", "Ask Life"]);
+      expect(Object.keys(context)).toEqual(["instructions"]);
+      const { instructions } = context;
       expect(instructions).toContain("ask_life");
       expect(instructions).toContain(
         `Asked: What should I buy?\nAnswered: ${long}`
@@ -965,7 +1040,7 @@ describe("live-voice routes and conversation manager", () => {
       isPaired: () => true,
       maxUnreadBytes: 400,
       pluginsDir,
-      readContext: () => Promise.resolve({ instructions: "", names: [] }),
+      readContext: () => Promise.resolve({ instructions: "" }),
     });
     const { id } = manager.open({ clientId: "phone-1" }, false);
     let state = "taken";

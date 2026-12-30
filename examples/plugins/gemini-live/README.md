@@ -33,4 +33,4 @@ Configured under **Settings > Plugins > Gemini Live**:
 
 ## Privacy
 
-During an active voice conversation, this plugin sends microphone audio, your last six exchanges with Life, what is asked and answered in the Life chat meanwhile, contact names (up to 100, for spelling), and Life's answers to `generativelanguage.googleapis.com`. What is on your screen and what you hid in Life never go there. Nothing is sent before a conversation starts or after it ends. Turn it off by disabling or removing the `gemini-live` plugin.
+During an active voice conversation, this plugin sends microphone audio, your last six exchanges with Life, what is asked and answered in the Life chat meanwhile, up to five names that sound like a name you said when the voice looks it up, and Life's answers to `generativelanguage.googleapis.com`. What is on your screen and what you hid in Life never go there. Nothing is sent before a conversation starts or after it ends. Turn it off by disabling or removing the `gemini-live` plugin.
