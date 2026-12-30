@@ -165,7 +165,15 @@ extension OutsideThread: TabbedPage {
         case .ask, .matter, .matterHistory, .profile, .chatInfo, .file, .artifact, .archivedChats, .chatPage,
             .pluginChat, .draftLanding, .pendant, .settings(nil), .settingsPage, .project:
             true
-        default: false
+        case .settings(.some),
+            .ownerVoiceClips, .voiceNamePicker, .settingInfo, .settingDetail, .voiceLanguages,
+            .computerSleepNow, .computerBackup, .computerUnlock, .computerSpeechModels,
+            .finishAtComputer, .settingsWaiting, .setupStep, .reachComputer, .aiSheet,
+            .ownWords, .savedWords, .privacySheet, .phoneSheet, .pendantSheet, .settingsAsk,
+            .pendantPair, .pendantReplace, .pendantLightGuide, .confirm, .filesPicker,
+            .loginImport, .photos, .camera, .computerScreen, .messageVersions,
+            .pluginAnnotation, .leavePluginChat, .forward, .pairOtherOptions, .gallery:
+            false
         }
     }
 

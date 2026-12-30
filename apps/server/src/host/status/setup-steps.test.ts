@@ -156,18 +156,21 @@ test("setup-steps-backup: tested once one was made, broken when it stopped, neve
   expect(of(true, undefined)).toEqual({ isTested: false, state: "done" });
   expect(of(true, { okAt })).toEqual({ isTested: true, state: "done" });
   expect(of(true, { error: "no space left", okAt })).toEqual({
+    problem: "full",
     reason:
       "The disk for your backup is full. Free some space on it: Life tries again by itself.",
     state: "broken",
   });
   // The computer's own disk, before any copy: nothing is said of the backup's.
   expect(of(true, { error: "staging: no space left", okAt })).toEqual({
+    problem: "unfinished",
     reason: "The last backup didn’t finish. Life tries again by itself.",
     state: "broken",
   });
   // The copy was made, its check failed: the run's error is the check's own, whatever it says of the disk.
   const check = "restic check --read-data-subset=5%: no such file or directory";
   expect(of(true, { error: check, okAt, verifyError: "x" })).toEqual({
+    problem: "unchecked",
     reason: "The last backup was made, but checking it failed.",
     state: "broken",
   });

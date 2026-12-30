@@ -262,4 +262,21 @@ class SettingsAlertTest {
         assertFalse(facts(view()).copy(hasUnheardVoicesForADay = true).isSolved(SettingsAlert.UnheardVoices.id))
         assertTrue(facts(view()).copy(hasUnheardVoicesForADay = false).isSolved(SettingsAlert.UnheardVoices.id))
     }
+
+    @Test fun backupAlertUsesStepProblemAndReason() {
+        val unchecked = ListedSetupStep(
+            id = "backup", label = "Backup", gain = "Safe copy", state = ListedSetupStep.State.Broken,
+            problem = "unchecked", reason = "The last backup was made, but checking it failed.",
+        )
+        assertEquals("Backup couldn’t be checked", SettingsAlert.BackupStopped.title(unchecked))
+        assertEquals("The last backup was made, but checking it failed.", SettingsAlert.BackupStopped.line(null, null, unchecked) { "" })
+        val full = ListedSetupStep(
+            id = "backup", label = "Backup", gain = "Safe copy", state = ListedSetupStep.State.Broken,
+            problem = "full", reason = "The disk for your backup is full.",
+        )
+        assertEquals("Backup stopped", SettingsAlert.BackupStopped.title(full))
+        assertEquals("The disk for your backup is full.", SettingsAlert.BackupStopped.line(null, null, full) { "" })
+        assertEquals("Backup stopped", SettingsAlert.BackupStopped.title(null))
+        assertEquals("Nothing new is copied.", SettingsAlert.BackupStopped.line(null, null) { "" })
+    }
 }

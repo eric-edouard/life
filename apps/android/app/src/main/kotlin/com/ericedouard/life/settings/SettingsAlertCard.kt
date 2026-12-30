@@ -132,8 +132,10 @@ private fun AlertCard(app: App, alert: SettingsAlert, view: SettingsView?) {
             Box(Modifier.size(28.dp).background(brand.flag, CircleShape).clearAndSetSemantics {}, Alignment.Center) {
                 BasicText("!", style = heading(brand.page))
             }
-            CardWords(alert.title, alert.line(app.thread.outOfReachSince, window) { moment(context, it) }, Modifier.weight(1f))
-            PutAway(app, alert.id, alert.title, alert.home)
+            val backup = view?.setupStep("backup")
+            val alertTitle = alert.title(backup)
+            CardWords(alertTitle, alert.line(app.thread.outOfReachSince, window, backup) { moment(context, it) }, Modifier.weight(1f))
+            PutAway(app, alert.id, alertTitle, alert.home)
         }
         val wayOut = alert.wayOut?.takeIf { view?.setting(it.key)?.isUnavailable == false }
         if (alert.landing.isBuilt || wayOut != null) {
@@ -372,8 +374,9 @@ private fun rememberFix(app: App, id: String, landing: Landing): Fix {
 private fun NeedsRows(app: App, facts: SettingsFacts, needs: SettingsNeeds) {
     val context = LocalContext.current
     for (alert in needs.alerts) {
-        val line = alert.line(app.thread.outOfReachSince, alert.windowWaiting(facts.view)) { moment(context, it) }
-        NeedsRow(app, alert.id, alert.title, line, alert.button, alert.landing)
+        val backup = facts.view?.setupStep("backup")
+        val line = alert.line(app.thread.outOfReachSince, alert.windowWaiting(facts.view), backup) { moment(context, it) }
+        NeedsRow(app, alert.id, alert.title(backup), line, alert.button, alert.landing)
     }
     needs.setup?.let { setup ->
         val next = setup.next ?: return@let

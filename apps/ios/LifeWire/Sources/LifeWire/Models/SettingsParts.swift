@@ -18,15 +18,17 @@ public struct ListedSetupStep: Decodable, Hashable, Sendable, Identifiable {
     public let isSkippable: Bool
     /// The computer step that opens it there; nil: it has its own page here.
     public let macStep: String?
+    /// Why a backup step is broken or needed, when Life knows (`BackupProblem`).
+    public let problem: String?
     /// Why it is needed or broken, when Life knows.
     public let reason: String?
 
     public init(
         id: String, label: String, gain: String, state: State = .needed, isSkippable: Bool = true,
-        macStep: String? = nil, reason: String? = nil
+        macStep: String? = nil, problem: String? = nil, reason: String? = nil
     ) {
         (self.id, self.label, self.gain, self.state) = (id, label, gain, state)
-        (self.isSkippable, self.macStep, self.reason) = (isSkippable, macStep, reason)
+        (self.isSkippable, self.macStep, self.problem, self.reason) = (isSkippable, macStep, problem, reason)
     }
 }
 

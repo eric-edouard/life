@@ -1152,6 +1152,7 @@ class ThreadModel(
         if (answer.connection != null) answer.connection = LiveAnswer.Stage.Reconnecting
         val sent = phone?.changes.orEmpty()
         val request = AskRequest(
+            catalog = com.ericedouard.life.blocks.LifeBlock.CATALOG,
             words = ask.words.ifEmpty { null }, files = ask.files.map { it.copy(size = null) }.ifEmpty { null },
             wroteAt = ask.at, screen = ask.screen?.let { screenContextFor(it.open, it.tab, it.title, it.visible) },
             matter = ask.matter, continues = ask.continues, phoneChanges = sent.ifEmpty { null },

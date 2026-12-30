@@ -210,9 +210,13 @@ struct CapturePendantScreen: View {
                 }
                 .padding(.top, Metrics.Spacing.s)
             }
-            ForEach(reading.conditions, id: \.means) { condition in
+            ForEach(
+                reading.conditions.map {
+                    (text: $0.means(for: capture.pairedKind ?? CaptureStore.pairedKind), condition: $0)
+                }, id: \.text
+            ) { text, condition in
                 VStack(spacing: Metrics.Spacing.s) {
-                    Text(condition.means).font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+                    Text(text).font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
                     if let moment = PendantLight.Moment(condition) {
                         LightHint(moment: moment, kind: capture.pairedKind, alignment: .center)
                     }
@@ -244,9 +248,14 @@ struct CapturePendantScreen: View {
             // Below the conditions, so "Reconnected" stays while its condition goes.
             if recovering != nil { TapLine(state: recovered == .saving ? .known : recovered) }
         }
-        .motion(Motion.standard, value: reading.conditions.map(\.means))
+        .motion(
+            Motion.standard,
+            value: reading.conditions.map { $0.means(for: capture.pairedKind ?? CaptureStore.pairedKind) }
+        )
         // "Still not fixed" holds only while the conditions it was about do.
-        .onChange(of: reading.conditions.map(\.means)) { if case .refused = recovered { recovered = .known } }
+        .onChange(of: reading.conditions.map { $0.means(for: capture.pairedKind ?? CaptureStore.pairedKind) }) {
+            if case .refused = recovered { recovered = .known }
+        }
     }
 
     /// Its true state and the step still missing, once a pendant is there; its firmware updating has the pendant alone.

@@ -116,6 +116,7 @@ struct SettingsRestRow: View {
     let alerts: [SettingsAlert]
     let setup: SetupProgress?
     @Environment(OutsideThreadDoor.self) private var door
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @AppStorage(SettingsRepairs.key) private var repairs = SettingsRepairs()
     @State private var zoomScope = UUID()
 
@@ -166,7 +167,10 @@ struct SettingsRestRow: View {
     }
 
     private func title(_ count: Int) -> String {
-        count > 1 ? "\(count) more waiting" : alerts.first?.words().title ?? "Finish your setup"
+        count > 1
+            ? "\(count) more waiting"
+            : alerts.first?.words(backup: settings.value?.backupStep, pendant: CaptureStore.pairedKind).title
+                ?? "Finish your setup"
     }
 
     private func detail(_ count: Int) -> String {
@@ -191,7 +195,9 @@ struct SettingsWaitingSheet: View {
             life: life, capture: capture, onboarding: onboarding, reminders: reminders)
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
             ForEach(needs.alerts) { alert in
-                let words = alert.words(didNotHold: repairs.didNotHold(alert, now: .now))
+                let words = alert.words(
+                    didNotHold: repairs.didNotHold(alert, now: .now),
+                    backup: life.settings.value?.backupStep, pendant: CaptureStore.pairedKind)
                 row(words.title, words.line, id: alert.id) {
                     WaitingMark(alert: alert, size: Metrics.Settings.waitingIcon)
                 } open: {
