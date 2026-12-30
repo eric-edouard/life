@@ -16,9 +16,15 @@ import {
   attachToPage,
   pipeOf,
 } from "../../../apps/server/src/host/platform/browser-pipe";
+import { parseScriptArgs } from "../../shared/script-cli";
 import { checkSetup, Paused } from "./setup";
 
-const executable = process.argv[2];
+const { positionals } = parseScriptArgs({
+  allowPositionals: true,
+  options: {},
+  usage: "usage: isolated.e2e.ts <absolute-browser-path>",
+});
+const executable = positionals[0];
 if (executable === undefined || !isAbsolute(executable))
   throw new Error("Provide an absolute path to a test browser");
 const extension = fileURLToPath(
