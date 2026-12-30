@@ -108,7 +108,7 @@ test("an unresolved peer blocks only the affected continuation across restart an
         },
       ],
     });
-    const resumed = { ...agent, previousWorkerSession: "prior" };
+    const resumed = { ...agent, previousWorkerSession: () => "prior" };
     await expect(runtime.start(resumed, "continue")).rejects.toMatchObject({
       refusal: { reason: "previous_work_unconfirmed" },
     });

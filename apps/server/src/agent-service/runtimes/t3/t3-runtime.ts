@@ -665,7 +665,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
         unconfirmed.delete(scope);
       }
     }
-    const prior = agent.previousWorkerSession;
+    const prior = agent.previousWorkerSession?.();
     if (prior === null && agent.isolated) throw uncertain();
     if (
       typeof prior === "string" &&
