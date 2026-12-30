@@ -2,7 +2,11 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 
 import { CodeChange } from "../backups/code-save-schema";
-import { changeCodeSaves, readCodeSaves } from "../backups/code-saves";
+import {
+  CodeSavesFull,
+  changeCodeSaves,
+  readCodeSaves,
+} from "../backups/code-saves";
 import { HEADERS, text } from "../connector/connector-http";
 import { type Admitted, requireOwnerRoute } from "./auth";
 
@@ -29,7 +33,9 @@ export function codeSaveRoutes() {
         try {
           changeCodeSaves(change.data);
           return Response.json({ ok: true }, { headers: HEADERS });
-        } catch {
+        } catch (error) {
+          if (error instanceof CodeSavesFull)
+            return text("Encrypted saves are full", 413);
           return text("Encrypted save not confirmed", 409);
         }
       }

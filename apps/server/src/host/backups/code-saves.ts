@@ -24,9 +24,11 @@ export function readCodeSaves(state = LIFE_STATE_DIR): CodeSaves | null {
   return CodeSaves.parse(JSON.parse(readFileSync(path, "utf8")));
 }
 
+export class CodeSavesFull extends Error {}
+
 function publish(state: string, saves: CodeSaves) {
   const data = JSON.stringify(saves);
-  if (Buffer.byteLength(data) > MAX_VAULT_BYTES) throw conflict();
+  if (Buffer.byteLength(data) > MAX_VAULT_BYTES) throw new CodeSavesFull();
   writePrivate(codeSavesPath(state), data);
 }
 
@@ -91,31 +93,38 @@ export function beforeCodeRestore(
   parked: boolean
 ) {
   const parent = dirname(state);
-  if (
-    existsSync(parent) &&
-    readdirSync(parent).some(
-      (name) =>
-        name.startsWith(".importing-") &&
-        existsSync(codeSavesPath(join(parent, name)))
-    )
-  )
-    throw conflict();
-  const local = readCodeSaves(state);
-  if (
-    local &&
-    !parked &&
-    !readFileSync(codeSavesPath(state)).equals(
-      readFileSync(codeSavesPath(join(incoming, "state")))
-    )
-  )
-    throw conflict();
+  const snapshot = codeSavesPath(join(incoming, "state"));
+  let local: CodeSaves | null = null;
+  const folders = existsSync(parent)
+    ? readdirSync(parent, { withFileTypes: true })
+        .filter(
+          (entry) => entry.isDirectory() && entry.name.startsWith(".importing-")
+        )
+        .map((entry) => join(parent, entry.name))
+    : [];
+  // A killed swap can leave the only copy of a parked computer's newer saves beside state.
+  for (const folder of [state, ...folders]) {
+    const file = codeSavesPath(folder);
+    if (!existsSync(file)) continue;
+    try {
+      if (
+        !parked &&
+        (!existsSync(snapshot) ||
+          !readFileSync(file).equals(readFileSync(snapshot)))
+      )
+        throw conflict();
+      const held = readCodeSaves(folder);
+      if (held) local = combine(held, local);
+    } catch {
+      throw new Error(
+        `Cannot combine encrypted saves in ${folder}. Keep this folder for recovery.`
+      );
+    }
+  }
   return local;
 }
 
-// A parked computer can have saves made after the snapshot used for takeover.
-export function mergeCodeSaves(state: string, local: CodeSaves | null) {
-  const incoming = readCodeSaves(state);
-  if (!local) return;
+function combine(local: CodeSaves, incoming: CodeSaves | null): CodeSaves {
   if (incoming && local.vault !== incoming.vault) throw conflict();
   const deleted = new Set([...local.deleted, ...(incoming?.deleted ?? [])]);
   const records = new Map<string, string>();
@@ -126,11 +135,17 @@ export function mergeCodeSaves(state: string, local: CodeSaves | null) {
     if (records.has(id) && records.get(id) !== sealed) throw conflict();
     if (!deleted.has(id)) records.set(id, sealed);
   }
-  const combined = {
+  return {
     vault: local.vault,
     deleted: [...deleted],
     records: Array.from(records, ([id, sealed]) => ({ id, sealed })),
   };
+}
+
+export function mergeCodeSaves(state: string, local: CodeSaves | null) {
+  const incoming = readCodeSaves(state);
+  if (!local) return;
+  const combined = combine(local, incoming);
   publish(state, combined);
   if (readFileSync(codeSavesPath(state), "utf8") !== JSON.stringify(combined))
     throw conflict();
