@@ -153,7 +153,7 @@ export async function confirmRefusedWake(
   if (!refused || !isVoiceRefusalAsk(refused, { includeContinuations: true })) {
     throw notDone("that isn't a request Life refused for its voice.");
   }
-  return withStore(async (store) => {
+  return await withStore(async (store) => {
     requireCaughtUp(store);
     const wakeTurn = voiceRefusalWakeTurnOf(refused, (jobId) =>
       readTurnsOfJob(store, jobId)
