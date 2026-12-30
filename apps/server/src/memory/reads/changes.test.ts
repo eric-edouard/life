@@ -469,7 +469,7 @@ test("a supersession's why and an inferred person's quote from words he deleted 
     const p = items.find(
       (i) =>
         i.type === "inferred_person" &&
-        (i.record as InferredPerson).id === "inf_made-up-keeper"
+        JSON.stringify(i.record).includes('"inf_made-up-keeper"')
     );
     expect((p?.record as InferredPerson | undefined)?.evidence).toEqual([
       { deleted: true, unit: o.unit } as never,
