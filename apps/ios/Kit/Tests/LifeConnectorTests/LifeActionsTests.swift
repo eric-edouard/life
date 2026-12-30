@@ -45,6 +45,9 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         fetchedOrigins.append(target.origin)
         return try await fetched()
     }
+    func readPeopleAndOrganizationPictures(
+        _ ids: [String], for _: PairingTarget, timeout _: TimeInterval
+    ) async throws -> PersonPictures { try await readPeopleAndOrganizationPictures(ids) }
     func readPeopleAndOrganizationPictures(_ ids: [String]) async throws -> PersonPictures {
         pictureCalls.withLock { $0.append(ids) }
         await picturesHeld()

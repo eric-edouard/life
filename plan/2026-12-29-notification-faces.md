@@ -1,8 +1,8 @@
 # Message notifications show who wrote, and the message that just came [IMPLEMENTING]
 
 Created: 2026-12-29
-Updated: 2026-12-29
-Branch: t3/notification-faces
+Updated: 2026-12-30
+Branch: t3/mac-notification-picture
 Work-Outcome: A message notification shows the sender's or group's picture in front, names the chat and its app in one title, and reads the newest message alone.
 
 ## Goal
@@ -63,7 +63,8 @@ his Focus settings let no more through than today. Apple does let communication 
 
 Same words with F1. The picture in front needs the entitlement in the Mac app's own Developer ID profile, and macOS may refuse to launch an app that claims one
 its profile lacks. So the key never goes into `Catalyst.entitlements`: F3 adds it in the profile merge (`buildCatalystEntitlementsXml`), only when the
-decoded profile grants it, tested both ways. Until then the Mac keeps the picture beside the text, and the PR says so.
+decoded profile grants it, tested both ways. The Mac app and the iPhone's extension share one way to find and place the picture
+(`ChatNotificationPicture`). The desktop app id has the capability and both signing environments the new profile since 30 Dec 2026.
 
 ## Android
 
@@ -91,5 +92,5 @@ export registered it (`-allowProvisioningUpdates` with the App Store Connect key
 
 - [x] Newest message and one title, on all three (first PR) · F1
 - [ ] Picture in front on iPhone, proven on his phone (second PR) · F2
-- [ ] Mac app's profile · F3
+- [x] Mac app: same picture in front, and its profile · F3
 - [ ] Delivered and verified · F4
