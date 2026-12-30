@@ -60,7 +60,7 @@ internal fun maskImportAccount(account: String): String {
 internal fun loginImportSummary(outcome: ImportBatchResult, isFile: Boolean): Pair<String, String> {
     val written = outcome.saved + outcome.updated
     val title = when {
-        written == 0 && outcome.failed == 0 -> "Life already has them"
+        written == 0 && outcome.failed == 0 -> if (outcome.skipped == 1) "Life already has this login" else "Life already has them"
         written == 0 -> "Nothing was saved"
         written == 1 -> "1 login saved on this phone"
         else -> "$written logins saved on this phone"
@@ -133,7 +133,7 @@ internal fun LoginImportReviewDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val note = buildList {
-                    add(if (isFile) "Tap the ones Life should keep." else "Untap any you don’t want Life to keep.")
+                    add(if (isFile) "Tap the ones Life should keep." else "Tap any you want to leave out.")
                     if (parsed.rejected == 1) add("1 other item stays behind: Life takes website logins only.")
                     if (parsed.rejected > 1) add("${parsed.rejected} other items stay behind: Life takes website logins only.")
                     if (parsed.truncated) add("Only the first ${LoginImport.MAX_ROWS} fit in one go.")
@@ -162,7 +162,7 @@ internal fun LoginImportReviewDialog(
                             }
                         },
                     ) {
-                        Text(if (allFilteredSelected) "Clear" else "Select all")
+                        Text(if (allFilteredSelected) "Deselect all" else "Select all")
                     }
                 }
                 LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp)) {
@@ -299,4 +299,4 @@ internal fun rememberLoginImport(savedLogins: SavedLogins, onProblem: (String?) 
 
 /** Google's own words for its phone app (help page of Chrome on Android). */
 private const val FILE_STEPS = "In Chrome:\n1. Tap More, then Settings\n2. Tap Autofill and passwords\n3. Tap Google Password Manager, then Settings\n" +
-    "4. Tap Export passwords\n\nIn another app, look for Export and pick CSV.\n\nAnyone who opens that file can read your passwords. Delete it once your logins are here."
+    "4. Tap Export passwords\n\nIn another app, look for Export and pick CSV, the kind of file Life reads.\n\nAnyone who opens that file can read your passwords. Delete it once your logins are here."

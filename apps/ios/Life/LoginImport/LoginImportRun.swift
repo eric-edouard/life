@@ -98,7 +98,7 @@ func loginImportSummary(_ outcome: ImportBatchResult, isFile: Bool, device: Stri
     let written = outcome.saved + outcome.updated
     let title =
         switch (written, outcome.failed) {
-        case (0, 0): "Life already has them"
+        case (0, 0): outcome.skipped == 1 ? "Life already has this login" : "Life already has them"
         case (0, _): "Nothing was saved"
         case (1, _): "1 login saved on this \(device)"
         default: "\(written) logins saved on this \(device)"

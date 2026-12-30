@@ -73,7 +73,7 @@ extension LoginSource {
         case .onePassword:
             [
                 "On your computer, open 1Password",
-                "Choose File, then Export, then your account. Pick CSV",
+                "Choose File, then Export, then your account. Pick CSV, the kind of file Life reads",
                 "Send that file to this iPhone, then choose it here",
             ]
         case .chrome:
@@ -85,7 +85,7 @@ extension LoginSource {
         case .other:
             [
                 "In your password app, look for Export",
-                "Pick CSV if it asks for a format",
+                "If it asks for a format, pick CSV, the kind of file Life reads",
                 "Come back here and choose that file",
             ]
         }

@@ -18,6 +18,7 @@ struct LoginImportSheet: View {
             case .reading:
                 PageLoading().frame(maxWidth: .infinity, minHeight: Metrics.Day.picture)
                     .sheetScroll { SheetHeader(close: close) }
+                    .fittedSheet()
             case .failed(let why):
                 end(mark: .alert, color: Palette.flag, title: why, detail: "", button: "Close")
             case .review(let parsed): review(parsed)
@@ -29,13 +30,10 @@ struct LoginImportSheet: View {
                     detail: words.detail, button: "Done")
             }
         }
-        .fittedSheet(expands: isReview)
         .presentationBackground(Palette.sheet)
         .interactiveDismissDisabled(run.isSaving)
         .task { await run.read() }
     }
-
-    private var isReview: Bool { if case .review = run.stage { true } else { false } }
 
     private func review(_ parsed: ImportParseResult) -> some View {
         let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -54,7 +52,7 @@ struct LoginImportSheet: View {
                         .font(.titleLight).autocorrectionDisabled().textInputAutocapitalization(.never)
                 }
                 Spacer(minLength: 0)
-                QuietChip(title: isAll ? "Clear" : "Select all") {
+                QuietChip(title: isAll ? "Deselect all" : "Select all") {
                     if isAll {
                         run.selected.subtract(found.map(\.id))
                     } else {
@@ -73,6 +71,7 @@ struct LoginImportSheet: View {
                 .disabled(run.selected.isEmpty || run.isSaving)
                 .accessibilityIdentifier("logins.save")
         }
+        .fittedSheet(expands: true)
     }
 
     private func row(_ login: ImportCandidate) -> some View {
@@ -111,10 +110,12 @@ struct LoginImportSheet: View {
         } buttons: {
             Button(button, action: close).buttonStyle(.pill(.filled)).accessibilityIdentifier("logins.done")
         }
+        // Each stage measures its own scroll: one measure kept across them leaves the next cut off.
+        .fittedSheet()
     }
 
     private func note(_ parsed: ImportParseResult) -> String {
-        var parts = [run.isFile ? "Tap the ones Life should keep." : "Untap any you don’t want Life to keep."]
+        var parts = [run.isFile ? "Tap the ones Life should keep." : "Tap any you want to leave out."]
         if parsed.rejected > 0 {
             parts.append(
                 parsed.rejected == 1

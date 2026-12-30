@@ -76,6 +76,7 @@ struct LoginGuidePicture: View {
             }
         }
         .padding(Metrics.Spacing.l)
+        .opacity(menu ? Metrics.Opacity.earlier : 1)
         .overlay(alignment: .topTrailing) {
             if menu {
                 Text("Export Data to Another App").font(.header).foregroundStyle(Palette.fg)
