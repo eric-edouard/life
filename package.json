@@ -40,6 +40,7 @@
     "e2e:demo": "bun scripts/e2e/e2e-demo.ts",
     "e2e:phone": "bun scripts/e2e/e2e-phone.ts",
     "e2e:sign-in": "NODE_ENV=test bun scripts/e2e/site-sign-in.ts",
+    "e2e:sign-in-captcha": "NODE_ENV=test bun scripts/e2e/site-sign-in-captcha.ts",
     "events": "bun scripts/voice/events.ts",
     "fix": "bun lint --fix; bun scripts/gates/shrink-baselines.ts lint; bun fmt && swift format --in-place --recursive apps/ios apps/mac",
     "install:phone": "bun scripts/release/install-phone.ts",

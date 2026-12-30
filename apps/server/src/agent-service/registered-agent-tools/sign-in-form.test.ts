@@ -1,4 +1,4 @@
-import { describe, expect, mock, test } from "bun:test";
+import { describe, expect, jest, mock, test } from "bun:test";
 
 import type { AuthInfo } from "@modelcontextprotocol/server";
 import type { Context, Next } from "hono";
@@ -12,6 +12,7 @@ import type { Admitted } from "../../host/http/auth";
 import { signInRoutes } from "../../host/http/sign-in-routes";
 import { readOpenRequestForOwner } from "../../host/open-requests/open-requests";
 import { undoAnswer } from "../../host/owner-requests/answer-undo";
+import { answerRequestForOwner } from "../../memory/needs-owner/answer-owner-request";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { openAssignment, register } from "../assignments/assignment-writes";
@@ -31,6 +32,13 @@ import {
 
 const PASSWORD = "synthetic-form-marker-91d2";
 const CODE = "135790";
+const PICTURE = {
+  generation: "now",
+  height: 78,
+  picture: "made-up-jpeg",
+  width: 304,
+};
+const BAD_REQUEST = 400;
 const FORBIDDEN = 403;
 const CONFLICT = 409;
 const OK = 200;
@@ -67,9 +75,16 @@ mock.module("../../host/site-sign-in/site-sign-in", () => ({
             : { outcome: "codeNeeded", why: "code again" }
         ),
       origin: new URL(url).origin,
+      solveCaptcha: (press?: { generation: string }): Promise<unknown> =>
+        Promise.resolve(
+          press?.generation === "now"
+            ? { outcome: "codeNeeded", why: "solved" }
+            : { captcha: PICTURE, outcome: "captchaNeeded", why: "waits" }
+        ),
     };
+    const waitsOn = url.includes("coded") ? "codeNeeded" : "signedIn";
     return Promise.resolve({
-      outcome: url.includes("coded") ? "codeNeeded" : "signedIn",
+      outcome: url.includes("captcha") ? "captchaNeeded" : waitsOn,
       session,
       why: "made up",
     });
@@ -78,7 +93,9 @@ mock.module("../../host/site-sign-in/site-sign-in", () => ({
 
 const VIEWS = [
   matterView("mat_form_kit", ["obs_form_kit"]),
+  matterView("mat_captcha_kit", ["obs_captcha_kit"]),
   matterView("mat_coded_kit", ["obs_coded_kit"]),
+  matterView("mat_left_kit", ["obs_left_kit"]),
   matterView("mat_orphan_kit", ["obs_orphan_kit"]),
 ];
 
@@ -249,6 +266,97 @@ describe("his sign-in form's code step", () => {
     ]);
     expect(answerOf(id)).toStrictEqual(["sign-in"]);
     expect(await Bun.file(OWNER_REQUESTS).text()).not.toContain(CODE);
+  });
+});
+
+describe("his sign-in form's CAPTCHA step", () => {
+  test("he sees its picture and presses it in his own apps alone; solved, the sign-in goes on to its code and answers the card", async () => {
+    const id = await askedSignIn(
+      "captcha_kit",
+      "https://captcha.example.com/login"
+    );
+    const phone = appAs(true);
+    const cardVersion = await versionOf(id);
+    const early = await post(phone, "/sign-in/captcha", {
+      cardVersion,
+      ref: id,
+    });
+    await post(phone, "/sign-in", { cardVersion, password: PASSWORD, ref: id });
+    const look = { cardVersion, ref: id };
+    const press = { generation: "now", x: 20, y: 30 };
+    const other = await post(appAs(false), "/sign-in/captcha", look);
+    const odd = await post(phone, "/sign-in/captcha", { ...look, press: {} });
+    const stale = await post(phone, "/sign-in/captcha", {
+      ...look,
+      cardVersion: "older",
+    });
+    const code = await post(phone, "/sign-in/code", { code: CODE, ref: id });
+    const picture = await post(phone, "/sign-in/captcha", look);
+    const solved = await post(phone, "/sign-in/captcha", { ...look, press });
+    const again = await post(phone, "/sign-in/captcha", { ...look, press });
+    const isOpen = answerOf(id) === undefined;
+    const coded = await post(phone, "/sign-in/code", { code: CODE, ref: id });
+    expect(
+      [early, other, odd, stale, code, picture, solved, again, coded].map(
+        (r) => r.status
+      )
+    ).toEqual([
+      CONFLICT,
+      FORBIDDEN,
+      BAD_REQUEST,
+      CONFLICT,
+      CONFLICT,
+      OK,
+      OK,
+      CONFLICT,
+      OK,
+    ]);
+    expect(await picture.json()).toEqual({
+      captcha: PICTURE,
+      outcome: "captchaNeeded",
+      why: "waits",
+    });
+    expect(await solved.json()).toEqual({
+      outcome: "codeNeeded",
+      why: "solved",
+    });
+    expect(isOpen).toBe(true);
+    expect(answerOf(id)).toEqual(["sign-in"]);
+    expect(await Bun.file(OWNER_REQUESTS).text()).not.toContain(
+      PICTURE.picture
+    );
+  });
+
+  test("a card he answers another way closes the waiting browser, his phone never calling again", async () => {
+    const url = "https://captcha-left.example.com/login";
+    const id = await askedSignIn("left_kit", url);
+    const cardVersion = await versionOf(id);
+    jest.useFakeTimers();
+    try {
+      await post(appAs(true), "/sign-in", {
+        cardVersion,
+        password: PASSWORD,
+        ref: id,
+      });
+      jest.advanceTimersByTime(6000);
+      await withMatters(VIEWS, () => versionOf(id));
+      expect(closed).not.toContain(url);
+      await withMatters(VIEWS, async () => {
+        await answerRequestForOwner(
+          await readOpenRequestForOwner(id),
+          { cardVersion, options: ["skip"] },
+          "connector"
+        );
+        jest.advanceTimersByTime(6000);
+        for (let i = 0; i < 50 && !closed.includes(url); i += 1) {
+          await Promise.resolve();
+          await readOpenRequestForOwner(id).catch(() => undefined);
+        }
+      });
+      expect(closed).toContain(url);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
 

@@ -218,6 +218,7 @@ export const PUBLIC_PORT_ROUTES: Readonly<
     "/chat-files/*",
     "/web-address/proof",
     "/sign-in",
+    "/sign-in/captcha",
     "/sign-in/code",
     "/sign-in/matches",
     "/sign-in/1password",

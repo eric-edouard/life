@@ -332,6 +332,7 @@ test("signed callers on the public port: both tool doors, device powers, revoke 
     for (const [method, path] of closed)
       expect((await request(mac, method, path)).status, path).toBe(403);
     for (const path of [
+      "/sign-in/captcha",
       "/sign-in/code",
       "/sign-in/matches",
       "/sign-in/1password",
