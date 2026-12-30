@@ -76,7 +76,7 @@ struct FieldBar: View {
             }
         }
         .background(
-            Palette.fg.opacity(Metrics.Opacity.well / 2),
+            Palette.fg.opacity(Metrics.Opacity.well),
             in: .rect(cornerRadius: Metrics.Radius.pill - Metrics.Spacing.s)
         )
         .padding([.horizontal, .top], Metrics.Spacing.s)

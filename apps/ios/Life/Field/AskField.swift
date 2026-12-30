@@ -194,7 +194,8 @@ struct AskField: View {
         }
         switch draftEdit?.kind {
         case .byHand: return "Your message"
-        case .byWords: return "What should Life change?"
+        case .byWords:
+            return dynamicTypeSize.isAccessibilitySize ? "What to change?" : "What should Life change?"
         case .toWrite: return "What should it be about?"
         case .answeringCard: return "What should Life know?"
         case nil: break

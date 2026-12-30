@@ -1,4 +1,4 @@
-# A draft's composer sends his own message; editing is its own mode [REVIEWING]
+# A draft's composer sends his own message; editing is its own mode [IMPLEMENTING]
 
 Created: 2026-12-30
 Updated: 2026-12-30
@@ -73,6 +73,25 @@ Server: no change. No stored data, migration or new contract.
 5. The card page's composer never stops the chat page's typing, held sends or give-back: both share one `ChatSends`.
 6. Words of spaces alone never fade the draft; the resolved destination is handed to the fade rule, never guessed.
 
+## The editor as one card (the owner, 30 Dec 2026, after seeing the iPhone)
+
+His words: the label, chips and ✕ read as "random things inside of this composer, whereas we already have a card pattern
+above the input", with "quite a big gap" over the words.
+
+What the composer already draws over its words: the reply card (`FieldBar`: replying, answering, editing a sent message),
+the notice card (`ComposerErrorCard`: "This draft changed", dictation problems), attachment tiles, given-back rows, the live
+voice bar.
+
+**Reused: the reply card.** It already says what the next Send does, with a ✕ to leave, which is what pencil and sparkle
+need; the draft kinds were the only ones of `FieldBar` drawn without it. A notice reports a problem, so its card is not the
+one. One direction, no choice to offer: a second card style would undo what he asks for.
+
+- iPhone and Mac: every `FieldBar` kind wears that card; the bare variant is deleted. Under any bar the words lose the
+  room meant for the field's bare top and line up with the card's own words (replies and sent-message edits too). Its fill is twice as strong, so it reads as
+  a card in the dark. At the largest text the hint is "What to change?", which fits.
+- Android: the editor uses the reply's `TargetBar`; Shorter and Warmer move from over the box into it.
+- The card quotes nothing: the draft it changes is right above. Words, keys and what each may do are unchanged.
+
 ## Input classes reaching the composer's Send
 
 | Field shows | Does | Never |
@@ -108,3 +127,4 @@ Mail drafts, matter pages, the thread's inline drafts, the server, merging and r
 - [x] Android · D02
 - [x] Docs and tests · D03
 - [x] Real screens and PR · D04
+- [ ] The editor as one card · D05
