@@ -13,19 +13,24 @@ import { z } from "zod";
 
 import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
 import type { PairedPhone } from "./pair-fixture";
-import { pairPhone, proveCode, readGateway } from "./pair-fixture";
+import {
+  assertNativePairingQr,
+  pairPhone,
+  proveCode,
+  readGateway,
+} from "./pair-fixture";
 
 // Windows setup's page, driven in Chromium on a disposable Windows runner with synthetic data: the first-run
 // flow (Welcome -> You -> AI -> Apps -> Backup -> Pair -> You're connected / Life is running) plus deferred progressive
 // steps opened from the closing screen's chips (under "More settings" when not featured): Sources -> Messaging,
 // Voice & languages, Backup, Web address, then Teach Life your voice.
 // Each step is screenshotted at 1280×800 and 2560×1440 once it settles, fails on layout/opacity/clipping defects, and
-// emits structured onboarding timing metrics. Usage: `bun scripts/e2e/windows-setup.ts <setup.url> <screenshots dir>`
+// emits structured onboarding timing metrics. Usage: `NODE_ENV=test bun scripts/e2e/windows-setup.ts <setup.url> <screenshots dir>`
 // (the installed supervisor writes `setup.url`). With `--pair` the pairing step pairs a loopback phone
 // (`pair-fixture.ts`) instead of "Pair later": see `pairStep`. Never run against a real person's Life.
 
 const USAGE =
-  "Usage on a disposable runner: bun scripts/e2e/windows-setup.ts <setup.url> <screenshots dir> [--pair]";
+  "Usage on a disposable runner: NODE_ENV=test bun scripts/e2e/windows-setup.ts <setup.url> <screenshots dir> [--pair]";
 const {
   positionals: [urlFile, shots],
   values: { pair: isPairing },
@@ -71,7 +76,7 @@ const layoutProblemsOf = (page: Page): Promise<string[]> =>
     const width = document.documentElement.clientWidth;
     const problems: string[] = [];
     const nameOf = (el: Element): string =>
-      `<${el.tagName.toLowerCase()} class="${el.getAttribute("class")}"> "${el.textContent.trim().slice(0, chars)}"`;
+      `<${el.tagName.toLowerCase()} class="${el.getAttribute("class")}"> "${el.closest(".code") || el.querySelector(".code") ? "[redacted]" : el.textContent.trim().slice(0, chars)}"`;
     if (document.documentElement.scrollWidth > width + 1) {
       problems.push(
         `the page scrolls sideways (${document.documentElement.scrollWidth} > ${width})`
@@ -113,6 +118,24 @@ const layoutProblemsOf = (page: Page): Promise<string[]> =>
     return problems;
   }, NAME_CHARS);
 
+/** Hide even a newly minted code if the page redraws during capture. */
+const saveShot = async (page: Page, file: string): Promise<void> => {
+  await page.evaluate(() => {
+    const mask = new CSSStyleSheet();
+    mask.replaceSync(
+      ".qr, .code { transition: none !important; opacity: 0 !important; }"
+    );
+    document.adoptedStyleSheets.push(mask);
+  });
+  try {
+    await page.screenshot({ fullPage: true, path: join(shots, file) });
+  } finally {
+    await page.evaluate(() => {
+      document.adoptedStyleSheets.pop();
+    });
+  }
+};
+
 /** The step at one size, once its entrance played out: screenshotted, then checked. */
 const settleAt = async (
   page: Page,
@@ -138,7 +161,7 @@ const settleAt = async (
     .catch(() => undefined);
   await Bun.sleep(LAYOUT_MS);
   const file = `${shot}-${size.width}x${size.height}.png`;
-  await page.screenshot({ fullPage: true, path: join(shots, file) });
+  await saveShot(page, file);
   failures.push(
     ...(await layoutProblemsOf(page)).map((problem) => `${file}: ${problem}`)
   );
@@ -287,34 +310,13 @@ const waitForCode = async (
     throw reply;
   }
   const said = await reply.text();
-  const shownLink = /life:\/\/pair\?\S+/u.exec(said)?.[0];
-  if (shownLink === undefined) {
-    throw new Error(
-      `${where}: no pairing link from pair --link (the pilot's "error on the pairing"): ${said.replaceAll(/phoneProof=[\w-]+/gu, "phoneProof=…").slice(-400)}`
-    );
-  }
   const remaining = Math.max(1000, QR_MS - (clock().getTime() - startedAt));
   await page
     .locator("#qr svg")
-    .waitFor({
-      state: "visible",
-      timeout: remaining,
-    })
-    .catch(async () => {
-      const why = await page.locator(".why").allTextContents();
-      throw new Error(
-        `${where}: no QR within ${QR_MS / 1000} s of the request; the page says: ${why.join(" | ")}`
-      );
-    });
+    .waitFor({ state: "visible", timeout: remaining });
   const code = await page.locator(".code b").textContent();
-  if (code === null || !shownLink.includes(`code=${code}`)) {
-    throw new Error(`${where}: the code shown (${code}) is not the QR's`);
-  }
-  // `/run` withholds pairing proofs and returns only `code` + `qr` handle; decode the rendered QR like a phone.
   const link = await readQrLink(page, where);
-  if (!link.includes(`code=${code}`)) {
-    throw new Error(`${where}: the decoded QR link does not match ${code}`);
-  }
+  assertNativePairingQr(said, code, link);
   process.stdout.write(
     `${where}: QR and code drawn ${clock().getTime() - startedAt} ms after request start\n`
   );
@@ -495,7 +497,6 @@ const pairStep = async (
 
 await mkdir(shots, { recursive: true });
 const address: string = (await readFile(urlFile, "utf-8")).trim();
-process.env.NODE_ENV ??= "test";
 const { launchTestBrowser } =
   await import("@life/server/src/test-data/test-browser");
 const browser: Browser | null = await launchTestBrowser({
@@ -722,9 +723,7 @@ try {
   await tab.locator("#skip:enabled").click({ timeout: STEP_MS });
   await heading(tab, closingHeading);
 } catch (error) {
-  await tab
-    .screenshot({ fullPage: true, path: join(shots, "failed.png") })
-    .catch(() => undefined);
+  await saveShot(tab, "failed.png").catch(() => undefined);
   failures.push(
     `stopped: ${error instanceof Error ? error.message : String(error)}`
   );
