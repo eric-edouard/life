@@ -494,6 +494,9 @@ internal fun PluginVoicePickerBody(
     model: SettingsModel,
     api: () -> LifeAPI?,
     contentPadding: PaddingValues,
+    /** A live conversation is on; playing a sample ends it, or it would hear the sample as his words. */
+    isTalking: Boolean,
+    onEndTalk: () -> Unit,
     onOpenLanguages: (List<VoiceLanguageOption>, String?) -> Unit,
 ) {
     val brand = Brand.current
@@ -514,6 +517,7 @@ internal fun PluginVoicePickerBody(
 
     fun togglePlay(voice: LiveVoiceVoice) {
         val current = api() ?: return
+        if (isTalking) onEndTalk()
         sample.toggle(voice.id) { withContext(Dispatchers.IO) { current.readLiveVoiceSample(voice.id) } }
     }
 
@@ -616,6 +620,13 @@ internal fun PluginVoicePickerBody(
                         .fillMaxSize()
                         .padding(top = contentPadding.calculateTopPadding()),
                 ) {
+                    if (isTalking) {
+                        BasicText(
+                            "You’ll hear a new voice the next time you talk. Playing a sample ends this conversation.",
+                            Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            style = small(brand.muted),
+                        )
+                    }
                     VoiceLanguageButton(
                         languageName = languageDisplayName(filter.language, displayLocale),
                         countLabel = voiceCountLabel(filteredVoices.size),

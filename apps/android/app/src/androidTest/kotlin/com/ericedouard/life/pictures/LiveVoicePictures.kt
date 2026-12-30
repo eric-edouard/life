@@ -118,6 +118,29 @@ class LiveVoicePictures : Pictures() {
         seeIcon("End the conversation")
     }
 
+    @Test fun liveLongWords() = picture(
+        "live-voice-long",
+        "Live voice bar with a long answer",
+        "The end of a 2,000-character answer, its first lines fading at the top, and the gear left of the microphone.",
+        Light,
+        Dark,
+        LargeText,
+        life = {
+            withLiveVoice(
+                events = listOf(
+                    """{"kind":"ready","conversation":"lv_1","speed":1.0}""",
+                    """{"kind":"heard","text":"${"We could leave early and stop for lunch by the lake. ".repeat(24)}"}""",
+                    """{"kind":"said","text":"${"The pass is open until six, so nine is a good time. ".repeat(40)}Have a lovely drive."}""",
+                ),
+            )
+        },
+    ) {
+        tapIcon("Talk with Life")
+        see("Have a lovely drive.")
+        seeIcon("Voice settings")
+        seeIcon("Mute your microphone")
+    }
+
     @Test fun liveMuted() = picture(
         "live-voice-muted",
         "Live voice bar muted",

@@ -4,6 +4,8 @@ import SwiftUI
 /// Shared Liquid Glass container and row geometry for composers (`AskField` and Unlock's secure password bar):
 /// light `Glass.bar` pill (`Metrics.Radius.pill`), `Metrics.Chat.rowFace` minimum height, and `.ownerMessage` ink.
 struct ComposerGlass<Content: View>: View {
+    /// Words of its own are read on it, so what passes under is a colour at most.
+    var isOverWords = false
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -16,7 +18,7 @@ struct ComposerGlass<Content: View>: View {
         // and inner glass discs (`+`, Trash, Mic, Send) never nest inside a parent `.glassEffect`.
         .background {
             Color.clear
-                .barGlass(in: .rect(cornerRadius: Metrics.Radius.pill))
+                .glassEffect(isOverWords ? .overWords : .bar, in: .rect(cornerRadius: Metrics.Radius.pill))
                 .allowsHitTesting(false)
         }
     }

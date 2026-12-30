@@ -231,7 +231,7 @@ struct AskField: View {
     }
 
     var body: some View {
-        ComposerGlass {
+        ComposerGlass(isOverWords: liveVoiceSession?.isOpen == true) {
             if let session = liveVoiceSession {
                 let isLiveOpen = session.isOpen
                 LiveVoiceBarReveal(progress: isLiveOpen ? 1 : 0) {
@@ -241,6 +241,10 @@ struct AskField: View {
                         words: isLiveOpen ? session.words : frozenLiveBar.words,
                         level: isLiveOpen ? session.level : 0,
                         isMuted: isLiveOpen ? session.isMuted : frozenLiveBar.isMuted,
+                        isOpen: isLiveOpen,
+                        openSettings: life.liveVoiceInfo.map { info in
+                            { door.openSettings(.plugin(info.id), zoom: .system) }
+                        },
                         toggleMute: { session.toggleMute() },
                         end: { session.end() }
                     )

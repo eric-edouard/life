@@ -10,6 +10,7 @@ nonisolated enum PhoneServices {
     static let pairingDestination = PairLink.Destination.phone
     static let pendantViewer = ReportedPendant.Viewer.iphone
     static let pollsPendantWhileInactive = false
+    static let takesSpokenLiveVoice = true
     static let usesWatch = true
     static let usesBackgroundTasks = true
     static let canUnlockComputer = true

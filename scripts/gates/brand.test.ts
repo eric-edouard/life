@@ -344,7 +344,7 @@ test("the ask field floats in clear native Liquid Glass (1 Dec 2026 pick, clear 
   const glass = await asset("apps/ios/Life/Field/ComposerGlass.swift");
   expect(field).toContain("ComposerGlass");
   expect(glass).toContain(
-    ".barGlass(in: .rect(cornerRadius: Metrics.Radius.pill))"
+    ".glassEffect(isOverWords ? .overWords : .bar, in: .rect(cornerRadius: Metrics.Radius.pill))"
   );
   expect(field).not.toContain(".background(Palette.tile,");
   expect(glass).not.toContain(".background(Palette.tile,");

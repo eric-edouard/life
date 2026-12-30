@@ -346,6 +346,8 @@ struct RootView: View {
             sync.becameActive()
             if life.isPaired { await messaging.readListFirst(on: door.selectedTab) }
             await life.refreshOnForeground()
+            // Asked by the pendant while the app was away, and read before it came forward.
+            if let ask = thread.spokenLiveVoiceAsk { thread.onSpokenLiveVoiceAsk?(ask) }
             await flushOnReconnect()
             await thread.keepWarm()
             // On its own: Life's first message never waits for it, nor it for Life.
@@ -381,11 +383,10 @@ struct RootView: View {
         // A draft for the chat he is looking at lands on it: no banner says so again.
         .onAppear {
             life.readScreenInFront = { [door, cards] in door.screenInFront(cards: cards) }
-            thread.onLiveVoiceAct = { [life, library, sync] in
-                guard UIApplication.shared.applicationState == .active else { return }
-                life.startLiveVoice(greets: true, library: library) { from, to in
-                    await sync.perform(.playbackQuiet(from: from, to: to))
-                }
+            thread.onLiveVoiceAct = { startLiveVoice(askedIn: $0) }
+            // The phone he is looking at hears better than the pendant. Never the Mac app, which would answer too.
+            if PhoneServices.takesSpokenLiveVoice {
+                thread.onSpokenLiveVoiceAsk = { startLiveVoice(askedIn: $0) }
             }
             dictationRun.dictation.liveDestination = { [door, cards, matters, person, life] in
                 guard door.hasLifeComposer else { return nil }
@@ -1571,11 +1572,18 @@ struct RootView: View {
         }
     }
 
+    /// He asked Life to talk, in thread entry `entry`: only with the app in front, where iOS lets it open the microphone.
+    private func startLiveVoice(askedIn entry: Int) {
+        guard UIApplication.shared.applicationState == .active, life.liveVoiceInfo != nil,
+            life.takeLiveVoiceAsk(entry)
+        else { return }
+        startLiveVoice(greets: true)
+    }
+
     private func readForTap(pushId: String? = nil, entryId: Int? = nil) {
         Task {
-            let startsLiveVoice = await life.readForTap(pushId: pushId, entryId: entryId, calendar: Calendar.current)
-            if startsLiveVoice, UIApplication.shared.applicationState == .active {
-                startLiveVoice(greets: true)
+            if let ask = await life.readForTap(pushId: pushId, entryId: entryId, calendar: Calendar.current) {
+                startLiveVoice(askedIn: ask)
             }
         }
     }

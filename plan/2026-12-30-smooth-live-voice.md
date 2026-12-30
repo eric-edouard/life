@@ -1,4 +1,4 @@
-# Smooth Live voice [DRAFTING]
+# Smooth Live voice [IMPLEMENTING]
 
 Created: 2026-12-30
 Updated: 2026-12-30
@@ -41,14 +41,20 @@ doesn't know at once, uses the phone's microphone when he is on the phone, and i
    start. When the speaker changes the old words fade out and the new ones come in. Reduce Motion: no travel, no ink.
 4. **Glass.** The composer while Live is open, and the unread pill, take a denser tint of the same glass
    (one new token), so what is under them is a colour, not words. The ordinary composer keeps the owner's 0.18.
-5. **One microphone for asks.** On the iPhone an open Live conversation counts as a dictation for "Hey Life" and pendant
-   presses, as on Android; the pendant still records for memory. It is released as soon as Live ends or fails to open the
+5. **One microphone for asks.** On the iPhone what the pendant hears while the phone's microphone is actually open for Live
+   goes to no "Hey Life" ask or press, by time range (`LiveVoiceHearing`), so words that ended before it opened stay the
+   pendant's; Android holds them while it hears, as for a dictation; the pendant still records for memory. It is released as soon as Live ends or fails to open the
    microphone, which is the pendant's fallback. A landed entry that carries `startsLiveVoice`, came from a wake and is under
-   60 s old starts Live on a phone whose app is in front, once per entry; not on the Mac app, which would compete.
+   60 s old starts Live on a phone whose app is in front, once per entry however it arrived (its own answer, a read, a notification tap); not on the Mac app, which would compete.
    No pocket detection: iOS lets no app open the microphone from the background, so a phone out of the pocket with Life closed
    can only show the notification it shows today.
-6. **Gear** left of the microphone, in every Live plugin: opens that plugin's own settings page over the running
-   conversation. A changed voice counts from the next conversation (a provider fixes it at the start); the page says so.
+6. **Gear** left of the microphone, in every Live plugin: opens that plugin's own settings page (`.settingsPage(.plugin(id))`) over the running
+   conversation. Playing a voice sample there ends it, and the page says so. A changed voice counts from the next conversation (a provider fixes it at the start); the page says so.
+
+## Plan review (30 Dec 2026)
+
+Verdict "reshape", three blockers, all folded in: the lookup returned hidden people when the hidden list was unreadable; the
+pendant was held by "now", dropping words said before Live opened; three triggers could start Live twice.
 
 ## Compatibility
 
@@ -68,8 +74,8 @@ his approval; until then names are already gone, because the host stops sending 
 
 ## Milestones
 
-- [ ] No names · L01
-- [ ] Fast lookup · L02
+- [x] No names · L01
+- [x] Fast lookup · L02
 - [ ] Hand over · L03
 - [ ] Live words, glass and gear on iPhone and Mac · L04
 - [ ] The same on Android · L05

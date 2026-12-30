@@ -82,6 +82,8 @@ import com.ericedouard.life.answers.Naming
 import com.ericedouard.life.answers.answer
 import com.ericedouard.life.cards.submitOwnWords
 import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
+import com.ericedouard.life.settings.SettingsOpening
+import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.LandedWords
@@ -588,6 +590,9 @@ fun AskField(
                     state = liveVoiceState,
                     onToggleMute = liveVoice::toggleMute,
                     onEnd = { liveVoice.end() },
+                    onOpenSettings = {
+                        liveVoiceState.info?.let { app.openSettings(SettingsOpening(listOf(SettingsPath.Plugin(it.id)))) }
+                    },
                 )
             }
             if (activeEdit != null) {

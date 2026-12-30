@@ -327,11 +327,16 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 - When a `live_voice` plugin is enabled, the Life thread's composer shows a voice key in Send's slot while the field is
   empty (morphing into Send when text is entered, with a voice key appearing left of the microphone; hidden while
   dictating, editing a draft, or outside Life's thread). Starting a conversation shows a live voice bar with the words
-  as they are said, audio level, mute, and end; typed words go into the conversation, and files go as an ordinary
+  as they are said, audio level, the plugin's settings (a gear), mute, and end. The words rest on their last line: new
+  ones fade in after those that stand, which never move back, the first lines fade away at the top, and his words give
+  way to Life's. In it, typed words go into the conversation, and files go as an ordinary
   message. It is one conversation with the Life chat: a question carries the screen in front of him, what lands in the
   chat meanwhile can be asked about aloud, and what the voice answers without asking Life shows as his words, its
   answer and one quiet line, "Answered by the voice" (`voiceExchange`). Asking Life to switch to voice starts it (`start_live_voice`, `startsLiveVoice: true` on the answer and its
-  notification tap). Settings includes a **Plugins** area listing each installed plugin with its icon and a manifest-driven
+  notification tap), once an ask. Asked through the pendant ("Hey Life, let's talk"), it starts on the phone whose app is in
+  front, never on the Mac app; while that phone's microphone hears him, what the pendant hears goes to no other ask, and
+  it is the pendant's again as soon as the conversation ends or the phone can't listen. A voice changed meanwhile is heard
+  from the next conversation. Settings includes a **Plugins** area listing each installed plugin with its icon and a manifest-driven
   page (switch, voice picker with samples for `live_voice` plugins, and custom fields). The picker holds every voice of the provider:
   the language first ("Any language" for those that speak them all), then women or men, pitch and place, each row titled
   by how the voice sounds. A plugin's approval card shows its own tile, "Add Gemini Live?", its one line and what it

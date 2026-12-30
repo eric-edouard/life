@@ -50,7 +50,7 @@ class PressCoordinator(
     private val receipt: (isPaused: Boolean) -> Unit,
     private val hurry: () -> Unit,
     private val clearReceipt: () -> Unit = {},
-    private val onLiveVoiceAct: () -> Unit = {},
+    private val onLiveVoiceAct: (entry: Int) -> Unit = {},
     private val pressStatus: (suspend () -> LimitlessStatus?)? = null,
     private val onFastEvent: (Map<String, String>) -> Unit = {},
     private val clockMs: () -> Long = System::currentTimeMillis,
@@ -73,7 +73,7 @@ class PressCoordinator(
 
     internal fun trackReply(id: String, result: AskResult) {
         if (result is AskResult.Reply && result.acts.any { it is MainSessionAct.LiveVoice }) {
-            scope.launch(Dispatchers.Main.immediate) { onLiveVoiceAct() }
+            scope.launch(Dispatchers.Main.immediate) { onLiveVoiceAct(result.entry) }
         }
         if (result is AskResult.Reply && result.text.isEmpty() && result.replyEntry != null &&
             pending.value.any { it.id == id }

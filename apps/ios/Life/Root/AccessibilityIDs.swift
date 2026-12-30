@@ -103,6 +103,7 @@ enum AID {
     static let liveVoiceLeft = "liveVoice.left"
     static let liveVoiceBar = "liveVoice.bar"
     static let liveVoiceWords = "liveVoice.words"
+    static let liveVoiceSettings = "liveVoice.settings"
     static let liveVoiceMute = "liveVoice.mute"
     static let liveVoiceEnd = "liveVoice.end"
     static let settingsPlugins = "settings.plugins"

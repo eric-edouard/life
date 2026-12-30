@@ -37,6 +37,9 @@ import XCTest
 
         let mute = app.buttons[AID.liveVoiceMute].firstMatch
         appears(mute, "mute button")
+        let settings = app.buttons[AID.liveVoiceSettings].firstMatch
+        appears(settings, "the voice's settings, left of the microphone")
+        XCTAssertLessThanOrEqual(settings.frame.maxX, mute.frame.minX)
         tapAtRest(mute)
 
         let end = app.buttons[AID.liveVoiceEnd].firstMatch

@@ -62,11 +62,7 @@ extension LifeStore {
         )
     }
 
-    /// Checks whether a thread entry should start live voice on notification tap (flagged and under 60 s old).
-    func shouldStartLiveVoice(for entry: ThreadWireEntry) -> Bool {
-        guard entry.startsLiveVoice == true else { return false }
-        let reference = entry.answeredAt ?? entry.at
-        let age = now().timeIntervalSince(reference)
-        return age >= -5 && age < 60
-    }
+    /// Whether live voice may start for thread entry `entry`: once, however many ways it reaches this app (its own ask's
+    /// answer, a read of the thread, a tap on its notification), so ending the conversation never opens it again.
+    func takeLiveVoiceAsk(_ entry: Int) -> Bool { liveVoiceAsksTaken.insert(entry).inserted }
 }

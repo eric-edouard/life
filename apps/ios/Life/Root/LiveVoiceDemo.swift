@@ -33,6 +33,7 @@
 
         @Environment(LiveVoiceVoices.self) private var voices
         @Environment(ThreadRequests.self) private var cards
+        @Environment(LifeStore.self) private var life
         @State private var text = ""
         @State private var attachments: [AskAttachment] = []
         @FocusState private var focused: Bool
@@ -105,6 +106,8 @@
                 }
             case "voice-exchange":
                 voiceExchangeThreadDemo
+            case "long-reel", "long-mine", "long-answer":
+                longWordsDemo
             default:
                 composerDemo
             }
@@ -158,7 +161,65 @@
                     liveVoiceSession: session
                 )
                 .padding(.horizontal, Metrics.Spacing.l)
-                .padding(.bottom, Metrics.Spacing.l)
+                .padd
+                /// A chat passing under the composer and the unread pill while long words come both ways.
+                private var longWordsDemo: some View {
+                    ScrollView {
+                        Text(verbatim: Array(repeating: Self.longAnswer, count: 3).joined(separator: "\n\n"))
+                            .font(.ownerMessage)
+                            .foregroundStyle(Palette.fg)
+                            .padding(.horizontal, Metrics.gutter)
+                    }
+                    .defaultScrollAnchor(.center)
+                    .safeAreaBar(edge: .bottom) {
+                        VStack(spacing: Metrics.Spacing.s) {
+                            NewMessagesPill(waiting: .unreadAbove(9)) {}
+                            AskField(
+                                owner: .thread, text: $text, attachments: $attachments, isWorking: false,
+                                isFocused: $focused,
+                                send: { _, _ in text = "" }, stop: {},
+                                liveVoice: ComposerLiveVoice(isAvailable: true, isActive: session.isOpen, start: {}),
+                                liveVoiceSession: session
+                            )
+                        }
+                        .padding(.horizontal, Metrics.Spacing.l)
+                        .padding(.bottom, Metrics.Spacing.l)
+                    }
+                    .environment(door)
+                }
+
+                private static let longMine = String(
+                    repeating:
+                        "I was thinking we leave a little earlier on Friday, stop for lunch by the lake, then take the slow road over the pass. ",
+                    count: 10)
+                private static let longAnswer = String(
+                    repeating:
+                        "That works. The pass is open until six and the lake is on the way, so leaving at nine gives you two hours for lunch. ",
+                    count: 17)
+
+                /// As a voice service sends them: his words whole once he stops, the answer a few words at a time.
+                private static func longEvents() -> [LiveVoiceEvent] {
+                    let pause = Array(repeating: LiveVoiceEvent.alive, count: 25)
+                    func said(_ text: String, by step: Int) -> [LiveVoiceEvent] {
+                        let words = text.split(separator: " ")
+                        return stride(from: step, through: words.count, by: step).map {
+                            .said(text: words.prefix($0).joined(separator: " "))
+                        }
+                    }
+                    let ready = [LiveVoiceEvent.ready(conversation: "lv_long", speed: 1.0)] + pause
+                    let mine = [LiveVoiceEvent.heard(text: "I was thinking")] + pause + [.heard(text: longMine)] + pause
+                    let grows = [LiveVoiceEvent.heard(text: longMine + "And bring the big umbrella.")] + pause
+                    let answer = said(longAnswer, by: 3) + pause
+                    switch selected {
+                    case "long-mine": return ready + mine
+                    case "long-answer": return ready + [.said(text: longAnswer)]
+                    default:
+                        return ready + mine + grows + answer + [.heard(text: "Perfect, thank you.")] + pause
+                            + [.said(text: "Have a lovely drive.")]
+                    }
+                }
+
+                ing(.bottom, Metrics.Spacing.l)
             }
             .environment(door)
         }
@@ -211,6 +272,7 @@
         }
 
         private func applyInitialState() {
+            life.liveVoiceInfo = LiveVoiceInfo(id: "gemini-live", name: "Gemini Live")
             if state == "plugin-card" || state == "plugin-row" || state == "plugin-row-answered" {
                 if let item = state == "plugin-row-answered" ? Self.demoPluginAskAnswered : Self.demoPluginAskOpen {
                     _ = cards.hold(item, at: .now)
@@ -293,6 +355,11 @@
                     guard await Self.pause(.milliseconds(2200)) else { return }
                     session.end()
                 }
+            case "long-reel", "long-mine", "long-answer":
+                session.start(
+                    greets: false,
+                    network: ScriptedLiveVoiceNetwork(events: Self.longEvents(), stepDelay: .milliseconds(60)),
+                    audio: ScriptedLiveVoiceAudio())
             case "error":
                 session.problem = .ended("Voice service stopped responding.")
             case "mic-denied":

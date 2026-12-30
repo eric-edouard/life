@@ -103,7 +103,8 @@
     "sha256": "ef0d3cdc4e5d3c4704b35483604dd9f9016bdc7d1ae054f8fd160f3c5f69d26d"
   },
   "live-voice.v3.md": {
-    "rechecked": "PENDING",
+    "receipt": "prompts/rechecks/live-voice.json",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage live-voice: 4/4 passed (live claude/haiku, fabricated inputs, 30 Dec 2026); looked up 4 of 4 odd names and none in an ordinary question in live gpt-realtime-2.1 sessions on synthetic speech",
     "sha256": "5a6f900a273b6e5ab4c187170f0f1b00e6cee2357683851d17687472c100e2b0"
   },
   "main-session-carried.v2.md": {

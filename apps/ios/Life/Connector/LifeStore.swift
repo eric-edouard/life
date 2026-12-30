@@ -35,6 +35,7 @@ final class LifeStore {
     @ObservationIgnored lazy var liveVoiceVoices = LiveVoiceVoices(life: self)
     /// Active live voice conversation state machine.
     let liveVoiceSession = LiveVoiceSession()
+    @ObservationIgnored var liveVoiceAsksTaken: Set<Int> = []
     #if DEBUG
         @ObservationIgnored var liveVoiceDemoDriver: (network: any LiveVoiceNetwork, audio: any LiveVoiceAudio)?
     #endif
@@ -576,39 +577,40 @@ final class LifeStore {
 
     /// A tapped notification that opens the thread: fetches the exact exchange (by `pushId` when present,
     /// including exchanges older than the 3-day window) alongside the full thread read, revealing it cleanly.
+    /// Returns the entry that asks for live voice now, if it is this one.
     @discardableResult
-    func readForTap(pushId: String?, entryId: Int?, calendar: Calendar) async -> Bool {
+    func readForTap(pushId: String?, entryId: Int?, calendar: Calendar) async -> Int? {
         tapReads += 1
         defer { tapReads -= 1 }
         let resetEpoch = hiddenResetEpoch
-        var startsLiveVoice = false
+        var liveVoiceAsk: Int?
         if let pushId, let target = pairedTarget {
             do {
                 let focused = try await api.readLifeConversation(pushId: pushId, for: target, timeout: nil)
-                guard resetEpoch == hiddenResetEpoch else { return false }
+                guard resetEpoch == hiddenResetEpoch else { return nil }
                 if let matched = focused.entries.first(where: { entryId == nil || $0.id == entryId }),
-                    shouldStartLiveVoice(for: matched)
+                    matched.asksForLiveVoice(at: now())
                 {
-                    startsLiveVoice = true
+                    liveVoiceAsk = matched.id
                 }
                 thread.adoptFocusedExchange(focused, calendar: calendar)
             } catch {
                 // The full thread read below still shows the exchange when it is within the window.
             }
         }
-        guard resetEpoch == hiddenResetEpoch else { return false }
+        guard resetEpoch == hiddenResetEpoch else { return nil }
         await refreshItems()
-        guard resetEpoch == hiddenResetEpoch else { return false }
-        if !startsLiveVoice, let entryId,
+        guard resetEpoch == hiddenResetEpoch else { return nil }
+        if liveVoiceAsk == nil, let entryId,
             let entry = cards.read.value?.entries.first(where: { $0.id == entryId }),
-            shouldStartLiveVoice(for: entry)
+            entry.asksForLiveVoice(at: now())
         {
-            startsLiveVoice = true
+            liveVoiceAsk = entry.id
         }
         if pushId != nil || entryId != nil {
             thread.resolvePendingExchangeReveal(calendar: calendar)
         }
-        return startsLiveVoice
+        return liveVoiceAsk
     }
 
     /// `sparingResults`: a read on Life's push naming the cards that left keeps his answers' results, as that push does.

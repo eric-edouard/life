@@ -133,8 +133,9 @@ extension AppDelegate {
         let sync = self.sync
         let capture = self.capture
         let audio = capture.pressAudio
+        let live = life.liveVoiceSession.hearing
         let held: @Sendable (Range<CaptureInstant>) async throws -> Bool = {
-            if sync.isDictatingNow { return true }
+            if sync.isDictatingNow || live.overlaps($0.dates) { return true }
             return try await library.isQuiet(overlapping: $0)
         }
         Task {
@@ -157,7 +158,7 @@ extension AppDelegate {
             }
             let maySend: @Sendable () -> Bool = {
                 audio.isCurrent(clip)
-                    && !sync.isDictatingNow
+                    && !sync.isDictatingNow && !live.overlaps(clip.from..<clip.to)
                     && !library.isQuietNow(
                         overlapping: CaptureInstant(clip.from)..<CaptureInstant(clip.to))
             }

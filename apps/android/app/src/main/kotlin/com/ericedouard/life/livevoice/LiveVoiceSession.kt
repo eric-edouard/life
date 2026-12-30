@@ -143,7 +143,8 @@ class LiveVoiceSession(
     private val _state = MutableStateFlow(LiveVoiceState(info = initialInfo))
     val state: StateFlow<LiveVoiceState> = _state.asStateFlow()
 
-    val isConversationActive: Boolean get() = _state.value.isLive
+    /** The phone's microphone is this conversation's: what the pendant hears meanwhile goes to no other ask. */
+    val isHearing: Boolean get() = _state.value.run { isLive && !isDrainingGoodbye }
 
     private val lock = Any()
     /** One microphone opens at a time: a quick End then Start waits until the first has closed. */

@@ -378,7 +378,10 @@ public final class LifeThread {
     /// The newest ask no longer waits to be picked up after a relaunch: he sent or cancelled it, its entry landed or it ended.
     @ObservationIgnored public var onSpokenWakeSettled: (() -> Void)?
     /// Called when Life's reply carries a `liveVoice` act so a foreground app can start live voice with `greets=1`.
-    @ObservationIgnored public var onLiveVoiceAct: (@MainActor () -> Void)?
+    /// Entry `entry` asks for a live conversation here: this app's own ask.
+    @ObservationIgnored public var onLiveVoiceAct: (@MainActor (_ entry: Int) -> Void)?
+    /// The same for a "Hey Life" ask that landed another way (`spokenLiveVoiceAsk`), told at every read that holds it.
+    @ObservationIgnored public var onSpokenLiveVoiceAsk: (@MainActor (_ entry: Int) -> Void)?
     /// One wake ended, once a wake (`SpokenAsks.endings`).
     @ObservationIgnored public var onWakeEnded: ((HeyLifeWakeEnding) -> Void)?
     /// A new entry that could be the waiting ask's but carries no wake start: counts wakes Life never matched.
@@ -835,6 +838,12 @@ public final class LifeThread {
     }
     public func reconcilePresses() { onPressHistory?(wire) }
 
+    /// The newest "Hey Life" ask that wants a live conversation now, whichever device heard it: the phone in his hand
+    /// takes it over from the pendant.
+    public var spokenLiveVoiceAsk: Int? {
+        wire.suffix(4).last { $0.wakeStart != nil && $0.asksForLiveVoice(at: now()) }?.id
+    }
+
     /// Retained history, reconciled by entry id.
     private var wire: [ThreadWireEntry] {
         didSet {
@@ -844,6 +853,7 @@ public final class LifeThread {
             historyFileIDs = nil
             invalidateTimeline()
             traceUnmatchedSpokenEntries(new: wire, old: oldValue)
+            if let entry = spokenLiveVoiceAsk { onSpokenLiveVoiceAsk?(entry) }
             heyLife.received(wire)
             onPressHistory?(wire)
             tellAsked()
@@ -2684,7 +2694,7 @@ public final class LifeThread {
                 item.mayHaveGone = nil
             }
             if acts.contains(.liveVoice) {
-                onLiveVoiceAct?()
+                onLiveVoiceAct?(number)
             }
             if press != nil || refs.contains(where: { $0.hasPrefix("dec_") }) || text.contains("life:dec_") {
                 Task { [weak self] in await self?.refreshConversation?() }

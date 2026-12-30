@@ -122,6 +122,7 @@
     "people/details.ts",
     "people/exchange-counts.ts",
     "people/mentions-writer.ts",
+    "people/names-heard.ts",
     "people/people-reads.ts",
     "people/read-people.ts",
     "people/voice-naming.ts",

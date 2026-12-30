@@ -23,18 +23,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -53,7 +49,6 @@ import com.ericedouard.life.R
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Motion
 import com.ericedouard.life.ui.Pill
-import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.small
 import kotlin.math.PI
@@ -63,13 +58,14 @@ import kotlin.math.sin
 
 /**
  * The live voice bar at the top of the composer pill: live transcript (owner in `ink`, Life in `ai`, idle "Listening" in `muted`),
- * level bars that move only while someone speaks, Mute, and End. Opens and closes by height and fade (fade only under reduced motion).
+ * level bars that move only while someone speaks, the voice's own settings, Mute, and End. Opens and closes by height and fade (fade only under reduced motion).
  */
 @Composable
 fun LiveVoiceBar(
     state: LiveVoiceState,
     onToggleMute: () -> Unit,
     onEnd: () -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val reduced = isReducedMotion
@@ -83,7 +79,6 @@ fun LiveVoiceBar(
     AnimatedVisibility(visible = state.isLive, enter = enter, exit = exit, modifier = modifier) {
         val brand = Brand.current
         val haptics = LocalHapticFeedback.current
-        val scroll = rememberScrollState()
         val displayWords = liveVoiceDisplayWords(shown.words, shown.isMuted)
         val wordsColor = when {
             shown.words.isEmpty() -> brand.muted
@@ -91,25 +86,8 @@ fun LiveVoiceBar(
             else -> brand.ink
         }
 
-        LaunchedEffect(displayWords) {
-            scroll.scrollTo(scroll.maxValue)
-        }
-
         Column(Modifier.fillMaxWidth()) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 50.dp, max = 98.dp)
-                    .verticalScroll(scroll)
-                    .padding(start = 16.dp, end = 16.dp, top = 10.dp),
-                contentAlignment = Alignment.BottomStart,
-            ) {
-                BasicText(
-                    text = displayWords,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                    style = body(wordsColor),
-                )
-            }
+            LiveVoiceWords(displayWords, wordsColor, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp))
 
             Row(
                 Modifier
@@ -124,6 +102,17 @@ fun LiveVoiceBar(
                     level = state.level,
                     modifier = Modifier.weight(1f),
                 )
+
+                FilledIconButton(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                        onOpenSettings()
+                    },
+                    modifier = Modifier.padding(vertical = 2.dp),
+                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = brand.card, contentColor = brand.ink),
+                ) {
+                    Icon(painterResource(R.drawable.ic_settings), contentDescription = "Voice settings")
+                }
 
                 FilledIconButton(
                     onClick = {

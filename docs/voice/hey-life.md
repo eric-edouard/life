@@ -44,7 +44,7 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
   passes for the other. A cancelled wake refuses its follow-ups too.
 - After his words went, the thread's working line says "Still listening" exactly while a follow-up is taken
   (`LifeThread.isStillListening`, read from the ask itself, no timer of its own). It goes with that window, and at once on
-  ×, Stop, a close, a new "Hey Life", a lost pendant or Hey Life switched off; a dictation, sound this phone plays out loud or a paused pendant hides it.
+  ×, Stop, a close, a new "Hey Life", a lost pendant or Hey Life switched off; a dictation, a live conversation on this phone, sound this phone plays out loud or a paused pendant hides it.
   The Live Activity never says it: iOS can suspend the app and draw the end late.
 - × while his phone shows no request sent yet cancels the whole wake (every joined wake in the ask, persisted and retried until the computer acknowledges it), so the recording never follows up on it even when a diarized turn starts just before the phone's `wakeStart`. A "Hey Life" he was still saying at the × is a new wake and is asked. Once it shows one, sent by him or from the
   recording, × drops only the rest: what he said from the end of that request to the ×. The request keeps running and
