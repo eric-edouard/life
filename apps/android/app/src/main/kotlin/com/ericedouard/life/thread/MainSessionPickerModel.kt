@@ -2,9 +2,7 @@ package com.ericedouard.life.thread
 
 import com.ericedouard.life.settings.OpenRouterRetention
 import com.ericedouard.life.settings.Setting
-import com.ericedouard.life.settings.OpenRouterRetention
 import com.ericedouard.life.settings.SettingsMap
-import com.ericedouard.life.settings.OpenRouterRetention
 import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.settings.agents.AISelection
 import kotlinx.serialization.json.JsonElement

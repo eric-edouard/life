@@ -223,11 +223,11 @@ struct MainSessionPillTests {
               "control":{"kind":"page"},"value":null,
               "choices":[
                 {"label":"Pi · Retains","value":{"main":{"instanceId":"pi","model":"openrouter/retains"}},
-                 "agent":{"account":"Pi","instanceId":"pi","model":"Retains","modelId":"openrouter/retains","openRouterModel":"retains","retention":"logs","isAccepted":false}},
+                 "agent":{"account":"Pi","instanceId":"pi","model":"Retains","modelId":"openrouter/retains","openRouterModel":"retains","retention":"noPromise","isAccepted":false}},
                 {"label":"Pi · Clean","value":{"main":{"instanceId":"pi","model":"openrouter/clean"}},
                  "agent":{"account":"Pi","instanceId":"pi","model":"Clean","modelId":"openrouter/clean","openRouterModel":"clean","retention":"nothing","isAccepted":false}},
                 {"label":"Pi · Accepted","value":{"main":{"instanceId":"pi","model":"openrouter/accepted"}},
-                 "agent":{"account":"Pi","instanceId":"pi","model":"Accepted","modelId":"openrouter/accepted","openRouterModel":"accepted","retention":"logs","isAccepted":true}}
+                 "agent":{"account":"Pi","instanceId":"pi","model":"Accepted","modelId":"openrouter/accepted","openRouterModel":"accepted","retention":"noPromise","isAccepted":true}}
               ]
             }]}
             """
