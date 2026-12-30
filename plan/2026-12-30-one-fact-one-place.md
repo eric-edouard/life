@@ -94,7 +94,7 @@ Not in this work until he answers: deleting the behaviour baseline (after its un
 - [x] Plugins declare · B (#6731, merged as `e6e5d79d97`)
 - [x] Agent facts · C (#6730, merged as `1377983b24`)
 - [x] Phones say what is true · D (#6733, merged as `1be908831c`)
-- [ ] Deletion gaps · I (#6737, review clear at `8e47e79a29`; merged main and one gate line at `e00df95e9c`, re-check running)
+- [x] Deletion gaps · I (#6737, merged as `af89aafe25`)
 - [x] Move stages · F (#6736, merged as `0480e1eac4`)
 - [x] Helper Mac · G (#6735, merged as `3527e468c0`)
 - [x] Proof viewed, per option · E (#6738, merged as `b1b59f8de9`)
