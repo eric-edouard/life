@@ -69,6 +69,7 @@ describe("stored schema coverage", () => {
       "MatterLifecycle", // Projected matter state
       "NamedVoice", // Voice guesses are stored as unknown values
       "QuietLine", // Agent output
+      "StoredWaitSchedule", // Part of AgentWait / wake rule schedule
       "WaitFilter", // Part of AgentWait
       "WritableCorrection", // Writer validation
     ]);
