@@ -11,17 +11,23 @@ code:
   - apps/android/app/src/main/kotlin/com/ericedouard/life/signin/**
 ---
 
-When an agent needs a signed-in website, it first uses access it already has on your computer, such as a browser that is signed in or a login it can read in your password manager. Otherwise Life asks you on a sign-in card. Life then opens a clean browser on your computer and types your credentials directly over a private pipe, so the agent does not see your password or two-factor code.
+When an agent needs a signed-in website, it first uses access it already has on your computer, such as a sign-in you chose to keep, a browser that is signed in or a login it can read in your password manager. Otherwise Life asks you on a sign-in card. Life then opens its own browser on your computer and types your credentials directly over a private pipe, so the agent does not see your password or two-factor code.
 
 ## How sign-in works
 
-1. An agent requests sign-in for one HTTPS site. This requires desktop Google Chrome on Mac or Windows, or Microsoft Edge on Windows.
+1. An agent requests sign-in for one HTTPS site.
 2. In your phone or Mac app, fill the form, pick from **Saved logins**, or pick a matching 1Password item.
 3. Life opens the browser in a fresh temporary profile, verifies the site's HTTPS address, and fills your credentials directly.
 4. If the site asks for a two-factor code, Life asks you and enters it the same way.
-5. Once signed in, the agent can read pages on that site, or click and type if you approved an interactive card. The session closes after up to 30 minutes, or sooner if you tap Undo.
+5. Once signed in, the agent can read pages on that site, or click and type if you approved an interactive card. The session closes after up to 30 minutes, or sooner if you tap Undo, unless you chose to stay signed in.
 
 Declining a card blocks further sign-in cards for that site on that task.
+
+## Staying signed in
+
+**Stay signed in on your computer** on the card is off by default. With it on, Life keeps the site's session on your computer, and any agent with full access can read that site again later without asking you. Agents can only open pages and save files this way. Clicking and typing still need an interactive card.
+
+The kept session lasts until the site ends it, you undo the card, or you sign out in **Settings**, **Security**, **Saved logins**, under **Signed in on your computer**. Signing out deletes the session from your computer. It does not end the session on the website.
 
 ## Saved logins and 1Password
 
@@ -29,15 +35,15 @@ Manage logins in **Settings**, **Security**, **Saved logins**:
 
 - Device saved logins stay on your phone (iPhone Keychain or Android Keystore) and require biometrics or your screen lock.
 - On iPhone and Android, you can import a Google Password Manager or Chrome CSV export during onboarding or in **Settings**, **Security**, **Saved logins** (up to 2 MB and 2,000 rows; HTTPS sites only, fields up to 1,024 characters; existing entries are kept by default unless you choose to replace them). The file is parsed locally on your phone and saved directly into the Keychain or Keystore; passwords are not sent to your computer until you approve a sign-in card.
-- To use 1Password, connect a read-only service account token for one vault. This needs the 1Password CLI (version 2.18 or newer) on your computer. Disconnecting deletes the token and closes active 1Password sign-in sessions.
+- To use 1Password, connect a read-only service account token for one vault. This needs the 1Password CLI (version 2.18 or newer) on your computer. Disconnecting deletes the token and closes active 1Password sign-in sessions. A session you chose to keep stays until you sign out of it.
 
 ## Privacy and security
 
 - Reads: The card's URL, credentials or code you submit, and same-site pages the agent reads.
-- Stored: Passwords are not saved on your computer, and the temporary browser profile is deleted on close. A 1Password token stays on your computer outside backups. Saved logins stay on your phone. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
+- Stored: Passwords are not saved on your computer, and the temporary browser profile is deleted on close. If you stay signed in, the site's cookies stay on your computer, outside Life's backups and Time Machine. A 1Password token stays on your computer outside backups. Saved logins stay on your phone. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
 - Leaves your computer: Life enters your credentials only on the site named on the card. If 1Password is connected, your computer contacts 1Password for that vault.
 - Who approves: You, in the Life app. Connected assistants cannot approve website sign-in.
-- Turn it off: Decline a card, tap Undo to close the browser, or remove logins and disconnect 1Password in **Settings**, **Security**, **Saved logins**.
-- Limits: The browser cannot open other sites, but the site's own scripts can still send information to other services in the background. Sign in only on sites you trust. Malware running as your user can access host processes.
+- Turn it off: Decline a card, tap Undo to close the browser, sign out of a kept session, or remove logins and disconnect 1Password in **Settings**, **Security**, **Saved logins**.
+- Limits: The browser cannot open other sites, but the site's own scripts can still send information to other services in the background. Sign in only on sites you trust. Malware running as your user can access host processes and the cookies of a kept session.
 
 Next: [Publish a web page](publish-a-web-page.md).

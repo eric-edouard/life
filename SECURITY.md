@@ -520,7 +520,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   the whole command. Off: give no tap; with no paired phone, or an account that is no administrator, no worker can ask.
 - To the website a sign-in card names (`host/site-sign-in/site-sign-in.ts`), only on his own sign-in from his phone or Mac app's
   form (`POST /sign-in`, `POST /sign-in/code`) or a matched 1Password login he tapped (`POST /sign-in/1password`, his phone or Mac app only; his rulings D1 and D2 of 17 Dec
-  2026 and Vault 3a of 18 Dec 2026): his account and password, and a one-use code he types, sent by Life's sign-in browser (publisher-verified Chrome on Mac, or Chrome or Microsoft Edge on Windows, in a fresh profile
+  2026 and Vault 3a of 18 Dec 2026): his account and password, and a one-use code he types, sent by Life's own browser (the one it ships and checks before each start, in a fresh profile
   with none of Life's environment, driven over a pipe, never a port) to that card's exact HTTPS origin alone. Right before
   it types, the top frame must be on that origin and the focused element the field Life marked; the browser refuses, at
   the network and for every target (the page, a popup, a frame, a worker), any HTTP request but an https GET to another
@@ -529,7 +529,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   scripts open one, and those could as well forward his login from the site's own server. Then the
   requests that browser makes on that site for the card's task: the asking worker's reads (`read_signed_in_site`) and, when the sign-in card explicitly granted `interactive: true` (his ruling of 25 Dec 2026), bounded interactive actions (`act_on_signed_in_site`, below).
   Never stored, logged or shown to a model; his card is answered only once the site shows him signed in; the browser
-  closes 30 minutes after his sign-in began, and his Undo (even after the worker took his answer) closes it sooner. Off: nothing goes unless he submits a card's sign-in form or taps a saved login himself, and he can always pick another option; with no supported sign-in browser on the computer (`canSignInNow`: Chrome on Mac, Chrome or Microsoft Edge on Windows) no sign-in card is asked.
+  closes 30 minutes after his sign-in began, and his Undo (even after the worker took his answer) closes it sooner. With
+  "Stay signed in on your computer" (his ruling of 30 Dec 2026), Life reads that site again later without asking ("A kept
+  sign-in", below). Off: nothing goes unless he submits a card's sign-in form or taps a saved login himself, and he can always pick another option; without Life's browser on the computer (`canSignInNow`) no sign-in card is asked.
 - To his 1Password account's servers, through his own installed `op` CLI (version 2.18 or later, never bundled in Life.app; his ruling of 18 Dec 2026, `host/site-sign-in/one-password-op.ts`, `host/site-sign-in/one-password-vault.ts`): when he connected a read-only 1Password service account scoped to one vault (`SECRETS.onePassword`, mode 0600, out of every export and backup), Life runs `op` directly (no shell, stdin closed, bounded timeout, clean environment with `OP_SERVICE_ACCOUNT_TOKEN`, `OP_BIOMETRIC_UNLOCK_ENABLED=false`, a throwaway `OP_CONFIG_DIR`/`HOME` removed after, `OP_CACHE=false`, `PATH` and `TMPDIR` only, never reaching his desktop app's vaults) to verify the vault on Connect (`POST /vault/1password/connect`, paired phone or Mac app only, `isOwnersApp`, his ruling D4), list Login summaries when his full-screen sign-in card opens (`POST /sign-in/matches`, cached 60 s in gateway memory, never in `read_pending_owner_requests`, `read_matter`, pushes, iOS cache or agent tools), and reveal one login he tapped (`POST /sign-in/1password`, handed straight to Life's sign-in browser for the card's exact HTTPS origin and dropped after fill; nothing is written to 1Password). While the list after a move shows 1Password, it also lists the vaults, once an hour at most while that works, else every 5 minutes, to tick it only once 1Password takes the sign-in (`host/status/move-summary.ts`), until he clicks Done. Status (`GET /vault/1password`, never in `read_settings`) and Disconnect (`POST /vault/1password/disconnect`) are paired phone or Mac app only (`isOwnersApp`). Off: Disconnect in Settings → Privacy → People and services → Saved logins deletes `SECRETS.onePassword` and closes every 1Password-started sign-in.
 - To his iCloud Keychain, end-to-end encrypted by Apple: his backup's key, when he chooses to start or recover backup in iPhone Settings (his "Yes, to all" of
   23 Dec 2026). His computer hands it to his phone's app alone, over the end-to-end encrypted Mac link alone (`host/http/backup-routes.ts`:
@@ -1301,6 +1303,21 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   cookie, the profile or the browser. A same-user process holding the local key could call the route itself, the same
   boundary as the Mac's other local routes; full workers keep their own Mac access (above). A site whose GET changes
   something is the site's, and its pages' own scripts run as they would for him.
+- A kept sign-in (`host/site-sign-in/kept-sign-ins.ts`, `host/platform/browser-profiles.ts`; his rulings of 30 Dec 2026):
+  when he turned on "Stay signed in on your computer" on a sign-in card, **any worker at full power may read that site
+  again, as him, with no card and no notice**, for any of its work, including work a message from someone he knows
+  started. It reads with `read_signed_in_site`: one page by a GET or one file a call, on that exact https origin, under the
+  guard above. It can't click or type there: that still needs his yes on an `interactive` card. Each call opens Life's
+  browser on the kept profile and closes it after. Before it opens and again before anything is returned, the gateway
+  checks that the assignment is open at full power, that he declined no sign-in to that site for that task, that his phone
+  or Mac app is still paired, and that he has not signed out. A worker that finds no kept sign-in is told which sites and
+  accounts are kept. A site's session cookies are dated (400 days) so they outlive the browser; a date the site set is
+  never changed. The profile lies in `LIFE_STATE_DIR/browser-profiles/`, a folder only his user opens (0700), left out of
+  Life's backups and exports and of Time Machine. Its cookies are not encrypted with the login Keychain, so any program
+  running as him could copy them and use the site as him: the same boundary as Life's other keys. Files read go to
+  `LIFE_STATE_DIR/sign-in-files/<profile>/`, deleted after 30 minutes, at a sign-out and at the gateway's start. Off: leave
+  the switch off; sign out in Settings → Security → Saved logins, or undo the card, which wipes the profile. It doesn't
+  end the session at the website. Disconnecting 1Password doesn't sign out a kept sign-in.
 - Local messaging sign-in (`POST /network/sign-in`) is served only on `LOCAL_PORT` (`127.0.0.1`), gated by `Host`
   validation, no-`Origin` rejection, and `LIFE_STATE_DIR/local.key`, and only signs in a network that is signed out or
   never linked. App keys stay on `LOCAL_PORT` alone; the other sign-ins (`reconnect_messaging_network`, above)

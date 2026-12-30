@@ -535,7 +535,7 @@ export function hasPairedOwnerApp(
   const s = readOAuthStateAt(oauthPath);
   return Object.values(s.refresh).some(
     (r) =>
-      !r.agent &&
+      r.agent === undefined &&
       isUsableRefresh(r, now) &&
       (isPhoneClient(s, r.client) || s.clients[r.client]?.macApp === true)
   );
