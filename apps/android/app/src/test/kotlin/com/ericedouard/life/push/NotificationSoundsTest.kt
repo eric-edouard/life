@@ -3,6 +3,7 @@ package com.ericedouard.life.push
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import androidx.core.content.FileProvider
 import com.ericedouard.life.connector.LifeCredentials
 import com.ericedouard.life.connector.LifeEndpoint
 import com.ericedouard.life.connector.LifeTokens
@@ -14,11 +15,13 @@ import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
 
 /** Which sound a notification plays, and the channel Android plays it from. */
 @RunWith(RobolectricTestRunner::class)
@@ -32,6 +35,11 @@ class NotificationSoundsTest {
         asked += id
         if (id !in held) error("no such sound")
         to.writeText("made-up audio")
+    }
+
+    /** FileProvider keeps the first files folder it saw for the whole run, and each test here has its own. */
+    @Before fun forgetFolders() {
+        ReflectionHelpers.getStaticField<MutableMap<*, *>>(FileProvider::class.java, "sCache").clear()
     }
 
     private fun view(value: String) = SettingsView.of(
