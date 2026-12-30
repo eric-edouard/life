@@ -71,6 +71,7 @@ const CORE_USED_BY_VOICE = [
   "quiet",
   "redact",
   "reporting-consent",
+  "restic-locks",
   "restic",
   "sqlite",
   "thrown-error",
