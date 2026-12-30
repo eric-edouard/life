@@ -483,7 +483,8 @@ public struct MCPClient: Sendable {
     /// Pin the exact grant for bearer refresh. Direct requests reserve a new counter on each attempt, including 401.
     private func registerActivity(_ method: String, pairing: LifeEndpoint, body: Data) async throws {
         if pairing.macLink != nil {
-            return try await sendActivityRequest(method, pairing: pairing, body: body)
+            try await sendActivityRequest(method, pairing: pairing, body: body)
+            return
         }
         try await session.registerActivity {
             try await self.sendActivityRequest(method, pairing: pairing, body: body)
@@ -505,7 +506,47 @@ public struct MCPClient: Sendable {
             request.httpBody = try JSONEncoder().encode(message)
             let (data, reply) = try await http.data(for: request, followingRedirects: false)
             if reply.statusCode == 401 { return (Data(), reply) }
-            return (try exchange.open(data, status: reply.statusCode, request: message.box), reply)
+            let verified = try exchange.open(data, status: reply.statusCode, request: message.box)
+            if method == "POST", reply.statusCode == 200 || reply.statusCode == 410 {
+                guard try await session.pairing() == pairing else { throw MCPError.notPaired }
+                try enrollment.finish(exchange, expired: reply.statusCode == 410)
+            }
+            return (verified, reply)
+        }
+    }
+
+    func readActivityOffer() async throws -> ActivityOffer? {
+        struct Eligibility: Decodable { let confirmationRequired: Bool }
+        let pairing = try await session.pairing()
+        guard pairing.macLink == nil, pairing.origin.scheme == "https",
+            enrollment.read(pairing.activityOwner) == nil
+        else { return nil }
+        let data = try await files(
+            method: "GET", path: "live-activity-token", type: nil, timeout: Self.readTimeoutSeconds,
+            of: pairing, words: Self.refusal
+        ) { request in try await http.data(for: request, followingRedirects: false) }
+        guard try JSONDecoder().decode(Eligibility.self, from: data).confirmationRequired,
+            try await session.pairing() == pairing, enrollment.read(pairing.activityOwner) == nil
+        else { return nil }
+        return ActivityOffer(endpoint: pairing)
+    }
+
+    /// A pending confirmation survives a lost reply. Resume before eligibility reads, even after the host accepted it.
+    func confirmActivity(_ code: ActivityConfirmation?) async throws {
+        let pairing = try await session.pairing()
+        guard pairing.macLink == nil, pairing.origin.scheme == "https" else {
+            if code != nil { throw MCPError.notPaired }
+            return
+        }
+        if code == nil, enrollment.read(pairing.pendingActivityOwner) == nil { return }
+        try await session.registerActivity {
+            guard try await session.pairing() == pairing, code == nil || code?.endpoint == pairing else {
+                throw MCPError.notPaired
+            }
+            if enrollment.read(pairing.activityOwner) != nil { return }
+            if let code { try enrollment.stage(code) }
+            try await sendActivityRequest("POST", pairing: pairing, body: Data(#"{"confirm":true}"#.utf8))
+            guard enrollment.read(pairing.activityOwner) != nil else { throw MCPError.unreachable }
         }
     }
 

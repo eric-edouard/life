@@ -1238,6 +1238,8 @@ final class LifeStore {
             await clearLiveActivityTokens()
             return
         }
+        // The confirmation may have reached the host just before the previous app process ended.
+        do { try await api.confirmActivity(nil) } catch { return }
         for (askId, hex) in current {
             guard isCurrentPairing(target) else { return }
             if liveActivityTokens()?.contains(where: { $0.askId == askId && $0.hex == hex }) == true {

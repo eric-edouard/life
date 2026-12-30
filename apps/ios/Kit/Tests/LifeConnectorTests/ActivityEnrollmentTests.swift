@@ -153,3 +153,122 @@ struct ActivityEnrollmentTests {
         #expect(bodies[3]?["activityKey"] as? String != bodies[1]?["activityKey"] as? String)
     }
 }
+
+extension ActivityEnrollmentTests {
+    @Test func existingDirectPhoneConfirmsOnceAndRestartsWithoutRePairing() async throws {
+        let host = newHost()
+        let held = credentials(host: host)
+        let endpoint = held.endpoint
+        let proof = Data(repeating: 42, count: 32)
+        let qr =
+            "life://activity-confirm?origin=\(endpoint.origin)&clientId=\(endpoint.clientID)&activityProof="
+            + String(proof.base64EncodedString().dropLast())
+        let grant = MemoryStore(held)
+        let store = testEnrollment()
+        let seen = Mutex<[String]>([])
+        let session = Stub.session(host: host) { request in
+            let count = seen.withLock {
+                $0.append(request.method); return $0.count
+            }
+            if request.method == "GET" { return .json(#"{"confirmationRequired":true}"#) }
+            do {
+                let wire = try JSONDecoder().decode(ActivityExchange.Request.self, from: request.body)
+                let exchange = ActivityExchange(
+                    endpoint: endpoint, method: request.method, counter: wire.counter, proof: proof)
+                let key = SymmetricKey(data: proof)
+                let body = try AES.GCM.open(
+                    AES.GCM.SealedBox(combined: wire.box), using: key, authenticating: exchange.aad())
+                if request.method == "POST" {
+                    #expect(String(bytes: body, encoding: .utf8) == #"{"confirm":true}"#)
+                    #expect(store.read(endpoint.activityOwner) == nil)
+                } else {
+                    #expect(request.method == "PUT")
+                    #expect(store.read(endpoint.activityOwner) != nil)
+                }
+                #expect(wire.counter == Int64(count - 1))
+                if count == 2 { return Reply(failure: .networkConnectionLost) }
+                if count == 3 { return .json(#"{"expired":true}"#, status: 410) }
+                let ack = request.method == "POST" ? #"{"confirmed":true}"# : #"{"stored":true}"#
+                let sealed = try AES.GCM.seal(
+                    Data(ack.utf8), using: key, authenticating: exchange.aad(request: wire.box, status: 200))
+                return Reply(chunks: [try JSONEncoder().encode(["box": sealed.combined])])
+            } catch {
+                Issue.record(error)
+                return Reply(status: 403)
+            }
+        }
+        func restart() -> MCPClient {
+            let life = LifeSession(store: grant, oauth: LifeOAuth(session: session), now: { epoch })
+            var client = MCPClient(session: life, urlSession: session)
+            client.activityKeys = isolatedActivityKeys()
+            client.enrollment = store
+            return client
+        }
+        let mcp = restart()
+        let offer = try #require(try await mcp.readActivityOffer())
+        #expect(PairLink(link: testURL(qr), destination: .phone) == nil)
+        #expect(throws: ActivityScanError.wrongPhone) {
+            try offer.scan(qr.replacingOccurrences(of: "client-1", with: "client-2"))
+        }
+        #expect(throws: ActivityScanError.wrongPhone) {
+            try offer.scan(qr.replacingOccurrences(of: host, with: "other.example"))
+        }
+        #expect(throws: ActivityScanError.invalid) { try offer.scan(qr + "&clientId=client-1") }
+        #expect(throws: ActivityScanError.invalid) {
+            try offer.scan("life://pair?life=https://life.example&code=ABC123")
+        }
+        let code = try offer.scan(qr)
+        try await mcp.confirmActivity(nil)  // Scan alone, then Cancel.
+        #expect(store.read(endpoint.pendingActivityOwner) == nil)
+        #expect(seen.withLock { $0 } == ["GET"])
+        await #expect(throws: MCPError.unreachable) { try await mcp.confirmActivity(code) }
+        #expect(store.read(endpoint.pendingActivityOwner) != nil)
+        await #expect(throws: MCPError.notPaired) { try await mcp.setLiveActivityToken("abc", askId: nil) }
+        await #expect(throws: (any Error).self) { try await restart().confirmActivity(nil) }
+        #expect(store.read(endpoint.pendingActivityOwner) != nil)
+        let resumed = restart()
+        try await resumed.confirmActivity(nil)
+        #expect(store.read(endpoint.pendingActivityOwner) == nil)
+        try await resumed.setLiveActivityToken(String(repeating: "ab", count: 32), askId: nil)
+        try await resumed.confirmActivity(code)
+        #expect(try await restart().readActivityOffer() == nil)
+        #expect(grant.load() == held)
+        #expect(seen.withLock { $0 } == ["GET", "POST", "POST", "POST", "PUT"])
+    }
+
+    @Test func expiredScanDoesNotConfirmOrChangeTheGrant() async throws {
+        let host = newHost()
+        let held = credentials(host: host)
+        let endpoint = held.endpoint
+        let grant = MemoryStore(held)
+        let store = testEnrollment()
+        let proof = Data(repeating: 42, count: 32)
+        let session = Stub.session(host: host) { request in
+            if request.method == "GET" { return .json(#"{"confirmationRequired":false}"#) }
+            do {
+                let wire = try JSONDecoder().decode(ActivityExchange.Request.self, from: request.body)
+                let exchange = ActivityExchange(endpoint: endpoint, method: "POST", counter: wire.counter, proof: proof)
+                let sealed = try AES.GCM.seal(
+                    Data(#"{"expired":true}"#.utf8), using: SymmetricKey(data: proof),
+                    authenticating: exchange.aad(request: wire.box, status: 410))
+                return Reply(status: 410, chunks: [try JSONEncoder().encode(["box": sealed.combined])])
+            } catch {
+                Issue.record(error)
+                return Reply(status: 403)
+            }
+        }
+        let life = LifeSession(store: grant, now: { epoch })
+        var client = MCPClient(session: life, urlSession: session)
+        client.enrollment = store
+        let mcp = client
+        #expect(try await mcp.readActivityOffer() == nil)
+        let qr =
+            "life://activity-confirm?origin=\(endpoint.origin)&clientId=\(endpoint.clientID)&activityProof="
+            + String(proof.base64EncodedString().dropLast())
+        let code = try ActivityOffer(endpoint: endpoint).scan(qr)
+        await #expect(throws: MCPError.gone) { try await mcp.confirmActivity(code) }
+        #expect(store.read(endpoint.pendingActivityOwner) == nil)
+        #expect(store.read(endpoint.activityOwner) == nil)
+        #expect(grant.load() == held)
+    }
+}

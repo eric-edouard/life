@@ -58,7 +58,7 @@ private func life(host: String, code: String = "ABC234") -> @Sendable (Seen) -> 
     }
     for request in posts.withLock({ Array($0.values) }) {
         #expect(!request.url.absoluteString.contains(proof))
-        #expect(!String(decoding: request.body, as: UTF8.self).contains(proof))
+        #expect(String(bytes: request.body, encoding: .utf8)?.contains(proof) == false)
         #expect(request.form["activityProof"] == nil)
     }
     #expect(steps.withLock { $0 } == [.registering, .approving, .exchanging])

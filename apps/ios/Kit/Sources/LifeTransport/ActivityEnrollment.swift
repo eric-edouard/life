@@ -10,6 +10,8 @@ extension LifeEndpoint {
         return text.hasSuffix("/") ? String(text.dropLast()) : text
     }
 
+    var pendingActivityOwner: String { "pending:" + activityOwner }
+
     var activityOwner: String {
         if let macLink { return macLink.mac + ":" + clientID }
         return "direct:" + activityOrigin + "|" + clientID
@@ -37,9 +39,10 @@ struct ActivityEnrollment: Sendable {
     let write: @Sendable (String, String) -> Bool
     let delete: @Sendable (String) -> Void
 
-    private func persist(_ secret: Secret, account: String) throws {
-        let text = String(decoding: try JSONEncoder().encode(secret), as: UTF8.self)
-        guard write(text, account) else { throw MCPError.notPaired }
+    private func persist(_ secret: Secret, account: String, ifAbsent: Bool = false) throws {
+        guard let text = String(bytes: try JSONEncoder().encode(secret), encoding: .utf8),
+            (ifAbsent ? add : write)(text, account)
+        else { throw MCPError.notPaired }
     }
 
     /// Retrying an interrupted confirmation of this grant must never reset its request counter.
@@ -55,21 +58,51 @@ struct ActivityEnrollment: Sendable {
                     throw MCPError.notPaired
                 }
             } else {
-                let text = String(decoding: try JSONEncoder().encode(Secret(proof: proof)), as: UTF8.self)
-                guard add(text, account) else { throw MCPError.notPaired }
+                try persist(Secret(proof: proof), account: account, ifAbsent: true)
             }
+        }
+    }
+
+    func stage(_ code: ActivityConfirmation) throws {
+        try Task.checkCancellation()
+        try Self.lock.withLock { _ in
+            let endpoint = code.endpoint
+            guard read(endpoint.activityOwner) == nil else { throw MCPError.notPaired }
+            let account = endpoint.pendingActivityOwner
+            if let text = read(account) {
+                if try JSONDecoder().decode(Secret.self, from: Data(text.utf8)).proof == code.proof { return }
+                try persist(Secret(proof: code.proof), account: account)
+            } else {
+                try persist(Secret(proof: code.proof), account: account, ifAbsent: true)
+            }
+        }
+    }
+
+    /// Keep the already consumed counter. A crash between add and delete leaves the confirmed record authoritative.
+    func finish(_ exchange: ActivityExchange, expired: Bool) throws {
+        let endpoint = exchange.endpoint
+        try Self.lock.withLock { _ in
+            guard let text = read(endpoint.pendingActivityOwner) else { throw MCPError.notPaired }
+            let pending = try JSONDecoder().decode(Secret.self, from: Data(text.utf8))
+            guard exchange.method == "POST", pending.proof == exchange.proof, pending.counter == exchange.counter,
+                expired || add(text, endpoint.activityOwner)
+            else { throw MCPError.notPaired }
+            delete(endpoint.pendingActivityOwner)
         }
     }
 
     func forget(_ endpoint: LifeEndpoint) {
         guard endpoint.macLink == nil else { return }
-        Self.lock.withLock { _ in delete(endpoint.activityOwner) }
+        Self.lock.withLock { _ in
+            delete(endpoint.activityOwner)
+            delete(endpoint.pendingActivityOwner)
+        }
     }
 
     func request(for endpoint: LifeEndpoint, method: String) throws -> ActivityExchange {
         try Task.checkCancellation()
         return try Self.lock.withLock { _ in
-            let account = endpoint.activityOwner
+            let account = method == "POST" ? endpoint.pendingActivityOwner : endpoint.activityOwner
             guard endpoint.macLink == nil, endpoint.origin.scheme == "https", let text = read(account) else {
                 throw MCPError.notPaired
             }
@@ -112,7 +145,12 @@ struct ActivityExchange {
             authenticating: aad(request: request, status: status))
         if (200..<300).contains(status) {
             let ack = try JSONDecoder().decode([String: Bool].self, from: data)
-            guard ack[method == "PUT" ? "stored" : "cleared"] == true else { throw MCPError.unreachable }
+            let field = method == "POST" ? "confirmed" : method == "PUT" ? "stored" : "cleared"
+            guard ack[field] == true else { throw MCPError.unreachable }
+        } else if status == 410, method == "POST" {
+            guard try JSONDecoder().decode([String: Bool].self, from: data)["expired"] == true else {
+                throw MCPError.unreachable
+            }
         }
         return data
     }
@@ -134,4 +172,33 @@ extension TokenStore {
         if let previous, previous != endpoint { ActivityEnrollment.device.forget(previous) }
         return true
     }
+}
+
+/// Only an eligible Settings scan can construct this candidate. It is never accepted as an OAuth pairing link.
+public struct ActivityOffer: Sendable, Equatable {
+    let endpoint: LifeEndpoint
+
+    public func scan(_ raw: String) throws -> ActivityConfirmation {
+        guard let url = URLComponents(string: raw), url.scheme == "life", url.host == "activity-confirm",
+            url.user == nil, url.password == nil, url.port == nil, url.path.isEmpty, url.fragment == nil,
+            let items = url.queryItems, items.count == 3,
+            Set(items.map(\.name)) == ["origin", "clientId", "activityProof"],
+            let text = items.first(where: { $0.name == "activityProof" })?.value,
+            text.wholeMatch(of: /[A-Za-z0-9_-]{43}/) != nil,
+            let proof = Data(
+                base64Encoded: text.replacingOccurrences(of: "-", with: "+")
+                    .replacingOccurrences(of: "_", with: "/") + "="), proof.count == 32
+        else { throw ActivityScanError.invalid }
+        guard items.first(where: { $0.name == "origin" })?.value == endpoint.activityOrigin,
+            items.first(where: { $0.name == "clientId" })?.value == endpoint.clientID
+        else { throw ActivityScanError.wrongPhone }
+        return ActivityConfirmation(endpoint: endpoint, proof: proof)
+    }
+}
+
+public enum ActivityScanError: Error { case invalid, wrongPhone }
+
+public struct ActivityConfirmation: Sendable {
+    let endpoint: LifeEndpoint
+    fileprivate let proof: Data
 }
