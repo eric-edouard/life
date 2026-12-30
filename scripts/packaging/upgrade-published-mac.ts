@@ -126,9 +126,20 @@ async function upgrade(zip: string, next: string) {
   setUp(zip);
   const old = installed();
   const modern = old === "1.7.0";
+  const checkReporting = () => {
+    const off = z.literal(false);
+    const saved = z.object({
+      reporting: z.object({ setup: off, analytics: off, diagnostics: off }),
+    });
+    assert(
+      saved.safeParse(JSON.parse(readFileSync(SETTINGS, "utf8"))).success,
+      "the reporting refusals are missing"
+    );
+  };
+  if (modern) checkReporting();
   must(["open", APP]);
   await until(`${old} to serve`, 240, isServing);
-  const oldVoice = await until("voice to answer", 180, voicePid);
+  await until("voice to answer", 180, voicePid);
   say(`${old} serves, with voice`);
   for (const change of CHANGES) {
     const { key, value } = change;
@@ -190,6 +201,7 @@ async function upgrade(zip: string, next: string) {
     ? answerOf(["backup", "start", mkdtempSync(join(tmpdir(), "backup-"))])
     : undefined;
   const checkKey = () => {
+    checkReporting();
     assert(
       key !== undefined &&
         key.length > 0 &&
@@ -204,7 +216,8 @@ async function upgrade(zip: string, next: string) {
 
   // 2. The new one in its place.
   await quit();
-  // Read once nothing of the old version writes any more.
+  // Voice can restart during setup and outlive the app. Sample it just before replacement.
+  const oldVoice = await voicePid();
   const was = {
     agents: String(one(AGENTS_DB, "pragma user_version")),
     migrations: String(

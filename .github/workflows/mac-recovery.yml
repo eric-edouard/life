@@ -37,6 +37,12 @@ jobs:
           gh run download 52623350008 -n mac-release -D target/dist
           gh release download v1.7.0 -p 'Life-1.7.0.zip' -D old/dist
           gh release download v1.7.0 -p appcast.xml -D old/dist/updates
+      - name: Isolate reporting before opening published apps
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          printf '\n127.0.0.1 eu.i.posthog.com\n::1 eu.i.posthog.com\n' | sudo -n tee -a /etc/hosts >/dev/null
+          python3 -c 'import socket,ipaddress; addrs=socket.getaddrinfo("eu.i.posthog.com",443); assert addrs and all(ipaddress.ip_address(a[4][0]).is_loopback for a in addrs)'
       - name: Verify both packages and inspect host access groups
         env:
           WINDOWS_RESULT: skipped
