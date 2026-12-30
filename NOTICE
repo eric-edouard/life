@@ -116,8 +116,8 @@ whose text is above. The app says so on its Licences page
 (apps/android/app/src/main/res/raw/licences.txt).
 
 Life uses Stagehand (https://github.com/browserbase/stagehand,
-@browserbasehq/stagehand), licensed under the MIT License, Copyright (c)
-Browserbase Inc.
+@browserbasehq/stagehand), Copyright (c) 2024 Browserbase Inc., under the MIT
+License, whose text is above.
 
 The Android app links commonmark-java (https://github.com/commonmark/commonmark-java)
 and its table, task list and strikethrough extensions, unchanged, licensed under

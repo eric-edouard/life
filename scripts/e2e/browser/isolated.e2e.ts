@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { localBrowser, Stagehand } from "@browserbasehq/stagehand";
 import { z } from "zod";
 
-import { createPipeBroker } from "../../../apps/server/src/host/browser/browser-broker";
+import { createPipeBroker } from "../../../apps/server/src/host/browser/pipe-broker";
 import {
   attachToPage,
   pipeOf,

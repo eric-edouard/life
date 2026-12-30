@@ -37,7 +37,7 @@ const openPublicPage = async (rawUrl: string): Promise<0 | 1> => {
     await page.goto(url);
     const title = await page.title();
     const currentUrl = page.url();
-    const bodyText = await page.evaluate(() => document.body?.innerText ?? "");
+    const bodyText = await page.evaluate(() => document.body.innerText);
     const text =
       typeof bodyText === "string"
         ? bodyText.trim().slice(0, MAX_TEXT_CHARS)

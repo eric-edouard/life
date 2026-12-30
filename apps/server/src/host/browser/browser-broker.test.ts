@@ -93,7 +93,7 @@ test("createPipeBroker enforces one-use endpoints, denies HTTP discovery and Web
   }
 });
 
-test("launchIsolatedBrowser cleans up its temporary profile directory when spawn fails", async () => {
+test("launchIsolatedBrowser cleans up its temporary profile directory when spawn fails or binary is missing", async () => {
   const dir = await mkdtemp(join(tmpdir(), "life-browser-fail-"));
   expect(existsSync(dir)).toBe(true);
   await expect(
@@ -107,4 +107,15 @@ test("launchIsolatedBrowser cleans up its temporary profile directory when spawn
     })
   ).rejects.toThrow("simulated spawn failure");
   expect(existsSync(dir)).toBe(false);
+
+  const missingDir = await mkdtemp(join(tmpdir(), "life-browser-missing-"));
+  expect(existsSync(missingDir)).toBe(true);
+  await expect(
+    launchIsolatedBrowser({
+      executablePath: "/nonexistent/life-browser-binary",
+      makeTempDir: () => Promise.resolve(missingDir),
+      verify: () => Promise.resolve(),
+    })
+  ).rejects.toThrow();
+  expect(existsSync(missingDir)).toBe(false);
 });
