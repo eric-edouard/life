@@ -19,19 +19,8 @@ struct MoveStep: View {
         case synced
     }
 
-    private static let leaveStages = [
-        "Stopping background services",
-        "Saving memory and archive",
-        "Saving voice recordings",
-        "Parking this Mac",
-    ]
-
-    private static let arriveStages = [
-        "Unlocking your backup",
-        "Restoring memory and archive",
-        "Restoring voice recordings",
-        "Finishing up on this Mac",
-    ]
+    private var leaveStages: [String] { setup.catalog?.moveStages?.leave ?? [] }
+    private var arriveStages: [String] { setup.catalog?.moveStages?.arrive ?? [] }
 
     private var effectiveMode: MoveMode { setup.effectiveMoveMode }
 
@@ -239,12 +228,15 @@ struct MoveStep: View {
                 )
             }
             if hasBackup {
-                let pct = setup.moveBusy == .preparing ? progressFraction(stage: setup.moveStage) : 0.0
+                let pct =
+                    setup.moveBusy == .preparing
+                    ? progressFraction(stage: setup.moveStage, count: leaveStages.count)
+                    : 0.0
                 Part(at: 3) { MovePictureView(isLeaving: true, progress: pct) }
                 if setup.moveBusy == .preparing {
                     Part(at: 4) {
                         MoveStageListView(
-                            stages: Self.leaveStages,
+                            stages: leaveStages,
                             current: setup.moveStage,
                             detail: setup.moveStageDetail
                         )
@@ -289,11 +281,11 @@ struct MoveStep: View {
                 )
             }
             if isRestoring {
-                let pct = progressFraction(stage: setup.moveStage)
+                let pct = progressFraction(stage: setup.moveStage, count: arriveStages.count)
                 Part(at: 3) { MovePictureView(isLeaving: false, progress: pct) }
                 Part(at: 4) {
                     MoveStageListView(
-                        stages: Self.arriveStages,
+                        stages: arriveStages,
                         current: setup.moveStage,
                         detail: setup.moveStageDetail
                     )
@@ -455,9 +447,9 @@ struct MoveStep: View {
         }
     }
 
-    private func progressFraction(stage: Int) -> Double {
-        if stage <= 0 { return 0.08 }
-        return min(1.0, Double(stage) / 4.0)
+    private func progressFraction(stage: Int, count: Int) -> Double {
+        if stage <= 0 || count <= 0 { return 0.08 }
+        return min(1.0, Double(stage) / Double(count))
     }
 
     @ViewBuilder
@@ -679,41 +671,67 @@ private struct MovePictureView: View {
     }
 }
 
+/// One row rendered in `MoveStageListView`.
+struct MoveStageRow: Equatable {
+    enum State: Equatable { case done, current, waiting }
+    let label: String
+    let state: State
+    let detail: String?
+}
+
 /// Ticking stage checklist rendered beneath `MovePictureView` (Pick #2 A+B).
-private struct MoveStageListView: View {
+/// If stages are missing or `current` is past the end, a non-empty `detail` still renders so the screen never goes blank.
+struct MoveStageListView: View {
     let stages: [String]
     let current: Int
     var detail: String?
     private static let dotSize: CGFloat = 6
 
+    static func rows(stages: [String], current: Int, detail: String?) -> [MoveStageRow] {
+        let trimmed = detail?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        var list: [MoveStageRow] = stages.enumerated().map { idx, label in
+            let state: MoveStageRow.State = idx < current ? .done : idx == current ? .current : .waiting
+            let extra = (state == .current && !trimmed.isEmpty && trimmed != label) ? trimmed : nil
+            return MoveStageRow(label: label, state: state, detail: extra)
+        }
+        if (stages.isEmpty || current >= stages.count) && !trimmed.isEmpty {
+            list.append(MoveStageRow(label: trimmed, state: .current, detail: nil))
+        }
+        return list
+    }
+
     var body: some View {
-        Tile {
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(Array(stages.enumerated()), id: \.offset) { idx, label in
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 10) {
-                            if idx < current {
-                                Image(systemName: "checkmark")
-                                    .foregroundStyle(Brand.ok)
-                                    .frame(width: 16)
-                                    .accessibilityHidden(true)
-                            } else if idx == current {
-                                Spinner().frame(width: 16)
-                            } else {
-                                Circle()
-                                    .fill(Brand.fg.opacity(0.25))
-                                    .frame(width: Self.dotSize, height: Self.dotSize)
-                                    .frame(width: 16)
+        let items = Self.rows(stages: stages, current: current, detail: detail)
+        if !items.isEmpty {
+            Tile {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(Array(items.enumerated()), id: \.offset) { _, row in
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 10) {
+                                switch row.state {
+                                case .done:
+                                    Image(systemName: "checkmark")
+                                        .foregroundStyle(Brand.ok)
+                                        .frame(width: 16)
+                                        .accessibilityHidden(true)
+                                case .current:
+                                    Spinner().frame(width: 16)
+                                case .waiting:
+                                    Circle()
+                                        .fill(Brand.fg.opacity(0.25))
+                                        .frame(width: Self.dotSize, height: Self.dotSize)
+                                        .frame(width: 16)
+                                }
+                                Text(row.label)
+                                    .font(Brand.sans(Brand.TextSize.line))
+                                    .foregroundStyle(row.state == .waiting ? Brand.muted : Brand.fg)
                             }
-                            Text(label)
-                                .font(Brand.sans(Brand.TextSize.line))
-                                .foregroundStyle(idx <= current ? Brand.fg : Brand.muted)
-                        }
-                        if idx == current, let detail, !detail.isEmpty, detail != label {
-                            Text(detail)
-                                .font(Brand.sans(Brand.FontSize.small))
-                                .foregroundStyle(Brand.muted)
-                                .padding(.leading, 26)
+                            if let extra = row.detail {
+                                Text(extra)
+                                    .font(Brand.sans(Brand.FontSize.small))
+                                    .foregroundStyle(Brand.muted)
+                                    .padding(.leading, 26)
+                            }
                         }
                     }
                 }

@@ -36,41 +36,87 @@ export const SATELLITE_PHOTOS_DB = join(
 export const MAX_SATELLITE_PHOTO_UPSERTS = 100;
 export const MAX_SATELLITE_PHOTO_REMOVALS = 200;
 
+/** Field and list caps shared by the host's Zod schema and the helper's `boundSatellitePhotoItem`. */
+export const SATELLITE_PHOTO_LIMITS = {
+  address: 500,
+  caption: 2000,
+  cloudGuid: 200,
+  descriptionModel: 200,
+  descriptionPrompt: 100,
+  descriptionText: 4000,
+  fingerprint: 400,
+  handle: 200,
+  name: 200,
+  ocrItem: 500,
+  ocrItems: 200,
+  pictured: 50,
+  place: 300,
+  sceneItem: 200,
+  sceneItems: 100,
+  uuid: 128,
+  zone: 100,
+} as const;
+
 const NamedPerson = z.object({
-  handle: z.string().max(200).optional(),
-  name: z.string().min(1).max(200),
+  handle: z.string().max(SATELLITE_PHOTO_LIMITS.handle).optional(),
+  name: z.string().min(1).max(SATELLITE_PHOTO_LIMITS.name),
 });
 
 const SatellitePhotoDescription = z.object({
-  cloudGuid: z.string().min(1).max(200).optional(),
-  fingerprint: z.string().min(1).max(400).optional(),
-  model: z.string().min(1).max(200),
-  prompt: z.string().min(1).max(100).optional(),
-  text: z.string().min(1).max(4000),
+  cloudGuid: z.string().min(1).max(SATELLITE_PHOTO_LIMITS.cloudGuid).optional(),
+  fingerprint: z
+    .string()
+    .min(1)
+    .max(SATELLITE_PHOTO_LIMITS.fingerprint)
+    .optional(),
+  model: z.string().min(1).max(SATELLITE_PHOTO_LIMITS.descriptionModel),
+  prompt: z
+    .string()
+    .min(1)
+    .max(SATELLITE_PHOTO_LIMITS.descriptionPrompt)
+    .optional(),
+  text: z.string().min(1).max(SATELLITE_PHOTO_LIMITS.descriptionText),
 });
 
 /** Strict photo-only payload accepted from a paired satellite (never raw `SourceEvent` JSON or image bytes). */
 const SatellitePhotoItemSchema = z
   .object({
-    address: z.string().max(500).optional(),
+    address: z.string().max(SATELLITE_PHOTO_LIMITS.address).optional(),
     at: z.iso.datetime({ offset: true }),
-    caption: z.string().max(2000).optional(),
-    cloudGuid: z.string().min(1).max(200).optional(),
+    caption: z.string().max(SATELLITE_PHOTO_LIMITS.caption).optional(),
+    cloudGuid: z
+      .string()
+      .min(1)
+      .max(SATELLITE_PHOTO_LIMITS.cloudGuid)
+      .optional(),
     description: SatellitePhotoDescription.optional(),
     favorite: z.boolean().default(false),
-    fingerprint: z.string().min(1).max(400).optional(),
+    fingerprint: z
+      .string()
+      .min(1)
+      .max(SATELLITE_PHOTO_LIMITS.fingerprint)
+      .optional(),
     hasOffset: z.boolean().default(false),
     isVideo: z.boolean().default(false),
     lat: z.number().min(-90).max(90).optional(),
     lon: z.number().min(-180).max(180).optional(),
-    ocr: z.array(z.string().max(500)).max(200).default([]),
+    ocr: z
+      .array(z.string().max(SATELLITE_PHOTO_LIMITS.ocrItem))
+      .max(SATELLITE_PHOTO_LIMITS.ocrItems)
+      .default([]),
     /** Photos' `ZTIMEZONEOFFSET` in seconds (matches `Photo.offset` contract). */
     offsetSeconds: z.number().int().min(-50_400).max(50_400).optional(),
-    pictured: z.array(NamedPerson).max(50).default([]),
-    place: z.string().max(300).optional(),
-    scenes: z.array(z.string().max(200)).max(100).default([]),
-    uuid: z.string().min(1).max(128),
-    zone: z.string().max(100).optional(),
+    pictured: z
+      .array(NamedPerson)
+      .max(SATELLITE_PHOTO_LIMITS.pictured)
+      .default([]),
+    place: z.string().max(SATELLITE_PHOTO_LIMITS.place).optional(),
+    scenes: z
+      .array(z.string().max(SATELLITE_PHOTO_LIMITS.sceneItem))
+      .max(SATELLITE_PHOTO_LIMITS.sceneItems)
+      .default([]),
+    uuid: z.string().min(1).max(SATELLITE_PHOTO_LIMITS.uuid),
+    zone: z.string().max(SATELLITE_PHOTO_LIMITS.zone).optional(),
   })
   .refine(
     (item) =>
@@ -101,7 +147,7 @@ const SatellitePhotoItemSchema = z
 
 export const SatellitePhotosBatch = z.object({
   removals: z
-    .array(z.string().min(1).max(128))
+    .array(z.string().min(1).max(SATELLITE_PHOTO_LIMITS.uuid))
     .max(MAX_SATELLITE_PHOTO_REMOVALS)
     .default([]),
   upserts: z

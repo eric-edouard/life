@@ -1,6 +1,7 @@
 import Foundation
 import LifeAppCore
 import Testing
+@testable import LifeApp
 
 @MainActor
 @Suite(.serialized)
@@ -36,5 +37,23 @@ internal struct MoveListRenderedUITests {
         #expect(page.says("Add their keys again in Terminal"))
         #expect(page.says("If you used them"))
         try await page.capture("move-list")
+    }
+
+    @Test("Move stages render server-added stages, missing labels, and unknown stage indices")
+    func rendersMoveStagesFromServer() {
+        let base = ["Stopping background services", "Saving memory and archive"]
+        let added = base + ["Checking restored index"]
+        let rowsWithAdded = MoveStageListView.rows(stages: added, current: 2, detail: nil)
+        #expect(rowsWithAdded.count == 3)
+        #expect(rowsWithAdded[0].state == .done)
+        #expect(rowsWithAdded[1].state == .done)
+        #expect(rowsWithAdded[2] == MoveStageRow(label: "Checking restored index", state: .current, detail: nil))
+
+        let missingRows = MoveStageListView.rows(stages: [], current: 1, detail: "Unpacking memory and archive")
+        #expect(missingRows == [MoveStageRow(label: "Unpacking memory and archive", state: .current, detail: nil)])
+        #expect(MoveStageListView.rows(stages: [], current: 0, detail: nil).isEmpty)
+
+        let unknownRows = MoveStageListView.rows(stages: base, current: 7, detail: "Compacting snapshot")
+        #expect(unknownRows.last == MoveStageRow(label: "Compacting snapshot", state: .current, detail: nil))
     }
 }

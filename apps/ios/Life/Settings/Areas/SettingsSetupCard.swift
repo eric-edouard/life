@@ -187,6 +187,7 @@ struct SettingsWaitingSheet: View {
     @Environment(CaptureStore.self) private var capture
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @AppStorage(SettingsReminders.key) private var reminders = SettingsReminders()
     @AppStorage(SettingsRepairs.key) private var repairs = SettingsRepairs()
 
@@ -197,7 +198,7 @@ struct SettingsWaitingSheet: View {
             ForEach(needs.alerts) { alert in
                 let words = alert.words(
                     didNotHold: repairs.didNotHold(alert, now: .now),
-                    backup: life.settings.value?.backupStep, pendant: CaptureStore.pairedKind)
+                    backup: settings.value?.backupStep, pendant: CaptureStore.pairedKind)
                 row(words.title, words.line, id: alert.id) {
                     WaitingMark(alert: alert, size: Metrics.Settings.waitingIcon)
                 } open: {
