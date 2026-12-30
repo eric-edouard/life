@@ -58,6 +58,7 @@ import com.ericedouard.life.cards.RequestCard
 import com.ericedouard.life.cards.RequestMediaPagerPage
 import com.ericedouard.life.cards.holdsStill
 import com.ericedouard.life.screen.ComputerScreenPage
+import com.ericedouard.life.cards.cardPage
 import com.ericedouard.life.cards.cardToAnswer
 import com.ericedouard.life.cards.copyCardTitle
 import com.ericedouard.life.cards.hisClock
@@ -317,11 +318,8 @@ internal fun GroupedThreadRequestRow(
                     }
                 }
             } else {
-                val shownAsk = if (presentation is ThreadRequestPresentation.InlineAction && presentation.kind == ThreadRequestPresentation.InlineAction.Kind.CALL) {
-                    ask.copy(card = card.copy(question = presentation.question.orEmpty(), context = null))
-                } else {
-                    ask
-                }
+                val shortCall = (presentation as? ThreadRequestPresentation.InlineAction)?.takeIf { it.kind == ThreadRequestPresentation.InlineAction.Kind.CALL }
+                val shownAsk = shortCall?.let { ask.copy(card = card.copy(question = it.question.orEmpty(), context = null)) } ?: ask
                 RequestCard(
                     ask = shownAsk,
                     answers = app.store.answers,
@@ -350,6 +348,7 @@ internal fun GroupedThreadRequestRow(
                     showHeader = !showsCompactHeader,
                     framed = !showsCompactHeader,
                     isSentOnRecord = isSentOnRecord,
+                    openRequest = shortCall?.let { { app.pages.open(app.cardPage(ask.ref)) } },
                 )
                 if (onDismiss != null && !showsCompactHeader && !isBusy) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {

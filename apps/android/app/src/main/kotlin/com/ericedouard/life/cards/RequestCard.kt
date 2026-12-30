@@ -147,6 +147,8 @@ fun RequestCard(
     /** Life's record says it went, while this card gives way to its row. */
     isSentOnRecord: Boolean = false,
     matterLine: (@Composable () -> Unit)? = null,
+    /** Opens the whole request, for a card in the thread that leaves some of it out. */
+    openRequest: (() -> Unit)? = null,
     /** Confirmed bubbles and stop reason from closed `remainderOf` ancestors, when this card is a remainder. */
     remainderChain: com.ericedouard.life.answers.RemainderChain? = null,
 ) {
@@ -293,7 +295,12 @@ fun RequestCard(
         Modifier.holdsHeight(isHeld).then(containerModifier),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (showHeader) RequestCardHeader(ask.title ?: ask.question ?: ask.ref, matterLine)
+        val title = ask.title ?: ask.question ?: ask.ref
+        if (openRequest != null) {
+            ViewRequestHeader(title.takeIf { showHeader }, openRequest)
+        } else if (showHeader) {
+            RequestCardHeader(title, matterLine)
+        }
         ask.question?.takeIf { it != ask.title }?.let { BasicText(it, style = body(brand.ink)) }
         if (showDeadlineLine) card?.deadlineLine(clock)?.let { Line(CardLine(it)) }
         card?.cardWords?.forEach { word ->
@@ -932,6 +939,20 @@ internal fun RequestCardHeader(title: String, matterLine: (@Composable () -> Uni
         }
     } else {
         BasicText(title, style = heading(brand.ink))
+    }
+}
+
+/** The title of a card that leaves some of its request out, over "View request ↗": a tap on either opens the whole of it,
+ * as on iPhone (`ThreadActionRequestBody.swift`). Null `title`: the row above already shows it. */
+@Composable
+internal fun ViewRequestHeader(title: String?, open: () -> Unit) {
+    val brand = Brand.current
+    Column(
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = open).heightIn(min = MIN_TOUCH_TARGET_DP.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+    ) {
+        if (title != null) BasicText(title, style = heading(brand.ink))
+        BasicText("View request\u00A0↗", style = small(brand.muted))
     }
 }
 

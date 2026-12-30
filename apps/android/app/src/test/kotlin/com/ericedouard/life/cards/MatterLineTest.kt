@@ -9,8 +9,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -56,6 +58,19 @@ class MatterLineTest {
 
         rule.onNodeWithContentDescription("Part of Sort out the summer train trip").performClick()
         assertTrue("tapping matter line opens the matter", opened)
+    }
+
+    @Test fun aShortenedCardsHeaderOpensTheWholeRequestWithOrWithoutItsTitle() {
+        var opened = 0
+        rule.setContent {
+            Column(Modifier.width(360.dp)) {
+                ViewRequestHeader("Call North Pier Bikes") { opened++ }
+                ViewRequestHeader(null) { opened++ }
+            }
+        }
+        rule.onNodeWithText("Call North Pier Bikes").assertHeightIsAtLeast(48.dp).performClick()
+        rule.onAllNodesWithText("View request\u00A0↗").assertCountEquals(2)[1].assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(2, opened)
     }
 
     @Test fun requestWithoutMatterHasNoExtraGapBetweenTitleAndQuestion() {
