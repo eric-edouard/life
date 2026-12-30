@@ -403,7 +403,7 @@ fun RequestCard(
                     picture = party?.let { partyPicture?.invoke(it) },
                 )
             }
-            val beginEdit: ((Int) -> Unit)? = if (editableCard == null || draftEdits == null || isFaded) null else { index ->
+            val beginEdit: ((Int) -> Unit)? = if (editableCard == null || draftEdits == null) null else { index ->
                 if (activeEdit != null) {
                     draftEdits.selectBubble(index)
                 } else {

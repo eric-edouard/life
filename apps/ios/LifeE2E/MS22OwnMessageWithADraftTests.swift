@@ -51,7 +51,8 @@ import XCTest
     private func writesInTheDraft(on page: String) {
         composer.tap()
         app.typeText(Self.own)
-        tap(AID.draftEdit(Self.card))
+        appears(faded, "the draft, aside under his own words")
+        saying("Perfect, see you there").tap()
         poll("the draft's first message in the field") {
             self.composer.value as? String == "Perfect, see you there"
         }
@@ -60,7 +61,9 @@ import XCTest
         shot("\(page), the pencil")
         key("Done").tap()
         poll("his words, on the draft's card") {
-            self.draftAnswers.contains { ($0["options"] as? [String])?.isEmpty == true && $0["revise"] as? String == "" }
+            self.draftAnswers.contains {
+                ($0["options"] as? [String])?.isEmpty == true && $0["revise"] as? String == ""
+            }
         }
         poll("his own words are back") { self.composer.value as? String == Self.own }
         XCTAssertEqual(messages, 0, "nothing goes to Ben")

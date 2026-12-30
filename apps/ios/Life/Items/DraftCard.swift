@@ -313,8 +313,10 @@ struct DraftCard: View {
             pickSuggestion: life.isOutOfReach ? nil : { pickSuggestion($0) },
             reveal: reveal,
             isRedrafting: isRedrafting,
-            // While he says what to change, its bubbles only show what that is about.
-            edit: isOpen && card.canHandEdit && !isAsking && !isFaded && !life.isOutOfReach ? { beginEdit($0) } : nil,
+            // While he says what to change, its bubbles only show what that is about. Faded under a message he only writes,
+            // a tap still opens it, his own words kept; under one on its way, it is going.
+            edit: isOpen && card.canHandEdit && !isAsking && sends?.removes(draft) != true && !life.isOutOfReach
+                ? { beginEdit($0) } : nil,
             editing: editing, isAside: isAsking || isFaded,
             thumbnails: life.draftThumbnails,
             landed: isInChat ? landed : 0,

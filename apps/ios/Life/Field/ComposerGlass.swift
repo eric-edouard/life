@@ -24,12 +24,10 @@ struct ComposerGlass<Content: View>: View {
                 .allowsHitTesting(false)
         }
         .overlay {
-            if let outline {
-                RoundedRectangle(cornerRadius: Metrics.Radius.pill)
-                    .strokeBorder(outline, style: ChatLook.dashed)
-                    .allowsHitTesting(false)
-                    .transition(.opacity)
-            }
+            // Always there, so it keeps to the glass as the field shrinks.
+            RoundedRectangle(cornerRadius: Metrics.Radius.pill)
+                .strokeBorder(outline ?? .clear, style: ChatLook.dashed)
+                .allowsHitTesting(false)
         }
     }
 }

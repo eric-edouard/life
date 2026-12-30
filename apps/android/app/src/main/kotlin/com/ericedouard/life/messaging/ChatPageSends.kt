@@ -346,7 +346,7 @@ internal fun ChatPageSends(
                                 formatting = draftChannel?.let { chat?.takesFor(it) }?.formatting ?: stored.formatting,
                                 pictures = app.chats.pictures,
                                 editingBubble = activeEdit?.bubble,
-                                onTapBubble = if (canEdit && !isFaded) ::beginHandEdit else null,
+                                onTapBubble = if (canEdit && !sends.removes(shownDraft)) ::beginHandEdit else null,
                             ) else DraftBlock(
                                 shownDraft,
                                 shownCard,
@@ -354,7 +354,7 @@ internal fun ChatPageSends(
                                 delivery,
                                 editingBubble = activeEdit?.bubble,
                                 editedWords = overlayWords,
-                                onTapBubble = if (canEdit && !isFaded) ::beginHandEdit else null,
+                                onTapBubble = if (canEdit && !sends.removes(shownDraft)) ::beginHandEdit else null,
                                 landed = sends.landed(slot.active?.activeRef),
                             ) }
                             if (draft.annotations.isNotEmpty() && onTapAnnotation != null) {
