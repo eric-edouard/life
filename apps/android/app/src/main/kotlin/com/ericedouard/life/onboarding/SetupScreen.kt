@@ -378,7 +378,7 @@ fun SetupScreen(app: App) {
                                             SetupPage.Voice -> VoicePage(app, walk, isLit, onLeave)
                                             SetupPage.RecordingPrivacy -> RecordingPrivacyOnboardingPage(app, onLeave)
                                             SetupPage.Logins -> DayLoginsPage(
-                                                app = app,
+                                                savedLogins = app.store.savedLogins,
                                                 isLit = isLit,
                                                 onImported = {
                                                     scope.launch {
