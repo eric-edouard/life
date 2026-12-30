@@ -438,30 +438,19 @@ export const readMatterRecordInputs = async <S extends Observation>(
     people,
     indexPath,
     (db, collect) => {
-      if (query.stepRefs.length > 0) {
-        const keys = JSON.stringify(query.stepRefs);
-        collect(
-          readObservationRows(
-            db,
-            `source_ref in (
-              select source_ref from observation_lines where id ${IN}
-              union select source_ref from observation_lines where unit ${IN}
-            )`,
-            keys,
-            keys
-          )
-        );
-      }
+      // IN tests membership once per observation even when several paths reach its source.
+      const keys = JSON.stringify(query.stepRefs);
       collect(
         readObservationRows(
           db,
-          `source_ref in (select source_ref from observation_lines where ${ACTIONABLE_OBS_SQL})`
-        )
-      );
-      collect(
-        readObservationRows(
-          db,
-          "source_ref in (select source_ref from observation_lines where date >= ?)",
+          `source_ref in (
+            select source_ref from observation_lines where id ${IN}
+            union all select source_ref from observation_lines where unit ${IN}
+            union all select source_ref from observation_lines where ${ACTIONABLE_OBS_SQL}
+            union all select source_ref from observation_lines where date >= ?
+          )`,
+          keys,
+          keys,
           query.recentFromDay
         )
       );
