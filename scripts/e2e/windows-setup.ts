@@ -25,12 +25,12 @@ import {
 // steps opened from the closing screen's chips (under "More settings" when not featured): Sources -> Messaging,
 // Voice & languages, Backup, Web address, then Teach Life your voice.
 // Each step is screenshotted at 1280×800 and 2560×1440 once it settles, fails on layout/opacity/clipping defects, and
-// emits structured onboarding timing metrics. Usage: `bun scripts/e2e/windows-setup.ts <setup.url> <screenshots dir>`
+// emits structured onboarding timing metrics. Usage: `NODE_ENV=test bun scripts/e2e/windows-setup.ts <setup.url> <screenshots dir>`
 // (the installed supervisor writes `setup.url`). With `--pair` the pairing step pairs a loopback phone
 // (`pair-fixture.ts`) instead of "Pair later": see `pairStep`. Never run against a real person's Life.
 
 const USAGE =
-  "Usage on a disposable runner: bun scripts/e2e/windows-setup.ts <setup.url> <screenshots dir> [--pair]";
+  "Usage on a disposable runner: NODE_ENV=test bun scripts/e2e/windows-setup.ts <setup.url> <screenshots dir> [--pair]";
 const {
   positionals: [urlFile, shots],
   values: { pair: isPairing },
@@ -497,7 +497,6 @@ const pairStep = async (
 
 await mkdir(shots, { recursive: true });
 const address: string = (await readFile(urlFile, "utf-8")).trim();
-process.env.NODE_ENV ??= "test";
 const { launchTestBrowser } =
   await import("@life/server/src/test-data/test-browser");
 const browser: Browser | null = await launchTestBrowser({

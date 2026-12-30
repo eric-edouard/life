@@ -700,6 +700,8 @@ jobs:
           ./scripts/e2e/windows-install.ps1 -Releases "$env:RUNNER_TEMP/windows-installer" -Version $version.Trim() -Icon apps/server/src/host/windows/tray.ico
       - name: Drive setup in Chromium at two sizes
         timeout-minutes: 15
+        env:
+          NODE_ENV: test
         run: bun scripts/e2e/windows-setup.ts "$env:LOCALAPPDATA/Life/setup.url" "$env:RUNNER_TEMP/setup-screens"
       - name: Verify Life auto-start Run registry key is registered
         run: |
@@ -931,6 +933,8 @@ jobs:
         run: bun scripts/packaging/check-windows-wake.ts "$env:LOCALAPPDATA/LifeApp/current/life.exe"
       - name: Drive setup to the pairing and pair a loopback phone
         timeout-minutes: 25
+        env:
+          NODE_ENV: test
         run: bun scripts/e2e/windows-setup.ts "$env:LOCALAPPDATA/Life/setup.url" "$env:RUNNER_TEMP/setup-screens" --pair
       - name: life.exe stayed offline
         run: |
