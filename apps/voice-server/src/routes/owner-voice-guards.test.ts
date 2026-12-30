@@ -482,12 +482,12 @@ test("overlapping and stretched turns become their clean run with in-range words
     ],
   });
 
-  // 2. Overlapping turn whose clean run is under 3 s (2.5 s) -> excluded from candidates.
+  // 2. Overlapping turn whose clean run is under 1.5 s (1.4 s) -> excluded from candidates even for an established owner (#6672).
   const shortOverlap = seedTurnJob(oggOpus(60), {
     at: NOW - 14 * MIN,
     turns: [
       { end: 6, speakerId: "speaker_0", start: 0, text: "short" },
-      { end: 9, speakerId: "speaker_1", start: 2.5, text: "interrupt" },
+      { end: 9, speakerId: "speaker_1", start: 1.4, text: "interrupt" },
     ],
   });
 
@@ -643,7 +643,8 @@ test("review-fix regressions: 16 kHz boundary, overlap sample re-embed, busy que
   const guestVec = v([2, 1]);
   const { app } = buildApp();
 
-  // 1. [1.031, 4.031] truncates to 47,999 samples at 16 kHz -> excluded from candidates and confirm too_short.
+  // 1. Before any >=3 s owner sample exists (#6672), [1.031, 4.031] truncates to 47,999 samples at 16 kHz -> excluded from candidates and confirm too_short.
+  env.db.delete(ownerVoice).run();
   const boundary = seedTurnJob(oggOpus(60), {
     at: NOW - 10 * MIN,
     turns: [{ end: 4.031, speakerId: "speaker_0", start: 1.031, text: "edge" }],
