@@ -20,7 +20,7 @@ func maskImportAccount(_ account: String) -> String {
 }
 
 /// Reads at most `maxBytes + 1` bytes from a user-selected file URL so oversized files never fill memory.
-func readBoundedImportFile(at url: URL) throws -> Data {
+nonisolated func readBoundedImportFile(at url: URL) throws -> Data {
     let didAccess = url.startAccessingSecurityScopedResource()
     defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
     let handle = try FileHandle(forReadingFrom: url)
@@ -57,6 +57,7 @@ func loginImportSummary(_ outcome: ImportBatchResult, device: String) -> (title:
 }
 
 /// Reads and parses a user-selected CSV file off the main actor without `Task.detached`.
+@concurrent
 private nonisolated func loadAndParseImportCsv(at url: URL) async throws -> ImportParseResult {
     let data = try readBoundedImportFile(at: url)
     return LoginImport.parseGooglePasswordCsv(data)
@@ -83,12 +84,13 @@ func openLoginImportPicker(
                                 : "No website logins were found in that file.")
                         return
                     }
-                    door.open(.loginImport(parsed, onComplete: onComplete))
+                    door.open(.loginImport(parsed, onComplete: onComplete), zoom: .system)
                 } catch {
                     onError("Life couldn’t read that file.")
                 }
             }
-        })
+        },
+        zoom: .system)
 }
 
 /// Optional onboarding step right after Recording privacy (Proposal A, owner ruling of 30 Dec 2026):
