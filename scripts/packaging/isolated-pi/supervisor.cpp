@@ -125,7 +125,7 @@ int wmain(int argc, wchar_t** argv) {
     wstring exe = runtime + L"\\node.exe";
     wstring command = L"\"" + exe + L"\" --preserve-symlinks --preserve-symlinks-main \"" + runtime +
       L"\\node_modules\\@earendil-works\\pi-coding-agent\\dist\\bundle\\cli.js\""
-      L" --model openrouter/amazon/nova-lite-v1 --api-key local-placeholder --mode rpc --offline --no-session --no-extensions --no-mcp --no-skills"
+      L" --mode rpc --offline --no-session --no-extensions --no-mcp --no-skills"
       L" --no-prompt-templates --no-themes --no-context-files --no-approve"
       L" --no-builtin-tools --extension \"" + runtime + L"\\extension.mjs\"";
     require(GetFileAttributesW(exe.c_str()) != INVALID_FILE_ATTRIBUTES);
