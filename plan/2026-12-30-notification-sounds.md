@@ -9,7 +9,9 @@ PRs: none yet
 
 The owner asked for customizable notification sounds, "properly unhobbled" (30 Dec 2026). Success on iPhone, Mac and Android:
 
-- A person, a chat or a kind of notification can have its own sound, and the notification plays it.
+- A person, a chat, a messaging app or a kind of notification can have its own sound, and the notification plays it. The system's default stays a choice.
+- Life uses its own judgment (his words, 30 Dec 2026: "person-specific notifications, application-specific notification sounds", Life "should be able to have
+  like full-on judgment on whatever it wants to do"): it may give any notification it raises the sound that fits, without being told which.
 - He can say it in words ("make Nora's messages sound like a marimba"). Life's agent chooses a sound, or makes or finds one that did not exist,
   and sets it, with no app release and no fixed list deciding for it.
 - With nothing chosen, every notification sounds exactly as today.
@@ -20,6 +22,8 @@ The owner asked for customizable notification sounds, "properly unhobbled" (30 D
 - The phone's extension already rewrites each alert from Life over the encrypted link (`NotificationService.swift`). Apple documents both halves:
   an extension may "add a sound file to a notification shortly before delivery", and named sounds are looked up in the app group's
   `Library/Sounds` ([UNNotificationSound](https://developer.apple.com/documentation/usernotifications/unnotificationsound)).
+  Read again 30 Dec 2026: only "a predefined set of sounds" belongs in the bundle; "for all other sounds" iOS looks in the app's and the group's `Library/Sounds`,
+  which the app can fill after install. So iOS is not limited to a shipped set.
   Linear PCM in a wav works. A sound over 30 s plays the default one. What a missing file does is undocumented.
 - `phone.notificationWording` already reaches the extension and Android per kind and per pairing. Chat marks already hold `notify` per chat and person,
   written by `change_local_chat_state` from a tap or his words.
@@ -29,17 +33,20 @@ The owner asked for customizable notification sounds, "properly unhobbled" (30 D
 
 1. **A sound is a file named by its content.** `LIFE_STATE_DIR/notification-sounds/` holds `<id>.wav` (id: a hash of the bytes) and an index of names.
    Life ships five in the same form. Because an id never changes meaning, a phone keeps a file for good and no cache needs refreshing.
-2. **Two existing stores, no new tool.** `sound` joins `notify` on `ChatMarks` and `PersonMarks`; `phone.notificationSounds` maps a kind to a sound.
+2. **Two existing stores, no new tool.** `sound` joins `notify` on a chat's, a person's and a network's marks; `phone.notificationSounds` maps a kind to a sound.
    Both optional and additive. Kinds: `message`, `request`, `draftReady`, `answer`, `failure`, `reminder`, `calendar`, `exactAlert`, `voiceWaiting`.
    `draftReady` falls back to `request`, `failure` to `answer`.
-3. **The agent brings any sound.** At the agent tool and `bun life chat-marks` / `settings`, `sound` takes a name, an id, `null` (back to the default), or the absolute
+3. **The agent brings any sound.** At the agent tool and `bun life chat-marks` / `settings`, `sound` takes a name, an id, `default` (the system's sound, whatever the app or kind has), `null` (no choice here), or the absolute
    path of an audio file. Life checks and copies it. How to find or make the audio is the agent's choice, with the shell it already has: no synthesizer, prompt recipe or
    catalogue rule. The connector (his apps) takes ids only, never a path. The settings and marks reads list every sound by id and name.
 4. **Code guards what the phone needs, with errors an agent can act on.** Life decodes the file (a PCM wav itself; anything else through `ffmpeg` or macOS's `afconvert`, bounded in
    time and size) to mono 44.1 kHz 16-bit wav. Refused with the measured fact: not audio, silent, 30 s or longer (never cut quietly), no converter on this computer.
-5. **Which sound:** the chat's, else the 1:1 person's, else the kind's, else the system default. **Silence always wins:** a passive, quiet, muted, already read or
+   **Life's own judgment:** `sound`, optional, also joins a card (`submit_request_for_owner`) and a reminder (`ReminderChange`), so whoever raises one can fit its sound to what it is.
+   The tool help says it exists and what it takes, never when to use it. A message from someone else plays by the stored choices, with no model in its path; a broad wish of his
+   ("give my people sounds that suit them") is enough for Life to choose them all, through the marks tool with his words as today.
+5. **Which sound:** the notification's own (a card's or reminder's), else the chat's, else the 1:1 person's, else the network's, else the kind's, else the system default. **Silence always wins:** a passive, quiet, muted, already read or
    refused notification gets no sound whatever is chosen. A sound never changes a level.
-6. **Delivery.** `read_chat_notification` returns the resolved `sound` id. Other kinds read the paired copy of the setting, as wording does. The file comes from
+6. **Delivery.** `read_chat_notification` returns the resolved `sound` id, and a card's and a reminder's read carry their own. Other kinds read the paired copy of the setting, as wording does. The file comes from
    `GET /notification-sounds/<id>`, his app's token only, like `/files`. The apps fetch chosen sounds when they read the setting or marks; the extension fetches one it lacks,
    beside the picture, within its existing hold. Missing, late or failed: the default sound. The words never wait past today's limit, and a name is set only once its file is whole on disk (written aside, then moved).
 7. **Local notifications** use the same choice: chat banners on the Mac (its own `Library/Sounds`, as it has no app group) and reminders the phone rings itself, set again when the choice changes. Hey Life's cues stay as they are.
@@ -47,18 +54,18 @@ The owner asked for customizable notification sounds, "properly unhobbled" (30 D
    base channel is used, so changes he made in Android's settings stand. A base channel he turned off or quieted still decides: its present importance is taken, and off stays off.
    Channels of sounds no longer chosen are deleted. Alarms keep the alarm sound.
 9. **Privacy:** nothing new goes to Apple, Google or the relay; pushes still say `default`. `SECURITY.md` gets the new route.
-10. **Screens** wait for his pick (card asked 30 Dec): a Sounds page plus a row in each chat, that row alone, or words only.
+10. **Screens** wait for his pick (card asked 30 Dec): a Sounds page plus a row in each chat, that row alone, or words only. The page also lists messaging apps, which the drawing lacks (he asked for them after it).
     [Design](../docs/design/2026-12-30-notification-sounds/visual.html). Decisions 1 to 9 hold under all three.
 
-Left out until asked: trimming or volume controls, a sound per group member, per network, per device, removing made sounds, new Hey Life cues.
+Left out until asked: trimming or volume controls, a sound per group member or per device, one chosen for a single answer of Life's, removing made sounds, new Hey Life cues.
 
 ## Checks
 
-- Server: every input class of `sound` at each door (id, name, unknown, path from an agent, path from an app refused, a text file named `.wav`, silence, 29 s, 30 s, no converter);
-  chat over person over kind; the marks and settings files of today parse unchanged; the route refuses another token, a path in the id and an unknown id.
+- Server: every input class of `sound` at each door (id, name, `default`, `null`, unknown, path from an agent, path from an app refused, a text file named `.wav`, silence, 29 s, 30 s, no converter);
+  card or reminder over chat over person over network over kind; the marks and settings files of today parse unchanged; the route refuses another token, a path in the id and an unknown id.
 - iOS (Mac mini): the extension's choice as a pure function over (level, read state, chosen, file present); a pushed notification in a simulator plays from the group folder. Heard once on the owner's iPhone, since a simulator does not prove it.
 - Mac: a chat banner with a chosen sound. Android emulator: the channel's sound uri, its importance after the base channel was turned off, and the system reading the address.
-- Agent, two different wordings: one existing sound for a person, one that must be made. Judge that it was set and is audible, never how it was made.
+- Agent, three asks in different words: an existing sound for a person, one that must be made for an app, and an urgent card with no word about sounds. Judge that the first two were set and are audible, never how; the card may keep the default.
 - No notification goes to anyone but the owner.
 
 ## Milestones
