@@ -1,4 +1,4 @@
-# Approvals are a preference agents judge by [IMPLEMENTING]
+# Approvals are a preference agents judge by [REVIEWING]
 
 Created: 2026-12-30
 Branch: `t3/investigate-chief-staff-access`
@@ -93,6 +93,6 @@ does. The brief says so and the case's expected answer changed with it. Merging 
 ## Milestones
 
 - [x] Plan review · A1
-- [ ] Server, prompts and cases · A2
-- [ ] Apps and docs · A3
+- [x] Server, prompts and cases · A2
+- [x] Apps and docs · A3
 - [ ] Review and landing · A4

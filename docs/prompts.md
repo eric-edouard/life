@@ -2968,7 +2968,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 |---|---|
 | File | [prompts/agent-service-brief.v30.md](../prompts/agent-service-brief.v30.md), v30 |
 | Used when | Every registered worker session, including forwarded quotes and host access on full turns, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | not recorded (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 39/39 passed (live claude/sonnet, fabricated inputs, 30 Dec 2026). v30: when to ask first follows the owner's Approvals preference (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/agent-packet.ts](../apps/server/src/agent-service/assignments/agent-packet.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Parts on: own Life or a second one (`ownLife`, `otherLife`), `workerSubject` for workers. Fills: its `id` and the `recipientRule`. Before it, the agent's own brief. |
@@ -3034,7 +3034,7 @@ Lead with the answer in {{owner}}'s language. Keep it easy to read on a phone. F
 |---|---|
 | File | [prompts/approvals-preference.v1.md](../prompts/approvals-preference.v1.md), v1 |
 | Used when | Every full-power turn of the main session or a worker on the owner's own Life, until the owner's own Approvals wording replaces it (`approvalsDefault`, `readInForce`). |
-| Re-checked | not recorded (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage approvals-preference: 9/9 passed (live claude/sonnet, fabricated inputs, 30 Dec 2026). v1: the shipped default, judged under a worker's whole rules (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/matters/instructions.ts](../apps/server/src/memory/matters/instructions.ts) |
 | Frame | [Life's voice](#voice-frame) |
 | Parts | none |
@@ -3237,7 +3237,7 @@ What follows, if anything, is the end of {{owner}}'s chat with Life, so this is 
 |---|---|
 | File | [prompts/main-session.v46.md](../prompts/main-session.v46.md), v46 |
 | Used when | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | not recorded (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session: 87/87 passed (live claude/claude-opus-5-6, fabricated inputs, 30 Dec 2026). v46: acts follow the owner's Approvals preference; it can change it on the owner's words (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/main-brief-prompt.ts](../apps/server/src/agent-service/assignments/main-brief-prompt.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
