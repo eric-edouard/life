@@ -113,7 +113,7 @@
                 }
             case "voice-exchange":
                 voiceExchangeThreadDemo
-            case "long-reel", "long-mine", "long-answer":
+            case "long-reel", "long-mine", "long-answer", "open-close-reel":
                 longWordsDemo
             default:
                 composerDemo

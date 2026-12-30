@@ -1,4 +1,4 @@
-# Message notifications show who wrote, and the message that just came [IMPLEMENTING]
+# Message notifications show who wrote, and the message that just came [DONE]
 
 Created: 2026-12-29
 Updated: 2026-12-30
@@ -91,6 +91,10 @@ export registered it (`-allowProvisioningUpdates` with the App Store Connect key
 ## Milestones
 
 - [x] Newest message and one title, on all three (first PR) · F1
-- [ ] Picture in front on iPhone, proven on his phone (second PR) · F2
+- [x] Picture in front on iPhone, proven on his phone (second PR) · F2
 - [x] Mac app: same picture in front, and its profile · F3
-- [ ] Delivered and verified · F4
+- [x] Delivered and verified · F4
+
+## Outcome
+
+Landed in #6517, #6553 and #6747. The owner confirmed the picture on his iPhone with TestFlight build 20261230.1917 (30 Dec 2026). Not yet seen: the picture on a signed Mac app, which needs the next Mac release that contains #6747.

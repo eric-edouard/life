@@ -18,12 +18,14 @@ sealed interface NotifiedDraft {
 
     companion object {
         /** Maps a card to its chat landing when it is a plain chat draft with a known chat ref; else [Card]. */
-        fun of(card: RequestForOwner): NotifiedDraft {
-            if (card.isBrokenSetup || card.reviewFiles.isNotEmpty()) return Card
-            val draft = card.draft ?: return Card
-            if (draft.isMail) return Card
-            val source = draft.channel ?: return Card
-            val key = card.networkIdentity?.chat?.takeIf { it.isNotBlank() } ?: return Card
+        fun of(card: RequestForOwner): NotifiedDraft =
+            if (card.isBrokenSetup || card.reviewFiles.isNotEmpty()) Card else chatOf(card) ?: Card
+
+        /** The chat its draft goes into; null for a mail, or a chat Life did not name. */
+        fun chatOf(card: RequestForOwner): Chat? {
+            val draft = card.draft?.takeUnless { it.isMail } ?: return null
+            val source = draft.channel ?: return null
+            val key = card.networkIdentity?.chat?.takeIf { it.isNotBlank() } ?: return null
             return Chat(ChatRef(source, key).description, draft.to)
         }
     }

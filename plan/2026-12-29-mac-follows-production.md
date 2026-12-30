@@ -39,6 +39,6 @@ The first version, 1.6.1, is promoted before the workflow uploads its feed entry
 ## Milestones
 
 - [x] M1 Recheck clear
-- [ ] M2 Built, strict review clear, merged
-- [ ] M3 First promoted version installed live, permissions intact
-- [ ] M4 Old swap deleted
+- [x] M2 Built, strict review clear, merged (#6428)
+- [x] M3 First promoted version installed live, permissions intact: 1.7.3, 29 Dec 15:24
+- [ ] M4 Old swap deleted. Not started: `mac.hold` keeps it off, and it is woven into the release lane (`release-main.sh`, its fixture and four test files), so it needs its own change

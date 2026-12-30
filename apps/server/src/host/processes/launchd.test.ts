@@ -59,6 +59,15 @@ test("the voice jobs he waits on are interactive, the rest are not", (): void =>
   }
 });
 
+// 30 Dec 2026: each daily voice backup timed out in `restic check`, refused the packs iCloud had evicted.
+test("voice's backup may download evicted files, the other jobs may not", (): void => {
+  const downloads = "<key>MaterializeDatalessFiles</key><true/>";
+  expect(plistOf("voice-server", "/tmp", ["life"]).text).toContain(downloads);
+  for (const job of ["voice-identity", "voice-embedder", "bridges"]) {
+    expect(plistOf(job, "/tmp", ["life"]).text).not.toContain(downloads);
+  }
+});
+
 // 29 Dec 2026: a helper's collector stayed down for a minute after its update, loaded while the old one was still going.
 test("launchd-reload: a job is loaded again only once the one before is gone", async () => {
   const calls: string[] = [];

@@ -1,7 +1,7 @@
 #!/bin/zsh
 # promote.sh [step|now|status|pause <promotion|admissions>|resume <promotion|admissions>|approve <sha> <reviewer> <token> [note]|
 #             claim <batch> <thread>|report <batch> <thread> repaired|unrepaired|retry|escalate <causes json>|
-#             release [vX.Y.0]|ship [vX.Y.0]|release-approve vX.Y.0|release-notes <version> <file> --audit safe --token <token>|testflight|testflight-retry vX.Y.0|install|mail <subject> <text>]
+#             release [vX.Y.0] [--only host|mobile]|ship [vX.Y.0] [--only host|mobile]|release-approve vX.Y.0|release-notes <version> <file> --audit safe --token <token>|testflight|testflight-retry vX.Y.0|install|mail <subject> <text>]
 # Verifies main snapshots and moves production, which releases ship (scripts/doors/promotion.ts). Its LaunchAgent runs
 # every 60s (fast-exiting when idle within the interval); a new batch starts at most every 10 min (LIFE_PROMOTION_INTERVAL_MIN) when main has unverified work.
 # Each step runs production's own promoter from a clean production checkout, never the code it verifies. The live
@@ -225,12 +225,13 @@ release)
   # Only the agent the owner said "release" to runs this: his word is the approval of this tag's release-tags jobs
   # (his ruling, 21 Dec 2026). Bounded waits; a stop leaves the run pending on GitHub.
   V=$(jq -r .version "$COMMON/life-release/pending.json") || exit 1
-  print "Releasing $V across macOS, Windows, Android and iOS TestFlight (waiting for tag & approving release-tags jobs; if stopped: tools/promote.sh release-approve $V)"
+  WHERE=$(jq -r 'if (.header | test("\nShips: host$")) then "macOS and Windows only" elif (.header | test("\nShips: mobile$")) then "Android and iOS TestFlight only" else "macOS, Windows, Android and iOS TestFlight" end' "$COMMON/life-release/pending.json")
+  print "Releasing $V across $WHERE (waiting for tag & approving release-tags jobs; if stopped: tools/promote.sh release-approve $V)"
   cd $TRUSTED && bun "$R/scripts/release/release-run.ts" approve "$V" --on-ready-step "$ST/promote.sh" ;;
 ship)
   ready || { print "could not prepare the production checkout" >&2; exit 1 }
   R=${LIFE_PROMOTION_ROOT:-$TRUSTED}
-  (cd $TRUSTED && bun "$R/scripts/release/release-ship.ts" wait --repo "$REPO" --runner "$ST/promote.sh" -- "${@:2}") || exit $?
+  (cd $TRUSTED && bun "$R/scripts/release/release-ship.ts" wait --repo "$REPO" --runner "$ST/promote.sh" "${@:2}") || exit $?
   exec /bin/zsh "$ST/promote.sh" release "${@:2}" ;;
 release-approve)
   # Resumes the approval of a release the owner said "release" for; never for a release he did not ask for.

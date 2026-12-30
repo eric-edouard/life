@@ -5,7 +5,8 @@ import SwiftUI
 /// The one bar over the field (§10.5): what his next Send answers or changes, with × to drop it. Replying to a
 /// message (who, then its words), editing his sent message (its original, muted; the field holds the new words), editing
 /// one message of a card's draft, or saying what Life should change in it (each one line of one height: the draft itself
-/// is in front of him, and going from one to the other moves nothing). One bar for all of them, never a bar per kind.
+/// is in front of him, and going from one to the other moves nothing). One bar for all of them, never a bar per kind:
+/// always the same quiet card inside the field's glass, his words right under it.
 struct FieldBar: View {
     enum Kind: Equatable {
         case replying(to: String, quote: String)
@@ -60,14 +61,6 @@ struct FieldBar: View {
         }
     }
 
-    /// A message's words, on their own quiet card inside the field's glass, which stays as it is around them.
-    private var hasQuote: Bool {
-        switch kind {
-        case .replying, .answering, .answeringCard, .editingMessage: true
-        case .editingDraft, .changingDraft, .writingDraft: false
-        }
-    }
-
     /// At accessibility sizes the chips need a row of their own.
     @Environment(\.dynamicTypeSize) private var size
     private var edits: some View {
@@ -82,6 +75,11 @@ struct FieldBar: View {
                 edits.padding(.horizontal, Metrics.Spacing.m).padding(.bottom, Metrics.Spacing.s)
             }
         }
+        .background(
+            Palette.fg.opacity(Metrics.Opacity.well),
+            in: .rect(cornerRadius: Metrics.Radius.pill - Metrics.Spacing.s)
+        )
+        .padding([.horizontal, .top], Metrics.Spacing.s)
         .accessibilityElement(children: .contain)
     }
 
@@ -113,15 +111,8 @@ struct FieldBar: View {
             }
             .buttonStyle(.plain).accessibilityLabel(cancelLabel)
         }
-        .padding(.leading, hasQuote ? Metrics.Spacing.m : Metrics.Spacing.l)
-        .padding(.trailing, hasQuote ? Metrics.Spacing.zero : Metrics.Spacing.xs)
+        .padding(.leading, Metrics.Spacing.m)
         .padding(.vertical, Metrics.Spacing.xs)
-        .background(
-            Palette.fg.opacity(hasQuote ? Metrics.Opacity.well / 2 : 0),
-            in: .rect(cornerRadius: Metrics.Radius.pill - Metrics.Spacing.s)
-        )
-        .padding(.horizontal, hasQuote ? Metrics.Spacing.s : Metrics.Spacing.zero)
-        .padding(.top, hasQuote ? Metrics.Spacing.s : Metrics.Spacing.zero)
     }
 }
 

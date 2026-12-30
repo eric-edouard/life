@@ -6,7 +6,6 @@ import SwiftUI
 /// live words (his in `fg`, Life's in `ai`, idle `"Listening"` in `muted`, last lines kept in view),
 /// 24 level bars that move only while someone speaks, the voice's own settings, mute, and end.
 struct LiveVoiceBar: View {
-    private static let wordsMinHeight: CGFloat = 50
     private static let wordsMaxHeight: CGFloat = 98
     private static let slashSize: CGFloat = 20
 
@@ -49,8 +48,9 @@ struct LiveVoiceBar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            LiveVoiceWords(shownWords, ink: wordsColor, isOpen: isOpen, heights: Self.wordsMinHeight...maxWordsHeight)
-                .padding(.top, Metrics.Spacing.xl)
+            LiveVoiceWords(shownWords, ink: wordsColor, isOpen: isOpen, maxHeight: maxWordsHeight)
+                // As far from the pill's top as the field's words are from its bottom.
+                .padding(.top, Metrics.Spacing.m)
                 .padding(.horizontal, Metrics.Spacing.l)
                 .accessibilityIdentifier(AID.liveVoiceWords)
 

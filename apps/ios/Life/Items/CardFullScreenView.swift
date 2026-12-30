@@ -94,7 +94,9 @@ struct CardFullScreenView: View {
     @State private var reviewReloadAttempt = 0
 
     private var isEditingThisDraft: Bool {
-        guard let ref = ask?.ref ?? activeRef, let edit = cards.draftEdit() else { return false }
+        guard let ref = ask?.ref ?? activeRef,
+            let edit = cards.draftEdit(in: ask?.requestForOwner?.chatPage)
+        else { return false }
         return edit.ref == ref && !edit.isAnsweringCard
     }
 

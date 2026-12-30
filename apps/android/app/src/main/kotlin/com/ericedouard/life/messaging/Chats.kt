@@ -595,6 +595,23 @@ class Chats(
         }
     }
 
+    /** What a composer outside the chat's page needs before he sends (its language, what it takes, his own languages): no
+     * read marks or receipts. */
+    suspend fun prepareToSend(target: ChatTarget) {
+        if (list.newest == null) list.refresh()
+        val api = api() ?: return
+        if (page(target).isOpen || isOutOfReach()) return
+        val epoch = hiddenEpoch()
+        val includeHidden = showsHiddenInLife()
+        val read = try {
+            api.readChatPage(target, includeHidden = includeHidden)
+        } catch (_: LifeError) {
+            return
+        }
+        if (api()?.pairingId != api.pairingId || epoch != hiddenEpoch() || includeHidden != showsHiddenInLife()) return
+        page(target).seed(read)
+    }
+
     private fun cancelPrefetch() {
         prefetchJob?.cancel()
         prefetchJob = null

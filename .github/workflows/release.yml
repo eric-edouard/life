@@ -48,6 +48,7 @@ jobs:
       previous: ${{ steps.platforms.outputs.previous }}
       mac: ${{ steps.platforms.outputs.mac }}
       windows: ${{ steps.platforms.outputs.windows }}
+      mobile: ${{ steps.platforms.outputs.mobile }}
       public_mac: ${{ steps.platforms.outputs.public_mac }}
       android: ${{ steps.reuse.outputs.android }}
       notes_sha256: ${{ steps.notes.outputs.notes_sha256 }}
@@ -138,10 +139,11 @@ jobs:
           MAC: ${{ steps.platforms.outputs.mac }}
           WINDOWS: ${{ steps.platforms.outputs.windows }}
           ANDROID_ENABLED: ${{ vars.LIFE_ANDROID_RELEASE }}
+          MOBILE: ${{ steps.platforms.outputs.mobile }}
           NOTES_SHA256: ${{ steps.notes.outputs.notes_sha256 }}
         run: |
           android=false
-          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$ANDROID_ENABLED" = "enabled" ]; then
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$ANDROID_ENABLED" = "enabled" ] && [ "$MOBILE" = "true" ]; then
             android=true
           fi
           echo "android=$android" >> "$GITHUB_OUTPUT"
@@ -828,15 +830,18 @@ jobs:
       - name: Verify the download list and preserve unchanged desktop versions
         env:
           GH_TOKEN: ${{ github.token }}
+          MOBILE: ${{ needs.prepare.outputs.mobile }}
         run: bun scripts/release/release-assets.ts carry
       - name: Publish once and hand off internal TestFlight to the signing Mac
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          MOBILE: ${{ needs.prepare.outputs.mobile }}
         run: |
           assets=()
           while IFS= read -r asset; do assets+=("$asset"); done < dist/release-assets.txt
-          [[ "${#assets[@]}" = 9 ]]
+          # Two more when the host ships alone: the previous Life.apk and its marker.
+          [[ "${#assets[@]}" = 9 || ( "$MOBILE" = "false" && "${#assets[@]}" = 11 ) ]]
           gh release create "v$LIFE_VERSION" --repo "$REPO" --verify-tag \
             --title "Life $LIFE_VERSION" --notes-file dist/approved-notes.md \
             "${assets[@]}"

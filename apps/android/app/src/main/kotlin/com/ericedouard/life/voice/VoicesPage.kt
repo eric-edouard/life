@@ -104,10 +104,11 @@ import com.ericedouard.life.ui.Face
 import com.ericedouard.life.ui.MIN_TOUCH_TARGET_DP
 import com.ericedouard.life.ui.Motion
 import com.ericedouard.life.ui.Pill
+import com.ericedouard.life.ui.QuietChip
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.body
-import com.ericedouard.life.ui.headline
 import com.ericedouard.life.ui.heading
+import com.ericedouard.life.ui.headline
 import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.ui.springPress
@@ -808,7 +809,7 @@ private fun VoiceClipPager(
 
             if (anyCanTakeOut) {
                 Box(Modifier.padding(start = 60.dp)) {
-                    QuietChipButton(
+                    QuietChip(
                         label = "Different voice",
                         enabled = currentCanTakeOut,
                         onClick = {
@@ -917,7 +918,7 @@ private fun VoiceClipPager(
                     style = small(brand.muted),
                 )
                 if (!isLocked) {
-                    QuietChipButton(
+                    QuietChip(
                         label = "Put back",
                         enabled = true,
                         onClick = {
@@ -954,38 +955,6 @@ private fun PagerArrowButton(
             contentDescription = null,
             modifier = Modifier.size(14.dp),
             tint = brand.ink,
-        )
-    }
-}
-
-@Composable
-private fun QuietChipButton(
-    label: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    val brand = Brand.current
-    val interactionSource = remember { MutableInteractionSource() }
-    Box(
-        Modifier
-            .springPress(interactionSource, enabled = enabled)
-            .clip(RoundedCornerShape(50))
-            .background(brand.card)
-            .alpha(if (enabled) 1f else 0.45f)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = LocalIndication.current,
-                enabled = enabled,
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .heightIn(min = 36.dp)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        BasicText(
-            label,
-            style = small(brand.ink).copy(fontWeight = FontWeight.SemiBold),
         )
     }
 }

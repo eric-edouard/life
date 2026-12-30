@@ -166,6 +166,6 @@ test("a build for the owner's Mac alone builds nothing else", () => {
   );
   expect(code).toBe(0);
   expect(readFileSync(out, "utf8")).toBe(
-    "previous=\nmac=true\nwindows=false\n"
+    "previous=\nmac=true\nwindows=false\nmobile=true\n"
   );
 });

@@ -26,10 +26,8 @@ import {
   powershellCommandOf,
   WINDOWS_POWERSHELL,
 } from "../../core/windows-powershell";
-import {
-  forgetLeftSignIns,
-  signInWithChrome,
-} from "../bridges/sign-in-browser";
+import { signInWithChrome } from "../bridges/sign-in-browser";
+import { forgetLeftProfiles } from "../platform/throwaway-profile";
 
 // The real Chrome and Edge of GitHub's Windows, on a made-up site of this test's own. It opens windows, so only there.
 const SIGN_IN = join(import.meta.dir, "../bridges/sign-in-browser.ts");
@@ -194,6 +192,6 @@ await signInWithChrome(${JSON.stringify(step("never"))}, new AbortController().s
       "the window's end",
       30_000
     );
-    await forgetLeftSignIns();
+    await forgetLeftProfiles();
   }, 90_000);
 });

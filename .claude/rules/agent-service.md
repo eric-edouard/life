@@ -44,6 +44,8 @@ Life's own numbers for agents are his preferences (`cardDeadlineMarginHours`; an
 turn and off on a `reads` thread (`hostedWebSearchOffThreads`, T3 patch 0006; `SECURITY.md`). A delegated task's result is never lost to the
 turn's end: the turn stays open until each has delivered it.
 
+Life groups its agents' threads in his T3 app and settles the done ones (the owner, 30 Dec 2026; `runtimes/t3/t3-thread-list.ts`): done is read from Life's assignments, never a thread's status or age, and his own grouping, pin, snooze or reopening in T3 stands.
+
 An agent's own instructions go to its thread alone through T3's host channel (`T3Client.setInstructions`), never into a provider home or file another thread reads ([agent harness](../../docs/agent-harness.md#what-the-agent-needs-before-choosing-a-tool)).
 
 Every full turn is told where it runs and how hard to try (`prompts/host-access.v1.md`, `instructionsOf`; the owner's words of 23 Dec 2026: the agent "lives on this computer", and on his ask "this is the moment where it should bring out all of the guns"). It widens effort, never power or permission: the send guard, his cards and a declined sign-in hold as before, and a `reads` turn or a second Life never gets it. It also says that background commands die with the turn (Life stops them and unloads the session), so a promised result is delivered in the turn or handed to a worker: his render was lost so the same day.
@@ -262,6 +264,8 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   (a step its work completed it marks done itself, `end_matter_steps`, citing raw proof, never a closing card: the
   owner's ruling of 19 Dec 2026, "drop the forced closing card"; `agent-service/assignments/first-turns.ts`). Only on a full turn of his own Life, when a needed sign-in lacks a password and the worker has
   access to that account's mailbox, recovery or an email code is optional. Save a replacement in 1Password (9 Dec 2026).
+  On a full turn a worker signs in with access it already has, a saved 1Password login included, before asking for a
+  sign-in card; the act itself still waits for the owner's yes (30 Dec 2026).
   A declined sign-in ends all routes to that sign-in for the task. Independent evidence stays usable (17 Dec 2026). Full local autonomy is the default on his own Life: pick out each concrete ask
   from incoming events, do all local prep (finding assets, filling, writing, signing on this Mac), and hand him the
   finished draft on a card rather than the chore (his ruling of 9 Dec 2026). An agent service brief edit that grants agents a new power lands with its

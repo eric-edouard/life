@@ -1,0 +1,48 @@
+{
+  "name": "A draft for Ben waits: his own message goes as one new card and never as an edit, from the chat and from the draft's own page; what he writes in the draft or tells Life about it goes to the draft's card and never to Ben, also when the draft is replaced meanwhile",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/chat_draft_card.json",
+        "read_chat_list": "wire/life/read_chat_list_draft_send.json",
+        "read_messaging_chat_page": "wire/life/read_messaging_chat_page_draft_quick_edits.json"
+      }
+    },
+    {
+      "reads": {
+        "read_life_conversation": "e2e/chat_draft_card_gone.json",
+        "read_messaging_chat_page": "wire/life/read_messaging_chat_page_draft_revised.json"
+      },
+      "poll": "wire/life/events_poll_chat_changed_reread.json"
+    }
+  ],
+  "answers": [
+    {
+      "ref": "dec_000000000001",
+      "options": [],
+      "revise": "Mention Friday",
+      "then": "wire/life/answer_request_for_owner_revising.json"
+    },
+    {
+      "ref": "dec_000000000001",
+      "options": [],
+      "then": "wire/life/answer_request_for_owner_edited.json"
+    },
+    {
+      "ref": "dec_000000000080",
+      "options": [
+        "send"
+      ],
+      "then": "wire/life/answer_request_for_owner_sent.json"
+    }
+  ],
+  "items": [],
+  "submits": [
+    {
+      "ref": "dec_000000000080"
+    }
+  ]
+}

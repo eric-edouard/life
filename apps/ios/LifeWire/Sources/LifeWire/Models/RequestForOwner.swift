@@ -347,6 +347,10 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         /// Approved formatting features stamped for the draft's target chat/mail; nil when plain or unknown.
         public let formatting: [String]?
 
+        /// A new message, neither a reaction nor an edit of one he sent: his own next message takes its place (the
+        /// server's `isNewMessageDraft`).
+        public var isNewMessage: Bool { reaction == nil && replacesMessage == nil }
+
         /// Its words, one per message it sends: `bubbles`, else `text` alone, else none (`bubblesOf`,
         /// `memory/draft.ts`). The only reader of a draft's words.
         public var bubbleWords: [String] { bubbles ?? text.map { [$0] } ?? [] }

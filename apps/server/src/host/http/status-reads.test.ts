@@ -315,6 +315,60 @@ test("POST /sign-in/use takes only the local key on loopback, a card id and one 
   expect(pub.status).not.toBe(200);
 });
 
+test("POST /browser/use takes only the local key and a whole use, says why one failed, and is absent on the public port", async () => {
+  const key = localKey();
+  const seen: unknown[] = [];
+  const reading = createStatusReads(keyRefusal(), {
+    browse: (use) => {
+      seen.push(use);
+      return use.kind === "back"
+        ? Promise.reject(new Error("start again"))
+        : Promise.resolve({ text: "session: web_0123456789abcdef" });
+    },
+    port: LOCAL_PORT,
+    readIntegrations: readFastIntegrations,
+  });
+  const requestOf = (body: unknown, headers: Record<string, string>) =>
+    new Request(`http://127.0.0.1:${LOCAL_PORT}/browser/use`, {
+      body: JSON.stringify(body),
+      headers: {
+        "content-type": "application/json",
+        host: `127.0.0.1:${LOCAL_PORT}`,
+        ...headers,
+      },
+      method: "POST",
+    });
+  const auth = { authorization: `Bearer ${key}` };
+  const post = (body: unknown, headers: Record<string, string> = auth) =>
+    reading.request(requestOf(body, headers));
+  const id = "web_0123456789abcdef";
+  const start = { kind: "start", url: "https://example.com/" };
+  const ok = await post(start);
+  expect([ok.status, await ok.json()]).toStrictEqual([
+    200,
+    { text: "session: web_0123456789abcdef" },
+  ]);
+  const failed = await post({ id, kind: "back" });
+  expect([failed.status, await failed.json()]).toStrictEqual([
+    400,
+    { error: "start again" },
+  ]);
+  const refused = [
+    await post(start, {}),
+    await post(start, { ...auth, origin: "https://example.com" }),
+    await post({ kind: "start", url: "file:///etc/passwd" }),
+    await post({ id: "../x", kind: "look" }),
+    await post({ id, kind: "click", ref: "//button" }),
+    await post({ id, kind: "evaluate", script: "1" }),
+  ];
+  expect(refused.map((r) => r.status)).toStrictEqual([
+    401, 403, 400, 400, 400, 400,
+  ]);
+  expect(seen).toHaveLength(2);
+  const pub = await publicPortRoutes(undefined).request(requestOf(start, auth));
+  expect(pub.status).not.toBe(200);
+});
+
 test("S6 /status/handoffs routes require local key, loopback Host, no Origin, and are absent on the public port", async () => {
   const key = localKey();
   const auth = { authorization: `Bearer ${key}` };

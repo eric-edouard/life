@@ -63,8 +63,14 @@ import com.ericedouard.life.blocks.AnswerParts
 import com.ericedouard.life.thread.AskedFrom
 import com.ericedouard.life.evidence.Evidence
 import com.ericedouard.life.matters.MatterPage
+import com.ericedouard.life.messaging.ChatComposer
+import com.ericedouard.life.messaging.ChatTarget
+import com.ericedouard.life.messaging.Chats
 import com.ericedouard.life.messaging.DraftLandingPage
 import com.ericedouard.life.messaging.NotifiedDraft
+import com.ericedouard.life.messaging.isRemovedByHisOwn
+import com.ericedouard.life.messaging.toPageTarget
+import com.ericedouard.life.messaging.target
 import com.ericedouard.life.people.NetworkIdentityRow
 import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.settings.SettingsOpening
@@ -191,7 +197,24 @@ class CardPage(
             if (wasOutOfReach && !isOutOfReach && ask == null) app.refresh()
             wasOutOfReach = isOutOfReach
         }
-        PageFrame(app, "From Life", field = { AskField(
+        // A chat draft's own page has that chat's composer: what he writes there goes to them, and its pencil and sparkle open
+        // in it. An answer to the card that needs his words is still said to Life.
+        val draftCard = ask?.let { it.card ?: it.asked }
+        val chatOfDraft = draftCard?.let(NotifiedDraft::chatOf)?.let { ChatTarget(chat = it.ref) }?.takeIf { it.toPageTarget() != null }
+        val chatPage = remember(chatOfDraft) { chatOfDraft?.let { app.chats.page(it) } }
+        if (chatOfDraft != null) LaunchedEffect(chatOfDraft, isOutOfReach) {
+            while (!isOutOfReach) {
+                app.chats.prepareToSend(chatOfDraft)
+                if (chatPage?.chat != null && app.chats.list.newest != null) break
+                delay(Chats.RETRY_MILLIS)
+            }
+        }
+        val isDraftFaded = chatPage != null && ask?.isAnswerable == true && states[activeRef]?.isRunning != true && confirmedTick == null &&
+            app.draftEdits.activeEdit() == null && app.draftEdits.changingRef == null &&
+            app.isRemovedByHisOwn(draftCard?.draft, chatPage.effectiveTarget)
+        PageFrame(app, "From Life", field = { if (chatPage != null && app.draftEdits.answer?.ref != activeRef) ChatComposer(
+            app, chatPage, app.chats.run { list.rows + archived.rows }.firstOrNull { it.target == chatPage.effectiveTarget }, ask,
+        ) else AskField(
             app, AskedFrom(open = activeRef, title = ask?.title?.take(500)),
             prompt = if (ask?.card?.draft != null) "Ask Life to change this draft…" else "Ask Life about this…",
             isSendBlocked = phase == CardLoadPhase.Loading,
@@ -307,6 +330,8 @@ class CardPage(
                             },
                             draftEdits = app.draftEdits,
                             onCommitEdit = { app.commitDraftEdit() },
+                            editsInComposer = chatPage != null,
+                            isFaded = isDraftFaded,
                             dictationHost = app.dictationHost,
                             partyPicture = { party ->
                                 val id = party.picture?.id

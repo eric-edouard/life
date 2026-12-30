@@ -17,6 +17,8 @@ struct DictationKeys: View {
     /// Live voice on Life's own thread field: holds Send's slot when empty, stands left of mic when Send/Stop takes it.
     var liveVoice: ComposerLiveVoice?
     var act = SendKey.Act.send
+    /// The network his message goes on, Send's colour; nil: Life's own.
+    var look: ChatLook?
     /// The app a merged chat's Send goes through.
     var network: ComposerNetwork?
     /// Long-press Queue action while the main session is working (default tap steers).
@@ -101,7 +103,8 @@ struct DictationKeys: View {
                             SendKey(
                                 dictation: dictation,
                                 isLit: isRunning || (hasWords && dictation.phase == .rest),
-                                send: send, isCard: true, act: act, width: slot, network: network, onQueue: onQueue,
+                                send: send, isCard: true, act: act, look: look, width: slot, network: network,
+                                onQueue: onQueue,
                                 voiceStart: canOfferVoice ? liveVoice?.start : nil,
                                 showsVoiceInSlot: showsVoiceInSlot
                             )

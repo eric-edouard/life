@@ -193,6 +193,8 @@ public final class ThreadRequests {
     /// What he had begun asking Life to change, by card: back when he asks again.
     private var heldChanges: [String: String] = [:]
     private var heldAnswers: [String: String] = [:]
+    /// What he wrote in a draft that went meanwhile, by chat: shown over its composer to copy, never put in it.
+    public private(set) var strandedEdits: [ChatPageTarget: String] = [:]
 
     /// The draft edit open in a field (`chat`, nil for Life's).
     public func draftEdit(in chat: ChatPageTarget? = nil) -> DraftEdit? { openDraftEdit(in: chat)?.edit }
@@ -280,14 +282,12 @@ public final class ThreadRequests {
     }
 
     /// A page shows the draft `ref` at `cardVersion`, reading `words`: an edit saved over an older version stands in for
-    /// it no more. In Life's field (`isInLifesField`) the edit open there goes on over these words, so Done names a
-    /// version Life takes; a chat's composer has its own rule (`ChatComposer.followDraft`).
-    public func draftShown(_ ref: String, words: [String], cardVersion: String, isInLifesField: Bool) {
+    /// it no more. The edit open in a field goes on over these words, so Done names a version Life takes.
+    public func draftShown(_ ref: String, words: [String], cardVersion: String) {
         guard !isSavingEdit(of: ref, cardVersion: cardVersion) else { return }
         savedEdits[ref]?.isReplaced = true
         dropReplaced(ref)
-        guard isInLifesField, var open = draftEdits[ref], open.chat == nil, open.edit.cardVersion != cardVersion
-        else { return }
+        guard !words.isEmpty, var open = draftEdits[ref], open.edit.cardVersion != cardVersion else { return }
         if open.edit.isAnsweringCard {
             setAsideDraftEdit(ref)
             return
@@ -439,6 +439,7 @@ public final class ThreadRequests {
         inFlightQueuedRefs.removeAll()
         (naming, namingWords, namedVoices, draftEdits, sentChange, shownRows) = (nil, "", [], [:], nil, [])
         (savedEdits, keptEdits, heldChanges, heldAnswers, asked) = ([:], [:], [:], [:], nil)
+        strandedEdits = [:]
     }
 
     /// Clears cached read/card state and fences in-flight thread reads after a hidden-visibility reset, while preserving
@@ -752,8 +753,7 @@ public final class ThreadRequests {
             read, asked: asked,
             watching: openedAsks.cardRefs.map(latestRef(from:)).filter { !onMatters.contains($0) })
         for ref in Set(draftEdits.keys).union(keptEdits.keys) where isClosed(ref, in: read) {
-            keptEdits[ref] = nil
-            endDraftEdit(ref)
+            draftGone(ref)
         }
         // A name he is typing also ends when nothing knows its ask any more.
         if let naming,
@@ -1110,6 +1110,28 @@ public final class ThreadRequests {
         (heldChanges[edit.ref], keptEdits[edit.ref]) = (nil, nil)
         endDraftEdit(edit.ref)
     }
+
+    /// The draft `ref` went (sent, removed, replaced by another) while he wrote in it: the edit closes. What he wrote in a
+    /// chat's composer waits in `strandedEdits`, never among the words he can send.
+    public func draftGone(_ ref: String) {
+        keptEdits[ref] = nil
+        guard let open = draftEdits[ref] else { return }
+        if let chat = open.chat {
+            let mine = open.submission
+            let words = (mine.edit.isByHand ? mine.changed.map { mine.words[$0] } : mine.words)
+                .joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+            strand(words, in: chat)
+        }
+        endDraftEdit(ref)
+    }
+
+    /// What he wrote for a draft that went, kept to copy.
+    public func strand(_ words: String, in chat: ChatPageTarget) {
+        if !words.isEmpty { strandedEdits[chat] = words }
+    }
+
+    /// He copied the words of an edit whose draft went, or let them go.
+    public func forgetStrandedEdit(in chat: ChatPageTarget) { strandedEdits[chat] = nil }
 
     /// The draft `ref` is discarded, its Undo over: nothing he wrote in it comes back, even if a save on its way fails.
     public func forgetDraftEdit(_ ref: String) {

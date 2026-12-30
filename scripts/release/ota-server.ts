@@ -270,6 +270,26 @@ const readPhoneBuild = async (
   }
 };
 
+const RECEIPT_BUILD = /"buildNumber":\s*"(?<build>[^"]+)"/gu;
+/** Every build number in Life's TestFlight receipts (`testflight-state.ts`), confirmed or on its way; none when
+ * unreadable, so a damaged file never takes the page down.
+ * shortcut: receipts keep 50 uploads; have the app report its channel if a phone ever falls further behind. */
+const readTestFlightBuilds = (host: OtaHostConfig | undefined): Set<string> => {
+  try {
+    const kept = readFileSync(
+      join(host?.repoDir ?? "", ".git/life-release/testflight.json"),
+      "utf-8"
+    );
+    return new Set(
+      [...kept.matchAll(RECEIPT_BUILD)].map(
+        (match): string => match.groups?.build ?? ""
+      )
+    );
+  } catch {
+    return new Set();
+  }
+};
+
 const phoneReaderOf = (voice: OtaConfig["voice"]): PhoneReader =>
   voice === undefined
     ? (): Promise<PhoneState> => Promise.resolve(undefined)
@@ -724,6 +744,7 @@ const statusResponseOf = async (
     readPhoneOffer(server.config.publicDir, server.readHost, isProbe(req)),
     phoneNowOf(server),
   ]);
+  const testFlight = readTestFlightBuilds(server.config.host);
   const status = statusOf(
     latest,
     readEvents(server.config.eventsPath),
@@ -736,7 +757,9 @@ const statusResponseOf = async (
       ...(host === undefined ? {} : { host }),
       making: readMaking(server.config),
       page: versionInPage(server.page),
-      phones: reported,
+      phones: reported?.map((p: PhoneReport): PhoneReport =>
+        testFlight.has(p.build) ? { ...p, isTestFlight: true } : p
+      ),
     },
     { headers: NO_STORE }
   );

@@ -30,6 +30,7 @@ import {
 } from "../tool-guard";
 import type { T3Client } from "./t3-client";
 import { runUsageOf } from "./t3-run-events";
+import { LIFE_THREAD_GROUP } from "./t3-thread-list";
 import { whyNotKeptWarm } from "./t3-warm-session";
 import type { T3Projection } from "./t3-wire";
 
@@ -405,6 +406,7 @@ export async function dispatchT3TurnMessage(
     throw new PrePromptCancelled("Chat unavailable.");
   await ctx.client.launch({
     generateTitle: false,
+    group: LIFE_THREAD_GROUP,
     initialMessage: { attachments, messageId, text },
     interactionMode: "default",
     modelSelection,

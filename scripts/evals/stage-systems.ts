@@ -30,6 +30,8 @@ export interface StageCase {
   id: string;
   input?: unknown;
   ownLife?: boolean;
+  /** The `ask-pages` pages the agent opened, by name; the two a send needs otherwise. */
+  pages?: string[];
   preview?: {
     ask: string;
     context: string;
@@ -140,14 +142,25 @@ const readAgentStageSystem = async (
     : undefined;
 };
 
-const readOwnerRequestAskSystem = async (stage: string): Promise<string> => {
+const readOwnerRequestAskSystem = async (
+  stage: string,
+  item: StageCase
+): Promise<string> => {
   const { readAskPage } =
     await import("@life/server/src/memory/owner-requests/owner-request-pages");
   if (stage === "owner-request-rules") {
     return readAskPage("ask/owner_request") ?? "";
   }
   if (stage === "ask-pages") {
-    return [readAskPage("ask/draft"), readAskPage("ask/options")].join("\n\n");
+    return (item.pages ?? ["draft", "options"])
+      .map((page) => {
+        const text = readAskPage(`ask/${page}`);
+        if (text === undefined) {
+          throw new Error(`No page ask/${page} for ${item.id}`);
+        }
+        return text;
+      })
+      .join("\n\n");
   }
   return readAskPage(`ask/${stage.slice(4, -5).replaceAll("-", "")}`) ?? "";
 };
@@ -210,7 +223,7 @@ export async function readStageSystem(
     stage === "ask-pages" ||
     (stage.startsWith("ask-") && stage.endsWith("-page"))
   ) {
-    return await readOwnerRequestAskSystem(stage);
+    return await readOwnerRequestAskSystem(stage, item);
   }
   if (stage === "owner-request-self-check") {
     return await readOwnerRequestSelfCheckSystem(item);

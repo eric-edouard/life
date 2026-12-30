@@ -15,6 +15,7 @@ import type { SpeculativeRelease } from "./release-cut-state";
 import { readSpeculative } from "./release-cut-state";
 import type { RemoteTagDetails } from "./release-notes";
 import { readRemoteTagDetailsIn, speculativeTagParts } from "./release-notes";
+import { onlySideOf } from "./release-only";
 
 const RELEASE_WORKFLOW_PATH = ".github/workflows/release.yml";
 const PREPARE_JOB_NAME = "Verify the release and select changed platforms";
@@ -112,7 +113,7 @@ const auditedTagCommitOf = (
     !COMMIT_RE.test(details.peeledCommit) ||
     lines[0] !== `Life ${version}` ||
     lines[1] !== `Commit: ${details.peeledCommit}` ||
-    lines[4] !== AUDIT_LINE
+    lines[onlySideOf(details.message) === undefined ? 4 : 5] !== AUDIT_LINE
   ) {
     throw new ApprovalRefused(
       `Tag ${version} is not an annotated release tag with "${AUDIT_LINE}"; nothing approved`

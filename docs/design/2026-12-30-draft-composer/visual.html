@@ -1,0 +1,91 @@
+<style>
+.dcx{--net:#0a7cff;font-family:-apple-system,system-ui,sans-serif;line-height:1.35;color:var(--fg)}
+.dcx *{box-sizing:border-box}
+.dcx button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.dcx button:focus-visible{outline:2px solid var(--ai);outline-offset:2px}
+.dcx svg{display:block;flex:none;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.dcx .lead{margin:0 0 28px;color:var(--muted);text-wrap:pretty}
+.dcx section{margin:0 0 48px}
+.dcx section:last-child{margin-bottom:8px}
+.dcx h3{font-size:1.19em;line-height:1.25;font-weight:650;margin:0 0 4px;color:var(--fg)}
+.dcx .why{margin:0 0 12px;color:var(--muted);font-size:.94em;text-wrap:pretty}
+.dcx .seg{display:flex;gap:4px;margin:0 0 12px}
+.dcx .seg button{flex:1 1 0;min-width:0;min-height:44px;padding:6px 4px;border-radius:22px;font-size:.88em;color:var(--muted);text-align:center}
+.dcx .seg button[aria-pressed=true]{background:var(--tint);color:var(--fg);font-weight:600}
+.dcx .scr{background:var(--bg);border-radius:26px;padding:16px 10px 10px}
+.dcx .in{width:fit-content;max-width:80%;background:var(--tint);border-radius:20px;padding:9px 14px;margin:0 0 12px}
+.dcx .mine{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.dcx .b{max-width:86%;text-align:left;border-radius:20px;padding:9px 14px;border:1.5px dashed color-mix(in srgb,var(--net) 70%,transparent);background:color-mix(in srgb,var(--net) 13%,transparent);transition:opacity .25s;overflow-wrap:anywhere}
+.dcx button.b{border:1.5px dashed color-mix(in srgb,var(--net) 70%,transparent);background:color-mix(in srgb,var(--net) 13%,transparent);padding:9px 14px}
+.dcx .dim{opacity:.42}
+.dcx .row{display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:8px;min-height:44px;margin:8px 0 18px}
+.dcx .k{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--tint);flex:none}
+.dcx .row .k,.dcx .f .k{background:var(--tint)}
+.dcx .k.on.on{background:var(--fg);color:var(--bg)}
+.dcx .k.go.go{background:var(--net);color:#fff}
+.dcx .w{min-height:44px;padding:0 18px;border-radius:22px;background:var(--tint);font-weight:600}
+.dcx .row .w{background:var(--tint);padding:0 18px}
+.dcx .row .w.go{background:var(--net);color:#fff}
+.dcx .row .off{opacity:.35}
+.dcx .say{color:var(--muted);font-size:.88em;text-align:right}
+.dcx .f{background:var(--tile);border-radius:26px;padding:6px;border:1.5px dashed transparent;transition:border-color .25s}
+.dcx .f.ed{border-color:var(--net)}
+.dcx .bar{display:flex;align-items:center;gap:8px;padding-left:12px;min-height:44px;font-size:.88em;font-weight:600}
+.dcx .bar span{flex:1;min-width:0}
+.dcx .x{width:44px;height:44px;display:grid;place-items:center;flex:none}
+.dcx .x svg{width:16px;height:16px}
+.dcx .chips{display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px 4px}
+.dcx .bar .two button{font-size:1em}
+.dcx .bar.plain+.chips{padding-top:0}
+.dcx .chips i{font-style:normal;font-size:.88em;background:var(--tint);border-radius:16px;padding:6px 12px}
+.dcx .tx{padding:8px 12px 10px;min-height:42px;overflow-wrap:anywhere}
+.dcx .ph{color:var(--muted)}
+.dcx .cur{display:inline-block;width:2px;height:1.1em;background:var(--fg);vertical-align:-.2em;margin:0 1px}
+.dcx .foot{display:flex;align-items:center;gap:8px}
+.dcx .foot b{flex:1}
+.dcx .two{display:flex;gap:2px;background:var(--tint);border-radius:22px;padding:2px;flex:1;min-width:0}
+.dcx .two button{flex:1 1 0;min-width:0;min-height:40px;border-radius:20px;font-size:.88em;color:var(--muted);padding:4px 6px}
+.dcx .two button[aria-pressed=true]{background:var(--fg);color:var(--bg);font-weight:600}
+.dcx .good{margin:12px 0 0;font-size:.94em;text-wrap:pretty}
+.dcx .good+.good{margin-top:4px;color:var(--muted)}
+@media (prefers-reduced-motion:reduce){.dcx *{transition:none!important}}
+</style>
+<div class="dcx">
+<p class="lead">In all three, the composer writes to Nora by default. A blue arrow sends. A dashed composer only changes the draft. Tap the buttons to try them.</p>
+<div id="dcx"></div>
+</div>
+<script>
+(()=>{
+const P={trash:'<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"/>',pen:'<path d="M21.2 6.8a2.8 2.8 0 0 0-4-4L3.8 16.2a2 2 0 0 0-.5.8L2 21.4a.5.5 0 0 0 .6.6L7 20.7a2 2 0 0 0 .8-.5zM15 5l4 4"/>',spark:'<path d="M12 3c.9 5 3 8.100 9 9-6 .9-8.100 4-9 9-.9-5-3-8.100-9-9 6-.9 8.100-4 9-9z"/>',plus:'<path d="M5 12h14M12 5v14"/>',mic:'<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/>',up:'<path d="M5 12l7-7 7 7M12 19V5"/>',ok:'<path d="M20 6L9 17l-5-5"/>',x:'<path d="M18 6L6 18M6 6l12 12"/>'};
+const I=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
+const K=(n,l,go,c='')=>`<button class="k ${c}" aria-label="${l}" ${go?`data-go="${go}"`:''}>${I(n)}</button>`;
+const O=[
+['A','Edit from the draft','The buttons under the draft stay as they are. Pencil: you type. Sparkle: Life changes it.','Nothing new to learn, and the smallest change.','To edit, you reach up to the draft first.'],
+['B','One Edit button','Pencil and sparkle become one Edit. The composer then asks who makes the change.','Fewer buttons, and one clear way in.','Typing it yourself takes one more tap.'],
+['C','Switch in the composer','Two tabs in the composer say where your words go. Tap a draft message to type in it yourself.','Both choices are always visible, close to your thumb.','A taller composer, and it is easier to write in the wrong tab.']];
+// ready: nothing typed. write: his own message. edit: how = hand (he types) or life (Life changes it).
+let s='edit',how={A:'hand',B:'life',C:'life'};
+const cur='<span class="cur"></span>';
+function mock(o){
+ const h=how[o],ed=s=='edit',hand=ed&&h=='hand',wr=s=='write';
+ const own='See you there :)';
+ let row;
+ if(wr)row='<span class="say">Sending yours removes this draft</span>';
+ else if(o=='A')row=K('trash','Discard draft','',ed?'off':'')+K('pen','Edit it yourself','edit:hand',hand?'on':'')+K('spark','Ask Life to change it','edit:life',ed&&!hand?'on':'')+`<button class="w go ${ed?'off':''}">Send</button>`;
+ else if(o=='B')row=ed?'':K('trash','Discard draft','')+'<button class="w" data-go="edit:life">Edit</button><button class="w go">Send</button>';
+ else row=ed?'':K('trash','Discard draft','')+'<button class="w go">Send</button>';
+ const chips='<div class="chips"><i>Shorter</i><i>Warmer</i></div>';
+ let top='';
+ if(o=='C')top=`<div class="two"><button data-go="ready" aria-pressed="${!ed}">Message</button><button data-go="edit:life" aria-pressed="${ed}">Edit draft</button></div>`+(ed&&!hand?chips:'');
+ else if(ed)top=(o=='A'?`<div class="bar plain"><span>${hand?'Editing message 2 of 2':'Life changes the draft'}</span>`:`<div class="bar" style="padding-left:0"><div class="two"><button data-go="edit:life" aria-pressed="${!hand}">Tell Life</button><button data-go="edit:hand" aria-pressed="${hand}">Type it</button></div>`)+`<button class="x" data-go="ready" aria-label="Stop editing">${I('x')}</button></div>`+(hand?'':chips);
+ const tx=wr?'Running 10 minutes late, sorry!'+cur:hand?own+cur:cur+`<span class="ph">${ed?'What should Life change?':'Message Nora'}</span>`;
+ const key=wr?K('up','Send to Nora','','go'):hand?K('ok','Save to the draft','ready','on'):ed?K('spark','Ask Life to change it','','on'):'';
+ return `<div class="in">Still on for dinner tonight?</div><div class="mine"><div class="b ${wr||hand?'dim':''}">Yes! Table is booked for 7:30</div><button class="b ${wr?'dim':''}" data-go="edit:hand" aria-label="Edit: ${own}">${own}</button></div><div class="row">${row}</div><div class="f ${ed?'ed':''}">${top}<div class="tx">${tx}</div><div class="foot">${ed?'':K('plus','Attach','')}<b></b>${K('mic','Dictate','')}${key}</div></div>`;
+}
+const root=document.getElementById('dcx');
+root.innerHTML=O.map(([o,t,w,g,b])=>`<section data-o="${o}"><h3>${o}. ${t}</h3><p class="why">${w}</p><div class="seg">${[['ready','Draft ready'],['write','Sending'],['edit','Editing']].map(([k,l])=>`<button data-go="${k}">${l}</button>`).join('')}</div><div class="scr"></div><p class="good">${g}</p><p class="good">${b}</p></section>`).join('');
+const draw=()=>root.querySelectorAll('section').forEach(e=>{e.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.go==s));e.querySelector('.scr').innerHTML=mock(e.dataset.o)});
+root.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(!b)return;const[k,h]=b.dataset.go.split(':'),sec=b.closest('section'),y=sec.getBoundingClientRect().top;s=k;if(h)how[sec.dataset.o]=h;draw();scrollBy(0,sec.getBoundingClientRect().top-y)});
+draw();
+})();
+</script>

@@ -17,7 +17,7 @@ import { clock, MIN } from "./clock";
 import { LIFE_PROCESSES } from "./life-processes";
 import type { LifeServiceName as Service } from "./life-processes";
 import { LIFE_STATE_DIR, real } from "./paths";
-import { MACHINE_DIR } from "./platform";
+import { MACHINE_DIR, runAheadOfOtherWork } from "./platform";
 import { readProcessStart } from "./process-start";
 
 // Lock files: one process holds each, its pid on the first line, an optional note on the second, and its unique owner
@@ -241,6 +241,10 @@ export async function hold(name: Service, note = LIFE_STATE_DIR, every = MIN) {
   );
   serviceOwners.set(name, owner);
   process.on("exit", () => releasePath(path, owner));
+  // Every service serves the owner's requests but the archive, which only collects.
+  if (name !== "archive") {
+    runAheadOfOtherWork();
+  }
 }
 
 /** Throws an AbortError when `signal` is already aborted. */

@@ -49,6 +49,18 @@ import XCTest
         appears(dictate, "microphone returns after End")
     }
 
+    /// One line said stands as near the pill's top as the field's words are to its bottom, no room kept over it.
+    func testOneLineLeavesNoGapOverIt() {
+        app.launchArguments = ["-liveVoiceDemo", "listening", "-catalogScheme", "dark"]
+        app.launch()
+        let bar = app.descendants(matching: .any)[AID.liveVoiceBar].firstMatch
+        appears(bar, "live voice bar")
+        let words = app.descendants(matching: .any)[AID.liveVoiceWords].firstMatch
+        appears(words, "Listening")
+        XCTAssertLessThanOrEqual(words.frame.minY - bar.frame.minY, 14)
+        XCTAssertLessThan(words.frame.height, 30)
+    }
+
     func testGearOpensTheRunningPluginsPage() {
         app.launchEnvironment["E2E_LIVE_VOICE"] = "weather"
         launch("PLUG1")

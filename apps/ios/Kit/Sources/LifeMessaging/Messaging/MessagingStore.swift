@@ -153,19 +153,30 @@ public final class MessagingStore {
             guard let self else { return }
             for row in rows {
                 guard !Task.isCancelled, reads.generation.current == pairing else { return }
-                let page = page(row.target)
-                guard
-                    let (answer, _) = await reads.answer(
-                        "prefetch \(row.target)",
-                        { [api] in
-                            try await api.readMessagingChatPage(
-                                row.target, before: nil, after: nil, around: nil, limit: 20)
-                        }), !Task.isCancelled, reads.generation.current == pairing,
-                    case .success(let value) = answer
-                else { continue }
-                page.seed(value)
+                await seed(row.target)
             }
         }
+    }
+
+    private func seed(_ target: ChatPageTarget) async {
+        let (page, pairing) = (page(target), reads.generation.current)
+        guard
+            let (answer, _) = await reads.answer(
+                "prefetch \(target)",
+                { [api] in
+                    try await api.readMessagingChatPage(target, before: nil, after: nil, around: nil, limit: 20)
+                }), !Task.isCancelled, reads.generation.current == pairing,
+            case .success(let value) = answer
+        else { return }
+        page.seed(value)
+    }
+
+    /// What a composer outside the chat's page needs before he sends (its language, what it takes, his own languages);
+    /// no read marks or receipts.
+    public func prepareToSend(in target: ChatPageTarget) async {
+        if list.read.value?.owner == nil { await list.refresh() }
+        guard !page(target).isOpen else { return }
+        await seed(target)
     }
 
     /// Cancels/fences in-flight reads and drops closed (or all) pages, version/forward reads, decoded media, and

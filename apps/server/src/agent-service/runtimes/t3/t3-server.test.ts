@@ -745,6 +745,7 @@ describe("the settings Life holds", () => {
       keepAwakeWhileAgentsWork: true,
       promptSuggestionsEnabled: true,
       promptSuggestionsOnThreads: ["life-main-"],
+      threadGroupsEnabled: true,
       workflowsEnabled: false,
     });
     // Provider checks and updates are T3's (the owner's direction of 19 Dec 2026).

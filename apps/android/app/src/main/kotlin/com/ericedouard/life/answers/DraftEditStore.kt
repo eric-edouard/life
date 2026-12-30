@@ -2,6 +2,7 @@ package com.ericedouard.life.answers
 
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
@@ -75,6 +76,7 @@ class DraftEditStore(
     fun field(target: String) = fields.getOrPut(target) { TextFieldState() }
     fun openAnswer(next: CardAnswer) {
         cancel()
+        closeChange()
         answer = next
     }
     fun closeAnswer(sent: Boolean = false) {
@@ -97,6 +99,39 @@ class DraftEditStore(
         var savedMadeVersion: String? = null,
         var isSetAside: Boolean = false,
     )
+
+    /** The draft he is asking Life to change ("What should Life change?"); never open beside a hand edit. */
+    var changingRef by mutableStateOf<String?>(null)
+        private set
+    /** What he wrote there, by draft: kept until it is asked or the draft goes. */
+    private val changeWords = mutableStateMapOf<String, String>()
+    fun changeWords(ref: String): String = changeWords[ref].orEmpty()
+    fun setChangeWords(ref: String, words: String) {
+        if (words.isEmpty()) changeWords.remove(ref) else changeWords[ref] = words
+    }
+    fun beginChange(ref: String, words: String? = null) {
+        cancel()
+        closeAnswer()
+        words?.let { setChangeWords(ref, it) }
+        changingRef = ref
+    }
+    fun closeChange(asked: Boolean = false) {
+        if (asked) changingRef?.let(changeWords::remove)
+        changingRef = null
+    }
+
+    /**
+     * The draft `ref` went (sent, removed, replaced by another card): its edit closes for good. Returns what he had written
+     * in it, for him to copy; null when he had changed nothing, or a save of it is on its way.
+     */
+    fun takeGone(ref: String): String? {
+        val asked = changeWords.remove(ref)
+        if (changingRef == ref) changingRef = null
+        val session = sessions[ref]?.takeUnless { it.saving }
+        if (session != null) finishSession(ref, remove = true)
+        val edited = session?.let { DraftEditSubmission(it.edit, it.words.toList()) }?.run { changed.map { words[it] } }.orEmpty()
+        return (edited + listOfNotNull(asked)).filter { it.isNotBlank() }.joinToString("\n") { it.trim() }.ifEmpty { null }
+    }
 
     private var activeRef by mutableStateOf<String?>(null)
     private var revision by mutableStateOf(0)
@@ -139,6 +174,7 @@ class DraftEditStore(
     /** Opens (or resumes) editing `edit`, setting any other active draft's words aside. */
     fun begin(edit: DraftEdit) {
         closeAnswer()
+        closeChange()
         val currentRef = activeRef
         if (currentRef != null && currentRef != edit.ref) {
             val previous = sessions[currentRef]
@@ -261,6 +297,7 @@ class DraftEditStore(
 
     /** Trash tapped: closes editor while preserving words for Undo. */
     fun setAside(ref: String) {
+        if (changingRef == ref) closeChange()
         val session = sessions[ref] ?: return
         restoreEmptied(session)
         session.isSetAside = true
@@ -272,6 +309,8 @@ class DraftEditStore(
     /** Discard finished (or card closed permanently): drops saved/in-progress edit words and releases lease. */
     fun forget(ref: String) {
         if (answer?.ref == ref) closeAnswer()
+        if (changingRef == ref) closeChange()
+        changeWords.remove(ref)
         fields.keys.removeAll { it.startsWith("answer:$ref:") }
         finishSession(ref, remove = true)
     }
@@ -334,6 +373,8 @@ class DraftEditStore(
     /** New pairing or unpair: drop all edits and cancel every lease take/release. */
     fun startOver() {
         closeAnswer()
+        closeChange()
+        changeWords.clear()
         fields.clear()
         activeRef = null
         sessions.clear()

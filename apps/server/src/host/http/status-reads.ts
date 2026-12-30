@@ -57,6 +57,8 @@ import {
   latestMessagesOf,
   LatestMessagesQuery,
 } from "../messaging/latest-messages";
+import { runBrowserUse } from "../platform/browser-sessions";
+import { BrowserUse } from "../platform/browser-use";
 import {
   acknowledgeComputerHandoffs,
   clearComputerHandoff,
@@ -125,6 +127,7 @@ const EmbedderToggleBody = z.object({ enabled: z.boolean() }).strict();
 //   gateway holds the Mac link the relay is asked through.
 // - `POST /sign-in/use`: the agent tool server's use of a card's signed-in browser (`readSignedInSite`), which lives here;
 //   the card is checked again before each use.
+// - `POST /browser/use`: `life browser`'s use of an isolated browser kept open between its commands (`runBrowserUse`).
 // - `POST /second-mac`: the agent tool server's read-only commands on his second Mac (`askSecondMac`), whose queue lives
 //   here; the tool checks the turn's power at each call.
 // - `GET /running-matters`: the agent service's read of the running matters (`callRunningMatters`), in a worker
@@ -193,6 +196,7 @@ const isOverviewStatusPath = (path: string) =>
 export function createStatusReads(
   refusal: (req: Request) => Promise<Response | null>,
   deps: {
+    browse?: typeof runBrowserUse;
     handoffOps?: {
       ack?: typeof acknowledgeComputerHandoffs;
       clear?: typeof clearComputerHandoff;
@@ -214,6 +218,7 @@ export function createStatusReads(
   } = {}
 ) {
   const {
+    browse = runBrowserUse,
     handoffOps = {},
     isBeforeBoundary = () => isBeforeWriteBoundary(),
     pairedPhoneCheck = {},
@@ -550,6 +555,23 @@ export function createStatusReads(
               ).message;
         return Response.json(
           { error: message },
+          { headers: HEADERS, status: 400 }
+        );
+      }
+    })
+    .post("/browser/use", async (c) => {
+      const use = BrowserUse.safeParse(await c.req.json().catch(() => null));
+      if (!use.success) {
+        return Response.json(
+          { error: notDone("not a use of Life’s browser.").message },
+          { headers: HEADERS, status: 400 }
+        );
+      }
+      try {
+        return Response.json(await browse(use.data), { headers: HEADERS });
+      } catch (e) {
+        return Response.json(
+          { error: e instanceof Error ? e.message : "The browser failed." },
           { headers: HEADERS, status: 400 }
         );
       }

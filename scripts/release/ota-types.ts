@@ -30,6 +30,8 @@ export interface InstallAction {
  * runs, when it last reported, and since when it runs that build. */
 export interface PhoneReport {
   build: string;
+  /** Set when that build is one Life uploaded to TestFlight: iOS never lets this page install over such a copy. */
+  isTestFlight?: true;
   model: string;
   runningSince: string;
   seenAt: string;
@@ -133,6 +135,8 @@ export interface InstallView {
   fill?: number;
   /** Whether the page should look again soon (an install under way). */
   isLive: boolean;
+  /** A second, quiet way on, under the button. */
+  other?: InstallAction;
   /** The install's step under way, left to right: 0 download, 1 iOS installs, 2 Life reports it; 3 all done. None
    * outside an install. */
   step?: number;

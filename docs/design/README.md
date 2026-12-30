@@ -74,6 +74,7 @@ Picked scenes and proposals. A pick governs its scope immediately; "In App v4" r
 
 | Design | What it is | Where it stands |
 |---|---|---|
+| [Your own message while a draft waits](2026-12-30-draft-composer/visual.html) | The composer sends his own message with a draft waiting, and changing the draft is a mode of its own. Three structures. Picked (30 Dec 2026): A, "Edit from the draft", for chat drafts on iPhone, Mac and Android. Build: its [plan](../../plan/2026-12-30-draft-composer.md). | Picked |
 | [Saved logins](2026-12-30-browser-onboarding/index.html) | Browser onboarding for saved logins. | Open |
 | [Bringing your logins](2026-12-30-login-import/index.html) | How Life guides him through Apple Passwords’ export: a list, a film, or a floating film. Picked C, the film that floats over Passwords (30 Dec 2026). | Picked |
 | [The top pill's own controls](2026-12-30-main-pill-controls/index.html) | Choosing Life's model and thinking effort from the open top pill, a speedometer for the effort, ••• in place of Change, a Plugins heading and a plugin's own icon. Three structures: a menu from what you tap, the pill becomes the choice, the row unfolds. Light and dark, iPhone, Duo open, Mac and Android, with saving, switching, failed, offline and few-choice states. Made-up content. Extends Agents in the top pill. | Picked |

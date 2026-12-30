@@ -37,6 +37,7 @@ struct DraftCard: View {
     @Environment(LifeThread.self) private var thread
     @Environment(MessagingStore.self) private var messaging
     @Environment(ThreadRequests.self) private var cards
+    @Environment(ComposerStore<AskAttachment>.self) private var composers
     @Environment(ReadStore<AgentWorkNow>.self) private var agentWork
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.isTopLayer) private var isTopLayer
@@ -108,8 +109,7 @@ struct DraftCard: View {
         // This page's version changed, or an edit opened on it (one Life did not take, too): only the page he sees speaks.
         .onChange(of: [card.cardVersion, editSession, isTopLayer ? "top" : ""], initial: true) {
             guard isTopLayer, card.active == nil, let words = card.draft?.bubbleWords else { return }
-            cards.draftShown(
-                card.ref, words: words, cardVersion: card.cardVersion, isInLifesField: context != .chat)
+            cards.draftShown(card.ref, words: words, cardVersion: card.cardVersion)
         }
     }
 
@@ -146,15 +146,26 @@ struct DraftCard: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .isEditedDraft(inField != nil)
+        .isEditedDraft(inField != nil || isFaded)
         .motion(Motion.turn, value: card.cardVersion)
         .motion(Motion.standard, value: state)
     }
 
     // MARK: Where it stands
 
-    /// The field his edit opens in: the chat's on its page, else Life's.
-    private var field: ChatPageTarget? { context == .chat ? card.chatTarget : nil }
+    /// The field his edit opens in: the chat's on its page and on the draft's own, else Life's (the matter page, mail).
+    private var field: ChatPageTarget? { context == .matter ? nil : card.chatTarget }
+    /// The message he writes, or just sent, over this draft takes its place: it stands aside, with no Send of its own.
+    private var isFaded: Bool {
+        guard let field, let draft = card.draft, card.active == nil, cards.draftEdit(in: field) == nil else {
+            return false
+        }
+        switch barState {
+        case .open, .notSent, .partlySent, .later, .redrafting:
+            return composers.removes(draft, in: field) || sends?.removes(draft) == true
+        case .writing, .suggesting, .busy, .sending, .done, .mayHaveGone: return false
+        }
+    }
     /// This draft in the field: he writes in one of its messages, or says what Life should change.
     private var inField: DraftEdit? { cards.draftEdit(in: field).flatMap { $0.ref == card.ref ? $0 : nil } }
     private var editSession: String {
@@ -302,9 +313,11 @@ struct DraftCard: View {
             pickSuggestion: life.isOutOfReach ? nil : { pickSuggestion($0) },
             reveal: reveal,
             isRedrafting: isRedrafting,
-            // While he says what to change, its bubbles only show what that is about.
-            edit: isOpen && card.canHandEdit && !isAsking && !life.isOutOfReach ? { beginEdit($0) } : nil,
-            editing: editing, isAside: isAsking,
+            // While he says what to change, its bubbles only show what that is about. Faded under a message he only writes,
+            // a tap still opens it, his own words kept; under one on its way, it is going.
+            edit: isOpen && card.canHandEdit && !isAsking && sends?.removes(draft) != true && !life.isOutOfReach
+                ? { beginEdit($0) } : nil,
+            editing: editing, isAside: isAsking || isFaded,
             thumbnails: life.draftThumbnails,
             landed: isInChat ? landed : 0,
             continuesRun: continuesRun, openChat: isInChat ? nil : openChat,
@@ -343,7 +356,8 @@ struct DraftCard: View {
             check: opensNetworkApp,
             // Only his edit open here: one left in a chat never dims this card's Send on its card or matter page. One on
             // its way holds Send everywhere: what goes is what Life has.
-            isEditing: inField != nil || isSavingEdit)
+            isEditing: inField != nil || isSavingEdit, open: inField.map { $0.isByHand ? .edit : .change },
+            isFaded: isFaded)
     }
 
     /// Who wrote before his Send could go, where he can't see the chat: he sends anyway, or Life updates the draft. Send
@@ -471,7 +485,7 @@ struct DraftCard: View {
         }
     }
 
-    /// His hand edit of message `bubble`: in the chat's composer on the chat page, else in Ask Life's field. Already
+    /// His hand edit of message `bubble`, in its field (`field`). Already
     /// editing here, that message takes the last one's place there.
     private func beginEdit(_ bubble: Int) {
         guard let words = shownDraft?.bubbleWords, bubble != editing else { return }

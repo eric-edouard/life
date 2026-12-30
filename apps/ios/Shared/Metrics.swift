@@ -86,6 +86,8 @@ public enum Metrics {
         public static let barTint = 0.18
         /// The same where words are read over other words (`Glass.overWords`).
         public static let overWordsTint = 0.7
+        /// The page's colour under the composer's glass while a conversation's words are read on it (`ComposerGlass`).
+        public static let underWords = 0.85
         /// The ink in a call button's glass: strong enough to be the thing to press, short of the full ink that hides
         /// the glass.
         public static let callTint = 0.75

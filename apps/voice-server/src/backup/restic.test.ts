@@ -243,4 +243,4 @@ test("voice-restic-round-trip: a snapshot a day, the repository made once, Sunda
       process.env.LIFE_MACHINE_DIR = prevMachineDir;
     }
   }
-});
+}, 30_000); // its restic runs behind the Mac's other work

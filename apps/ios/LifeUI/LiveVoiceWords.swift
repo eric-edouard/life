@@ -8,20 +8,22 @@ public struct LiveVoiceWords: View {
     private let words: String
     private let ink: Color
     private let isOpen: Bool
-    private let heights: ClosedRange<CGFloat>
+    private let maxHeight: CGFloat
     @State private var height: CGFloat?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// `isOpen`: false between two conversations, so one never starts on the words of the last.
-    public init(_ words: String, ink: Color, isOpen: Bool, heights: ClosedRange<CGFloat>) {
-        (self.words, self.ink, self.isOpen, self.heights) = (words, ink, isOpen, heights)
+    public init(_ words: String, ink: Color, isOpen: Bool, maxHeight: CGFloat) {
+        (self.words, self.ink, self.isOpen, self.maxHeight) = (words, ink, isOpen, maxHeight)
     }
 
     public var body: some View {
-        LiveVoiceWordsText(words: words, ink: ink, isOpen: isOpen, maxHeight: heights.upperBound) { needed in
+        LiveVoiceWordsText(words: words, ink: ink, isOpen: isOpen, maxHeight: maxHeight) { needed in
             withAnimation(reduceMotion ? nil : Motion.standard) { height = needed }
         }
-        .frame(height: min(max(height ?? 0, heights.lowerBound), heights.upperBound))
+        // One line until measured, so the bar opens at the height it keeps.
+        .frame(height: min(height ?? ceil(TypeStep.ownerMessage.uiFont(at: dynamicTypeSize).lineHeight), maxHeight))
         .accessibilityElement()
         .accessibilityLabel(words)
         .accessibilityAddTraits(.updatesFrequently)
@@ -235,7 +237,7 @@ final class LiveVoiceWordsView: UIView {
 #Preview("Live voice words, long") {
     LiveVoiceWords(
         String(repeating: "Then we walk along the river and find somewhere quiet to eat. ", count: 8),
-        ink: Palette.ai, isOpen: true, heights: 50...98
+        ink: Palette.ai, isOpen: true, maxHeight: 98
     )
     .padding()
 }

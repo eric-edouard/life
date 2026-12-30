@@ -114,6 +114,21 @@ private typealias Flag = Box<Bool>
     #expect(sends.outgoing.isEmpty)
 }
 
+/// A draft his message removes stays aside until the message goes: back with its Send only if it did not.
+@Test @MainActor func aDraftStaysAsideWhileTheMessageThatRemovesItGoes() async {
+    let entry = Entry()
+    let sends = sends(entry)
+    let draft = RequestForOwner.Draft(to: "Ben", channel: "whatsapp", words: ["Friday works"])
+    #expect(!sends.removes(draft))
+    let going = Task { await sends.send(card("On my way")) }
+    while entry.asked.isEmpty { await Task.yield() }
+    #expect(sends.removes(draft))
+    #expect(!sends.removes(RequestForOwner.Draft(to: "Ben", channel: "imessage", words: ["Friday works"])))
+    await entry.end(.answered(ref: "dec_1", notSent()))
+    await going.value
+    #expect(!sends.removes(draft))
+}
+
 @Test @MainActor func aSendThatDoesNotGoGivesEveryHeldOneBackInOrder() async {
     let entry = Entry()
     let sends = sends(entry)

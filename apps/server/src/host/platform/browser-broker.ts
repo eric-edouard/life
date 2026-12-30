@@ -1,7 +1,7 @@
 import type { ChildProcess } from "node:child_process";
 import { spawn } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { once } from "node:events";
+import { createServer } from "node:http";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -21,6 +21,11 @@ import { pipeOf } from "./browser-pipe";
 import { isolatedBrowserEnvOf, lockProfileDir } from "./browser-platform";
 import type { PipeBroker } from "./pipe-broker";
 import { createPipeBroker } from "./pipe-broker";
+import {
+  deleteThrowawayProfile,
+  makeThrowawayProfile,
+  stopBrowser,
+} from "./throwaway-profile";
 
 export type { PipeBroker } from "./pipe-broker";
 export { createPipeBroker } from "./pipe-broker";
@@ -33,10 +38,12 @@ const TargetList = z.object({
   targetInfos: z.array(z.object({ type: z.string(), url: z.string() })),
 });
 
-const KILL_WAIT_MS = 3_000;
+const Dialog = z.object({ message: z.string(), type: z.string() });
+/** A yes to these goes on with what the page was doing; any other dialog asks something and is dismissed. */
+const ACCEPTED_DIALOGS = new Set(["alert", "beforeunload"]);
+
 const EXTENSION_READY_MS = 10_000;
 const EXTENSION_POLL_MS = 100;
-const CLEANUP_RETRIES = 5;
 
 export interface LaunchIsolatedBrowserOptions {
   /** Override executable path (still passes publisher verification). */
@@ -59,6 +66,8 @@ export interface IsolatedBrowserSession {
   readonly send: Send;
   readonly stagehand: Stagehand;
   close: () => Promise<void>;
+  /** The words of the dialogs the page showed since the last call. */
+  takeDialogs: () => string[];
 }
 
 const warnClose = (step: string, error: unknown): void => {
@@ -89,18 +98,16 @@ export async function launchIsolatedBrowser(
     throw new Error("Stagehand’s bundled browser extension is missing.");
   }
 
-  const makeTempDir =
-    options.makeTempDir ?? (() => mkdtemp(join(tmpdir(), "life-browser-")));
-  const dir = await makeTempDir();
+  const dir =
+    (await options.makeTempDir?.()) ?? makeThrowawayProfile("browser");
   const profileDir = join(dir, "profile");
 
   let child: ChildProcess | undefined;
   let exited: Promise<void> | undefined;
   let spawnErrored = false;
   let broker: PipeBroker | undefined;
-  let browser: Awaited<ReturnType<typeof localBrowser.connect>> | undefined;
-  let stagehand: Stagehand | undefined;
   let closed = false;
+  const dialogs: string[] = [];
 
   const isGone = (): boolean =>
     spawnErrored ||
@@ -113,50 +120,12 @@ export async function launchIsolatedBrowser(
       return;
     }
     closed = true;
-    if (stagehand !== undefined) {
-      try {
-        await stagehand.close();
-      } catch (error) {
-        warnClose("stagehand", error);
-      }
+    // Chrome first, asked for nothing: the SDK's own close waits without a limit on a page that hangs.
+    if (child !== undefined && exited !== undefined) {
+      await stopBrowser(child, exited);
     }
-    if (browser !== undefined) {
-      try {
-        await browser.disconnect();
-      } catch (error) {
-        warnClose("browser", error);
-      }
-    }
-    if (broker !== undefined) {
-      try {
-        await broker.close();
-      } catch (error) {
-        warnClose("broker", error);
-      }
-    }
-    if (child !== undefined && !isGone()) {
-      child.kill();
-      const waitExit = exited ?? Promise.resolve();
-      await Promise.race([
-        waitExit,
-        delay(KILL_WAIT_MS).then(() => {
-          if (child !== undefined && !isGone()) {
-            child.kill("SIGKILL");
-          }
-        }),
-      ]);
-      await waitExit;
-    }
-    try {
-      await rm(dir, {
-        force: true,
-        maxRetries: CLEANUP_RETRIES,
-        recursive: true,
-        retryDelay: 200,
-      });
-    } catch (error) {
-      warnClose("profile", error);
-    }
+    await deleteThrowawayProfile(dir);
+    broker?.close().catch((error: unknown) => warnClose("broker", error));
   };
 
   try {
@@ -166,6 +135,9 @@ export async function launchIsolatedBrowser(
       `--user-data-dir=${profileDir}`,
       `--load-extension=${extension}`,
       `--disable-extensions-except=${extension}`,
+      // Its profile is thrown away, so it needs no key from the login Keychain. Asking for one hangs every page load
+      // behind a macOS dialog no one sees.
+      "--use-mock-keychain",
       "--no-first-run",
       "--disable-sync",
       "--disable-background-networking",
@@ -194,6 +166,18 @@ export async function launchIsolatedBrowser(
 
     await send("Browser.getVersion", {});
     broker = await createPipeBroker(send, listen);
+    // An open dialog freezes its page, and no one is there to close it.
+    listen("Page.javascriptDialogOpening", (params, sessionId) => {
+      const { message, type } = Dialog.parse(params);
+      if (type !== "beforeunload") {
+        dialogs.push(message);
+      }
+      send(
+        "Page.handleJavaScriptDialog",
+        { accept: ACCEPTED_DIALOGS.has(type) },
+        sessionId
+      ).catch((error: unknown) => warnClose("dialog", error));
+    });
 
     const deadline = clock().getTime() + EXTENSION_READY_MS;
     let extensionReady = false;
@@ -219,14 +203,73 @@ export async function launchIsolatedBrowser(
       );
     }
 
-    browser = await localBrowser.connect({
+    const browser = await localBrowser.connect({
       cdpUrl: broker.cdpUrl,
       extensionCdpUrl: broker.extensionCdpUrl,
     });
-    stagehand = await Stagehand.create({ browser });
-    return { browser, close, send, stagehand };
+    const stagehand = await Stagehand.create({
+      browser,
+      // Each page would log the refused `WebMCP` beside the command's answer.
+      logging: { level: "off" },
+    });
+    return {
+      browser,
+      close,
+      send,
+      stagehand,
+      takeDialogs: () => dialogs.splice(0),
+    };
   } catch (error) {
     await close();
     throw error;
+  }
+}
+
+const PROOF_MS = 60_000;
+
+/**
+ * Loads a page from this computer in a fresh isolated browser, and throws when it doesn't come up. A signed browser that
+ * starts is no proof: only a page that loads is. `life browser status` and packaging both ask this.
+ */
+export async function provePageLoads(
+  options: LaunchIsolatedBrowserOptions = {}
+): Promise<void> {
+  const title = "Life’s browser works";
+  const server = createServer((_request, response) => {
+    response.setHeader("content-type", "text/html; charset=utf-8");
+    response.end(`<title>${title}</title>`);
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const limit = new AbortController();
+  const proof = async (): Promise<void> => {
+    const address = server.address();
+    if (address === null || typeof address === "string") {
+      throw new Error("The test page got no local port.");
+    }
+    const session = await launchIsolatedBrowser(options);
+    try {
+      const [page] = await session.browser.context.pages();
+      await page?.goto(`http://127.0.0.1:${address.port}/`);
+      if ((await page?.title()) !== title) {
+        throw new Error(
+          "Life’s browser opened, but its test page didn’t load."
+        );
+      }
+    } finally {
+      await session.close();
+    }
+  };
+  try {
+    await Promise.race([
+      proof(),
+      delay(PROOF_MS, undefined, { signal: limit.signal }).then(() => {
+        throw new Error("Life’s browser stopped answering.");
+      }),
+    ]);
+  } finally {
+    limit.abort();
+    server.closeAllConnections();
+    server.close();
   }
 }

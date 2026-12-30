@@ -3537,7 +3537,7 @@ You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is
 | [ask-access-page](#ask-access-page) | v3 | An agent opens the `access` need's page with `fetch("ask/access")` (`needPageOf`, `memory/asks/needs.ts`). |
 | [ask-account-page](#ask-account-page) | v2 | An agent opens the `account` need's page with `fetch("ask/account")` (`needPageOf`, `memory/asks/needs.ts`). |
 | [ask-admin-page](#ask-admin-page) | v1 | An agent opens the `admin` need's page with `fetch("ask/admin")` (`needPageOf`, `memory/asks/needs.ts`). |
-| [ask-pages](#ask-pages) | v12 | An agent opens a page of the ask contract with `fetch("ask/<name>")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`). |
+| [ask-pages](#ask-pages) | v13 | An agent opens a page of the ask contract with `fetch("ask/<name>")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`). |
 | [ask-push-page](#ask-push-page) | v2 | An agent opens the card's `push` page with `fetch("ask/push")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`). |
 | [ask-qr-page](#ask-qr-page) | v3 | An agent opens the `qr` need's page with `fetch("ask/qr")` (`needPageOf`, `memory/asks/needs.ts`). |
 | [ask-sign-in-page](#ask-sign-in-page) | v3 | An agent opens the `signin` need's page with `fetch("ask/signin")` (`needPageOf`, `memory/asks/needs.ts`). |
@@ -3610,9 +3610,9 @@ You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is
 
 | | |
 |---|---|
-| File | [prompts/ask-pages.v12.md](../prompts/ask-pages.v12.md), v12 |
+| File | [prompts/ask-pages.v13.md](../prompts/ask-pages.v13.md), v13 |
 | Used when | An agent opens a page of the ask contract with `fetch("ask/<name>")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-pages: 2/2 passed (live claude/haiku, fabricated inputs). v12: two-mode payment guidance (agent books/pays on approval vs manual owner payment) on top of v11 visual guidance (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-pages: 4/4 passed (live claude/haiku, fabricated inputs). v13: how to lay out a card's visual inside Life's locked frame, and to look at it with `life visual` before asking (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/owner-requests/owner-request-pages.ts](../apps/server/src/memory/owner-requests/owner-request-pages.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | One page for each heading: `draft`, `options`, `payment`, `plan`, `visual`. Fills: the `recipientRule`, the `answerIcons`, the `lifeActIcons`. |
@@ -3643,6 +3643,8 @@ Two modes — choose the one that fits whether you can execute the booking/payme
 - **It must earn its place.** `context` is Markdown the card already draws well (headings, bold, lists, tables, quotes with their source, tappable links), and well-written Markdown is the right answer for most cards. Draw when seeing shows what reading makes {{owner}} work out (options weighed on several points, times that fit or clash, amounts that add up or fall short, a before and after, a place or a layout), or when the subject has a natural shape that is a pleasure to look at, like a trip with its flights and nights. The same facts put in tiles, boxes or label and value rows are not a reason, however many numbers there are.
 - **Separation of powers:** never duplicate `draft` wording or draw fake decision buttons inside `html` — the exact draft, recipient warning, sign-in/payment needs, and native answer buttons stay in Life's SwiftUI controls below/beside your visual.
 - **HTML contract:** fragment-only HTML/CSS/SVG/local-JS (`<= 64,000` UTF-8 bytes; no `<html>`/`<head>`/`<body>`, no external URLs or network calls, no endless animations or timers). Phone-first (`340–390pt`), zero borders/shadows, `tabular-nums`, no em-dashes. Use Life's injected CSS tokens (`--bg`, `--card`, `--tile`, `--fg`, `--muted`, `--faint`, `--line`, `--ai`, `--ok`, `--flag`, `--tint`, `--sans`, `--font-mono`) and layout helpers (`.card`, `.tile`, `.stack`, `.row`, `.grid-2`, `.num`, `.muted`, `.meta`, `.pill`, `.quote`, `.flag`, `.ai`, `.ok`).
+- **Layout:** how you lay the drawing out inside Life's frame is yours. Put every CSS rule under one class of your own: a `*`, `html` or `body` rule still reaches the frame around it. On a narrow card, stack a comparison or let {{owner}} switch between its sides. To show how something really looks, use its real screenshot as a `data:` image when it is safe to show and fits the size limit.
+- **Look before you ask:** with a shell on {{owner}}'s computer, save the `html` to a file and run `life visual <file>` (on a Mac, `/Applications/Life.app/Contents/Helpers/life visual <file>`), then open both pictures it names: every card width, dark and light, normal and largest text. `--tap <selector...>` shows the states behind a tap. Fix what is cut, colliding or hard to read; an overlap you meant is fine. Without a shell, ask without it.
 - **Links & fallback:** list every tappable `life:<ref>` used in `<a href="life:...">` inside `refs` (max 20, every ref must open via `fetch`). Always supply a concise plain-text `fallback` (`<= 1,000` UTF-8 bytes, no Markdown links) and keep `context` populated as the record's plain-text summary.
 ````
 

@@ -171,7 +171,7 @@ const checks: Record<string, () => void> = {
       ["Life/Field/AskField", "ComposerGlass(", FROSTED_GLASS],
       [
         "Life/Field/ComposerGlass",
-        ".glassEffect(isOverWords ? .overWords : .bar, in: .rect(cornerRadius: Metrics.Radius.pill))",
+        ".glassEffect(.bar, in: .rect(cornerRadius: Metrics.Radius.pill))",
         FROSTED_GLASS,
       ],
       [

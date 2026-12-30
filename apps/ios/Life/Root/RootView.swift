@@ -639,7 +639,8 @@ struct RootView: View {
                     // Field pages keep AskField (without bottom tabs when `hidesTabs` is true).
                     if page.what.isFieldPage {
                         OverlayPage(door: door, page: page)
-                            .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar(under: page) }
+                            .modifier(BarWithTranslationReview { bottomBar(under: page, review: $0) })
+                            .environment(\.isTopLayer, door.isTopLayer(page.id, in: page.tab))
                     } else {
                         OverlayPage(door: door, page: page)
                     }
@@ -797,11 +798,23 @@ struct RootView: View {
     /// content softens in the scroll's own edge, as on a chat page (owner, 17 and 23 Dec 2026). The floating scroll-to-bottom button lives in
     /// `lifeStack`'s `ZStack(alignment: .bottom)` so it stays inside hit-testable bounds without ever changing
     /// `safeAreaBar`'s measured height (`docs/design/thread-scroll-acceptance.md` #4).
-    func bottomBar(under page: OutsideThreadDoor.Shown? = nil) -> some View {
+    /// Under a chat draft's own page, the chat's composer: his words there go to the person, as in the chat.
+    func bottomBar(
+        under page: OutsideThreadDoor.Shown? = nil, review: Binding<TranslationReview?> = .constant(nil)
+    ) -> some View {
         let hasComposer = !isTypingSecret && (page?.what.isFieldPage ?? true)
         return VStack(spacing: Metrics.Spacing.zero) {
             // A file, artifact, Pendant, or Settings screen fills its page: nothing to ask there.
-            if hasComposer { askField }
+            if hasComposer {
+                if let ask = page.flatMap({ askRef(of: $0.what) }).flatMap(cards.askOnAMatter),
+                    case .ask? = page?.what, let chat = (ask.requestForOwner ?? ask.asked)?.chatPage,
+                    !hostMove.isMoving
+                {
+                    ChatComposer(target: chat, review: review, ask: ask).id(chat)
+                } else {
+                    askField
+                }
+            }
             CompactTabsSlot(layer: page?.id.uuidString ?? AppTab.life.rawValue)
         }
         .environment(
@@ -906,7 +919,10 @@ struct RootView: View {
                 AskField(
                     owner: owner,
                     text: fieldText,
-                    attachments: $attachments, canAttach: !isNaming,
+                    attachments: $attachments,
+                    look: edit.flatMap { cards.askOnAMatter($0.ref)?.requestForOwner?.draft }
+                        .flatMap { $0.isMail ? nil : .of($0.channel) },
+                    canAttach: !isNaming,
                     canTakeShares: door.isTopLayer(nil, in: .life), startsTalking: startsTalking ? $startsTalking : nil,
                     // Only show Stop on the main Life thread; Request/Matter/Profile overlays always show Send (and steer).
                     isWorking: fieldOwner == .thread && thread.canStop && !isNaming,

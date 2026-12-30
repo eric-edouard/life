@@ -2,8 +2,14 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-const VERIFIED_TAG_HEADER =
-  /^Life v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\nCommit: [0-9a-f]{40}\nSince: (?:v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)|initial commit)\nVoice server contract: (?:changed|unchanged)\nIndependent privacy audit: safe\n\n/u;
+import { SHIPS_LINE } from "../release/release-only";
+
+const VERIFIED_TAG_HEADER = new RegExp(
+  String.raw`^Life v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\nCommit: [0-9a-f]{40}\nSince: (?:v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)|initial commit)\nVoice server contract: (?:changed|unchanged)\n` +
+    SHIPS_LINE +
+    String.raw`Independent privacy audit: safe\n\n`,
+  "u"
+);
 
 /** Strips the verified tag metadata header if present, keeping the full untruncated human-approved release notes body. */
 export function fullReleaseNotesOf(raw: string): string {

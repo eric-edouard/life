@@ -327,6 +327,17 @@ public final class ChatSends {
     /// Whether a Send is on its way: a failed one's Try again waits for it.
     public var isGoing: Bool { outgoing.contains { $0.phase == .going } }
 
+    /// Whether a new message of his on its way removes `draft` (`ComposerStore.removes`): the draft stays faded until it
+    /// goes, its Send never back meanwhile.
+    public func removes(_ draft: RequestForOwner.Draft) -> Bool {
+        guard draft.isNewMessage else { return false }
+        return outgoing.contains { one in
+            if case .ended = one.phase { return false }
+            let mine = one.card.draft
+            return mine.channel == draft.channel && mine.replacesMessage == nil && mine.reaction == nil
+        }
+    }
+
     /// Submit now or hold behind the active send.
     public func send(_ card: OwnerComposedMessage, id: UUID = UUID()) async {
         refusal = nil

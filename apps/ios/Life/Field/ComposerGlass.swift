@@ -4,8 +4,10 @@ import SwiftUI
 /// Shared Liquid Glass container and row geometry for composers (`AskField` and Unlock's secure password bar):
 /// light `Glass.bar` pill (`Metrics.Radius.pill`), `Metrics.Chat.rowFace` minimum height, and `.ownerMessage` ink.
 struct ComposerGlass<Content: View>: View {
-    /// Words of its own are read on it, so what passes under is a colour at most.
+    /// Words of its own are read on it: the page's colour stands under the same glass, so no letters pass through it.
     var isOverWords = false
+    /// A draft's dashed outline while he changes it here: nothing in the field is a message to send.
+    var outline: Color?
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -18,7 +20,17 @@ struct ComposerGlass<Content: View>: View {
         // and inner glass discs (`+`, Trash, Mic, Send) never nest inside a parent `.glassEffect`.
         .background {
             Color.clear
-                .glassEffect(isOverWords ? .overWords : .bar, in: .rect(cornerRadius: Metrics.Radius.pill))
+                .glassEffect(.bar, in: .rect(cornerRadius: Metrics.Radius.pill))
+                .background {
+                    RoundedRectangle(cornerRadius: Metrics.Radius.pill)
+                        .fill(Palette.bg.opacity(isOverWords ? Metrics.Opacity.underWords : 0))
+                }
+                .allowsHitTesting(false)
+        }
+        .overlay {
+            // Always there, so it keeps to the glass as the field shrinks.
+            RoundedRectangle(cornerRadius: Metrics.Radius.pill)
+                .strokeBorder(outline ?? .clear, style: ChatLook.dashed)
                 .allowsHitTesting(false)
         }
     }

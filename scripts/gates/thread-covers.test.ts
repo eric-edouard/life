@@ -195,10 +195,8 @@ test("the views holding the thread layer only its fixed frame", () => {
   expect(layered).toEqual([
     "Root/RootView.swift: .overlay(alignment: .bottom) { CompactTabs() }",
     "Root/RootView.swift: .overlay(alignment: .top) { ToastHost(setupLine: visibleSetupLine) }",
-    "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar(under: page) }",
     "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }",
-    // The Mac's: the ask field on a page in the pane, and the count on a sidebar tab.
-    "Root/Mac/MacShell.swift: .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {",
+    // The Mac's: the count on a sidebar tab.
     "Root/Mac/MacShell.swift: .overlay(alignment: .topTrailing) {",
   ]);
 });

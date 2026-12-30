@@ -87,6 +87,35 @@ fun Pill(text: String, primary: Boolean, modifier: Modifier = Modifier, onClick:
     }
 }
 
+/** An action beside other words, quieter than [Pill]. */
+@Composable
+fun QuietChip(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, fill: Color = Brand.current.card, onClick: () -> Unit) {
+    val brand = Brand.current
+    val interactionSource = remember { MutableInteractionSource() }
+    Box(
+        modifier
+            .springPress(interactionSource, enabled = enabled)
+            .clip(RoundedCornerShape(50))
+            .background(fill)
+            .alpha(if (enabled) 1f else 0.45f)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .heightIn(min = 36.dp)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            label,
+            style = small(brand.ink).copy(fontWeight = FontWeight.SemiBold),
+        )
+    }
+}
+
 fun body(color: Color) = TextStyle(fontFamily = Brand.sans, fontSize = 17.sp, lineHeight = 24.sp, color = color)
 fun small(color: Color) = TextStyle(fontFamily = Brand.sans, fontSize = 14.sp, lineHeight = 20.sp, color = color)
 fun heading(color: Color) = TextStyle(fontFamily = Brand.sans, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = color)

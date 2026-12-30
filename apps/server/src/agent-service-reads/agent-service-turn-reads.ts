@@ -12,6 +12,7 @@ import {
   HIS_ASK_CAUSES,
   openTurn,
 } from "./agent-service-read";
+import { WITHOUT_RESULT } from "./agent-service-schema";
 
 // The agent service store's turns as spending reads them (`host/health/spending.ts`, the nightly's token rows), and how long handed work
 // takes (`estimateOf`): beside `agent-service-read.ts`, read-only. A turn keeps its matter at claim.
@@ -335,3 +336,24 @@ export const lastEndsByMatter = (db: Database) =>
       "select t.matter_id as matter, a.runtime, t.outcome not in ('failed', 'cut') as ran, max(t.ended_at) as at from turn t join agent a on a.id = t.agent_id where t.ended_at is not null group by 1, 2, 3"
     )
     .all();
+
+/**
+ * Whether thread `id` is one of Life's (`undefined`: none of its turns ran there) and its work is done: no assignment's
+ * latest turn is in it, save those closed with a result. So an assignment still open, waiting included, keeps its
+ * thread listed, as does one that ended without a result; one that went on in another thread leaves this one done. A
+ * plugin chat is his to end.
+ */
+export function isThreadDone(db: Database, id: string): boolean | undefined {
+  const row = db
+    .query<{ held: number | null; turns: number }, string[]>(
+      `select count(*) as turns, sum(
+         a.role is 'plugin_chat' or t.ended_at is null or (
+           t.id = (select max(id) from turn where assignment_id = t.assignment_id and session is not null)
+           and (s.closed_at is null or s.outcome is null or s.outcome in (${WITHOUT_RESULT.map(() => "?").join(", ")}))
+         )) as held
+       from turn t join assignment s on s.id = t.assignment_id left join agent a on a.id = t.agent_id
+       where t.session = ?`
+    )
+    .get(...WITHOUT_RESULT, id);
+  return row && row.turns > 0 ? (row.held ?? 0) === 0 : undefined;
+}

@@ -39,7 +39,7 @@ import XCTest
         let composer = app.descendants(matching: .any).matching(
             NSPredicate(
                 format:
-                    "label CONTAINS 'Ask Life to change this draft' OR placeholderValue CONTAINS 'Ask Life to change this draft'"
+                    "label BEGINSWITH 'Message ' OR placeholderValue BEGINSWITH 'Message '"
             )
         ).firstMatch
         let shortGap = (lastRow.exists && composer.exists) ? (composer.frame.minY - lastRow.frame.maxY) : -1
@@ -154,7 +154,7 @@ import XCTest
         let longComposer = app.descendants(matching: .any).matching(
             NSPredicate(
                 format:
-                    "label CONTAINS 'Ask Life to change this draft' OR placeholderValue CONTAINS 'Ask Life to change this draft'"
+                    "label BEGINSWITH 'Message ' OR placeholderValue BEGINSWITH 'Message '"
             )
         ).firstMatch
         let longGap =

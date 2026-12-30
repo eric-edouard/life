@@ -17,6 +17,7 @@ const restarted = () => {
   t.agentService.runtimes = {};
   t.agentService.instances = {
     refreshChoices: () => Promise.resolve(),
+    tidyThreads: () => Promise.resolve(),
     runtime: (id) => {
       if (id !== "fake") {
         throw new Error(`unexpected instance ${id}`);

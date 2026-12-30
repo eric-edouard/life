@@ -279,7 +279,7 @@ private func byHand(_ ref: String, _ original: [String], bubble: Int = 0) -> Dra
     asks.setDraftEditWords("A!")
     _ = asks.commitDraftEdit()
     asks.changeSettled("dec_1", isTaken: false)
-    asks.draftShown("dec_1", words: ["A", "C"], cardVersion: "v2", isInLifesField: true)
+    asks.draftShown("dec_1", words: ["A", "C"], cardVersion: "v2")
     #expect(asks.captureDraftEditSubmission()?.words == ["A!", "C"])
     #expect(asks.commitDraftEdit() == .editing("dec_1", bubbles: [.init(i: 0, text: "A!")], cardVersion: "v2"))
 }
@@ -292,7 +292,7 @@ private func byHand(_ ref: String, _ original: [String], bubble: Int = 0) -> Dra
     _ = asks.commitDraftEdit()
     asks.changeSettled("dec_1", isTaken: true, made: "v2")
     #expect(asks.isSavingEdit(of: "dec_1", cardVersion: "v1"))
-    asks.draftShown("dec_1", words: ["A!"], cardVersion: "v2", isInLifesField: false)
+    asks.draftShown("dec_1", words: ["A!"], cardVersion: "v2")
     #expect(!asks.isSavingEdit(of: "dec_1", cardVersion: "v1"))
     #expect(asks.editedWords(of: "dec_1", cardVersion: "v1") == nil)
 }

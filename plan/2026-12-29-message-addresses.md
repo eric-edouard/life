@@ -1,4 +1,4 @@
-# An address in a message is underlined and opens in his maps app [IMPLEMENTING]
+# An address in a message is underlined and opens in his maps app [DONE]
 
 Created: 2026-12-29
 Work-Outcome: A street address someone writes in a chat is underlined on all three apps, and a tap offers the maps apps installed on that device.
@@ -84,4 +84,8 @@ Out: addresses in Life's own answers (they have their place block), venue names 
 - [x] Built-in detector in messages and other people's words on cards · A0
 - [x] Server finds them, on the wire · A1
 - [x] Underlined and tappable on iPhone, Mac, Android · A2
-- [ ] Landed and checked on his computer · A3
+- [x] Landed and checked on his computer · A3
+
+## Outcome
+
+Landed in #6524. Checked live on the owner's computer (30 Dec 2026): Life returns the exact address in two real chats. The underline and the maps choice were seen on simulators, not on his phone.

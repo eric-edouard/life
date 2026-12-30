@@ -12,6 +12,10 @@ import {
   lastTurns,
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
+import {
+  ENDED_WITHOUT_RESULT,
+  FAILED_WITHOUT_RESULT,
+} from "../../agent-service-reads/agent-service-schema";
 import { isReadsSession } from "../../agent-service-reads/agent-service-turn-reads";
 import { readAssignmentPower } from "../../agent-service-reads/assignment-power";
 import { handedAsksOf } from "../../agent-service-reads/handed-work-reads";
@@ -462,7 +466,7 @@ function afterFailure(
         tellAsk
       );
       closeOpenAssignment(db, s.id, {
-        outcome: "failed: released compute without default timer",
+        outcome: FAILED_WITHOUT_RESULT,
       });
       log("agent-service.turn", {
         agent: a.id,
@@ -774,7 +778,7 @@ export async function settleAgentTurn(
         } else {
           reportNoResult(db, s.id, NO_RESULT);
           closeOpenAssignment(db, s.id, {
-            outcome: "released compute without default timer",
+            outcome: ENDED_WITHOUT_RESULT,
           });
           log("agent-service.turn", {
             agent: a.id,
