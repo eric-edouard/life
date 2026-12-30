@@ -11,7 +11,14 @@ import type { SatellitePhotoItem } from "../../sources/photos/photos-satellite";
 import {
   MAX_SATELLITE_PHOTO_REMOVALS,
   MAX_SATELLITE_PHOTO_UPSERTS,
+  SATELLITE_PHOTO_LIMITS,
 } from "../../sources/photos/photos-satellite";
+import {
+  RemoteSatelliteConfig,
+  SATELLITE_VERSION,
+  type SatelliteHeartbeat,
+  SatelliteHeartbeatReply,
+} from "../../wire/host-computer";
 import { detectFriendlyComputerName } from "../connector/satellite-pair-key";
 import { hostPlatform } from "../platform/host-platform";
 import { readFullDiskAccess } from "../platform/mac-access";
@@ -47,7 +54,6 @@ import {
   readScreenSpool,
   readSyncedPhotoHashes,
   SATELLITE_ROOT,
-  SATELLITE_VERSION,
   satellitePaths,
   writeHostVersion,
   writePendingScreenBatch,
@@ -69,22 +75,6 @@ const HEARTBEAT_EVERY_MS = 5 * MIN;
 const LIFE_APP_EVERY_MS = MIN;
 const PHOTOS_EVERY_MS = 10 * MIN;
 const HTTP_TIMEOUT_MS = 15 * SECOND;
-
-const RemoteSatelliteConfig = z.object({
-  name: z.string().optional(),
-  paused: z.boolean().optional(),
-  photos: z.object({
-    describeEnabled: z.boolean().optional(),
-    enabled: z.boolean(),
-    from: z.string().optional(),
-    prompt: z.string().optional(),
-  }),
-  screen: z.object({
-    enabled: z.boolean(),
-    excludedApps: z.array(z.string()),
-  }),
-});
-export type RemoteSatelliteConfig = z.infer<typeof RemoteSatelliteConfig>;
 
 type AuthedFetchOutcome =
   | { response: Response; state: "ok" }
@@ -444,13 +434,13 @@ const boundSatellitePhotoItem = (
   ...item,
   ...(item.address === undefined
     ? {}
-    : { address: item.address.slice(0, 500) }),
+    : { address: item.address.slice(0, SATELLITE_PHOTO_LIMITS.address) }),
   ...(item.caption === undefined
     ? {}
-    : { caption: item.caption.slice(0, 2000) }),
+    : { caption: item.caption.slice(0, SATELLITE_PHOTO_LIMITS.caption) }),
   ...(item.cloudGuid === undefined
     ? {}
-    : { cloudGuid: item.cloudGuid.slice(0, 200) }),
+    : { cloudGuid: item.cloudGuid.slice(0, SATELLITE_PHOTO_LIMITS.cloudGuid) }),
   ...(item.description === undefined
     ? {}
     : {
@@ -458,28 +448,66 @@ const boundSatellitePhotoItem = (
           ...item.description,
           ...(item.description.cloudGuid === undefined
             ? {}
-            : { cloudGuid: item.description.cloudGuid.slice(0, 200) }),
+            : {
+                cloudGuid: item.description.cloudGuid.slice(
+                  0,
+                  SATELLITE_PHOTO_LIMITS.cloudGuid
+                ),
+              }),
           ...(item.description.fingerprint === undefined
             ? {}
-            : { fingerprint: item.description.fingerprint.slice(0, 400) }),
-          model: item.description.model.slice(0, 200),
+            : {
+                fingerprint: item.description.fingerprint.slice(
+                  0,
+                  SATELLITE_PHOTO_LIMITS.fingerprint
+                ),
+              }),
+          model: item.description.model.slice(
+            0,
+            SATELLITE_PHOTO_LIMITS.descriptionModel
+          ),
           ...(item.description.prompt === undefined
             ? {}
-            : { prompt: item.description.prompt.slice(0, 100) }),
-          text: item.description.text.slice(0, 4000),
+            : {
+                prompt: item.description.prompt.slice(
+                  0,
+                  SATELLITE_PHOTO_LIMITS.descriptionPrompt
+                ),
+              }),
+          text: item.description.text.slice(
+            0,
+            SATELLITE_PHOTO_LIMITS.descriptionText
+          ),
         },
       }),
   ...(item.fingerprint === undefined
     ? {}
-    : { fingerprint: item.fingerprint.slice(0, 400) }),
-  ocr: item.ocr.slice(0, 200).map((s) => s.slice(0, 500)),
-  pictured: item.pictured.slice(0, 50).map((p) => ({
-    ...(p.handle === undefined ? {} : { handle: clamp(p.handle, 200) }),
-    name: p.name.slice(0, 200),
-  })),
-  ...(item.place === undefined ? {} : { place: item.place.slice(0, 300) }),
-  scenes: item.scenes.slice(0, 100).map((s) => s.slice(0, 200)),
-  ...(item.zone === undefined ? {} : { zone: item.zone.slice(0, 100) }),
+    : {
+        fingerprint: item.fingerprint.slice(
+          0,
+          SATELLITE_PHOTO_LIMITS.fingerprint
+        ),
+      }),
+  ocr: item.ocr
+    .slice(0, SATELLITE_PHOTO_LIMITS.ocrItems)
+    .map((s) => s.slice(0, SATELLITE_PHOTO_LIMITS.ocrItem)),
+  pictured: item.pictured
+    .slice(0, SATELLITE_PHOTO_LIMITS.pictured)
+    .map((p) => ({
+      ...(p.handle === undefined
+        ? {}
+        : { handle: clamp(p.handle, SATELLITE_PHOTO_LIMITS.handle) }),
+      name: p.name.slice(0, SATELLITE_PHOTO_LIMITS.name),
+    })),
+  ...(item.place === undefined
+    ? {}
+    : { place: item.place.slice(0, SATELLITE_PHOTO_LIMITS.place) }),
+  scenes: item.scenes
+    .slice(0, SATELLITE_PHOTO_LIMITS.sceneItems)
+    .map((s) => s.slice(0, SATELLITE_PHOTO_LIMITS.sceneItem)),
+  ...(item.zone === undefined
+    ? {}
+    : { zone: item.zone.slice(0, SATELLITE_PHOTO_LIMITS.zone) }),
 });
 
 /**
@@ -1122,11 +1150,6 @@ function updateFieldsOf(opts: HelperVersionOpts) {
   };
 }
 
-const HeartbeatReply = z.object({
-  updates: z.boolean(),
-  version: SATELLITE_VERSION,
-});
-
 /** Counts only acknowledged photos (excluding `__pending__`) within the current scan cutoff when known. */
 export function countAcknowledgedPhotos(
   root = SATELLITE_ROOT,
@@ -1191,7 +1214,7 @@ export async function sendSatelliteHeartbeat(
     }),
     state,
     ...updateFieldsOf({ now: opts.now, root }),
-  };
+  } satisfies SatelliteHeartbeat;
   const clientId = readSatelliteToken(root)?.clientId;
   if (clientId === undefined) {
     return "missing";
@@ -1214,7 +1237,7 @@ export async function sendSatelliteHeartbeat(
   if (!res.response.ok) {
     return "transient";
   }
-  const reply = HeartbeatReply.safeParse(
+  const reply = SatelliteHeartbeatReply.safeParse(
     await res.response.json().catch(() => null)
   );
   // Paired again while the answer was read: it belongs to the pairing before.
