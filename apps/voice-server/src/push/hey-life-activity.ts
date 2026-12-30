@@ -36,17 +36,11 @@ import {
   NOTHING_OWED,
 } from "./life-activity";
 import type { ActivitySender } from "./protected-activity";
+import { entryIdOf } from "./protected-activity";
 
 const PRUNE_EVERY_MS = 5 * 60 * 1000;
 /** Re-check interval while an active transcription job holds an answered Live Activity nonterminal. */
 const PENDING_JOB_CHECK_MS = 5000;
-
-const entryIdOf = (phase: HeyLifePhase): number | undefined => {
-  if ("answering" in phase) return phase.answering.entry;
-  if ("answered" in phase) return phase.answered.entry;
-  if ("entryEnded" in phase) return phase.entryEnded.entry;
-  return undefined;
-};
 
 export function heyLifeActivities(
   db: Db,

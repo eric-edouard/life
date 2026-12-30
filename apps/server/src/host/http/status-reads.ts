@@ -3,6 +3,8 @@ import { bodyLimit } from "hono/body-limit";
 import { except } from "hono/combine";
 import { z } from "zod";
 
+import { readAgentServiceStore } from "../../agent-service-reads/agent-service-read";
+import { shownEntryOf } from "../../agent-service-reads/thread-reads";
 import { off } from "../../core/outputs";
 import { isAbortError } from "../../core/proc";
 import { notDone, Refused } from "../../core/refused";
@@ -270,6 +272,18 @@ export function createStatusReads(
         return withOAuthState((s) => {
           const pairingId = s.grants?.[clientId]?.id;
           const paired = isPairedToken(clientId, { phone: true, pairingId }, s);
+          const { entry, askId, dismiss } = parsed.data;
+          if (paired && entry !== undefined && !dismiss) {
+            // A late token can arrive after the host has closed its delivery cursor.
+            const visible = readAgentServiceStore(
+              (db) => shownEntryOf(db, entry) !== undefined,
+              null,
+              true
+            );
+            if (visible.state !== "ok" || visible.value === null)
+              return { result: text("activity entry unavailable", 503) };
+            if (!visible.value) recordActivityDeletion(askId);
+          }
           const binding = paired
             ? recordActivityAttempt(clientId, pairingId, parsed.data)
             : undefined;

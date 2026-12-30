@@ -966,7 +966,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   the host private directory. The HTTPS proxy sees encrypted registration bodies and responses, request
   counters, OAuth traffic and status. An existing unprotected Windows pairing needs one optional scan
   to establish this secret without replacing its grant. The voice service requests the key for that exact
-  destination from a dedicated authenticated loopback endpoint for each attempt. Revocation and disabling Live
+  destination from a dedicated authenticated loopback endpoint for each attempt. The host checks the
+  numeric thread entry locally, including when a token arrives after the original request ended. A deleted
+  entry can authorize only a wordless dismissal. Revocation and disabling Live
   Activities withdraw delivery authority. They cannot recall a push already accepted by Apple. The existing OS
   switch and pairing controls below apply. No plaintext fallback. Release remains blocked on upgrade, recovery,
   payload fit and remote device verification.

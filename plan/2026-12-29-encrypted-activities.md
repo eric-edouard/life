@@ -277,7 +277,7 @@ Check it before granting any key. If that host write fails, retain the
 wordless snapshot and report failure for retry. Exercise pre-deletion
 restore after no token, offline phone and token rotation. Require a later
 sequence for the same ask and time for replacement of a pending end.
-For a phone that already accepted the end, settle locally without sending
+For a phone that already accepted the end on this exact token and generation, settle locally without sending
 again. Never allow the earlier words to return. Exercise failure, restart,
 partial acceptance, deletion and stale replay with synthetic inputs.
 
@@ -287,6 +287,30 @@ phone routes, protected sender and disposable voice database. After a
 followed by deletion sent only the wordless dismissal to the missed
 phone at sequence 3 (11 assertions). This used intercepted transport.
 No live device or service was involved.
+
+### Late tokens after the activity cursor closes
+
+Check the entry through the host’s existing shown-entry read before a
+key can leave for any composed entry. Include its numeric entry only on
+authenticated loopback. A missing or unreadable store must withhold the
+key. If the entry is gone, persist deletion under the same lock even
+after the cursor closed, then return a deletion result without a key.
+For that result only, replace the outgoing state with an immediate
+wordless end, recheck authorization, and seal it. Never send a deleted
+start. Keep the existing pre-token deletion record. Reserve the largest
+safe sequence for authenticated dismissal alone, ahead of any restored
+ordinary receipt. Persist it before dispatch. Retry only the same
+wordless dismissal, never a conflicting ordinary end. Test a late token
+after the cursor closed, restore and reordering, and a newer host receipt.
+After acceptance on A and deletion, a replacement token B receives only
+the wordless dismissal, even if a snapshot was restored.
+
+The 30 December network-denied integration used an actual synthetic
+thread store, the host routes and two voice databases. After the end
+was taken without a token, deleting the entry and registering two
+successive tokens against the two copies yielded only dismissals.
+All 18 assertions passed. The protected sender regression additionally
+opens each packet and checks that no question, answer or agent survived.
 
 ### Recovering an older voice snapshot
 

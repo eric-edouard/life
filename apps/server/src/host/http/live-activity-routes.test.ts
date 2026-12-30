@@ -420,34 +420,50 @@ test("only the current grant and destination authorize dispatch across retry, ro
   const removal = {
     ...end,
     dismiss: true,
-    sequence: 4,
+    sequence: Number.MAX_SAFE_INTEGER,
     digest: sha256Hex("empty"),
   };
   expect((await dismiss(ASK_ID, "wrong")).status).toBe(401);
   expect(await read(removal)).toEqual({ paired: true });
   expect(await read(end)).toEqual(fresh);
   expect((await dismiss(ASK_ID)).status).toBe(204);
-  expect(await read(end)).toEqual({ paired: true });
+  expect(await read(end)).toEqual({ paired: true, deleted: true });
   expect(await read(removal)).toEqual(fresh);
   expect(await read({ ...removal, acceptedGeneration: 8 })).toEqual({
     paired: true,
     accepted: true,
   });
-  expect(await read({ ...removal, sequence: 5 })).toEqual({
+  expect(await read(removal)).toEqual({
     paired: true,
     accepted: true,
   });
+  const replacement = { ...updated, token: "fa".repeat(32) };
+  expect((await send({ ...rotated, ...replacement })).status).toBe(200);
+  expect(await read({ ...end, ...replacement })).toEqual({
+    paired: true,
+    deleted: true,
+  });
+  expect(await read({ ...removal, ...replacement })).toEqual(fresh);
+  const older = { ...updated, askId: "11111111-2222-4333-8444-555555555557" };
+  expect((await send({ ...rotated, ...older })).status).toBe(200);
+  expect(await read({ ...older, sequence: 8 })).toEqual(fresh);
+  expect((await dismiss(older.askId)).status).toBe(204);
+  expect(await read({ ...older, sequence: 3 })).toEqual({
+    paired: true,
+    deleted: true,
+  });
+  expect(await read({ ...removal, ...older })).toEqual(fresh);
   const absent = "11111111-2222-4333-8444-555555555556";
   expect((await dismiss(absent)).status).toBe(204);
   const late = { ...updated, askId: absent };
   expect((await send({ ...rotated, ...late })).status).toBe(200);
-  expect(await read(late)).toEqual({ paired: true });
+  expect(await read(late)).toEqual({ paired: true, deleted: true });
   expect(await read({ ...removal, askId: absent })).toEqual(fresh);
   expect((await send(REGISTER)).status).toBe(409);
   expect((await send({ ...REGISTER, generation: 8 })).status).toBe(409);
   expect((await send({ generation: 7 }, "DELETE")).status).toBe(200);
   expect(clears).toBe(0);
-  expect(await read()).toEqual({ paired: true }); // A restored start cannot follow the terminal end.
+  expect(await read()).toEqual({ paired: true, deleted: true }); // A restored start cannot follow the terminal end.
   expect((await send({ generation: 9 }, "DELETE")).status).toBe(200);
   expect(clears).toBe(1);
   expect(await read()).toEqual({ paired: true });

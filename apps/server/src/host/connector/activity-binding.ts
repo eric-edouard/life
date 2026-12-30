@@ -39,6 +39,7 @@ export const ActivityAttempt = Snapshot.extend({
   askId: z.uuid(),
   acceptedGeneration: ActivityGeneration.shape.generation.optional(),
   dismiss: z.literal(true).optional(),
+  entry: z.int().positive().optional(),
 });
 const Receipt = Snapshot.extend({
   tokenDigest: z.string(),
@@ -162,13 +163,20 @@ export function recordActivityAttempt(
     return undefined;
   if (!same(held.digest, digestOf(attempt))) return { retired: true };
   const deleted = readDismissed()[sha256Hex(id)] !== undefined;
-  if (deleted !== (attempt.dismiss === true) || (deleted && event !== "end"))
+  if (deleted && !attempt.dismiss) return { deleted: true };
+  if (
+    deleted !== (attempt.dismiss === true) ||
+    (deleted && event !== "end") ||
+    deleted !== (sequence === Number.MAX_SAFE_INTEGER)
+  )
     return undefined;
   const prior = binding.receipts[id];
   if (
     deleted &&
     prior?.event === "end" &&
     prior.askedAt === askedAt &&
+    prior.generation === binding.generation &&
+    prior.tokenDigest === held.digest &&
     prior.accepted
   )
     return { accepted: true };

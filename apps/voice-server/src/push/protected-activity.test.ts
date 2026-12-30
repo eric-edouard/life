@@ -333,3 +333,84 @@ test("production packets preserve the composed state at both final byte limits",
     }
   }
 });
+
+test("late and restored tokens can receive only a wordless dismissal after the entry is gone", async () => {
+  const calls: SealedActivityPush[] = [];
+  const checks: unknown[] = [];
+  const intercept = async (_input: RequestInfo | URL, init?: RequestInit) => {
+    const body = z
+      .object({
+        entry: z.number(),
+        dismiss: z.boolean().optional(),
+        acceptedGeneration: z.number().optional(),
+        sequence: z.number(),
+      })
+      .parse(await new Request(endpoint, init).json());
+    checks.push(body);
+    if (body.dismiss !== true)
+      return Response.json({ paired: true, deleted: true });
+    if (body.acceptedGeneration === 7)
+      return Response.json({ paired: true, accepted: true });
+    return Response.json({
+      paired: true,
+      activityKey: keyOf(7).toString("base64"),
+      generation: 7,
+    });
+  };
+  using mock = spyOn(globalThis, "fetch").mockImplementation(
+    Object.assign(intercept, { preconnect: fetch.preconnect })
+  );
+  const sender = protectedActivitySender(
+    (_token, packet) => {
+      calls.push(SealedActivityPush.parse(packet));
+      return Promise.resolve({ status: 200, body: "" });
+    },
+    { LIFE_PAIRED_CHECK_TOKEN: "fixture", LIFE_PAIRED_CHECK_URL: endpoint }
+  );
+  for (const sequence of [8, 3]) {
+    const env = testDb();
+    setSystemTime(new Date(start + 1000));
+    try {
+      const delivery = lifeActivityDelivery(env.db, sender, {
+        retryMs: [],
+        isClientPaired: () => Promise.resolve("paired"),
+      });
+      for (let i = 2; i < sequence; i++)
+        await delivery.told(id, start, {
+          isEnd: false,
+          phase: { answering: { entry: 12, step: "PRIVATE step" } },
+        });
+      const result = await delivery.told(id, start, {
+        asked: "PRIVATE question",
+        isEnd: true,
+        phase: { answered: { entry: 12, firstLine: "PRIVATE answer" } },
+        around: {
+          agentsLead: true,
+          agentCount: 1,
+          agents: [{ isSilent: false, title: "PRIVATE agent" }],
+        },
+      });
+      expect(result).toMatchObject({ held: true, taken: true });
+      await delivery.tokenStored(activity, id, "phone");
+    } finally {
+      setSystemTime();
+      env.drop();
+    }
+  }
+  expect(checks).toHaveLength(6);
+  expect(checks[0]).toMatchObject({ entry: 12, sequence: 8 });
+  expect(checks[3]).toMatchObject({ entry: 12, sequence: 3 });
+  expect(calls).toHaveLength(2);
+  for (const packet of calls) {
+    expect(packet).toMatchObject({
+      event: "end",
+      stays: 0,
+      state: { sequence: Number.MAX_SAFE_INTEGER },
+    });
+    const content = open(packet);
+    expect(content.agents).toEqual([]);
+    expect(JSON.stringify(content)).not.toContain("PRIVATE");
+  }
+  const [original, restored] = calls.map((item) => open(item));
+  expect(restored).toEqual(original);
+});

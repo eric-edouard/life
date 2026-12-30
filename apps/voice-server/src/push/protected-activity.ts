@@ -1,12 +1,21 @@
 import { createCipheriv, randomBytes } from "node:crypto";
 import { deflateRawSync } from "node:zlib";
 
+import { lifeActivityPushOf, phaseOf } from "@life/push-relay/apns-request";
 import type { Pusher, PushResponse } from "@life/push-relay/apns-request";
 import type {
+  HeyLifePhase,
   LifeActivityPush,
   SealedActivityPush,
 } from "@life/push-relay/push";
 import { z } from "zod";
+
+export const entryIdOf = (phase: HeyLifePhase): number | undefined => {
+  if ("answering" in phase) return phase.answering.entry;
+  if ("answered" in phase) return phase.answered.entry;
+  if ("entryEnded" in phase) return phase.entryEnded.entry;
+  return undefined;
+};
 
 export function badActivityToken(status: number, body: string) {
   if (status !== 400) return false;
@@ -18,6 +27,10 @@ export function badActivityToken(status: number, body: string) {
     return false;
   }
 }
+const deleted = z.strictObject({
+  paired: z.literal(true),
+  deleted: z.literal(true),
+});
 const accepted = z.strictObject({
   paired: z.literal(true),
   accepted: z.literal(true),
@@ -121,10 +134,27 @@ export const protectedActivitySender =
       clientId === ""
     )
       return unavailable;
-    const digest = new Bun.CryptoHasher("sha256")
-      .update(JSON.stringify(push.state))
-      .digest("hex");
-    const check = async (acceptedGeneration?: number): Promise<unknown> => {
+    const entry = entryIdOf(phaseOf(push.state));
+    const dismissal = (): LifeActivityPush | undefined => {
+      if (entry === undefined || push.event === "start") return undefined;
+      // The same dismissal must survive restoring any older snapshot of this ask.
+      return {
+        ...lifeActivityPushOf({
+          ask: { id: push.state.id },
+          event: "end",
+          now: askedAt,
+          phase: { answered: { entry } },
+        }),
+        stays: 0,
+      };
+    };
+    let outgoing =
+      push.stays === 0 && push.event === "end" ? dismissal() : push;
+    if (!outgoing) return unavailable;
+    const check = async (
+      message: LifeActivityPush,
+      acceptedGeneration?: number
+    ): Promise<unknown> => {
       const response = await fetch(
         `${url.replace(/\/+$/, "")}/paired-phones/${encodeURIComponent(clientId)}`,
         {
@@ -137,13 +167,16 @@ export const protectedActivitySender =
           body: JSON.stringify({
             token,
             askId: push.state.id,
-            event: push.event,
+            event: message.event,
+            entry,
             askedAt,
-            sequence,
-            digest,
+            sequence: message.stays === 0 ? Number.MAX_SAFE_INTEGER : sequence,
+            digest: new Bun.CryptoHasher("sha256")
+              .update(JSON.stringify(message.state))
+              .digest("hex"),
             acceptedGeneration,
             dismiss:
-              push.event === "end" && push.stays === 0 ? true : undefined,
+              message.event === "end" && message.stays === 0 ? true : undefined,
           }),
           signal: AbortSignal.timeout(2000),
         }
@@ -155,7 +188,13 @@ export const protectedActivitySender =
     const attempt = async (
       environment?: "production" | "sandbox"
     ): Promise<PushResponse | "alreadyAccepted"> => {
-      const body = await check();
+      if (!outgoing) return unavailable;
+      let body = await check(outgoing);
+      if (deleted.safeParse(body).success) {
+        outgoing = dismissal();
+        if (!outgoing || !current()) return unavailable;
+        body = await check(outgoing);
+      }
       if (accepted.safeParse(body).success && current())
         return "alreadyAccepted";
       if (retired.safeParse(body).success && current())
@@ -166,12 +205,18 @@ export const protectedActivitySender =
       if (key.length !== 32) return unavailable;
       try {
         const answer = await dispatch(token, {
-          ...sealActivity(push, key, result.data.generation, sequence),
+          ...sealActivity(
+            outgoing,
+            key,
+            result.data.generation,
+            outgoing.stays === 0 ? Number.MAX_SAFE_INTEGER : sequence
+          ),
           environment,
         });
         if (
           answer.status === 200 &&
-          !accepted.safeParse(await check(result.data.generation)).success
+          !accepted.safeParse(await check(outgoing, result.data.generation))
+            .success
         )
           return unavailable;
         return answer;
