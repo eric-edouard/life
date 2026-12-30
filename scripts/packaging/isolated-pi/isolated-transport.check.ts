@@ -450,7 +450,7 @@ await test(
   "Pi piped Life tools round trip, concurrency, error return and cancellation",
   { timeout: 100000 },
   async (t) => {
-    const extension = new URL("extension.mjs", import.meta.url).pathname;
+    const extension = join(import.meta.dirname, "extension.mjs");
     const secret = randomUUID();
     process.env.LIFE_FIXTURE_KEY = secret;
     t.after(() => delete process.env.LIFE_FIXTURE_KEY);
