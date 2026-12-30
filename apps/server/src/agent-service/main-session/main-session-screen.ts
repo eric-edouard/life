@@ -150,7 +150,10 @@ export const draftChatOf = (screen: MainSessionScreen | undefined) =>
 /** How far back the chat to draft into is read, and how much of it: its newest messages that fit. */
 const DRAFT_CHAT_DAYS = 365;
 const DRAFT_CHAT_CHARS = 12_000;
-/** How long the ask waits for it: the model reads the chat itself without it, which takes it longer than this. */
+/**
+ * How long the ask waits for the read's awaits (people, style). Its database reads are synchronous, so no timer cuts
+ * them: the same read the model made here itself (`read_chat_history`), 149 ms at worst over 206 chats (30 Dec 2026).
+ */
 const DRAFT_CHAT_WAIT_MS = 1500;
 
 const readChatToDraftIn = async (open: string): Promise<string | undefined> => {
@@ -170,7 +173,7 @@ const readChatToDraftIn = async (open: string): Promise<string | undefined> => {
   return page ?? undefined;
 };
 
-/** The chat a chat page asked a draft for, as `read_chat_history` gives it, so the draft needs no lookup; none for another ask, or when it can't be read in time: never thrown. */
+/** The chat a chat page asked a draft for, as `read_chat_history` gives it, so the draft needs no lookup; none for another ask, or when it can't be read: never thrown. */
 export const readDraftChat = (
   screen: MainSessionScreen | undefined
 ): Promise<string | undefined> => {

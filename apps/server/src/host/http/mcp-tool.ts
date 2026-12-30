@@ -701,7 +701,7 @@ export function tool<S extends z.ZodObject>(
   server.mcp.registerTool(
     name,
     {
-      ...(def.isLoadedAtStart
+      ...(def.isLoadedAtStart === true
         ? { _meta: { "anthropic/alwaysLoad": true } }
         : {}),
       annotations,
