@@ -56,7 +56,7 @@ Plan review of `00b6603b38`: reshape, four blockers (where a gone plugin is reme
 - **F. Move stages**: the server sends its labels; the Mac window and Windows page draw them.
 - **G. Helper Mac**: the photo limits, config reply and heartbeat are typed once.
 - **H. Tidy**: `createStatusReads` takes named dependencies; `LifeSettingsUI` views move into the app; setting names of the two phones agree under a gate; dead paths in `AGENTS.md` and `openspec/`, and the path gate covers `openspec/` and `plan/`.
-- **I. Close the known gaps** of the deletion gate, first of this wave: `people-inferred.jsonl` (a guessed person's card can carry the quote its guess rests on, with no deletion check), `supersessions.jsonl` (`why`), `verdicts.jsonl`, `unresolved.jsonl`, `mentions`. Each honours a deletion at read; `KNOWN_GAPS` ends empty. Strict. After A.
+- **I. Close the known gaps** of the deletion gate, first of this wave: `people-inferred.jsonl` (reachable, by reading the code: delete one message of a chat, or cut words in it, and a guessed person's card on an open matter still carries the quote; deleting the whole conversation drops it), `supersessions.jsonl` (`why`), `verdicts.jsonl`, `unresolved.jsonl`, `mentions`. Each honours a deletion at read; `KNOWN_GAPS` ends empty. Strict. After A.
 
 Later, only when next touched: reminders and plugin chat out of `main-session/`, send routing out of `RootView`, one judge of "what is broken", files of bridged chats as payment evidence.
 
@@ -80,8 +80,8 @@ Not in this work until he answers: deleting the behaviour baseline (after its un
 ## Milestones
 
 - [x] Plan review · M0
-- [ ] Memory survives a gone plugin · A (#6732, in review)
+- [ ] Memory survives a gone plugin · A (#6732, review clear, static running)
 - [x] Plugins declare · B (#6731, merged as `e6e5d79d97`)
 - [x] Agent facts · C (#6730, merged as `1377983b24`)
-- [ ] Phones say what is true · D
+- [ ] Phones say what is true · D (#6733, in review)
 - [ ] Wave 2 · E to I
