@@ -5,6 +5,7 @@ import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.Json
@@ -36,6 +37,7 @@ class ChatPageModelTest {
     private val api = { store.held?.let { LifeAPI(client, it.pairingId) } }
     private val chat = ChatPageModel(api, ChatTarget(chat = CHAT))
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     @Test fun codesKeepOnlyConfirmedCopiesThroughHideRevocationAndRestart() = runBlocking {
         val root = Files.createTempDirectory("vault-controller").toFile()
         val copies = MessageVaultTest.SyntheticKey()
@@ -54,7 +56,6 @@ class ChatPageModelTest {
         val record = recovery.seal(message, Instant.now())
         val host = CodeSaves(recovery.identity, listOf(CodeSaves.Record(record)), emptyList())
         journal.reconcile(host, recovery)
-        journal.prepare(recovery.seal(message, Instant.now()), record.id, recovery)
         journal.write(file)
         val offline = java.util.concurrent.atomic.AtomicBoolean()
         life.route("/code-saves") { exchange ->
@@ -65,13 +66,18 @@ class ChatPageModelTest {
             }
         }
         val prompts = java.util.concurrent.atomic.AtomicInteger()
-        val clock = java.util.concurrent.atomic.AtomicLong(1L)
-        var approve: suspend () -> Boolean = { clock.addAndGet(35_000); true }
+        val timers = TestScope()
+        val clock = timers.testScheduler
+        fun advance(ms: Long) {
+            clock.advanceTimeBy(ms)
+            clock.runCurrent()
+        }
+        var approve: suspend () -> Boolean = { advance(35_000); true }
         lateinit var currentVisit: VaultSession.Visit
-        fun controller() = OwnerCodes(this, api, root, com.ericedouard.life.cards.OwnerPrompt(), Chats(api) { false },
+        fun controller() = OwnerCodes(timers, api, root, com.ericedouard.life.cards.OwnerPrompt(), Chats(api) { false },
             deviceKey = { if (it.startsWith("copies.")) copies else linked },
             newSession = { pairing ->
-                val visit = VaultSession.Visit(clock::get) { prompts.incrementAndGet(); approve() }
+                val visit = VaultSession.Visit({ clock.currentTime }) { prompts.incrementAndGet(); approve() }
                 currentVisit = visit
                 VaultSession(this, pairing, api, MessageVault(folder, pairing, linked, visit::approve), visit)
             })
@@ -93,11 +99,16 @@ class ChatPageModelTest {
             assertTrue(codes.hasSource && codes.revealed?.value == null)
             assertEquals(1, prompts.get())
             assertEquals(30_000L, currentVisit.remaining())
-            clock.addAndGet(29_999)
+            advance(29_999)
+            assertTrue(codes.unlocked && codes.hasSource)
             assertEquals(1L, currentVisit.remaining())
             codes.open(sensitive)
             assertEquals(2, prompts.get())
             assertEquals(30_000L, currentVisit.remaining())
+            advance(29_999)
+            assertTrue(codes.unlocked && codes.hasSource)
+            advance(1)
+            assertTrue(!codes.unlocked && !codes.hasSource)
             approve = { false }
             codes.open(sensitive)
             assertTrue(!codes.unlocked && !codes.hasSource)
@@ -110,9 +121,20 @@ class ChatPageModelTest {
             resume.complete(true)
             pending.join()
             assertTrue(!codes.unlocked && !codes.hasSource && !currentVisit.active())
+            approve = { advance(35_000); true }
+            codes.open(sensitive)
+            advance(29_999)
+            codes.open(sensitive, save = true)
+            assertTrue(codes.unlocked && codes.pending && codes.failure?.contains("full") == true)
+            val prepared = checkNotNull(VaultCopies.read(file).pending?.save)
+            assertEquals(VaultMessage.Kind.PhraseCopy, recovery.restore(prepared.decoded()).message.kind)
+            advance(29_999)
+            assertTrue(codes.unlocked)
+            advance(1)
+            assertFalse(codes.unlocked)
             approve = { true }
             codes.updateHidden(hidden)
-            assertTrue(codes.items.isEmpty())
+            assertTrue(codes.items.single().record != null)
             codes.open()
             assertTrue(codes.unlocked && codes.pending && codes.failure?.contains("full") == true)
             val saved = codes.items.single()
@@ -148,6 +170,15 @@ class ChatPageModelTest {
             offline.set(true)
             codes.open(saved)
             assertTrue(!codes.hasSource && codes.verified != null && codes.revealed?.value == "syntheticviolet")
+            advance(29_999)
+            approve = { advance(35_000); true }
+            codes.open(showKey = true)
+            assertNotNull(codes.recoveryCode)
+            advance(29_999)
+            assertNotNull(codes.recoveryCode)
+            advance(1)
+            assertNull(codes.recoveryCode)
+            approve = { true }
             codes.open(showKey = true)
             assertNotNull(codes.recoveryCode)
             codes.open(acknowledged = true)

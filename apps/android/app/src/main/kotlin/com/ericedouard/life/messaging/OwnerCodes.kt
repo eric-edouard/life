@@ -302,10 +302,6 @@ internal class OwnerCodes(
         if (busy) return
         val session = active ?: return
         val reference = item?.sensitive == true && item.record == null && !save && !remove && !showKey
-        if (reference) {
-            expiry?.cancel()
-            recoveryCode = null
-        }
         val token = generation
         val client = api()?.takeIf { it.pairingId == pairing } ?: return
         fun checkVisit() {
@@ -314,7 +310,10 @@ internal class OwnerCodes(
         }
         fun scheduleLock() {
             expiry?.cancel()
-            expiry = scope.launch { delay(session.remaining()); lock() }
+            expiry = scope.launch {
+                delay(session.remaining())
+                if (token == generation) lock()
+            }
         }
         busy = true
         hide()
@@ -324,10 +323,14 @@ internal class OwnerCodes(
         try {
             writer.withLock {
                 check(token == generation)
-                val fresh = item?.sensitive == true || remove || showKey
+                val fresh = showKey || remove || (item?.sensitive == true && !save)
+                if (fresh || session.remaining() == 0L) {
+                    expiry?.cancel()
+                    recoveryCode = null
+                }
                 // Opening a linked reference already requires a fresh check inside MessageVault.
                 if (refused || !reference) {
-                    session.authenticate(showKey || remove || (fresh && item?.record != null && !save))
+                    session.authenticate(fresh && !reference)
                     checkVisit()
                     if (!reference && (fresh || expiry?.isActive != true)) scheduleLock()
                 }
@@ -431,7 +434,12 @@ internal class OwnerCodes(
                                 sync()
                                 if (save && item != null) {
                                     val source = linked.single { it.id == item.row.id }
-                                    val record = checkNotNull(session.open(source, key).prepared)
+                                    if (item.sensitive) expiry?.cancel()
+                                    val record = try {
+                                        checkNotNull(session.open(source, key).prepared)
+                                    } finally {
+                                        if (item.sensitive && token == generation) scheduleLock()
+                                    }
                                     check(item.record == null || key.restore(record).message.kind == item.row.kind)
                                     checkVisit()
                                     journal.prepare(record, item.record?.id, key)
