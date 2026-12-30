@@ -783,7 +783,10 @@ private struct ModalLevel: ViewModifier {
         case .loginSources: LoginSourcesSheet { door.closeModal(from: level) }
         case .loginSource(let source): LoginSourceSheet(source: source) { door.closeModal(from: level) }
         case .loginImport(let run):
-            LoginImportSheet(run: run) { door.closeModal(from: level) }.id(ObjectIdentifier(run))
+            LoginImportSheet(run: run, savedLogins: life.savedLogins, onSaved: { life.loginImports += 1 }) {
+                door.closeModal(from: level)
+            }
+            .id(ObjectIdentifier(run))
         case .ask, .matter, .matterHistory, .profile, .chatInfo, .file, .artifact, .archivedChats, .chatPage,
             .pluginChat, .draftLanding, .pendant, .settingsPage, .confirm, .filesPicker, .photos, .project:
             EmptyView()
