@@ -56,6 +56,9 @@ that may change workflow files.
 ## Milestones
 
 - [x] P1 Plan review: its one blocker (1.6.0 cannot follow) resolved by decision 7
-- [ ] P2 Built; strict review and landing pending
-- [ ] P3 First build with it installed once on the MacBook, private feed set
-- [ ] P4 The next version arrives by itself
+- [x] P2 Built, reviewed and landed (#6435), released in 1.7.0
+- [x] P3 The MacBook runs a build with it and has the private feed set
+- [x] P4 30 Dec: 1.7.6, never public, reached the MacBook by itself. The host opened it at 04:57:09, the helper began at
+  04:58:28 and ran it at 05:00:44. Collector running, pairing kept, 2019 photos, captures arriving
+- [ ] P5 The helper's own menu check never passes its host. On 30 Dec, with no version due yet, it offered the newest one:
+  the MacBook went to 1.8.0 while its host ran 1.7.9

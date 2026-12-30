@@ -1048,18 +1048,26 @@ interface HelperVersionOpts {
   root?: string;
 }
 
-/** What the host of this very pairing said in the last 15 minutes, while its update checks are on. */
+/** What the host of this very pairing last said. */
+function pairedHost(root = SATELLITE_ROOT) {
+  const token = readSatelliteToken(root);
+  const host = readHostVersion(root);
+  return token?.status === "ok" && host?.clientId === token.clientId
+    ? host
+    : undefined;
+}
+
+/** The version its host last said it runs, however long ago: what the owner's own check in the menu looks for. */
+export const satelliteHostVersion = (root?: string): string | undefined =>
+  pairedHost(root)?.version;
+
+/** The host's version when said in the last 15 minutes, while its update checks are on. */
 function freshHostVersion({
   now = clock,
   root = SATELLITE_ROOT,
 }: HelperVersionOpts): string | undefined {
-  const token = readSatelliteToken(root);
-  const host = readHostVersion(root);
-  if (
-    token?.status !== "ok" ||
-    host?.clientId !== token.clientId ||
-    !host.updates
-  ) {
+  const host = pairedHost(root);
+  if (!host?.updates) {
     return undefined;
   }
   const age = now().getTime() - Date.parse(host.at);

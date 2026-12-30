@@ -162,10 +162,13 @@ import Sparkle
         updater.checkForUpdatesInBackground()
     }
 
-    /// The menu's own check: his host's version, else the newest release.
+    /// His host's version even when none is due: the newest feed could offer one the host has not taken.
+    static func menuVersion(_ status: SatelliteStatus?) -> String? { status?.hostVersion }
+
+    /// The menu's own check: his host's version, else, with no host known, the newest release.
     func check() {
         Task {
-            let version = await readTarget()
+            let version = Self.menuVersion(await Helper.satelliteStatus())
             guard releaseFeed != nil, start(), !updater.sessionInProgress else { return }
             target = version
             isManual = true

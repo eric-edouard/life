@@ -51,6 +51,15 @@ import Testing
         #expect(HelperUpdates.releaseFeed(defaults: defaults, bundled: nil) == nil)
     }
 
+    @Test("helper-menu-never-passes-host: his own check reads the host's version, also when no update is due")
+    func menuCheck() throws {
+        let json =
+            #"{"hostVersion":"1.7.9","paired":true,"paused":false,"screenSpoolCount":0,"syncedPhotosCount":0,"updateTo":null}"#
+        let current = try JSONDecoder().decode(SatelliteStatus.self, from: Data(json.utf8))
+        #expect(HelperUpdates.menuVersion(current) == "1.7.9")
+        #expect(HelperUpdates.menuVersion(try status(paired: false)) == nil)
+    }
+
     @Test("an app that would need a password, or a build with no updater, asks for a click instead of starting")
     func needsClick() async throws {
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)

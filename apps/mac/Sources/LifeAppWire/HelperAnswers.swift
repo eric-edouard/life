@@ -154,6 +154,8 @@ public struct SatelliteStatus: Decodable, Equatable, Sendable {
     /// Whether the main Mac may read this Mac's files.
     public let files: Bool?
     public let hostName: String?
+    /// The version its host last said it runs, newer or not.
+    public let hostVersion: String?
     public let missingPermissions: [String]?
     public let name: String?
     public let origin: String?
