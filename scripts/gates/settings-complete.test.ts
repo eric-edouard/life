@@ -613,3 +613,142 @@ test("a pendant brightness sync never prompts for a hardware check", () => {
   expect(capture).not.toContain("needsLightCheck");
   expect(capture).toContain("setLightBrightness(wanted)");
 });
+
+const PHONE_SETTING_CALL_PATTERNS = [
+  /(?<!case\s[^\n]*)\.setting\(\s*"([^"]+)"/g,
+  /\bchangeSetting\(\s*"([^"]+)"/g,
+  /\bSettingChangeRequest(?:\.Change)?\(\s*key:\s*"([^"]+)"/g,
+];
+
+function phoneSettingKeysIn(source: string): string[] {
+  const keys: string[] = [];
+  for (const re of PHONE_SETTING_CALL_PATTERNS) {
+    for (const m of source.matchAll(re)) {
+      if (m[1] !== undefined && m[1] !== "") keys.push(m[1]);
+    }
+  }
+  return keys;
+}
+
+function parseSettingNamesBlock(
+  source: string,
+  header: RegExp,
+  entry: RegExp,
+  isSwift: boolean
+): Map<string, { also: string[]; name: string }> {
+  const block = header.exec(source)?.[1] ?? "";
+  const map = new Map<string, { also: string[]; name: string }>();
+  for (const m of block.matchAll(entry)) {
+    const also = (m[3] ?? "")
+      .matchAll(/"([^"]+)"/g)
+      .map((x) => x[1] ?? "")
+      .toArray();
+    map.set(m[1] ?? "", { also, name: m[2] ?? "" });
+  }
+  if (isSwift && map.size === 0) {
+    throw new Error("failed to parse Swift SettingNames.all");
+  }
+  if (!isSwift && map.size === 0) {
+    throw new Error("failed to parse Kotlin SettingNames.all");
+  }
+  return map;
+}
+
+function parseSettingKeyDict(
+  source: string,
+  header: RegExp,
+  entry: RegExp
+): string[] {
+  const block = header.exec(source)?.[1] ?? "";
+  return [...block.matchAll(entry)].map((m) => m[1] ?? "");
+}
+
+test("phone setting keys exist in host SETTING_DEFINITIONS and SettingNames match across phones", () => {
+  const swiftNamesSrc = readFileSync(
+    "apps/ios/LifeWire/Sources/LifeWire/Models/SettingNames.swift",
+    "utf-8"
+  );
+  const ktNamesSrc = readFileSync(
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/settings/SettingNames.kt",
+    "utf-8"
+  );
+  const swiftAll = parseSettingNamesBlock(
+    swiftNamesSrc,
+    /static let all:[\s\S]*?= \[([\s\S]*?)\n {4}\]/,
+    /"([^"]+)":\s*\(\s*"([^"]+)"\s*,\s*\[([\s\S]*?)\]\s*\)/g,
+    true
+  );
+  const ktAll = parseSettingNamesBlock(
+    ktNamesSrc,
+    /val all:[\s\S]*?mapOf\(([\s\S]*?)\n {4}\)/,
+    /"([^"]+)"\s+to\s+Name\(\s*"([^"]+)"(?:\s*,\s*listOf\(([\s\S]*?)\))?\s*\)/g,
+    false
+  );
+  const swiftExtra = [
+    ...parseSettingKeyDict(
+      swiftNamesSrc,
+      /static let choices:[\s\S]*?= \[([\s\S]*?)\n {4}\]/,
+      /^ {8}"([^"]+)":/gm
+    ),
+    ...parseSettingKeyDict(
+      swiftNamesSrc,
+      /static let unset:[\s\S]*?= \[([\s\S]*?)\n {4}\]/,
+      /"([^"]+)":/g
+    ),
+  ];
+  const ktExtra = [
+    ...parseSettingKeyDict(
+      ktNamesSrc,
+      /val choices:[\s\S]*?mapOf\(([\s\S]*?)\n {4}\)/,
+      /^ {8}"([^"]+)"\s+to/gm
+    ),
+    ...parseSettingKeyDict(
+      ktNamesSrc,
+      /val unset:[\s\S]*?mapOf\(([\s\S]*?)\n {4}\)/,
+      /"([^"]+)"\s+to/g
+    ),
+  ];
+  const unknownNamed = [
+    ...swiftAll.keys(),
+    ...ktAll.keys(),
+    ...swiftExtra,
+    ...ktExtra,
+  ].filter((k) => !KEYS.has(k));
+  expect(unknownNamed).toEqual([]);
+  const byKey = ([a]: [string, unknown], [b]: [string, unknown]) =>
+    a.localeCompare(b);
+  expect([...swiftAll.entries()].sort(byKey)).toEqual(
+    [...ktAll.entries()].sort(byKey)
+  );
+
+  const roots: [string, string, RegExp][] = [
+    ["apps/ios", "**/*.swift", /(^|\/)(Tests|LifeE2E|Previews|\.build)\//],
+    ["apps/mac", "**/*.swift", /(^|\/)(Tests|\.build)\//],
+    ["apps/android", "**/*.kt", /(^|\/)(test|androidTest|pictures)\//],
+  ];
+  const unknownCalls: string[] = [];
+  for (const [root, pattern, skip] of roots) {
+    for (const rel of new Glob(pattern).scanSync(root)) {
+      if (skip.test(rel)) continue;
+      const src = readFileSync(join(root, rel), "utf-8");
+      for (const key of phoneSettingKeysIn(src)) {
+        if (!KEYS.has(key)) unknownCalls.push(`${root}/${rel}: ${key}`);
+      }
+    }
+  }
+  expect(unknownCalls).toEqual([]);
+});
+
+test("phoneSettingKeysIn catches bad keys and ignores route enum patterns", () => {
+  const sample = `
+    let a = view.setting("not.aSetting")
+    api.changeSetting("bogus.key", true)
+    let r = SettingChangeRequest(key: "fake.key", value: .bool(true), confirmed: false)
+    case .settings(.setting("privacy/hidden")): return true
+  `;
+  expect(phoneSettingKeysIn(sample)).toEqual([
+    "not.aSetting",
+    "bogus.key",
+    "fake.key",
+  ]);
+});
