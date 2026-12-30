@@ -416,7 +416,10 @@ export class TestPage {
       timeout?: number;
     }
   ): Promise<void> {
-    await this.locator(selector).waitFor(options);
+    const state =
+      options?.state ??
+      (selector.includes("[hidden]") ? "attached" : "visible");
+    await this.locator(selector).waitFor({ ...options, state });
   }
 
   async waitForFunction<A = undefined>(
