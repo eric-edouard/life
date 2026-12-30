@@ -60,6 +60,7 @@
     "Toasts"
   ],
   "LiveActivity": ["Pendant"],
+  "LoginImport": ["Root", "Settings"],
   "Messaging": [
     "Connector",
     "Dictation",
@@ -78,6 +79,7 @@
     "Health",
     "HeyLife",
     "Items",
+    "LoginImport",
     "Pendant",
     "Root",
     "Settings",
@@ -124,6 +126,7 @@
     "Health",
     "Items",
     "LiveActivity",
+    "LoginImport",
     "Messaging",
     "Onboarding",
     "Pendant",

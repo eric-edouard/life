@@ -6,11 +6,11 @@ import SwiftUI
 /// Optional step of setup, right after Recording privacy: where his passwords are now (his pick of 30 Dec 2026).
 struct DayLoginsPage: View {
     let isLit: Bool
+    let hasImports: Bool
     let leave: (DayLeave) -> Void
-    @Environment(LifeStore.self) private var life
 
     var body: some View {
-        let hasLogins = isLit || life.loginImports > 0
+        let hasLogins = isLit || hasImports
         DayPage(
             title: hasLogins ? "Your logins are ready" : "Where are your passwords?",
             lead: hasLogins
