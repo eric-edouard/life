@@ -196,5 +196,58 @@ it("canonical Matter watch stores schedule on MatterWatch, preserves it across a
     until: overrideUntil,
   });
   expect(watchOf(matterId)?.schedule).toBeUndefined();
+  expect(watchOf(matterId)?.scheduleZone).toBeUndefined();
   expect(readAssignmentWaitSchedule(service.db, nextAsg)).toBeUndefined();
+});
+
+it("canonical Matter watch persists explicit scheduleZone and renders it in packet readers", async () => {
+  using _z = spyOn(zoneStore, "zoneNow").mockReturnValue("Europe/Paris");
+  const { agentService: service, dir } = setup();
+  const matterId = "matter_00000000d664";
+  const now = clock().toISOString();
+  appendMatterEvent({
+    at: now,
+    by: "owner",
+    goal: "Bangkok morning check",
+    kind: "opened",
+    matterId,
+    origin: "ask",
+    people: [],
+    primary: { at: now, ref: "msg:whatsapp|open-d664" },
+    projects: [],
+  });
+  const id = register(service, {
+    brief: "Test brief: bangkok check",
+    folder: dir,
+    matter: matterId,
+    runtime: "fake",
+  });
+  const asg = on(service, id);
+  const tomorrow = new Date(clock().getTime() + DAY).toISOString().slice(0, 10);
+  const schedule = {
+    at: `${tomorrow}T09:00`,
+    every: { n: 1, unit: "day" as const },
+  };
+  await setAssignmentWakeConditions(service, asg, {
+    events: [],
+    reason: "Bangkok check",
+    schedule,
+    zone: "Asia/Bangkok",
+  });
+  expect(watchOf(matterId)?.scheduleZone).toBe("Asia/Bangkok");
+  expect(readAssignmentWaitSchedule(service.db, asg)).toEqual({
+    schedule,
+    zone: "Asia/Bangkok",
+  });
+  const packet = await readAgentTurnContext(
+    service,
+    asg,
+    false,
+    undefined,
+    undefined,
+    true,
+    "full"
+  );
+  expect(packet).toContain("(Asia/Bangkok)");
+  expect(packet).not.toContain("(where he is)");
 });

@@ -418,9 +418,12 @@ Life follows the matter. A matter he asked for (`origin` `ask` or `agent`, or an
 `memory/matters/matter-protection.ts`); the fold does not, so a rebuild keeps past closures.
 `revised` may carry `lookedAt`, when the night's sweep last looked at the matter (code's mark, beside the reason that look
 judged): a wait's `until` before it is not looked at again. Absent means no look since the field exists.
-`watch` may carry optional `schedule` (`WaitSchedule`): the Matter's durable recurring wall-time schedule, preserved
-across assignment replacement and advanced in place when `until` fires (`matter-waits.ts`). Absent on older lines means
-a non-recurring watch (non-Matter assignments keep `schedule:<assignmentId>` in the agent service store).
+`watch` may carry optional `schedule` (`WaitSchedule`), `scheduleZone` (`WaitScheduleZone`), and `firedUntil` (ISO
+datetime): the Matter's durable recurring wall-time schedule and optional explicit IANA zone, preserved across assignment
+replacement and advanced in place when `until` fires (`matter-waits.ts`). `firedUntil` records the occurrence that just
+fired so wake routing delivers it after `until` advances while still rejecting replaced or cancelled watches. Absent on
+older lines means a non-recurring watch, the owner's current zone, or no prior fired occurrence (non-Matter assignments
+keep `schedule:<assignmentId>` in the agent service store).
 
 ## matter-versions.jsonl
 

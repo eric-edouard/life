@@ -535,6 +535,12 @@ const commitCanonicalMatterWatch = (params: {
       : asked.scheduleAction === "keep"
         ? existingWatch?.schedule
         : asked.scheduleAction.set.schedule;
+  const scheduleZone =
+    schedule === undefined
+      ? undefined
+      : asked.scheduleAction === "keep"
+        ? existingWatch?.scheduleZone
+        : asked.scheduleAction.set.zone;
   let watch: MatterWatch | null;
   if (asked.wait.cancel) {
     watch = null;
@@ -546,6 +552,7 @@ const commitCanonicalMatterWatch = (params: {
       fallbackReason: asked.wait.fallbackReason,
       reason: merged.wait.reason,
       schedule,
+      scheduleZone,
       stepId: asked.wait.stepId,
       until: merged.wait.until,
     });

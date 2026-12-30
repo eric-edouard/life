@@ -388,6 +388,62 @@ test("create_matter(attach: true): worker on existing Matter opens separate assi
     .get(s.id);
   expect(origAfter?.matter_id).toBe(firstMatter);
   expect(readCursor(agentService.db, focusCursorOf(worker))).toBe(focusBefore);
+
+  // Repeating create_matter(attach: true) for the same ask returns already_open idempotently
+  const repeated = await createMatter(agentService, s, null, {
+    ask: sepAsk.id,
+    attach: true,
+    goal: "Track the separate matter",
+    name: "Separate matter",
+  });
+  expect(repeated).toEqual({
+    assignmentId: newAsgId,
+    attached: true,
+    id: newMatterId,
+    state: "already_open",
+  });
+
+  // Concurrent calls across await loadTruth() open only one Matter and one separate assignment
+  const concWords = "Track this concurrent separate matter";
+  const concEntry = openEntry(agentService.db, { words: concWords });
+  const concAsk = ask(
+    { at, quote: concWords, ref: `thread:${concEntry}` },
+    {
+      agent: AGENT_SERVICE_ID,
+      confidence: "high",
+      entry: concEntry,
+      to: s.id,
+    },
+    "connector",
+    "told by main"
+  );
+  seeding(agentService.db).run(
+    "insert into event (assignment_id, name, event_id, payload, received_at) values (?, ?, ?, ?, ?)",
+    [
+      s.id,
+      ASK_TOLD,
+      concAsk.id,
+      JSON.stringify({ at, ask: concAsk.id, entry: concEntry }),
+      at,
+    ]
+  );
+  const [c1, c2] = await Promise.all([
+    createMatter(agentService, s, null, {
+      ask: concAsk.id,
+      attach: true,
+      name: "Concurrent matter",
+    }),
+    createMatter(agentService, s, null, {
+      ask: concAsk.id,
+      attach: true,
+      name: "Concurrent matter",
+    }),
+  ]);
+  expect([c1.state, c2.state].toSorted()).toEqual(["already_open", "opened"]);
+  expect(c1.id).toBe(c2.id);
+  expect("assignmentId" in c1 ? c1.assignmentId : undefined).toBe(
+    "assignmentId" in c2 ? c2.assignmentId : undefined
+  );
   agentService.db.close();
 });
 

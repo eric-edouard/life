@@ -113,7 +113,8 @@ function attachAssignmentToMatter(
   agentService: AgentService,
   s: AssignmentRow,
   turn: TurnRow | null | undefined,
-  matterId: string
+  matterId: string,
+  allowSameAgent = false
 ): { assignmentId?: string; id: string } {
   const canonical = readMergedInto()(matterId);
   const target = readMatterById(canonical);
@@ -122,6 +123,9 @@ function attachAssignmentToMatter(
   }
   const other = openAssignmentOfMatter(agentService.db, canonical);
   if (other !== null && other.id !== s.id) {
+    if (allowSameAgent && other.agent_id === s.agent_id) {
+      return { assignmentId: other.id, id: canonical };
+    }
     throw notDone(
       `cannot attach: ${canonical} is already held by ${other.id}.`
     );
@@ -144,6 +148,30 @@ function attachAssignmentToMatter(
   }
   return { id: canonical };
 }
+
+const existingCreateResult = (
+  agentService: AgentService,
+  s: AssignmentRow,
+  turn: TurnRow | null | undefined,
+  attach: boolean,
+  matterId: string
+) => {
+  const attached = attach
+    ? attachAssignmentToMatter(agentService, s, turn, matterId, true)
+    : undefined;
+  return {
+    ...(attached
+      ? {
+          attached: true as const,
+          ...(attached.assignmentId === undefined
+            ? {}
+            : { assignmentId: attached.assignmentId }),
+        }
+      : {}),
+    id: attached?.id ?? matterId,
+    state: "already_open" as const,
+  };
+};
 
 /**
  * `create_matter`: opens a durable matter directly from the owner's verbatim words (`verifiedAskOf`) via
@@ -178,41 +206,18 @@ export async function createMatter(
   );
   const existing = readMatterByKey(sourceRef);
   if (existing) {
-    const attached = attach
-      ? attachAssignmentToMatter(agentService, s, turn, existing.id)
-      : undefined;
-    return {
-      ...(attached
-        ? {
-            attached: true as const,
-            ...(attached.assignmentId === undefined
-              ? {}
-              : { assignmentId: attached.assignmentId }),
-          }
-        : {}),
-      id: attached?.id ?? existing.id,
-      state: "already_open" as const,
-    };
+    return existingCreateResult(agentService, s, turn, attach, existing.id);
   }
   // An ask handed on a matter (`forward_owner_ask_to_agent` `matter`) already has it: no second matter for it.
   if (matter !== undefined) {
-    const attached = attach
-      ? attachAssignmentToMatter(agentService, s, turn, matter)
-      : undefined;
-    return {
-      ...(attached
-        ? {
-            attached: true as const,
-            ...(attached.assignmentId === undefined
-              ? {}
-              : { assignmentId: attached.assignmentId }),
-          }
-        : {}),
-      id: attached?.id ?? matter,
-      state: "already_open" as const,
-    };
+    return existingCreateResult(agentService, s, turn, attach, matter);
   }
   const truth = await loadTruth();
+  // Re-check after the async read so concurrent calls for the same ask cannot open duplicates.
+  const concurrent = readMatterByKey(sourceRef);
+  if (concurrent) {
+    return existingCreateResult(agentService, s, turn, attach, concurrent.id);
+  }
   const knownProjects = new Map(truth.projects.map((p) => [p.id, p]));
   const asked = [...new Set(o.projects)];
   const projects = asked.filter((id) => knownProjects.has(id));

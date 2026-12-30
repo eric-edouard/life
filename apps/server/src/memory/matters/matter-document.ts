@@ -23,6 +23,7 @@ const matterWatchOf = (wait: {
   origin?: "standing" | "inferred";
   reason: string;
   schedule?: WaitSchedule;
+  scheduleZone?: string;
   stepId?: string;
   until?: string;
 }): MatterWatch | undefined => {
@@ -38,6 +39,7 @@ const matterWatchOf = (wait: {
     ...optField("fallbackReason", wait.fallbackReason),
     ...optField("origin", wait.origin),
     ...(wait.schedule === undefined ? {} : { schedule: wait.schedule }),
+    ...optField("scheduleZone", wait.scheduleZone),
     ...(standingTriggers.length > 0 ? { standingTriggers } : {}),
     ...optField("stepId", wait.stepId),
     triggers: capped.map(eventFilterOf),

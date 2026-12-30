@@ -329,7 +329,12 @@ export function readAssignmentWaitSchedule(
       const watch = matter.waits?.default ?? matter.watch;
       return watch?.schedule === undefined
         ? undefined
-        : { schedule: watch.schedule };
+        : {
+            schedule: watch.schedule,
+            ...(watch.scheduleZone === undefined
+              ? {}
+              : { zone: watch.scheduleZone }),
+          };
     }
   }
   return hasCurrentWait(db, s) ? readWaitSchedule(db, s.id) : undefined;
