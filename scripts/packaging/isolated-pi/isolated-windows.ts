@@ -1,4 +1,5 @@
-import { spawn, execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
+import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
   copyFile,
@@ -11,7 +12,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
-import { promisify } from "node:util";
+import { Duplex } from "node:stream";
 
 import { selectionOf } from "./isolated-selection";
 
@@ -28,11 +29,15 @@ async function stagePackage(
   staging: AbortSignal
 ) {
   const from = join(modules, name);
+  const manifest: unknown = JSON.parse(
+    await readFile(await regular(join(from, "package.json")), "utf8")
+  );
   if (
     !(await lstat(from)).isDirectory() ||
-    JSON.parse(
-      await readFile(await regular(join(from, "package.json")), "utf8")
-    ).name !== name
+    typeof manifest !== "object" ||
+    manifest === null ||
+    !("name" in manifest) ||
+    manifest.name !== name
   )
     throw new Error("Unexpected worker package");
   await cp(from, join(target, "node_modules", name), {
@@ -71,22 +76,35 @@ export async function launchWindowsPi({
     : setupDeadline;
   await regular(supervisor);
   staging.throwIfAborted();
-  const name = "Life.Worker." + randomUUID();
+  const name = `Life.Worker.${randomUUID()}`;
   const root = await mkdtemp(
     join(process.env.LOCALAPPDATA ?? "", "life-worker-")
   );
-  const work = join(root, "scratch"),
-    runtime = join(root, "runtime");
-  let child: import("node:child_process").ChildProcessWithoutNullStreams;
+  const work = join(root, "scratch");
+  const runtime = join(root, "runtime");
+  let child: ChildProcessWithoutNullStreams;
   try {
     await writeFile(join(root, "profile-name"), name, { flag: "wx" });
     await mkdir(work);
     await mkdir(runtime);
-    await promisify(execFile)(
-      join(process.env.SystemRoot ?? "", "System32", "icacls.exe"),
-      [work, "/setintegritylevel", "(OI)(CI)L"],
-      { timeout: 5000, windowsHide: true, signal: staging }
-    );
+    await new Promise<void>((resolve, reject) => {
+      execFile(
+        join(process.env.SystemRoot ?? "", "System32", "icacls.exe"),
+        [work, "/setintegritylevel", "(OI)(CI)L"],
+        { timeout: 5000, windowsHide: true, signal: staging },
+        (error) => {
+          if (error !== null)
+            reject(
+              error instanceof Error
+                ? error
+                : new Error("Failed to set Windows integrity level", {
+                    cause: error,
+                  })
+            );
+          else resolve();
+        }
+      );
+    });
     staging.throwIfAborted();
     await copyFile(await regular(process.execPath), join(runtime, "node.exe"));
     staging.throwIfAborted();
@@ -113,7 +131,7 @@ export async function launchWindowsPi({
         env: { SystemRoot: process.env.SystemRoot },
         stdio: ["pipe", "pipe", "pipe", "overlapped", "pipe"],
       }
-    ) as import("node:child_process").ChildProcessWithoutNullStreams;
+    );
   } catch (error) {
     try {
       await rm(root, { recursive: true, force: true, maxRetries: 3 });
@@ -126,28 +144,36 @@ export async function launchWindowsPi({
     }
     throw error;
   }
-  const broker = child.stdio[3] as import("node:stream").Duplex;
-  const control = child.stdio[4] as import("node:stream").Duplex;
-  let record = "",
-    stopping = false,
-    deadline: NodeJS.Timeout | undefined;
+  const rawBroker = child.stdio[3];
+  const rawControl = child.stdio[4];
+  if (!(rawBroker instanceof Duplex) || !(rawControl instanceof Duplex))
+    throw new Error("Missing worker pipes");
+  const broker: Duplex = rawBroker;
+  const control: Duplex = rawControl;
+  let record = "";
+  let stopping = false;
+  let deadline: NodeJS.Timeout | undefined;
   function stop() {
     if (stopping) return;
     stopping = true;
-    control?.write("stop\n");
+    control.write("stop\n");
     // EOF on stdin tells Pi to exit normally. Fence RPC writes immediately,
     // but leave stdin open until the supervisor has stopped the job.
-    child.stdin?.cork();
+    child.stdin.cork();
     for (const stream of child.stdio.slice(1, 4)) stream?.destroy();
-    deadline = setTimeout(() => child.kill("SIGKILL"), 4000);
+    deadline = setTimeout(() => {
+      child.kill("SIGKILL");
+    }, 4000);
   }
   const done = new Promise<{ code: number | null; reason: string | null }>(
     (resolve, reject) => {
       child.once("error", reject);
-      child.once("exit", () => child.stdin?.destroy());
-      control?.on("error", stop);
-      control?.on("data", (chunk) => {
-        if (record.length <= 100) record += chunk.toString();
+      child.once("exit", () => {
+        child.stdin.destroy();
+      });
+      control.on("error", stop);
+      control.on("data", (chunk: Buffer | string) => {
+        if (record.length <= 100) record += String(chunk);
         if (record.length > 100) stop();
       });
       child.once("close", (code) => {
@@ -157,7 +183,9 @@ export async function launchWindowsPi({
           resolve({ code: Number(record.slice(7)), reason: null });
         else
           reject(
-            Error("Unconfirmed Windows worker exit: " + record.slice(0, 100))
+            new Error(
+              `Unconfirmed Windows worker exit: ${record.slice(0, 100)}`
+            )
           );
       });
     }
@@ -166,7 +194,7 @@ export async function launchWindowsPi({
       clearTimeout(deadline);
       signal?.removeEventListener("abort", stop);
       stopping = true;
-      broker?.destroy();
+      broker.destroy();
     })
     .then(async (outcome) => {
       await rm(root, { recursive: true, force: true, maxRetries: 3 });

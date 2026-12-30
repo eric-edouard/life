@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import {
   mkdtempSync,
   readFileSync,
@@ -10,6 +11,7 @@ import { rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
+import { Duplex } from "node:stream";
 
 import { selectionOf } from "./isolated-selection";
 
@@ -49,7 +51,14 @@ function packageRoot(file: string, name: string) {
   for (let dir = dirname(file); dir !== dirname(dir); dir = dirname(dir)) {
     const manifest = join(dir, "package.json");
     try {
-      if (JSON.parse(readFileSync(manifest, "utf8")).name === name) return dir;
+      const parsed: unknown = JSON.parse(readFileSync(manifest, "utf8"));
+      if (
+        typeof parsed === "object" &&
+        parsed !== null &&
+        "name" in parsed &&
+        parsed.name === name
+      )
+        return dir;
     } catch (error) {
       if (
         !(error instanceof Error) ||
@@ -85,10 +94,10 @@ export function launchMacPi({
     EXT: canonical(extension),
   };
   const work = mkdtempSync(join(canonical(tmpdir(), true), "life-worker-"));
-  let child: import("node:child_process").ChildProcessWithoutNullStreams;
+  let child: ChildProcessWithoutNullStreams;
   try {
     const params = Object.entries({ ...paths, WORK: work }).flatMap(
-      ([key, value]) => ["-D", key + "=" + value]
+      ([key, value]) => ["-D", `${key}=${value}`]
     );
     child = spawn(
       "/usr/bin/sandbox-exec",
@@ -126,13 +135,15 @@ export function launchMacPi({
           NODE_DISABLE_COMPILE_CACHE: "1",
         },
       }
-    ) as import("node:child_process").ChildProcessWithoutNullStreams;
+    );
   } catch (error) {
     rmSync(work, { recursive: true });
     throw error;
   }
 
-  const broker = child.stdio[3] as import("node:stream").Duplex;
+  const broker = child.stdio[3];
+  if (!(broker instanceof Duplex))
+    throw new Error("Missing worker broker pipe");
   let stopping = false;
   let escalation: NodeJS.Timeout | undefined;
   let reapDeadline: NodeJS.Timeout | undefined;
@@ -143,16 +154,30 @@ export function launchMacPi({
       child.once("exit", (code, reason) => resolve({ code, reason }));
     }
   );
-  const cleaned = exited.finally(async () => {
+  const cleanup = async () => {
     stopping = true;
     clearTimeout(reapDeadline);
     clearTimeout(escalation);
     signal?.removeEventListener("abort", stop);
     broker.destroy();
     await rm(work, { recursive: true, force: true });
-  });
+  };
+  const cleaned = exited.then(
+    async (outcome) => {
+      await cleanup();
+      return outcome;
+    },
+    async (error: unknown) => {
+      await cleanup();
+      throw error;
+    }
+  );
   function kill(name: NodeJS.Signals) {
-    if (!child.pid || child.exitCode !== null || child.signalCode !== null)
+    if (
+      child.pid === undefined ||
+      child.exitCode !== null ||
+      child.signalCode !== null
+    )
       return;
     try {
       process.kill(-child.pid, name);

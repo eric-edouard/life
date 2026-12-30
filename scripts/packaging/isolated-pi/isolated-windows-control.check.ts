@@ -65,5 +65,5 @@ export function unrestricted(
       stdio: ["pipe", "pipe", "pipe", "overlapped"],
       timeout: 30000,
     }
-  ) as import("node:child_process").ChildProcessWithoutNullStreams;
+  );
 }

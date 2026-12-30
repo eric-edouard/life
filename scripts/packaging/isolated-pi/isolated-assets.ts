@@ -8,10 +8,10 @@ export const stageIsolatedAssets = async (outdir: string, checks = false) => {
     sources.push("selection", "mac.check", "windows.check", "transport.check");
   for (const name of sources) {
     const build = await Bun.build({
-      entrypoints: [join(import.meta.dir, "isolated-" + name + ".ts")],
+      entrypoints: [join(import.meta.dir, `isolated-${name}.ts`)],
       format: "esm",
       minify: false,
-      naming: name + ".mjs",
+      naming: `${name}.mjs`,
       outdir,
       target: "node",
     });
@@ -22,6 +22,7 @@ export const stageIsolatedAssets = async (outdir: string, checks = false) => {
 };
 if (import.meta.main) {
   const output = Bun.argv[2];
-  if (!output) throw new Error("Missing disposable asset directory");
+  if (output === undefined || output === "")
+    throw new Error("Missing disposable asset directory");
   await stageIsolatedAssets(output, true);
 }

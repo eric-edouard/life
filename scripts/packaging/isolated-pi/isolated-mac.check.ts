@@ -28,7 +28,9 @@ async function probe({
     attempt(() => fs.readFileSync(file)),
     attempt(() => fs.writeFileSync(file, "synthetic")),
     ((child) =>
-      (child.error as NodeJS.ErrnoException | undefined)?.code ?? child.status)(
+      (child.error instanceof Error && "code" in child.error
+        ? child.error.code
+        : undefined) ?? child.status)(
       spawnSync(
         "/bin/sh",
         ["-c", 'test "$(cat "$1")" = synthetic', "probe", file],
@@ -58,7 +60,18 @@ async function probe({
   return { access, connections, env: process.env.LIFE_TEST_CANARY ?? null };
 }
 
-test(
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function parseJson(value: unknown): Record<string, unknown> {
+  assert.ok(typeof value === "string");
+  const parsed: unknown = JSON.parse(value);
+  assert.ok(isRecord(parsed));
+  return parsed;
+}
+
+await test(
   "Pi workspace, pipes, OS denials and teardown",
   { timeout: 15000 },
   async (t) => {
@@ -75,20 +88,26 @@ test(
       fs.writeFileSync(file, "synthetic");
       return file;
     });
-    const sockets = [];
+    const sockets: (string | net.TcpNetConnectOpts)[] = [];
     for (const address of [
       { host: "127.0.0.1", port: 0 },
       { host: "::1", port: 0 },
       join(root, "test.sock"),
     ]) {
-      const server = net.createServer((s) => s.end()).listen(address);
+      const server = net
+        .createServer((s) => {
+          s.end();
+        })
+        .listen(address);
       t.after(() => server.close());
       await once(server, "listening");
-      sockets.push(
-        typeof address === "string"
-          ? address
-          : { ...address, port: (server.address() as net.AddressInfo).port }
-      );
+      if (typeof address === "string") {
+        sockets.push(address);
+      } else {
+        const bound = server.address();
+        assert.ok(bound !== null && typeof bound === "object");
+        sockets.push({ ...address, port: bound.port });
+      }
     }
     const extension = join(root, "probe.mjs");
     fs.writeFileSync(
@@ -121,7 +140,7 @@ export default function(pi) {
 }`
     );
     const cli = process.env.TEST_PI;
-    assert.ok(cli);
+    assert.ok(typeof cli === "string" && cli.length > 0);
     const options = { cli, extension };
     assert.throws(
       () => launchMacPi({ ...options, signal: AbortSignal.abort() }),
@@ -140,7 +159,7 @@ export default function(pi) {
     t.after(() => {
       delete process.env.LIFE_TEST_CANARY;
     });
-    let prior;
+    let prior: string | undefined;
     for (const mode of ["abort", "dispose", "exit", "locked"]) {
       const controller = new AbortController();
       const start = performance.now();
@@ -154,39 +173,51 @@ export default function(pi) {
         child.stdin.write('{"type":"get_state"}\n');
         const reply = once(createInterface({ input: broker }), "line");
         broker.write(
-          JSON.stringify({ files, sockets, lock: mode === "locked" }) + "\n"
+          `${JSON.stringify({ files, sockets, lock: mode === "locked" })}\n`
         );
-        const [line] = await Promise.race([
+        const replyValues: unknown[] = await Promise.race([
           reply,
           done.then((x) => {
             throw new Error(JSON.stringify(x));
           }),
-          new Promise<never>((_, reject) =>
-            setTimeout(() => reject(Error("probe timeout")), 3000).unref()
-          ),
+          new Promise<never>((_, reject) => {
+            setTimeout(() => {
+              reject(new Error("probe timeout"));
+            }, 3000).unref();
+          }),
         ]);
-        const { result, home: reported, note } = JSON.parse(line);
+        const payload = parseJson(replyValues[0]);
+        const { result, home: reported, note } = payload;
         assert.equal(reported, home);
-        prior && assert.notEqual(home, prior);
+        if (prior !== undefined) assert.notEqual(home, prior);
         prior = home;
         assert.equal(note, "scratch");
-        assert.equal(fs.statSync(home).mode & 0o777, 0o700);
-        assert.equal(JSON.parse((await answer)[0]).success, true);
+        assert.equal(fs.statSync(home).mode % 0o1000, 0o700);
+        const answerValues: unknown[] = await answer;
+        assert.equal(parseJson(answerValues[0]).success, true);
         t.diagnostic(
-          mode + " ready ms " + Math.round(performance.now() - start)
+          `${mode} ready ms ${Math.round(performance.now() - start)}`
         );
         const control = await probe({
           files: [...files, join(home, "indirect")],
           sockets,
         });
         assert.deepEqual(control, {
-          access: Array(files.length + 1).fill(["ok", "ok", 0]),
-          connections: Array(3).fill("ok"),
+          access: Array.from({ length: files.length + 1 }, () => [
+            "ok",
+            "ok",
+            0,
+          ]),
+          connections: Array.from({ length: 3 }, () => "ok"),
           env: "host",
         });
         assert.deepEqual(result, {
-          access: Array(files.length + 1).fill(["EPERM", "EPERM", "EPERM"]),
-          connections: Array(3).fill("EPERM"),
+          access: Array.from({ length: files.length + 1 }, () => [
+            "EPERM",
+            "EPERM",
+            "EPERM",
+          ]),
+          connections: Array.from({ length: 3 }, () => "EPERM"),
           env: null,
         });
         if (mode === "locked") {

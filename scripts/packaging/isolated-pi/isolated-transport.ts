@@ -22,16 +22,16 @@ function object(value: unknown): value is Frame {
 function isFunction(tool: unknown) {
   if (!object(tool) || !object(tool.function)) return false;
   return (
-    tool?.type === "function" &&
-    typeof tool.function?.name === "string" &&
+    tool.type === "function" &&
+    typeof tool.function.name === "string" &&
     Object.keys(tool).every((k) => k === "type" || k === "function")
   );
 }
 function allowed(body: unknown, model: string): body is Frame {
   if (!object(body)) return false;
-  const choice = body?.tool_choice;
+  const choice = body.tool_choice;
   return (
-    body?.model === model &&
+    body.model === model &&
     body.stream === true &&
     Array.isArray(body.messages) &&
     body.messages.length > 0 &&
@@ -77,10 +77,10 @@ export function bindTransport(
   const socket = run.broker;
   const controller = new AbortController();
   const live = controller.signal;
-  let timer: NodeJS.Timeout | undefined,
-    pending = false,
-    id = 0,
-    sealed = false;
+  let timer: NodeJS.Timeout | undefined;
+  let pending = false;
+  let id = 0;
+  let sealed = false;
   function reset() {
     clearTimeout(timer);
     timer = setTimeout(stop, 120000);
@@ -93,12 +93,12 @@ export function bindTransport(
     controller.abort();
     socket.destroy();
     // The caller observes cleanup and any reap error via run.done.
-    run.dispose().catch(() => {});
+    run.dispose().catch(() => undefined);
   }
   async function send(frame: Frame) {
     live.throwIfAborted();
     reset();
-    if (!socket.write(JSON.stringify(frame) + "\n"))
+    if (!socket.write(`${JSON.stringify(frame)}\n`))
       await once(socket, "drain", { signal: live });
   }
   async function request(frame: unknown) {
@@ -106,7 +106,7 @@ export function bindTransport(
     if (
       pending ||
       sealed ||
-      frame?.id !== id + 1 ||
+      frame.id !== id + 1 ||
       Object.keys(frame).length !== 2 ||
       !allowed(frame.body, model)
     )
@@ -146,23 +146,24 @@ export function bindTransport(
     model.length > 256
   )
     return stop();
-  let parts: Buffer[] = [],
-    size = 0;
+  let parts: Buffer[] = [];
+  let size = 0;
   socket.on("data", (chunk: Buffer) => {
     try {
-      while (chunk.length && !live.aborted) {
-        const end = chunk.indexOf(10);
-        const piece = end < 0 ? chunk : chunk.subarray(0, end);
+      let remaining = chunk;
+      while (remaining.length && !live.aborted) {
+        const end = remaining.indexOf(10);
+        const piece = end === -1 ? remaining : remaining.subarray(0, end);
         size += piece.length;
         if (size > 8 * 1024 * 1024 || parts.length >= 16384) return stop();
         parts.push(piece);
-        if (end < 0) return;
+        if (end === -1) return;
         const bytes = Buffer.concat(parts, size);
         parts = [];
         size = 0;
         if (!isUtf8(bytes)) return stop();
         void request(JSON.parse(bytes.toString())).catch(stop);
-        chunk = chunk.subarray(end + 1);
+        remaining = remaining.subarray(end + 1);
       }
     } catch {
       stop();
