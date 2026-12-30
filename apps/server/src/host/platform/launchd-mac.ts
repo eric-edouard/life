@@ -178,6 +178,12 @@ export const stopRunning = async (job: string) => {
 /** Whether launchd itself says job `target` isn't there: a call that timed out or never ran proves nothing. */
 const isGone = async (target: string, run: typeof exec): Promise<boolean> => {
   const seen = await run(["launchctl", "print", target], CALL);
+  // The voice handoff publishes the new build only after launchctl reports service not found (113).
+  if (
+    target === `${launchdDomain()}/${labelOf("voice-server")}` &&
+    seen.code !== 113
+  )
+    return false;
   return seen.code > 0 && !seen.timedOut && seen.killed === null;
 };
 

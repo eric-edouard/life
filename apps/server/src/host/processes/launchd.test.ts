@@ -84,7 +84,7 @@ test("voice refresh never publishes a new build over a still loaded worker and r
   const { path, text } = plistOf(job, dir, old);
   let loaded = false;
   let fault = "";
-  let slow = false;
+  const lookupCodes: number[] = [];
   let duringStop = "";
   let stops = 0;
   const run = {
@@ -92,14 +92,15 @@ test("voice refresh never publishes a new build over a still loaded worker and r
       if (cmd[1] === "bootout") stops++;
       if (cmd[1] === "bootout" && fault === "stop")
         return Promise.reject(new Error("stop failed"));
+      const lookup = cmd[1] === "print" ? lookupCodes.shift() : undefined;
       if (cmd[1] === "print") {
-        if (slow) {
-          slow = false;
+        if (lookup !== undefined) {
+          // A failed lookup does not prove that the loaded worker stopped.
           duringStop = readFileSync(path, "utf8");
         } else loaded = false;
       }
       return Promise.resolve({
-        code: loaded ? 0 : 113,
+        code: lookup ?? (loaded ? 0 : 113),
         killed: null,
         stderr: "",
         stdout: "",
@@ -136,7 +137,7 @@ test("voice refresh never publishes a new build over a still loaded worker and r
     expect(readFileSync(path, "utf8")).toBe(text);
     expect(await current()).toBe(false);
     fault = "start";
-    slow = true;
+    lookupCodes.push(0, 1);
     await expect(keepRunning(job, dir, next, run)).rejects.toThrow(
       "start failed"
     );
