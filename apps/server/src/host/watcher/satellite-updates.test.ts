@@ -13,6 +13,7 @@ import {
   detectSatelliteMissingPermissions,
   flushScreenSpoolOnce,
   runSatelliteLoop,
+  satelliteHostVersion,
   satelliteUpdateTo,
   sendSatelliteHeartbeat,
 } from "./satellite-runner";
@@ -232,6 +233,40 @@ test("satellite-follows-host: only a fresh, newer version from this pairing's ho
   writeHostVersion(said, root);
   delete process.env.LIFE_VERSION;
   expect(satelliteUpdateTo({ now, root })).toBeUndefined();
+});
+
+test("helper-menu-never-passes-host: his own check looks for the host's version, also when none is due", () => {
+  const said = {
+    at: minutesAgo(1),
+    clientId: "c1",
+    updates: true,
+    version: "1.6.0",
+  };
+  for (const known of [
+    said,
+    { ...said, version: "1.5.9" },
+    { ...said, at: minutesAgo(600), version: "1.7.0" },
+    { ...said, updates: false, version: "1.7.0" },
+  ]) {
+    writeHostVersion(known, root);
+    expect(satelliteUpdateTo({ now, root })).toBeUndefined();
+    expect(satelliteHostVersion(root)).toBe(known.version);
+  }
+  writeHostVersion({ ...said, version: "1.7.0" }, root);
+  writeSatelliteToken(
+    {
+      accessToken: "tok",
+      clientId: "c1",
+      expiresAt: 0,
+      refreshToken: "ref",
+      status: "reauth_required",
+    },
+    root
+  );
+  expect(satelliteUpdateTo({ now, root })).toBeUndefined();
+  expect(satelliteHostVersion(root)).toBe("1.7.0");
+  writeHostVersion({ ...said, clientId: "c0" }, root);
+  expect(satelliteHostVersion(root)).toBeUndefined();
 });
 
 const Beat = z.object({

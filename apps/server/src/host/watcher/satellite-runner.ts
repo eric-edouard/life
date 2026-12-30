@@ -1048,6 +1048,18 @@ interface HelperVersionOpts {
   root?: string;
 }
 
+/** The version its host last said it runs, however long ago: what the owner's own check in the menu looks for. */
+export function satelliteHostVersion(
+  root = SATELLITE_ROOT
+): string | undefined {
+  const token = readSatelliteToken(root);
+  const host = readHostVersion(root);
+  // Also while its sign-in has to be renewed: it is still that host's helper.
+  return token !== undefined && host?.clientId === token.clientId
+    ? host.version
+    : undefined;
+}
+
 /** What the host of this very pairing said in the last 15 minutes, while its update checks are on. */
 function freshHostVersion({
   now = clock,

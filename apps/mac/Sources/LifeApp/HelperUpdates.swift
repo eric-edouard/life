@@ -162,11 +162,21 @@ import Sparkle
         updater.checkForUpdatesInBackground()
     }
 
-    /// The menu's own check: his host's version, else the newest release.
+    /// His host's version even when none is due: the newest feed could offer one the host has not taken.
+    /// With that version unknown it stays on its own. Nil, the newest release, only on a Mac with no host.
+    static func menuVersion(_ status: SatelliteStatus?, own: String) -> String? {
+        status?.paired == false ? nil : status?.hostVersion ?? own
+    }
+
+    /// The menu's own check: his host's version, else, with no host known, the newest release.
     func check() {
         Task {
-            let version = await readTarget()
-            guard releaseFeed != nil, start(), !updater.sessionInProgress else { return }
+            let own = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+            let version = Self.menuVersion(await Helper.satelliteStatus(), own: own ?? "")
+            // Without that version's own feed Sparkle would read the newest one.
+            guard releaseFeed != nil, version == nil || Self.feed(releaseFeed, for: version) != nil,
+                start(), !updater.sessionInProgress
+            else { return }
             target = version
             isManual = true
             NSApp.activate()
