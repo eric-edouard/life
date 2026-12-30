@@ -394,6 +394,7 @@ class App(application: Application) : AndroidViewModel(application) {
         isDone = { it.isDone(this) },
         loadCursor = { store.setup.cursor },
         saveCursor = { store.setup.cursor = it },
+        usagePeriod = { store.diagnosticConsent.usagePeriod },
         reportProgress = store::reportProgress,
     ).resetWith { resetWalk() }
 
