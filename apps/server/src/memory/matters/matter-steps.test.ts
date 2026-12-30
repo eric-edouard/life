@@ -830,6 +830,7 @@ test("ledger steps stay with their matter and keep only listed outcomes that sta
     instruction: { at, quote: "Call", ref },
     kind: "ask",
     result: "ok",
+    schemaVersion: 1,
     target: "chat",
     via: "session",
     why: "",
