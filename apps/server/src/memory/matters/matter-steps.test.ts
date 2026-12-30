@@ -819,3 +819,42 @@ test("matter-event-due-on-local-day: a step due on 9 Dec is late on his 10 Dec, 
     "moving"
   );
 });
+
+test("ledger steps stay with their matter and keep only listed outcomes that stand", () => {
+  const ref = obs(5, "", {}).id;
+  const at = "2026-10-19T10:00:00.000Z";
+  const entry = {
+    after: { agent: "helper" },
+    at,
+    id: `entry_${pad(1)}`,
+    instruction: { at, quote: "Call", ref },
+    kind: "ask",
+    result: "ok",
+    target: "chat",
+    via: "session",
+    why: "",
+  } as const;
+  const ledger: MatterRecords["ledger"] = [
+    entry,
+    { ...entry, id: `entry_${pad(2)}`, result: "failed" },
+    { ...entry, id: `entry_${pad(3)}`, kind: "import" },
+    { ...entry, id: `entry_${pad(4)}`, result: "duplicate" },
+  ];
+  const rows = matterReadingsOf(
+    [
+      line,
+      {
+        ...line,
+        id: "matter_bbbbbbbbbbbb",
+        steps: [{ ref: `unit_${pad(1)}` }],
+      },
+    ],
+    records({ ledger }),
+    "2026-10-20"
+  );
+  expect(
+    rows.map((r) =>
+      r.steps.filter((s) => s.kind === "ledger").map((s) => s.ref)
+    )
+  ).toEqual([[entry.id, `entry_${pad(4)}`], []]);
+});
