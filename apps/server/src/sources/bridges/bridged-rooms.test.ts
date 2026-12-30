@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -182,4 +182,18 @@ test("an old room that fits two rooms is neither", () => {
     JSON.stringify({ content: { body: "ok", msgtype: "m.text" } }),
   ]);
   expect(made.rooms()).toEqual([]);
+});
+
+test("a homeserver that can't be read is no answer: once it can, the rooms fold though the bridge wrote nothing since", () => {
+  const { archive, bridges, synapse } = madeAgain(
+    [{ text: "ok", time: 10 }],
+    [["ok", ANA, 10]]
+  );
+  const away = `${synapse}.away`;
+  const read = () => [
+    ...roomsNowOf("line", { archive, bridges, synapse: away }),
+  ];
+  expect(read()).toEqual([]);
+  copyFileSync(synapse, away);
+  expect(read()).toEqual([[OLD, ROOM]]);
 });

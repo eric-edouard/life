@@ -57,32 +57,45 @@ export function roomsNowOf(
   }
 }
 
-/** The archived rooms the homeserver doesn't have. A room's id starts with "!"; an export's chat has a key of its own. */
-const readOldRooms = (bridge: string, archive: string, here: string[]) =>
-  withReadOnlyDb(
+/** What a read gave; throws when its store couldn't be read, so "no answer" is never kept as "no rooms". */
+function readable<T>(read: T | undefined, store: string): T {
+  if (read === undefined) {
+    throw new Error(`${store} can't be read now`);
+  }
+  return read;
+}
+
+/** The archive's rooms, each with its newest instant. A room's id starts with "!"; an export's chat has a key of its own. */
+const readArchivedRooms = (bridge: string, archive: string) =>
+  withReadOnlyDb<{ chat: string; last: string }[] | undefined>(
     archiveDb(bridge, archive),
-    (db) => {
-      const now = new Set(here);
-      return db
-        .query<{ chat: string }, []>(
-          `select distinct chat from messages where chat >= '!' and chat < '"'`
+    (db) =>
+      db
+        .query<{ chat: string; last: string }, []>(
+          `select chat, max(at) as last from messages where chat >= '!' and chat < '"' group by chat`
         )
-        .all()
-        .flatMap((r) => (now.has(r.chat) ? [] : [r.chat]));
-    },
-    []
+        .all(),
+    undefined
   );
 
 function readRoomsNow(
   bridge: string,
   { archive, bridges, synapse }: Required<Where>
 ): Rooms {
-  const here = readHomeserverRooms(synapse);
   // None read: the homeserver can't say which rooms are gone.
-  const old = new Set(here.length ? readOldRooms(bridge, archive, here) : []);
-  if (!old.size) {
+  const rooms = readHomeserverRooms(synapse);
+  const here = new Set(
+    readable(rooms.length ? rooms : undefined, "homeserver")
+  );
+  const gone = readable(readArchivedRooms(bridge, archive), "archive").filter(
+    (r) => !here.has(r.chat)
+  );
+  if (!gone.length) {
     return NONE;
   }
+  const old = new Set(gone.map((r) => r.chat));
+  // Nothing written after the old rooms ended can be in them: a chat that goes on costs no more to read.
+  const end = Math.max(...gone.map((r) => Date.parse(r.last)));
   const names = new Map(
     withBridgeDb(
       bridge,
@@ -98,23 +111,25 @@ function readRoomsNow(
     )
   );
   const { mine, prefix } = bridgeContextOf(bridge);
-  const messages =
+  const messages = readable(
     withHomeserver(
       synapse,
       (hs) =>
         hs
           .query<
             { body: string; room: string; sender: string; ts: number },
-            [string]
+            [string, number]
           >(
             `select e.room_id as room, e.sender, e.origin_server_ts as ts, json_extract(j.json, '$.content.body') as body
               from events e join event_json j on j.event_id = e.event_id
-              where e.room_id in (select value from json_each(?)) and e.type = 'm.room.message'
+              where e.room_id in (select value from json_each(?)) and e.type = 'm.room.message' and e.origin_server_ts <= ?
                 and json_extract(j.json, '$.content.body') <> ''`
           )
-          .all(JSON.stringify([...names.keys()])),
+          .all(JSON.stringify([...names.keys()]), end),
       SYNAPSE_ROOM_MESSAGES_SHAPE
-    ) ?? [];
+    ),
+    "homeserver"
+  );
   const found = new Map<string, Set<string>>();
   withReadOnlyDb(
     archiveDb(bridge, archive),
