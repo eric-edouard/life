@@ -6,13 +6,17 @@
 #include <fwpmu.h>
 #include <cstdio>
 int wmain(int argc, wchar_t** argv) {
-  if (argc != 5) return 1;
+  if (argc != 6) return 1;
+  unsigned a, b, c, d;
+  if (swscanf_s(argv[4], L"%u.%u.%u.%u", &a, &b, &c, &d) != 4 ||
+      a > 255 || b > 255 || c > 255 || d > 255) return 9;
+  const auto dest = (a << 24) | (b << 16) | (c << 8) | d;
   PSID sid;
   HANDLE engine, cursor;
   if (FAILED(DeriveAppContainerSidFromAppContainerName(argv[1], &sid))) return 2;
   if (FwpmEngineOpen0(nullptr, RPC_C_AUTHN_WINNT, nullptr, nullptr, &engine)) return 3;
   FWP_BYTE_BLOB* app;
-  if (FwpmGetAppIdFromFileName0(argv[4], &app)) return 7;
+  if (FwpmGetAppIdFromFileName0(argv[5], &app)) return 7;
   unsigned drops = 0, target = 0;
   FWPM_NET_EVENT_ENUM_TEMPLATE0 query{};
   ULARGE_INTEGER start{};
@@ -30,9 +34,10 @@ int wmain(int argc, wchar_t** argv) {
       ++drops;
       if (
           h.ipVersion == FWP_IP_VERSION_V4 && h.ipProtocol == IPPROTO_TCP &&
-          h.remoteAddrV4 == 0x7f000001 && h.remotePort == _wtoi(argv[2])) {
+          h.remoteAddrV4 == dest && h.remotePort == _wtoi(argv[2])) {
         ++target;
-        bool matched = h.packageSid ? EqualSid(h.packageSid, sid) :
+        bool matched = rows[i]->classifyDrop && !rows[i]->classifyDrop->isLoopback &&
+          h.packageSid && EqualSid(h.packageSid, sid) &&
           h.appId.size == app->size && app->size && !memcmp(h.appId.data, app->data, app->size);
         if (matched) return 0;
       }

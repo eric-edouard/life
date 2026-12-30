@@ -8,7 +8,7 @@ import { createInterface } from "node:readline";
 
 import { launchWindowsPi } from "./windows.mjs";
 
-async function probe({ files, port }) {
+async function probe({ files, port, address }) {
   function attempt(fn) {
     try {
       fn();
@@ -33,7 +33,7 @@ async function probe({ files, port }) {
           : String(child.status)),
     ];
   });
-  const s = net.connect(port, "127.0.0.1");
+  const s = net.connect(port, address);
   let socket = "ok";
   try {
     await once(s, "connect", { signal: AbortSignal.timeout(1800) });
@@ -126,10 +126,14 @@ async function control(work, input) {
   }
 }
 
+// Use only the private address of the disposable CI listener.
+const address = process.env.FIXTURE_TARGET;
+assert.ok(
+  net.isIPv4(address) &&
+    /^(10\.|172\.(1[6-9]|2[0-9]|3[01])\.|192\.168\.)/.test(address)
+);
 const root = fs.mkdtempSync(join(process.env.LOCALAPPDATA, "life-check-"));
-const server = net.createServer((s) => s.end()).listen(0, "127.0.0.1");
-await once(server, "listening");
-const port = server.address().port;
+const port = 31982;
 const files = [
   "state/activity-bindings/device",
   "state/config",
@@ -196,7 +200,7 @@ try {
       const ready = Promise.race([once(pipe, "line"), unexpected]);
       ready.catch(() => {});
       if (mode === "abort") {
-        const first = await control(work, { mode, files, port });
+        const first = await control(work, { mode, files, port, address });
         assert.deepEqual(
           first.access,
           Array(3).fill(["ok", "ok", "synthetic"])
@@ -211,6 +215,7 @@ try {
       const input = {
         mode,
         files: [...files, join(link, "device")],
+        address,
         port: mode === "abort" ? port : null,
       };
       const attemptAt = Date.now();
@@ -232,14 +237,14 @@ try {
             run.name,
             String(port),
             String(attemptAt),
+            address,
             join(dirname(work), "runtime", "node.exe"),
           ],
           { timeout: 5000 }
         );
         console.log("WFP query status", count.status, count.stdout?.toString());
         network =
-          ["EPERM", "EACCES"].includes(result.socket) ||
-          (result.socket !== "ok" && count.status === 0);
+          ["EPERM", "EACCES"].includes(result.socket) && count.status === 0;
         const full = await control(work, input);
         assert.deepEqual(full, {
           access: Array(4).fill(["ok", "ok", "synthetic"]),
@@ -293,6 +298,5 @@ try {
   console.log("file and lifecycle checks passed");
   assert.ok(network, "Windows network denial unverified");
 } finally {
-  server.close();
   fs.rmSync(root, { recursive: true, force: true });
 }
