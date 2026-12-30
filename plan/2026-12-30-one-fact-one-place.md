@@ -98,4 +98,4 @@ Not in this work until he answers: deleting the behaviour baseline (after its un
 - [x] Move stages · F (#6736, merged as `0480e1eac4`)
 - [x] Helper Mac · G (#6735, merged as `3527e468c0`)
 - [x] Proof viewed, per option · E (#6738, merged as `b1b59f8de9`)
-- [ ] Tidy · H (building on `refactor/tidy-one-fact`)
+- [ ] Tidy · H (#6741 at `e8f36cb412`, in independent review)
