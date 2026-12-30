@@ -79,14 +79,6 @@ struct OwnerCodesPage: View {
         .onDisappear { clear() }
         .onChange(of: phase) { if phase == .background { clear() } }
         .onChange(of: codes.unlocked) { if !codes.unlocked { key = ""; selected = nil; deleting = nil } }
-        .confirmationDialog(
-            "Delete this saved copy from your devices and computer?",
-            isPresented: Binding(
-                get: { deleting != nil }, set: { if !$0 { deleting = nil } }
-            ), presenting: deleting
-        ) { item in
-            Button("Delete saved copy", role: .destructive) { perform { await codes.remove(item) } }
-        }
     }
 
     private func perform(_ action: @escaping @MainActor () async -> Void) {
@@ -129,7 +121,16 @@ struct OwnerCodesPage: View {
                     .buttonStyle(.pill(.filled))
             }
             if item.saved {
-                Button("Delete saved copy", role: .destructive) { deleting = item }
+                if deleting?.id == item.id {
+                    SettingsNoteLine(text: "Delete this saved copy from your devices and computer?")
+                    Button("Delete saved copy", role: .destructive) {
+                        deleting = nil
+                        perform { await codes.remove(item) }
+                    }
+                    Button("Cancel") { deleting = nil }
+                } else {
+                    Button("Delete saved copy", role: .destructive) { deleting = item }
+                }
             }
             if selected?.id == item.id {
                 SettingsNoteLine(
