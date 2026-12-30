@@ -7,7 +7,7 @@ import {
 } from "../agent-service-reads/agent-service-read";
 import {
   knownAssignmentPowerOf,
-  readAssignmentPower,
+  readMatterAssignmentPower,
 } from "../agent-service-reads/assignment-power";
 import { clock } from "../core/clock";
 import { sameSecret } from "../core/hash";
@@ -378,8 +378,8 @@ export function createTurnAdmissionHandlers(deps: TurnAdmissionDeps = {}) {
     let handle: Awaited<ReturnType<typeof T3_RUNTIMES.attachNativeTurn>>;
     try {
       const power =
-        knownAssignmentPowerOf(db, assignment) ??
-        (await readAssignmentPower(db, assignment, []));
+        knownAssignmentPowerOf(db, assignment, agent.role) ??
+        (await readMatterAssignmentPower(db, assignment, []));
       if (power !== "full") {
         rollbackUnstartedTurn(db, turn);
         return jsonError("Read-only assignments refuse native turns.", 403);
