@@ -1,4 +1,7 @@
 import { expect, test } from "bun:test";
+import { runInNewContext } from "node:vm";
+
+import { z } from "zod";
 
 import { findTestBrowserExecutable } from "./test-browser";
 import { isElementVisibleExpr } from "./test-browser-locator";
@@ -34,31 +37,33 @@ test("findTestBrowserExecutable finds standard Linux Chrome/Chromium paths when 
 });
 
 test("isElementVisibleExpr treats a closed <details> itself as visible while hiding its non-summary children", () => {
-  class FakeElement {}
-  const evalVisible = (el: unknown): boolean => {
-    const fn = new Function(
-      "Element",
-      "getComputedStyle",
-      `return (${isElementVisibleExpr});`
-    )(FakeElement, () => ({ display: "block", visibility: "visible" })) as (
-      target: unknown
-    ) => boolean;
-    return fn(el);
-  };
+  class FakeElement {
+    checkVisibility() {
+      return true;
+    }
+    closest(_selector: string): FakeElement | null {
+      return null;
+    }
+    getBoundingClientRect() {
+      return { height: 24, width: 120 };
+    }
+    parentElement: FakeElement | null = null;
+  }
+  const evalVisible = (el: unknown): boolean =>
+    z.boolean().parse(
+      runInNewContext(`(${isElementVisibleExpr})(el)`, {
+        Element: FakeElement,
+        el,
+        getComputedStyle: () => ({ display: "block", visibility: "visible" }),
+      })
+    );
 
   const makeEl = (
     overrides: Partial<{
       closest: (selector: string) => FakeElement | null;
       parentElement: FakeElement | null;
     }>
-  ) =>
-    Object.assign(new FakeElement(), {
-      checkVisibility: () => true,
-      closest: () => null,
-      getBoundingClientRect: () => ({ height: 24, width: 120 }),
-      parentElement: null,
-      ...overrides,
-    });
+  ) => Object.assign(new FakeElement(), overrides);
 
   const closedDetails = makeEl({
     closest: (selector) =>
