@@ -24,6 +24,7 @@ import { integrationsNow } from "../integrations/integrations";
 import { readMatterRowsNow } from "../matters/matter-rows";
 import {
   callLatestMessages,
+  callMatterList,
   callOwnerSituation,
   callRunningMatters,
 } from "../matters/running-matters-call";
@@ -733,6 +734,15 @@ test("agent-service-blocked-by-matter-rows: the agent service gets the running m
     const rows = await readMatterRowsNow();
     expect(matters.map((m) => m.id)).toEqual(["matter_aaaaaaaaaaaa"]);
     expect(matters.map((m) => m.id)).toEqual(rows.matters.map((m) => m.id));
+    const [listed, missing] = await Promise.allSettled([
+      callMatterList({ state: "open" }, url),
+      callMatterList({ state: "running", project: "unknown-project" }, url),
+    ]);
+    expect(listed).toMatchObject({
+      status: "fulfilled",
+      value: [{ id: "matter_aaaaaaaaaaaa" }],
+    });
+    expect(missing.status).toBe("rejected");
     // No situation written yet: nothing to tell.
     expect(
       await callOwnerSituation(new URL("/owner-situation", gateway.url).href)

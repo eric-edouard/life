@@ -33,6 +33,7 @@ import type { MainSessionLine } from "../../wire/main-session-wire";
 import type { Update } from "../contracts/contract";
 import type { AgentService } from "../store/agent-service-writes";
 import { holdThreadEntryRefs } from "../store/thread-writes";
+import { matterListAnswer } from "./matter-list-answer";
 
 // What a main session's turn shows his phone beside its words (`main-session.ts`): a step for each tool call, written by
 // code from the tool and its arguments, and each block once it passed its checks.
@@ -508,6 +509,16 @@ export function hearAnswer(
   const splitter = blockSplitter({
     block: (f, isOpen) =>
       inOrder(async (g) => {
+        const list = matterListAnswer(f, isOpen);
+        if (list) {
+          const text = await list;
+          if (g === generation) {
+            parts.push(text);
+            isSaid = true;
+            say({ kind: "words", text });
+          }
+          return;
+        }
         const started = performance.now();
         const c = await checkedBlockOf(
           agentService.db,
@@ -634,7 +645,11 @@ export function hearAnswer(
  * Markdown `text` as his thread may show it (an agent's late reply): its words, and only its blocks that pass
  * `checkedBlockOf`, in order; with the refs it cites.
  */
-export async function checkedTextOf(db: AgentService["db"], text: string) {
+export async function checkedTextOf(
+  db: AgentService["db"],
+  text: string,
+  { isMainSession = false } = {}
+) {
   const reads = readsOnce(undefined, (entryId, index) =>
     readThreadVisual(db, entryId, index)
   );
@@ -642,6 +657,11 @@ export async function checkedTextOf(db: AgentService["db"], text: string) {
   const refs: string[] = [];
   const splitter = blockSplitter({
     block: (f, isOpen) => {
+      const list = isMainSession ? matterListAnswer(f, isOpen) : undefined;
+      if (list) {
+        parts.push(list);
+        return;
+      }
       parts.push(
         checkedBlockOf(db, f, isOpen, undefined, reads).then((c) => {
           if ("why" in c) {

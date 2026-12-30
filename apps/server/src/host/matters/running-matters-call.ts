@@ -1,6 +1,10 @@
 import { z } from "zod";
 
 import { RunningMatter } from "../../memory/needs-owner/matter-list";
+import {
+  type MatterListQuery,
+  MatterListRow,
+} from "../../wire/matter-list-query";
 import { LOCAL_PORT } from "../connector/connector-http";
 import { localKey } from "../connector/local-key";
 import { LatestMessages } from "../messaging/latest-messages";
@@ -65,3 +69,11 @@ export const callLatestMessages = async (
       method: "POST",
     })
   );
+
+export const callMatterList = async (
+  body: MatterListQuery,
+  url = urlOf("/running-matters")
+) =>
+  z
+    .array(MatterListRow)
+    .parse(await call("the matter list", url, { body, method: "POST" }));
