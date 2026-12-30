@@ -76,10 +76,10 @@ export interface MatterRecords {
   observations: readonly StepObservation[];
   /** Who a person ref is as of today (`People.refOf`). */
   refOf: (ref: string) => string;
-  /** The observations that ended for sure, by id: replaced by a newer one (`replacedBy`) or said outdated (`why`, his or an agent's note; `dropped`, his Drop); `at`, the instant of that evidence. */
+  /** The observations that ended for sure, by id: replaced by a newer one (`replacedBy`) or said outdated (`why`, his or an agent's note, null when either observation was deleted; `dropped`, his Drop); `at`, the instant of that evidence. */
   retired: ReadonlyMap<
     string,
-    { at: string; dropped?: true; replacedBy?: string; why: string }
+    { at: string; dropped?: true; replacedBy?: string; why: string | null }
   >;
   /** Every to-do item the ledger holds, open or not. */
   todoItems: readonly StepTodoItem[];
@@ -87,7 +87,7 @@ export interface MatterRecords {
 
 /** How a step ended, and when (`at`, the instant of the evidence, never of the run that found it): its observation retired (replaced, or a word that it is done), its to-do item ticked or removed, or a link (`quote`: the later step's words), not yet his word. `dropped`: it won't be done (his Drop, or the item removed from his list), not done. */
 type StepEnding = { at: string } & (
-  | { by: "record"; dropped?: true; replacedBy?: string; why: string }
+  | { by: "record"; dropped?: true; replacedBy?: string; why: string | null }
   | { by: "todo_item"; dropped?: true }
   | { by: "link"; quote: string }
 );

@@ -1,3 +1,5 @@
+import { deletionsNow } from "../corrections/corrections";
+import type { Deletions } from "../corrections/deletions";
 import { visibleSourceSqlOf } from "../corrections/hidden-sources";
 import type { Truth } from "../identity/read-truth";
 import { loadTruth, projectHeaderOf } from "../identity/read-truth";
@@ -50,15 +52,48 @@ export async function area(name: string) {
   ]);
 }
 
+/** Unit ids excluded from `unit_topics` before the next reindex runs: deleted whole or holding an old hash. */
+const excludedTopicsUnitsOf = (
+  db: Parameters<Parameters<typeof withIndex>[0]>[0],
+  d: Deletions
+): string[] => {
+  const excluded = new Set(d.refs);
+  if (d.oldHashes.size > 0) {
+    for (const r of db
+      .query<{ id: string }, [string]>(
+        `select id from unit_lines
+         where json_extract(raw_json, '$.hash') in (select value from json_each(?))`
+      )
+      .all(JSON.stringify([...d.oldHashes]))) {
+      excluded.add(r.id);
+    }
+  }
+  return [...excluded];
+};
+
 /**
  * `bun life memory topics [tag] [--person <id>]`: with no tag, the top topics and how many units carry each; with a tag,
  * the units tagged so, by date. `person` keeps the units that involve that person.
  */
 export const topicsOf = (tag: string | undefined, who?: string) =>
   withIndex((db) => {
+    const d = deletionsNow();
+    const excluded =
+      d.refs.size > 0 || d.oldHashes.size > 0
+        ? excludedTopicsUnitsOf(db, d)
+        : [];
+    const notExcluded =
+      excluded.length > 0
+        ? " and u.id not in (select value from json_each(?))"
+        : "";
+    const excludedArgs = excluded.length > 0 ? [JSON.stringify(excluded)] : [];
     const visible = visibleSourceSqlOf("u.source");
-    const involving = `${who ? " and u.id in (select unit from unit_people where person = ?)" : ""} and ${visible.sql}`;
-    const args = [...(who ? [`person:${who}`] : []), ...visible.args];
+    const involving = `${who ? " and u.id in (select unit from unit_people where person = ?)" : ""} and ${visible.sql}${notExcluded}`;
+    const args = [
+      ...(who ? [`person:${who}`] : []),
+      ...visible.args,
+      ...excludedArgs,
+    ];
     if (!tag) {
       const rows = db
         .query<{ n: number; topic: string }, string[]>(

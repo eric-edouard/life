@@ -728,6 +728,18 @@ test("a dropped step closes its matter as done would, and reads as dropped", () 
   const [done] = doneOnOf(ended, "2026-10-18", (at) => at.slice(0, 10));
   expect(done?.last.ending).toMatchObject({ by: "record", dropped: true });
   expect(doneOf(ended, "2026-10-18")[0]?.how).toContain("(dropped 2026-10-18");
+  // Its why gone with words he deleted: it still reads as dropped, with no reason.
+  const unexplained = ended.map((v) => ({
+    ...v,
+    steps: v.steps.map((s) =>
+      s.ending?.by === "record"
+        ? { ...s, ending: { ...s.ending, why: null } }
+        : s
+    ),
+  }));
+  expect(doneOf(unexplained, "2026-10-18")[0]?.how).toEndWith(
+    " (dropped 2026-10-18)"
+  );
 });
 
 test("a to-do item removed unticked reads as dropped; one ticked, then cleared from his list, stays done", () => {

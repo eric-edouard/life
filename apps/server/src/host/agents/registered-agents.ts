@@ -23,6 +23,8 @@ import { DEFAULT_RADIUS_M } from "../../core/distance";
 import { holder } from "../../core/lock";
 import { callFilterOf } from "../../events/ended-calls";
 import type { EventChannel } from "../../events/event-channels";
+import { deletionsNow } from "../../memory/corrections/corrections";
+import { isGone } from "../../memory/corrections/deletions";
 import type { Party } from "../../memory/identity/party";
 import { readDirectoryChangesSince } from "../../memory/identity/read-truth";
 import { readOpenMatters } from "../../memory/matters/matter-index-reads";
@@ -45,7 +47,11 @@ import { meant, readPeople } from "../../memory/people/read-people";
 import { latestInUseOf } from "../../memory/refs/refs";
 import { dayNow, localDate, localTime } from "../../memory/time/zone-store";
 import { sourceOf } from "../../memory/units/sources";
-import { readLiveUnits } from "../../memory/units/unit-lines";
+import {
+  deletedQuotesOf,
+  quoteKeyOf,
+  readLiveUnits,
+} from "../../memory/units/unit-lines";
 import { activeWaitsOfMatter } from "../../records/matter-event";
 import type { EventFilter } from "../../records/registered-agent";
 import { hasMessageKeys } from "../../records/registered-agent";
@@ -550,11 +556,25 @@ export async function readAgentSection(since: string, lastNeedsYou?: number) {
  */
 async function readPeopleRows(people: People, since: string) {
   try {
-    const guesses = [...latestInUseOf(people.inferred)].flatMap(([ref, g]) =>
-      people.canon(ref) === ref && people.isGuess(ref)
-        ? [{ evidence: g.evidence.map((e) => e.unit), id: g.id, name: g.name }]
-        : []
+    const d = deletionsNow();
+    const candidates = [...latestInUseOf(people.inferred)].filter(
+      ([ref]) => people.canon(ref) === ref && people.isGuess(ref)
     );
+    const deletedEvidence = await deletedQuotesOf(
+      candidates.flatMap(([, g]) => g.evidence),
+      people.resolve,
+      people.truth,
+      d
+    );
+    const guesses = candidates.flatMap(([, g]) => {
+      const live = g.evidence.filter(
+        (e) =>
+          !isGone(e.unit, d) && !deletedEvidence.has(quoteKeyOf(e.unit, e.quote))
+      );
+      return g.evidence.length > 0 && live.length === 0
+        ? []
+        : [{ evidence: live.map((e) => e.unit), id: g.id, name: g.name }];
+    });
     // Counts built since the last report, or none: an older file (a failed rebuild) says nothing of tonight.
     const counted = readExchangeCounts();
     const lastAt = lastExchangeAtOf(counted);

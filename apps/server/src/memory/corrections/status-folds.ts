@@ -179,8 +179,11 @@ export const latestReading = (
   unit: string
 ) => standing.get(unit)?.at(-1);
 
-/** A supersession as `observationStatusOf` reads it: a line of supersessions.jsonl, or one his `outdated` correction retires (`outdatedBy`). */
-export type Retirement = Omit<Supersession, "madeBy"> & { dropped?: true };
+/** A supersession as `observationStatusOf` reads it: a line of supersessions.jsonl, or one his `outdated` correction retires (`outdatedBy`). `why` is null when either observation was deleted. */
+export type Retirement = Omit<Supersession, "madeBy" | "why"> & {
+  dropped?: true;
+  why: string | null;
+};
 
 /**
  * Observations a newer one replaced (memory/supersessions.jsonl), or he said are outdated (`by` itself): id -> the first

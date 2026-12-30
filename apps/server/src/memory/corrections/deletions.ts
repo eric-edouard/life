@@ -376,6 +376,22 @@ export type HoldsDeleted = (
   refs: readonly string[]
 ) => boolean;
 
+/** What a why rests on: a supersession's two observations, or a retired status's `by`. */
+export interface WhyOf {
+  by?: string | null;
+  observation?: string;
+  why?: string | null;
+}
+
+/** A why is written from the words of the observations it names: none when he deleted either, their ids kept. */
+export const whyNow = <T extends WhyOf>(r: T, gone: ReadonlySet<string>): T =>
+  typeof r.why === "string" &&
+  [r.by, r.observation].some(
+    (id) => typeof id === "string" && id !== "" && gone.has(id)
+  )
+    ? { ...r, why: null }
+    : r;
+
 /** Bind the actual write set, including word-only matches deliberately left alone. */
 export const deletionDigestOf = (p: {
   refs: readonly string[];

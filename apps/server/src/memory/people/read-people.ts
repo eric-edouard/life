@@ -8,7 +8,9 @@ import type { Observation } from "../../records/observation";
 import type { DirectoryParty } from "../../records/people-file";
 import { ME } from "../../records/people-file";
 import type { Unresolved } from "../../records/unresolved";
-import { readCorrections } from "../corrections/corrections";
+import { deletionsNow, readCorrections } from "../corrections/corrections";
+import type { Deletions } from "../corrections/deletions";
+import { isDeleted, isGone } from "../corrections/deletions";
 import type { PictureIndex } from "../identity/party";
 import { partyOf, pictureChoicesOf, readPictureIndex } from "../identity/party";
 import { directoryPartiesOf, loadTruth, OWNER } from "../identity/read-truth";
@@ -21,8 +23,10 @@ import {
   latestInUseOf,
   organizationTestOf,
 } from "../refs/ref-kinds";
+import { readIndex } from "../store/read-index";
 import { readAgentReports } from "../units/agent-source";
 import { dayUnitId } from "../units/unit-ids";
+import { readReachedUnits } from "../units/unit-lines";
 import type { HandleFrom } from "../units/units";
 import { PERSON, UNKNOWN } from "../units/units";
 import type { ContactNow } from "./contact-people";
@@ -217,13 +221,92 @@ export const readPeopleWithStamp = async (): Promise<
   return { ...(await readPeople()), peopleStamp };
 };
 
+const hasObservation = (
+  u: Unresolved
+): u is Unresolved & { observation: string } =>
+  u.observation !== undefined && u.observation !== "";
+
+/** The unresolved names no deletion reached: none can be told apart with no index, so none is returned then. */
+async function liveUnresolvedOf(
+  raw: Unresolved[],
+  d: Deletions
+): Promise<Unresolved[]> {
+  if (d.refs.size === 0 && d.cuts.size === 0 && d.oldHashes.size === 0) {
+    return raw;
+  }
+  const surviving = raw.filter(
+    (u) =>
+      !isGone(u.unit, d) && !(hasObservation(u) && isGone(u.observation, d))
+  );
+  if (surviving.length === 0) {
+    return [];
+  }
+  const obsIds = [
+    ...new Set(surviving.filter(hasObservation).map((u) => u.observation)),
+  ];
+  const goneObs = readIndex((db) => {
+    const gone = new Set<string>();
+    if (obsIds.length === 0) {
+      return gone;
+    }
+    const rows = db
+      .query<
+        {
+          channel: string;
+          id: string;
+          made_hash: string;
+          source_ref: string;
+          unit: string;
+        },
+        [string]
+      >(
+        `select id, unit, channel, source_ref, made_hash from observation_lines
+         where id in (select value from json_each(?))`
+      )
+      .all(JSON.stringify(obsIds));
+    for (const r of rows) {
+      if (
+        isDeleted(
+          {
+            channel: r.channel,
+            id: r.id,
+            ref: r.source_ref,
+            unit: r.unit,
+            unitHash: r.made_hash,
+          },
+          d
+        )
+      ) {
+        gone.add(r.id);
+      }
+    }
+    return gone;
+  });
+  if (!goneObs) {
+    return [];
+  }
+  const unitOnlyIds = surviving
+    .filter((u) => !hasObservation(u))
+    .map((u) => u.unit);
+  const reached =
+    unitOnlyIds.length > 0
+      ? await readReachedUnits(unitOnlyIds, d)
+      : new Set<string>();
+  return surviving.filter((u) =>
+    hasObservation(u) ? !goneObs.has(u.observation) : !reached.has(u.unit)
+  );
+}
+
 /**
  * The unresolved names that are people: `unresolved.jsonl` less the name that opens an agent's own report, which is that
  * agent (the unit's own agent, in an agent unit; the same name anywhere else stays). Reads disk; rewrites nothing, and
  * is not a test of whether a name is an agent's anywhere.
  */
 export async function readUnresolvedPeople() {
-  const unresolved = await readUnresolved();
+  const unresolved = await liveUnresolvedOf(
+    await readUnresolved(),
+    deletionsNow()
+  );
   // An agent unit's day is its report's: reports from the day before the oldest unresolved unit on (zones apart) cover them all.
   const [oldest] = unresolved.map((u) => u.date).sort();
   const agentOf = new Map(
