@@ -113,7 +113,10 @@ public struct SetupWalk: Equatable, Sendable {
     }
 
     /// This phone's setup still to do, those left for later included: what Settings offers to open again.
-    public var phoneLeft: [SetupPage] { SetupPage.phonePages.filter { standing($0) == .open } }
+    /// Excludes optional `.logins` so existing users without saved logins aren't nudged to finish phone setup.
+    public var phoneLeft: [SetupPage] {
+        SetupPage.phonePages.filter { $0 != .logins && standing($0) == .open }
+    }
 
     /// The phone pages shown on the top progress track: only non-absent phone pages.
     public var phoneDayPages: [SetupPage] { SetupPage.phonePages.filter { standing($0) != .absent } }

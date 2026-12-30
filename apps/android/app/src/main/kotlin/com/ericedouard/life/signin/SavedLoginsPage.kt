@@ -28,7 +28,8 @@ import com.ericedouard.life.answers.OwnerCheck.Outcome
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.onboarding.LoginImportReviewDialog
-import com.ericedouard.life.onboarding.readBoundedImportBytes
+import com.ericedouard.life.onboarding.loginImportSummary
+import com.ericedouard.life.onboarding.readAndParseImportCsv
 import com.ericedouard.life.settings.AreYouSure
 import com.ericedouard.life.settings.AskForChange
 import com.ericedouard.life.settings.PlainRow
@@ -112,12 +113,11 @@ private fun SavedOnPhonePart(app: App, hasComputerPassword: Boolean) {
     val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val bytes = readBoundedImportBytes(context, uri)
-            if (bytes == null) {
+            val parsed = readAndParseImportCsv(context, uri)
+            if (parsed == null) {
                 importStatus = "Life couldn’t read that file."
                 return@launch
             }
-            val parsed = LoginImport.parseGooglePasswordCsv(bytes)
             if (parsed.candidates.isEmpty()) {
                 importStatus = if (parsed.truncated) {
                     "That file is too large to import."
@@ -190,13 +190,8 @@ private fun SavedOnPhonePart(app: App, hasComputerPassword: Boolean) {
             onDismiss = { importParsed = null },
             onComplete = { outcome ->
                 importParsed = null
-                val written = outcome.saved + outcome.updated
-                importStatus = when {
-                    written == 1 -> "1 login saved on this phone. Life hasn’t signed in anywhere."
-                    written > 1 -> "$written logins saved on this phone. Life hasn’t signed in anywhere."
-                    outcome.failed > 0 -> "${outcome.failed} couldn’t be saved."
-                    else -> "Nothing was saved."
-                }
+                val (title, detail) = loginImportSummary(outcome)
+                importStatus = "$title. $detail"
                 scope.launch { read() }
             },
         )

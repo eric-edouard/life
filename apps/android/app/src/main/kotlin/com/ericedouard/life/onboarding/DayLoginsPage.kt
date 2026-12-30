@@ -59,9 +59,37 @@ internal fun maskImportAccount(account: String): String {
     return if (trimmed.length <= 2) "${trimmed.first()}•••" else "${trimmed.first()}•••${trimmed.last()}"
 }
 
-/** Reads at most [LoginImport.MAX_BYTES] + 1 bytes from [uri] so oversized files never exhaust memory. */
-internal suspend fun readBoundedImportBytes(context: Context, uri: Uri): ByteArray? = withContext(Dispatchers.IO) {
-    runCatching {
+/** Shared honest outcome summary used by both onboarding and Settings -> Security -> Saved logins. */
+internal fun loginImportSummary(outcome: ImportBatchResult): Pair<String, String> {
+    val written = outcome.saved + outcome.updated
+    val title = when {
+        written == 0 -> "Nothing was saved"
+        written == 1 -> "1 login saved on this phone"
+        else -> "$written logins saved on this phone"
+    }
+    val detail = buildList {
+        if (written > 0) {
+            add("Life hasn’t signed in anywhere. Delete the exported CSV file when you’re done.")
+        }
+        if (outcome.failed > 0) {
+            add(
+                if (written == 0) {
+                    "${outcome.failed} couldn’t be saved. Check that a screen lock is set on this phone."
+                } else {
+                    "${outcome.failed} couldn’t be saved."
+                },
+            )
+        }
+        if (outcome.skipped > 0) {
+            add("${outcome.skipped} already saved.")
+        }
+    }.ifEmpty { listOf("You can import logins anytime in Settings.") }.joinToString(" ")
+    return title to detail
+}
+
+/** Reads at most [LoginImport.MAX_BYTES] + 1 bytes from [uri] and parses off the main thread. */
+internal suspend fun readAndParseImportCsv(context: Context, uri: Uri): ImportParseResult? = withContext(Dispatchers.IO) {
+    val bytes = runCatching {
         context.contentResolver.openInputStream(uri)?.use { input ->
             val maxRead = LoginImport.MAX_BYTES + 1
             val out = ByteArrayOutputStream()
@@ -75,7 +103,10 @@ internal suspend fun readBoundedImportBytes(context: Context, uri: Uri): ByteArr
             }
             out.toByteArray()
         }
-    }.getOrNull()
+    }.getOrNull() ?: return@withContext null
+    withContext(Dispatchers.Default) {
+        LoginImport.parseGooglePasswordCsv(bytes)
+    }
 }
 
 /**
@@ -86,8 +117,10 @@ internal suspend fun readBoundedImportBytes(context: Context, uri: Uri): ByteArr
 internal fun DayLoginsPage(
     app: App,
     isLit: Boolean,
+    onImported: () -> Unit,
     leave: (DayLeave) -> Unit,
 ) {
+    val brand = Brand.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var parsed by remember { mutableStateOf<ImportParseResult?>(null) }
@@ -97,12 +130,11 @@ internal fun DayLoginsPage(
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val bytes = readBoundedImportBytes(context, uri)
-            if (bytes == null) {
+            val result = readAndParseImportCsv(context, uri)
+            if (result == null) {
                 readError = "Life couldn’t read that file."
                 return@launch
             }
-            val result = LoginImport.parseGooglePasswordCsv(bytes)
             if (result.candidates.isEmpty()) {
                 readError = if (result.truncated) {
                     "That file is too large to import."
@@ -117,21 +149,14 @@ internal fun DayLoginsPage(
     }
 
     val written = (batchResult?.saved ?: 0) + (batchResult?.updated ?: 0)
+    val summary = batchResult?.let(::loginImportSummary)
     val heading = when {
-        batchResult != null && written == 0 -> "Nothing was saved"
-        batchResult != null && written == 1 -> "1 login saved on this phone"
-        batchResult != null -> "$written logins saved on this phone"
+        summary != null -> summary.first
         isLit -> "Your logins are ready"
         else -> "Bring your logins"
     }
     val lead = when {
-        batchResult != null -> buildList {
-            if (written > 0) add("Life hasn’t signed in anywhere.")
-            val failed = batchResult?.failed ?: 0
-            val skipped = batchResult?.skipped ?: 0
-            if (failed > 0) add("$failed couldn’t be saved.")
-            if (skipped > 0) add("$skipped already saved.")
-        }.ifEmpty { listOf("You can import logins anytime in Settings.") }.joinToString(" ")
+        summary != null -> summary.second
         isLit -> "Life asks before it signs in."
         else -> "Save a copy on this phone. You choose when Life signs in."
     }
@@ -143,12 +168,11 @@ internal fun DayLoginsPage(
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 DayLockPicture(isOn = isLit || written > 0)
                 readError?.let {
-                    Text(it, style = small, color = Brand.flag)
+                    Text(it, style = small(brand.flag))
                 } ?: if (batchResult == null && !isLit) {
                     Text(
                         "Exported CSV files aren’t encrypted. Delete the file after importing.",
-                        style = small,
-                        color = Brand.muted,
+                        style = small(brand.muted),
                     )
                 } else {
                     Unit
@@ -177,6 +201,7 @@ internal fun DayLoginsPage(
             onComplete = { outcome ->
                 parsed = null
                 batchResult = outcome
+                if (outcome.saved + outcome.updated > 0) onImported()
             },
         )
     }
@@ -191,6 +216,7 @@ internal fun LoginImportReviewDialog(
     onComplete: (ImportBatchResult) -> Unit,
 ) {
     OutOfRecents()
+    val brand = Brand.current
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
     var selectedIds by remember { mutableStateOf(emptySet<String>()) }
@@ -213,11 +239,12 @@ internal fun LoginImportReviewDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (parsed.rejected > 0 || parsed.truncated) {
+                    val word = if (parsed.rejected == 1) "entry" else "entries"
                     val note = buildList {
-                        if (parsed.rejected > 0) add("${parsed.rejected} entries skipped. Passkeys stay in your password app.")
+                        if (parsed.rejected > 0) add("${parsed.rejected} unsupported $word skipped.")
                         if (parsed.truncated) add("Only the first ${LoginImport.MAX_ROWS} rows were read.")
                     }.joinToString(" ")
-                    Text(note, style = small, color = Brand.muted)
+                    Text(note, style = small(brand.muted))
                 }
                 OutlinedTextField(
                     value = query,
@@ -231,7 +258,7 @@ internal fun LoginImportReviewDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("${selectedIds.size} selected", style = small, color = Brand.muted)
+                    Text("${selectedIds.size} selected", style = small(brand.muted))
                     TextButton(
                         enabled = !isSaving && filtered.isNotEmpty(),
                         onClick = {
@@ -265,8 +292,8 @@ internal fun LoginImportReviewDialog(
                                 },
                             )
                             Column(modifier = Modifier.padding(start = 8.dp)) {
-                                Text(candidate.site, style = body)
-                                Text(maskImportAccount(candidate.account), style = small, color = Brand.muted)
+                                Text(candidate.site, style = body(brand.ink))
+                                Text(maskImportAccount(candidate.account), style = small(brand.muted))
                             }
                         }
                     }

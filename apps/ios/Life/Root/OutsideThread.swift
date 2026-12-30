@@ -3,6 +3,7 @@ import LifeTransport
 import LifeWire
 import LifeThreadState
 import LifeUI
+import MacLink
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -72,6 +73,8 @@ enum OutsideThread {
     case confirm(Confirmation)
     /// iOS's Files picker: one folder, or any files, several at once.
     case filesPicker(types: [UTType], picked: (Result<[URL], any Error>) -> Void)
+    /// Review and save website logins imported from a local CSV file (`LoginImportReviewSheet`).
+    case loginImport(ImportParseResult, onComplete: (ImportBatchResult) -> Void)
     /// iOS's photo library picker, several at once.
     case photos(picked: ([AskAttachment]) -> Void)
     /// The camera, for one photo.
@@ -756,6 +759,15 @@ private struct ModalLevel: ViewModifier {
             ForwardSheet(presentation: presentation) { door.closeModal(from: level) }
         case .voiceNamePicker(let presentation):
             VoiceNamePickerSheet(presentation: presentation) { door.closeModal(from: level) }
+        case .loginImport(let parsed, let onComplete):
+            LoginImportReviewSheet(
+                parsed: parsed,
+                close: { door.closeModal(from: level) },
+                onComplete: { outcome in
+                    door.closeModal(from: level)
+                    onComplete(outcome)
+                }
+            )
         case .ask, .matter, .matterHistory, .profile, .chatInfo, .file, .artifact, .archivedChats, .chatPage,
             .pluginChat, .draftLanding, .pendant, .settingsPage, .confirm, .filesPicker, .photos, .project:
             EmptyView()

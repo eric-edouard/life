@@ -267,6 +267,7 @@ struct SetupWalkTests {
         #expect(openLogins.next(after: .recordingPrivacy, later: []) == .logins)
         #expect(openLogins.next(after: .recordingPrivacy, later: [.logins]) == nil)
         #expect(openLogins.phoneDayPages.contains(.logins))
+        #expect(!openLogins.phoneLeft.contains(.logins))
 
         phone["logins"] = true
         let savedLogins = SetupWalk(list: steps(), integrations: [], phone: phone, hasPendantHere: true)

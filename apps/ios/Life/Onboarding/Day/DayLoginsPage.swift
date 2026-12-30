@@ -28,14 +28,72 @@ func readBoundedImportFile(at url: URL) throws -> Data {
     return try handle.read(upToCount: LoginImport.maxBytes + 1) ?? Data()
 }
 
+/// Shared honest outcome summary used by both onboarding and Settings -> Security -> Saved logins.
+func loginImportSummary(_ outcome: ImportBatchResult, device: String) -> (title: String, detail: String) {
+    let written = outcome.saved + outcome.updated
+    let title: String =
+        if written == 0 {
+            "Nothing was saved"
+        } else if written == 1 {
+            "1 login saved on this \(device)"
+        } else {
+            "\(written) logins saved on this \(device)"
+        }
+    var parts: [String] = []
+    if written > 0 {
+        parts.append("Life hasn’t signed in anywhere. Delete the exported CSV file when you’re done.")
+    }
+    if outcome.failed > 0 {
+        parts.append(
+            written == 0
+                ? "\(outcome.failed) couldn’t be saved. Check that a passcode is set on this \(device)."
+                : "\(outcome.failed) couldn’t be saved.")
+    }
+    if outcome.skipped > 0 {
+        parts.append("\(outcome.skipped) already saved.")
+    }
+    let detail = parts.isEmpty ? "You can import logins anytime in Settings." : parts.joined(separator: " ")
+    return (title, detail)
+}
+
+/// Opens the system CSV picker through `OutsideThreadDoor`, reads and parses off the main actor, and presents
+/// `OutsideThread.loginImport` for review.
+@MainActor
+func openLoginImportPicker(
+    door: OutsideThreadDoor,
+    onError: @escaping @MainActor (String) -> Void,
+    onComplete: @escaping @MainActor (ImportBatchResult) -> Void
+) {
+    door.open(
+        .filesPicker(types: [.commaSeparatedText]) { result in
+            guard case .success(let urls) = result, let url = urls.first else { return }
+            Task {
+                do {
+                    let parsed = try await Task.detached(priority: .userInitiated) {
+                        let data = try readBoundedImportFile(at: url)
+                        return LoginImport.parseGooglePasswordCsv(data)
+                    }.value
+                    if parsed.candidates.isEmpty {
+                        onError(
+                            parsed.truncated
+                                ? "That file is too large to import."
+                                : "No website logins were found in that file.")
+                        return
+                    }
+                    door.open(.loginImport(parsed, onComplete: onComplete))
+                } catch {
+                    onError("Life couldn’t read that file.")
+                }
+            }
+        })
+}
+
 /// Optional onboarding step right after Recording privacy (Proposal A, owner ruling of 30 Dec 2026):
 /// offers local password import into the device's protected `SavedLogins` store, with Not now and Settings return.
 struct DayLoginsPage: View {
     let isLit: Bool
     let leave: (DayLeave) -> Void
-    @Environment(LifeStore.self) private var life
-    @State private var showsPicker = false
-    @State private var parseResult: ImportParseResult?
+    @Environment(OutsideThreadDoor.self) private var door
     @State private var batchResult: ImportBatchResult?
     @State private var readError: String?
 
@@ -64,20 +122,12 @@ struct DayLoginsPage: View {
             } else {
                 DayButton(title: "Choose logins") {
                     readError = nil
-                    showsPicker = true
+                    openLoginImportPicker(
+                        door: door,
+                        onError: { readError = $0 },
+                        onComplete: { batchResult = $0 })
                 }
                 DayQuiet(title: "Not now") { leave(.later) }
-            }
-        }
-        .fileImporter(isPresented: $showsPicker, allowedContentTypes: [.commaSeparatedText]) { result in
-            handlePickedFile(result)
-        }
-        .sheet(isPresented: Binding(get: { parseResult != nil }, set: { if !$0 { parseResult = nil } })) {
-            if let parsed = parseResult {
-                LoginImportReviewSheet(parsed: parsed) { outcome in
-                    parseResult = nil
-                    batchResult = outcome
-                }
             }
         }
     }
@@ -88,66 +138,29 @@ struct DayLoginsPage: View {
 
     private var title: String {
         if let outcome = batchResult {
-            let written = outcome.saved + outcome.updated
-            if written == 0 { return "Nothing was saved" }
-            return written == 1
-                ? "1 login saved on this \(DestinationCopy.device)"
-                : "\(written) logins saved on this \(DestinationCopy.device)"
+            return loginImportSummary(outcome, device: DestinationCopy.device).title
         }
         return isLit ? "Your logins are ready" : "Bring your logins"
     }
 
     private var lead: String {
         if let outcome = batchResult {
-            let written = outcome.saved + outcome.updated
-            var parts: [String] = []
-            if written > 0 {
-                parts.append("Life hasn’t signed in anywhere.")
-            }
-            if outcome.failed > 0 {
-                parts.append("\(outcome.failed) couldn’t be saved.")
-            }
-            if outcome.skipped > 0 {
-                parts.append("\(outcome.skipped) already saved.")
-            }
-            return parts.isEmpty ? "You can import logins anytime in Settings." : parts.joined(separator: " ")
+            return loginImportSummary(outcome, device: DestinationCopy.device).detail
         }
         return isLit
             ? "Life asks before it signs in."
             : "Save a copy on this \(DestinationCopy.device). You choose when Life signs in."
     }
-
-    private func handlePickedFile(_ result: Result<URL, Error>) {
-        switch result {
-        case .failure:
-            return
-        case .success(let url):
-            do {
-                let data = try readBoundedImportFile(at: url)
-                let parsed = LoginImport.parseGooglePasswordCsv(data)
-                if parsed.candidates.isEmpty {
-                    readError =
-                        parsed.truncated
-                        ? "That file is too large to import."
-                        : "No website logins were found in that file."
-                    return
-                }
-                parseResult = parsed
-            } catch {
-                readError = "Life couldn’t read that file."
-            }
-        }
-    }
 }
 
-/// Shared review sheet for onboarding and Settings -> Security -> Saved logins.
+/// Shared review sheet presented via `OutsideThread.loginImport` for onboarding and Settings -> Security -> Saved logins.
 /// Starts with zero logins selected, never displays passwords, masks accounts, and saves in one authenticated batch.
 struct LoginImportReviewSheet: View {
     let parsed: ImportParseResult
+    let close: () -> Void
     let onComplete: (ImportBatchResult) -> Void
 
     @Environment(LifeStore.self) private var life
-    @Environment(\.dismiss) private var dismiss
     @State private var query = ""
     @State private var selectedIds: Set<String> = []
     @State private var isSaving = false
@@ -160,86 +173,101 @@ struct LoginImportReviewSheet: View {
         }
     }
 
+    private var allFilteredSelected: Bool {
+        !filtered.isEmpty && filtered.allSatisfy { selectedIds.contains($0.id) }
+    }
+
     private var selectedCandidates: [ImportCandidate] {
         parsed.candidates.filter { selectedIds.contains($0.id) }
     }
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: Metrics.Spacing.m) {
-                if parsed.rejected > 0 || parsed.truncated {
-                    Text(excludedNote)
-                        .font(.caption)
-                        .foregroundStyle(Palette.muted)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, Metrics.gutter)
-                }
+        VStack(spacing: Metrics.Spacing.m) {
+            HStack {
+                Text("Which logins should Life keep?")
+                    .font(.headline)
+                    .foregroundStyle(Palette.fg)
+                Spacer()
+                Button("Cancel", action: close)
+                    .disabled(isSaving)
+            }
+            .padding(.horizontal, Metrics.gutter)
+            .padding(.top, Metrics.Spacing.l)
 
-                HStack {
-                    Text("\(selectedIds.count) selected")
-                        .font(.subheadline)
-                        .foregroundStyle(Palette.muted)
-                    Spacer()
-                    Button(selectedIds.count == filtered.count && !filtered.isEmpty ? "Clear" : "Select all") {
-                        if selectedIds.count == filtered.count && !filtered.isEmpty {
-                            selectedIds.subtract(filtered.map(\.id))
-                        } else {
-                            selectedIds.formUnion(filtered.map(\.id))
-                        }
-                    }
-                    .font(.subheadline.weight(.medium))
-                }
+            TextField("Search sites", text: $query)
+                .textFieldStyle(.roundedBorder)
                 .padding(.horizontal, Metrics.gutter)
 
-                List(filtered, id: \.id) { candidate in
-                    let isSelected = selectedIds.contains(candidate.id)
-                    Button {
-                        if isSelected { selectedIds.remove(candidate.id) } else { selectedIds.insert(candidate.id) }
-                    } label: {
-                        HStack(spacing: Metrics.Spacing.m) {
-                            ProductTile(product: KnownProduct(host: candidate.origin.host), name: candidate.origin.text)
-                                .privacySensitive()
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(candidate.origin.text)
-                                    .font(.body)
-                                    .foregroundStyle(Palette.fg)
-                                Text(maskImportAccount(candidate.account))
-                                    .font(.caption)
-                                    .foregroundStyle(Palette.muted)
-                            }
-                            .privacySensitive()
-                            Spacer()
-                            ZStack {
-                                Circle()
-                                    .fill(isSelected ? Palette.ok : Palette.tint)
-                                    .frame(width: 24, height: 24)
-                                if isSelected {
-                                    Glyph(.tick, size: 14)
-                                        .foregroundStyle(Palette.bg)
-                                }
-                            }
-                            .accessibilityHidden(true)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                }
-                .listStyle(.plain)
-            }
-            .navigationTitle("Which logins should Life keep?")
-            .searchable(text: $query, prompt: "Search sites")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }.disabled(isSaving)
-                }
-            }
-            .safeAreaInset(edge: .bottom) {
-                Button(saveTitle) { save() }
-                    .buttonStyle(.pill(.filled))
-                    .disabled(selectedCandidates.isEmpty || isSaving)
+            if parsed.rejected > 0 || parsed.truncated {
+                Text(excludedNote)
+                    .font(.caption)
+                    .foregroundStyle(Palette.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, Metrics.gutter)
-                    .padding(.vertical, Metrics.Spacing.m)
             }
+
+            HStack {
+                Text("\(selectedIds.count) selected")
+                    .font(.subheadline)
+                    .foregroundStyle(Palette.muted)
+                Spacer()
+                Button(allFilteredSelected ? "Clear" : "Select all") {
+                    if allFilteredSelected {
+                        selectedIds.subtract(filtered.map(\.id))
+                    } else {
+                        selectedIds.formUnion(filtered.map(\.id))
+                    }
+                }
+                .font(.subheadline.weight(.medium))
+                .disabled(isSaving || filtered.isEmpty)
+            }
+            .padding(.horizontal, Metrics.gutter)
+
+            List(filtered, id: \.id) { candidate in
+                let isSelected = selectedIds.contains(candidate.id)
+                Button {
+                    if isSelected { selectedIds.remove(candidate.id) } else { selectedIds.insert(candidate.id) }
+                } label: {
+                    HStack(spacing: Metrics.Spacing.m) {
+                        ProductTile(product: KnownProduct(host: candidate.origin.host), name: candidate.origin.text)
+                            .privacySensitive()
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(candidate.origin.text)
+                                .font(.body)
+                                .foregroundStyle(Palette.fg)
+                            Text(maskImportAccount(candidate.account))
+                                .font(.caption)
+                                .foregroundStyle(Palette.muted)
+                        }
+                        .privacySensitive()
+                        Spacer()
+                        ZStack {
+                            Circle()
+                                .fill(isSelected ? Palette.ok : Palette.tint)
+                                .frame(width: 24, height: 24)
+                            if isSelected {
+                                Glyph(.tick, size: 14)
+                                    .foregroundStyle(Palette.bg)
+                            }
+                        }
+                        .accessibilityHidden(true)
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .disabled(isSaving)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+            .listStyle(.plain)
+
+            Button(saveTitle) { save() }
+                .buttonStyle(.pill(.filled))
+                .disabled(selectedCandidates.isEmpty || isSaving)
+                .padding(.horizontal, Metrics.gutter)
+                .padding(.bottom, Metrics.Spacing.m)
         }
+        .background(Palette.bg)
+        .interactiveDismissDisabled(isSaving)
     }
 
     private var saveTitle: String {
@@ -251,7 +279,8 @@ struct LoginImportReviewSheet: View {
     private var excludedNote: String {
         var parts: [String] = []
         if parsed.rejected > 0 {
-            parts.append("\(parsed.rejected) entries skipped. Passkeys stay in your password app.")
+            let word = parsed.rejected == 1 ? "entry" : "entries"
+            parts.append("\(parsed.rejected) unsupported \(word) skipped.")
         }
         if parsed.truncated {
             parts.append("Only the first \(LoginImport.maxRows) rows were read.")
