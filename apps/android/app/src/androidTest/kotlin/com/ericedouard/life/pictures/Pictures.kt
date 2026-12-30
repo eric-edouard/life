@@ -120,6 +120,8 @@ abstract class Pictures {
             "settings put global sysui_demo_allowed 1",
             "settings put system notification_cooldown_enabled 0",
         )) device.executeShellCommand(command)
+        // `hide_error_dialogs` leaves up one shown before it, such as the emulator's "System UI isn't responding".
+        device.findObject(By.pkg("android").text("Wait"))?.click()
     }
 
     /** After each change of look: the status bar is drawn again, and forgets it. */
