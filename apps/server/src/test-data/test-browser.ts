@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { chromeEnvOf, findSignInBrowser } from "../core/chrome";
-import { WINDOWS } from "../core/platform";
+import { isMac, WINDOWS } from "../core/platform";
 import { findLifeBrowser } from "../host/platform/browser-binary";
 import type { Listen, Send } from "../host/platform/browser-pipe";
 import { pipeOf } from "../host/platform/browser-pipe";
@@ -173,7 +173,8 @@ export function findTestBrowserExecutable(options?: {
   platform?: NodeJS.Platform;
 }): string | undefined {
   const exists = options?.exists ?? existsSync;
-  const platform = options?.platform ?? process.platform;
+  const platform =
+    options?.platform ?? (WINDOWS ? "win32" : isMac ? "darwin" : "linux");
   const found =
     findLifeBrowser({ exists }) ??
     findSignInBrowser({ exists, windows: platform === "win32" })?.path;
