@@ -59,7 +59,7 @@ private suspend fun LifeAPI.correctMatter(id: String, vararg correction: Pair<St
     if (!isWritten) throw LifeError.Refused(text)
 }
 
-/** A matter as far as its page and History draw it (the iPhone's `Matter`). Never decodes `situation`, branch names, or prompt titles. */
+/** A matter as far as its page and History draw it (the iPhone's `Matter`). Never decodes `situation` or branch names. */
 @Serializable data class Matter(
     val id: String,
     val name: String,

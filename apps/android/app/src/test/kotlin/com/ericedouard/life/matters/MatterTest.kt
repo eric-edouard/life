@@ -164,15 +164,15 @@ class MatterTest {
         }
     }
 
-    @Test fun branchNamePromptTitleSituationAndIdsNeverReachPageOrHistoryWords() {
+    @Test fun branchNameSituationAndIdsNeverReachPageOrHistoryWords() {
         val secretBranch = "feat/rowan-piano-secret-branch"
-        val secretPromptTitle = "AGENT_PROMPT_TITLE_CHECK_MOVERS"
+        val label = "Move Rowan’s piano +2 · since 10 Dec"
         val secretNotes = "Called tool read_chat_history for dec_998877665544"
         val secretSituation = "Internal agent notes with dec_112233445566 and tool_call"
         val basePayload = """
             "situation":[{"markdown":"$secretSituation","cites":[]}],
             "work":{"agent":"agt_secret_99","lease":"running","lastResult":"$secretNotes"},
-            "agents":[{"id":"agt_secret_99","title":"$secretPromptTitle","name":"Mover helper","notes":"$secretNotes","outcome":"$secretNotes","branch":"$secretBranch","link":"https://agents.example/1"}],
+            "agents":[{"id":"agt_secret_99","title":"$label","notes":"$secretNotes","outcome":"$secretNotes","branch":"$secretBranch","link":"https://agents.example/1"}],
             "steps":[{"ref":"obs_000000000001","day":"2026-12-24","text":"Lift booked"}],
             "requestsForOwner":[{"ref":"dec_1","title":"Call the movers before noon"}]
         """.trimIndent()
@@ -204,7 +204,7 @@ class MatterTest {
             }.joinToString("\n")
 
             assertFalse("branch leaked (withText=$withText)", secretBranch in allWords)
-            assertFalse("prompt title leaked (withText=$withText)", secretPromptTitle in allWords)
+            assertTrue("the agent's label is in History (withText=$withText)", label in allWords)
             assertFalse("notes leaked (withText=$withText)", secretNotes in allWords)
             assertFalse("situation leaked (withText=$withText)", secretSituation in allWords)
             assertFalse("agent id leaked (withText=$withText)", "agt_secret_99" in allWords)
