@@ -190,12 +190,12 @@ describe("mac-feed", () => {
         built: [built("1.6.2", 4), built("1.6.3"), built("1.6.1", 3)],
       })
     ).toEqual({ do: "take-overtaken", ...built("1.6.3") });
-    // Never one that is offered, installed, refused or older than any of these, nor than a public release.
+    // Never one that is offered, installed, tried or older than any of these, nor than a public release.
     for (const over of [
       { offered: "1.6.3" },
       { installed: "1.6.3" },
       { published: "1.6.3" },
-      { tried: { ...tried({}), refused: "1.6.3" } },
+      { tried: { ...tried({}), overtaken: "1.6.3" } },
     ]) {
       expect(
         stepWith({ built: [built("1.6.3"), built("1.6.2")], ...over })
@@ -509,7 +509,26 @@ describe("mac-feed from a build to an offer", () => {
         failing: "codesign",
       });
       overtake(state);
+      const newest = { askedAt: NOW - HOUR, failedAt: NOW - HOUR, failures: 2 };
+      await Bun.write(
+        join(feed.dir, "tried.json"),
+        JSON.stringify({ ...newest, version: "1.6.2" })
+      );
+      const { run } = feed;
+      let atDownload: unknown;
+      feed.run = async (cmd) => {
+        if (cmd.join(" ").startsWith("gh run download")) {
+          atDownload = await Bun.file(join(feed.dir, "tried.json")).json();
+        }
+        return await run(cmd);
+      };
       const { failures, said } = await feedStep(feed, COMMIT);
+      // Kept before the download: a try the lane's time limit ends is not started again.
+      expect(atDownload).toEqual({
+        ...newest,
+        overtaken: "1.6.1",
+        version: "1.6.2",
+      });
       expect(failures).toBeUndefined();
       expect(said).toStartWith("1.6.1, overtaken, not offered: ");
       expect(await offered()).toBe(appcastOf("1.6.0", "old"));

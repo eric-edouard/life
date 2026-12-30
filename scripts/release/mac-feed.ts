@@ -73,8 +73,8 @@ const Tried = z.object({
   askedAt: z.number(),
   failedAt: z.number(),
   failures: z.number(),
-  /** The newest overtaken build that failed its checks: it and older ones are not tried again. */
-  refused: z.string().optional(),
+  /** The newest overtaken version a try was started for: it and older ones get no other. */
+  overtaken: z.string().optional(),
   version: z.string(),
 });
 export type Tried = z.infer<typeof Tried>;
@@ -235,8 +235,8 @@ export const feedStepOf = (facts: FeedFacts): FeedStep => {
   const { built, installed, offered, published, tried } = facts;
   const [overtaken] = built
     .filter(({ version }) =>
-      [installed, offered, published, tried.refused ?? "0.0.0"].every((other) =>
-        isNewerVersion(version, other)
+      [installed, offered, published, tried.overtaken ?? "0.0.0"].every(
+        (other) => isNewerVersion(version, other)
       )
     )
     .sort((a, b) => Bun.semver.order(b.version, a.version));
@@ -324,7 +324,7 @@ const readTried = async ({ dir }: MacFeed, version: string | undefined) => {
     : undefined;
   return version !== undefined && tried?.version === version
     ? tried
-    : { askedAt: 0, failedAt: 0, failures: 0, refused: tried?.refused };
+    : { askedAt: 0, failedAt: 0, failures: 0, overtaken: tried?.overtaken };
 };
 const writeTried = ({ dir }: MacFeed, tried: Tried) =>
   writeFile(join(dir, "tried.json"), JSON.stringify(tried));
@@ -469,11 +469,12 @@ export const feedStep = async (
     return { said: `GitHub had no Mac for ${version}: asked again` };
   }
   if (step.do === "take-overtaken") {
+    // One try, kept before it starts: release-main.sh stops this whole process after its time limit. The newest version
+    // is on its way, and only its own failures count.
+    await writeTried(feed, { ...tried, overtaken: step.version, version });
     try {
       await take(feed, facts.installed, step);
     } catch (error) {
-      // One try: the newest version is on its way, and its own failures are the ones that count.
-      await writeTried(feed, { ...tried, refused: step.version, version });
       const reason = error instanceof Error ? error.message : String(error);
       return { said: `${step.version}, overtaken, not offered: ${reason}` };
     }
