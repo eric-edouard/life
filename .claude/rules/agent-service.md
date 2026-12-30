@@ -44,7 +44,7 @@ Life's own numbers for agents are his preferences (`cardDeadlineMarginHours`; an
 turn and off on a `reads` thread (`hostedWebSearchOffThreads`, T3 patch 0006; `SECURITY.md`). A delegated task's result is never lost to the
 turn's end: the turn stays open until each has delivered it.
 
-Life groups its agents' threads in his T3 app and settles the done ones (the owner, 30 Dec 2026; `runtimes/t3/t3-thread-list.ts`): done is read from Life's assignments, never a thread's status or age, and his own grouping, pin or reopening in T3 stands.
+Life groups its agents' threads in his T3 app and settles the done ones (the owner, 30 Dec 2026; `runtimes/t3/t3-thread-list.ts`): done is read from Life's assignments, never a thread's status or age, and his own grouping, pin, snooze or reopening in T3 stands.
 
 An agent's own instructions go to its thread alone through T3's host channel (`T3Client.setInstructions`), never into a provider home or file another thread reads ([agent harness](../../docs/agent-harness.md#what-the-agent-needs-before-choosing-a-tool)).
 

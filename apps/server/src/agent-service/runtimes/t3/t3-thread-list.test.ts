@@ -149,22 +149,38 @@ test("every listed thread of Life's joins its one group, and no other thread doe
   ]);
 });
 
-test("his own choices in T3 stand: taken out of the group, grouped elsewhere, pinned, reopened, auto-settle off", async () => {
+test("his own choices in T3 stand: taken out of the group, grouped elsewhere, pinned, snoozed, reopened, auto-settle off", async () => {
   thread("ungrouped", { group: null });
   thread("elsewhere", { group: { id: "his", name: "His" } });
   thread("pinned", { pinnedAt: AT });
   thread("reopened", { settledOverride: "active" });
+  thread("snoozed", { snoozedUntil: "2999-01-01T00:00:00.000Z" });
+  thread("awake-again", { snoozedUntil: AT });
   thread("kept", { autoSettleDisabledAt: AT });
-  for (const id of ["ungrouped", "elsewhere", "pinned", "reopened", "kept"]) {
+  for (const id of [
+    "ungrouped",
+    "elsewhere",
+    "pinned",
+    "reopened",
+    "snoozed",
+    "awake-again",
+    "kept",
+  ]) {
     turn(id, id, "Done.");
   }
   await tidy();
   expect(threadsSent("thread.group.set")).toEqual([
     "pinned",
     "reopened",
+    "snoozed",
+    "awake-again",
     "kept",
   ]);
-  expect(threadsSent("thread.auto-settle")).toEqual(["ungrouped", "elsewhere"]);
+  expect(threadsSent("thread.auto-settle")).toEqual([
+    "ungrouped",
+    "elsewhere",
+    "awake-again",
+  ]);
 });
 
 test("a refusal by T3 holds no other thread; a refused group is not asked again, a refused settle is", async () => {
