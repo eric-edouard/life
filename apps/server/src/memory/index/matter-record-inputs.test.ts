@@ -29,7 +29,7 @@ test("matter records fetch each overlapping source sibling once in sequence orde
     );
     const reader = {
       corrections: [],
-      project: async (rows: Observation[]) => rows,
+      project: (rows: Observation[]) => Promise.resolve(rows),
       refOf: (ref: string) => ref,
     };
     const read = async (stepRefs: string[]) =>
