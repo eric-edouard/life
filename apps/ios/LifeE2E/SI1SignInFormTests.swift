@@ -12,13 +12,14 @@ import XCTest
         tap(AID.askAnswer(Self.ask, "sign-in"))
         let password = app.secureTextFields["Password"]
         appears(password, "the form's password")
-        password.tap()
+        // It takes focus by itself, once the form has settled: any earlier, AutoFill fills nothing.
+        poll("the password in focus") { password.value(forKey: "hasKeyboardFocus") as? Bool == true }
         password.typeText("made-up-pass")
         keep("the sign-in form")
         tap(AID.signInSubmit(Self.ask))
         let code = app.textFields["Verification code"]
         appears(code, "the code step")
-        code.tap()
+        poll("the code in focus") { code.value(forKey: "hasKeyboardFocus") as? Bool == true }
         code.typeText("123456")
         keep("the code step")
         tap(AID.signInVerify(Self.ask))

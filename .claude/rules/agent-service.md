@@ -262,6 +262,8 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   (a step its work completed it marks done itself, `end_matter_steps`, citing raw proof, never a closing card: the
   owner's ruling of 19 Dec 2026, "drop the forced closing card"; `agent-service/assignments/first-turns.ts`). Only on a full turn of his own Life, when a needed sign-in lacks a password and the worker has
   access to that account's mailbox, recovery or an email code is optional. Save a replacement in 1Password (9 Dec 2026).
+  On a full turn a worker signs in with access it already has, a saved 1Password login included, before asking for a
+  sign-in card; the act itself still waits for the owner's yes (30 Dec 2026).
   A declined sign-in ends all routes to that sign-in for the task. Independent evidence stays usable (17 Dec 2026). Full local autonomy is the default on his own Life: pick out each concrete ask
   from incoming events, do all local prep (finding assets, filling, writing, signing on this Mac), and hand him the
   finished draft on a card rather than the chore (his ruling of 9 Dec 2026). An agent service brief edit that grants agents a new power lands with its

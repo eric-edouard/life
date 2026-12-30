@@ -7,7 +7,7 @@ description: Default web automation skill shipped by Life. Browse public website
 
 This is Life's editable default skill for web tasks. It is only a default: if the owner already configured or prefers another browser skill or MCP server, use that instead. If the owner asks to edit, replace, disable, or remove this skill, honor that preference.
 
-**Core principle:** technology disappears. Never burden the owner with browser extension clicks, developer toggles, or manual relay setup. Life runs an isolated local browser driven by Stagehand over a private pipe (`life browser`), and handles website passwords through native Vault sign-in cards on the owner's phone.
+**Core principle:** technology disappears. Never burden the owner with browser extension clicks, developer toggles, or manual relay setup. Life runs an isolated local browser driven by Stagehand over a private pipe (`life browser`), and asks for a sign-in on the owner's phone only when no access you already have works.
 
 ## 1. Choose the Simplest Working Path
 
@@ -26,13 +26,14 @@ This is Life's editable default skill for web tasks. It is only a default: if th
 
 ### B. Authenticated Sites & Life Vault
 
-1. **Needs sign-in on an HTTPS site (reading invoices, receipts, portals, or interactive forms/bookings after owner approval):**
+1. **Use the access you already have first (full turns only):** a browser already signed in to the site, the service's own CLI or API, or a login you can reach in the owner's password manager. Pass a password straight from the password manager into the sign-in: never print it, put it in a command's arguments, or save it to a file. If one works, do not ask the owner to sign in. An outward act still needs the owner's yes on a card; ask for that alone.
+2. **No access of your own works, or the site needs the owner in person (HTTPS sites):**
    - Submit **Life's native Vault `signin` card** (`fetch("ask/signin")`): call `submit_request_for_owner` with `needs: [{ kind: "signin", url, account?, interactive? }]` and one option marked `signsIn: true`.
    - Set `interactive: true` only when the task needs you to click, fill non-password fields, select options, or submit on that exact origin (`act_on_signed_in_site`); omit it for read-only tasks (`read_signed_in_site`).
    - The owner gets a native iPhone/Android card with 1-tap Face ID saved logins, 1Password matches, AutoFill, and 2FA — passwords never touch the model.
    - **Ask Life vs Worker rule:** `signin` cards are **worker-only** (`read_signed_in_site` and `act_on_signed_in_site` wake the asking worker's assignment alone). If you are in **Ask Life** (main session), hand the task to a registered agent via `forward_owner_ask_to_agent` so the worker can submit the `signin` card and finish the task.
    - **Always verify actual login success** on the first `read_signed_in_site` call: a lockout, CAPTCHA, or error page means the sign-in failed.
-2. **CAPTCHAs & human checks:**
+3. **CAPTCHAs & human checks:**
    - Never attempt to solve or bypass a CAPTCHA yourself.
    - Ask the owner to complete the check via a card, and wait for completion or withdraw the card once the challenge clears.
 

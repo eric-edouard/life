@@ -92,9 +92,15 @@ struct SignInForm: View {
             if paired == nil { paired = life.pairedLife }
             if flow.beginOnAppear(initialMatchID: initialMatch?.id) != nil, let initialMatch {
                 signIn(with: initialMatch)
-            } else {
-                focus = flow.step
             }
+        }
+        // iOS fills the form it saw when a field took focus: focused while its fields are still coming in, AutoFill
+        // fills nothing. So a step's field takes focus once the step has faded in (`Motion.fade`).
+        .task(id: flow.step) {
+            guard (try? await Task.sleep(for: .milliseconds(350))) != nil, !flow.isBusy, !flow.isSignedIn else {
+                return
+            }
+            focus = flow.step
         }
         .onDisappear { (password, code) = ("", "") }
     }
@@ -177,7 +183,6 @@ struct SignInForm: View {
                 life.dropPendingLogin()
                 code = ""
                 flow.startOver()
-                focus = .login
             }
             .buttonStyle(.pill(.quiet, size: .compact))
             .disabled(flow.isBusy)
@@ -256,6 +261,11 @@ struct SignInForm: View {
         run(from: .code) { try await life.enterSignInCode(sent, for: paired) }
     }
 
+    /// Refused on the same step, its field is still there and takes focus at once; a new step's waits for `body`'s task.
+    private func focusAgain(after from: SiteSignIn.FlowStep) {
+        if flow.step == from, !flow.isSignedIn { focus = from }
+    }
+
     /// One step, then what the site showed: signed in, a code to enter (again, with the site's words), or back to the
     /// login with its words. A refusal on the code step (the browser closed, the card changed) starts over too: the
     /// Mac holds no sign-in for that code any more.
@@ -267,21 +277,15 @@ struct SignInForm: View {
             do {
                 let answer: SiteSignIn.Answer = try await call()
                 flow.finish(answer: answer, from: from)
-                if flow.step == .code {
-                    focus = .code
-                } else if !flow.isSignedIn {
-                    code = ""
-                    focus = .login
-                }
+                if flow.step == .login { code = "" }
+                focusAgain(after: from)
             } catch {
                 let why: MCPError = MCPError.of(error)
                 let isFailed: Bool = if case .failed = why { true } else { false }
                 let shouldRefresh: Bool = flow.finish(
                     errorReason: why.reason, from: from, isFailed: isFailed, refreshesMatches: refreshesMatches)
-                if flow.step == .login {
-                    code = ""
-                    focus = .login
-                }
+                if flow.step == .login { code = "" }
+                focusAgain(after: from)
                 // A 1Password login refused (changed, moved, deleted, the token revoked): its list is read again once,
                 // never auto-retrying the sign-in.
                 if shouldRefresh { onRefreshMatches?() }
