@@ -208,14 +208,6 @@ func helperReadFailures() throws {
     #expect(info.setup.moveStages?.leave.last == "Parking this computer")
     #expect(info.setup.moveStages?.arrive.last == "Finishing up on this computer")
     #expect(info.fullDiskAccess == true)
-
-    // An older server sending no moveStages still decodes cleanly.
-    var obj = try #require(try JSONSerialization.jsonObject(with: fixture("life_app")) as? [String: Any])
-    var setup = try #require(obj["setup"] as? [String: Any])
-    setup.removeValue(forKey: "moveStages")
-    obj["setup"] = setup
-    let withoutMoveStages = try HelperRead.decode(Info.self, from: JSONSerialization.data(withJSONObject: obj))
-    #expect(withoutMoveStages.setup.moveStages == nil)
 }
 
 @Test("shared integrations retain the phone's sparse requirements and future enum values")

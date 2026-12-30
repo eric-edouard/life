@@ -287,7 +287,6 @@ function moveListHtml(summary) {
 /**
  * Renders the full Move Life step (leave / resting / arrive / restored).
  * @param {MoveUiState} S
- * @param {MoveUiState} S
  * @param {MoveStages | undefined} [moveStages]
  */
 export function movePageHtml(S, moveStages = CATALOG.moveStages) {

@@ -160,7 +160,7 @@ public struct SetupCatalog: Codable, Equatable, Sendable {
     public let teachVoice: TeachVoiceWords?
     /// The Messaging step's words; none from a made-up catalog.
     public let messaging: MessagingWords?
-    /// Move Life stage titles; none from an older server or made-up catalog.
+    /// Move Life stage titles; none from a made-up catalog.
     public let moveStages: MoveStages?
 
     public func initialLanguage(for code: String?) -> String? {
