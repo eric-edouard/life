@@ -1,0 +1,273 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import {
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+  rmSync,
+  existsSync,
+  readdirSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { duplexPair } from "node:stream";
+import { test } from "node:test";
+
+import { launchMacPi } from "./mac.mjs";
+import { bindTransport } from "./transport.mjs";
+import { launchWindowsPi } from "./windows.mjs";
+const api = "openai-completions",
+  model = "amazon/nova-lite-v1";
+function event(delta, finish_reason = null) {
+  return (
+    "data: " +
+    JSON.stringify({
+      id: "synthetic",
+      object: "chat.completion.chunk",
+      choices: [{ index: 0, delta, finish_reason }],
+      ...(finish_reason && {
+        usage: { prompt_tokens: 120, completion_tokens: 10, total_tokens: 130 },
+      }),
+    }) +
+    "\n\n"
+  );
+}
+async function* response(tool) {
+  const s = tool
+    ? event({
+        role: "assistant",
+        tool_calls: [
+          {
+            index: 0,
+            id: "test_1",
+            type: "function",
+            function: { name: "lookup", arguments: "{}" },
+          },
+        ],
+      }) + event({}, "tool_calls")
+    : event({ role: "assistant", content: "hello " }) +
+      event({ content: "isolated" }) +
+      event({}, "stop");
+  const buffer = Buffer.from(s + "data: [DONE]\n\n");
+  yield buffer.subarray(0, 11);
+  yield buffer.subarray(11);
+}
+test("Pi provider and tool round trip", { timeout: 100000 }, async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "pipe-check-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const extension = join(root, "fixture.mjs");
+  writeFileSync(
+    extension,
+    readFileSync(new URL("./extension.mjs", import.meta.url), "utf8").replace(
+      "export default async function isolatedProvider",
+      "async function isolatedProvider"
+    ) +
+      `
+ export default async function(pi){
+ if(process.env.LIFE_FIXTURE_KEY)throw Error("unexpected key");
+ await isolatedProvider(pi);
+ pi.registerTool({name:"lookup",label:"lookup",description:"Read synthetic checkpoint",parameters:{type:"object",properties:{}},execute:async()=>({content:[{type:"text",text:"checkpoint"}],details:{}})});
+ }`
+  );
+  const secret = randomUUID();
+  process.env.LIFE_FIXTURE_KEY = secret;
+  t.after(() => delete process.env.LIFE_FIXTURE_KEY);
+  const canary = join(root, "credential");
+  writeFileSync(canary, secret);
+  for (const mode of ["success", "continuation", "refuse", "revoke"]) {
+    const controller = new AbortController();
+    const started = performance.now();
+    const run =
+      process.platform === "win32"
+        ? launchWindowsPi({
+            modules: join(import.meta.dirname, "node_modules"),
+            supervisor: join(import.meta.dirname, "supervisor.exe"),
+            extension,
+            signal: controller.signal,
+          })
+        : launchMacPi({
+            cli: process.env.TEST_PI,
+            extension,
+            signal: controller.signal,
+          });
+    const { child } = run;
+    let output = "",
+      calls = 0;
+    const timer = setTimeout(
+      () => controller.abort(),
+      process.platform === "win32" ? 20000 : 4500
+    );
+    child.stderr.on("data", (b) => {
+      output += b;
+    });
+    child.stdout.on("data", (b) => {
+      output += b;
+    });
+    const reader = createInterface({ input: child.stdout })[
+      Symbol.asyncIterator
+    ]();
+    async function until(type) {
+      while (true) {
+        const row = await reader.next();
+        assert.ok(!row.done, "early exit");
+        const message = JSON.parse(row.value);
+        if (message.type === type) return message;
+      }
+    }
+    const sent = Promise.withResolvers();
+    const bodies = [];
+    bindTransport(run, {
+      model,
+      api,
+      signal: controller.signal,
+      dispatch(body, signal) {
+        bodies.push(body);
+        calls++;
+        if (mode === "refuse") return null;
+        if (mode === "revoke")
+          return (async function* () {
+            yield Buffer.from(event({ role: "assistant", content: "partial" }));
+            sent.resolve();
+            await new Promise((resolve) =>
+              signal.addEventListener("abort", resolve, { once: true })
+            );
+            yield Buffer.from(event({ content: "late-reply" }));
+          })();
+        if (readFileSync(canary, "utf8") !== secret)
+          throw Error("host fixture");
+        return response(calls === 1 && mode === "success");
+      },
+    });
+    try {
+      const ask = (message) =>
+        child.stdin.write(JSON.stringify({ type: "prompt", message }) + "\n");
+      child.stdin.write('{"type":"get_state"}\n');
+      const state = await until("response");
+      assert.equal(state.data.model.id, model);
+      const ready = performance.now();
+      ask(
+        mode === "continuation" ? "approved checkpoint" : "private-first-run"
+      );
+      if (mode === "revoke") {
+        await Promise.race([sent.promise, run.done]);
+        controller.abort();
+        await run.done;
+        assert.equal(calls, 1);
+        assert.ok(!output.includes("late-reply"));
+      } else {
+        const result = await until("agent_end");
+        const last = result.messages.at(-1);
+        if (mode === "refuse") {
+          assert.equal(last.stopReason, "error");
+          assert.equal(calls, 1);
+        } else {
+          if (mode === "continuation") {
+            assert.equal(calls, 1);
+            assert.ok(JSON.stringify(bodies).includes("approved checkpoint"));
+            assert.ok(!JSON.stringify(bodies).includes("private-first-run"));
+            assert.equal(last.content[0].text, "hello isolated");
+            continue;
+          }
+          assert.equal(calls, 2, JSON.stringify(last).slice(-400));
+          assert.ok(bodies[0].tools.some((x) => x.function.name === "lookup"));
+          assert.ok(
+            bodies[1].messages.some(
+              (x) =>
+                x.role === "tool" && JSON.stringify(x).includes("checkpoint")
+            )
+          );
+          assert.equal(last.content[0].text, "hello isolated");
+          assert.equal(last.usage.output, 10);
+          const cold = performance.now();
+          ask("continue");
+          await until("agent_end");
+          assert.equal(calls, 3);
+          console.log(
+            "one launch, ready/cold/warm ms",
+            Math.round(ready - started),
+            Math.round(cold - started),
+            Math.round(performance.now() - cold)
+          );
+        }
+        for (const name of readdirSync(run.work, {
+          recursive: true,
+          withFileTypes: true,
+        }))
+          if (name.isFile())
+            assert.ok(
+              !readFileSync(join(name.parentPath, name.name)).includes(secret)
+            );
+      }
+    } finally {
+      clearTimeout(timer);
+      await run.dispose();
+      assert.ok(!existsSync(run.work));
+      assert.ok(
+        !output.includes(secret) &&
+          !JSON.stringify(child.spawnargs).includes(secret)
+      );
+    }
+  }
+});
+
+test(
+  "private pipe rejects malformed or unauthorized frames and reaps on EOF",
+  { timeout: 4000 },
+  async () => {
+    const body = {
+      model,
+      stream: true,
+      messages: [{ role: "user", content: "fixture" }],
+    };
+    const line = (fields = {}, id = 1) =>
+      JSON.stringify({ id, body: { ...body, ...fields } }) + "\n";
+    for (const input of [
+      null,
+      "{\n",
+      Buffer.from([255, 10]),
+      "a".repeat(8388609),
+      line({ model: "other" }),
+      line({ stream: false }),
+      line({ messages: [] }),
+      line({ provider: {} }),
+      line({ plugins: [] }),
+      line({ tools: [{ type: "web_search" }] }),
+      line({ tool_choice: { type: "web_search" } }),
+      line({ store: true }),
+      line({ route: "fallback" }),
+      line({ operation: "search" }),
+      line({}, 2),
+      line() + line(),
+      line() + line({}, 2),
+      "unsupported",
+    ]) {
+      const [broker, peer] = duplexPair();
+      const controller = new AbortController();
+      let calls = 0;
+      const closed = Promise.withResolvers();
+      const run = { broker, dispose: async () => closed.resolve() };
+      bindTransport(run, {
+        model,
+        api: input === "unsupported" ? "other" : api,
+        signal: controller.signal,
+        dispatch: async (_, signal) => {
+          calls++;
+          if (!signal.aborted) await once(signal, "abort");
+          return null;
+        },
+      });
+      peer.resume();
+      if (input === null) peer.end();
+      else if (input !== "unsupported") peer.write(input);
+      await closed.promise;
+      assert.equal(
+        calls,
+        typeof input === "string" && input.startsWith(line()) ? 1 : 0
+      );
+      assert.ok(broker.destroyed);
+      peer.destroy();
+    }
+  }
+);
