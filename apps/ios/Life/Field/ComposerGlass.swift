@@ -6,6 +6,8 @@ import SwiftUI
 struct ComposerGlass<Content: View>: View {
     /// Words of its own are read on it, so what passes under is a colour at most.
     var isOverWords = false
+    /// A draft's dashed outline while he changes it here: nothing in the field is a message to send.
+    var outline: Color?
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -20,6 +22,14 @@ struct ComposerGlass<Content: View>: View {
             Color.clear
                 .glassEffect(isOverWords ? .overWords : .bar, in: .rect(cornerRadius: Metrics.Radius.pill))
                 .allowsHitTesting(false)
+        }
+        .overlay {
+            if let outline {
+                RoundedRectangle(cornerRadius: Metrics.Radius.pill)
+                    .strokeBorder(outline, style: ChatLook.dashed)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
         }
     }
 }

@@ -464,16 +464,17 @@ class Dictation(
         if (_state.value.phase == Phase.Rest) _state.update { it.copy(problem = Problem.Unsure) }
     }
 
-    // Ordinary fields can follow navigation. Crossing a card answer pins both success and retry.
+    // Ordinary fields can follow navigation. Crossing a card answer or a draft edit pins both success and retry: words
+    // said to change a draft never land among those he can send.
     private val transcriptTarget: String?
-        get() = if (recordingTarget?.startsWith("answer:") == true || recoveryTarget?.startsWith("answer:") == true) {
+        get() = if (isPinnedTarget(recordingTarget) || isPinnedTarget(recoveryTarget)) {
             recordingTarget
         } else recoveryTarget
 
     fun fix(openSettings: () -> Unit) {
         pruneExpiredProblem()
         if (problemTarget != null && problemTarget != recoveryTarget &&
-            problemTarget != transcriptTarget && problemTarget?.startsWith("answer:") != true
+            problemTarget != transcriptTarget && !isPinnedTarget(problemTarget)
         ) {
             problemCreatedAtMs = null
             problemTarget = null
@@ -664,3 +665,7 @@ class Dictation(
         }
     }
 }
+
+/** Whether words said for this field belong to it alone: a card's answer, or a draft he changes. */
+internal fun isPinnedTarget(target: String?): Boolean =
+    target != null && listOf("answer:", "draft-edit:", "draft-revise:").any(target::startsWith)

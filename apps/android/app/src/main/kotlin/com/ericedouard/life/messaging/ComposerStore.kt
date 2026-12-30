@@ -2,7 +2,9 @@ package com.ericedouard.life.messaging
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.setValue
+import com.ericedouard.life.answers.Draft
 import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.files.ThreadFile
 
@@ -14,6 +16,23 @@ import com.ericedouard.life.files.ThreadFile
 class ComposerStore<Attachment> {
     private val slots = mutableMapOf<ChatPageTarget, Slot<Attachment>>()
     private val networkStates = mutableMapOf<ChatPageTarget, ComposerNetworkState>()
+
+    /** The chat each page's composer sends into now, as it resolves it (a merged page has several). */
+    val destinations = mutableStateMapOf<ChatPageTarget, ChatRef>()
+
+    /** What he wrote in a draft that went meanwhile, by chat: shown over its composer to copy, never put in it. */
+    val stranded = mutableStateMapOf<ChatPageTarget, String>()
+
+    /**
+     * Whether what he has here, sent, removes `draft`: his new message takes the place of every other one waiting for the
+     * chat (the server's `isNewMessageDraft`). An edit of a message he sent, or of a reaction, removes nothing.
+     */
+    fun removes(draft: Draft, chat: ChatPageTarget, hasFiles: Boolean): Boolean {
+        val slot = this[chat]
+        if (slot.target is ComposerTarget.EditMessage) return false
+        return draft.isNewMessage && draft.channel != null && draft.channel == destinations[chat]?.source &&
+            (hasFiles || slot.attachments.isNotEmpty() || slot.bubbles.any { it.words.isNotBlank() })
+    }
 
     /** Bumped on every slot or network mutation so Compose callers react to external updates (e.g. reply/give-back). */
     var revision by mutableIntStateOf(0)
@@ -153,6 +172,8 @@ class ComposerStore<Attachment> {
     fun startOver() {
         slots.clear()
         networkStates.clear()
+        destinations.clear()
+        stranded.clear()
         revision += 1
     }
 }

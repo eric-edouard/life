@@ -675,7 +675,7 @@ private func tempCache() -> (cache: ReadCache, directory: URL) {
         try parseRead(items: [requestItemJSON(ref: "dec_busy", cardVersion: "v2")]).ask("dec_busy"))
     cards.read.apply(
         .succeeded(try parseRead(items: [requestItemJSON(ref: "dec_busy", cardVersion: "v2")]), dismissBaseNow))
-    cards.draftShown("dec_busy", words: ["I can bring the tart at eight."], cardVersion: "v2", isInLifesField: true)
+    cards.draftShown("dec_busy", words: ["I can bring the tart at eight."], cardVersion: "v2")
     #expect(cards.canDismissIndependentAppearance(updatedAsk))
     #expect(cards.dismissIndependentAppearance(updatedAsk))
 }

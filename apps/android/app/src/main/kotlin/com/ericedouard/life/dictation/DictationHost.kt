@@ -43,7 +43,7 @@ class DictationHost(
         stack.addLast(Entry(next, recoveryTarget, destination))
         _owner.value = next
         if (previousTarget != recoveryTarget &&
-            (previousTarget?.startsWith("answer:") == true || recoveryTarget.startsWith("answer:"))
+            (isPinnedTarget(previousTarget) || isPinnedTarget(recoveryTarget))
         ) dictation.disarmSend()
         if (previous != next) {
             when {

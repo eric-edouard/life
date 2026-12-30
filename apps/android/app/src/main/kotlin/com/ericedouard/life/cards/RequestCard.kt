@@ -18,12 +18,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -94,6 +96,8 @@ import com.ericedouard.life.answers.unavailableProofReason
 import com.ericedouard.life.answers.whyNotSend
 import com.ericedouard.life.blocks.LifeBlock
 import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.messaging.FadedDraft
+import com.ericedouard.life.messaging.RemovedByYours
 import com.ericedouard.life.screen.ComputerScreenLaunch
 import com.ericedouard.life.signin.AdminPart
 import com.ericedouard.life.signin.AdminRuns
@@ -151,6 +155,10 @@ fun RequestCard(
     openRequest: (() -> Unit)? = null,
     /** Confirmed bubbles and stop reason from closed `remainderOf` ancestors, when this card is a remainder. */
     remainderChain: com.ericedouard.life.answers.RemainderChain? = null,
+    /** The page's composer changes the draft (a chat's, on its own page): the card has its pencil and sparkle, no field. */
+    editsInComposer: Boolean = false,
+    /** He writes a message of his own, which takes this draft's place: its answers give way to that. */
+    isFaded: Boolean = false,
 ) {
     val brand = Brand.current
     val card = ask.card
@@ -292,7 +300,7 @@ fun RequestCard(
         return
     }
     Column(
-        Modifier.holdsHeight(isHeld).then(containerModifier),
+        Modifier.holdsHeight(isHeld || isFaded).then(containerModifier),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         val title = ask.title ?: ask.question ?: ask.ref
@@ -377,7 +385,8 @@ fun RequestCard(
             LaunchedEffect(ask.ref, shownCard?.cardVersion, draft.bubbleWords) {
                 draftEdits?.draftShown(ask.ref, draft.bubbleWords, shownCard?.cardVersion)
             }
-            DisposableEffect(draftEdits, ask.ref) {
+            // The page's composer closes its own edits, and keeps the words of one whose draft went.
+            if (!editsInComposer) DisposableEffect(draftEdits, ask.ref) {
                 onDispose {
                     if (draftEdits?.isEditing(ask.ref) == true) draftEdits.cancel()
                 }
@@ -394,7 +403,22 @@ fun RequestCard(
                     picture = party?.let { partyPicture?.invoke(it) },
                 )
             }
-            DraftBlock(
+            val beginEdit: ((Int) -> Unit)? = if (editableCard == null || draftEdits == null || isFaded) null else { index ->
+                if (activeEdit != null) {
+                    draftEdits.selectBubble(index)
+                } else {
+                    draftEdits.begin(
+                        DraftEdit(
+                            ref = ask.ref,
+                            matter = editableCard.matter?.id,
+                            original = draft.bubbleWords,
+                            cardVersion = editableCard.cardVersion,
+                            bubble = index,
+                        ),
+                    )
+                }
+            }
+            FadedDraft(isFaded) { DraftBlock(
                 draft,
                 shownCard,
                 clock,
@@ -406,26 +430,20 @@ fun RequestCard(
                 editingBubble = activeEdit?.bubble,
                 editedWords = overlayWords,
                 priorBubbles = remainderChain?.sentBubbles.orEmpty(),
-                onTapBubble = if (editableCard == null || draftEdits == null) null else { index ->
-                    if (activeEdit != null) {
-                        draftEdits.selectBubble(index)
-                    } else {
-                        draftEdits.begin(
-                            DraftEdit(
-                                ref = ask.ref,
-                                matter = editableCard.matter?.id,
-                                original = draft.bubbleWords,
-                                cardVersion = editableCard.cardVersion,
-                                bubble = index,
-                            ),
-                        )
+                onTapBubble = beginEdit,
+            ) }
+            if (editsInComposer && !isFaded && editableCard != null && card?.changeUnderWay(state, given) == null && state?.isRunning != true && doneTick == null) {
+                Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DraftKey(R.drawable.ic_pencil, "Edit draft") { beginEdit?.invoke(activeEdit?.bubble ?: 0) }
+                    if (editableCard.canRevise) DraftKey(R.drawable.ic_sparkle, "Ask Life to change it") {
+                        if (draftEdits?.changingRef == ask.ref) draftEdits.closeChange() else draftEdits?.beginChange(ask.ref)
                     }
-                },
-            )
+                }
+            }
             if (isSavingEdit) {
                 Line(CardLine("Saving…"))
             }
-            if (activeEdit != null && onCommitEdit != null) {
+            if (activeEdit != null && onCommitEdit != null && !editsInComposer) {
                 val submission = draftEdits.captureSubmission()
                 HandEditDraftBar(
                     edit = activeEdit,
@@ -465,6 +483,10 @@ fun RequestCard(
             if (ask.ref in saving) return@Column Line(CardLine("Saving…"))
             Line(CardLine("Goes when your computer is back. If anything changed by then, Life shows you again before closing."))
             Pill("Cancel", primary = false) { answers.cancelQueued(ask.ref) }
+            return@Column
+        }
+        if (isFaded) {
+            RemovedByYours()
             return@Column
         }
         val changing = card.changeUnderWay(state, given)
@@ -845,7 +867,8 @@ fun RequestCard(
             }
         }
         val edits = card.quickEdits(state, given, unsure, isOutOfReach)
-        if (edits.isNotEmpty()) {
+        // In the page's composer they stand over its field, under the sparkle.
+        if (edits.isNotEmpty() && !editsInComposer) {
             Line(CardLine("Ask Life to change it"))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 edits.forEach { words ->
@@ -856,6 +879,15 @@ fun RequestCard(
                 }
             }
         }
+    }
+}
+
+/** A round key beside a draft: his pencil, or the sparkle that asks Life. */
+@Composable
+internal fun DraftKey(icon: Int, label: String, onClick: () -> Unit) {
+    val brand = Brand.current
+    IconButton(onClick, Modifier.size(MIN_TOUCH_TARGET_DP.dp).clip(CircleShape).background(brand.tint)) {
+        Icon(painterResource(icon), label, Modifier.size(18.dp), tint = brand.ink)
     }
 }
 

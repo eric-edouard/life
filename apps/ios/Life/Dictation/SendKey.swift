@@ -33,6 +33,8 @@ struct SendKey: View {
     let send: () -> Void
     var isCard = false
     var act = Act.send
+    /// The network his message goes on: the disc in its colour; nil: Life's own.
+    var look: ChatLook?
     /// Its tap area's width when the slot sets it (a chat's); nil: its look's own.
     var width: CGFloat?
     /// The app it sends through where he has a choice: its mark on the key, a long press opens the others.
@@ -122,10 +124,10 @@ struct SendKey: View {
     private var face: some View {
         ZStack {
             if dictation.isSending {
-                Spinner(size: .regular, track: Palette.on.opacity(0.2)).foregroundStyle(Palette.on)
+                Spinner(size: .regular, track: ink.opacity(0.2)).foregroundStyle(ink)
             } else {
                 Glyph(act.glyph, size: 20)
-                    .foregroundStyle(isOn ? Palette.on : Palette.muted.opacity(isCard ? 0.45 : 1))
+                    .foregroundStyle(isOn ? ink : Palette.muted.opacity(isCard ? 0.45 : 1))
                     .scaleEffect(reduceMotion ? 1 : (showsVoiceInSlot ? 0.6 : 1))
                     .crossFades(isShown: !showsVoiceInSlot)
                 if voiceStart != nil {
@@ -138,7 +140,7 @@ struct SendKey: View {
         }
         .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
         .glassEffect(
-            isOn ? Glass.regular.tint(Palette.fg).interactive() : Glass.bar.interactive(),
+            isOn ? Glass.regular.tint(look?.sentTint ?? Palette.fg).interactive() : Glass.bar.interactive(),
             in: .circle
         )
         .scaleEffect(isCard && !isOn ? 0.96 : 1)
@@ -151,5 +153,6 @@ struct SendKey: View {
         .contentShape(.rect)
     }
 
+    private var ink: Color { look?.text ?? Palette.on }
     private var isOn: Bool { showsVoiceInSlot || isLit || dictation.isSending }
 }

@@ -9,18 +9,24 @@ import UIKit
 /// sheets and the page being popped), in one row: the +, the words, the microphone, and the sparkle
 /// that gives its place to Send once he writes (on a merged page Send wears the app it goes through). In a chat in a language he doesn't write, Send first opens `review`, his
 /// words and their translation over the page. Its Send asks a typed card through `MessagingStore.answerSend` and nothing
-/// else: never Life's thread. His typing shows in the chat only while his
+/// else: never Life's thread. A draft's pencil and sparkle turn it into that draft's editor (`draftEdit`), whose words
+/// go to its card alone, never to the person; his own wait in the slot meanwhile. His typing shows in the chat only while his
 /// switch for the network and the chat both take it.
 struct ChatComposer: View {
     let target: ChatPageTarget
     /// The translation of what he is about to send, over the page (`ChatPage`).
     @Binding var review: TranslationReview?
+    /// The draft whose own page this is under, open or closed; nil on the chat's page. There the chat's messages are not
+    /// in front of him: it reads the draft from its card, and his Send opens the chat.
+    var ask: RequestThreadItem?
     @Environment(LifeStore.self) private var life
     @Environment(ThreadRequests.self) private var cards
     @Environment(MessagingStore.self) private var messaging
     @Environment(ComposerStore<AskAttachment>.self) private var composers
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.isTopLayer) private var isTopLayer
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.phoneLayout) private var phoneLayout
     @Environment(\.systemRailEdge) private var rail
     @Environment(\.softwareKeyboardUp) private var isKeyboardUp
@@ -48,7 +54,7 @@ struct ChatComposer: View {
     /// The chat a new send goes into: the page's own, or on a merged page the network shown on Send.
     private var into: ChatRef? {
         if let handEdit {
-            let channel = page.draftCard(handEdit.ref)?.draft?.channel
+            let channel = openCard(handEdit.ref)?.draft?.channel
             return target.chatRef ?? chat?.sendVia?.first { $0.source == channel }
         }
         switch slot.target {
@@ -89,9 +95,33 @@ struct ChatComposer: View {
     /// What goes now is a translation of his words: he reads it over first.
     private var goesTranslated: Bool { !translated.isEmpty }
 
-    private var canSend: Bool { into.map { messaging.canSend(in: target, through: $0.source) } ?? false }
-    private var draftRevision: String {
-        page.drafts.map { "\($0.requestForOwner):\($0.cardVersion)" }.joined(separator: ",")
+    /// On a draft's own page nothing goes before the chat and his languages are read: they say whether it is translated.
+    private var isRead: Bool {
+        ask == nil || (page.read.value != nil && messaging.list.read.value?.owner != nil)
+    }
+    private var canSend: Bool {
+        isRead && into.map { messaging.canSend(in: target, through: $0.source) } ?? false
+    }
+
+    /// The draft `ref` as this page has it: its card on its own page, where the chat's may be older.
+    private func openCard(_ ref: String) -> OpenCard? {
+        if let card = ask?.requestForOwner, card.ref == ref {
+            return OpenCard(cardVersion: card.cardVersion, draft: card.draft, canRevise: card.canRevise)
+        }
+        return page.draftCard(ref).map {
+            OpenCard(cardVersion: $0.cardVersion, draft: $0.draft, canRevise: $0.canRevise)
+        }
+    }
+    private struct OpenCard {
+        let cardVersion: String
+        let draft: RequestForOwner.Draft?
+        let canRevise: Bool
+    }
+
+    /// The newest message he has in front of him: on a draft's own page, the last its card shows.
+    private func newestSeen(in chat: ChatRef) -> MessageRef? {
+        ask?.requestForOwner?.draft?.recent?.last?.id.map { MessageRef(source: chat.source, id: $0) }
+            ?? page.newest(in: chat)
     }
     /// Whether what he changed in the draft can be saved, as it is or, for his Done, once he read its translation.
     private func isDraftEditReady(reviewed: Bool) -> Bool {
@@ -107,8 +137,10 @@ struct ChatComposer: View {
         field
             .preference(key: ChatInteraction.self, value: isFocused ? .typing : .idle)
             .composerBarInsets(sideBar: phoneLayout == .foldedDuo ? rail : nil, isKeyboardUp: isKeyboardUp)
-            .onChange(of: [handEdit?.ref ?? "", goesTranslated ? "translated" : ""], initial: true) {
-                cards.setDraftEditTranslated(goesTranslated, in: target)
+            .onChange(
+                of: [handEdit?.ref ?? "", goesTranslated ? "translated" : "", isTopLayer ? "top" : ""], initial: true
+            ) {
+                if isTopLayer { cards.setDraftEditTranslated(goesTranslated, in: target) }
             }
             // Each translation shows as it lands.
             .onChange(of: bubbles) { _, bubbles in
@@ -126,19 +158,29 @@ struct ChatComposer: View {
                     self.typing = typing
                 }
             }
+            .task(id: [isTopLayer, isRead, life.isOutOfReach]) {
+                if ask != nil, isTopLayer, !isRead { await messaging.prepareToSend(in: target) }
+            }
             .onChange(of: isTypingShown, initial: true) { _, isShown in typing?.isAllowed = isShown }
             // Nothing waits on reach: held Sends go back to the field, never asked later on their own.
             .onChange(of: canSend) { _, can in if !can { sends.stopHolding() } }
             .onChange(of: scenePhase) { _, phase in if phase == .background { typing?.stop() } }
             .onChange(of: slot.isEmpty, initial: true) { _, isEmpty in begunIn = isEmpty ? nil : into }
+            .onChange(of: into, initial: true) { _, into in composers.destinations[target] = into }
             // He picked Reply or Edit: the keyboard comes with it.
-            .onChange(of: slot.target) { _, target in if target != nil { isFocused = true } }
+            .onChange(of: slot.target) { _, target in if target != nil, isTopLayer { isFocused = true } }
             .onChange(of: draftEdit) { old, edit in
+                // The page he sees alone has the keyboard.
+                guard isTopLayer else { return }
                 sends.clearRefusal()
-                if edit != nil {
-                    isFocused = true
-                    // One Life did not take opens again: on the draft as it is now.
-                    followDraft()
+                if let edit {
+                    if edit.composerKey != old?.composerKey { isFocused = true }
+                    // One Life did not take opens again, its draft gone meanwhile.
+                    if ask == nil, !page.drafts.contains(where: { $0.requestForOwner == edit.ref }),
+                        cards.ask(edit.ref)?.isAnswerable != true
+                    {
+                        endEdit(ofGone: edit)
+                    }
                 } else if let old {
                     let isDiscarded =
                         old.cardVersion.map {
@@ -151,46 +193,20 @@ struct ChatComposer: View {
                     }
                 }
             }
-            .onChange(of: draftRevision) {
-                followDraft()
+            // The draft he changes here went: the edit ends, and its words never become his own message. A changed one is
+            // followed as its card shows it (`ThreadRequests.draftShown`).
+            .onChange(of: page.drafts.map(\.requestForOwner)) { old, drafts in
+                if let edit = draftEdit, old.contains(edit.ref), !drafts.contains(edit.ref) { endEdit(ofGone: edit) }
             }
             .onDisappear {
                 typing?.stop()
-                sends.stopHolding()
+                // Held sends are the chat page's to give back: it is where they show.
+                if ask == nil { sends.stopHolding() }
             }
     }
 
-    /// His edit stands while its card is on the page in the words he opened: on a new version of them (his last Done) it
-    /// goes on, naming that one. The words changed under it, or the card went: what he wrote is his own message now.
-    private func followDraft() {
-        guard page.read.value != nil, let submission = cards.captureDraftEditSubmission(in: target),
-            submission.edit.kind != .toWrite
-        else { return }
-        let shown: LifeWire.ChatPage.DraftCard? = page.draftCard(submission.edit.ref)
-        guard shown?.cardVersion != submission.edit.cardVersion,
-            // Not read yet: the page still has the version his last Done replaced.
-            !cards.isSavingEdit(of: submission.edit.ref, cardVersion: shown?.cardVersion)
-        else { return }
-        let stands: Bool =
-            switch submission.edit.kind {
-            case .byHand(let original): shown?.draft?.bubbleWords == original
-            // What to change stays his while the draft he sees moves.
-            case .byWords: shown?.canRevise == true
-            case .toWrite: true
-            case .answeringCard: false
-            }
-        if stands {
-            var edit = submission.edit
-            edit.cardVersion = shown?.cardVersion
-            cards.beginDraftEdit(edit, in: target)
-            return
-        }
-        cards.cancelDraftEdit(in: target)
-        let isThere: Bool = shown?.draft?.bubbleWords == submission.going?.map(\.text)
-        guard !submission.changed.isEmpty, !isThere else { return }
-        composers[target].giveBack(
-            [ReturnedSend(bubbles: submission.changed.map { ComposerBubble(words: submission.words[$0]) })],
-            file: AskAttachment.init(returned:))
+    private func endEdit(ofGone edit: DraftEdit) {
+        if page.read.value != nil, edit.kind != .toWrite { cards.draftGone(edit.ref) }
     }
 
     // MARK: Over the field
@@ -198,6 +214,7 @@ struct ChatComposer: View {
     private static let unpairedNoticeID = UUID()
     private static let refusalNoticeID = UUID()
     private static let draftAskNoticeID = UUID()
+    private static let strandedNoticeID = UUID()
 
     private var recipientFirstName: String {
         chat?.name.split(separator: " ").first.map(String.init) ?? ""
@@ -214,6 +231,21 @@ struct ChatComposer: View {
                 actionLabel: GlanceCopy.pairAgain,
                 action: { door.openSettings(.phone(.pair), zoom: .system) },
                 dismiss: nil
+            )
+        }
+        if let stranded = cards.strandedEdits[target] {
+            let hasAnother = ask?.requestForOwner != nil || !page.drafts.isEmpty
+            return PendantNotice(
+                id: Self.strandedNoticeID,
+                tone: .info,
+                title: hasAnother ? "This draft changed" : "This draft is gone",
+                subtitle: "Your edit wasn’t sent.",
+                actionLabel: GlanceCopy.copy,
+                action: {
+                    UIPasteboard.general.string = stranded
+                    cards.forgetStrandedEdit(in: target)
+                },
+                dismiss: { cards.forgetStrandedEdit(in: target) }
             )
         }
         if let refusal = sends.refusal {
@@ -246,7 +278,7 @@ struct ChatComposer: View {
     /// Send's place while he has nothing here: a draft from Life. With one open, its own row has the sparkle. Once he has
     /// something Send stands there, ready or not, so he can always pick another app on it.
     private var sparkle: ComposerSparkle {
-        let hasDraft = !reply.openDrafts.isEmpty
+        let hasDraft = ask != nil || !reply.openDrafts.isEmpty
         let canDraft = reply.chat != nil && !reply.isDrafting && !hasDraft && !life.isOutOfReach
         return ComposerSparkle(
             label: DraftReplyAsk.words, isShown: draftEdit == nil && slot.isEmpty && !hasDraft,
@@ -276,17 +308,33 @@ struct ChatComposer: View {
 
     // MARK: The field
 
+    /// "Message Nora": his words go to them, a draft waiting or not.
+    private var prompt: String {
+        let (row, card) = (messaging.heldRow(target), ask?.requestForOwner)
+        let name = chat?.name ?? row?.name ?? card.map { DraftView.Recipient.of($0).name } ?? ""
+        let isGroup = chat?.isGroup ?? row?.isGroup ?? (card?.draft?.people != nil)
+        // A number or a group is said whole.
+        let isFirstEnough = !isGroup && name.first?.isLetter == true
+        let short = isFirstEnough ? name.split(separator: " ").first.map(String.init) ?? "" : name
+        return short.isEmpty || dynamicTypeSize.isAccessibilitySize ? "Message" : "Message \(short)"
+    }
+
     private var field: some View {
-        AskField(
+        // What he pressed Send on: words typed for a draft and a message of his own never stand for each other, should
+        // the one open have changed since.
+        let shown = draftEdit?.composerKey
+        return AskField(
             owner: .chat(target), text: text, attachments: attachments, chat: into,
             // The + is there until the page says this chat takes no file: arriving late, it would push the words.
+            look: .of(draftEdit.flatMap { openCard($0.ref)?.draft?.channel } ?? into?.source),
             canAttach: chat == nil || takes?.file == true, isWorking: false, isFocused: $isFocused,
-            contextPrompt: "Message",
+            contextPrompt: prompt,
             pendantNotice: composerNotice,
             draftEdit: draftEdit,
             givenBack: Binding(
                 get: { draftEdit == nil ? slot.rows : [] }, set: { composers[target].rows = $0 }),
             send: { completed, input in
+                guard draftEdit?.composerKey == shown else { return }
                 // A recording can finish with words he hasn't seen. Keep them for review instead
                 // of losing the transcript or sending a different draft from the one on screen.
                 guard text.wrappedValue == completed else {
@@ -361,7 +409,7 @@ struct ChatComposer: View {
             set: { words in
                 if draftEdit != nil { return cards.setDraftEditWords(words, in: target) }
                 var slot = composers[target]
-                if slot.isEmpty, !words.isEmpty, let into { slot.seenUpTo = page.newest(in: into) }
+                if slot.isEmpty, !words.isEmpty, let into { slot.seenUpTo = newestSeen(in: into) }
                 slot.text = words
                 composers[target] = slot
                 sends.clearRefusal()
@@ -384,7 +432,7 @@ struct ChatComposer: View {
         guard let into, files.count == slot.attachments.count else { return nil }
         return slot.ownerComposedMessage(
             into: into, isTranslated: isTranslated, files: files,
-            newest: page.newest(in: into))
+            newest: newestSeen(in: into))
     }
 
     // MARK: Acts
@@ -410,18 +458,24 @@ struct ChatComposer: View {
         slot.attachments.forEach { $0.keepPicture() }
         composers[target].clear()
         Task { await sends.send(card) }
+        guard ask != nil else { return }
+        // Where it goes, fails or waits for Try again.
+        isFocused = false
+        door.open(.chatPage(ChatPagePresentation(target: target, name: chat?.name)), zoom: .system)
     }
 
     /// "Change something…" sent: its words revise the draft's own card (`answer_request_for_owner` `revise`), never Ask
     /// Life. Not taken (out of reach, refused, the card edited since), his words open here again on the card as the page
-    /// shows it now, Life's refusal over the field (`sends.refusal`); with the card gone, nothing is left to change.
+    /// shows it now, Life's refusal over the field (`sends.refusal`); with the card gone, they are his to copy.
     /// A quick edit (`isQuick`) opens with an empty field, so its chips are there to tap again.
     private func changeDraft(_ submission: DraftEditSubmission, isQuick: Bool = false) {
         Motion.animate(Motion.keyboard) { cards.cancelDraftEdit(in: target) }
         Task {
-            guard let end = await sends.change(submission), !end.isTaken,
-                let shown = page.draftCard(submission.edit.ref), shown.canRevise
-            else { return }
+            guard let end = await sends.change(submission), !end.isTaken else { return }
+            guard let shown = openCard(submission.edit.ref), shown.canRevise else {
+                if !isQuick { cards.strand(submission.words.joined(separator: "\n"), in: target) }
+                return
+            }
             var edit = submission.edit
             edit.cardVersion = shown.cardVersion
             cards.putBackChange(
@@ -459,14 +513,14 @@ struct ChatComposer: View {
 
     /// Over the page: his words, what goes, and what it says back; it goes on his yes there.
     private func openReview() {
-        let indices = translated
+        let (indices, reviewed) = (translated, draftEdit?.composerKey)
         isFocused = false
         Motion.animate(Motion.standard) {
             review = TranslationReview(
                 his: languageName(hisLanguage), theirs: languageName(language), look: .of(into?.source),
                 isDraft: handEdit != nil, indices: indices, bubbles: indices.map { bubbles[$0] },
                 count: bubbles.count,
-                confirm: { confirmReview() },
+                confirm: { confirmReview(of: reviewed) },
                 retry: { translate() },
                 edit: {
                     closeReview()
@@ -478,10 +532,10 @@ struct ChatComposer: View {
 
     /// Only what the review shows goes. Something moved behind it (a Send given back, the draft gone): he is back at the
     /// field, and nothing went.
-    private func confirmReview() {
+    private func confirmReview(of reviewed: String?) {
         guard let shown = review else { return }
         let isAsShown =
-            !sendsAsTyped && shown.isDraft == (handEdit != nil) && shown.stands(over: bubbles)
+            !sendsAsTyped && draftEdit?.composerKey == reviewed && shown.stands(over: bubbles)
         closeReview()
         if isAsShown { go(isTranslated: true) }
     }

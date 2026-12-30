@@ -53,6 +53,8 @@ struct AskComposer<Plus: View>: View {
     /// A translated chat's switch, before the microphone; nil everywhere else.
     var translation: ComposerTranslation?
     var act = SendKey.Act.send
+    /// The network his message goes on, Send's colour; nil: Life's own.
+    var look: ChatLook?
     /// A tab's search: always one row, so the field stands still, and Return searches instead of adding a line.
     var isSearch = false
     /// Changes (e.g. a re-pair or draft edit closing) cancel any in-flight dictation and drop its captured caret.
@@ -236,7 +238,7 @@ struct AskComposer<Plus: View>: View {
                                 isCard: true,
                                 isDictating: isDictationShown,
                                 stop: keys == .stop ? stop : nil,
-                                sparkle: sparkle, liveVoice: liveVoice, act: act, network: network,
+                                sparkle: sparkle, liveVoice: liveVoice, act: act, look: look, network: network,
                                 onQueue: onQueue.map { queue in
                                     {
                                         let input: MainSessionRequest.Input = run.hasDictatedText ? .dictated : .typed

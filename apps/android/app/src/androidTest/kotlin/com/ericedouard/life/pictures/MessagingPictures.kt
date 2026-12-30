@@ -244,6 +244,40 @@ class MessagingPictures : Pictures() {
         }
     }
 
+    @Test fun draftWaits() = withDraft("waits", "A draft waits: “Message Ben” under it, nothing dashed, the draft's own Send in its row.") { see("Message Ben") }
+
+    @Test fun draftUnderHisOwnWords() = withDraft("own", "He writes his own: the draft fades, its Send is gone, the row says his removes it, and nothing moved.") {
+        write("Running ten minutes late")
+        see("Sending yours removes this draft")
+    }
+
+    @Test fun draftByHand() = withDraft("pencil", "The pencil: the composer is dashed, holds one message of the draft, a tick and ✕, no send arrow.") {
+        tapIcon("Edit draft")
+        seeIcon("Save draft")
+        seeIcon("Stop editing")
+    }
+
+    @Test fun draftByWords() = withDraft("sparkle", "The sparkle: dashed, what Life should change, a sparkle for its key and ✕, no send arrow.") {
+        tapIcon("Ask Life to change it")
+        seeIcon("Stop editing")
+        write("Say I bring dessert too")
+    }
+
+    private fun withDraft(name: String, shows: String, walk: Walk.() -> Unit) = picture(
+        "chat-draft-$name", "A chat, a draft in it", shows, Light, Dark, LargeText,
+        life = {
+            life(
+                MadeUpLife.fixture("read_chat_list_draft_send")!!,
+                PAGE to MadeUpLife.fixture("read_messaging_chat_page_draft_quick_edits")!!.replace("2026-12-09T11:40:00.000Z", "2026-12-17T09:20:00.000Z"),
+            )
+        },
+    ) {
+        tap("Messaging")
+        tapRow("Ben")
+        see("Perfect, see you there")
+        walk()
+    }
+
     private fun withChats(vararg more: Pair<String, String>) = life(
         MadeUpChats.list, MadeUpLife.ARCHIVED_CHATS to MadeUpChats.archived, "read_people_and_organization_pictures" to MadeUpChats.pictures, *more,
     )

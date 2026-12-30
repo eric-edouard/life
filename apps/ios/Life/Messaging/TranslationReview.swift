@@ -32,6 +32,24 @@ struct TranslationReview {
     var differs: Bool { bubbles.contains { $0.differs != nil } }
 }
 
+/// A page's bottom bar, whose composer may ask for his yes on a translation over that whole page (a chat draft's own).
+struct BarWithTranslationReview<Bar: View>: ViewModifier {
+    @ViewBuilder let bar: (Binding<TranslationReview?>) -> Bar
+    @State private var review: TranslationReview?
+    @Environment(\.isTopLayer) private var isTopLayer
+
+    func body(content: Content) -> some View {
+        content
+            .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bar($review) }
+            .overlay {
+                if let review { TranslationReviewOverlay(review: review).transition(.opacity) }
+            }
+            .transformPreference(ChatInteraction.self) { [isTopLayer, isReviewing = review != nil] value in
+                if !isTopLayer { value = .idle } else if isReviewing { value = .reviewing }
+            }
+    }
+}
+
 /// The review over the chat and its field: his words, what goes in the chat's language as its bubble, and what that says
 /// back in his, then whether it says the same. Everything has its place from the start, so a translation landing never
 /// moves it; Send stays off until all of it is there.

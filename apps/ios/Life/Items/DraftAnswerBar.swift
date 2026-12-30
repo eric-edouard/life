@@ -60,6 +60,10 @@ struct DraftAnswerBar: View {
     /// He is editing its words in the field: the field's send is the one primary, so this Send waits (it would send the
     /// words as stored, not his edit).
     var isEditing = false
+    /// He writes a message of his own, which takes this draft's place: the row says so where its answers stood.
+    var isFaded = false
+
+    static let removedByYours = "Sending yours removes this draft"
 
     struct BlockedBy: Equatable {
         let by: String
@@ -73,6 +77,21 @@ struct DraftAnswerBar: View {
     private static let stepRoom: CGFloat = 260
 
     var body: some View {
+        answersView
+            .heldOutOfSight(isFaded)
+            .overlay(alignment: .topTrailing) {
+                if isFaded {
+                    Text(Self.removedByYours).font(.line).foregroundStyle(Palette.muted)
+                        .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
+                        .frame(minHeight: Metrics.tapTarget - 2 * DraftPill.margin)
+                        .accessibilityIdentifier(AID.draftFaded(ref))
+                        .appears(Motion.fade)
+                }
+            }
+            .motion(Motion.standard, value: isFaded)
+    }
+
+    private var answersView: some View {
         VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
             if let blockedBy, showsBlock {
                 VStack(alignment: .trailing, spacing: Metrics.Spacing.xs) {

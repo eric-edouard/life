@@ -1,5 +1,7 @@
 package com.ericedouard.life.messaging
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -38,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -51,7 +54,12 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ericedouard.life.App
 import com.ericedouard.life.R
+import com.ericedouard.life.answers.ActionState
+import com.ericedouard.life.answers.ChatAnswerEnd
+import com.ericedouard.life.answers.DraftEdit
 import com.ericedouard.life.answers.NetworkName
+import com.ericedouard.life.answers.RequestThreadItem
+import com.ericedouard.life.answers.canRevise
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.dictation.ComposerOwner
 import com.ericedouard.life.dictation.Dictation
@@ -64,7 +72,10 @@ import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.files.AttachmentTray
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.LandingTextField
+import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
+import com.ericedouard.life.ui.chatColours
+import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.rememberLandedWords
 import com.ericedouard.life.ui.small
@@ -76,10 +87,18 @@ import kotlinx.coroutines.launch
 /**
  * A chat page's composer (`ChatComposer.swift` for M4: typed messages, per-chat memory, network locking, typing
  * indicator, refusal/moved/pair-again banners, and long-press network picker that never sends).
+ *
+ * A draft's pencil and sparkle put [DraftEditorField] in its place: what he writes there goes to the draft's card alone,
+ * never to the person, and his own words wait in their slot meanwhile.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
+internal fun ChatComposer(
+    app: App, model: ChatPageModel, row: ChatRow?,
+    /** The draft whose own page this is under, open or closed; null on the chat's page. There the chat's messages are not
+     * in front of him: it reads the draft from its card, and his Send opens the chat. */
+    ask: RequestThreadItem? = null,
+) {
     val activeTarget = model.effectiveTarget
     val pageTarget = activeTarget.toPageTarget() ?: return
     val brand = Brand.current
@@ -96,6 +115,29 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
     val replyChat = DraftReply.chat(pageTarget, newestMsg, model.hasLater, openDrafts, sends.outgoing.isNotEmpty())
     val replyFailure = DraftReply.failure(replyEntry)
 
+    // The drafts he can change here, as the page in front of him shows them.
+    val liveDrafts = if (ask == null) model.drafts.map { it.requestForOwner } else listOfNotNull(ask.ref.takeIf { ask.isAnswerable })
+    val edits = app.draftEdits
+    val handEdit = edits.activeEdit()?.takeIf { it.ref in liveDrafts }
+    val changingRef = edits.changingRef?.takeIf { it in liveDrafts }
+    val isEditingDraft = handEdit != null || changingRef != null
+    val seenDrafts = remember(pageTarget) { mutableSetOf<String>() }
+    // A draft he changes here went: the edit ends, and its words are his to copy, never his own message.
+    LaunchedEffect(pageTarget, liveDrafts, edits.activeEdit()?.ref, edits.changingRef, model.chat != null) {
+        if (ask == null && model.chat == null) return@LaunchedEffect
+        for (ref in seenDrafts - liveDrafts.toSet()) {
+            val words = edits.takeGone(ref) ?: continue
+            if (ref !in app.discards.gone.value) app.chats.composers.stranded[pageTarget] = words
+        }
+        seenDrafts += liveDrafts
+    }
+    DisposableEffect(pageTarget) {
+        onDispose {
+            if (edits.activeEdit()?.ref in seenDrafts) edits.cancel()
+            if (edits.changingRef in seenDrafts) edits.closeChange()
+        }
+    }
+
     // Recompose whenever `ComposerStore` mutates (typing, picker, reply/edit from thread, or give-back).
     val revision = app.chats.composers.revision
     val slot = remember(pageTarget, revision) { app.chats.composers[pageTarget] }
@@ -108,6 +150,14 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
     }
 
     val into = netState.resolveInto(pageTarget, slot, chat, model.messages, row)
+    LaunchedEffect(pageTarget, into) {
+        if (into == null) app.chats.composers.destinations.remove(pageTarget) else app.chats.composers.destinations[pageTarget] = into
+    }
+    /** The newest message he has in front of him: on a draft's own page, the last its card shows. */
+    fun newestSeen(of: ChatRef): MessageRef? =
+        ask?.card?.draft?.recent?.lastOrNull()?.id?.let { MessageRef(of.source, it) } ?: ChatComposerRules.newestIn(of, model.messages, chat)
+    // On a draft's own page nothing goes before the chat and his languages are read: they say whether it is translated.
+    val isRead = ask == null || (chat != null && list != null)
     val choices = netState.choices(slot, chat, row, into)
     var menuOpen by remember(pageTarget) { mutableStateOf(false) }
     var sendsAsTyped by remember(pageTarget) { mutableStateOf(false) }
@@ -173,7 +223,7 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
     }
 
     val effectiveNetworks = app.chats.networksForReach(activeTarget, into?.source).orEmpty()
-    val canSend = into != null && MessagingReach.canSend(isLifeOutOfReach, sendsFromHere, effectiveNetworks, into.source)
+    val canSend = isRead && into != null && MessagingReach.canSend(isLifeOutOfReach, sendsFromHere, effectiveNetworks, into.source)
     val disabledReason = sendDisabledReason(isLifeOutOfReach, sendsFromHere, effectiveNetworks, into?.source)
     val canAttach = ChatFiles.canAttach(chat, into)
     val readyFiles = ChatFiles.readyFiles(trayAttachments.map { it.sent }, slot.attachments)
@@ -185,13 +235,13 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
     val hasFiles = trayAttachments.isNotEmpty() || slot.attachments.isNotEmpty()
     val composedCard = remember(slot, into, model.messages, chat, readyFiles) {
         if (into == null || readyFiles == null) null
-        else slot.ownerComposedMessage(into, isTranslated = false, files = readyFiles, newest = ChatComposerRules.newestIn(into, model.messages, chat))
+        else slot.ownerComposedMessage(into, isTranslated = false, files = readyFiles, newest = newestSeen(into))
     }
     val isSendReady = canSend && composedCard != null
 
     // Never hold queued sends once reach is gone.
     LaunchedEffect(canSend) {
-        if (!canSend) sends.stopHolding()
+        if (!canSend && isRead) sends.stopHolding()
     }
 
     // Stop typing and release held sends on backgrounding or leaving the page.
@@ -207,7 +257,29 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
         onDispose {
             lifecycle.lifecycle.removeObserver(observer)
             typing.stop()
-            sends.stopHolding()
+            // Held sends are the chat page's to give back: it is where they show.
+            if (ask == null) sends.stopHolding()
+        }
+    }
+    LaunchedEffect(isEditingDraft) { if (isEditingDraft) typing.stop() }
+
+    /** After his Send on a draft's own page: where it goes, fails or waits for Try again. */
+    fun showWhereItGoes() {
+        if (ask != null) app.pages.open(ChatPage(activeTarget, chat?.name))
+    }
+
+    /** What Life should change goes to the draft's card. Not taken, his words are back there; the draft gone, his to copy. */
+    fun changeDraft(ref: String, cardVersion: String, words: String, isQuick: Boolean) {
+        edits.closeChange(asked = !isQuick)
+        app.store.scope.launch {
+            val end = sends.reviseDraft(ref, words, cardVersion)
+            if (isQuick || end is ChatAnswerEnd.Answered && end.state !is ActionState.Failed) return@launch
+            val isThere = if (ask == null) model.drafts.any { it.requestForOwner == ref } else app.thread.page?.card(ref)?.isAnswerable == true
+            when {
+                !isThere -> app.chats.composers.stranded[pageTarget] = words
+                edits.changingRef == null && edits.activeEdit() == null -> edits.beginChange(ref, words)
+                else -> edits.setChangeWords(ref, words)
+            }
         }
     }
 
@@ -240,14 +312,14 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
     }
 
     fun sendSlot(targetSlot: ComposerStore.Slot<ThreadFile>) {
-        val targetChat = into ?: return
+        val targetChat = into?.takeIf { isRead } ?: return
         val liveTray = app.tray.of(fileSubject)
         val liveReadyFiles = ChatFiles.readyFiles(liveTray.map { it.sent }, targetSlot.attachments) ?: return
         val liveCard = targetSlot.ownerComposedMessage(
             targetChat,
             isTranslated = false,
             files = liveReadyFiles,
-            newest = ChatComposerRules.newestIn(targetChat, model.messages, chat),
+            newest = newestSeen(targetChat),
         )
         val liveNetworks = app.chats.networksForReach(activeTarget, targetChat.source).orEmpty()
         val liveCanSend = MessagingReach.canSend(
@@ -287,6 +359,7 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
         typing.stop()
         app.chats.composers.setNetwork(pageTarget, app.chats.composers.network(pageTarget).afterSend(targetChat))
         app.store.scope.launch { sends.send(card) }
+        showWhereItGoes()
     }
 
     fun sendOnce() = sendSlot(slot)
@@ -333,7 +406,7 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
             isLifeOutOfReach = app.thread.outOfReachSince != null,
             sendsFromHere = latestList?.sendsFromHere,
             networks = app.chats.networksForReach(activeTarget, targetChat.source).orEmpty(),
-            newest = ChatComposerRules.newestIn(targetChat, model.messages, chat),
+            newest = newestSeen(targetChat),
             files = liveReadyFiles,
             capturedTrayIds = liveTray.map { it.id },
             readLiveTrayIds = { app.tray.of(fileSubject).map { it.id } },
@@ -345,6 +418,7 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
         typing.stop()
         app.chats.composers.setNetwork(pageTarget, app.chats.composers.network(pageTarget).afterSend(targetChat))
         app.store.scope.launch { sends.send(card) }
+        showWhereItGoes()
     }
 
     fun improveWording() {
@@ -379,6 +453,10 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
     }
 
     val firstName = chat?.name?.substringBefore(' ').orEmpty().ifEmpty { null }
+    val prompt = composerPrompt(
+        chat?.name ?: row?.name ?: ask?.card?.draft?.to, isGroup = chat?.isGroup ?: row?.isGroup ?: (ask?.card?.draft?.people != null), isLargeText,
+    )
+    val context = LocalContext.current
     val sizeMod = if (isReducedMotion) Modifier else Modifier.animateContentSize()
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).then(sizeMod),
@@ -392,6 +470,19 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
                 isWarning = true,
                 onDismiss = null,
             )
+            app.chats.composers.stranded[pageTarget] != null -> {
+                val stranded = app.chats.composers.stranded[pageTarget].orEmpty()
+                ComposerNoticeBanner(
+                    title = if (liveDrafts.isEmpty()) "This draft is gone" else "This draft changed",
+                    subtitle = "Your edit wasn’t sent.",
+                    isWarning = false,
+                    action = "Copy" to {
+                        context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Draft", stranded))
+                        app.chats.composers.stranded.remove(pageTarget)
+                    },
+                    onDismiss = { app.chats.composers.stranded.remove(pageTarget) },
+                )
+            }
             sends.refusal != null -> {
                 val copy = ChatSends.humanizeRefusal(sends.refusal.orEmpty(), firstName)
                 ComposerNoticeBanner(
@@ -411,6 +502,15 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
                 )
             }
             disabledReason != null && (!slot.isEmpty || hasFiles) -> BasicText(disabledReason, style = small(brand.muted))
+        }
+
+        if (isEditingDraft) {
+            DraftEditor(
+                app, ask, model, handEdit, changingRef, isLifeOutOfReach,
+                onChange = ::changeDraft,
+                onSaved = { if (ask == null) app.store.scope.launch { model.refresh() } },
+            )
+            return@Column
         }
 
         // Attached files uploading via FileTray (photos, camera, files) and already-uploaded files returned on failure.
@@ -510,7 +610,7 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
             )
             Box(Modifier.weight(1f).padding(vertical = 8.dp)) {
                 if (slot.text.isEmpty()) {
-                    BasicText("Message", style = body(brand.muted))
+                    BasicText(prompt, style = body(brand.muted))
                 }
                 key(pageTarget) {
                     LandingTextField(
@@ -534,7 +634,7 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
                 DictationMicKey(dictation)
             }
 
-            val showSparkle = isComposerEmpty && openDrafts.isEmpty() && !isDictatingHere
+            val showSparkle = ask == null && isComposerEmpty && openDrafts.isEmpty() && !isDictatingHere
             if (showSparkle) {
                 val canDraft = replyChat != null && !isDrafting && !isLifeOutOfReach
                 Box(
@@ -565,11 +665,13 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
             } else Box {
                 val badge = if (choices.size > 1 && into != null) NetworkName.of(into.source) else null
                 val sendDescription = if (badge != null) "Send on $badge" else "Send"
+                // The network his words go on: a message of his, never a change to a draft.
+                val colours = chatColours(into?.source.orEmpty())
                 val canTapSend = !isWritingHere && (isDictatingHere || isSendReady)
                 Row(
                     Modifier
                         .clip(CircleShape)
-                        .background(if (canTapSend) brand.ink else brand.tint)
+                        .then(if (canTapSend) Modifier.background(colours.sent) else Modifier.background(brand.tint))
                         .combinedClickable(
                             onClick = {
                                 if (isDictatingHere) {
@@ -590,7 +692,7 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
                     if (badge != null) {
                         BasicText(
                             badge,
-                            style = small(if (canTapSend) brand.page else brand.muted),
+                            style = small(if (canTapSend) colours.text else brand.muted),
                             maxLines = 1,
                         )
                     }
@@ -598,7 +700,7 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
                         painterResource(R.drawable.ic_send),
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
-                        tint = if (canTapSend) brand.page else brand.muted,
+                        tint = if (canTapSend) colours.text else brand.muted,
                     )
                 }
 
@@ -635,6 +737,51 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
     }
 }
 
+/** The draft he changes in this chat's composer, over whatever version its page or card shows now. */
+@Composable
+private fun DraftEditor(
+    app: App, ask: RequestThreadItem?, model: ChatPageModel, handEdit: DraftEdit?, changingRef: String?, isOutOfReach: Boolean,
+    onChange: (ref: String, cardVersion: String, words: String, isQuick: Boolean) -> Unit,
+    onSaved: () -> Unit,
+) {
+    val edits = app.draftEdits
+    if (handEdit != null) {
+        DraftEditorField(
+            DraftEditKind.ByHand,
+            label = if (handEdit.bubbleCount > 1) "Editing message ${handEdit.bubble + 1} of ${handEdit.bubbleCount}" else "Editing draft",
+            words = edits.activeWords(),
+            onWordsChange = edits::setWords,
+            canGo = !isOutOfReach && edits.captureSubmission()?.isComplete == true,
+            onGo = { if (edits.isEditing(handEdit.ref)) app.commitDraftEdit(onSaved) },
+            onClose = edits::undoBubble,
+            dictationHost = app.dictationHost,
+            dictationTarget = "draft-edit:${handEdit.ref}:${handEdit.bubble}",
+            note = "Saving needs your computer.".takeIf { isOutOfReach },
+        )
+        return
+    }
+    val ref = changingRef ?: return
+    val shown = model.drafts.firstOrNull { it.requestForOwner == ref }
+    val card = ask?.card
+    val version = if (ask == null) shown?.cardVersion else card?.cardVersion
+    val canChange = !isOutOfReach && version != null && (if (ask == null) shown?.canRevise else card?.canRevise) == true
+    val words = edits.changeWords(ref)
+    DraftEditorField(
+        DraftEditKind.ByWords,
+        label = "Changing draft",
+        words = words,
+        onWordsChange = { edits.setChangeWords(ref, it) },
+        canGo = canChange && words.isNotBlank(),
+        onGo = { if (edits.changingRef == ref && version != null) onChange(ref, version, words, false) },
+        onClose = { edits.closeChange() },
+        dictationHost = app.dictationHost,
+        dictationTarget = "draft-revise:$ref",
+        edits = (if (ask == null) shown?.edits else card?.edits).orEmpty(),
+        onQuickEdit = { if (canChange && edits.changingRef == ref && version != null) onChange(ref, version, it, true) },
+        note = "Changing it needs your computer.".takeIf { isOutOfReach },
+    )
+}
+
 /** What the composer says about itself, in Messaging and the side chat. */
 @Composable
 internal fun ComposerNoticeBanner(
@@ -642,6 +789,7 @@ internal fun ComposerNoticeBanner(
     subtitle: String?,
     isWarning: Boolean,
     onDismiss: (() -> Unit)?,
+    action: Pair<String, () -> Unit>? = null,
 ) {
     val brand = Brand.current
     Row(
@@ -657,6 +805,7 @@ internal fun ComposerNoticeBanner(
             BasicText(title, style = small(if (isWarning) brand.flag else brand.ink))
             subtitle?.let { BasicText(it, style = small(brand.muted)) }
         }
+        action?.let { (label, act) -> Pill(label, primary = false, onClick = act) }
         onDismiss?.let { dismiss ->
             IconButton(onClick = dismiss, modifier = Modifier.size(48.dp)) {
                 Icon(painterResource(R.drawable.ic_close), contentDescription = "Dismiss", modifier = Modifier.size(16.dp), tint = brand.muted)

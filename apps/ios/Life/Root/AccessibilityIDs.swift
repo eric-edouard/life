@@ -164,6 +164,7 @@ enum AID {
     static func draftMore(_ ref: String) -> String { "draft.more.\(ref)" }
     static func draftUpdate(_ ref: String) -> String { "draft.update.\(ref)" }
     static func draftChange(_ ref: String) -> String { "draft.change.\(ref)" }
+    static func draftFaded(_ ref: String) -> String { "draft.faded.\(ref)" }
     static func draftEdit(_ ref: String) -> String { "draft.edit.\(ref)" }
     static func draftExpand(_ ref: String) -> String { "draft.expand.\(ref)" }
     static func askExpand(_ ref: String) -> String { "ask.expand.\(ref)" }

@@ -10,6 +10,7 @@ import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.CallError
 import com.ericedouard.life.answers.ChatAnswer
 import com.ericedouard.life.answers.ChatAnswerEnd
+import com.ericedouard.life.answers.Draft
 import com.ericedouard.life.answers.DraftDelivery
 import com.ericedouard.life.answers.RequestForOwner
 import java.util.UUID
@@ -268,6 +269,12 @@ class ChatSends(
 
     /** Whether a Send is on its way: a failed one's Try again waits for it. */
     val isGoing: Boolean get() = outgoing.any { it.phase == Phase.Going }
+
+    /** Whether a new message of his on its way removes `draft` (`ComposerStore.removes`): the draft stays faded until it
+     * goes, its Send never back meanwhile. */
+    fun removes(draft: Draft): Boolean = draft.isNewMessage && outgoing.any {
+        it.phase !is Phase.Ended && it.card.draft.channel == draft.channel && it.card.draft.replacesMessage == null && it.card.draft.reaction == null
+    }
 
     fun clearRefusal() { refusal = null }
 
