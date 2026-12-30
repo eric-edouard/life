@@ -82,7 +82,7 @@ struct PluginVoicePage: View {
                     }
                     voiceListContent.arrivesAfterLoading(3)
                 } else if !isLoading {
-                    PageLoadNotice.failed(Self.noVoices) { Task { await loadVoices() } }
+                    PageLoadNotice.failed(Self.noVoices, retry: retryLoading)
                 }
             }
             .environment(\.didPageLoad, didLoad)
@@ -313,6 +313,10 @@ struct PluginVoicePage: View {
         let found = LiveVoiceCatalog.filter(voices.all, by: filter)
         // The first list arrives by itself; a filter's rows fade and close up.
         if filteredVoices.isEmpty { filteredVoices = found } else { Motion.animate { filteredVoices = found } }
+    }
+
+    private func retryLoading() {
+        Task { await loadVoices() }
     }
 
     private func loadVoices() async {
