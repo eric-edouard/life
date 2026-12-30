@@ -287,7 +287,7 @@ async function buildWindowsSupervisor(destExe: string): Promise<void> {
     const script = [
       "@echo off",
       `call "${vcvars}" >nul || exit /b 1`,
-      `cl.exe /nologo /EHsc /O2 /MT /DUNICODE /D_UNICODE "${source}" "/Fo${buildDir}\\\\" "/Fe${outExe}" /link advapi32.lib userenv.lib`,
+      `cl.exe /nologo /std:c++17 /EHsc /O2 /MT /DUNICODE /D_UNICODE "${source}" "/Fo${buildDir}\\\\" "/Fe${outExe}" /link advapi32.lib userenv.lib`,
       "",
     ].join("\r\n");
     await writeFile(buildCmd, script, "utf8");
