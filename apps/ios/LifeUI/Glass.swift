@@ -8,7 +8,7 @@ extension Glass {
     /// touch lighter than the page with a thin edge, what passes under it blurred out of reading, as Claude's composer
     /// (owner, 18 Dec 2026: "clear but slight glass composer").
     public static var bar: Glass { .regular.tint(Palette.bg.opacity(Metrics.Opacity.barTint)) }
-    /// `bar` where its own words are read over the chat's (a live conversation, the unread pill): what passes under it is a
+    /// `bar` where its own words are read over the chat's (the unread pill): what passes under it is a
     /// colour, never letters.
     public static var overWords: Glass { .regular.tint(Palette.bg.opacity(Metrics.Opacity.overWordsTint)) }
     /// A control that sits on a flat page with nothing passing under it (Settings' selector and its ask pill): a little

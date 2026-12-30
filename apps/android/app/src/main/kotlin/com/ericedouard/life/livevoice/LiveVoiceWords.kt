@@ -130,7 +130,7 @@ private fun Run(run: LiveVoiceRun) {
                 }
             }
             .clipToBounds()
-            .heightIn(min = 40.dp, max = maxHeight)
+            .heightIn(max = maxHeight)
             .wrapContentHeight(Alignment.Bottom, unbounded = true),
     ) {
         BasicText(
