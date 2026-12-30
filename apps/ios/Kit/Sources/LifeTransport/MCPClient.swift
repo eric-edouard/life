@@ -1,4 +1,5 @@
 import Wire
+import Glance
 import LifeWire
 import Foundation
 import MacLink
@@ -123,6 +124,7 @@ public struct MCPClient: Sendable {
     public static let macLinkRequiredReason =
         "Passwords leave this phone only over Life’s encrypted link. Pair it again by scanning the code on your computer."
 
+    var activityKeys = ActivityKeys.device
     let session: LifeSession
     let http: LifeHTTP
     internal var readBody: @Sendable (URLRequest, Bool) async throws -> (Data, HTTPURLResponse)
@@ -475,20 +477,46 @@ public struct MCPClient: Sendable {
             timeout: 10)
     }
 
-    /// A Live Activity push token (`PUT /live-activity-token`), bound to this phone's OAuth client.
+    private struct StaleActivityKey: Decodable, Error { let generation: Int64 }
+
+    /// Keep a private key inside the authenticated Mac link, even when a paired endpoint can also use direct HTTP.
     internal func setLiveActivityToken(_ hex: String, askId: UUID?) async throws {
         struct Body: Encodable {
-            internal var askId: UUID?
-            internal var token: String
+            let askId: UUID?
+            let token: String
+            let generation: Int64
+            let activityKey: Data
         }
-        _ = try await files(
-            method: "PUT", path: "live-activity-token",
-            body: try JSONEncoder().encode(Body(askId: askId, token: hex)), type: "application/json")
+        let pairing = try await session.pairing()
+        guard let link = pairing.macLink else { throw MCPError.notPaired }
+        let owner = link.mac + ":" + pairing.clientID
+        let target = PairingTarget(origin: pairing.origin, clientID: pairing.clientID)
+        let binding = try activityKeys.binding(owner: owner, enabled: true)
+        guard let key = binding.key else { throw MCPError.notPaired }
+        let body = Body(askId: askId, token: hex, generation: binding.generation, activityKey: key)
+        do {
+            _ = try await files(
+                method: "PUT", path: "live-activity-token", body: try JSONEncoder().encode(body),
+                type: "application/json", for: target)
+        } catch let stale as StaleActivityKey {
+            guard stale.generation >= binding.generation, try await session.pairing(for: target) == pairing else {
+                throw MCPError.notPaired
+            }
+            _ = try activityKeys.binding(
+                owner: owner, enabled: true, replacing: binding.generation, above: stale.generation)
+            throw ActivityKeyRenewed()
+        }
     }
 
-    /// Clears this phone's Live Activity push tokens (`DELETE /live-activity-token`), e.g. when Live Activities are off.
+    /// Erase local authority before a potentially offline DELETE. Older clears cannot retire a renewed registration.
     internal func clearLiveActivityTokens() async throws {
-        _ = try await files(method: "DELETE", path: "live-activity-token", body: nil, type: nil)
+        let pairing = try await session.pairing()
+        guard let link = pairing.macLink else { throw MCPError.notPaired }
+        let binding = try activityKeys.binding(owner: link.mac + ":" + pairing.clientID, enabled: false)
+        _ = try await files(
+            method: "DELETE", path: "live-activity-token",
+            body: try JSONEncoder().encode(["generation": binding.generation]), type: "application/json",
+            for: PairingTarget(origin: pairing.origin, clientID: pairing.clientID))
     }
 
     /// One exchange with Life's file door, its body and answer in memory.
@@ -584,6 +612,9 @@ public struct MCPClient: Sendable {
                 || path.hasPrefix("backup") || path.hasPrefix("computer-sign-in"))
                 && [400, 403, 409, 413].contains(status):
                 throw MCPError.failed(words(data))
+            case 409 where path == "live-activity-token" && method == "PUT":
+                guard let body = data as? Data else { throw MCPError.unreachable }
+                throw try JSONDecoder().decode(StaleActivityKey.self, from: body)
             // The Mac's disk is full, or his chat can't take the file, in Life's own words.
             case 422 where path == "files", 507 where path == "files": throw MCPError.failed(words(data))
             // Only Life 0.17 and older cap a file (25 MiB).
@@ -857,3 +888,6 @@ extension MCPLifeAPI {
             timeout: timeout, for: target)
     }
 }
+
+/// Re-register the current system tokens once under the replacement key.
+public struct ActivityKeyRenewed: Error {}

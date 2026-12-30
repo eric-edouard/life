@@ -4,9 +4,13 @@
 // sends through the push relay, which holds that key. An Android phone's go through the relay from every install.
 
 import type { Pusher, Transport } from "@life/push-relay/apns-request";
-import { apnsPusherFrom, pushTokenDigest } from "@life/push-relay/apns-request";
+import {
+  apnsPusherFrom,
+  packedActivityToken,
+  pushTokenDigest,
+} from "@life/push-relay/apns-request";
 import type { Push } from "@life/push-relay/push";
-import { GOOGLE_TOKEN, isForGoogle } from "@life/push-relay/push";
+import { GOOGLE_TOKEN, isForGoogle, RelayPush } from "@life/push-relay/push";
 import type { Db } from "@voice/db";
 
 import type { Fields } from "../store/index";
@@ -31,8 +35,14 @@ const RELAY_TIMEOUT_MS = 20_000;
 export const pushRelayPusher =
   (url: string): Pusher =>
   async (token, push) => {
+    const body = JSON.stringify({
+      push: RelayPush.parse(push),
+      token: push.kind === "liveActivity" ? packedActivityToken(token) : token,
+    });
+    if (Buffer.byteLength(body) > 4096)
+      return { status: 413, body: "PayloadTooLarge" };
     const response = await fetch(url, {
-      body: JSON.stringify({ push, token }),
+      body,
       headers: { "content-type": "application/json" },
       method: "POST",
       signal: AbortSignal.timeout(RELAY_TIMEOUT_MS),

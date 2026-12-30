@@ -951,7 +951,17 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   characters, the host that answered and its number of requests. Fly, and the relay's hourly limit per
   caller (in memory), see the Mac's IP address. It stops when no phone app is paired, or when the app is removed from
   the phone: Apple, or Google, then refuses its token, which is dropped.
-- The offline Live Activity encryption tests use invented state and a public test vector. They send nothing and do not protect current pushes.
+- Encrypted Live Activity implementation on the development branch only. Existing released senders still expose
+  the words described below. Do not mix them with the protected relay or assume that relay rejection prevented
+  disclosure. The protected host compresses each snapshot and encrypts it with AES-256-GCM using a separate
+  key for each paired phone. The push relay and Apple see the push token, topic, size, event, priority, generation,
+  sequence, timing and fixed start alert. Only the phone and widget share the device-only activity Keychain group,
+  readable after first unlock. The host stores a grant-bound key and token digests in private state
+  (`activity-bindings`), excluded from export and restore. The voice service requests the key for that exact
+  destination from a dedicated authenticated loopback endpoint for each attempt. Revocation and disabling Live
+  Activities withdraw delivery authority. They cannot recall a push already accepted by Apple. The existing OS
+  switch and pairing controls below apply. No plaintext fallback. Release remains blocked on upgrade, recovery,
+  payload fit and remote device verification.
 - Life's Live Activity, the one exception to ids only (the owner's rulings of 21 Dec 2026, for "Hey Life": "privacy
   not an issue, it's literally their phone and they decided to talk to it", and of 22 Dec 2026, for what he types in
   the app and for his agents' work): for an ask he spoke after "Hey Life" or typed in the phone's app, Life composes

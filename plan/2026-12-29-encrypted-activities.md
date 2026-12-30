@@ -1,14 +1,84 @@
-# Encrypted Live Activities [BLOCKED]
+# Encrypted Live Activities [IMPLEMENTING]
 
 Created: 2026-12-29
 Updated: 2026-12-30
-Branch: t3/encrypted-live-activities
+Branch: t3/activity-protected-path
 
 Keep the same words, timing, controls and pairing flow while hiding private
 activity state from the relay and Apple. Baseline c19c7a41 sends the state
 openly on both relay and direct APNs paths. No dedicated test iPhone has
-been identified. Main feeds real phones. Only a synthetic offline experiment
-and its findings may land until hardware and compatibility are proven.
+been identified. Main feeds real phones. Build the real path on an isolated branch. Keep incomplete cutovers off
+main. No live changes, external sends or signing changes.
+
+## Reopened implementation
+
+Use the paired phone's authenticated, confidential token registration.
+Generate a dedicated random activity key before registering. Share it
+only with the widget through device-only Keychain storage accessible
+after first unlock. Bind it to the pairing, never Vault or OAuth secrets.
+Store the active binding and token digests under host secret storage
+outside exports. Check the authenticated client, token and current binding
+through the dedicated loopback check at every attempt. Clear on revocation.
+Never let an old registration roll back a rotation. Preserve pending work
+across interruption. A restored binding requires independent freshness
+before delivery. Inventory and obtain approval before changing real data.
+
+Seal the existing composed snapshot at the host with authenticated
+encryption after lossless compression. Use a unique nonce and authenticate
+the event and ordering information. Accept only the sealed activity on the
+relay and direct Apple path. Disable cached activity retries and return
+failure to host delivery as specified below. Keep unrelated pushes intact.
+Check both final byte budgets. Reject oversize without clipping or sending
+words. Any reachable loss of delivery remains a release blocker.
+
+Decode bounded authenticated content in the shared ActivityKit type for
+the app and widget. Preserve local activities without accepting remote
+plaintext. Reject stale generations and replays while allowing redraw.
+Exercise actual registration, retry, revoked and rotated credentials,
+restart and restore with intercepted transport, Swift state and tap parity,
+and existing non-activity contracts. Require the upgrade, rollback and
+device gates below before enabling this path. No flags or dual writers.
+Keep the existing disclosure until the entire cutover is proven.
+
+Use a dedicated phone/widget Keychain access group in branch project
+metadata. No profile or signing identity changes. Prove entitlement access
+before release. Re-read ActivityKit's current start and active update
+tokens on launch and reconnect, including unchanged tokens. Register
+idempotently, retry failed registration from that durable source and
+honor disablement. A phone-first rejection leaves registration pending.
+A host-first missing binding holds delivery until authenticated renewal.
+Keep the binding outside backups. Prove both upgrade orders and
+interruption, including loss of either endpoint. Reject stale generations.
+If an independent restore can roll back all freshness evidence, block
+cutover until an independent anchor or mandatory renewal is proven.
+
+### Direct HTTPS pairing
+
+Windows without the native module can pair over HTTPS. Its terminating
+proxy can see the existing phone proof. Do not send activity keys in that
+channel. For fresh direct pairs, include a separate random 32-byte
+enrollment secret in the local pairing QR only. Keep it outside OAuth
+tokens, network requests, redirects, logs and backups. Bind its use to
+the scanned origin and that QR's grant. On the host keep it in the
+private activity directory keyed by the grant identifier. On the phone
+use device-only Keychain storage scoped to origin and client.
+
+Wrap registration and clear requests using AES-GCM with random nonces
+and authenticated method, origin and client. Authenticate replies in a
+separate direction and bind them to the exact request. Reject tampered,
+replayed or substituted registration, clear and acknowledgment. Never
+retry the same envelope or fall back to a readable request. Prove with
+intercepted requests and cross-language fixtures. Keep the same inner
+registration, generation and delivery rules for both secure transports.
+
+For existing direct-only pairs without a trusted binding, test one-time
+confirmation preserving the existing grant and pending deliveries across
+cancellation and interruption. Never run ordinary re-pair as recovery.
+Hold any new interaction for owner approval. Do not enable release until
+direct-only recovery and the other gates pass.
+
+The experiment-only constraints below record prior milestones. They
+do not restrict implementation on the isolated branch.
 
 ## Milestones
 

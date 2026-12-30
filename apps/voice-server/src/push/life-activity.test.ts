@@ -1,7 +1,6 @@
 import { afterAll, beforeEach, expect, setSystemTime, test } from "bun:test";
 
-import type { Pusher } from "@life/push-relay/apns-request";
-import type { LifeActivityPush, RelayPush } from "@life/push-relay/push";
+import type { LifeActivityPush } from "@life/push-relay/push";
 
 import {
   pendingHeyLifeAskIds,
@@ -11,6 +10,7 @@ import {
 import { testDb } from "../test-support/testing";
 import { heyLifeActivities } from "./hey-life-activity";
 import type { ClientPairStatus } from "./life-activity";
+import type { ActivitySender } from "./protected-activity";
 
 // An ask typed in the app, on the Live Activity. Made-up tokens, ids and instants.
 const ASK = "0b8f6a52-5d0e-4c1a-9e1f-1c3a2b4d5e6f";
@@ -25,7 +25,7 @@ afterAll(() => {
 let sent: LifeActivityPush[] = [];
 let answer = { body: "", status: 200 };
 let paired: ClientPairStatus = "paired";
-const pusher: Pusher = (_token, push: RelayPush) => {
+const pusher: ActivitySender = (_token, push: LifeActivityPush) => {
   if (push.kind === "liveActivity") {
     sent.push(push);
   }

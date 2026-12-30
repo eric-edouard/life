@@ -29,6 +29,7 @@ import {
   phoneNotice,
   phoneNudger,
   pusherFor,
+  protectedActivitySender,
 } from "./push/index";
 import type { ConversationStates } from "./reads/index";
 import { conversationStates } from "./reads/index";
@@ -84,7 +85,9 @@ export function services(
     }),
     // The Hey Life Live Activity's pushes: its start at the wake mark, then each change of state; each send verifies
     // live phone pairing against Life and fails closed when unreachable.
-    heyLife = heyLifeActivities(db, apns, { isClientPaired }),
+    heyLife = heyLifeActivities(db, protectedActivitySender(apns, config), {
+      isClientPaired,
+    }),
     // The voices read, window by window as conversations go on, on the Mac.
     rolling = rollingVoices(db, { mac: intelligence, nudge }),
     // At voice's embedder, which index.ts passes; none for tests, so none calls it.

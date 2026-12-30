@@ -16,6 +16,10 @@ import {
 import { MatterListQuery } from "../../wire/matter-list-query";
 import { NetworkSignIn, signInToNetwork } from "../bridges/network-sign-in";
 import {
+  ActivityDestination,
+  readActivityRecipient,
+} from "../connector/activity-binding";
+import {
   connector,
   HEADERS,
   LOCAL_PORT,
@@ -28,7 +32,11 @@ import {
   RELAY,
 } from "../connector/mac-link";
 import { mintMacAppLink } from "../connector/oauth";
-import { isPairedPhoneClient } from "../connector/oauth-store";
+import {
+  isPairedPhoneClient,
+  withOAuthState,
+  isPairedToken,
+} from "../connector/oauth-store";
 import { dialPeerPair, PeerFrame, sendPeerFrame } from "../connector/peer-link";
 import { PEER_ENDPOINT_ID } from "../connector/peer-store";
 import { askSecondMac, SecondMacAsk } from "../connector/second-mac";
@@ -239,6 +247,28 @@ export function createStatusReads(
       "*",
       async (c, next) => (await pairedAdmit(c.req.raw)) ?? (await next())
     )
+    .post("/:clientId", async (c) => {
+      if (isBeforeBoundary()) return text("update in progress", 503);
+      const clientId = c.req.param("clientId");
+      const parsed = ActivityDestination.safeParse(
+        await c.req.json<unknown>().catch(() => null)
+      );
+      if (!parsed.success) return text("not an activity destination", 400);
+      try {
+        return withOAuthState((s) => {
+          const pairingId = s.grants?.[clientId]?.id;
+          const paired = isPairedToken(clientId, { phone: true, pairingId }, s);
+          const binding = paired
+            ? readActivityRecipient(clientId, pairingId, parsed.data)
+            : undefined;
+          return {
+            result: Response.json({ paired, ...binding }, { headers: HEADERS }),
+          };
+        });
+      } catch {
+        return text("activity delivery unavailable", 503);
+      }
+    })
     .get("/:clientId", (c) =>
       Response.json(
         { paired: isPairedPhone(c.req.param("clientId")) },

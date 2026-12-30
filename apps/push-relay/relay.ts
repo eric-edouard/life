@@ -1,22 +1,14 @@
-// The push relay: what an install without the app's own APNs key posts its pushes to, and every install its Android ones (the voice server's `apns.ts`
-// `pushRelayPusher`), so a user's server never holds that key. Its wire is `WIRE.md`. It composes nothing itself:
-// `apns-request.ts` says what each kind says, and here it
-// only checks that a push is of the `RelayPush` schema (ids only, but for the Live Activity's words: the owner's
-// exception of 21 and 22 Dec 2026), keeps hourly limits per phone and per caller, and signs with the key in its env.
-//
-// APNs production first; a token production calls bad is tried once on sandbox (`apnsPusher`), so a development
-// build's token works through it too; the host that accepted a token is tried first for it after. An Android phone's token
-// goes through Google's push service instead (`fcm-request.ts`), ids only: never a Live Activity's words.
-//
-// What it sees: the phone's push token, the push kind, its ids and its level, and for `liveActivity` the state's words
-// (the ask, a step, the answer's first line, a reason, his agents' steps and titles). It keeps none of them but, in memory only,
-// which APNs host last accepted each token (`apnsPusher`, bounded, gone on restart), and logs only the kind, the token's
-// first 8 characters, the host that answered and its attempts, never the token whole, never an id and never a word.
-
+// Only opaque identifiers and sealed activity state cross the relay. The relay sees
+// routing, event, ordering, length and timing, never a pairing key. Activity attempts
+// return to the host on failure. Only other pushes can retry on the opposite APNs host.
 import { z } from "zod";
 
 import type { Pusher } from "./apns-request";
-import { apnsPusherFrom, PUSH_TOKEN } from "./apns-request";
+import {
+  apnsPusherFrom,
+  packedActivityToken,
+  PUSH_TOKEN,
+} from "./apns-request";
 import { fcmPusher } from "./fcm-request";
 import { GOOGLE_TOKEN, isForGoogle, RelayPush } from "./push";
 
@@ -65,15 +57,22 @@ const badRequest = () => responseOf({ reason: "BadRequest" }, 400);
 /** What a caller may post: the two keys and nothing else, the push as `push.ts` has it and a token's shape, Google's only
  * for a push that may go through Google. */
 const Body = z
-  .object({
-    push: RelayPush,
-    token: z.union([
-      z.string().regex(PUSH_TOKEN),
-      z.string().regex(GOOGLE_TOKEN),
-    ]),
-  })
-  .strict()
-  .refine(({ push, token }) => !GOOGLE_TOKEN.test(token) || isForGoogle(push));
+  .strictObject({ push: RelayPush, token: z.string() })
+  .transform(({ push, token }, ctx) => {
+    if (push.kind === "liveActivity") {
+      const bytes = Buffer.from(token.slice(2), "base64").toString("hex");
+      const hex = token.startsWith("1.") ? bytes.slice(0, -1) : bytes;
+      if (PUSH_TOKEN.test(hex) && token === packedActivityToken(hex))
+        return { push, token: hex };
+    } else if (
+      PUSH_TOKEN.test(token) ||
+      (GOOGLE_TOKEN.test(token) && isForGoogle(push))
+    ) {
+      return { push, token };
+    }
+    ctx.addIssue({ code: "custom", message: "Invalid destination" });
+    return z.NEVER;
+  });
 
 /** The pusher from the relay's env, by whose token it is: the app's own APNs key and its topic (the app's bundle id), and
  * Google's sending key. Thrown at start when one is missing, so a release without it is put back. */
@@ -167,15 +166,17 @@ export function pushRelayOf(env: Env, pusher: Pusher = pusherIn(env)) {
     const about = `${push.kind} ${token.slice(0, 8)}`;
     try {
       const answer = await pusher(token, push);
-      console.log(
-        `${about} ${answer.status} ${answer.host ?? "?"} x${answer.attempts ?? 1}`
+      process.stdout.write(
+        `${about} ${answer.status} ${answer.host ?? "?"} x${answer.attempts ?? 1}\n`
       );
       return new Response(answer.body, {
         headers: answer.apnsId ? { "apns-id": answer.apnsId } : {},
         status: answer.status,
       });
     } catch (error) {
-      console.log(`${about} failed ${String(error)}`);
+      if (error instanceof RangeError && push.kind === "liveActivity")
+        return responseOf({ reason: "PayloadTooLarge" }, 413);
+      process.stdout.write(`${about} failed\n`);
       return responseOf(
         {
           reason: GOOGLE_TOKEN.test(token)

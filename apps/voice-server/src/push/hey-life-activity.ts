@@ -1,10 +1,9 @@
+import type { Wake } from "@life/push-relay/apns-request";
 // An ask by voice on the Live Activity (the owner's decision of 21 Dec 2026, "A! with some of the best of B"): what is
 // "Hey Life"'s alone, over the delivery every ask shares (`life-activity.ts`). A push-to-start to every phone the moment
 // a wake opening an ask is marked, unless the phone shows the activity already; transcribing when the recording that
 // holds the wake goes to transcription (`jobs.ts`); then Life's states, by its wake. Speech may still join an answered
 // ask, so its end waits here for the follow-up window, and for Life to say the ask is over.
-
-import type { Pusher, Wake } from "@life/push-relay/apns-request";
 import {
   activityIdOf,
   askedOf,
@@ -36,6 +35,7 @@ import {
   lifeActivityDelivery,
   NOTHING_OWED,
 } from "./life-activity";
+import type { ActivitySender } from "./protected-activity";
 
 const PRUNE_EVERY_MS = 5 * 60 * 1000;
 /** Re-check interval while an active transcription job holds an answered Live Activity nonterminal. */
@@ -50,7 +50,7 @@ const entryIdOf = (phase: HeyLifePhase): number | undefined => {
 
 export function heyLifeActivities(
   db: Db,
-  pusher: Pusher,
+  pusher: ActivitySender,
   options: {
     isClientPaired?: PairedClientCheck;
     now?: () => number;

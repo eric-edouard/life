@@ -1,3 +1,4 @@
+import { lifeActivityPushOf, phaseOf } from "@life/push-relay/apns-request";
 // The Live Activity, driven from the Mac: what is true of any ask on it. Each state of an ask goes to every activity
 // showing it, one per phone, by its token (`PUT /notifications/live-activity-token`), keyed by the ask's id, the phone's
 // and the Mac's alike. Its latest state is kept in the archive until every activity has it (`store/hey-life-asks.ts`): an
@@ -5,9 +6,6 @@
 // Every push is an `apns.sent` (or `apns.skipped`) of `about: "liveActivity"` with its event, its phase and
 // `msSinceAsked`. It decides nothing about what an ask says or when it ends: Life does (`POST
 // /notifications/live-activity`), and an ask by voice has its own rules on top (`hey-life-activity.ts`).
-
-import type { Pusher } from "@life/push-relay/apns-request";
-import { lifeActivityPushOf, phaseOf } from "@life/push-relay/apns-request";
 import type { ActivityAround, HeyLifePhase } from "@life/push-relay/push";
 import { LifeActivityPush } from "@life/push-relay/push";
 import type { Db } from "@voice/db";
@@ -31,6 +29,7 @@ import {
   storeStartToken,
   tokenPrefix,
 } from "../store/index";
+import type { ActivitySender } from "./protected-activity";
 
 /**
  * What became of a state: `taken` once nothing more is owed for it here (sent to every activity, held for an
@@ -125,7 +124,7 @@ export function lifePairedClientCheck({
 /** Sends, keeps and authorizes the activity's states: what every ask on it shares. */
 export function lifeActivityDelivery(
   db: Db,
-  pusher: Pusher,
+  pusher: ActivitySender,
   {
     isClientPaired = () => Promise.resolve("unavailable"),
     now = heyLifeNow,
@@ -156,7 +155,9 @@ export function lifeActivityDelivery(
   const sendTo = async (
     token: string,
     push: LifeActivityPush,
-    askedAt: number
+    askedAt: number,
+    clientId: string | null,
+    seq: number
   ): Promise<"sent" | "gone" | "failed"> => {
     const logged = {
       about: "liveActivity",
@@ -168,7 +169,29 @@ export function lifeActivityDelivery(
     };
     const began = performance.now();
     try {
-      const response = await pusher(token, push);
+      if (!clientId) return "failed";
+      const current = () => {
+        const ask = readHeyLifeAsk(db, push.state.id);
+        if (
+          !ask ||
+          (ask.isOver && push.event !== "end") ||
+          ask.latestSeq !== seq
+        )
+          return false;
+        const tokens =
+          push.event === "start"
+            ? listStartTokens(db)
+            : owedTokensOf(db, push.state.id, seq);
+        return tokens.some(
+          (entry) => entry.token === token && entry.clientId === clientId
+        );
+      };
+      if (!current()) return "failed";
+      const response = await pusher(token, push, {
+        clientId,
+        sequence: push.event === "start" ? 1 : seq + 1,
+        current,
+      });
       record(db, "apns.sent", {
         ...logged,
         ms: Math.round(performance.now() - began),
@@ -227,7 +250,7 @@ export function lifeActivityDelivery(
     return status;
   };
 
-  /** Sends one push-to-start to an attributed token; returns `"retry"` only when Life auth is unavailable. */
+  /** Sends one push-to-start to an attributed token; returns `"retry"` for temporary failures. */
   const sendStartTo = async (
     clientId: string | null,
     token: string,
@@ -242,13 +265,17 @@ export function lifeActivityDelivery(
     if (auth === "unavailable") {
       return "retry";
     }
-    if ((await sendTo(token, push, askedAt)) === "gone") {
+    const ask = readHeyLifeAsk(db, push.state.id);
+    if (!ask || ask.isOver || ask.latestSeq !== 1) return "done";
+    const outcome = await sendTo(token, push, askedAt, clientId, ask.latestSeq);
+    if (outcome === "failed") return "retry";
+    if (outcome === "gone") {
       deleteStartToken(db, token);
     }
     return "done";
   };
 
-  /** Retries push-to-start tokens blocked by an unavailable Life auth check while the ask is still listening. */
+  /** Retries push-to-start tokens after a temporary failure while the ask is still listening. */
   const retryStartPushes = async (
     askId: string,
     askedAt: number,
@@ -271,6 +298,12 @@ export function lifeActivityDelivery(
       const nextPending: { clientId: string | null; token: string }[] = [];
       await Promise.all(
         pending.map(async (entry) => {
+          if (
+            !listStartTokens(db).some(
+              (t) => t.clientId === entry.clientId && t.token === entry.token
+            )
+          )
+            return;
           if (
             (await sendStartTo(entry.clientId, entry.token, push, askedAt)) ===
             "retry"
@@ -355,7 +388,7 @@ export function lifeActivityDelivery(
         if (auth === "unavailable") {
           return "failed" as const;
         }
-        const outcome = await sendTo(token, sent, askedAt);
+        const outcome = await sendTo(token, sent, askedAt, clientId, seq);
         if (outcome === "gone") {
           dropHeyLifeToken(db, askId, token);
         } else if (outcome === "sent") {

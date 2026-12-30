@@ -31,6 +31,7 @@ import { eq } from "drizzle-orm";
 import { createApp } from "./app";
 import { LAST_SUMMARY_VERSION } from "./intelligence/voices-call";
 import { storeHistory } from "./phone/location";
+import { sealActivity } from "./push/protected-activity";
 import { services } from "./services";
 import { memoryAudioStore } from "./store/audio-store";
 import { logChange } from "./store/change-log";
@@ -567,13 +568,7 @@ describe("apns-wire-fixtures-route", (): void => {
       { kind: "thread.heard", pushId: calendarId },
       { kind: "voice.ready" },
       { kind: "voice.waiting" },
-      voiceAsk,
-      // The same ask from a computer on Life 0.17.0 or older (#4806).
-      {
-        event: "update",
-        kind: "heyLife.activity",
-        state: voiceAsk.state.lead.heyLife.state,
-      },
+      sealActivity(voiceAsk, Buffer.alloc(32, 2), 1, 1),
     ];
     const schemaKinds = RelayPush.options
       .map((o): string => o.shape.kind.value)
@@ -586,11 +581,13 @@ describe("apns-wire-fixtures-route", (): void => {
     setSystemTime(new Date(1_798_000_005_000));
     for (const push of samples) {
       RelayPush.parse(push);
-      payloads[push.kind] = JSON.parse(
-        apnsRequestOf(push, "com.example.life").body
-      );
+      const payload = JSON.parse(apnsRequestOf(push, "com.example.life").body);
+      payloads[push.kind] = payload;
     }
     setSystemTime();
+    expect(payloads.liveActivity).toMatchObject({
+      aps: { "content-state": { v: 2, event: "update" } },
+    });
     const typed = lifeActivityPushOf({
       ask: { id: "0b8f6a52-5d0e-4c1a-9e1f-1c3a2b4d5e6f" },
       asked: "Book the bike in",
@@ -598,7 +595,37 @@ describe("apns-wire-fixtures-route", (): void => {
       now: 1_798_000_005_000,
       phase: { answered: { entry: 4128, firstLine: "Booked for Friday." } },
     });
-    RelayPush.parse(typed);
+    // Keep the historical plaintext projections for Glance parity only.
+    // The production transport must reject both old shapes.
+    const spoken = voiceAsk.state.lead.heyLife.state;
+    const old = { event: "update", kind: "heyLife.activity", state: spoken };
+    expect(RelayPush.safeParse(old).success).toBe(false);
+    expect(RelayPush.safeParse(typed).success).toBe(false);
+    const { at, id, lead } = voiceAsk.state;
+    const timestamp = 1_798_000_005;
+    payloads.liveActivity = {
+      aps: {
+        "content-state": { ...spoken, ...voiceAsk.state },
+        event: "update",
+        timestamp,
+        "stale-date": voiceAsk.staleAt,
+      },
+    };
+    payloads["heyLife.activity"] = {
+      aps: {
+        "content-state": {
+          ...spoken,
+          agentCount: 0,
+          agents: [],
+          agentsLead: false,
+          at,
+          id,
+          lead,
+        },
+        event: "update",
+        timestamp,
+      },
+    };
     payloads["liveActivity.typed"] = {
       aps: { "content-state": typed.state },
     };

@@ -74,6 +74,8 @@ type Secret = keyof typeof SECRETS;
 
 /** Every folder of secret files, each written only by `writePrivate` and left out of an export like `SECRETS`. */
 export const SECRET_DIRS = {
+  /** Per-pairing Live Activity delivery keys. A restored host needs fresh registration from the phone. */
+  activityBindings: join(LIFE_STATE_DIR, "activity-bindings"),
   /**
    * Paired peer Lives (`host/connector/peer-store.ts`): peer endpoint ids, pairing invites, exchange ledger and inbound
    * queue. Mode 0700/0600, kept out of every export and backup.

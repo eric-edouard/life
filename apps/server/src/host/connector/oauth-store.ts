@@ -12,6 +12,7 @@ import { notDone } from "../../core/refused";
 import { SECRETS, writePrivate, writeSecret } from "../../core/secret";
 import type { OwnerChangeFrom } from "../../records/owner-change";
 import { recordOwnerChange } from "../health/owner-changes";
+import { forgetActivityBinding } from "./activity-binding";
 
 // File-backed OAuth state (`SECRETS.oauth`): paired apps, refresh grants, signing key and Mac-link phone ids.
 // Shared by the HTTP OAuth issuer (`host/http/oauth.ts`) and non-HTTP host callers without crossing up into `host/http/`.
@@ -199,11 +200,22 @@ function withOAuthStateAt<T>(
 ): T {
   mkdirSync(dirname(oauthPath), { mode: 0o700, recursive: true });
   const committed = withSyncLock(`${oauthPath}.lock`, () => {
-    const { next, result } = change(readOAuthStateAt(oauthPath));
+    const previous = readOAuthStateAt(oauthPath);
+    const { next, result } = change(previous);
     if (next) {
       const text = `${JSON.stringify(next, null, 2)}\n`;
       if (oauthPath === SECRETS.oauth) {
         writeSecret("oauth", text);
+        // Revocation and re-pairing change the grant. An obsolete binding is never authorized even if cleanup fails.
+        for (const id of Object.keys(previous.clients)) {
+          if (
+            isPhoneClient(previous, id) &&
+            (!isPhoneClient(next, id) ||
+              previous.grants?.[id]?.id !== next.grants?.[id]?.id)
+          ) {
+            forgetActivityBinding(id);
+          }
+        }
       } else {
         writePrivate(oauthPath, text);
       }
