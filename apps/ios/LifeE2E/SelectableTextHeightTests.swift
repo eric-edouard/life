@@ -167,6 +167,10 @@ import XCTest
         view.layoutIfNeeded()
         for pass in ["measured", "cached"] {
             _ = SelectableText.measureHeight(of: attr, width: 60, in: view, assigned: &assigned)
+            if pass == "cached" {
+                XCTAssertEqual(view.textContainer.size.width, 370, accuracy: 0.001)
+                XCTAssertFalse(view.layer.needsLayout(), "a cached probe must not invalidate the drawn text")
+            }
             view.layoutIfNeeded()
             XCTAssertEqual(
                 view.textContainer.size.width, 370, accuracy: 0.001, "\(pass): words wrap at the view's width")
