@@ -144,7 +144,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     private let location = LocationRecorder()
     let appleHealth = AppleHealthReader()
     /// Rings his reminders on this phone with the computer off: told of each contact with Life.
-    lazy var ringer = ReminderRinger(api: life.api, alarms: SystemAlarmCenter())
+    lazy var ringer = ReminderRinger(api: life.api, alarms: SystemAlarmCenter(), sounds: AppGroup.notificationSounds)
     private var ringerWatches: [any NSObjectProtocol] = []
     private func syncRings() async {
         await ringer.sync(paired: life.pairedLife, pushToken: PushToken.kept())
@@ -170,6 +170,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         life.appliesSettings = { [weak self, weak life] view in
             guard let self, let life else { return }
             PhoneSettings.apply(view, life: life, sync: sync, capture: capture, onboarding: onboarding)
+            guard let target = life.pairedLife?.target else { return }
+            let isChanged = AppGroup.notificationSounds.save(
+                view.setting(PhoneSettingValues.Key.notificationSounds)?.value, for: target)
+            Task {
+                await AppGroup.notificationSounds.fetchChosen(from: life.api, for: target)
+                if isChanged { await self.syncRings() }
+            }
         }
         life.thread.onHeyLifeChange = { [weak self] ask in self?.heyLifeChanged(ask) }
         life.thread.onAskedChange = { [weak self] ask in self?.askedOutside.follow(ask) }

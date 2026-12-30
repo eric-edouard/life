@@ -42,6 +42,8 @@ public struct OwnerRequestNotification: Sendable, Equatable {
     private var draftRecipient: String?
     /// Whose picture it shows (`NotificationFace`): only used while rendering, never in the kept metadata either.
     public private(set) var face: Party?
+    /// The sound its asker gave it: only used while rendering too.
+    public private(set) var sound: String?
     /// The card's id and the `cardVersion` of what the notification shows: its Send names that version, so it never
     /// sends words he edited since (plan 2026-12-18-unified-draft, decision 5).
     public var ref: String = ""
@@ -119,6 +121,7 @@ public struct OwnerRequestNotification: Sendable, Equatable {
         var shown = written(requestForOwner, card: card)
         (shown.ref, shown.cardVersion) = (requestForOwner.ref, requestForOwner.cardVersion)
         shown.face = requestForOwner.concernedParty
+        shown.sound = requestForOwner.sound
         return shown
     }
 

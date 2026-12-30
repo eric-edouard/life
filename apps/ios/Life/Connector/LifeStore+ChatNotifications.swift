@@ -83,8 +83,13 @@ extension LifeStore {
                 info[ChatMessageNotification.isPassiveKey] = true
             }
             content.userInfo = info
+            let sounds = AppGroup.notificationSounds
+            let sound = sounds.sound(own: payload.sound, kind: "chat.message", for: paired.target)
+            async let isFetched = sounds.fetch(sound, from: api, for: paired.target)
             let found = await ChatNotificationPicture.find(for: payload, from: api, target: paired.target)
-            let (faced, outcome) = ChatNotificationPicture.adding(found, to: content, from: payload)
+            _ = await isFetched
+            let (faced, outcome) = ChatNotificationPicture.adding(
+                found, to: sounds.applying(sound, to: content), from: payload)
             AppEvents.record("notification.written", outcome.merging(["push": "chat"]) { own, _ in own })
             do {
                 try await UNUserNotificationCenter.current().add(

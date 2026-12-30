@@ -278,6 +278,8 @@ data class WireEntry(
     val next: WireInstant? = null,
     /** `#5247`: why Life skipped ringing this reminder on proof it was already done. */
     val skipped: String? = null,
+    /** What its ring plays; null: his choice for reminders. */
+    val sound: String? = null,
     /** True when the newest change or answer can be undone. */
     val undo: Boolean? = null,
     /** Unanswered past this, it no longer matters and leaves the thread. */

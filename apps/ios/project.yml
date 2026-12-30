@@ -317,7 +317,7 @@ targets:
     sources:
       - Widgets
       - path: Shared
-        excludes: [ChatNotificationPicture.swift]
+        excludes: [ChatNotificationPicture.swift, AppGroup+NotificationSounds.swift]
       # A face's app, drawn as in the app, and Life's type (`assets/fonts`), for the Home Screen widget.
       - Life/DesignSystem/NetworkMark.swift
       - Life/Marks.xcassets
@@ -378,6 +378,8 @@ targets:
       - Shared/Palette.swift
       # The app group's defaults, where Life's pairing (`LifeToken`) keeps its endpoint.
       - Shared/AppGroup.swift
+      # What each notification plays, and its file.
+      - Shared/AppGroup+NotificationSounds.swift
       # Required-reason APIs: UserDefaults (the app group's defaults). The app's own is Life/PrivacyInfo.xcprivacy.
       - Privacy/PrivacyInfo.xcprivacy
     dependencies:

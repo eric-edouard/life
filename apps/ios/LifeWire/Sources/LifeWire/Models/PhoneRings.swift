@@ -18,9 +18,11 @@ public struct PhoneRing: Codable, Sendable, Equatable {
     public let wall: String?
     /// Rung as an alarm, through silent mode and Focus.
     public let alarm: Bool?
+    /// What it plays; nil: his choice for reminders.
+    public let sound: String?
 
     enum CodingKeys: String, CodingKey {
-        case at, due, id, pushId, title, line, repeats = "repeat", revision, ring, wall, alarm
+        case at, due, id, pushId, title, line, repeats = "repeat", revision, ring, wall, alarm, sound
     }
 }
 
@@ -29,7 +31,7 @@ extension PhoneRing {
     public func later(at: String) -> Self {
         Self(
             at: at, due: at, id: id, pushId: pushId, title: title, line: line, repeats: nil, revision: revision,
-            ring: ring, wall: nil, alarm: alarm)
+            ring: ring, wall: nil, alarm: alarm, sound: sound)
     }
 }
 
@@ -93,6 +95,8 @@ public struct LocalRing: Sendable, Equatable {
     public let trigger: Trigger
     public let userInfo: [String: String]
     public let isAlarm: Bool
+    /// The file it plays from; nil: the default sound. An alarm keeps its own.
+    public var soundFile: String?
     /// The reminder it is a ring of.
     public let reminder: String
     /// The hour and minute an alarm is set at by his clock, which follows him to a new zone with the app never run:

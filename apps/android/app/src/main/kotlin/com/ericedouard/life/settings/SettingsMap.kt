@@ -73,6 +73,7 @@ object SettingsMap {
     const val SPENDING_LIMIT = "budget.monthlyUsd"
     const val ACCOUNT_DEFAULTS = "agentService.instanceDefaults"
     const val NOTIFICATION_WORDING = "phone.notificationWording"
+    const val NOTIFICATION_SOUNDS = "phone.notificationSounds"
     /** The Google account the nightly report is emailed from and to: the page Computer alerts. */
     const val NIGHTLY_REPORT = "nightlyReportAccount"
     /** The sources he hid from memory: Life keeps reading them, and memory's reads leave them out. */

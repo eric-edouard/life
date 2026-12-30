@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- What another app may be given: where the camera writes the photo he takes for Life, and the copy of a file he opens. -->
+<!-- What another app may be given: where the camera writes the photo he takes for Life, and the copy of a file he opens.
+     The system alone is given a notification's sound. -->
 <paths>
     <cache-path name="camera" path="camera/" />
     <cache-path name="opened" path="opened/" />
+    <files-path name="notification-sounds" path="notification-sounds/" />
 </paths>

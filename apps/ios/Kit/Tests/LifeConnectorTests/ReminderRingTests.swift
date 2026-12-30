@@ -4,6 +4,7 @@ import Synchronization
 import Testing
 import Wire
 
+import LifeTransport
 @testable import LifeThreadState
 
 private final class TestClock: Sendable {
@@ -982,4 +983,43 @@ private func dailyPlan() throws -> PhoneRings {
     #expect(await alarms.set.count == 1)
     await ringer.forget()
     #expect(await alarms.set.isEmpty)
+}
+
+/// The rings are set at once with what the phone has; a sound it lacked sets them again when it arrives.
+@Test func aReminderPlaysItsOwnSoundElseTheOneForReminders() async throws {
+    let (own, kind) = ("snd_000000000000000a", "snd_000000000000000b")
+    let (api, center) = (FakeLife(), MadeUpCenter())
+    let defaults = try #require(UserDefaults(suiteName: "ringer-\(UUID().uuidString)"))
+    let sounds = NotificationSounds(
+        directory: FileManager.default.temporaryDirectory.appending(path: "sounds-\(UUID().uuidString)"),
+        defaults: defaults)
+    let ringer = ReminderRinger(api: api, center: center, sounds: sounds, defaults: defaults) { beforeThePlan }
+    func plan(_ sound: String) throws -> PhoneRings {
+        try PhoneRings.parsed(
+            """
+            {"gone":[],"plan":[
+              {"id":"rem_a","at":"2026-11-19T08:00:00Z","due":"2026-11-19T08:00:00Z","pushId":"p1","title":"Bakery",
+               "revision":1,"ring":0\(sound)},
+              {"id":"rem_m","at":"2026-11-19T07:01:00Z","due":"2026-11-19T07:01:00Z","pushId":"p2","title":"Stretch",
+               "revision":1,"ring":0,"repeat":"minute"}]}
+            """)
+    }
+    func choose(_ sound: String) { sounds.save(.record(["reminder": .string(sound)]), for: paired.target) }
+    api.rings.withLock { $0 = try? plan(#","sound":"\#(own)""#) }
+    choose(kind)
+    await ringer.sync(paired: paired)
+    #expect(await center.set.values.allSatisfy { $0.soundFile == nil })
+
+    api.sounds.withLock { $0 = [own: Data("a".utf8), kind: Data("b".utf8)] }
+    await ringer.sync(paired: paired)
+    #expect(await center.set.values.first { $0.reminder == "rem_a" }?.soundFile == own + ".wav")
+    #expect(await center.set["reminder.rem_m.repeat"]?.soundFile == kind + ".wav")
+
+    // Unchanged, a minute repeat keeps its countdown; another sound sets it again.
+    let before = await center.added.count { $0 == "reminder.rem_m.repeat" }
+    await ringer.sync(paired: paired)
+    #expect(await center.added.count { $0 == "reminder.rem_m.repeat" } == before)
+    choose("default")
+    await ringer.sync(paired: paired)
+    #expect(await center.set["reminder.rem_m.repeat"]?.soundFile == nil)
 }

@@ -181,6 +181,16 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         _: URL, type _: String, chat _: ChatRef?, for _: PairingTarget, sent _: @escaping @Sendable (Int64) -> Void
     ) -> String { "file_1" }
     func readFile(_: String, for _: PairingTarget) throws -> URL { throw MCPError.failed("unused") }
+    /// The sounds this Life has, by id, and each one asked.
+    let sounds = Mutex<[String: Data]>([:])
+    let soundAsks = Mutex<[String]>([])
+    func readNotificationSound(_ id: String, for _: PairingTarget) throws -> URL {
+        soundAsks.withLock { $0.append(id) }
+        guard let data = sounds.withLock({ $0[id] }) else { throw MCPError.failed("no such sound") }
+        let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try data.write(to: file)
+        return file
+    }
     func readArtifactPreview(_: ArtifactRef, for _: PairingTarget) async throws -> ArtifactPreviewPayload {
         throw MCPError.failed("unused")
     }

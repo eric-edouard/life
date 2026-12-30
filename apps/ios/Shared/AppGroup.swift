@@ -64,6 +64,11 @@ nonisolated enum AppGroup {
     /// caches where the group isn't provisioned.
     static var pictures: URL { caches.appending(path: "person-pictures") }
 
+    /// Where iOS looks for the sound a notification names (`NotificationSounds`): the group's, or the Mac app's own.
+    static var sounds: URL {
+        (container?.appending(path: "Library") ?? URL.libraryDirectory).appending(path: "Sounds")
+    }
+
     /// The group's caches: in no backup.
     static var caches: URL {
         container?.appending(path: "Library/Caches") ?? URL.cachesDirectory

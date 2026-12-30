@@ -58,6 +58,8 @@ data class ChatNotificationPayload(
     val person: String? = null,
     val pushId: String,
     val reaction: ChatNotificationReaction? = null,
+    /** The sound chosen for this chat, its person or its network; null: his choice for messages. */
+    val sound: String? = null,
     val source: String = "",
     val unreadNewCount: Int = 0,
 ) {

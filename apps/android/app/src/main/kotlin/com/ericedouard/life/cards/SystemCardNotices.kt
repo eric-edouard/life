@@ -32,6 +32,7 @@ import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.SaidOutcome
 import com.ericedouard.life.answers.payCode
 import com.ericedouard.life.connector.LifeCredentials
+import com.ericedouard.life.push.NotificationSounds
 import com.ericedouard.life.push.NotificationWordingStore
 import com.ericedouard.life.push.PushKind
 import com.ericedouard.life.push.StandIns
@@ -52,6 +53,7 @@ class SystemCardNotices(
     private val context: Context,
     private val standIns: StandIns,
     private val wording: NotificationWordingStore? = null,
+    private val sounds: NotificationSounds? = null,
     private val faceBitmap: (Party) -> Bitmap? = { null },
     private val pairing: () -> LifeCredentials?,
 ) : CardNotices {
@@ -110,9 +112,10 @@ class SystemCardNotices(
         val isHeard = standIns.take { it.kind == PushKind.CARD && it.pushId == card.pushId }
         show(card.ref, stack, post)
         if (alerts && !isHeard && level > PushLevel.PASSIVE) {
+            val sound = sounds?.soundOf(card.sound, PushKind.CARD.wire, isDraftReady)
             manager.notify(
                 ALERT + card.ref, 0,
-                builder(level, openIntent).setContentTitle(title).setContentText(body).setTimeoutAfter(ALERT_MILLIS).build(),
+                builder(sounds?.channel(channel(level), sound) ?: channel(level), openIntent).setContentTitle(title).setContentText(body).setTimeoutAfter(ALERT_MILLIS).build(),
             )
         }
     }
@@ -160,14 +163,14 @@ class SystemCardNotices(
 
     /** In a stack: its head alone may alert, and never does. */
     private fun builder(level: PushLevel, stack: String, open: PendingIntent) =
-        builder(level, open).setGroup(stack).setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
+        builder(channel(level), open).setGroup(stack).setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
 
     /** Android itself passes none on to a watch, which could go by Google. An app he lets read his notifications still sees them. */
-    private fun builder(level: PushLevel, open: PendingIntent) = Notification.Builder(context, channel(level))
+    private fun builder(channel: String, open: PendingIntent) = Notification.Builder(context, channel)
         .setSmallIcon(R.drawable.ic_mark).setContentIntent(open).setAutoCancel(true).setLocalOnly(true)
         // What a lock screen that hides sensitive content shows: none of the card's words, and no button.
         .setVisibility(Notification.VISIBILITY_PRIVATE)
-        .setPublicVersion(Notification.Builder(context, channel(level)).setSmallIcon(R.drawable.ic_mark).setContentTitle("A card from Life").build())
+        .setPublicVersion(Notification.Builder(context, channel).setSmallIcon(R.drawable.ic_mark).setContentTitle("A card from Life").build())
 
     private fun channel(level: PushLevel) = cardChannel(manager, level)
 

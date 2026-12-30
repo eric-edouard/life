@@ -54,10 +54,15 @@ suspend fun LifeAPI.uploadFile(file: File, type: String, sent: (Long) -> Unit = 
     }
 
 /** Reads the file `id` of his thread into `to`, whole or not at all. */
-suspend fun LifeAPI.readFile(id: String, to: File) {
+suspend fun LifeAPI.readFile(id: String, to: File) = download("/files/$id", to)
+
+/** Reads the notification sound `id` (`GET /notification-sounds/<id>`) into `to`, whole or not at all. */
+suspend fun LifeAPI.readNotificationSound(id: String, to: File) = download("/notification-sounds/$id", to)
+
+private suspend fun LifeAPI.download(path: String, to: File) {
     val part = File(to.path + ".part")
     try {
-        exchange("/files/$id", { get() }) { answer -> part.sink().buffer().use { it.writeAll(answer.body.source()) } }
+        exchange(path, { get() }) { answer -> part.sink().buffer().use { it.writeAll(answer.body.source()) } }
         if (!part.renameTo(to)) throw LifeError.Failed("This phone could not keep the file.")
     } finally {
         part.delete()

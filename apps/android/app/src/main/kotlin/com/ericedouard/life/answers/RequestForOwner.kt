@@ -127,6 +127,8 @@ enum class AnswerIcon(override val wire: String) : WireWord {
     val ask: String? = null,
     /** The option Life suggests. */
     val recommended: String? = null,
+    /** What its notification plays; null: his choice for its kind. */
+    val sound: String? = null,
     /** He may tick several and send them together with Done; its plain no stays one tap. */
     val multiSelect: Boolean = false,
     val replacedBy: String? = null,

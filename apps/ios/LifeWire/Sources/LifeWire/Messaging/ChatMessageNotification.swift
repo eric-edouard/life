@@ -45,6 +45,8 @@ public struct ChatMessageNotificationPayload: Decodable, Sendable, Equatable {
     public let person: String?
     public let pushId: String
     public let reaction: Reaction?
+    /// The sound chosen for this chat, its person or its network; nil: his choice for messages.
+    public let sound: String?
     public let source: String
     public let unreadNewCount: Int
 

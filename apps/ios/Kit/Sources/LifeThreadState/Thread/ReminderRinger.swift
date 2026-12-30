@@ -48,9 +48,11 @@ public actor ReminderRinger {
     private static let planKey = "reminderPlanToSet"
     private static let pastKey = "reminderPlan"
     private static let alarmsKey = "reminderAlarms"
+    private static let minuteSoundsKey = "reminderMinuteSounds"
     private let api: any LifeAPI
     private let center: any RingCenter
     private let alarms: any AlarmCenter
+    private let sounds: NotificationSounds?
     private let defaults: UserDefaults
     private let now: @Sendable () -> Date
     private var last: Task<Void, Never>?
@@ -60,10 +62,11 @@ public actor ReminderRinger {
     @preconcurrency
     public init(
         api: any LifeAPI, center: any RingCenter = SystemRingCenter(), alarms: any AlarmCenter = NoAlarms(),
-        defaults: UserDefaults = .standard, now: @escaping @Sendable () -> Date = { Date() }
+        sounds: NotificationSounds? = nil, defaults: UserDefaults = .standard,
+        now: @escaping @Sendable () -> Date = { Date() }
     ) {
         (self.api, self.center, self.defaults, self.now) = (api, center, defaults, now)
-        self.alarms = alarms
+        (self.alarms, self.sounds) = (alarms, sounds)
     }
 
     /// `pushToken`: this phone's, so Life leaves it out of the push for a ring it holds.
@@ -108,11 +111,12 @@ public actor ReminderRinger {
     }
 
     private func clear() async {
+        sounds?.clear()
         await center.remove(waiting: await center.waiting())
         await center.removeDeliveredRings()
         let set = Set(alarmsSet.keys.compactMap(UUID.init(uuidString:)))
         await alarms.remove(set.union(await alarms.held()?.keys.map(\.self) ?? []))
-        (plan, past, alarmsSet, told) = ([], [], [:], [:])
+        (plan, past, alarmsSet, told, minuteSounds) = ([], [], [:], [:], [:])
     }
 
     private func resetKept(_ paired: PairedLife) async {
@@ -142,6 +146,21 @@ public actor ReminderRinger {
                 isAllowed: isAllowed, held: held, pushToken: token,
                 isAlarmRefused: isAlarmAllowed.map { !$0 }),
             for: paired.target)
+        await bringSounds(paired)
+    }
+
+    /// Every ring is set by now: one whose sound this phone lacked is set again once it is here.
+    private func bringSounds(_ paired: PairedLife) async {
+        guard let sounds else { return }
+        var hasNew = false
+        for sound in Set(plan.compactMap { chosenSound($0, paired) }) {
+            hasNew = await sounds.fetch(sound, from: api, for: paired.target) || hasNew
+        }
+        if hasNew { await resetKept(paired) }
+    }
+
+    private func chosenSound(_ ring: PhoneRing, _ paired: PairedLife) -> String? {
+        sounds?.sound(own: ring.sound, kind: "reminder", for: paired.target)
     }
 
     /// Sets `rings` in place of all this phone had, and says which it holds and whether he lets Life set alarms. Nil,
@@ -173,12 +192,14 @@ public actor ReminderRinger {
             if ring.date.map({ $0 <= now() }) == true { continue }
             // Added again, a minute repeat starts its countdown over. Its ring number goes up each minute: no change.
             if ring.trigger == .everyMinute, waitingBefore.contains(ring.identifier),
+                minuteSounds[ring.identifier] == ring.soundFile,
                 plan.contains(where: { $0.id == planned.id && $0.revision == planned.revision && $0.repeats == .minute }
                 )
             {
                 continue
             }
             await center.add(ring)
+            if ring.trigger == .everyMinute { minuteSounds[ring.identifier] = ring.soundFile }
         }
         // Only what iOS took is held, and what it sounded a moment ago: that one Life must not push again.
         let sounded = imminent.filter { $0.date.map { $0 <= now() } == true }.map(\.identifier)
@@ -239,7 +260,9 @@ public actor ReminderRinger {
     }
 
     private func local(_ ring: PhoneRing, _ paired: PairedLife) -> LocalRing? {
-        LocalRing(ring, life: paired.origin.absoluteString, client: paired.clientID, now: now())
+        var local = LocalRing(ring, life: paired.origin.absoluteString, client: paired.clientID, now: now())
+        local?.soundFile = sounds?.fileName(of: chosenSound(ring, paired))
+        return local
     }
 
     /// The times it was to ring again for the answered one go; a Later is set for its moment.
@@ -314,6 +337,12 @@ public actor ReminderRinger {
         set { defaults.set(newValue, forKey: Self.alarmsKey) }
     }
 
+    /// The sound each minute repeat was set with: another one sets it again.
+    private var minuteSounds: [String: String] {
+        get { defaults.dictionary(forKey: Self.minuteSoundsKey) as? [String: String] ?? [:] }
+        set { defaults.set(newValue, forKey: Self.minuteSoundsKey) }
+    }
+
     private static func encoded(_ value: some Encodable) -> Data? {
         do {
             return try JSONEncoder().encode(value)
@@ -351,7 +380,8 @@ public struct SystemRingCenter: RingCenter, Sendable {
     public func add(_ ring: LocalRing) async {
         let content = UNMutableNotificationContent()
         (content.title, content.body) = (ring.title, ring.body)
-        content.sound = .default
+        content.sound =
+            ring.soundFile.map { UNNotificationSound(named: UNNotificationSoundName($0)) } ?? .default
         content.categoryIdentifier = ThreadNotification.reminderCategory
         content.userInfo = ring.userInfo
         let request = UNNotificationRequest(identifier: ring.identifier, content: content, trigger: Self.trigger(ring))
