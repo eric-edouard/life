@@ -213,15 +213,24 @@ public struct MCPClient: Sendable {
             onProgress == nil && envelope.answerKey == nil
             && (envelope.method == "events/poll"
                 || (envelope.method == "tools/call" && Self.idempotentReadTools.contains(envelope.name)))
+        let deadline = ContinuousClock.now.advanced(by: .seconds(timeout))
         var bearer = try await session.bearer(of: pairing)
         var retriedDrop = false
         var refreshedBearer = false
         while true {
+            let attemptTimeout: TimeInterval
+            if (retriedDrop || refreshedBearer) && envelope.method != "events/poll" {
+                let remaining = Self.remainingSeconds(until: deadline)
+                guard remaining > 0 else { throw MCPError.unreachable }
+                attemptTimeout = remaining
+            } else {
+                attemptTimeout = timeout
+            }
             var request = URLRequest(url: url)
             request.macLink = pairing.macLink
             request.httpMethod = "POST"
             request.httpBody = body
-            request.timeoutInterval = timeout
+            request.timeoutInterval = attemptTimeout
             for (name, value) in [
                 ("authorization", "Bearer \(bearer)"), ("content-type", "application/json"),
                 ("accept", "application/json, text/event-stream"), ("mcp-protocol-version", Self.protocolVersion),
@@ -241,6 +250,13 @@ public struct MCPClient: Sendable {
                 bearer = try await session.refreshed(rejecting: bearer, of: pairing)
             }
         }
+    }
+
+    /// Remaining wall-clock seconds until `deadline` (clamped at 0) so internal drop/refresh retries share one budget.
+    private static func remainingSeconds(until deadline: ContinuousClock.Instant) -> TimeInterval {
+        let d = ContinuousClock.now.duration(to: deadline).components
+        let seconds = TimeInterval(d.seconds) + TimeInterval(d.attoseconds) / 1e18
+        return max(0, seconds)
     }
 
     /// How long a file's upload or download may move nothing: it may last as long as its bytes keep going.

@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 @testable import Glance
+@testable import LifeTransport
 import Synchronization
 import Testing
 
@@ -20,6 +21,24 @@ private enum MissingGroup: ActivityKeyDirectory {
 }
 
 struct ActivityProtectionTests {
+    @Test func activityKeyGroupResolvesSignedAndUnsignedAndRejectsUnexpandedVariables() {
+        #expect(
+            ActivityKeys.accessGroup(from: "TEAM123456.com.example.life.live-activity")
+                == "TEAM123456.com.example.life.live-activity")
+        #expect(
+            ActivityEnrollment.accessGroup(from: "TEAM123456.com.example.life.live-activity")
+                == "TEAM123456.com.example.life.live-activity-enrollment")
+        #expect(ActivityKeys.accessGroup(from: ".com.example.life.live-activity") == "com.example.life.live-activity")
+        #expect(
+            ActivityEnrollment.accessGroup(from: ".com.example.life.live-activity")
+                == "com.example.life.live-activity-enrollment")
+        #expect(ActivityKeys.accessGroup(from: "$(AppIdentifierPrefix)com.example.life.live-activity") == nil)
+        #expect(ActivityEnrollment.accessGroup(from: "$(AppIdentifierPrefix)com.example.life.live-activity") == nil)
+        #expect(ActivityKeys.accessGroup(from: "") == nil)
+        #expect(ActivityKeys.accessGroup(from: nil) == nil)
+        #expect(ActivityEnrollment.accessGroup(from: ".") == nil)
+    }
+
     @Test func missingGroupCannotRegister() {
         #expect(throws: (any Error).self) {
             try ActivityKeys.device(directory: nil).registration(owner: "test", enabled: true, replacing: nil, above: 0)

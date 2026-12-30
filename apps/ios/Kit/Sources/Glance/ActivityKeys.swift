@@ -89,10 +89,19 @@ public struct ActivityKeys: Sendable {
         }
     }
 
+    /// Resolves `LifeActivityKeyGroup` from `Info.plist`, stripping a leading `.` on unsigned simulator builds where
+    /// `DEVELOPMENT_TEAM` is empty and rejecting unexpanded build variables (`$(...)`).
+    package static func accessGroup(from raw: String?, suffix: String = "") -> String? {
+        guard let raw, !raw.isEmpty, !raw.contains("$(") else { return nil }
+        let normalized = raw.hasPrefix(".") ? String(raw.dropFirst()) : raw
+        guard !normalized.isEmpty else { return nil }
+        return normalized + suffix
+    }
+
     private static func transact(_ account: String, directory: URL, edit: (inout ActivityBinding?) throws -> Void)
         throws
     {
-        guard let group = Bundle.main.object(forInfoDictionaryKey: "LifeActivityKeyGroup") as? String
+        guard let group = accessGroup(from: Bundle.main.object(forInfoDictionaryKey: "LifeActivityKeyGroup") as? String)
         else { throw ActivityFailure.unavailable }
         let fd = open(
             directory.appending(path: "activity-key.lock").path, O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0o600)
