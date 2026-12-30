@@ -304,6 +304,7 @@ test("a question to an agent returns its reply as data; an act refuses `said` ta
       agent: plumber,
       kind: "question",
       said: "Where are we with the plumber",
+      wait_seconds: 60,
     });
     await flush();
     const question =
