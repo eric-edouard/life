@@ -107,7 +107,11 @@ it("a code effect closes nothing and asks no model", async () => {
       match,
     })
   ).toEqual([]);
-  for (const scope of ["Life personality", "Life reply format"]) {
+  for (const scope of [
+    "Life personality",
+    "Life reply format",
+    "Life approvals",
+  ]) {
     expect(
       await applyRuleToOpenMatters(
         { ...rule(), scope },

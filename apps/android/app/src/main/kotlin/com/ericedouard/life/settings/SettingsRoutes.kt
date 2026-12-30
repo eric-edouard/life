@@ -56,7 +56,7 @@ import com.ericedouard.life.settings.phone.ComputerSleep
     @Serializable data object AiScopes : SettingsPath
     @Serializable data object Developer : SettingsPath
     @Serializable data object Preferences : SettingsPath
-    /** One structured response preference (`personality`, `format`, `#5416`). */
+    /** One structured preference (`personality`, `format`, `approvals`, `#5416`). */
     @Serializable data class Preference(val key: String) : SettingsPath
     /** One learned skill from scoped feedback (`#5462`). */
     @Serializable data class LearnedSkill(val id: String) : SettingsPath

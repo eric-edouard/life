@@ -130,7 +130,7 @@ public struct InstructionsView: Decodable, Sendable, Equatable, ParsedRead, Name
     public let effects: [Effect]?
     /// His two defaults on Everything, Settings' first rows of their section.
     public let defaults: [DefaultRow]?
-    /// Editable response preferences (`personality`, `format`), each with exact server scope, default and active text.
+    /// Editable preferences (`personality`, `format`, `approvals`), each with exact server scope, default and active text.
     public let preferences: [Preference]
     public let skills: [LearnedSkill]
 

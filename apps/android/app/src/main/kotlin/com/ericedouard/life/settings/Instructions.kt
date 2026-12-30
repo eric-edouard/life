@@ -14,14 +14,14 @@ import kotlinx.serialization.Serializable
     val history: List<Instruction> = emptyList(),
     /** His defaults on everything, drawn as rows of settings. */
     val defaults: List<InstructionDefault> = emptyList(),
-    /** Structured response preferences (`personality`, `format`), filtered out of generic instructions (#5416). */
+    /** Structured preferences (`personality`, `format`, `approvals`), filtered out of generic instructions (#5416). */
     val preferences: List<Preference> = emptyList(),
     /** Learned skills from scoped feedback (`#5462`), decoded with unknown-status tolerance. */
     val skills: List<LearnedSkill> = emptyList(),
 ) {
     @Serializable data class Group(val lines: List<Instruction> = emptyList())
 
-    /** Editable preference (`personality`, `format`), owned by Preferences rather than generic instruction lists. */
+    /** Editable preference (`personality`, `format`, `approvals`), owned by Preferences rather than generic instruction lists. */
     @Serializable data class Preference(
         val key: String,
         val title: String,

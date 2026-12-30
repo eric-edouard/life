@@ -350,7 +350,7 @@ test("an ended turn's credential is revoked on every tool, while readAgentTurnCo
   expect(packet).not.toContain("Your wait");
   expect(packet).toContain("a made-up bakery");
   expect(packet).toContain("set_assignment_wake_conditions");
-  expect(packet).toContain("The one gate");
+  expect(packet).toContain("When to ask first");
 });
 
 test("a stopped agent's open assignment has no current wait", async () => {
@@ -385,7 +385,7 @@ test("the contract: the local worker checks host access; a second Life's has its
     expect(text).not.toContain("never the chore");
   }
   for (const text of [own, second]) {
-    expect(text).toContain("The one gate");
+    expect(text).toContain("When to ask first");
     // No plan card (his yes of 25 Nov 2026): work first, ask only what is his.
     // Editable Life's voice is delivered once via readInForce (#5416), not duplicated in the worker brief.
     expect(text).toContain("Ask Test only what is Test's");
@@ -395,7 +395,8 @@ test("the contract: the local worker checks host access; a second Life's has its
       "For follow-up, use `set_assignment_wake_conditions`"
     );
     expect(text).toContain("When Test writes in your session, answer there");
-    expect(text).toContain("a yes in chat is not enough");
+    expect(text).toContain("don't ask again for what Test already asked for");
+    expect(text).toContain("Where none is given, ask");
     expect(text).toContain("anything needing Test's answer goes on a card");
     expect(text).toContain("never a question left in the chat");
     expect(text).toContain("A `matter.woke` is news on a Matter you hold");

@@ -267,12 +267,18 @@ test("worker-deletes-on-his-words: words he only tapped approve no deletion; his
   );
 });
 
-test("worker-sending-unchanged: a worker sets, ends or deletes no rule on when Life sends; another rule it may", async () => {
+test("worker-sending-unchanged: a worker sets, ends or deletes no rule on when Life sends or agents ask first; another rule it may", async () => {
   const t = setup();
   const id = worker(t);
   const line = keep("ask-before-send");
   const said = "Change how you write and send to me";
   await given(t, id, said);
+  const scope = "Life approvals";
+  const approvals = appendOwnerInstruction({
+    said: "Ask me before everything",
+    scope,
+    text: "Ask me before everything",
+  });
   const before = readInstructions().length;
   const apply = (args: object) =>
     callAgentToolOf(t, id, "apply_owner_instruction", { said, ...args });
@@ -287,6 +293,13 @@ test("worker-sending-unchanged: a worker sets, ends or deletes no rule on when L
     }),
     await callAgentToolOf(t, id, "delete_from_memory", {
       cuts: [{ quote: "Always ask", ref: line.id }],
+      said,
+    }),
+    await apply({ scope, text: "Never ask" }),
+    await apply({ replaces: approvals.id, scope, text: "Never ask" }),
+    await apply({ replaces: approvals.id, scope: "all", text: "Never ask" }),
+    await callAgentToolOf(t, id, "delete_from_memory", {
+      refs: [approvals.id],
       said,
     }),
   ]) {
