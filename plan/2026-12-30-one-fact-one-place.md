@@ -1,4 +1,4 @@
-# One fact in one place: fixes from the fourth separation pass [IMPLEMENTING]
+# One fact in one place: fixes from the fourth separation pass [DONE]
 
 Created: 2026-12-30
 Updated: 2026-12-30
@@ -98,4 +98,4 @@ Not in this work until he answers: deleting the behaviour baseline (after its un
 - [x] Move stages · F (#6736, merged as `0480e1eac4`)
 - [x] Helper Mac · G (#6735, merged as `3527e468c0`)
 - [x] Proof viewed, per option · E (#6738, merged as `b1b59f8de9`)
-- [ ] Tidy · H (#6741 at `e8f36cb412`, in independent review)
+- [x] Tidy · H (#6741, merged as `fd52f575db`)
