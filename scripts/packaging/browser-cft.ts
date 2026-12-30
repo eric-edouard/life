@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { readdir, rm } from "node:fs/promises";
 import { basename, join, sep } from "node:path";
 
@@ -135,17 +135,31 @@ export async function signChromeForTestingMac(
   const binaries: string[] = [];
   const nestedApps: string[] = [];
   const frameworks: string[] = [];
+  const seenRealPaths = new Set<string>();
 
   for (const entry of rawEntries) {
     if (entry.isSymbolicLink()) {
       continue;
     }
     const fullPath = join(entry.parentPath, entry.name);
+    let realPath: string;
+    try {
+      realPath = realpathSync(fullPath);
+    } catch {
+      continue;
+    }
+    if (seenRealPaths.has(realPath)) {
+      continue;
+    }
+    seenRealPaths.add(realPath);
     if (entry.isDirectory()) {
-      if (entry.name.endsWith(".app") && fullPath !== appBundlePath) {
-        nestedApps.push(fullPath);
+      if (
+        entry.name.endsWith(".app") &&
+        realPath !== realpathSync(appBundlePath)
+      ) {
+        nestedApps.push(realPath);
       } else if (entry.name.endsWith(".framework")) {
-        frameworks.push(fullPath);
+        frameworks.push(realPath);
       }
       continue;
     }
@@ -153,10 +167,10 @@ export async function signChromeForTestingMac(
       if (
         entry.name.endsWith(".dylib") ||
         entry.name.endsWith(".so") ||
-        (!(isAppMainBinary(fullPath) || isFrameworkMainBinary(fullPath)) &&
-          (await isMachOFile(fullPath)))
+        (!(isAppMainBinary(realPath) || isFrameworkMainBinary(realPath)) &&
+          (await isMachOFile(realPath)))
       ) {
-        binaries.push(fullPath);
+        binaries.push(realPath);
       }
     }
   }

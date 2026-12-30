@@ -10,9 +10,9 @@ import { WINDOWS } from "../../core/platform";
 // for Life's self-signed Chrome for Testing browser (owner ruling of 30 Dec 2026).
 // Lives under `host/platform/` per `platform-questions.test.ts`.
 
-/** Life's own Apple Developer Team ID (`apps/ios/project.yml` DEVELOPMENT_TEAM). */
+/** Life's own Apple Developer Team ID (`apps/ios/project.yml` DEVELOPMENT_TEAM) and CfT's lowercase bundle ID. */
 const MAC_LIFE_CFT_REQUIREMENT =
-  '=anchor apple generic and identifier "com.google.Chrome.for.Testing" and certificate leaf[subject.OU] = FA22AU429R';
+  '=anchor apple generic and identifier "com.google.chrome.for.testing" and certificate leaf[subject.OU] = FA22AU429R';
 
 const VERIFY_TIMEOUT_MS = 10_000;
 

@@ -75,7 +75,7 @@ describe("verifyLifeBrowser", () => {
     expect(calls[0]?.file).toBe("/usr/bin/codesign");
     expect(calls[0]?.args.join(" ")).toContain("--deep --strict");
     expect(calls[0]?.args.join(" ")).toContain("FA22AU429R");
-    expect(calls[0]?.args.join(" ")).toContain("com.google.Chrome.for.Testing");
+    expect(calls[0]?.args.join(" ")).toContain("com.google.chrome.for.testing");
 
     await expect(
       verifyLifeBrowser("/state/browser/Google Chrome for Testing.app", {
