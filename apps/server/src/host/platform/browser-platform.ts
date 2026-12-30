@@ -1,22 +1,18 @@
+import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
 import { chmod } from "node:fs/promises";
 import { posix, win32 } from "node:path";
 
-import { chromeEnvOf } from "../../core/chrome";
 import { LIFE_CODE_DIR, LIFE_STATE_DIR } from "../../core/paths";
 import { WINDOWS } from "../../core/platform";
-import { powershellCommandOf } from "../../core/windows-powershell";
 
-// OS-specific discovery, Life publisher signature verification, and isolated launch environment
+// OS-specific discovery, Life publisher signature / SHA-256 verification, and isolated launch environment
 // for Life's self-signed Chrome for Testing browser (owner ruling of 30 Dec 2026).
 // Lives under `host/platform/` per `platform-questions.test.ts`.
 
 /** Life's own Apple Developer Team ID (`apps/ios/project.yml` DEVELOPMENT_TEAM). */
 const MAC_LIFE_CFT_REQUIREMENT =
-  "=anchor apple generic and certificate leaf[subject.OU] = FA22AU429R";
-
-const WINDOWS_VERIFY_SCRIPT =
-  "$s = Microsoft.PowerShell.Security\\Get-AuthenticodeSignature -LiteralPath $env:LIFE_BROWSER_PATH; " +
-  "if ($s.Status -eq 'Valid' -and $s.SignerCertificate -ne $null) { exit 0 } else { exit 1 }";
+  '=anchor apple generic and identifier "com.google.Chrome.for.Testing" and certificate leaf[subject.OU] = FA22AU429R';
 
 const VERIFY_TIMEOUT_MS = 10_000;
 
@@ -30,6 +26,10 @@ export interface FindLifeBrowserOptions {
 }
 
 export interface VerifyLifeBrowserOptions {
+  /** Expected lowercase hex SHA-256 of the Windows `chrome.exe` binary (fail-closed when absent). */
+  expectedWindowsSha256?: string;
+  /** Override SHA-256 file reader in tests. */
+  hashFile?: (path: string) => Promise<string | null>;
   run?: (
     file: string,
     args: readonly string[],
@@ -37,6 +37,12 @@ export interface VerifyLifeBrowserOptions {
   ) => Promise<number | null> | number | null;
   windows?: boolean;
 }
+
+/**
+ * Pinned lowercase hex SHA-256 for Windows `chrome.exe` (populated when the Windows CfT release asset is pinned).
+ * Empty string fails closed until populated so Windows never accepts an unverified executable.
+ */
+export const PINNED_WINDOWS_CFT_SHA256 = "";
 
 /** Life's self-signed Chrome for Testing executable candidates (bundled app copy first, then managed state dir). */
 export function lifeBrowserCandidatesOf(
@@ -102,31 +108,48 @@ const defaultRun = async (
   }
 };
 
-/** Checks Life's signature on Chrome for Testing and returns a typed outcome without throwing. */
+const defaultHashFile = (path: string): Promise<string | null> =>
+  new Promise((resolve) => {
+    const hash = createHash("sha256");
+    const stream = createReadStream(path);
+    stream.on("data", (chunk) => hash.update(chunk));
+    stream.on("end", () => resolve(hash.digest("hex")));
+    stream.on("error", () => resolve(null));
+  });
+
+/**
+ * Checks Life's macOS Developer ID signature (`FA22AU429R`, `--deep --strict`) or pinned Windows SHA-256
+ * on Chrome for Testing and returns a typed outcome without throwing. Always fails closed.
+ */
 export async function verifyLifeBrowserOutcome(
   executablePath: string,
   options: VerifyLifeBrowserOptions = {}
 ): Promise<VerifyBrowserOutcome> {
   const windows = options.windows ?? WINDOWS;
+  if (windows) {
+    const expected = (
+      options.expectedWindowsSha256 ?? PINNED_WINDOWS_CFT_SHA256
+    ).toLowerCase();
+    if (!/^[0-9a-f]{64}$/u.test(expected)) {
+      return "invalid";
+    }
+    const hashFile = options.hashFile ?? defaultHashFile;
+    const actual = await hashFile(executablePath);
+    if (actual === null) {
+      return "invalid";
+    }
+    return actual.toLowerCase() === expected ? "ok" : "invalid";
+  }
+
   const run = options.run ?? defaultRun;
-  const status = windows
-    ? await (() => {
-        const [powershell = "", ...args] = powershellCommandOf(
-          WINDOWS_VERIFY_SCRIPT
-        );
-        return run(powershell, args, {
-          ...chromeEnvOf({ windows: true }),
-          LIFE_BROWSER_PATH: executablePath,
-        });
-      })()
-    : await run("/usr/bin/codesign", [
-        "--verify",
-        "--deep",
-        "--strict",
-        "-R",
-        MAC_LIFE_CFT_REQUIREMENT,
-        executablePath,
-      ]);
+  const status = await run("/usr/bin/codesign", [
+    "--verify",
+    "--deep",
+    "--strict",
+    "-R",
+    MAC_LIFE_CFT_REQUIREMENT,
+    executablePath,
+  ]);
   if (status === null) {
     return "timeout";
   }

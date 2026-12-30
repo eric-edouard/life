@@ -21,7 +21,7 @@ test("checkBrowserReadiness distinguishes not_installed from missing extension",
   expect(
     await checkBrowserReadiness({
       extensionDir: () => undefined,
-      findBrowser: () => "/bin/brave",
+      findBrowser: () => "/bin/cft",
       verifyBrowser: () => Promise.resolve("ok"),
     })
   ).toBe("unavailable");
@@ -40,7 +40,7 @@ test("checkBrowserReadiness caches by path + mtime/size and invalidates when the
   expect(
     await checkBrowserReadiness({
       extensionDir: () => "/ext",
-      findBrowser: () => "/bin/brave",
+      findBrowser: () => "/bin/cft",
       statFile,
       verifyBrowser: verify,
     })
@@ -48,7 +48,7 @@ test("checkBrowserReadiness caches by path + mtime/size and invalidates when the
   expect(
     await checkBrowserReadiness({
       extensionDir: () => "/ext",
-      findBrowser: () => "/bin/brave",
+      findBrowser: () => "/bin/cft",
       statFile,
       verifyBrowser: verify,
     })
@@ -61,7 +61,7 @@ test("checkBrowserReadiness caches by path + mtime/size and invalidates when the
   expect(
     await checkBrowserReadiness({
       extensionDir: () => "/ext",
-      findBrowser: () => "/bin/brave",
+      findBrowser: () => "/bin/cft",
       statFile,
       verifyBrowser: verify,
     })
@@ -73,7 +73,7 @@ test("checkBrowserReadiness distinguishes signature failure (unavailable) from t
   expect(
     await checkBrowserReadiness({
       extensionDir: () => "/ext",
-      findBrowser: () => "/bin/brave",
+      findBrowser: () => "/bin/cft",
       statFile: () => ({ mtimeMs: 1, size: 1 }),
       verifyBrowser: () => Promise.resolve("invalid"),
     })
@@ -82,7 +82,7 @@ test("checkBrowserReadiness distinguishes signature failure (unavailable) from t
   expect(
     await checkBrowserReadiness({
       extensionDir: () => "/ext",
-      findBrowser: () => "/bin/brave",
+      findBrowser: () => "/bin/cft",
       statFile: () => ({ mtimeMs: 1, size: 1 }),
       verifyBrowser: () => Promise.resolve("timeout"),
     })

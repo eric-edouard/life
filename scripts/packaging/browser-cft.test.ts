@@ -1,10 +1,15 @@
 import { expect, test } from "bun:test";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import {
   CFT_ENTITLEMENTS_PLIST,
   CFT_VERSION,
   cftDownloadUrlOf,
   macSignOrderOf,
+  stripProprietaryComponents,
 } from "./browser-cft";
 
 test("cftDownloadUrlOf produces pinned official Chrome for Testing URLs", () => {
@@ -16,13 +21,43 @@ test("cftDownloadUrlOf produces pinned official Chrome for Testing URLs", () => 
   );
 });
 
-test("macSignOrderOf signs deepest dylibs, nested helper apps, frameworks, then outer app last", () => {
+test("macSignOrderOf signs deepest dylibs and standalone helpers, nested helper apps, frameworks, then outer app last", () => {
   const app = "/dist/Google Chrome for Testing.app";
   const framework = `${app}/Contents/Frameworks/Google Chrome for Testing Framework.framework`;
   const helperApp = `${framework}/Versions/159/Helpers/Google Chrome for Testing Helper.app`;
+  const crashpad = `${framework}/Versions/159/Helpers/chrome_crashpad_handler`;
   const dylib = `${framework}/Versions/159/Libraries/libEGL.dylib`;
-  const order = macSignOrderOf(app, [app, framework, helperApp, dylib]);
-  expect(order).toEqual([dylib, helperApp, framework, app]);
+  const order = macSignOrderOf({
+    appBundlePath: app,
+    binaries: [dylib, crashpad],
+    frameworks: [framework],
+    nestedApps: [helperApp],
+  });
+  expect(order).toEqual([crashpad, dylib, helperApp, framework, app]);
+});
+
+test("stripProprietaryComponents removes WidevineCdm before signing", async () => {
+  const root = await mkdtemp(join(tmpdir(), "life-cft-strip-"));
+  const widevine = join(
+    root,
+    "Contents",
+    "Frameworks",
+    "Google Chrome for Testing Framework.framework",
+    "Versions",
+    "159",
+    "Libraries",
+    "WidevineCdm"
+  );
+  try {
+    await mkdir(widevine, { recursive: true });
+    await writeFile(join(widevine, "LICENSE"), "proprietary");
+    expect(existsSync(widevine)).toBe(true);
+    const removed = await stripProprietaryComponents(root);
+    expect(removed).toEqual([widevine]);
+    expect(existsSync(widevine)).toBe(false);
+  } finally {
+    await rm(root, { force: true, recursive: true });
+  }
 });
 
 test("CFT_ENTITLEMENTS_PLIST includes required Chromium hardened-runtime entitlements", () => {

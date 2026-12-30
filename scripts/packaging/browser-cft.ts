@@ -1,12 +1,15 @@
-import { readdir } from "node:fs/promises";
-import { join, sep } from "node:path";
+import { existsSync } from "node:fs";
+import { readdir, rm } from "node:fs/promises";
+import { basename, join, sep } from "node:path";
 
 import { execOk } from "@life/server/src/core/proc";
 
-// Pinned Chrome for Testing (CfT) build metadata and bottom-up macOS signing helper for Life's isolated browser
-// (owner ruling of 30 Dec 2026: self-signed Chrome for Testing).
-// Privacy: build-time fetch of official Chrome for Testing archives from `storage.googleapis.com` carries no user data
-// (build machine IP only; SECURITY.md, "What leaves the Mac"). Off: do not run packaging builds.
+import { isMachOFile } from "./bundled-tools";
+
+// Pinned Chrome for Testing (CfT) build metadata, Widevine removal, and bottom-up macOS signing helper
+// for Life's isolated browser (owner ruling of 30 Dec 2026: self-signed Chrome for Testing).
+// Privacy: when invoked by packaging builds, fetches official Chrome for Testing archives from
+// `storage.googleapis.com` (build machine IP only, zero user data; SECURITY.md, "What leaves the Mac").
 
 export const CFT_VERSION = "159.0.8154.112";
 
@@ -38,41 +41,132 @@ export const CFT_ENTITLEMENTS_PLIST = `<?xml version="1.0" encoding="UTF-8"?>
 const depthOf = (path: string): number => path.split(sep).length;
 
 /**
- * Computes deterministic bottom-up macOS signing order for a Chrome for Testing `.app` bundle:
- * deepest libraries (`.dylib`/`.so`) first, then nested helper `.app` bundles, then `.framework` bundles,
- * then the outer `.app` bundle last so `codesign --verify --deep --strict` succeeds.
+ * Strips proprietary Widevine CDM directories from an unpacked Chrome for Testing bundle before signing.
+ * Widevine's license prohibits redistribution without a separate Google agreement.
  */
-export function macSignOrderOf(
-  appBundlePath: string,
-  entries: readonly string[]
-): string[] {
-  const libs = entries
-    .filter((p) => p.endsWith(".dylib") || p.endsWith(".so"))
-    .toSorted((a, b) => depthOf(b) - depthOf(a) || a.localeCompare(b));
-  const nestedApps = entries
-    .filter((p) => p !== appBundlePath && p.endsWith(".app"))
-    .toSorted((a, b) => depthOf(b) - depthOf(a) || a.localeCompare(b));
-  const frameworks = entries
-    .filter((p) => p.endsWith(".framework"))
-    .toSorted((a, b) => depthOf(b) - depthOf(a) || a.localeCompare(b));
-  return [...libs, ...nestedApps, ...frameworks, appBundlePath];
+export async function stripProprietaryComponents(
+  bundleRoot: string
+): Promise<string[]> {
+  const entries = await readdir(bundleRoot, {
+    recursive: true,
+    withFileTypes: true,
+  });
+  const removed: string[] = [];
+  for (const entry of entries) {
+    if (
+      entry.isDirectory() &&
+      !entry.isSymbolicLink() &&
+      entry.name === "WidevineCdm"
+    ) {
+      const target = join(entry.parentPath, entry.name);
+      if (existsSync(target)) {
+        await rm(target, { force: true, recursive: true });
+        removed.push(target);
+      }
+    }
+  }
+  return removed;
+}
+
+export interface MacSignInputs {
+  appBundlePath: string;
+  /** Standalone Mach-O executables and `.dylib`/`.so` libraries (excluding bundle main binaries signed with their `.app`). */
+  binaries: readonly string[];
+  frameworks: readonly string[];
+  nestedApps: readonly string[];
+}
+
+/**
+ * Computes deterministic bottom-up macOS signing order for a Chrome for Testing `.app` bundle:
+ * deepest standalone Mach-O binaries & libraries first (including `chrome_crashpad_handler`,
+ * `app_mode_loader`, `web_app_shortcut_copier`), then nested helper `.app` bundles, then `.framework`
+ * bundles, then the outer `.app` bundle last so notarization and `codesign --verify --deep --strict` pass.
+ */
+export function macSignOrderOf(inputs: MacSignInputs): string[] {
+  const byDepthDesc = (a: string, b: string) =>
+    depthOf(b) - depthOf(a) || a.localeCompare(b);
+  return [
+    ...new Set(inputs.binaries).values().toArray().toSorted(byDepthDesc),
+    ...new Set(inputs.nestedApps.filter((p) => p !== inputs.appBundlePath))
+      .values()
+      .toArray()
+      .toSorted(byDepthDesc),
+    ...new Set(inputs.frameworks).values().toArray().toSorted(byDepthDesc),
+    inputs.appBundlePath,
+  ];
 }
 
 export type SignRunner = (cmd: string[]) => Promise<string>;
 
-/** Recursively signs a Chrome for Testing `.app` bundle with Life's identity and verifies `--deep --strict`. */
+const isAppMainBinary = (filePath: string): boolean => {
+  const parts = filePath.split(sep);
+  const macOsIdx = parts.lastIndexOf("MacOS");
+  if (macOsIdx < 2 || macOsIdx !== parts.length - 2) {
+    return false;
+  }
+  return (
+    parts[macOsIdx - 1] === "Contents" &&
+    (parts[macOsIdx - 2] ?? "").endsWith(".app")
+  );
+};
+
+const isFrameworkMainBinary = (filePath: string): boolean => {
+  const name = basename(filePath);
+  const parent = basename(join(filePath, ".."));
+  return filePath.includes(".framework") && `${name}.framework` === parent;
+};
+
+/**
+ * Strips Widevine, recursively signs every non-symlink Mach-O executable, library, nested helper `.app`,
+ * `.framework`, and outer `.app` with Life's identity, and verifies `--deep --strict`.
+ */
 export async function signChromeForTestingMac(
   appBundlePath: string,
   identity: string,
   entitlementsPath: string,
   run: SignRunner = (cmd) => execOk(cmd, { timeout: 300_000 })
 ): Promise<void> {
+  await stripProprietaryComponents(appBundlePath);
+
   const rawEntries = await readdir(appBundlePath, {
     recursive: true,
     withFileTypes: true,
   });
-  const paths = rawEntries.map((entry) => join(entry.parentPath, entry.name));
-  const ordered = macSignOrderOf(appBundlePath, paths);
+  const binaries: string[] = [];
+  const nestedApps: string[] = [];
+  const frameworks: string[] = [];
+
+  for (const entry of rawEntries) {
+    if (entry.isSymbolicLink()) {
+      continue;
+    }
+    const fullPath = join(entry.parentPath, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name.endsWith(".app") && fullPath !== appBundlePath) {
+        nestedApps.push(fullPath);
+      } else if (entry.name.endsWith(".framework")) {
+        frameworks.push(fullPath);
+      }
+      continue;
+    }
+    if (entry.isFile()) {
+      if (
+        entry.name.endsWith(".dylib") ||
+        entry.name.endsWith(".so") ||
+        (!(isAppMainBinary(fullPath) || isFrameworkMainBinary(fullPath)) &&
+          (await isMachOFile(fullPath)))
+      ) {
+        binaries.push(fullPath);
+      }
+    }
+  }
+
+  const ordered = macSignOrderOf({
+    appBundlePath,
+    binaries,
+    frameworks,
+    nestedApps,
+  });
   const hardened =
     identity === "-" ? [] : ["--options", "runtime", "--timestamp"];
   for (const target of ordered) {

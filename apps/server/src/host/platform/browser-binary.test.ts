@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
@@ -59,7 +62,7 @@ describe("findLifeBrowser", () => {
 });
 
 describe("verifyLifeBrowser", () => {
-  test("macOS verifies Life Team ID FA22AU429R with --deep --strict and fails closed on non-zero or timeout", async () => {
+  test("macOS verifies Life Team ID FA22AU429R and CfT bundle identifier with --deep --strict and fails closed", async () => {
     const calls: { args: readonly string[]; file: string }[] = [];
     await verifyLifeBrowser("/state/browser/Google Chrome for Testing.app", {
       run: (file, args) => {
@@ -72,6 +75,7 @@ describe("verifyLifeBrowser", () => {
     expect(calls[0]?.file).toBe("/usr/bin/codesign");
     expect(calls[0]?.args.join(" ")).toContain("--deep --strict");
     expect(calls[0]?.args.join(" ")).toContain("FA22AU429R");
+    expect(calls[0]?.args.join(" ")).toContain("com.google.Chrome.for.Testing");
 
     await expect(
       verifyLifeBrowser("/state/browser/Google Chrome for Testing.app", {
@@ -88,23 +92,35 @@ describe("verifyLifeBrowser", () => {
     ).rejects.toThrow("couldn’t finish verifying");
   });
 
-  test("Windows verifies Authenticode signature and passes executable via env", async () => {
-    let seenPath: string | undefined;
-    await verifyLifeBrowser("C:\\LifeState\\browser\\chrome.exe", {
-      run: (_file, _args, env) => {
-        seenPath = env?.LIFE_BROWSER_PATH;
-        return 0;
-      },
-      windows: true,
-    });
-    expect(seenPath).toBe("C:\\LifeState\\browser\\chrome.exe");
+  test("Windows fails closed without a pinned SHA-256 and verifies exact SHA-256 match", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "life-cft-win-"));
+    const fakeExe = join(dir, "chrome.exe");
+    const content = Buffer.from("synthetic-chrome-for-testing-binary");
+    const digest = createHash("sha256").update(content).digest("hex");
+    try {
+      await writeFile(fakeExe, content);
 
-    await expect(
-      verifyLifeBrowser("C:\\LifeState\\browser\\chrome.exe", {
-        run: () => 1,
+      // No pinned hash configured -> fails closed.
+      await expect(
+        verifyLifeBrowser(fakeExe, { expectedWindowsSha256: "", windows: true })
+      ).rejects.toThrow("isn’t signed");
+
+      // Exact SHA-256 match passes.
+      await verifyLifeBrowser(fakeExe, {
+        expectedWindowsSha256: digest,
         windows: true,
-      })
-    ).rejects.toThrow("isn’t signed");
+      });
+
+      // Tampered/wrong hash fails closed.
+      await expect(
+        verifyLifeBrowser(fakeExe, {
+          expectedWindowsSha256: "0".repeat(64),
+          windows: true,
+        })
+      ).rejects.toThrow("isn’t signed");
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
   });
 });
 
