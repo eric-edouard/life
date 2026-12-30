@@ -7,7 +7,7 @@ import {
   T3TurnItem,
 } from "./t3-wire";
 
-// Whether a main session's Claude process may stay warm after its turn: only one with nothing left to act on its own.
+// Whether a full-power thread's process may stay warm after its turn: only one with nothing left to act on its own.
 
 /** T3's statuses of an item or a subagent that is over; any other, one Life doesn't know included, may still act. */
 const SETTLED = new Set(["cancelled", "completed", "failed", "interrupted"]);

@@ -51,7 +51,7 @@ Life does not run the models itself. It includes its own copy of the T3 server, 
 
    A new session starts when the old one is lost, full, or may contain words the owner deleted. It then receives the last 12 exchanges and the open work.
 
-   Other agents and read-only turns are always unloaded after a turn. See [Question answering](answer.md).
+   Full-power worker turns that end cleanly also stay loaded for about 2 minutes under the same checks, so a quick follow-up or card answer resumes faster. Read-only turns, turns that delegated a task, and any failed, stopped or non-quiet turn are always unloaded. See [Question answering](answer.md).
 
 2. **Assignment** (Stored on your computer): Stores one piece of work, the agent that has it, and the words that started it.
 

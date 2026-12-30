@@ -442,7 +442,7 @@ test("prompt suggestions: completed main-session turn ignores stale replay, capt
   expectOneDispatch(f, "provider-session.detach", { threadId: r.ref });
 });
 
-test("prompt suggestions: timeout keeps healthy main turn warm; unexpected new run and non-main turns detach cleanly", async () => {
+test("prompt suggestions: timeout keeps healthy main turn warm; unexpected new run detaches; workers skip suggestions and stay warm when full-power and quiet", async () => {
   // Healthy main-session turn timeout ends suggestion wait without detaching (warm reuse).
   const fTimeout = fakeT3({ promptSuggestionWaitMs: 25 });
   const rtTimeout = t3RuntimeOf(fTimeout.deps);
@@ -481,7 +481,7 @@ test("prompt suggestions: timeout keeps healthy main turn warm; unexpected new r
   await Bun.sleep(20);
   expectOneDispatch(fNewRun, "provider-session.detach", { threadId: r2.ref });
 
-  // Non-main-session turn launches without life-main- prefix and never subscribes.
+  // Healthy quiescent full-power worker launches without life-main- prefix, never subscribes, and stays warm.
   const fWorker = fakeT3({ promptSuggestionWaitMs: 5000 });
   const rtWorker = t3RuntimeOf(fWorker.deps);
   const rw = await rtWorker.start(
@@ -496,7 +496,20 @@ test("prompt suggestions: timeout keeps healthy main turn warm; unexpected new r
   expect(
     fWorker.calls.filter((c) => c.kind === "watchPromptSuggestion")
   ).toHaveLength(0);
-  expectOneDispatch(fWorker, "provider-session.detach", { threadId: rw.ref });
+  expect(dispatched(fWorker, "provider-session.detach")).toHaveLength(0);
+
+  // Read-only worker still strictly detaches.
+  const fReads = fakeT3({ promptSuggestionWaitMs: 5000 });
+  const rtReads = t3RuntimeOf(fReads.deps);
+  const rr = await rtReads.start(
+    agent({ id: "agt_r", isMainSession: false, power: "reads" }),
+    "Read only work"
+  );
+  fReads.run(rr.ref, "id_2", "running");
+  fReads.run(rr.ref, "id_2", "completed");
+  await rr.ended;
+  await Bun.sleep(10);
+  expectOneDispatch(fReads, "provider-session.detach", { threadId: rr.ref });
 });
 
 test("warm main-session lifecycle: healthy turn stays warm; non-quiescent disarm, unexpected post-turn run, and failed unload all fail closed", async () => {
