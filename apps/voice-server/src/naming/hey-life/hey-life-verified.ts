@@ -553,19 +553,29 @@ export async function hearVerifiedHeyLife(
 /** The phone's audio opens 1.5 s before the mark (`wakePreRollSeconds`), which can land 0.5 s before a greeting. */
 const GREETING_BY_S = 2;
 // Only the phone's final wake check has both an acoustic trigger and an owner check.
-// English /laɪ/ with a nearby voiceless ending. Leave passive hearing and previews exact.
-const CLOSE_NAME = /^(?:like|light|lice)(?=[,.!?]*$)/i;
+// English /laɪ/ with a nearby ending (including voiced "live", which ASR often emits for "Life"). Leave passive hearing and previews exact.
+const CLOSE_NAME = /^(?:like|light|lice|live)(?=[,.!?]*$)/i;
+const STUTTER_GREETING = /^(?:hey|hej|hei|hé|hay|ey)[,.!?]*$/i;
 function recoveredGreetingOf(
   heard: Heard,
   check: Switches["heyLifeCheck"]
 ): HeyLifeCandidates | undefined {
-  const [greeting, name, ...rest] = heard.words;
+  // Allow one stuttered greeting ("Hey Hey live, ...") at the start of the clip, never an unrelated lead-in word.
+  const offset =
+    heard.words.length >= 3 &&
+    STUTTER_GREETING.test(heard.words[0]?.text.trim() ?? "") &&
+    STUTTER_GREETING.test(heard.words[1]?.text.trim() ?? "")
+      ? 1
+      : 0;
+  const greeting = heard.words[offset];
+  const name = heard.words[offset + 1];
+  const rest = heard.words.slice(offset + 2);
   if (
     !greeting ||
     !name ||
     greeting.start > GREETING_BY_S ||
     !CLOSE_NAME.test(name.text.trim()) ||
-    wakes().wake.test(joinedOf(heard.words).text)
+    anchoredWakeOf(joinedOf(heard.words).text) !== undefined
   ) {
     return undefined;
   }
