@@ -158,6 +158,9 @@ more case of `pageOf` (`App.kt`).
   asks for it, which shows exactly that. The iPhone's Try again (`retried`) answers that card from the first one instead.
 - Out of reach, only his word about himself waits (`AnswerQueue`); a send, a sign-in, a check of him or a draft's change is off
   (`SendTap`).
+- A chat draft is changed in its chat's composer (`DraftEditorField`, on the chat page and the draft's own): it has no send path, so
+  nothing typed there can go to the person. Words said for a draft stay with it (`isPinnedTarget`), and those of a draft that
+  went wait in `ComposerStore.stranded` to be copied. Which draft his own message removes is `ComposerStore.removes`.
 - A draft he discards leaves every page at once, and `Discards` gives it to Life only once its Undo is over or he leaves the app: an
   Undo reverses nothing. Then his answer's own state says whether it is gone. Life's record of an answer takes the phone's copy
   away (`Answers.saw`), so a card he opens again from another device is open here.
