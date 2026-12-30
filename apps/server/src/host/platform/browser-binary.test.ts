@@ -92,29 +92,39 @@ describe("verifyLifeBrowser", () => {
     ).rejects.toThrow("couldn’t finish verifying");
   });
 
-  test("Windows fails closed without a pinned SHA-256 and verifies exact SHA-256 match", async () => {
+  test("Windows fails closed without pinned hashes and verifies both chrome.exe and chrome.dll", async () => {
     const dir = await mkdtemp(join(tmpdir(), "life-cft-win-"));
     const fakeExe = join(dir, "chrome.exe");
-    const content = Buffer.from("synthetic-chrome-for-testing-binary");
-    const digest = createHash("sha256").update(content).digest("hex");
+    const fakeDll = join(dir, "chrome.dll");
+    const exeBytes = Buffer.from("synthetic-chrome-for-testing-exe");
+    const dllBytes = Buffer.from("synthetic-chrome-for-testing-dll");
+    const exeDigest = createHash("sha256").update(exeBytes).digest("hex");
+    const dllDigest = createHash("sha256").update(dllBytes).digest("hex");
     try {
-      await writeFile(fakeExe, content);
+      await writeFile(fakeExe, exeBytes);
+      await writeFile(fakeDll, dllBytes);
 
-      // No pinned hash configured -> fails closed.
+      // Empty pin map -> fails closed.
       await expect(
-        verifyLifeBrowser(fakeExe, { expectedWindowsSha256: "", windows: true })
+        verifyLifeBrowser(fakeExe, { expectedWindowsFiles: {}, windows: true })
       ).rejects.toThrow("isn’t signed");
 
-      // Exact SHA-256 match passes.
+      // Exact match on both chrome.exe and chrome.dll passes.
       await verifyLifeBrowser(fakeExe, {
-        expectedWindowsSha256: digest,
+        expectedWindowsFiles: {
+          "chrome.dll": dllDigest,
+          "chrome.exe": exeDigest,
+        },
         windows: true,
       });
 
-      // Tampered/wrong hash fails closed.
+      // Tampered chrome.dll fails closed even when chrome.exe matches.
       await expect(
         verifyLifeBrowser(fakeExe, {
-          expectedWindowsSha256: "0".repeat(64),
+          expectedWindowsFiles: {
+            "chrome.dll": "0".repeat(64),
+            "chrome.exe": exeDigest,
+          },
           windows: true,
         })
       ).rejects.toThrow("isn’t signed");
