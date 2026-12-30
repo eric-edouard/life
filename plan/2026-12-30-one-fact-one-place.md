@@ -59,6 +59,11 @@ Plan review of `00b6603b38`: reshape, four blockers (where a gone plugin is reme
 
 Later, only when next touched: reminders and plugin chat out of `main-session/`, send routing out of `RootView`, one judge of "what is broken", files of bridged chats as payment evidence.
 
+## Found on the way
+
+- **A plugin edited after approval keeps its approval** (there before this work). `plugins/state.json` remembers an install id, not what was approved, so a changed `capabilities` or `permissions.memoryRead` takes effect at the plugin's next start with no new card. Not started: asking again is a new approval rule, so it is the owner's to choose.
+- Eleven or more capabilities, only reachable with duplicates, show the wrong sentence. Fix when that file is next touched.
+
 ## Dropped
 
 - The Mac release filter: `2026-12-29-mac-follows-production.md` deletes that code.
@@ -73,7 +78,7 @@ Not in this work until he answers: deleting the behaviour baseline (after its un
 
 - [x] Plan review · M0
 - [ ] Memory survives a gone plugin · A
-- [ ] Plugins declare · B (#6731, in review)
+- [x] Plugins declare · B (#6731, merged as `e6e5d79d97`)
 - [x] Agent facts · C (#6730, merged as `1377983b24`)
 - [ ] Phones say what is true · D
 - [ ] Wave 2 · E to H
