@@ -224,7 +224,7 @@ struct ChatPageSends: View {
         guard let text = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty, text != original else {
             return nil
         }
-        let into = messaging.list.read.value?.owner?.translateInto ?? "en"
+        let into = messaging.list.read.value?.owner.translateInto ?? "en"
         return ChatTranslation(
             translation: ChatMessage.Translation(into: into, text: text), original: original, ink: look.ink(.sent))
     }
