@@ -523,10 +523,10 @@ private struct LiveVoiceBarReveal: Layout, Animatable {
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        guard let child = subviews.first else { return .zero }
+        // Always the field's width, so the bar opens upward alone and its sides are never cut.
         let width = proposal.width ?? 320
         let t = min(max(progress, 0), 1)
-        if t == 0 { return CGSize(width: width, height: 0) }
+        guard t > 0, let child = subviews.first else { return CGSize(width: width, height: 0) }
         let full = child.sizeThatFits(.init(width: width, height: nil))
         return CGSize(width: width, height: full.height * t)
     }
