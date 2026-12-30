@@ -11894,10 +11894,10 @@
       "count": 4
     },
     "typescript/no-unsafe-assignment": {
-      "count": 5
+      "count": 4
     },
     "typescript/no-unsafe-member-access": {
-      "count": 6
+      "count": 5
     },
     "typescript/no-unsafe-return": {
       "count": 1

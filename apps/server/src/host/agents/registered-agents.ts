@@ -569,7 +569,8 @@ async function readPeopleRows(people: People, since: string) {
     const guesses = candidates.flatMap(([, g]) => {
       const live = g.evidence.filter(
         (e) =>
-          !isGone(e.unit, d) && !deletedEvidence.has(quoteKeyOf(e.unit, e.quote))
+          !isGone(e.unit, d) &&
+          !deletedEvidence.has(quoteKeyOf(e.unit, e.quote))
       );
       return g.evidence.length > 0 && live.length === 0
         ? []

@@ -91,6 +91,26 @@ const infoOf = async (bundle: string, key: string): Promise<string> =>
     ])
   ).trim();
 
+/** Names `app` and every bundle in it `version`: iOS wants an extension's and a Watch app's to match. Sign it after. */
+const setMarketingVersion = async (
+  app: string,
+  version: string
+): Promise<void> => {
+  const bundles = await signedBundlesOf(app);
+  await Promise.all(
+    bundles.map((bundle) =>
+      execOk([
+        "/usr/bin/plutil",
+        "-replace",
+        "CFBundleShortVersionString",
+        "-string",
+        version,
+        join(bundle, "Info.plist"),
+      ])
+    )
+  );
+};
+
 const entitlementsFor = async (
   bundle: string,
   declared: Map<string, string>
@@ -619,6 +639,7 @@ export {
   NoPhoneArchive,
   runCompileCommand,
   runIdOf,
+  setMarketingVersion,
   signAdHoc,
   signedBundlesOf,
   verifyExportedEntitlements,

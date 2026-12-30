@@ -28,6 +28,7 @@ import {
   finishRun,
   isStampOf,
   runIdOf,
+  setMarketingVersion,
   signedBundlesOf,
 } from "./phone-ci-archive";
 import { LaunchCheckFailed } from "./phone-launch-check";
@@ -255,6 +256,36 @@ describe("phone archive", () => {
       }
     );
   });
+
+  it.skipIf(process.platform !== "darwin")(
+    "the app and everything in it take the release's version, so iOS takes it over TestFlight's",
+    async () => {
+      await withScratchDir("life-version-", async (dir) => {
+        const app = join(dir, "Life.app");
+        const plists = [
+          "Info.plist",
+          "PlugIns/A.appex/Info.plist",
+          "Watch/W.app/Info.plist",
+          "Watch/W.app/PlugIns/B.appex/Info.plist",
+        ].map((path) => join(app, path));
+        await Promise.all(
+          plists.map((plist) =>
+            Bun.write(
+              plist,
+              '<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>1.0</string></dict></plist>'
+            )
+          )
+        );
+        await setMarketingVersion(app, "1.8.1");
+        const named = await Promise.all(
+          plists.map((plist) => Bun.file(plist).text())
+        );
+        expect(
+          named.map((text) => text.includes("<string>1.8.1</string>"))
+        ).toStrictEqual([true, true, true, true]);
+      });
+    }
+  );
 });
 
 describe("phone build on GitHub", () => {
