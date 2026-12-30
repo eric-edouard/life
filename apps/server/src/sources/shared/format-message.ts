@@ -213,9 +213,14 @@ function fencedCodeSpansOf(text: string): [number, number][] {
   return excluded;
 }
 
-function markdownLinkEndAt(text: string, bracketStart: number): number {
+function markdownLinkEndAt(
+  text: string,
+  bracketStart: number,
+  isImage: boolean
+): number {
   const cb = findMatchingBracket(text, bracketStart);
-  if (cb <= bracketStart || text[cb + 1] !== "(") {
+  const minClose = bracketStart + (isImage ? 0 : 1);
+  if (cb <= minClose || text[cb + 1] !== "(") {
     return -1;
   }
   const cp = findBalancedParen(text, cb + 1);
@@ -247,10 +252,10 @@ function inlineExcludedSpansOf(
         continue;
       }
     }
-    const bracketAt =
-      text[i] === "!" && text[i + 1] === "[" ? i + 1 : text[i] === "[" ? i : -1;
+    const isImage = text[i] === "!" && text[i + 1] === "[";
+    const bracketAt = isImage ? i + 1 : text[i] === "[" ? i : -1;
     if (bracketAt !== -1) {
-      const end = markdownLinkEndAt(text, bracketAt);
+      const end = markdownLinkEndAt(text, bracketAt, isImage);
       if (end !== -1) {
         excluded.push([i, end]);
         i = end;

@@ -450,7 +450,7 @@ interface DelimRule {
   delim: string;
   kind: "bold" | "italic" | "spoiler" | "strikethrough";
   mode?: FormattingSyntax;
-  wordBoundary: boolean | "whatsapp";
+  wordBoundary: boolean;
 }
 
 const DELIM_RULES: readonly DelimRule[] = [
@@ -481,9 +481,7 @@ function tryDelimitedRule(
   if (delim.length === 1 && s[i + 1] === delim) {
     return undefined;
   }
-  const needBoundary =
-    rule.wordBoundary === true ||
-    (rule.wordBoundary === "whatsapp" && syntax === "whatsapp");
+  const needBoundary = rule.wordBoundary;
   if (needBoundary && !isWordBoundaryBefore(s, i)) {
     return undefined;
   }
