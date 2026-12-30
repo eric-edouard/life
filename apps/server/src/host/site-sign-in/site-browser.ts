@@ -1,8 +1,6 @@
 import type { ChildProcess } from "node:child_process";
 import { spawn } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { rm } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { z } from "zod";
@@ -14,6 +12,7 @@ import { errorOf } from "../../core/log-line";
 import { verifyLifeBrowser } from "../platform/browser-binary";
 import type { Listen, Send } from "../platform/browser-pipe";
 import { attachToPage, pipeOf } from "../platform/browser-pipe";
+import { makeThrowawayProfile } from "../platform/throwaway-profile";
 
 // The browser Life signs in with and reads his kept sign-ins in: Life's own, invisible, on a pipe
 // (`--remote-debugging-pipe`), never a port, so no other process can attach, held to one exact HTTPS origin. The browser
@@ -371,8 +370,7 @@ export const launchSiteBrowser = async (
   if (shouldAbort?.() === true) {
     throw new Error("sign-in session was revoked");
   }
-  const profile =
-    profileDir ?? (await mkdtemp(join(tmpdir(), "life-sign-in-")));
+  const profile = profileDir ?? makeThrowawayProfile("signin");
   let isGone = false;
   let closing: Promise<void> | undefined;
   let proc: ChildProcess | undefined;
