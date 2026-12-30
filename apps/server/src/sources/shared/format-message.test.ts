@@ -611,6 +611,25 @@ describe("AST mention and link safety", () => {
       'https://example.org/a(b)/@Sam hi <a href="https://matrix.to/#/@li_sam:life.local">@Sam</a>'
     );
 
+    // Empty-label `[](@Sam)` is not a valid Markdown link so `@Sam` stays visible in preserveLiteral mode,
+    // whereas an empty-alt image `![](@Sam)` still excludes its destination.
+    const emptyLabelOut = textContentOf(
+      {
+        chat: "!li",
+        mentions: [{ name: "Sam", sender: "sam" }],
+        preserveLiteral: true,
+        text: "![](@Sam) [](@Sam)",
+      },
+      {
+        features: LINKEDIN_ROOM,
+        syntax: "markdown",
+        users: ["@li_sam:life.local"],
+      }
+    );
+    expect(emptyLabelOut.formatted_body).toBe(
+      '![](@Sam) [](<a href="https://matrix.to/#/@li_sam:life.local">@Sam</a>)'
+    );
+
     // Rich delivery with formatting delimiters inside a bare URL keeps URL atomic and links only the visible mention
     const delimUrl = "https://example.org/a**b**/@Sam hi @Sam";
     const delimOut = textContentOf(

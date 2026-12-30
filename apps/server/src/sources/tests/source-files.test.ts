@@ -42,6 +42,12 @@ const SHARED_SOURCE_FILES: Record<string, string> = {
     "How long a file of a size is waited for, shared by every send path.",
   "format-message":
     "Shared outgoing message formatting and capability downgrading across messaging sources.",
+  "format-message-blocks":
+    "Block-level markup parser behind shared outgoing message formatting.",
+  "format-message-inline":
+    "Inline AST types, URL safety checks, and inline markup parser behind shared outgoing message formatting.",
+  "format-message-render":
+    "Plain-text, native wire body, and capability-gated HTML renderers behind shared outgoing message formatting.",
   networks: "Static messaging network metadata shared by host and memory.",
   normalize:
     "Canonical parsers every adapter composes (Apple time, phone digits, mail ids, MIME, accounts).",
