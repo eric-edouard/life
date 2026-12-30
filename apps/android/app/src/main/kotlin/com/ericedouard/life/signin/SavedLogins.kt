@@ -154,6 +154,52 @@ class SavedLogins(
     suspend fun delete(login: SavedLogin): Boolean =
         withContext(Dispatchers.IO) { change { kept -> kept.filterNot { it.isFor(login.site, login.account) } } }
 
+    /** Saves a bounded batch of validated imported logins into this phone's Keystore-backed store. */
+    suspend fun importBatch(
+        candidates: List<ImportCandidate>,
+        conflictPolicy: ImportConflictPolicy = ImportConflictPolicy.KeepExisting,
+    ): ImportBatchResult {
+        if (candidates.isEmpty()) return ImportBatchResult(0, 0, 0, 0)
+        if (!hasScreenLock()) return ImportBatchResult(0, 0, 0, candidates.size)
+        val existingIds = list().map { "${it.site}|${it.account}" }.toMutableSet()
+        val seen = mutableSetOf<String>()
+        var saved = 0
+        var updated = 0
+        var skipped = 0
+        var failed = 0
+
+        for (candidate in candidates) {
+            if (!seen.add(candidate.id)) {
+                skipped += 1
+                continue
+            }
+            val exists = candidate.id in existingIds
+            if (exists && conflictPolicy == ImportConflictPolicy.KeepExisting) {
+                skipped += 1
+                continue
+            }
+            val ok = try {
+                val cipher = withContext(Dispatchers.IO) { cipherToSave() }
+                check("Save your login for ${candidate.site}", cipher) is Outcome.Passed && withContext(Dispatchers.IO) {
+                    cipher.updateAAD(boundTo(candidate.site, candidate.account))
+                    val sealed = Base64.getEncoder().encodeToString(cipher.iv + cipher.doFinal(candidate.password.toByteArray()))
+                    change { kept -> kept.filterNot { it.isFor(candidate.site, candidate.account) } + SavedLogin(candidate.site, candidate.account, sealed) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
+            if (ok) {
+                if (exists) updated += 1 else saved += 1
+                existingIds += candidate.id
+            } else {
+                failed += 1
+            }
+        }
+        return ImportBatchResult(saved, updated, skipped, failed)
+    }
+
     /** Whether what he saved went with the phone's screen lock, until he saves again. */
     val wereLost: Boolean get() = prefs.getBoolean(WERE_LOST, false)
 

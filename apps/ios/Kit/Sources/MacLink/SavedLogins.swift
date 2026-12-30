@@ -223,6 +223,58 @@ public struct SavedLogin: Identifiable, Hashable, Sendable {
             == errSecSuccess
     }
 
+    /// Saves a bounded batch of validated imported logins into this device's Keychain.
+    /// Defaults to keeping existing `(origin, account)` entries unless `.replaceExisting` is chosen.
+    /// Never rolls back unrelated logins on partial failure; returns exact write counts.
+    public func importBatch(
+        _ candidates: [ImportCandidate],
+        conflictPolicy: ImportConflictPolicy = .keepExisting,
+        reason: String
+    ) async -> ImportBatchResult {
+        guard !candidates.isEmpty else {
+            return ImportBatchResult(saved: 0, updated: 0, skipped: 0, failed: 0)
+        }
+        guard hasPasscode() else {
+            return ImportBatchResult(saved: 0, updated: 0, skipped: 0, failed: candidates.count)
+        }
+        var existingById = Dictionary(uniqueKeysWithValues: list().map { ($0.id, $0) })
+        var seen = Set<String>()
+        var saved = 0
+        var updated = 0
+        var skipped = 0
+        var failed = 0
+
+        for candidate in candidates {
+            guard seen.insert(candidate.id).inserted else {
+                skipped += 1
+                continue
+            }
+            if let existing = existingById[candidate.id] {
+                switch conflictPolicy {
+                case .keepExisting:
+                    skipped += 1
+                case .replaceExisting:
+                    let ok = await Self.write(
+                        items, origin: candidate.origin, account: candidate.account, password: candidate.password,
+                        replacing: existing.ref, reason: reason)
+                    if ok { updated += 1 } else { failed += 1 }
+                }
+            } else {
+                let ok = await Self.write(
+                    items, origin: candidate.origin, account: candidate.account, password: candidate.password,
+                    replacing: nil, reason: reason)
+                if ok {
+                    saved += 1
+                    existingById[candidate.id] = SavedLogin(
+                        origin: candidate.origin, account: candidate.account, ref: Data())
+                } else {
+                    failed += 1
+                }
+            }
+        }
+        return ImportBatchResult(saved: saved, updated: updated, skipped: skipped, failed: failed)
+    }
+
     // MARK: Queries
 
     /// Every item of the class (no other code in the app uses it), attributes and handles only.
