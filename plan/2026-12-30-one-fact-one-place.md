@@ -56,7 +56,7 @@ Plan review of `00b6603b38`: reshape, four blockers (where a gone plugin is reme
 - **F. Move stages**: the server sends its labels; the Mac window and Windows page draw them.
 - **G. Helper Mac**: the photo limits, config reply and heartbeat are typed once.
 - **H. Tidy**: `createStatusReads` takes named dependencies; `LifeSettingsUI` views move into the app; setting names of the two phones agree under a gate; dead paths in `AGENTS.md` and `openspec/`, and the path gate covers `openspec/` and `plan/`.
-- **I. Close the three known gaps** of the deletion gate: `mentions`, `verdicts.jsonl`, `unresolved.jsonl` honour a deletion at read; `KNOWN_GAPS` ends empty. Strict. After A.
+- **I. Close the known gaps** of the deletion gate, first of this wave: `people-inferred.jsonl` (a guessed person's card can carry the quote its guess rests on, with no deletion check), `supersessions.jsonl` (`why`), `verdicts.jsonl`, `unresolved.jsonl`, `mentions`. Each honours a deletion at read; `KNOWN_GAPS` ends empty. Strict. After A.
 
 Later, only when next touched: reminders and plugin chat out of `main-session/`, send routing out of `RootView`, one judge of "what is broken", files of bridged chats as payment evidence.
 
@@ -64,7 +64,7 @@ Later, only when next touched: reminders and plugin chat out of `main-session/`,
 
 - **A plugin edited after approval keeps its approval** (there before this work). `plugins/state.json` remembers an install id, not what was approved, so a changed `capabilities` or `permissions.memoryRead` takes effect at the plugin's next start with no new card. Not started: asking again is a new approval rule, so it is the owner's to choose.
 - **`mentions` keeps message text after a deletion** (`memory/people/mentions.ts`, there before this work). Its readers use only who was mentioned and counts, so no deleted words were found to reach a screen or a model; a deleted message can still count as a mention. A3 lists it as a known gap.
-- **Two more stores ignore deletions** (review of #6732, there before this work): the topic tags of a deleted conversation (`verdicts.jsonl`) still count in a person's "Often talk about" and on area pages, and a name Life could not place (`unresolved.jsonl`) is read without checking its unit. Listed as known gaps by A3's gate; item I closes all three.
+- **Two more stores ignore deletions** (review of #6732, there before this work): the topic tags of a deleted conversation (`verdicts.jsonl`) still count in a person's "Often talk about" and on area pages, and a name Life could not place (`unresolved.jsonl`) is read without checking its unit. Listed as known gaps by A3's gate, with `people-inferred.jsonl` and `supersessions.jsonl`; item I closes them.
 - Eleven or more capabilities, only reachable with duplicates, show the wrong sentence. Fix when that file is next touched.
 
 ## Dropped
