@@ -349,6 +349,8 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func readOnePasswordStatus() -> VaultOnePassword.Status { Self.noOnePassword }
     func connectOnePassword(_: VaultOnePassword.Connect) -> VaultOnePassword.Status { Self.noOnePassword }
     func disconnectOnePassword() -> VaultOnePassword.Status { Self.noOnePassword }
+    func readRetainedSessions() -> [SiteSignIn.RetainedSession] { [] }
+    func revokeRetainedSession(id _: String) -> SiteSignIn.RevokeSessionOutcome { .init(deleted: true, pending: false) }
     var hostBackupRead: @Sendable () async throws -> HostBackup = { HostBackup(folders: []) }
     var hostBackupStart: @Sendable (String) async throws -> String = { _ in "made-up" }
     var hostBackupKeySaved: @Sendable (String) async throws -> Void = { _ in }

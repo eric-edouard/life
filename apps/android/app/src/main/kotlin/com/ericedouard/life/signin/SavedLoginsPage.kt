@@ -55,6 +55,7 @@ internal fun SavedLoginsPage(app: App) = PageFrame(app, "Saved logins", field = 
         var hasComputerPassword by remember { mutableStateOf(false) }
         ComputerPasswordPart(app) { hasComputerPassword = it }
         SavedOnPhonePart(app, hasComputerPassword)
+        RetainedSessionsPart(app)
         OnePasswordPart(app)
     }
 }
@@ -192,6 +193,68 @@ private fun SavedOnPhonePart(app: App, hasComputerPassword: Boolean) {
                 scope.launch { read() }
             },
         )
+    }
+}
+
+/** Explicitly opted-in retained browser sessions kept on his computer (`GET /sign-in/sessions`, `POST /sign-in/sessions/revoke`). */
+@Composable
+private fun RetainedSessionsPart(app: App) {
+    val scope = rememberCoroutineScope()
+    var sessions by remember { mutableStateOf<List<RetainedSession>>(emptyList()) }
+    var toRevoke by remember { mutableStateOf<RetainedSession?>(null) }
+    var statusLine by remember { mutableStateOf<String?>(null) }
+    var isProblem by remember { mutableStateOf(false) }
+
+    suspend fun read() {
+        val api = app.store.api() ?: return
+        sessions = try {
+            api.readRetainedSessions()
+        } catch (_: LifeError) {
+            currentCoroutineContext().ensureActive()
+            emptyList()
+        }
+    }
+
+    WhileInFront { read() }
+    if (sessions.isEmpty() && statusLine == null) return
+    if (sessions.isNotEmpty()) {
+        PlainRow("Signed in on your computer", null)
+        sessions.forEach { session ->
+            val detail = if (session.state == "revoking") "${session.account} · Signing out…" else session.account
+            PlainRow(
+                session.siteLabel,
+                detail,
+                trailing = { RowButton("Sign out", "${session.account} on ${session.siteLabel}") { toRevoke = session } },
+            )
+        }
+    }
+    statusLine?.let { Said(it, isProblem = isProblem) }
+    toRevoke?.let { session ->
+        AreYouSure(
+            "Sign out on your computer?",
+            "${session.account} on ${session.siteLabel}",
+            "Sign out",
+            isDestructive = true,
+        ) { isYes ->
+            toRevoke = null
+            if (isYes) scope.launch {
+                val api = app.store.api() ?: return@launch
+                try {
+                    val outcome = api.revokeRetainedSession(session.id)
+                    isProblem = false
+                    statusLine = if (outcome.pending) {
+                        "Signing out of ${session.siteLabel} will finish once the browser closes."
+                    } else {
+                        null
+                    }
+                    read()
+                } catch (_: LifeError) {
+                    currentCoroutineContext().ensureActive()
+                    isProblem = true
+                    statusLine = "Life couldn’t sign out of ${session.siteLabel}. Try again."
+                }
+            }
+        }
     }
 }
 

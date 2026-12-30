@@ -3,6 +3,7 @@ package com.ericedouard.life.signin
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -11,6 +12,7 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SecureTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
@@ -21,6 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.platform.LocalAutofillManager
@@ -50,7 +53,16 @@ import kotlinx.coroutines.flow.drop
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SignInForm(ref: String, need: Need, flow: Flow, signIns: SiteSignIns, isOutOfReach: Boolean, refresh: () -> Unit) {
+fun SignInForm(
+    ref: String,
+    need: Need,
+    flow: Flow,
+    signIns: SiteSignIns,
+    isOutOfReach: Boolean,
+    refresh: () -> Unit,
+    staySignedIn: Boolean = false,
+    onStaySignedInChange: (Boolean) -> Unit = {},
+) {
     val site = need.signInSite ?: return
     val brand = Brand.current
     val autofill = LocalAutofillManager.current
@@ -73,7 +85,13 @@ fun SignInForm(ref: String, need: Need, flow: Flow, signIns: SiteSignIns, isOutO
     }
     fun send() {
         val typed = taken(password) ?: return
-        signIns.signIn(ref, need, account.text.trim().toString().takeIf { it.isNotEmpty() && it != need.signInAccount }, typed)
+        signIns.signIn(
+            ref,
+            need,
+            account.text.trim().toString().takeIf { it.isNotEmpty() && it != need.signInAccount },
+            typed,
+            staySignedIn = staySignedIn,
+        )
     }
     fun verify() { taken(code)?.let { signIns.enterCode(ref, it.trim()) } }
 
@@ -102,6 +120,14 @@ fun SignInForm(ref: String, need: Need, flow: Flow, signIns: SiteSignIns, isOutO
                 keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
                 onKeyboardAction = { send() }, shape = RoundedCornerShape(Brand.panel), colors = fieldColors(),
             )
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BasicText("Stay signed in on your computer", style = body(brand.ink))
+                Switch(checked = staySignedIn, onCheckedChange = onStaySignedInChange, enabled = !isOutOfReach)
+            }
             if (password.text.isNotBlank() && !isOutOfReach) Pill("Sign in", primary = true, Modifier.fillMaxWidth(), onClick = ::send)
         } else {
             TextField(
@@ -117,7 +143,9 @@ fun SignInForm(ref: String, need: Need, flow: Flow, signIns: SiteSignIns, isOutO
             }
         }
         BasicText(
-            if (need.interactive == true) {
+            if (staySignedIn) {
+                "Your password goes only to $site, through your computer. Life will keep you signed in to $site on your computer until you sign out in Settings."
+            } else if (need.interactive == true) {
                 "Your password goes only to $site, through your computer. Signing in lets Life act on $site for this task. Life keeps your password only if you tap Save, on this phone."
             } else {
                 "Your password goes only to $site, through your computer. Life keeps it only if you tap Save, on this phone."

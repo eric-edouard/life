@@ -18,6 +18,8 @@ struct SavedLoginsPage: View {
     /// The paired computer's password is kept here: its one row, to delete it.
     @State private var isPasswordKept = false
     @State private var importStatusLine: String?
+    @State private var retainedSessions: [SiteSignIn.RetainedSession] = []
+    @State private var sessionErrorLine: String?
 
     var body: some View {
         let count = shown?.count ?? life.savedLogins.list().count
@@ -57,6 +59,17 @@ struct SavedLoginsPage: View {
             if let importStatusLine {
                 SettingsNoteLine(text: importStatusLine)
             }
+            if !retainedSessions.isEmpty {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                    Text("Signed in on your computer")
+                        .font(.bodyStrong).foregroundStyle(Palette.fg)
+                        .padding(.top, Metrics.Spacing.l)
+                    ForEach(retainedSessions, content: retainedSessionRow)
+                }
+            }
+            if let sessionErrorLine {
+                SettingsNoteLine(text: sessionErrorLine)
+            }
             SettingsRowButton(
                 title: "1Password", detail: onePassword,
                 tile: ProductTile(product: .onePassword, name: "1Password", isOn: status?.connected != false),
@@ -91,7 +104,48 @@ struct SavedLoginsPage: View {
     private func read() async {
         isReading = true
         do { status = try await life.readOnePasswordStatus() } catch { status = nil }
+        do {
+            retainedSessions = try await life.readRetainedSessions()
+            sessionErrorLine = nil
+        } catch {
+            retainedSessions = []
+        }
         isReading = false
+    }
+
+    private func retainedSessionRow(_ session: SiteSignIn.RetainedSession) -> some View {
+        let host = URL(string: session.origin)?.host ?? session.siteLabel
+        let detail = session.state == "revoking" ? "\(session.account) · Signing out…" : session.account
+        return HStack(spacing: Metrics.Spacing.m) {
+            ProductTile(product: KnownProduct(host: host), name: session.siteLabel)
+            SettingsRowWords(title: session.siteLabel, detail: detail, isFlagged: false)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            deleteKey("Sign out of \(session.siteLabel)") { confirmRevoke(session) }
+        }
+        .frame(minHeight: Metrics.Settings.row)
+    }
+
+    private func confirmRevoke(_ session: SiteSignIn.RetainedSession) {
+        door.open(
+            .confirm(
+                .init(
+                    title: "Sign out on your computer?",
+                    message: "\(session.account) on \(session.siteLabel)",
+                    action: "Sign out", isDestructive: true
+                ) {
+                    Task {
+                        do {
+                            let outcome = try await life.revokeRetainedSession(id: session.id)
+                            sessionErrorLine =
+                                outcome.pending
+                                ? "Signing out of \(session.siteLabel) will finish once the browser closes."
+                                : nil
+                            retainedSessions = try await life.readRetainedSessions()
+                        } catch {
+                            sessionErrorLine = "Life couldn't sign out of \(session.siteLabel). Try again."
+                        }
+                    }
+                }), zoom: .system)
     }
 
     private var passwordRow: some View {

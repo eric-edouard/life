@@ -1,7 +1,10 @@
 package com.ericedouard.life.signin
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -10,6 +13,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -20,6 +24,7 @@ import com.ericedouard.life.signin.SiteSignIns.Flow
 import com.ericedouard.life.signin.SiteSignIns.Step
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
+import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
 
@@ -44,6 +49,7 @@ fun SignInPart(
     val picks = found.matches.size + kept.size
     // A login he taps ends the one he was typing.
     var taps by remember(card.ref) { mutableIntStateOf(0) }
+    var staySignedIn by remember(card.ref) { mutableStateOf(false) }
     if (isChoosing) {
         // Their names are his, offered before any form is open.
         if (picks > 0 && flow == null) OutOfRecents()
@@ -58,13 +64,23 @@ fun SignInPart(
         kept.forEach { login ->
             Pill(login.words, primary = isPick && flow == null && picks == 1, Modifier.fillMaxWidth()) {
                 taps++
-                signIns.signInWith(card, need, login)
+                signIns.signInWith(card, need, login, staySignedIn)
             }
         }
         found.matches.forEach { match ->
             Pill(match.words, primary = isPick && flow == null && picks == 1, Modifier.fillMaxWidth()) {
                 taps++
-                signIns.signInWith(card, match)
+                signIns.signInWith(card, match, staySignedIn)
+            }
+        }
+        if (picks > 0 && flow == null) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BasicText("Stay signed in on your computer", style = body(Brand.current.ink))
+                Switch(checked = staySignedIn, onCheckedChange = { staySignedIn = it })
             }
         }
         found.error?.let {
@@ -72,7 +88,18 @@ fun SignInPart(
             Pill("Try again", primary = false) { tries++ }
         }
     }
-    if (flow != null) key(taps) { SignInForm(card.ref, need, flow, signIns, isOutOfReach, refresh) }
+    if (flow != null) key(taps) {
+        SignInForm(
+            card.ref,
+            need,
+            flow,
+            signIns,
+            isOutOfReach,
+            refresh,
+            staySignedIn = staySignedIn,
+            onStaySignedInChange = { staySignedIn = it },
+        )
+    }
     else if (!isOutOfReach) {
         Pill(option.label, primary = isPick && picks == 0, Modifier.fillMaxWidth()) { signIns.open(card) }
     }

@@ -12,9 +12,14 @@ public enum SiteSignIn {
         public let cardVersion: String
         public let account: String?
         public let password: String
+        public let staySignedIn: Bool?
 
-        public init(ref: String, cardVersion: String, account: String?, password: String) {
-            (self.ref, self.cardVersion, self.account, self.password) = (ref, cardVersion, account, password)
+        public init(
+            ref: String, cardVersion: String, account: String?, password: String, staySignedIn: Bool? = nil
+        ) {
+            (self.ref, self.cardVersion, self.account, self.password, self.staySignedIn) = (
+                ref, cardVersion, account, password, staySignedIn
+            )
         }
     }
 
@@ -99,12 +104,68 @@ public enum SiteSignIn {
         public let vaultId: String
         public let itemId: String
         public let itemVersion: String
+        public let staySignedIn: Bool?
 
-        public init(ref: String, cardVersion: String, vaultId: String, itemId: String, itemVersion: String) {
-            (self.ref, self.cardVersion, self.vaultId, self.itemId, self.itemVersion) = (
-                ref, cardVersion, vaultId, itemId, itemVersion
+        public init(
+            ref: String, cardVersion: String, vaultId: String, itemId: String, itemVersion: String,
+            staySignedIn: Bool? = nil
+        ) {
+            (self.ref, self.cardVersion, self.vaultId, self.itemId, self.itemVersion, self.staySignedIn) = (
+                ref, cardVersion, vaultId, itemId, itemVersion, staySignedIn
             )
         }
+    }
+
+    /// One explicitly opted-in retained browser session kept on his computer (`GET /sign-in/sessions`).
+    public struct RetainedSession: Decodable, Sendable, Equatable, Identifiable {
+        public let id: String
+        public let origin: String
+        public let account: String
+        public let createdAt: String
+        public let lastUsedAt: String
+        public let state: String
+
+        public var siteLabel: String {
+            guard let host = URL(string: origin)?.host, !host.isEmpty else { return origin }
+            return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+        }
+
+        public init(
+            id: String, origin: String, account: String, createdAt: String, lastUsedAt: String, state: String
+        ) {
+            (self.id, self.origin, self.account, self.createdAt, self.lastUsedAt, self.state) = (
+                id, origin, account, createdAt, lastUsedAt, state
+            )
+        }
+    }
+
+    /// Response from `GET /sign-in/sessions`.
+    public struct RetainedSessionsAnswer: Decodable, Sendable, Equatable {
+        public let sessions: [RetainedSession]
+
+        public init(sessions: [RetainedSession]) { self.sessions = sessions }
+    }
+
+    /// Request body for `POST /sign-in/sessions/revoke`.
+    public struct RevokeSessionRequest: Encodable, Sendable {
+        public let id: String
+
+        public init(id: String) { self.id = id }
+    }
+
+    /// Outcome of revoking a retained browser session (`POST /sign-in/sessions/revoke`).
+    public struct RevokeSessionOutcome: Decodable, Sendable, Equatable {
+        public let deleted: Bool
+        public let pending: Bool
+
+        public init(deleted: Bool, pending: Bool) { (self.deleted, self.pending) = (deleted, pending) }
+    }
+
+    /// Response envelope from `POST /sign-in/sessions/revoke`.
+    public struct RevokeSessionAnswer: Decodable, Sendable, Equatable {
+        public let outcome: RevokeSessionOutcome
+
+        public init(outcome: RevokeSessionOutcome) { self.outcome = outcome }
     }
 
     /// Visual emphasis for saved-login and manual-submit pills on a sign-in card (`life-ui-ux-design`).

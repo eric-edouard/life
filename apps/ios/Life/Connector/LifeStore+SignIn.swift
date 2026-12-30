@@ -65,6 +65,18 @@ extension LifeStore {
         return try await api.disconnectOnePassword()
     }
 
+    /// Explicitly opted-in retained browser sessions on his computer (`GET /sign-in/sessions`).
+    func readRetainedSessions() async throws -> [SiteSignIn.RetainedSession] {
+        if let why = whyOutOfReach { throw MCPError.failed(why) }
+        return try await api.readRetainedSessions()
+    }
+
+    /// Signs out and deletes a retained browser session (`POST /sign-in/sessions/revoke`).
+    func revokeRetainedSession(id: String) async throws -> SiteSignIn.RevokeSessionOutcome {
+        if let why = whyOutOfReach { throw MCPError.failed(why) }
+        return try await api.revokeRetainedSession(id: id)
+    }
+
     /// Start over on the code step: the typed login waiting on Save goes.
     func dropPendingLogin() { savedLogins.drop() }
 
