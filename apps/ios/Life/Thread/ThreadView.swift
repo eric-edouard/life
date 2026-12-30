@@ -1703,7 +1703,8 @@ private struct PausedPressResumeControl: View {
                 }
                 .frame(minHeight: Metrics.tapTarget)
                 if let failure = resumeFailure {
-                    SettingsFailure(text: CaptureCondition.recordingControlFailed(failure).means)
+                    SettingsFailure(
+                        text: CaptureCondition.recordingControlFailed(failure).means(for: CaptureStore.pairedKind))
                 }
             } else if isRecording, sawPaused {
                 HStack(spacing: Metrics.Spacing.xs) {
