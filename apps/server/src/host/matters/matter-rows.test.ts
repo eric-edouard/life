@@ -155,6 +155,13 @@ test("a known person read by a mail address no paged person has keeps their whol
 });
 
 describe("matter row dependencies", () => {
+  test("the digest shares running rows but never open or scoped rows", async () => {
+    const digest = await readMatterRowsNow();
+    expect(await readMatterRowsNow({ state: "running" })).toBe(digest);
+    expect(await readMatterRowsNow({ state: "open" })).not.toBe(digest);
+    expect(await readMatterRowsNow({ noProject: true })).not.toBe(digest);
+  });
+
   test("matter-rows-without-voice: listing open matters never waits for the naming queue", async () => {
     const queue = spyOn(speakers, "readNamingQueue").mockRejectedValue(
       new Error("unexpected naming queue read")

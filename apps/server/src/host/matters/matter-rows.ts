@@ -103,7 +103,13 @@ async function readRowsAndRequestsNow(
   });
   const keptFor = `${generation}:${key}`;
   // What he hides from memory changes the rows (`visibleMatterBookOf`), so it is part of their key.
-  const rest = JSON.stringify([q, agentOf?.stamp ?? null, hiddenSourcesNow()]);
+  const { state = "running", ...filters } = q;
+  const rest = JSON.stringify([
+    state,
+    filters,
+    agentOf?.stamp ?? null,
+    hiddenSourcesNow(),
+  ]);
   if (kept?.keptFor !== keptFor) {
     kept = { keptFor, rows: new Map() };
   }

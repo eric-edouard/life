@@ -12,8 +12,13 @@ import { IMPORTED, UNITS } from "../store/memory-paths";
 import { readIndex } from "../store/read-index";
 
 /** A unit he deleted is gone from every read of them (`isGone`): its index row and pages too. */
-const undeleted = (units: Unit[]) =>
-  units.filter((u) => !isGone(u.id, deletionsNow()));
+const undeleted = (units: Unit[]) => {
+  if (!units.length) {
+    return units;
+  }
+  const deleted = deletionsNow();
+  return units.filter((u) => !isGone(u.id, deleted));
+};
 
 /** Every unit in memory/units/ (of `day` and every day after it), oldest first, a deleted one left out. */
 export const readUnits = async (day = "") =>
@@ -69,12 +74,13 @@ export function readUnitsFor(ids: string[], dates: string[] = []) {
   );
 }
 
+/** One scan of the latest seven stored days for ids still missing from the index. */
+export const readRecentUnits = async () =>
+  readUnitDays((await filesIn(UNITS)).slice(-7).map((n) => n.slice(0, -6)));
+
 /** One unit by id: its indexed day, else the latest seven stored days awaiting an index rebuild. */
 export const readUnit = async (id: string) =>
-  readUnitsFor([id])[0] ??
-  readUnitDays(
-    (await filesIn(UNITS)).slice(-7).map((n) => n.slice(0, -6))
-  ).find((u) => u.id === id);
+  readUnitsFor([id])[0] ?? (await readRecentUnits()).find((u) => u.id === id);
 
 /** The units an observation can stand on: in memory/units and not dropped by a code rule. */
 export const liveUnits = (units: Pick<Unit, "drop" | "id">[]) =>

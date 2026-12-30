@@ -38,6 +38,7 @@ import {
   VERDICTS,
 } from "../store/memory-paths";
 import * as buildUnits from "../units/build-units";
+import * as unitReads from "../units/read-units";
 import { TOLD_LIFE, ToldLife } from "../units/told-life";
 import {
   deletedQuotesOf,
@@ -664,6 +665,36 @@ test("item 1 regression: hydrateObservationsInDb blanks `why` when r.by is only 
     expect(hydrated.statusInputs.retired.get(oOld.id)?.why).toBeNull();
   } finally {
     db.close();
+  }
+});
+
+test("unindexed units share one recent scan and only deleted evidence is reached", async () => {
+  rmSync(INDEX, { force: true });
+  const clean = { ...toldUnit, id: "unit_00000000a02d", refs: [M2_REF] };
+  mkdirSync(UNITS, { recursive: true });
+  writeFileSync(
+    join(UNITS, "2026-10-14.jsonl"),
+    `${JSON.stringify(toldUnit)}\n${JSON.stringify(clean)}\n`
+  );
+  const recent = spyOn(unitReads, "readRecentUnits");
+  try {
+    const units = new Map<string, Unit>();
+    const reached = await readReachedUnits(
+      [clean.id, toldUnit.id, "unit_00000000dead"],
+      writeDeletion({ refs: [M1_REF] }),
+      units
+    );
+    expect(recent).toHaveBeenCalledTimes(1);
+    expect(reached).toEqual(new Set([toldUnit.id]));
+    expect(units.size).toBe(2);
+    expect(units.get(clean.id)?.refs).toEqual([M2_REF]);
+
+    writeDeletion({ refs: [clean.id] });
+    expect(unitReads.readUnitDays([clean.date]).map((u) => u.id)).toEqual([
+      toldUnit.id,
+    ]);
+  } finally {
+    recent.mockRestore();
   }
 });
 
