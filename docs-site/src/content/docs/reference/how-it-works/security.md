@@ -115,11 +115,11 @@ SECURITY.md lists what leaves, who receives it and how to turn it off. A test fa
 
    The owner can also ask Life, for example in a standing instruction, to check their identity before it answers or acts. Life then sends a card that is confirmed in a Life app with Face ID, Touch ID, fingerprint, screen lock or Mac password. No such check runs unless the owner asked for it.
 
-9. **Push relay and Apple** (Outside service): Carry a notification's token, type, priority and id to iPhone or Android. iPhone Live Activities also carry readable text.
+9. **Push relay and Apple** (Outside service): Carry a notification's token, type, priority and id to iPhone or Android, and encrypted snapshots for iPhone Live Activities.
 
    A normal notification carries the phone token, a type from a fixed list, a priority level and a coded id through the relay and Apple or Google. The phone then fetches the real text from the computer over an encrypted connection. If it cannot, the owner sees fixed words such as "Life needs your answer".
 
-   On iPhone, a Live Activity shows a request's progress on the Lock Screen. It carries the request, the current step, the first line of the answer and the titles, steps and providers of working agents. The push relay and Apple can read these words. Turning off Live Activities in iPhone Settings clears the phone's Live Activity tokens on your computer so updates stop leaving (Android builds its ongoing notification locally and never sends its text through the relay or Google). See [Notification privacy](notification-privacy.md).
+   On iPhone, a Live Activity shows a request's progress on the Lock Screen. Before sending, the computer compresses the snapshot (request, current step, first line of the answer, and up to three working agents) and encrypts it with AES-256-GCM under a separate key per paired iPhone. The push relay and Apple see only ciphertext, delivery metadata and a fixed start alert; only that iPhone and its widget hold the decryption key in the Keychain. Turning off Live Activities in iPhone Settings clears the phone's Live Activity tokens on the computer so updates stop leaving (Android builds its ongoing notification locally and never sends its text through the relay or Google). See [Notification privacy](notification-privacy.md).
 
 10. **Owner's phone** (Phone): Reads from the owner's computer and sends the owner's answers to it, after pairing by QR code.
 

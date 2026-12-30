@@ -3,7 +3,9 @@ title: Agents
 description: How to start, steer and stop agents, their access levels, and what Life's tool checks do not block.
 code:
   - apps/server/src/agent-service-reads/assignment-power.ts
+  - apps/server/src/agent-service/runtimes/isolated-access.ts
   - apps/server/src/agent-service/runtimes/tool-guard.ts
+  - apps/server/src/host/settings/isolated-access-preflight.ts
   - apps/server/src/host/agents/change-registered-agent.ts
   - apps/server/src/agent-service/main-session/first-message-on-open.ts
   - apps/server/src/host/life-thread/first-message.ts
@@ -21,23 +23,26 @@ Ask Life may also speak first. When you open the phone app, it may show one shor
 
 - Start work: ask in Ask Life, or tap Start on a matter card. Life can also wake agents for open matters unless you restrict automation.
 - Steer or stop Ask Life: send a follow-up while it is working, or tap Stop.
-- Follow work: while background agents run, the pill at the top of the **Life** tab shows up to three progress rings and a short step, or how many are working. Tap it to see each one, and what just finished.
+- Follow work and switch models: while background agents run, the pill at the top of the **Life** tab shows up to three progress rings and a short step, or how many are working. Tap it to see running and recently finished agents, view status blocks from enabled plugins, or change Ask Life's AI provider, model and thinking effort inline.
 - Manage agents: ask Life to add or rename an agent, or to move a matter or an agent to another AI.
 - Know when one can't run: Life tells you once, in the chat and with a notification, when an agent can't run or a move you asked for fails, and why. An agent gets about ten minutes to recover first.
 - Stop a background agent: open its agent page in the Life app (iPhone, Android or Mac), tap **Stop** and confirm. Tap **Start again** later to resume it, or change its AI, model and thinking effort from the same page.
 
-## What Life blocks, and what it cannot stop
+## Access levels and Isolated mode
 
-Code picks each turn's access level:
+**Access for new agent work** in **Settings**, **AI usage**, **Agent AI** defaults to **Full Access**. Only a tap in a paired app can switch it to **Isolated** or back.
 
-| Work started by | Access level |
+| Mode or origin | Access level |
 | --- | --- |
-| You, or people you know | Full access: programs, files and apps as your computer user |
+| **Full Access** (work started by you or people you know) | Programs, files and apps as your computer user |
+| **Isolated** (supported OpenRouter models through Pi) | Fresh OS-sandboxed worker, private workspace, approved Life lookups only; no shell, arbitrary files, delegation or command plugins |
 | An unknown sender, another Life, or a reminder check | Read only: your memory, with no shell, files or web |
+
+In **Isolated**, incompatible work waits for a compatible OpenRouter selection or an explicit return to **Full Access**. Previously started work can continue on this or another computer and must be stopped separately. On Mac, **Isolated** uses a deny-by-default Seatbelt profile; on Windows, it runs in an AppContainer with zero capabilities.
 
 Before each tool call, Life checks what that agent may do. An agent you gave work through Ask Life can change your to-dos, settings, memory, people, preferences and chat marks, and start or stop other agents. Each change needs an exact quote of what you asked in that work, and waits until the agent has read any newer message you sent it. An agent cannot send messages through Life without your approval, change the rules for when Life sends on your request, pair or remove devices, or enable plugins. Ask Life can send a message when you ask it to.
 
-This check is not a sandbox. An agent with full access runs programs as your computer user. It can run scripts that read your files, contact external services or send through another app on your computer. See [Agent limits and approvals](../privacy-and-security/agent-limits-and-approvals.md).
+In **Full Access**, this check is not a sandbox. An agent runs programs as your computer user and can run scripts that read your files, contact external services or send through another app on your computer. See [Agent limits and approvals](../privacy-and-security/agent-limits-and-approvals.md).
 
 ## Privacy and security
 

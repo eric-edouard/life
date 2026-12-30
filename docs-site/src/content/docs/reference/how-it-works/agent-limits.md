@@ -6,6 +6,9 @@ code:
   - apps/server/src/agent-service-reads/assignment-power.ts
   - apps/server/src/agent-service/owner-requests/spending-stop.ts
   - apps/server/src/agent-service/registered-agent-tools/agent-tool-server.ts
+  - apps/server/src/agent-service/registered-agent-tools/isolated-provider.ts
+  - apps/server/src/agent-service/registered-agent-tools/isolated-tools.ts
+  - apps/server/src/agent-service/runtimes/isolated-access.ts
   - apps/server/src/agent-service/runtimes/send-guard-env.ts
   - apps/server/src/agent-service/runtimes/send-guard-hook.ts
   - apps/server/src/agent-service/runtimes/session-tool-credentials.ts
@@ -52,9 +55,9 @@ The check of tool calls is partial. An agent with full access runs with the owne
 
 4. **Key for one turn** (Computer): Creates a random key that opens Life's tools for this turn only, and cancels it at the end.
 
-   The key is tied to one turn, one agent, one assignment and one level of access. It is held in memory and never stored. A tool call that arrives after the turn is refused.
+   The key is tied to one turn, one agent, one assignment and one level of access. It is held in memory and never stored. A tool call that arrives after the turn is refused, and explicit cancellation or a launch timeout closes new Life tool requests before waiting for runtime shutdown.
 
-   Each helper agent gets its own key with the same limits, cancelled together with the turn.
+   Only a full-power root turn can issue child keys for helper agents. Both tool routes reject read-only children, and a downgrade or turn end revokes all child keys.
 
 5. **Pre-call tool check** (Computer): Reads the name and text of the call before it runs, and refuses it if the check itself fails.
 
@@ -75,6 +78,12 @@ The check of tool calls is partial. An agent with full access runs with the owne
    There is one shorter way: when the owner clearly asks Ask Life (or passes the request through a connected assistant) to send something, that request can count as approval. It does not when “Always ask before sending” applies or the recipient is unclear. See [Draft approval and sending](approved-send.md).
 
 ## Other paths
+
+- **Isolated access mode** (Computer): Runs supported new OpenRouter Pi turns in an OS sandbox with a private workspace and approved Life lookups only.
+
+   **Access for new agent work** defaults to **Full Access**; only an owner tap in a paired app can switch it to **Isolated** or back. On macOS the launcher applies a deny-by-default Seatbelt profile; on Windows the supervisor verifies the suspended worker's AppContainer identity, zero capabilities and one-process job before resume.
+
+   Life keeps the provider key outside Pi and passes requests through a dedicated pipe to a loopback endpoint bound to that turn, checking the live grant, selected model, pinned provider and retention permission before each provider request. The worker cannot use ordinary agent tool routes, delegate work, run command plugins or open arbitrary files. Incompatible work waits for a compatible selection or an explicit return to **Full Access**. Previously started work can continue on this or another computer until stopped separately.
 
 - **Read-only turn** (Computer): Lets the agent read through Life, write notes and submit a request. It has no commands, files or web.
 

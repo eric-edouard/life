@@ -1,6 +1,6 @@
 ---
 title: "Notification privacy"
-description: "Sends only opaque IDs in standard pushes so the phone fetches text over an encrypted link; iPhone Live Activities send plain text."
+description: "Sends only opaque IDs in standard pushes so the phone fetches text over an encrypted link, and encrypts iPhone Live Activity snapshots per phone."
 code:
   - apps/ios/Kit/Sources/ServerAPI/PushToken.swift
   - apps/ios/Life/Connector/LifeStore.swift
@@ -32,11 +32,11 @@ code:
   - apps/voice-server/src/store/push-tokens.ts
 ---
 
-Sends only opaque IDs in standard pushes so the phone fetches text over an encrypted link; iPhone Live Activities send plain text.
+Sends only opaque IDs in standard pushes so the phone fetches text over an encrypted link, and encrypts iPhone Live Activity snapshots per phone.
 
 Standard push notifications for iPhone and Android pass through Apple or Google and Life's push relay, so they carry no message text: only a device token, notification type, priority level and an opaque 16-character ID (including incoming message notifications, which hash the chat reference). The phone fetches the actual text directly from the owner's computer over an end-to-end encrypted link. If the computer is unreachable, the phone shows a generic fallback string.
 
-One exception applies on iPhone: Live Activities for requests the owner started via “Hey Life” or typed in the app send readable status text through the push relay and Apple, including active agent task titles, steps and providers. Turning off Live Activities for Life in iPhone Settings makes the app clear the phone's Live Activity tokens on the computer, and Life stops sending their text. If the phone is offline, this happens when it reconnects.
+On iPhone, Live Activities for requests the owner started via “Hey Life” or typed in the app carry compressed snapshots encrypted with AES-256-GCM under a separate key per paired iPhone. The push relay and Apple see only ciphertext, delivery metadata and a fixed start alert, with no plaintext fallback. Turning off Live Activities for Life in iPhone Settings makes the app clear the phone's Live Activity tokens on the computer, and Life stops sending updates. If the phone is offline, this happens when it reconnects.
 
 ## Steps
 
@@ -100,13 +100,13 @@ One exception applies on iPhone: Live Activities for requests the owner started 
 
    The owner can replace these general texts. That wording is stored on the phone and applied there, so the relay and Apple never receive it.
 
-- **Live Activity plain-text push** (Voice server): Sends the owner's request, current step, first answer line and working agents as plain text through the push relay and Apple.
+- **Encrypted Live Activity push** (Voice server): Compresses and encrypts the owner's request, current step, first answer line and working agents with a per-iPhone AES-256-GCM key before sending through the push relay and Apple.
 
-   iOS updates a Live Activity directly from the push. No part of the app runs in between that could fetch the words, so they have to be in the push. The owner of Life accepted this for the owner's own questions.
+   iOS updates a Live Activity directly from the push payload. To keep the words private from the push relay and Apple, the host enrolls a separate key per paired iPhone (over the paired link, or a separate QR secret for a direct HTTPS pairing) and stores only the grant-bound key, token digests and ordering receipts in private host state (`activity-bindings`, excluded from export and restore). Only that iPhone and its widget share the device-only decryption key in the Keychain.
 
-   It contains the question, the latest step, the first line of the answer or the reason it ended, and up to three working agents with task title, step and provider. Each text is cut at 300 characters, an agent's title and step at 80, a provider's name at 40. Questions from Siri or from other apps are not included.
+   The encrypted snapshot contains the question, the latest step, the first line of the answer or the reason it ended, and up to three working agents with task title, step and provider. Questions from Siri or from other apps are not included. The push relay and Apple see the push token, topic, size, event, priority, generation, sequence, timing, ciphertext and a fixed start alert. There is no plaintext fallback.
 
-   Updates are sent on changes and every 5 minutes as a sign of life. After about 11 minutes without news, the phone says “No news from your computer”. Before each push, the voice server checks that the phone is still paired; if it cannot check, it sends nothing. Turning off Live Activities for Life in iPhone Settings makes the app clear the phone's Live Activity tokens on the computer, and Life stops sending their text. If the phone is offline, this happens when it reconnects.
+   Updates are sent on changes and every 5 minutes as a sign of life. After about 11 minutes without news, the phone says “No news from your computer”. Before each push, the voice server requests the key and pairing status from the host over loopback (`GET /paired-phones/status/:clientId`); if the phone is revoked or the host cannot be reached, it sends nothing. A deleted thread entry can authorize only a wordless dismissal. Turning off Live Activities for Life in iPhone Settings makes the app clear the phone's Live Activity tokens on the computer, and Life stops sending updates. If the phone is offline, this happens when it reconnects.
 
 Privacy and security: [Notifications](../../matters-and-plans/notifications.md#privacy-and-security).
 

@@ -18,6 +18,7 @@ code:
   - apps/server/src/agent-service/moves/moved-lines.ts
   - apps/server/src/agent-service/registered-agent-tools/agent-tool-mcp.ts
   - apps/server/src/agent-service/registered-agent-tools/work-tools.ts
+  - apps/server/src/agent-service/runtimes/isolated-access.ts
   - apps/server/src/agent-service/runtimes/t3/t3-server.ts
   - apps/server/src/agent-service/runtimes/t3/t3-turn.ts
   - apps/server/src/agent-service/runtimes/t3/t3-warm-session.ts
@@ -75,7 +76,7 @@ Life does not run the models itself. It includes its own copy of the T3 server, 
 
    Life starts its own T3 server, reachable only from the same computer. The agent program runs there, while the model answers from the chosen provider.
 
-   The agent can search memory, read chats, write notes, submit a request to the owner, and give part of the work to helper agents. Life includes its own copies of tools for projects (Node, Bun, npm, pnpm) and desktop apps (agent-desktop), and provides `life browser` for isolated public web reads when a verified local browser is installed. The turn stays open until every helper has answered.
+   The agent can search memory, read chats, write notes, submit a request to the owner, and give part of the work to helper agents. Life includes its own copies of tools for projects (Node, Bun, npm, pnpm) and desktop apps (agent-desktop), and provides `life browser` (launching Stagehand with Life's self-signed Chrome for Testing over a private CDP pipe when installed) for isolated public web reads. The turn stays open until every helper has answered. When **Access for new agent work** is set to **Isolated**, supported OpenRouter Pi turns run in a fresh OS-sandboxed worker with approved Life lookups only and no delegation.
 
    News that arrives meanwhile is added to the running turn. If the owner writes, the agent must read those words before it can finish. See [Agent permissions](agent-limits.md).
 

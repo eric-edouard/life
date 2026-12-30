@@ -143,7 +143,7 @@ This page describes the iPhone app.
 
    The notification service carries an id and the kind of event. The phone then reads the words from the computer. A failed delivery is tried again for up to a day.
 
-   The Live Activity on the Lock Screen is different: it shows the question and the first line of the answer, and these pass in plain text through Life's push relay and Apple. See [Notification privacy](notification-privacy.md).
+   The Live Activity on the Lock Screen shows the question, current step and the first line of the answer, compressed and encrypted with a per-phone AES-256-GCM key before leaving the computer so the push relay and Apple see only ciphertext and delivery metadata. See [Notification privacy](notification-privacy.md).
 
 - **Error handling and resume** (Computer): A failed request ends with a reason and a next step. Continue takes up the work without repeating it blindly.
 

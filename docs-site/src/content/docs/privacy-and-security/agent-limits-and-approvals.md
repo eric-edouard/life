@@ -4,6 +4,8 @@ description: What agents can run automatically, what Life blocks, and which acti
 code:
   - SECURITY.md
   - apps/server/src/agent-service-reads/assignment-power.ts
+  - apps/server/src/agent-service/runtimes/isolated-access.ts
+  - apps/server/src/agent-service/registered-agent-tools/isolated-tools.ts
   - apps/server/src/agent-service/runtimes/tool-guard.ts
   - apps/server/src/agent-service/runtimes/send-guard-hook.ts
   - apps/server/src/agent-service/registered-agent-tools/turn-refusal.ts
@@ -13,14 +15,17 @@ code:
 
 An agent can read your memory, search the web, write drafts and run programs on your computer without asking. It needs your approval to send a message through Life, unlock your Mac or sign in to a website.
 
-## Two levels of access
+## Access levels and Isolated mode
+
+**Access for new agent work** in **Settings**, **AI usage**, **Agent AI** defaults to **Full Access**. Only a tap in a paired app can switch it to **Isolated** or back.
 
 | Work | Access |
 | --- | --- |
-| You started it, or it involves people you know | Full: programs, files and apps, as your computer user |
-| An unknown sender started it, another Life asked, or a reminder needs a check | Read only: your memory. No shell, files or web |
+| **Full Access** (you started it, or it involves people you know) | Programs, files and apps, as your computer user |
+| **Isolated** (supported OpenRouter models through Pi) | Fresh OS-sandboxed worker (Seatbelt on Mac, AppContainer on Windows), private workspace and approved Life lookups only; no ordinary agent tool routes, delegation, command plugins or arbitrary files |
+| An unknown sender started it, another Life asked, or a reminder needs a check | Read only: your memory. No shell, files, web or delegated tool requests |
 
-Work you start keeps full access. For work Life starts itself, the level depends on the matter, on who wrote and on your standing instructions. A message from a stranger can limit that work to reading.
+Work you start keeps full access unless **Isolated** is on. In **Isolated**, Life keeps the provider key outside Pi behind a turn-bound loopback endpoint, and incompatible work waits for a compatible selection or an explicit return to **Full Access**. Previously started work can continue on this or another computer and must be stopped separately; a local **Stop** cannot confirm remote exit. For work Life starts itself, the level depends on the matter, on who wrote and on your standing instructions. A message from a stranger can limit that work to reading.
 
 ## What Life blocks
 

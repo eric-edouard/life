@@ -20,7 +20,7 @@ Life stores your memory on your computer and sends parts of it to other services
 
 | Service | Receives | Default | Turn it off |
 | --- | --- | --- | --- |
-| The AI provider you choose, such as Claude, ChatGPT or OpenRouter | Questions, messages, emails, notes, photos and PDF pages from chats, files agents read, and location, sleep and workout details if connected | Off until you choose one | Choose another provider, or turn off the feature that uses it |
+| The AI provider you choose, such as Claude, ChatGPT or OpenRouter | Questions, messages, emails, notes, recent Phone and FaceTime call logs (who and how long), photos and PDF pages from chats, files agents read, and location, sleep and workout details if connected | Off until you choose one | Choose another provider, or turn off the feature that uses it |
 | An assistant you connect, such as ChatGPT or Claude | The memory, chats, files and other results it asks for | Off until you connect one | **Revoke** it in **Settings**, **Security**, **Connected apps** |
 | Transcription by Microsoft, through OpenRouter | Recordings, and up to 100 spelling hints: your **Custom words**, then names and nicknames of people Life knows | Off | Set **Speech to text** to **On your computer**. On iPhone, also set **“Hey Life” questions** |
 
@@ -48,10 +48,10 @@ Read receipts and typing indicators are off for each network until you turn them
 | Life's web relay | Encrypted traffic, your web address name, your computer's connection ID, proof of the phone app, IP addresses and volume | No |
 | Let's Encrypt, public certificate logs and Life's DNS provider | Your web address name, which becomes public | No |
 | Life's push relay, Apple and Google | The phone's push token, the type and priority of a notification, and IDs | No |
-| Life's push relay and Apple, for Live Activities on iPhone | Your question, Life's current step, the first line of the answer or why it ended, times, the question's ID, whether Life waits for your Face ID, and agent task titles, steps and providers | Yes |
+| Life's push relay and Apple, for Live Activities on iPhone | Push token, topic, size, event, priority, generation, sequence, timing, a fixed start alert, and an AES-256-GCM encrypted snapshot (decrypted only by that iPhone) | No |
 | Cloudflare, Google and Quad9 name servers | A request for the phone relay's address, and your IP address, when your network's own name servers don't answer | No |
 
-**Away from home** (**Remote access** on Android) in **Settings**, **Computer**, **Connection and setup**, **Connection** turns off the web address. Turning off Live Activities for Life in iPhone Settings makes the app clear this phone's Live Activity tokens on your computer, and Life stops sending their text. If the phone is offline, this happens when it reconnects.
+**Away from home** (**Remote access** on Android) in **Settings**, **Computer**, **Connection and setup**, **Connection** turns off the web address. Turning off Live Activities for Life in iPhone Settings makes the app clear this phone's Live Activity tokens on your computer, and Life stops sending updates. If the phone is offline, this happens when it reconnects.
 
 ## From your phone
 

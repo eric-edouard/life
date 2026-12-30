@@ -6,6 +6,8 @@ code:
   - apps/server/src/host/messaging/chat-marks.ts
   - apps/server/src/host/messaging/chat-acts.ts
   - apps/server/src/host/messaging/chat-page.ts
+  - apps/server/src/host/messaging/message-addresses.ts
+  - apps/server/src/host/http/code-save-routes.ts
   - apps/server/src/sources/shared/format-message.ts
   - apps/ios/Life/Messaging/MessagingTab.swift
   - apps/ios/Life/Messaging/ChatListScreen.swift
@@ -22,7 +24,8 @@ Search in the Messaging tab finds chats by name or message text. You can also fi
 
 - Send and reply: type a message, attach files, dictate or approve a draft.
 - Message actions: react, unreact, reply, edit, unsend, forward, copy, play voice notes and open the chat in its app. Life shows only actions the chat supports.
-- Formatting: bold, italic, code, quotes, lists and links show as formatted. What a message you send can carry depends on the chat, and iMessage sends plain text. A draft shows where each link leads before you approve it.
+- Formatting and links: bold, italic, code, quotes, lists and links show as formatted, and addresses and phone numbers in messages open with a tap. What a message you send can carry depends on the chat, and iMessage sends plain text. A draft shows where each link leads before you approve it.
+- Codes and passwords: when enabled in **Settings**, **Security**, **Codes and passwords**, opening a message with a code keeps it ready behind Face ID, Touch ID or your passcode. Linked codes disappear when their messages are deleted, one-time codes are never kept, and you can save an encrypted copy under your own Vault recovery key.
 - Life-only marks: pin, mute, archive, mark unread or hide a chat in Life. These stay in Life and do not change WhatsApp, Telegram or other apps.
 
 ## Network differences

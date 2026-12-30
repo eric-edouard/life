@@ -45,9 +45,9 @@ Widgets show what the app last read. Tapping opens Life; no widget tap sends a m
 
 - Reads: Siri reads your question, Life's answer, close contacts' names and details of a person you ask about. Widgets read cached request titles and upcoming items.
 - Stored: Widget cache stays on your phone, excluded from cloud backup, and clears when you tap Forget or pair again.
-- Leaves your computer: Siri sends your question, answer and requested person details to Apple. iPhone Live Activities send your question, step, the answer's first line, and your agents' task titles, steps and AI providers in plain text through Life's push relay and Apple. Android uses ID-only pushes and fetches text over the encrypted link.
+- Leaves your computer: Siri sends your question, answer and requested person details to Apple. iPhone Live Activities send compressed, AES-256-GCM encrypted snapshots (keyed per paired iPhone) plus delivery metadata and a fixed start alert through Life's push relay and Apple; only that iPhone and its widget can decrypt them. Android uses ID-only pushes and fetches text over the encrypted link.
 - Who approves: You, by unlocking your iPhone to ask Life through Siri, or by adding widgets.
 - Turn it off: Turn off **Siri** in **Settings**, **Phone**, **Text and messaging**, **Siri**, disable Live Activities in iPhone Settings, or remove widgets.
-- Limits: Anyone viewing your Lock Screen can read Live Activities and widgets. iPhone Live Activity text is not end-to-end encrypted in transit.
+- Limits: Anyone viewing your Lock Screen can read Live Activities and widgets. Push timing, size and device tokens are still visible to the push relay and Apple.
 
 Next: [Connect a network](../messaging/connect-a-network.md).
