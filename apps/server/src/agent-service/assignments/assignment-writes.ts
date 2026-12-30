@@ -8,7 +8,6 @@ import {
   openAssignmentsOf,
   openTurn,
   readCursor,
-  readWaitSchedule,
 } from "../../agent-service-reads/agent-service-read";
 import type { HandedKind } from "../../agent-service-reads/agent-service-turn-reads";
 import { reportingWorkOf } from "../../agent-service-reads/handed-work-reads";
@@ -83,6 +82,7 @@ import {
   repointAssignmentToMatter,
 } from "../store/agent-session-writes";
 import { awaitResults } from "../store/handed-results";
+import { readAssignmentWaitSchedule } from "./packet-records";
 
 // An assignment's lifecycle, written by the agent service and by an agent's registered agent tools (`agent-tool-mcp.ts`, which checks it is
 // active): how an agent is registered, an assignment opened, re-pointed, waited, noted and closed. Each writes its row
@@ -514,6 +514,7 @@ const commitCanonicalMatterWatch = (params: {
       Extract<ReturnType<typeof withStandingOf>, { wait: unknown }>["wait"]
     >;
   };
+  storedMatter: NonNullable<ReturnType<typeof readMatterById>>;
 }):
   | { error: string }
   | {
@@ -522,7 +523,18 @@ const commitCanonicalMatterWatch = (params: {
         Extract<ReturnType<typeof withStandingOf>, { wait: unknown }>["wait"]
       >;
     } => {
-  const { afterCommit, agentService, asked, at, cur, merged } = params;
+  const { afterCommit, agentService, asked, at, cur, merged, storedMatter } =
+    params;
+  const waitKey = asked.wait.waitId ?? asked.wait.stepId ?? "default";
+  const existingWatch =
+    storedMatter.waits?.[waitKey] ??
+    (waitKey === "default" ? storedMatter.watch : undefined);
+  const schedule =
+    waitKey !== "default" || asked.scheduleAction === "clear"
+      ? undefined
+      : asked.scheduleAction === "keep"
+        ? existingWatch?.schedule
+        : asked.scheduleAction.set.schedule;
   let watch: MatterWatch | null;
   if (asked.wait.cancel) {
     watch = null;
@@ -533,6 +545,7 @@ const commitCanonicalMatterWatch = (params: {
       events: merged.wait.events,
       fallbackReason: asked.wait.fallbackReason,
       reason: merged.wait.reason,
+      schedule,
       stepId: asked.wait.stepId,
       until: merged.wait.until,
     });
@@ -544,7 +557,6 @@ const commitCanonicalMatterWatch = (params: {
     }
     watch = built;
   }
-  const waitKey = asked.wait.waitId ?? asked.wait.stepId ?? "default";
   const written = writeMatterWatch(cur, watch, at, {
     expectedRevision: asked.wait.expectedRevision,
     waitId: asked.wait.waitId ?? asked.wait.stepId,
@@ -558,7 +570,8 @@ const commitCanonicalMatterWatch = (params: {
     : undefined;
   const arrived = runAgentServiceTransaction(agentService.db, () => {
     clearAssignmentWait(agentService.db, cur.id);
-    applyScheduleAction(agentService.db, cur.id, asked.scheduleAction);
+    // Canonical Matter assignments store recurrence on `MatterWatch.schedule` alone.
+    saveCursor(agentService.db, waitScheduleCursorOf(cur.id), null);
     if (canonical !== undefined) {
       saveMeaningSince(
         agentService.db,
@@ -592,7 +605,7 @@ export async function setAssignmentWakeConditions(
   const r = waitOf(
     input,
     at.getTime(),
-    isCurrent ? readWaitSchedule(agentService.db, s.id) : undefined
+    readAssignmentWaitSchedule(agentService.db, s)
   );
   if (!("wait" in r)) {
     return r;
@@ -632,6 +645,7 @@ export async function setAssignmentWakeConditions(
       at,
       cur,
       merged,
+      storedMatter,
     });
   }
   const arrived = runAgentServiceTransaction(agentService.db, () => {

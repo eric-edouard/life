@@ -8,10 +8,11 @@ import type { ListenedSource } from "../../events/events";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
 import {
   readMatterById,
+  readOpenMatters,
   readUnmergedMatters,
 } from "../../memory/matters/matter-index-reads";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
-import type { MatterNow, MatterWatch } from "../../records/matter-event";
+import { type MatterNow, MatterWatch } from "../../records/matter-event";
 import {
   expiredWatchesOf,
   lookForMatterWaits,
@@ -641,4 +642,97 @@ describe("matter-waits replay recovery", () => {
       recovered.wakes[0]?.source?.sourceRef,
     ]).toStrictEqual([[], "matter_00000000c231", "msg:whatsapp|m_intervening"]);
   });
+});
+
+test("scheduled Matter watch advances watch.until on expiry while emitting matter.woke and keeping wake active", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "matter-waits-sched-"));
+  const logFile = join(dir, "matter-log.jsonl");
+  const indexFile = join(dir, "matter-index.sqlite");
+  const cursorFile = join(dir, "matter-waits.json");
+  const id = "matter_00000000c240";
+  const firstUntil = "2026-11-28T09:00:00.000Z";
+  const schedule = {
+    at: "2026-11-28T09:00",
+    every: { n: 1, unit: "day" as const },
+  };
+  appendMatterEvent(
+    {
+      at: SINCE,
+      by: "owner",
+      goal: "Daily status check",
+      kind: "opened",
+      matterId: id,
+      origin: "ask",
+      people: [],
+      primary: { at: SINCE, ref: "msg:whatsapp|s0" },
+      projects: [],
+    },
+    { file: logFile }
+  );
+  appendMatterEvent(
+    {
+      at: SINCE,
+      by: "code",
+      kind: "watch",
+      matterId: id,
+      watch: {
+        ends: false,
+        expects: "Daily status check",
+        schedule,
+        triggers: [],
+        until: firstUntil,
+      },
+    },
+    { file: logFile }
+  );
+
+  // Older watch without `schedule` still parses cleanly
+  const legacyParsed = MatterWatch.safeParse({
+    ends: false,
+    expects: "Legacy watch",
+    triggers: [],
+    until: firstUntil,
+  });
+  expect(legacyParsed.success).toBe(true);
+
+  const fireAt = new Date("2026-11-28T09:01:00.000Z");
+  const first = await lookForMatterWaits(fireAt, {
+    channels: [],
+    cursorFile,
+    indexFile,
+    logFile,
+    sources: [],
+  });
+  expect(first.wakes).toHaveLength(1);
+  expect(first.wakes[0]).toMatchObject({
+    matter: id,
+    until: firstUntil,
+    why: "until",
+  });
+
+  // MatterWatch.until advanced to the next scheduled occurrence while preserving `schedule`
+  const afterFire = readOpenMatters(NO_DELETIONS, logFile, indexFile).find(
+    (m) => m.id === id
+  );
+  expect(afterFire?.watch?.schedule).toEqual(schedule);
+  expect(afterFire?.watch?.until).toBeDefined();
+  expect(Date.parse(afterFire?.watch?.until ?? "")).toBeGreaterThan(
+    fireAt.getTime()
+  );
+
+  // Next tick keeps the emitted `until` wake in `readMatterWakes` even though watch.until advanced
+  const second = await lookForMatterWaits(
+    new Date("2026-11-28T09:02:00.000Z"),
+    {
+      channels: [],
+      cursorFile,
+      indexFile,
+      logFile,
+      sources: [],
+    }
+  );
+  expect(second.wakes).toHaveLength(0);
+  expect(
+    readMatterWakes(cursorFile, new Date("2026-11-28T09:02:00.000Z"))
+  ).toEqual(first.wakes);
 });

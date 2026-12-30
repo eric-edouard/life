@@ -297,13 +297,19 @@ describe("2. create_matter(attach) and drop_own_matter", () => {
     );
     expect(noted).not.toContain("Not done");
 
-    // Second attach while already bound is refused
-    const secondAttach = await callAgentToolOf(t, worker, "create_matter", {
-      ask,
-      attach: true,
-      name: "Another",
+    // Repeating attach with the same ask while already bound returns already_open (idempotent)
+    const secondAttach = mcpJson(
+      await callAgentToolOf(t, worker, "create_matter", {
+        ask,
+        attach: true,
+        name: "Another",
+      })
+    );
+    expect(secondAttach).toEqual({
+      attached: true,
+      id: createdId,
+      state: "already_open",
     });
-    expect(secondAttach).toContain("Not done");
 
     // Worker can drop the Matter it opened itself, unbinding assignment, turn, and credential
     const dropped = mcpJson(

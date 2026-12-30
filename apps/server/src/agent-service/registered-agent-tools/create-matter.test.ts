@@ -3,12 +3,18 @@ import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import {
+  focusCursorOf,
+  openAssignmentOfMatter,
+  readCursor,
+} from "../../agent-service-reads/agent-service-read";
 import { clock, MIN } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { ASK_TOLD } from "../../events/events";
 import { ask } from "../../host/acts/asks";
 import { readMatterById } from "../../memory/matters/matter-index-reads";
+import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { LEDGER, MATTER_LOG } from "../../memory/store/memory-paths";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { openAssignment, register } from "../assignments/assignment-writes";
@@ -229,6 +235,159 @@ test("readAssignmentOriginConversation returns the handed entry and prior same-d
   expect(
     readAssignmentOriginConversation(agentService, s, eOther)
   ).toHaveProperty("error");
+  agentService.db.close();
+});
+
+test("create_matter(attach: true): worker on existing Matter opens separate assignment leaving original and focus intact; main, unverified, and held are refused", async () => {
+  const { agentService } = setup();
+  const main = register(agentService, {
+    brief: "Main",
+    role: "main",
+    runtime: "fake",
+  });
+  const mainAsg = on(agentService, main);
+  await expect(
+    createMatter(agentService, mainAsg, undefined, {
+      attach: true,
+      said: "Track this separately",
+    })
+  ).rejects.toThrow("Not done: `attach` is for workers, not the main session.");
+
+  const firstMatter = "matter_00000000aa01";
+  const heldMatter = "matter_00000000aa02";
+  const at = new Date(T0).toISOString();
+  appendMatterEvent({
+    at,
+    by: "owner",
+    goal: "First matter",
+    kind: "opened",
+    matterId: firstMatter,
+    origin: "ask",
+    people: [],
+    primary: { at, ref: "msg:whatsapp|m-first" },
+    projects: [],
+  });
+  appendMatterEvent({
+    at,
+    by: "owner",
+    goal: "Held matter",
+    kind: "opened",
+    matterId: heldMatter,
+    origin: "ask",
+    people: [],
+    primary: { at, ref: "msg:whatsapp|m-held" },
+    projects: [],
+  });
+
+  const worker = register(agentService, {
+    brief: "Worker",
+    matter: firstMatter,
+    runtime: "fake",
+  });
+  const other = register(agentService, {
+    brief: "Other worker",
+    matter: heldMatter,
+    runtime: "fake",
+  });
+  const s = on(agentService, worker);
+  expect(on(agentService, other).matter_id).toBe(heldMatter);
+
+  // Unverified ask refused
+  await expect(
+    createMatter(agentService, s, null, {
+      ask: "ask_missing",
+      attach: true,
+      name: "Should fail",
+    })
+  ).rejects.toThrow("Not done: no told ask ask_missing was received here.");
+
+  // Held matter refused
+  const heldWords = "Work on the held matter";
+  const heldEntry = openEntry(agentService.db, { words: heldWords });
+  const heldAsk = ask(
+    { at, quote: heldWords, ref: `thread:${heldEntry}` },
+    {
+      agent: AGENT_SERVICE_ID,
+      confidence: "high",
+      entry: heldEntry,
+      matter: heldMatter,
+      to: s.id,
+    },
+    "connector",
+    "told by main"
+  );
+  seeding(agentService.db).run(
+    "insert into event (assignment_id, name, event_id, payload, received_at) values (?, ?, ?, ?, ?)",
+    [
+      s.id,
+      ASK_TOLD,
+      heldAsk.id,
+      JSON.stringify({
+        at,
+        ask: heldAsk.id,
+        entry: heldEntry,
+        matter: heldMatter,
+      }),
+      at,
+    ]
+  );
+  await expect(
+    createMatter(agentService, s, null, { ask: heldAsk.id, attach: true })
+  ).rejects.toThrow("is already held by");
+
+  // Full-power worker on existing Matter opens a separate assignment on the same agent
+  const focusBefore = readCursor(agentService.db, focusCursorOf(worker));
+  const sepWords = "Also track this separate lasting matter";
+  const sepEntry = openEntry(agentService.db, { words: sepWords });
+  const sepAsk = ask(
+    { at, quote: sepWords, ref: `thread:${sepEntry}` },
+    {
+      agent: AGENT_SERVICE_ID,
+      confidence: "high",
+      entry: sepEntry,
+      to: s.id,
+    },
+    "connector",
+    "told by main"
+  );
+  seeding(agentService.db).run(
+    "insert into event (assignment_id, name, event_id, payload, received_at) values (?, ?, ?, ?, ?)",
+    [
+      s.id,
+      ASK_TOLD,
+      sepAsk.id,
+      JSON.stringify({ at, ask: sepAsk.id, entry: sepEntry }),
+      at,
+    ]
+  );
+
+  const opened = await createMatter(agentService, s, null, {
+    ask: sepAsk.id,
+    attach: true,
+    goal: "Track the separate matter",
+    name: "Separate matter",
+  });
+  expect(opened).toMatchObject({ attached: true, state: "opened" });
+  const newMatterId = opened.id;
+  const newAsgId = "assignmentId" in opened ? opened.assignmentId : undefined;
+  expect(newAsgId).toBeDefined();
+  expect(newAsgId).not.toBe(s.id);
+
+  // Separate assignment is open on the same agent, bound to the new Matter
+  const bound = openAssignmentOfMatter(agentService.db, newMatterId);
+  expect(bound?.id).toBe(newAsgId);
+  expect(bound?.agent_id).toBe(worker);
+  expect(bound?.opened_by).toBe("owner");
+  expect(bound?.matter_id).toBe(newMatterId);
+
+  // Original assignment and focus cursor remain untouched
+  const origAfter = agentService.db
+    .query<{ matter_id: string | null }, [string]>(
+      "select matter_id from assignment where id = ?"
+    )
+    .get(s.id);
+  expect(origAfter?.matter_id).toBe(firstMatter);
+  expect(readCursor(agentService.db, focusCursorOf(worker))).toBe(focusBefore);
   agentService.db.close();
 });
 
