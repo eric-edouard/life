@@ -15,14 +15,20 @@ const fields = new Set([
   "reasoning",
   "reasoning_effort",
 ]);
-function isFunction(tool) {
+type Frame = Record<string, unknown>;
+function object(value: unknown): value is Frame {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function isFunction(tool: unknown) {
+  if (!object(tool) || !object(tool.function)) return false;
   return (
     tool?.type === "function" &&
     typeof tool.function?.name === "string" &&
     Object.keys(tool).every((k) => k === "type" || k === "function")
   );
 }
-function allowed(body, model) {
+function allowed(body: unknown, model: string): body is Frame {
+  if (!object(body)) return false;
   const choice = body?.tool_choice;
   return (
     body?.model === model &&
@@ -32,22 +38,46 @@ function allowed(body, model) {
     Object.keys(body).every((k) => fields.has(k)) &&
     (body.store === undefined || body.store === false) &&
     (body.stream_options === undefined ||
-      (body.stream_options?.include_usage === true &&
+      (object(body.stream_options) &&
+        body.stream_options.include_usage === true &&
         Object.keys(body.stream_options).length === 1)) &&
     (body.tools === undefined ||
       (Array.isArray(body.tools) && body.tools.every(isFunction))) &&
     (choice === undefined ||
-      ["auto", "none", "required"].includes(choice) ||
+      (typeof choice === "string" &&
+        ["auto", "none", "required"].includes(choice)) ||
       isFunction(choice))
   );
 }
 
 // One pipe belongs to one launch. Neither the destination nor authority comes from Pi.
-export function bindTransport(run, { model, api, dispatch, signal }) {
+export function bindTransport(
+  run: {
+    broker: import("node:stream").Duplex;
+    dispose: () => Promise<unknown>;
+  },
+  {
+    model,
+    api,
+    dispatch,
+    signal,
+  }: {
+    model: string;
+    api: string;
+    signal: AbortSignal;
+    dispatch: (
+      body: Frame,
+      signal: AbortSignal
+    ) =>
+      | AsyncIterable<Uint8Array>
+      | null
+      | Promise<AsyncIterable<Uint8Array> | null>;
+  }
+) {
   const socket = run.broker;
   const controller = new AbortController();
   const live = controller.signal;
-  let timer,
+  let timer: NodeJS.Timeout | undefined,
     pending = false,
     id = 0,
     sealed = false;
@@ -65,13 +95,14 @@ export function bindTransport(run, { model, api, dispatch, signal }) {
     // The caller observes cleanup and any reap error via run.done.
     run.dispose().catch(() => {});
   }
-  async function send(frame) {
+  async function send(frame: Frame) {
     live.throwIfAborted();
     reset();
     if (!socket.write(JSON.stringify(frame) + "\n"))
       await once(socket, "drain", { signal: live });
   }
-  async function request(frame) {
+  async function request(frame: unknown) {
+    if (!object(frame)) return stop();
     if (
       pending ||
       sealed ||
@@ -115,9 +146,9 @@ export function bindTransport(run, { model, api, dispatch, signal }) {
     model.length > 256
   )
     return stop();
-  let parts = [],
+  let parts: Buffer[] = [],
     size = 0;
-  socket.on("data", (chunk) => {
+  socket.on("data", (chunk: Buffer) => {
     try {
       while (chunk.length && !live.aborted) {
         const end = chunk.indexOf(10);

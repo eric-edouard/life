@@ -4,13 +4,17 @@ import * as fs from "node:fs";
 import { join } from "node:path";
 
 // Fixture content only. Never invoke this from a Life turn.
-export function unrestricted(work, runtime, selection = []) {
+export function unrestricted(
+  work: string,
+  runtime: string,
+  selection: string[] = []
+) {
   const exe = join(runtime, "node.exe");
   assert.ok(fs.statSync(exe).isFile());
-  const env = {
-    SystemRoot: process.env.SystemRoot,
+  const env: NodeJS.ProcessEnv = {
+    SystemRoot: process.env.SystemRoot ?? "",
     SystemDrive: process.env.SystemDrive,
-    windir: process.env.SystemRoot,
+    windir: process.env.SystemRoot ?? "",
     PI_OFFLINE: "1",
     NODE_DISABLE_COMPILE_CACHE: "1",
   };
@@ -61,5 +65,5 @@ export function unrestricted(work, runtime, selection = []) {
       stdio: ["pipe", "pipe", "pipe", "overlapped"],
       timeout: 30000,
     }
-  );
+  ) as import("node:child_process").ChildProcessWithoutNullStreams;
 }

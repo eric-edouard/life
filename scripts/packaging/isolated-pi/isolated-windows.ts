@@ -13,15 +13,20 @@ import {
 import { isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
 
-import { selectionOf } from "./selection.mjs";
+import { selectionOf } from "./isolated-selection";
 
-async function regular(path) {
+async function regular(path: string) {
   if (!isAbsolute(path) || !(await lstat(path)).isFile())
     throw new Error("Invalid runtime file");
   return path;
 }
 
-async function stagePackage(modules, target, name, staging) {
+async function stagePackage(
+  modules: string,
+  target: string,
+  name: string,
+  staging: AbortSignal
+) {
   const from = join(modules, name);
   if (
     !(await lstat(from)).isDirectory() ||
@@ -49,6 +54,13 @@ export async function launchWindowsPi({
   model,
   signal,
   stagingMs = 30000,
+}: {
+  supervisor: string;
+  modules: string;
+  extension: string;
+  model?: string;
+  signal?: AbortSignal;
+  stagingMs?: number;
 }) {
   signal?.throwIfAborted();
   if (process.platform !== "win32") throw new Error("Windows required");
@@ -60,16 +72,18 @@ export async function launchWindowsPi({
   await regular(supervisor);
   staging.throwIfAborted();
   const name = "Life.Worker." + randomUUID();
-  const root = await mkdtemp(join(process.env.LOCALAPPDATA, "life-worker-"));
+  const root = await mkdtemp(
+    join(process.env.LOCALAPPDATA ?? "", "life-worker-")
+  );
   const work = join(root, "scratch"),
     runtime = join(root, "runtime");
-  let child;
+  let child: import("node:child_process").ChildProcessWithoutNullStreams;
   try {
     await writeFile(join(root, "profile-name"), name, { flag: "wx" });
     await mkdir(work);
     await mkdir(runtime);
     await promisify(execFile)(
-      join(process.env.SystemRoot, "System32", "icacls.exe"),
+      join(process.env.SystemRoot ?? "", "System32", "icacls.exe"),
       [work, "/setintegritylevel", "(OI)(CI)L"],
       { timeout: 5000, windowsHide: true, signal: staging }
     );
@@ -99,7 +113,7 @@ export async function launchWindowsPi({
         env: { SystemRoot: process.env.SystemRoot },
         stdio: ["pipe", "pipe", "pipe", "overlapped", "pipe"],
       }
-    );
+    ) as import("node:child_process").ChildProcessWithoutNullStreams;
   } catch (error) {
     try {
       await rm(root, { recursive: true, force: true, maxRetries: 3 });
@@ -112,10 +126,11 @@ export async function launchWindowsPi({
     }
     throw error;
   }
-  const [, , , broker, control] = child.stdio;
+  const broker = child.stdio[3] as import("node:stream").Duplex;
+  const control = child.stdio[4] as import("node:stream").Duplex;
   let record = "",
     stopping = false,
-    deadline;
+    deadline: NodeJS.Timeout | undefined;
   function stop() {
     if (stopping) return;
     stopping = true;
@@ -126,25 +141,27 @@ export async function launchWindowsPi({
     for (const stream of child.stdio.slice(1, 4)) stream?.destroy();
     deadline = setTimeout(() => child.kill("SIGKILL"), 4000);
   }
-  const done = new Promise((resolve, reject) => {
-    child.once("error", reject);
-    child.once("exit", () => child.stdin?.destroy());
-    control?.on("error", stop);
-    control?.on("data", (chunk) => {
-      if (record.length <= 100) record += chunk.toString();
-      if (record.length > 100) stop();
-    });
-    child.once("close", (code) => {
-      if (code === 0 && record === "terminated\n")
-        resolve({ code: null, reason: "terminated" });
-      else if (code === 0 && /^exited [0-9]{1,10}\n$/.test(record))
-        resolve({ code: Number(record.slice(7)), reason: null });
-      else
-        reject(
-          Error("Unconfirmed Windows worker exit: " + record.slice(0, 100))
-        );
-    });
-  })
+  const done = new Promise<{ code: number | null; reason: string | null }>(
+    (resolve, reject) => {
+      child.once("error", reject);
+      child.once("exit", () => child.stdin?.destroy());
+      control?.on("error", stop);
+      control?.on("data", (chunk) => {
+        if (record.length <= 100) record += chunk.toString();
+        if (record.length > 100) stop();
+      });
+      child.once("close", (code) => {
+        if (code === 0 && record === "terminated\n")
+          resolve({ code: null, reason: "terminated" });
+        else if (code === 0 && /^exited [0-9]{1,10}\n$/.test(record))
+          resolve({ code: Number(record.slice(7)), reason: null });
+        else
+          reject(
+            Error("Unconfirmed Windows worker exit: " + record.slice(0, 100))
+          );
+      });
+    }
+  )
     .finally(() => {
       clearTimeout(deadline);
       signal?.removeEventListener("abort", stop);

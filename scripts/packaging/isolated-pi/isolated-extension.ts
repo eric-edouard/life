@@ -1,4 +1,4 @@
-import net from "node:net";
+export const isolatedExtension = String.raw`import net from "node:net";
 import { createInterface } from "node:readline";
 
 import { builtinProviders } from "@earendil-works/pi-ai/providers/all";
@@ -83,6 +83,22 @@ export default async function isolatedProvider(pi) {
       return refused();
     }
   }
+  let instructions;
+  pi.registerCommand("t3-host-instructions", {
+    description: "Set host instructions for this session",
+    handler: async (value) => {
+      instructions = value || undefined;
+    },
+  });
+  pi.on("before_agent_start", (event) => {
+    if (!instructions) return;
+    const options = event.systemPromptOptions;
+    if (options?.sections && options.forceSystemPrompt === undefined) {
+      options.sections.host_instructions = instructions;
+      return;
+    }
+    return {systemPrompt: event.systemPrompt + "\n\n" + instructions};
+  });
   pi.registerProvider({
     id: upstream.id,
     name: upstream.name,
@@ -103,3 +119,4 @@ export default async function isolatedProvider(pi) {
       upstream.streamSimple(m, c, { ...o, fetch: pipeFetch }),
   });
 }
+`;

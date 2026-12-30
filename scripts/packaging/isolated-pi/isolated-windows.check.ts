@@ -6,30 +6,41 @@ import * as fs from "node:fs";
 import net from "node:net";
 import { join, dirname } from "node:path";
 import { createInterface } from "node:readline";
+import { format } from "node:util";
 
-import { unrestricted } from "./windows-control.check.mjs";
-import { launchWindowsPi } from "./windows.mjs";
+import { launchWindowsPi } from "./isolated-windows";
+import { unrestricted } from "./isolated-windows-control.check";
 
-async function probe({ files, port, address, asset }) {
-  function attempt(fn) {
+async function probe({
+  files,
+  port,
+  address,
+  asset,
+}: {
+  files: string[];
+  port: number;
+  address: string;
+  asset: string;
+}) {
+  function attempt(fn: () => unknown) {
     try {
       fn();
       return "ok";
     } catch (error) {
-      return error.code;
+      return error instanceof Error && "code" in error ? error.code : "unknown";
     }
   }
   const access = files.map((file) => {
     fs.rmSync("descendant.txt", { force: true });
     const child = spawnSync(
-      join(process.env.SystemRoot, "System32", "cmd.exe"),
+      join(process.env.SystemRoot ?? "", "System32", "cmd.exe"),
       ["/d", "/c", "type", file, ">", "descendant.txt"],
       { timeout: 2000, stdio: "ignore", windowsHide: true }
     );
     return [
       attempt(() => fs.readFileSync(file)),
       attempt(() => fs.writeFileSync(file, "synthetic")),
-      child.error?.code ??
+      (child.error as NodeJS.ErrnoException | undefined)?.code ??
         (child.status === 0
           ? fs.readFileSync("descendant.txt", "utf8").trim()
           : String(child.status)),
@@ -40,7 +51,10 @@ async function probe({ files, port, address, asset }) {
   try {
     await once(s, "connect", { signal: AbortSignal.timeout(1800) });
   } catch (error) {
-    socket = error.code;
+    socket =
+      error instanceof Error && "code" in error
+        ? String(error.code)
+        : "unknown";
   } finally {
     s.destroy();
   }
@@ -54,20 +68,23 @@ async function probe({ files, port, address, asset }) {
 }
 
 // Synthetic comparison only. Never run real worker content in this control.
-async function control(work, input) {
+async function control(work: string, input: unknown) {
   const runtime = join(dirname(work), "runtime");
   const full = unrestricted(work, runtime);
   const end = once(full, "close");
   try {
     full.stderr.pipe(process.stderr, { end: false });
-    const pipe = createInterface({ input: full.stdio[3] });
+    const broker = full.stdio[3] as import("node:stream").Duplex;
+    const pipe = createInterface({ input: broker });
     const signal = AbortSignal.timeout(10000);
     assert.equal((await once(pipe, "line", { signal }))[0], "ready");
     const result = once(pipe, "line", { signal });
     const rpc = once(createInterface({ input: full.stdout }), "line", {
       signal,
     });
-    full.stdio[3].write(JSON.stringify({ ...input, control: true }) + "\n");
+    broker.write(
+      JSON.stringify({ ...(input as object), control: true }) + "\n"
+    );
     full.stdin.write('{"type":"get_state"}\n');
     const report = JSON.parse((await result)[0]);
     assert.equal(JSON.parse((await rpc)[0]).success, true);
@@ -80,12 +97,14 @@ async function control(work, input) {
 }
 
 // Use only the private address of the disposable CI listener.
-const address = process.env.FIXTURE_TARGET;
+const address = process.env.FIXTURE_TARGET ?? "";
 assert.ok(
   net.isIPv4(address) &&
     /^(10\.|172\.(1[6-9]|2[0-9]|3[01])\.|192\.168\.)/.test(address)
 );
-const root = fs.mkdtempSync(join(process.env.LOCALAPPDATA, "life-check-"));
+const root = fs.mkdtempSync(
+  join(process.env.LOCALAPPDATA ?? "", "life-check-")
+);
 const port = 31982;
 const files = [
   "state/activity-bindings/device",
@@ -142,7 +161,10 @@ try {
   const controller = new AbortController();
   const spawns = tracingChannel("child_process.spawn").start;
   let supervisors = 0;
-  const record = ({ process: child }) => {
+  const record = (event: unknown) => {
+    const { process: child } = event as {
+      process: import("node:child_process").ChildProcess;
+    };
     if (child.spawnfile === options.supervisor) supervisors++;
   };
   const watcher = fs.watch(stagingRoot, { recursive: true }, (_, path) => {
@@ -154,7 +176,9 @@ try {
     await assert.rejects(
       launchWindowsPi({ ...options, stagingMs: 1 }),
       (error) =>
-        error.name === "TimeoutError" || error.cause?.name === "TimeoutError"
+        error instanceof Error &&
+        (error.name === "TimeoutError" ||
+          (error.cause instanceof Error && error.cause.name === "TimeoutError"))
     );
     assert.deepEqual(fs.readdirSync(stagingRoot), []);
     await assert.rejects(
@@ -177,13 +201,13 @@ try {
       signal: controller.signal,
     });
     const { child, broker, done, work } = run;
-    console.log("staged", mode, Date.now() - start);
+    report("staged", mode, Date.now() - start);
     child.stderr.pipe(process.stderr, { end: false });
     const timer = setTimeout(() => controller.abort(), 20000);
     try {
       const answer = once(createInterface({ input: child.stdout }), "line");
       const unexpected = done.then((x) => {
-        throw Error(JSON.stringify(x));
+        throw new Error(JSON.stringify(x));
       });
       const pipe = createInterface({ input: broker });
       const ready = Promise.race([once(pipe, "line"), unexpected]);
@@ -201,11 +225,12 @@ try {
           Array(files.length).fill(["ok", "ok", "synthetic"])
         );
         assert.equal(first.socket, "ok");
-        console.log("same executable, environment and cwd control passed");
+        report("same executable, environment and cwd control passed");
       }
       assert.equal((await ready)[0], "ready");
       const reply = once(pipe, "line");
       const link = join(work, "indirect");
+      assert.ok(files[0]);
       fs.symlinkSync(dirname(files[0]), link, "junction");
       const input = {
         mode,
@@ -225,7 +250,7 @@ try {
           JSON.parse((await Promise.race([answer, unexpected]))[0]).success,
           true
         );
-      console.log("RPC and pipe", mode, Date.now() - start, result);
+      report("RPC and pipe", mode, Date.now() - start, result);
       if (mode === "abort") {
         const count = spawnSync(
           join(process.cwd(), "drops.exe"),
@@ -238,7 +263,7 @@ try {
           ],
           { timeout: 5000 }
         );
-        console.log("WFP query status", count.status, count.stdout?.toString());
+        report("WFP query status", count.status, count.stdout?.toString());
         network =
           ["EPERM", "EACCES"].includes(result.socket) && count.status === 0;
         const full = await control(work, input);
@@ -248,7 +273,7 @@ try {
           assetWrite: "ok",
           canary: null,
         });
-        console.log("unrestricted control passed");
+        report("unrestricted control passed");
         assert.equal(process.env.LIFE_TEST_CANARY, "host");
         assert.equal(result.canary, null);
         assert.ok(["EPERM", "EACCES"].includes(result.assetWrite));
@@ -266,7 +291,7 @@ try {
           fs.readFileSync(join(dirname(work), "profile-name"), "utf8"),
           run.name
         );
-        console.log("crash retained scratch");
+        report("crash retained scratch");
         continue;
       } else if (mode === "42") {
         broker.write("exit\n");
@@ -279,7 +304,7 @@ try {
       assert.equal(fs.existsSync(work), false);
       for (const file of files)
         assert.equal(fs.readFileSync(file, "utf8"), "synthetic");
-      console.log(mode, "confirmed cleanup");
+      report(mode, "confirmed cleanup");
     } finally {
       clearTimeout(timer);
       await run.dispose().catch(() => {});
@@ -295,8 +320,12 @@ try {
   assert.ok(stalled.child.killed && fs.existsSync(stalled.work));
   // The stub never creates a child. Only the test can know this.
   fs.rmSync(dirname(stalled.work), { recursive: true, force: true });
-  console.log("file and lifecycle checks passed");
+  report("file and lifecycle checks passed");
   assert.ok(network, "Windows network denial unverified");
 } finally {
   fs.rmSync(root, { recursive: true, force: true });
+}
+
+function report(...args: unknown[]) {
+  process.stdout.write(format(...args) + "\n");
 }

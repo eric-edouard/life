@@ -11,7 +11,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 
-import { selectionOf } from "./selection.mjs";
+import { selectionOf } from "./isolated-selection";
 
 const policy = `
 (version 1)
@@ -32,7 +32,7 @@ const policy = `
 (allow file-write* (literal "/dev/null"))
 `;
 
-function canonical(path, directory = false) {
+function canonical(path: string, directory = false) {
   if (!isAbsolute(path)) throw new Error("Absolute path required");
   const resolved = realpathSync(path);
   const stat = statSync(resolved);
@@ -45,20 +45,35 @@ function canonical(path, directory = false) {
   return resolved;
 }
 
-function packageRoot(file, name) {
+function packageRoot(file: string, name: string) {
   for (let dir = dirname(file); dir !== dirname(dir); dir = dirname(dir)) {
     const manifest = join(dir, "package.json");
     try {
       if (JSON.parse(readFileSync(manifest, "utf8")).name === name) return dir;
     } catch (error) {
-      if (error.code !== "ENOENT") throw error;
+      if (
+        !(error instanceof Error) ||
+        !("code" in error) ||
+        error.code !== "ENOENT"
+      )
+        throw error;
     }
   }
   throw new Error("Unexpected worker package");
 }
 
 // Only trusted host paths. Pi receives fresh pipes, never the parent's env or cwd.
-export function launchMacPi({ cli, extension, model, signal }) {
+export function launchMacPi({
+  cli,
+  extension,
+  model,
+  signal,
+}: {
+  cli: string;
+  extension: string;
+  model?: string;
+  signal?: AbortSignal;
+}) {
   signal?.throwIfAborted();
   if (process.platform !== "darwin") throw new Error("macOS required");
   const selection = selectionOf(model);
@@ -70,7 +85,7 @@ export function launchMacPi({ cli, extension, model, signal }) {
     EXT: canonical(extension),
   };
   const work = mkdtempSync(join(canonical(tmpdir(), true), "life-worker-"));
-  let child;
+  let child: import("node:child_process").ChildProcessWithoutNullStreams;
   try {
     const params = Object.entries({ ...paths, WORK: work }).flatMap(
       ([key, value]) => ["-D", key + "=" + value]
@@ -111,21 +126,23 @@ export function launchMacPi({ cli, extension, model, signal }) {
           NODE_DISABLE_COMPILE_CACHE: "1",
         },
       }
-    );
+    ) as import("node:child_process").ChildProcessWithoutNullStreams;
   } catch (error) {
     rmSync(work, { recursive: true });
     throw error;
   }
 
-  const broker = child.stdio[3];
+  const broker = child.stdio[3] as import("node:stream").Duplex;
   let stopping = false;
-  let escalation;
-  let reapDeadline;
-  const failure = Promise.withResolvers();
-  const exited = new Promise((resolve, reject) => {
-    child.once("error", reject);
-    child.once("exit", (code, reason) => resolve({ code, reason }));
-  });
+  let escalation: NodeJS.Timeout | undefined;
+  let reapDeadline: NodeJS.Timeout | undefined;
+  const failure = Promise.withResolvers<never>();
+  const exited = new Promise<{ code: number | null; reason: string | null }>(
+    (resolve, reject) => {
+      child.once("error", reject);
+      child.once("exit", (code, reason) => resolve({ code, reason }));
+    }
+  );
   const cleaned = exited.finally(async () => {
     stopping = true;
     clearTimeout(reapDeadline);
@@ -134,13 +151,18 @@ export function launchMacPi({ cli, extension, model, signal }) {
     broker.destroy();
     await rm(work, { recursive: true, force: true });
   });
-  function kill(name) {
+  function kill(name: NodeJS.Signals) {
     if (!child.pid || child.exitCode !== null || child.signalCode !== null)
       return;
     try {
       process.kill(-child.pid, name);
     } catch (error) {
-      if (error.code !== "ESRCH") failure.reject(error);
+      if (
+        !(error instanceof Error) ||
+        !("code" in error) ||
+        error.code !== "ESRCH"
+      )
+        failure.reject(error);
     }
   }
   function stop() {

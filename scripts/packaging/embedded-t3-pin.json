@@ -131,7 +131,12 @@
     {
       "file": "0020-isolated-pi-rpc.patch",
       "purpose": "Use a host-owned process and its teardown for isolated Pi RPC. Remove when upstream supports supplying an isolated process.",
-      "sha256": "c2e721bc9e95d8e949a917a3b72fe771dd0c3dbb92bd31a8a814d953f7c78432"
+      "sha256": "251aa1d6e61e056a0438e683e384c2f43d47c89023cbcd8d5672ccbb6be6831c"
+    },
+    {
+      "file": "0021-isolated-pi-session.patch",
+      "purpose": "Bind Pi to the live host grant and refuse cross-session reuse. Remove when the upstream session manager supports per-run confinement.",
+      "sha256": "b039aa1d84bf3c539bd6915b67d69169b31525610905fe8412fdd65a37a76953"
     }
   ],
   "production": {

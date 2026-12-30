@@ -1,0 +1,777 @@
+diff --git a/packages/provider-pi/src/server/adapter.ts b/packages/provider-pi/src/server/adapter.ts
+--- a/packages/provider-pi/src/server/adapter.ts
++++ b/packages/provider-pi/src/server/adapter.ts
+@@ -447,9 +447,14 @@
+         return yield* protocolError("Pi does not support dedicated Plan mode");
+       const scope = yield* Effect.scope;
+       const cwd = input.runtimePolicy.cwd ?? host.paths.cwd;
+-      const mcpSession = yield* mcpSessions.read(input.threadId);
+-      const backgroundCompactionEnabled = input.backgroundCompaction ?? Effect.succeed(false);
+-      const promptSuggestionsEnabled = input.promptSuggestions ?? Effect.succeed(false);
++      const isolated = input.isolated;
++      if (input.threadId.startsWith("life-isolated-") !== (isolated !== undefined) ||
++          (isolated && (!isolated.active() || input.initialNativeThreadId !== undefined ||
++           input.resumeFromSession !== undefined || input.modelSelection.instanceId !== options.instanceId)))
++        return yield* protocolError("Invalid isolated Pi session");
++      const mcpSession = isolated ? undefined : yield* mcpSessions.read(input.threadId);
++      const backgroundCompactionEnabled = (isolated ? undefined : input.backgroundCompaction) ?? Effect.succeed(false);
++      const promptSuggestionsEnabled = (isolated ? undefined : input.promptSuggestions) ?? Effect.succeed(false);
+       const provideCacheFs = <A, E>(effect: Effect.Effect<A, E, FileSystem.FileSystem>) =>
+         effect.pipe(
+           Effect.provideService(FileSystem.FileSystem, fileSystem),
+@@ -463,15 +468,16 @@
+           ),
+         );
+       // Always inject the permission hook even without MCP credentials; otherwise Supervised becomes unrestricted.
+-      const extensionPath = yield* provideCacheFs(
++      const extensionPath = isolated ? undefined : yield* provideCacheFs(
+         materializePiT3McpExtension(host.paths.providerStatusCacheDir),
+       );
+-      const resolvedLaunchArgs = resolvePiLaunchArgs(options.settings.launchArgs);
++      const resolvedLaunchArgs = isolated ? {ok:true, args: []} as const : resolvePiLaunchArgs(options.settings.launchArgs);
+       if (!resolvedLaunchArgs.ok) {
+         return yield* protocolError(resolvedLaunchArgs.message);
+       }
+       // A relative --session-dir yields a cwd-relative sessionFile; a moved thread must still find it.
+       const stateSessionFile = (stateData: unknown) => {
++        if (isolated) return input.threadId;
+         const file = recordString(stateData, "sessionFile");
+         return file === undefined ? undefined : path.resolve(cwd, file);
+       };
+@@ -499,6 +505,13 @@
+       const startConnection = Effect.fnUntraced(function* (sessionPath?: string) {
+         const connectionScope = yield* Scope.fork(scope, "sequential");
+         return yield* Effect.gen(function* () {
++          if (isolated) {
++            const connection = yield* makePiRpcConnection({
++              isolated, command: "", args: [], env: {}, cwd: undefined,
++              hold: (pid) => trackAgentProcess(agentScope, connectionScope, pid, "pi", input.threadId),
++            });
++            return { connection, scope: connectionScope };
++          }
+           const launch = buildPiRpcLaunch({
+             launchArgs: resolvedLaunchArgs.args,
+             // PortScanner.AGENT_THREAD_ENV, as a literal because this package cannot reach apps/server.
+@@ -893,6 +906,7 @@
+       };
+
+       const replaceConnection = Effect.fnUntraced(function* () {
++        if (isolated) return yield* protocolError("Isolated Pi cannot replace its worker");
+         yield* Scope.close(started.scope, Exit.void);
+         yield* sessionEventPermit.withPermits(1)(cancelPendingPrompts(yield* DateTime.now));
+         started = yield* startConnection().pipe(
+@@ -3775,6 +3789,22 @@
+           if (threadState !== null && threadState.activeTurn !== null) {
+             return yield* protocolError("Cannot register a Pi thread while a turn is active");
+           }
++          if (isolated) {
++            const bound = threadState?.providerThread;
++            const requested = threadInput.existingProviderThread;
++            if (!isolated.active() || closed || stopRequested || threadInput.forceNewNativeThread ||
++                threadInput.threadId !== input.threadId ||
++                threadInput.modelSelection.model !== input.modelSelection.model ||
++                threadInput.modelSelection.instanceId !== options.instanceId ||
++                (threadInput.providerSessionId !== undefined && threadInput.providerSessionId !== input.providerSessionId) ||
++                (requested && (!bound || requested.id !== bound.id ||
++                  requested.providerSessionId !== input.providerSessionId ||
++                  requested.providerInstanceId !== options.instanceId ||
++                  requested.appThreadId !== input.threadId || requested.driver !== PI_PROVIDER ||
++                  requested.nativeThreadRef?.nativeId !== input.threadId)))
++              return yield* protocolError("Invalid isolated Pi binding");
++            if (bound) return bound;
++          }
+           if (pendingWake !== null) {
+             const state = threadState;
+             if (
+@@ -3856,7 +3886,11 @@
+             stateData = undefined;
+           }
+           stateData ??= yield* request({ type: "get_state" });
+-          if (discoveredModels === null) yield* discoverModels();
++          if (isolated) {
++            const model = recordField(stateData, "model");
++            appliedModel = `${recordString(model,"provider")}/${recordString(model,"id")}`;
++            if (appliedModel !== input.modelSelection.model) return yield* protocolError("Isolated model changed");
++          } else if (discoveredModels === null) yield* discoverModels();
+           contextWindow = rememberModelContextWindow(recordField(stateData, "model"));
+           // Capture each baseline before applying selections so our own choices cannot become Pi defaults.
+           if (baselineModel === null && appliedModel === null) {
+@@ -3976,6 +4010,7 @@
+           const stateModel = recordField(state, "model");
+           const piModel = `${recordString(stateModel, "provider")}/${recordString(stateModel, "id")}`;
+           modelDrifted = modelCached && piModel !== appliedModel;
++          if (isolated && modelDrifted) return yield* protocolError("Isolated model changed");
+           appliedThinking = recordString(state, "thinkingLevel") ?? null;
+         }
+         if (modelSelection.model === PI_INHERIT_MODEL_SLUG) {
+@@ -4072,7 +4107,7 @@
+               : `/${PI_T3_HOST_INSTRUCTIONS_COMMAND} ${text}`,
+         });
+         const disposition = recordString(result, "disposition");
+-        if (disposition !== undefined && disposition !== "handled") {
++        if ((isolated || disposition !== undefined) && disposition !== "handled") {
+           return yield* protocolError("T3 Code's Pi extension did not apply the host instructions");
+         }
+         hostInstructionsMayBeSet = text !== "";
+@@ -4102,6 +4137,7 @@
+         text: string,
+         attachments: ReadonlyArray<ChatAttachment>,
+       ) {
++        if (isolated && attachments.length) return yield* protocolError("Isolated attachments need a host grant");
+         const images: Array<{ type: "image"; data: string; mimeType: string }> = [];
+         const message = yield* providerMessageTextWithAttachmentPaths({
+           text,
+@@ -4176,7 +4212,9 @@
+             ),
+           ),
+         resumeThread: (threadInput) =>
+-          registerThread({
++          isolated && (threadInput.importedNativeSession || threadInput.restartContinuationRunId !== undefined)
++            ? Effect.fail(protocolError("Invalid isolated resume"))
++            : registerThread({
+             threadId:
+               threadInput.threadId ?? threadInput.providerThread.appThreadId ?? input.threadId,
+             modelSelection: threadInput.modelSelection ?? input.modelSelection,
+@@ -4240,6 +4278,17 @@
+             }
+             if (!isLiveSessionOf(state, turnInput.providerThread.nativeThreadRef?.nativeId)) {
+               return yield* protocolError("Pi turn requested for a different native session");
++            }
++            if (isolated) {
++              const tier = getModelSelectionStringOptionValue(turnInput.modelSelection, "serviceTier");
++              if (!isolated.active() || turnInput.threadId !== input.threadId ||
++                  state.providerThread.id !== turnInput.providerThread.id ||
++                  turnInput.providerThread.providerSessionId !== input.providerSessionId ||
++                  turnInput.modelSelection.model !== input.modelSelection.model ||
++                  turnInput.modelSelection.instanceId !== options.instanceId ||
++                  (tier !== undefined && tier !== PI_STANDARD_SERVICE_TIER) ||
++                  parsePiCompactCommand(turnInput.message.text) !== null)
++                return yield* protocolError("Invalid isolated Pi turn");
+             }
+             // Fork adoption uses the orchestrator-allocated row; preserve that identity in later updates.
+             const continuation =
+@@ -4429,6 +4478,8 @@
+               return yield* protocolError(`Pi turn ${steerInput.providerTurnId} is not active`);
+             }
+             const compactCommand = parsePiCompactCommand(steerInput.message.text);
++            if (isolated && (!isolated.active() || compactCommand !== null))
++              return yield* protocolError("Invalid isolated Pi steering");
+             const payload =
+               compactCommand === null
+                 ? yield* resolvePromptPayload(
+@@ -4693,6 +4744,7 @@
+         ),
+         rollbackThread: Effect.fn("PiAdapter.rollbackThread")(
+           function* (rollbackInput) {
++            if (isolated) return yield* protocolError("Isolated Pi cannot fork");
+             if (registrationInProgress)
+               return yield* protocolError("Cannot roll back a Pi thread during registration");
+             // A fresh runtime (restart or idle release) must load the persisted session before forking.
+@@ -5093,6 +5145,7 @@
+         ),
+         forkThread: Effect.fn("PiAdapter.forkThread")(
+           function* (forkInput) {
++            if (isolated) return yield* protocolError("Isolated Pi cannot fork");
+             if (threadState?.activeTurn != null) {
+               return yield* protocolError("Cannot fork while a Pi turn is active");
+             }
+diff --git a/packages/provider-core/src/server/ProviderAdapter.ts b/packages/provider-core/src/server/ProviderAdapter.ts
+--- a/packages/provider-core/src/server/ProviderAdapter.ts
++++ b/packages/provider-core/src/server/ProviderAdapter.ts
+@@ -590,6 +590,15 @@
+ export type ProviderAdapterError = typeof ProviderAdapterError.Type;
+
+ export interface ProviderAdapterOpenSessionInput {
++  readonly isolated?: {
++    readonly active: () => boolean;
++    readonly launch: (signal: AbortSignal) => Promise<{
++      child: import("node:child_process").ChildProcess;
++      done: Promise<{ code: number | null; reason: string | null }>;
++      dispose(): Promise<unknown>;
++    }>;
++    readonly cleanupFailed: () => void;
++  };
+   readonly threadId: ThreadId;
+   readonly providerSessionId: ProviderSessionId;
+   readonly modelSelection: ModelSelection;
+diff --git a/apps/server/src/mcp/McpGateway.ts b/apps/server/src/mcp/McpGateway.ts
+--- a/apps/server/src/mcp/McpGateway.ts
++++ b/apps/server/src/mcp/McpGateway.ts
+@@ -50,6 +50,7 @@
+ }
+
+ interface HostArmedState {
++  readonly controller: AbortController;
+   readonly doors: ReadonlyMap<string, HostMcpDoor>;
+   armedRuns: ReadonlySet<string>;
+   readonly revoked: Deferred.Deferred<void>;
+@@ -127,6 +128,7 @@
+       threadId: ThreadId,
+     ) => Effect.Effect<{ readonly inFlightAtDisarm: number; readonly hadStrayWhileDisarmed: boolean }>;
+     /** Resolves an armed host door for `rootThreadId` and server `name`; undefined when disarmed. */
++    readonly isolatedGrant: (thread: ThreadId) => Effect.Effect<(HostArmedDoorGrant & {signal: AbortSignal}) | undefined>;
+     readonly hostDoorGrant: (
+       rootThreadId: ThreadId,
+       name: string,
+@@ -211,6 +213,8 @@
+     );
+
+   const route = Effect.fn("McpGateway.route")(function* (input: McpGatewayRouteInput) {
++    if (input.tools.servers.some(s => s.name === "isolated_provider"))
++      input = {...input, tools:{...input.tools,servers:input.tools.servers.filter(s => s.name !== "isolated_provider")}};
+     const hostArmedNames = new Set(input.hostArmedServers ?? []);
+     if (!input.enabled && hostArmedNames.size === 0) {
+       yield* removeWhere((threadId) => threadId === input.threadId);
+@@ -371,6 +375,7 @@
+     }
+     const revoked = yield* Deferred.make<void>();
+     const nextState: HostArmedState = {
++      controller:new AbortController(),
+       doors: new Map(entries),
+       armedRuns: new Set(input.armedRuns ?? []),
+       revoked,
+@@ -379,6 +384,7 @@
+     };
+     const prior = yield* Ref.modify(hostArmedByThread, (map) => {
+       const prev = map.get(input.threadId);
++      prev?.controller.abort();
+       return [prev, new Map(map).set(input.threadId, nextState)] as const;
+     });
+     if (prior !== undefined) {
+@@ -392,6 +398,7 @@
+       if (prev === undefined) return [undefined, map] as const;
+       const next = new Map(map);
+       next.delete(threadId);
++      prev.controller.abort();
+       return [prev, next] as const;
+     });
+     const hadStray = (yield* Ref.get(strayByThread)).has(threadId);
+@@ -421,6 +428,7 @@
+     const door = state?.doors.get(name);
+     if (state === undefined || door === undefined) return undefined;
+     return {
++      signal: state.controller.signal,
+       door,
+       rootThreadId,
+       armedRuns: state.armedRuns,
+@@ -432,7 +440,7 @@
+       endRequest: () => {
+         state.inFlight = Math.max(0, state.inFlight - 1);
+       },
+-    } satisfies HostArmedDoorGrant;
++    } satisfies HostArmedDoorGrant & {signal: AbortSignal};
+   });
+
+   const recordStrayWhileDisarmed = Effect.fn("McpGateway.recordStrayWhileDisarmed")(function* (
+@@ -448,7 +456,8 @@
+     armHostDoors,
+     disarmHostDoors,
+     clearStrayState,
+-    hostDoorGrant,
++    isolatedGrant: thread => hostDoorGrant(thread,"isolated_provider"),
++    hostDoorGrant: (thread,name) => name === "isolated_provider" ? Effect.succeed(undefined) : hostDoorGrant(thread,name),
+     recordStrayWhileDisarmed,
+     signInRequired: Effect.fn("McpGateway.signInRequired")(function* (
+       threadId: ThreadId,
+diff --git a/apps/server/src/orchestration-v2/ProviderSessionManager.ts b/apps/server/src/orchestration-v2/ProviderSessionManager.ts
+--- a/apps/server/src/orchestration-v2/ProviderSessionManager.ts
++++ b/apps/server/src/orchestration-v2/ProviderSessionManager.ts
+@@ -65,6 +65,7 @@
+   type McpProviderSessionTools,
+ } from "@t3tools/provider-core/server/mcpSession";
+ import * as HostProcess from "@t3tools/shared/HostProcess";
++import { isolatedPi } from "./IsolatedPi.ts";
+ import * as McpGateway from "../mcp/McpGateway.ts";
+ import { agentTools, resolveAgentTools } from "../mcp/resolveAgentTools.ts";
+ import {
+@@ -755,6 +756,10 @@
+           }),
+       );
+       const sessions = yield* Ref.make(new Map<string, LiveSessionEntry>());
++      const isolatedRuns = new Map<ThreadId, {
++        worker: ReturnType<typeof isolatedPi>; session: ProviderSessionId; instance: ProviderInstanceId;
++        model: string; closed: Deferred.Deferred<void>;
++      }>();
+       // Retry per released entry; reusing ids must not lose cleanup for earlier threads.
+       const releaseRecordRetries = yield* FiberSet.make();
+       const releaseCleanups = yield* FiberSet.make();
+@@ -3084,7 +3089,7 @@
+                 isProviderThreadLoaded({ providerSessionId, threadId, providerThreadKey }),
+               ),
+               Effect.flatMap((loaded) =>
+-                loaded ? Effect.succeed(input.providerThread) : runtime.resumeThread(input),
++                loaded && !threadId.startsWith("life-isolated-") ? Effect.succeed(input.providerThread) : runtime.resumeThread(input),
+               ),
+               Effect.tap((providerThread) =>
+                 markProviderThreadLoaded({
+@@ -3791,6 +3796,30 @@
+                 instanceId: input.modelSelection.instanceId,
+                 expectedDriver: input.expectedDriver,
+               };
++              const restricted = input.threadId.startsWith("life-isolated-");
++              const rejectIsolation = () => new ProviderSessionOpenError({
++                instanceId: target.instanceId,providerSessionId: target.providerSessionId,
++                cause: "Isolated worker requires its original live host grant",
++              });
++              const grant = restricted && Option.isSome(mcpGateway)
++                ? yield* mcpGateway.value.isolatedGrant(input.threadId) : undefined;
++              if (restricted) {
++                const live = isolatedRuns.get(input.threadId);
++                const resume = input.resumeFromSession;
++                if (!grant || grant.signal.aborted ||
++                    (existing === undefined
++                      ? live || resume || input.initialNativeThreadId !== undefined
++                      : !live || !live.worker.active() || live.worker.signal !== grant.signal ||
++                        !existing.attachedThreadIds.has(input.threadId) || existing.runtime.driver !== "pi" ||
++                        live.session !== target.providerSessionId || live.instance !== target.instanceId ||
++                        live.model !== input.modelSelection.model ||
++                        (input.initialNativeThreadId !== undefined && input.initialNativeThreadId !== input.threadId) ||
++                        (resume && (resume.id !== live.session || resume.driver !== "pi" ||
++                          resume.providerInstanceId !== live.instance || resume.model !== live.model))))
++                  return yield* rejectIsolation();
++              } else if (existing && Array.from(existing.attachedThreadIds).some(id=>id.startsWith("life-isolated-"))) {
++                return yield* rejectIsolation();
++              }
+               if (existing !== undefined) {
+                 yield* checkDriver(target, existing.runtime.driver);
+                 const attached = existing.attachedThreadIds.has(input.threadId);
+@@ -3841,7 +3870,9 @@
+                     }),
+                 ),
+               );
+-              const prepared = yield* prepareMcpSession(
++              if (restricted && (adapter.driver !== "pi" || sessionToolHooks.length > 0))
++                return yield* rejectIsolation();
++              const prepared = restricted ? {mcpCredentialId:undefined,issued:false} : yield* prepareMcpSession(
+                 input.threadId,
+                 input.modelSelection.instanceId,
+               );
+@@ -3878,10 +3909,24 @@
+                   Effect.forkIn(sessionScope),
+                 );
+               }
++              const isolated = grant ? isolatedPi(grant,input.threadId,input.modelSelection.model) : undefined;
++              if (isolated) {
++                if (!isolated.active() || isolatedRuns.has(input.threadId)) {
++                  yield* Scope.close(sessionScope,Exit.void);
++                  return yield* rejectIsolation();
++                }
++                isolatedRuns.set(input.threadId,{ worker:isolated, session:target.providerSessionId,
++                  instance:target.instanceId,model:input.modelSelection.model,closed:sessionClosed });
++                yield* Scope.addFinalizer(sessionScope,Effect.sync(()=>{
++                  isolated.stop();
++                  if (!isolated.failed()) isolatedRuns.delete(input.threadId);
++                }));
++              }
+               const runtime = yield* installationGate
+                 .execute(
+                   input.modelSelection.instanceId,
+                   adapter.openSession({
++                    ...(isolated ? {isolated} : {}),
+                     threadId: input.threadId,
+                     providerSessionId: input.providerSessionId,
+                     modelSelection: input.modelSelection,
+@@ -4378,6 +4423,8 @@
+         unloadThreadStrict: Effect.fn("ProviderSessionManager.unloadThreadStrict")(function* (
+           threadId: ThreadId,
+         ) {
++          const isolated = isolatedRuns.get(threadId);
++          isolated?.worker.stop();
+           const revokeAlways = Effect.gen(function* () {
+             yield* clearMcpSession(threadId).pipe(Effect.ignore);
+             yield* mcpSessionRegistry.revokeThread(threadId).pipe(Effect.ignore);
+@@ -4479,6 +4526,15 @@
+               }
+               yield* scheduleIdleRelease(providerSessionId);
+             }
++            if (isolated) {
++              const closed = yield* Deferred.await(isolated.closed).pipe(Effect.timeoutOption("10 seconds"));
++              if (Option.isNone(closed) || isolated.worker.failed()) {
++                isolated.worker.cleanupFailed();
++                return yield* new ProviderSessionReleaseError({
++                  providerSessionId:isolated.session,reason:"manual_shutdown",cause:"Isolated cleanup unconfirmed",
++                });
++              }
++            }
+             if (Option.isSome(mcpGateway)) {
+               yield* mcpGateway.value.clearStrayState(threadId);
+             }
+diff --git a/apps/server/src/orchestration-v2/IsolatedPi.ts b/apps/server/src/orchestration-v2/IsolatedPi.ts
+new file mode 100644
+--- /dev/null
++++ b/apps/server/src/orchestration-v2/IsolatedPi.ts
+@@ -0,0 +1,155 @@
++import { request, type IncomingMessage } from "node:http";
++import { dirname, join } from "node:path";
++import { pathToFileURL } from "node:url";
++import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
++
++type Launch = NonNullable<
++  ProviderAdapter.ProviderAdapterOpenSessionInput["isolated"]
++>;
++type Worker = Awaited<ReturnType<Launch["launch"]>>;
++interface Grant {
++  readonly signal: AbortSignal;
++  readonly door: { readonly url: string; readonly bearer: string };
++  beginRequest(): void;
++  endRequest(): void;
++}
++
++async function post(
++  grant: Grant,
++  thread: string,
++  value: unknown,
++  signal: AbortSignal,
++) {
++  const match =
++    /^http:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})\/isolated\/(life-isolated-[a-zA-Z0-9_-]+)$/.exec(
++      grant.door.url,
++    );
++  if (
++    !match ||
++    match[0] !== grant.door.url ||
++    match[2] !== thread ||
++    Number(match[1]) > 65535 ||
++    !grant.door.bearer ||
++    signal.aborted
++  )
++    throw new Error("Invalid isolated host grant");
++  grant.beginRequest();
++  try {
++    const response = await new Promise<IncomingMessage>((resolve, reject) => {
++      const req = request(
++        {
++          hostname: "127.0.0.1",
++          port: Number(match[1]),
++          path: "/isolated/" + thread,
++          method: "POST",
++          agent: false,
++          signal,
++          headers: {
++            authorization: "Bearer " + grant.door.bearer,
++            "content-type": "application/json",
++          },
++        },
++        resolve,
++      );
++      req.on("error", reject);
++      req.end(JSON.stringify(value));
++    });
++    response.once("close", grant.endRequest);
++    if (response.statusCode !== 200 || signal.aborted) {
++      response.destroy();
++      return undefined;
++    }
++    return response;
++  } catch {
++    grant.endRequest();
++    return undefined;
++  }
++}
++
++export function isolatedPi(grant: Grant, thread: string, model: string) {
++  const scope = new AbortController();
++  const stopped = AbortSignal.any([scope.signal, grant.signal]);
++  const active = () => !stopped.aborted && !failed;
++  let failed = false;
++  let started = false;
++  const cleanupFailed = () => {
++    failed = true;
++    scope.abort();
++  };
++  const launch = async (rpc: AbortSignal): Promise<Worker> => {
++    if (started || !active()) throw new Error("Inactive isolated worker");
++    started = true;
++    const signal = AbortSignal.any([rpc, stopped]);
++    const response = await post(
++      grant,
++      thread,
++      { operation: "admit", model },
++      AbortSignal.any([signal, AbortSignal.timeout(10000)]),
++    );
++    if (!response) throw new Error("Isolated admission refused");
++    let payload = "";
++    for await (const chunk of response) {
++      payload += chunk;
++      if (payload.length > 1024) throw new Error("Invalid isolated admission");
++    }
++    const selected = JSON.parse(payload);
++    if (
++      selected.api !== "openai-completions" ||
++      typeof selected.model !== "string" ||
++      "openrouter/" + selected.model !== model ||
++      Object.keys(selected).length !== 2
++    )
++      throw new Error("Invalid isolated model");
++    const dir = join(dirname(process.execPath), "..", "isolated-pi");
++    const modules = join(dir, "node_modules");
++    const extension = join(dir, "extension.mjs");
++    const load = (file: string) => import(pathToFileURL(join(dir, file)).href);
++    const { bindTransport } = await load("transport.mjs");
++    const win = process.platform === "win32";
++    if (!win && process.platform !== "darwin")
++      throw new Error("Unsupported isolated host");
++    const launcher = await load(win ? "windows.mjs" : "mac.mjs");
++    signal.throwIfAborted();
++    const options = { signal, extension, model: selected.model };
++    const worker: Worker = win
++      ? await launcher.launchWindowsPi({
++          ...options,
++          modules,
++          supervisor: join(dir, "supervisor.exe"),
++        })
++      : launcher.launchMacPi({
++          ...options,
++          cli: join(
++            modules,
++            "@earendil-works/pi-coding-agent/dist/bundle/cli.js",
++          ),
++        });
++    void worker.done.then(() => scope.abort(), cleanupFailed);
++    try {
++      signal.throwIfAborted();
++      bindTransport(worker, {
++        ...selected,
++        signal,
++        dispatch: (body: unknown, live: AbortSignal) =>
++          post(
++            grant,
++            thread,
++            { operation: "chat", body },
++            AbortSignal.any([signal, live]),
++          ),
++      });
++      return worker;
++    } catch (error) {
++      await worker.dispose().catch(cleanupFailed);
++      throw error;
++    }
++  };
++  return {
++    signal: grant.signal,
++    active,
++    launch,
++    cleanupFailed,
++    failed: () => failed,
++    stop: () => scope.abort(),
++  };
++}
+diff --git a/apps/server/src/orchestration-v2/IsolatedPi.check.mjs b/apps/server/src/orchestration-v2/IsolatedPi.check.mjs
+new file mode 100644
+--- /dev/null
++++ b/apps/server/src/orchestration-v2/IsolatedPi.check.mjs
+@@ -0,0 +1,214 @@
++import assert from "node:assert/strict";
++import { test } from "node:test";
++import { once } from "node:events";
++import { createServer } from "node:http";
++import { Effect } from "effect";
++import { isolatedPi } from "./IsolatedPi.ts";
++const model = "amazon/nova-lite-v1";
++const api = "openai-completions";
++
++const data =
++  'data: {"id":"test","choices":[{"index":0,"delta":{"role":"assistant","content":"verified"},"finish_reason":null}]}\n\ndata: {"id":"test","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n';
++import { makePiAdapter } from "../../../../packages/provider-pi/src/server/adapter.ts";
++import * as Harness from "@t3tools/provider-testing/adapterHarness";
++test("isolated adapter", { timeout: 20000 }, async (t) => {
++  let launches = 0,
++    instructions = "SYNTHETIC_PRIORITY";
++  const requests = [];
++  const threadId = "life-isolated-test";
++  const abort = new AbortController();
++  let pending = 0;
++  const server = createServer(async (req, res) => {
++    assert.equal(req.headers.authorization, "Bearer synthetic");
++    assert.equal(req.url, "/isolated/" + threadId);
++    let payload = "";
++    for await (const part of req) payload += part;
++    const value = JSON.parse(payload);
++    if (value.operation === "admit") {
++      launches++;
++      assert.equal(value.model, "openrouter/" + model);
++      res.end(JSON.stringify({ model, api }));
++    } else {
++      assert.equal(value.operation, "chat");
++      requests.push(value.body);
++      res.end(data);
++    }
++  });
++  server.listen(0, "127.0.0.1");
++  await once(server, "listening");
++  t.after(() => server.close());
++  const door = {
++    url: "http://127.0.0.1:" + server.address().port + "/isolated/" + threadId,
++    bearer: "synthetic",
++  };
++  const grant = {
++    signal: abort.signal,
++    door,
++    beginRequest() {
++      pending++;
++    },
++    endRequest() {
++      pending--;
++    },
++  };
++  const isolated = isolatedPi(grant, threadId, "openrouter/" + model);
++  const modelSelection = { model: "openrouter/" + model, instanceId: "pi" };
++  const opts = {
++    threadId,
++    modelSelection,
++    providerSessionId: "test-session",
++    runtimePolicy: {
++      runtimeMode: "full-access",
++      interactionMode: "default",
++      cwd: null,
++    },
++  };
++  await Effect.runPromise(
++    Effect.gen(function* () {
++      const adapter = yield* makePiAdapter({
++        instanceId: "pi",
++        settings: { launchArgs: [], binaryPath: "/invalid" },
++        environment: {},
++      });
++      let session;
++      const opened = yield* Harness.open(
++        {
++          ...adapter,
++          openSession(input) {
++            return adapter.openSession({ ...input, isolated }).pipe(
++              Effect.map((s) => {
++                session = s;
++                return {
++                  ...s,
++                  startTurn: (turn) =>
++                    s.startTurn({
++                      ...turn,
++                      hostInstructions: { text: instructions },
++                    }),
++                };
++              }),
++            );
++          },
++        },
++        opts,
++      );
++      const thread = yield* opened.ensureThread();
++      const first = yield* thread.turn("first");
++      assert.equal(first.terminal.status, "completed");
++      const bound = thread.currentProviderThread();
++      assert.equal(bound.nativeThreadRef.nativeId, threadId);
++      assert.equal((yield* thread.resume()).id, bound.id);
++      instructions = "";
++      const second = yield* thread.turn("second");
++      assert.equal(second.terminal.status, "completed");
++      assert.equal(requests.length, 2);
++      assert.match(
++        JSON.stringify(requests[0].messages[0]),
++        /SYNTHETIC_PRIORITY/,
++      );
++      assert.doesNotMatch(
++        JSON.stringify(requests[1].messages),
++        /SYNTHETIC_PRIORITY|t3-host-instructions/,
++      );
++      for (const action of [
++        thread.resume({ importedNativeSession: true }),
++        session.resumeThread({ providerThread: { ...bound, id: "foreign" } }),
++        thread.startTurn("/compact"),
++        thread.resume({
++          modelSelection: { ...modelSelection, model: "wrong" },
++        }),
++        thread.rollback(),
++      ])
++        assert.equal(yield* Effect.isFailure(action), true);
++      abort.abort();
++      assert.equal(yield* Effect.isFailure(thread.resume()), true);
++      assert.equal(requests.length, 2);
++    }).pipe(
++      Effect.scoped,
++      Effect.provide(Harness.testLayer()),
++      Effect.timeout("15 seconds"),
++    ),
++  );
++  assert.equal(launches, 1);
++  assert.equal(isolated.failed(), false);
++  assert.equal(pending, 0);
++});
++
++test(
++  "revoked admission or active request cannot launch again",
++  { timeout: 15000 },
++  async (t) => {
++    for (const phase of ["admit", "chat", "redirect", "model"]) {
++      const thread = "life-isolated-cancel";
++      const seen = Promise.withResolvers();
++      let pending = 0;
++      let calls = 0;
++      const controller = new AbortController();
++      const server = createServer(async (req, res) => {
++        calls++;
++        let text = "";
++        for await (const chunk of req) text += chunk;
++        const body = JSON.parse(text);
++        if (phase === "redirect") {
++          res.writeHead(307, { Location: "/unreachable" });
++          res.end();
++          return;
++        }
++        if (body.operation === phase) {
++          seen.resolve();
++          return;
++        }
++        res.end(
++          JSON.stringify({
++            model: phase === "model" ? "other/model" : model,
++            api,
++          }),
++        );
++      });
++      server.listen(0, "127.0.0.1");
++      await once(server, "listening");
++      t.after(() => server.close());
++      const door = {
++        url:
++          "http://127.0.0.1:" + server.address().port + "/isolated/" + thread,
++        bearer: "test",
++      };
++      const grant = {
++        signal: controller.signal,
++        door,
++        beginRequest() {
++          pending++;
++        },
++        endRequest() {
++          pending--;
++        },
++      };
++      const worker = isolatedPi(grant, thread, "openrouter/" + model);
++      const start = () => worker.launch(new AbortController().signal);
++      const launched = start();
++      if (phase === "chat") {
++        const run = await launched;
++        t.after(() => run.dispose());
++        run.child.stdout.resume();
++        run.child.stdin.write(
++          JSON.stringify({ type: "prompt", message: "sample" }) + "\n",
++        );
++        await seen.promise;
++        assert.equal(pending, 1);
++        controller.abort();
++        await run.done;
++      } else {
++        if (phase === "admit") {
++          await seen.promise;
++          assert.equal(pending, 1);
++          controller.abort();
++        }
++        await assert.rejects(launched);
++      }
++      await assert.rejects(start());
++      await new Promise((resolve) => setImmediate(resolve));
++      assert.equal(pending, 0);
++      assert.equal(calls, phase === "chat" ? 2 : 1);
++    }
++  },
++);

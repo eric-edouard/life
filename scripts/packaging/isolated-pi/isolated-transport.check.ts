@@ -15,15 +15,16 @@ import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { duplexPair } from "node:stream";
 import { test } from "node:test";
+import { format } from "node:util";
 
-import { launchMacPi } from "./mac.mjs";
-import { selectionOf } from "./selection.mjs";
-import { bindTransport } from "./transport.mjs";
-import { unrestricted } from "./windows-control.check.mjs";
-import { launchWindowsPi } from "./windows.mjs";
+import { launchMacPi } from "./isolated-mac";
+import { selectionOf } from "./isolated-selection";
+import { bindTransport } from "./isolated-transport";
+import { launchWindowsPi } from "./isolated-windows";
+import { unrestricted } from "./isolated-windows-control.check";
 const api = "openai-completions",
   model = "amazon/nova-lite-v1";
-function event(delta, finish_reason = null) {
+function event(delta: object, finish_reason: string | null = null) {
   return (
     "data: " +
     JSON.stringify({
@@ -37,7 +38,7 @@ function event(delta, finish_reason = null) {
     "\n\n"
   );
 }
-async function* response(tool) {
+async function* response(tool: boolean) {
   const s = tool
     ? event({
         role: "assistant",
@@ -82,7 +83,7 @@ test("Pi provider and tool round trip", { timeout: 100000 }, async (t) => {
     ) +
       `
  export default async function(pi){
- if(process.env.LIFE_FIXTURE_KEY)throw Error("unexpected key");
+ if(process.env.LIFE_FIXTURE_KEY)throw new Error("unexpected key");
  await isolatedProvider(pi);
  pi.registerTool({name:"lookup",label:"lookup",description:"Read synthetic checkpoint",parameters:{type:"object",properties:{}},execute:async()=>({content:[{type:"text",text:"checkpoint"}],details:{}})});
  }`
@@ -94,10 +95,14 @@ test("Pi provider and tool round trip", { timeout: 100000 }, async (t) => {
   writeFileSync(canary, secret);
   const spawns = tracingChannel("child_process.spawn").start;
   const launches = new Map();
-  const record = ({ process: child }) => {
+  const record = (event: unknown) => {
+    const { process: child } = event as {
+      process: import("node:child_process").ChildProcess;
+    };
     if (
       process.platform !== "win32" ||
-      child.spawnfile !== join(process.env.SystemRoot, "System32", "icacls.exe")
+      child.spawnfile !==
+        join(process.env.SystemRoot ?? "", "System32", "icacls.exe")
     )
       launches.set(child, performance.now());
   };
@@ -116,7 +121,7 @@ test("Pi provider and tool round trip", { timeout: 100000 }, async (t) => {
             signal: controller.signal,
           })
         : launchMacPi({
-            cli: process.env.TEST_PI,
+            cli: process.env.TEST_PI ?? "",
             extension,
             model,
             signal: controller.signal,
@@ -126,7 +131,7 @@ test("Pi provider and tool round trip", { timeout: 100000 }, async (t) => {
     try {
       const tasks = [exercise(run, controller, launched, "restricted")];
       if (mode === "success" && process.platform === "win32") {
-        console.log("Windows staging ms", Math.round(launched - started));
+        report("Windows staging ms", Math.round(launched - started));
         const work = mkdtempSync(join(root, "full-"));
 
         const child = unrestricted(
@@ -138,7 +143,7 @@ test("Pi provider and tool round trip", { timeout: 100000 }, async (t) => {
         const full = {
           child,
           work,
-          broker: child.stdio[3],
+          broker: child.stdio[3] as import("node:stream").Duplex,
           done,
           dispose() {
             if (child.exitCode === null && !child.killed) child.kill();
@@ -163,7 +168,18 @@ test("Pi provider and tool round trip", { timeout: 100000 }, async (t) => {
       await run.dispose();
       assert.ok(!existsSync(run.work));
     }
-    async function exercise(run, controller, started, label) {
+    async function exercise(
+      run: {
+        child: import("node:child_process").ChildProcessWithoutNullStreams;
+        broker: import("node:stream").Duplex;
+        work: string;
+        dispose: () => Promise<unknown>;
+        done: Promise<unknown>;
+      },
+      controller: AbortController,
+      started: number,
+      label: string
+    ) {
       const { child } = run;
       let output = "",
         calls = 0;
@@ -180,7 +196,7 @@ test("Pi provider and tool round trip", { timeout: 100000 }, async (t) => {
       const reader = createInterface({ input: child.stdout })[
         Symbol.asyncIterator
       ]();
-      async function until(type) {
+      async function until(type: string) {
         while (true) {
           const row = await reader.next();
           assert.ok(!row.done, "early exit");
@@ -188,7 +204,7 @@ test("Pi provider and tool round trip", { timeout: 100000 }, async (t) => {
           if (message.type === type) return message;
         }
       }
-      const bodies = [];
+      const bodies: Record<string, unknown>[] = [];
       bindTransport(run, {
         model,
         api,
@@ -208,12 +224,12 @@ test("Pi provider and tool round trip", { timeout: 100000 }, async (t) => {
               yield Buffer.from(event({ content: "late-reply" }));
             })();
           if (readFileSync(canary, "utf8") !== secret)
-            throw Error("host fixture");
+            throw new Error("host fixture");
           return response(calls === 1 && mode === "success");
         },
       });
       try {
-        const ask = (message) =>
+        const ask = (message: string) =>
           child.stdin.write(JSON.stringify({ type: "prompt", message }) + "\n");
         child.stdin.write('{"type":"get_state"}\n');
         const state = await until("response");
@@ -249,13 +265,15 @@ test("Pi provider and tool round trip", { timeout: 100000 }, async (t) => {
             }
             assert.equal(calls, 2, JSON.stringify(last).slice(-400));
             assert.ok(
-              bodies[0].tools.some((x) => x.function.name === "lookup")
+              JSON.stringify(bodies[0]?.tools).includes('"name":"lookup"')
             );
             assert.ok(
-              bodies[1].messages.some(
-                (x) =>
-                  x.role === "tool" && JSON.stringify(x).includes("checkpoint")
-              )
+              Array.isArray(bodies[1]?.messages) &&
+                bodies[1].messages.some(
+                  (x) =>
+                    x.role === "tool" &&
+                    JSON.stringify(x).includes("checkpoint")
+                )
             );
             assert.equal(last.content[0].text, "hello isolated");
             assert.equal(last.usage.output, 10);
@@ -266,7 +284,7 @@ test("Pi provider and tool round trip", { timeout: 100000 }, async (t) => {
               "hello isolated"
             );
             assert.equal(calls, 3);
-            console.log(
+            report(
               label,
               "one launch, ready/cold/warm ms",
               Math.round(ready - started),
@@ -328,7 +346,7 @@ test(
       const [broker, peer] = duplexPair();
       const controller = new AbortController();
       let calls = 0;
-      const closed = Promise.withResolvers();
+      const closed = Promise.withResolvers<void>();
       const run = { broker, dispose: async () => closed.resolve() };
       bindTransport(run, {
         model,
@@ -353,3 +371,7 @@ test(
     }
   }
 );
+
+function report(...args: unknown[]) {
+  process.stdout.write(format(...args) + "\n");
+}

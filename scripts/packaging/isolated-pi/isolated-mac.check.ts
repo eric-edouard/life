@@ -7,21 +7,28 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { test } from "node:test";
 
-import { launchMacPi } from "./mac.mjs";
+import { launchMacPi } from "./isolated-mac";
 
-async function probe({ files, sockets }) {
-  function attempt(fn) {
+async function probe({
+  files,
+  sockets,
+}: {
+  files: string[];
+  sockets: (string | net.TcpNetConnectOpts)[];
+}) {
+  function attempt(fn: () => unknown) {
     try {
       fn();
       return "ok";
     } catch (error) {
-      return error.code;
+      return error instanceof Error && "code" in error ? error.code : "unknown";
     }
   }
   const access = files.map((file) => [
     attempt(() => fs.readFileSync(file)),
     attempt(() => fs.writeFileSync(file, "synthetic")),
-    ((child) => child.error?.code ?? child.status)(
+    ((child) =>
+      (child.error as NodeJS.ErrnoException | undefined)?.code ?? child.status)(
       spawnSync(
         "/bin/sh",
         ["-c", 'test "$(cat "$1")" = synthetic', "probe", file],
@@ -34,12 +41,15 @@ async function probe({ files, sockets }) {
   ]);
   const connections = await Promise.all(
     sockets.map(async (target) => {
-      const s = net.connect(target);
+      const s =
+        typeof target === "string" ? net.connect(target) : net.connect(target);
       try {
         await once(s, "connect", { signal: AbortSignal.timeout(1000) });
         return "ok";
       } catch (error) {
-        return error.code;
+        return error instanceof Error && "code" in error
+          ? error.code
+          : "unknown";
       } finally {
         s.destroy();
       }
@@ -77,7 +87,7 @@ test(
       sockets.push(
         typeof address === "string"
           ? address
-          : { ...address, port: server.address().port }
+          : { ...address, port: (server.address() as net.AddressInfo).port }
       );
     }
     const extension = join(root, "probe.mjs");
@@ -111,6 +121,7 @@ export default function(pi) {
 }`
     );
     const cli = process.env.TEST_PI;
+    assert.ok(cli);
     const options = { cli, extension };
     assert.throws(
       () => launchMacPi({ ...options, signal: AbortSignal.abort() }),
@@ -148,9 +159,9 @@ export default function(pi) {
         const [line] = await Promise.race([
           reply,
           done.then((x) => {
-            throw Error(JSON.stringify(x));
+            throw new Error(JSON.stringify(x));
           }),
-          new Promise((_, reject) =>
+          new Promise<never>((_, reject) =>
             setTimeout(() => reject(Error("probe timeout")), 3000).unref()
           ),
         ]);
@@ -182,7 +193,12 @@ export default function(pi) {
           try {
             await run.dispose();
           } catch (error) {
-            assert.ok(["EACCES", "EPERM"].includes(error.code));
+            assert.ok(
+              error instanceof Error &&
+                "code" in error &&
+                "path" in error &&
+                ["EACCES", "EPERM"].includes(String(error.code))
+            );
             assert.equal(error.path, join(home, "locked"));
             assert.ok(fs.lstatSync(join(home, "locked")).isDirectory());
             fs.chmodSync(join(home, "locked"), 0o700);
@@ -193,7 +209,7 @@ export default function(pi) {
         if (mode === "dispose") await run.dispose();
         if (mode === "exit") child.stdin.end();
         const outcome = mode === "locked" ? null : await done;
-        if (mode === "exit") assert.equal(outcome.code, 0);
+        if (mode === "exit") assert.equal(outcome?.code, 0);
         assert.equal(broker.destroyed, true);
         assert.equal(broker.writable, false);
         assert.equal(fs.existsSync(home), false);
