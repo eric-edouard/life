@@ -1,6 +1,11 @@
 import { isUtf8 } from "node:buffer";
 import { once } from "node:events";
 
+const CHAT_FRAME_LIMIT = 65536;
+const TOOL_FRAME_LIMIT = 2 * 1024 * 1024;
+const CANONICAL_TOOL =
+  /^mcp__[A-Za-z0-9](?:[A-Za-z0-9-]|_(?!_))*__[A-Za-z0-9][A-Za-z0-9_-]*$/;
+
 const fields = new Set([
   "model",
   "messages",
@@ -16,8 +21,18 @@ const fields = new Set([
   "reasoning_effort",
 ]);
 type Frame = Record<string, unknown>;
+type ToolRequest =
+  | { operation: "list" }
+  | { operation: "call"; name: string; arguments: Record<string, unknown> };
 function object(value: unknown): value is Frame {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function isCanonicalTool(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.length <= 256 &&
+    CANONICAL_TOOL.test(value)
+  );
 }
 function isFunction(tool: unknown) {
   if (!object(tool) || !object(tool.function)) return false;
@@ -49,6 +64,43 @@ function allowed(body: unknown, model: string): body is Frame {
       isFunction(choice))
   );
 }
+function parseToolList(value: unknown) {
+  if (!object(value) || !Array.isArray(value.tools)) return null;
+  const names = new Set<string>();
+  const list: { name: string; description: string; inputSchema: Frame }[] = [];
+  for (const item of value.tools) {
+    if (
+      !object(item) ||
+      !isCanonicalTool(item.name) ||
+      names.has(item.name) ||
+      typeof item.description !== "string" ||
+      !object(item.inputSchema)
+    )
+      return null;
+    names.add(item.name);
+    list.push({
+      name: item.name,
+      description: item.description,
+      inputSchema: item.inputSchema,
+    });
+  }
+  return { names, tools: list };
+}
+function parseToolResult(value: unknown) {
+  if (
+    !object(value) ||
+    !Array.isArray(value.content) ||
+    (value.isError !== undefined && typeof value.isError !== "boolean")
+  )
+    return null;
+  const content: { type: "text"; text: string }[] = [];
+  for (const item of value.content) {
+    if (!object(item) || item.type !== "text" || typeof item.text !== "string")
+      return null;
+    content.push({ type: "text", text: item.text });
+  }
+  return { content, isError: value.isError === true };
+}
 
 // One pipe belongs to one launch. Neither the destination nor authority comes from Pi.
 export function bindTransport(
@@ -60,6 +112,7 @@ export function bindTransport(
     model,
     api,
     dispatch,
+    tools,
     signal,
   }: {
     model: string;
@@ -72,6 +125,7 @@ export function bindTransport(
       | AsyncIterable<Uint8Array>
       | null
       | Promise<AsyncIterable<Uint8Array> | null>;
+    tools?: (request: ToolRequest, signal: AbortSignal) => Promise<unknown>;
   }
 ) {
   const socket = run.broker;
@@ -79,8 +133,18 @@ export function bindTransport(
   const live = controller.signal;
   let timer: NodeJS.Timeout | undefined;
   let pending = false;
+  let paused = false;
   let id = 0;
   let sealed = false;
+  let listed = false;
+  let catalog = new Set<string>();
+  function finishRequest() {
+    pending = false;
+    if (paused && !live.aborted) {
+      paused = false;
+      socket.resume();
+    }
+  }
   function reset() {
     clearTimeout(timer);
     timer = setTimeout(stop, 120000);
@@ -95,18 +159,93 @@ export function bindTransport(
     // The caller observes cleanup and any reap error via run.done.
     run.dispose().catch(() => undefined);
   }
-  async function send(frame: Frame) {
+  async function send(frame: Frame, maxBytes = CHAT_FRAME_LIMIT) {
     live.throwIfAborted();
+    const json = JSON.stringify(frame);
+    if (Buffer.byteLength(json) > maxBytes) {
+      stop();
+      live.throwIfAborted();
+    }
     reset();
-    if (!socket.write(`${JSON.stringify(frame)}\n`))
+    if (!socket.write(`${json}\n`)) {
+      paused = true;
+      socket.pause();
       await once(socket, "drain", { signal: live });
+    }
   }
-  async function request(frame: unknown) {
-    if (!object(frame)) return stop();
+  async function request(frame: unknown, bytes: number) {
     if (
+      live.aborted ||
+      !object(frame) ||
       pending ||
       sealed ||
-      frame.id !== id + 1 ||
+      frame.id !== id + 1
+    )
+      return stop();
+    if ("operation" in frame) {
+      if (!tools || bytes > TOOL_FRAME_LIMIT) return stop();
+      const keys = Object.keys(frame);
+      if (frame.operation === "list") {
+        if (listed || keys.length !== 2) return stop();
+        pending = true;
+        id++;
+        reset();
+        try {
+          const parsed = parseToolList(
+            await tools({ operation: "list" }, live)
+          );
+          if (!parsed) return stop();
+          listed = true;
+          catalog = parsed.names;
+          await send({ id, tools: parsed.tools }, TOOL_FRAME_LIMIT);
+        } catch {
+          stop();
+        } finally {
+          finishRequest();
+        }
+        return;
+      }
+      if (frame.operation === "call") {
+        if (
+          !listed ||
+          keys.length !== 4 ||
+          typeof frame.name !== "string" ||
+          !catalog.has(frame.name) ||
+          !object(frame.arguments)
+        )
+          return stop();
+        pending = true;
+        id++;
+        reset();
+        try {
+          const parsed = parseToolResult(
+            await tools(
+              {
+                operation: "call",
+                name: frame.name,
+                arguments: frame.arguments,
+              },
+              live
+            )
+          );
+          if (!parsed) return stop();
+          await send(
+            parsed.isError
+              ? { id, content: parsed.content, isError: true }
+              : { id, content: parsed.content },
+            TOOL_FRAME_LIMIT
+          );
+        } catch {
+          stop();
+        } finally {
+          finishRequest();
+        }
+        return;
+      }
+      return stop();
+    }
+    if (
+      (tools && !listed) ||
       Object.keys(frame).length !== 2 ||
       !allowed(frame.body, model)
     )
@@ -133,7 +272,7 @@ export function bindTransport(
     } catch {
       stop();
     } finally {
-      pending = false;
+      finishRequest();
     }
   }
   socket.on("error", stop).once("end", stop).once("close", stop);
@@ -162,12 +301,12 @@ export function bindTransport(
         parts = [];
         size = 0;
         if (!isUtf8(bytes)) return stop();
-        void request(JSON.parse(bytes.toString())).catch(stop);
+        void request(JSON.parse(bytes.toString()), bytes.length).catch(stop);
         remaining = remaining.subarray(end + 1);
       }
     } catch {
       stop();
     }
   });
-  void send({ model, api }).catch(stop);
+  void send(tools ? { model, api, tools: true } : { model, api }).catch(stop);
 }
