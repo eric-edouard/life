@@ -81,7 +81,7 @@ Out: addresses in Life's own answers (they have their place block), venue names 
 
 ## Milestones
 
-- [ ] Built-in detector in messages and other people's words on cards · A0
-- [ ] Server finds them, on the wire · A1
-- [ ] Underlined and tappable on iPhone, Mac, Android · A2
+- [x] Built-in detector in messages and other people's words on cards · A0
+- [x] Server finds them, on the wire · A1
+- [x] Underlined and tappable on iPhone, Mac, Android · A2
 - [ ] Landed and checked on his computer · A3

@@ -333,11 +333,15 @@ class SystemChatNotices(
 
         val me = Person.Builder().setKey("me").setName("You").build()
         val style = NotificationCompat.MessagingStyle(me)
-        style.setConversationTitle(ChatNotificationCopy.title(payload)).setGroupConversation(payload.isGroup)
+        // One person's chat is named by its sender: with a title of its own, Android opened up would name them twice.
+        val title = ChatNotificationCopy.title(payload)
+        if (payload.isGroup) style.setConversationTitle(title)
+        style.setGroupConversation(payload.isGroup)
         val shown = payload.messages.takeLast(MAX_MESSAGES)
         for (msg in shown) {
             val sender = if (msg.fromMe) null else personOf(
-                name = msg.senderName.ifBlank { payload.name },
+                name = if (payload.isGroup) msg.senderName.ifBlank { payload.name } else title,
+                initialsOf = if (payload.isGroup) msg.senderName.ifBlank { payload.name } else payload.name,
                 pictureId = msg.senderPicture ?: payload.chatPicture?.oneID.takeIf { !payload.isGroup },
                 isOrganization = !payload.isGroup && payload.partyKind == "organization",
             )
@@ -346,7 +350,8 @@ class SystemChatNotices(
         }
         payload.reaction?.let { reaction ->
             val sender = personOf(
-                name = reaction.senderName.ifBlank { payload.name },
+                name = if (payload.isGroup) reaction.senderName.ifBlank { payload.name } else title,
+                initialsOf = if (payload.isGroup) reaction.senderName.ifBlank { payload.name } else payload.name,
                 pictureId = payload.chatPicture?.oneID.takeIf { !payload.isGroup },
                 isOrganization = !payload.isGroup && payload.partyKind == "organization",
             )
@@ -357,6 +362,7 @@ class SystemChatNotices(
         val shortcutId = "$CHAT_TAG${payload.pushId}"
         val primaryPerson = personOf(
             name = payload.name,
+            initialsOf = payload.name,
             pictureId = payload.chatPicture?.oneID,
             isOrganization = !payload.isGroup && payload.partyKind == "organization",
         )
@@ -364,7 +370,7 @@ class SystemChatNotices(
 
         val publicVersion = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_mark)
-            .setContentTitle(ChatNotificationCopy.title(payload))
+            .setContentTitle(title)
             .setContentText("New message")
             .build()
 
@@ -598,9 +604,10 @@ class SystemChatNotices(
         }
     }
 
-    private fun personOf(name: String, pictureId: String?, isOrganization: Boolean): Person {
+    /** [initialsOf]: whose initials stand in for a missing picture; [name] may be a title ("Nora on WhatsApp"). */
+    private fun personOf(name: String, initialsOf: String, pictureId: String?, isOrganization: Boolean): Person {
         val raw = pictureId?.let(pictureBitmap)
-        val bitmap = if (raw != null) shapedAvatar(raw, isOrganization) else initialsAvatar(name, isOrganization)
+        val bitmap = if (raw != null) shapedAvatar(raw, isOrganization) else initialsAvatar(initialsOf, isOrganization)
         return Person.Builder()
             .setKey("sender:$name:${pictureId.orEmpty()}")
             .setName(name)

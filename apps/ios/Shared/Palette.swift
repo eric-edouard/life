@@ -66,7 +66,7 @@ extension Palette {
     public static let wash = fg.opacity(0.05)
 }
 
-extension Palette {
+nonisolated extension Palette {
     /// A face's hues, tokens.css's `--face-*` (checked by `brand.test.ts`): a picture-less face's initial, by its name.
     public static let faceHues: [(name: String, color: Color)] = [
         ("rose", token(dark: 0xee8fb1, light: 0xa3345e)), ("amber", token(dark: 0xf2ad5b, light: 0x8f5510)),
@@ -74,6 +74,11 @@ extension Palette {
         ("teal", token(dark: 0x6cd0c4, light: 0x126e66)), ("sky", token(dark: 0x86c5f0, light: 0x1f5f8b)),
         ("orchid", token(dark: 0xc59bf0, light: 0x6a3ba6)), ("silver", token(dark: 0xc4c7cf, light: 0x555963)),
     ]
+
+    /// Which of them a name has, the same on every launch (a sum, not Swift's seeded hash).
+    public static func faceHueIndex(of name: String) -> Int {
+        name.unicodeScalars.reduce(0) { $0 + Int($1.value) } % faceHues.count
+    }
 }
 
 extension Palette {

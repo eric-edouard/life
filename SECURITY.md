@@ -852,7 +852,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   Life's next read there; until then it stays. When he deletes a message an answer cites, Life hides that answer at once
   and sends no push for it: its notification keeps it until Life's next successful read on that phone. A card's notification about one person or organization also holds a copy of
   their picture, made from the ones already on the phone (`NotificationFace`): the app fetches those ahead from the Mac, the notification itself fetches nothing, the push still
-  carries ids only, and iOS deletes the copy with the notification.
+  carries ids only, and iOS deletes the copy with the notification. A chat message's notification shows its chat's picture in front: the phone's
+  copy, else read from the Mac over the same link and never kept by Life there. iOS is told it is a message from that chat, by an
+  opaque id for the chat and the name the title shows, and nothing is donated to Siri.
 - What his Home Screen widget shows, to his phone over the same link: the first four cards waiting (title, who,
   the first 200 characters of a draft), what his agents are on, and the next event of the calendar Life is given (title,
   start, place; `read_next_calendar_event`, any app he paired, never a paired agent, read from Google when asked). His registered agents, a read-only turn
