@@ -5,7 +5,9 @@ import {
   PLUGIN_CHAT_PATH,
   PLUGIN_CHAT_SEND_BODY,
   PROVIDER_SETUP_PATH,
+  T3_CLAIM_AND_ARM_PATH,
   T3_OWNER_PAIRING_PATH,
+  T3_RELEASE_CLAIM_PATH,
   text,
 } from "../host/connector/connector-http";
 import { liveVoiceExchangeFetch } from "./main-session/live-voice-exchange";
@@ -19,6 +21,7 @@ import {
   t3ProviderSetupFetch,
 } from "./runtimes/t3/t3-requests";
 import type { AgentService } from "./store/agent-service-writes";
+import { t3ClaimAndArmFetch, t3ReleaseClaimFetch } from "./t3-turn-admission";
 
 // The one port the agent service listens on, on loopback only, and who answers each path. Admission is the handler's
 // own, never this table's: `agent-tool-port.test.ts` refuses a route whose handler answers without one.
@@ -95,6 +98,8 @@ export const AGENT_TOOL_PORT_ROUTES: ReadonlyMap<string, AgentToolPortRoute> =
       },
     ],
     [T3_OWNER_PAIRING_PATH, (_, req) => t3OwnerPairingFetch(req)],
+    [T3_CLAIM_AND_ARM_PATH, t3ClaimAndArmFetch],
+    [T3_RELEASE_CLAIM_PATH, t3ReleaseClaimFetch],
     [
       PROVIDER_SETUP_PATH,
       (_, req, server) => {

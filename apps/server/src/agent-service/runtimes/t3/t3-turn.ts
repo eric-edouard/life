@@ -23,7 +23,7 @@ import {
   resolveT3ThreadId,
 } from "./t3-turn-lifecycle";
 import { createMainSessionStatusTracker } from "./t3-turn-status";
-import type { T3StreamItem, T3Subagent } from "./t3-wire";
+import type { T3Projection, T3StreamItem, T3Subagent } from "./t3-wire";
 import { IS_RUN_END, T3Run, t3RowsOf } from "./t3-wire";
 
 // One Life turn executed on an embedded T3 thread: run & delegated-task stream following, queued steer run
@@ -69,8 +69,9 @@ export interface ActiveT3Turn {
   cut: (end: RunEnd) => void;
   /** Whether the turn waits for a task's result, no run of it under way. */
   isWaiting: () => boolean;
-  /** Marks `messageId` as a steer dispatched into an active run so any queued follow-up run T3 creates for it is followed. */
-  noteSteered: (messageId: string) => void;
+  /** Marks `messageId` as a steer dispatched into an active run so any queued follow-up run T3 creates for it is followed.
+   * When `pendingAdoptionMs` is set, the turn stays alive up to that window waiting for the run or `dropSteered`. */
+  noteSteered: (messageId: string, pendingAdoptionMs?: number) => void;
   /** Drops `messageId` if T3 refused the steer dispatch. */
   dropSteered: (messageId: string) => void;
   /** T3's id of the turn's run under way, once T3 named it; none while the turn waits for a task's result. */
@@ -128,6 +129,26 @@ export interface T3TurnInput {
   signal: AbortSignal | undefined;
 }
 
+export interface NativeT3TurnInput {
+  agent: Agent;
+  messageId: string;
+  modelSelection: ModelSelection;
+  onAdopted?: (runId: string) => void;
+  onUpdate: (u: Update) => void;
+  threadId: string;
+}
+
+export interface NativeT3TurnHandle extends Run {
+  /** Feeds a fetched projection snapshot into the watcher (used by the adoption-timeout check). */
+  feedSnapshot: (projection: T3Projection) => void;
+  /** True once a run for `messageId` has been observed or begun. */
+  hasAdopted: () => boolean;
+  link: string;
+  ref: string;
+  /** Releases an unbegun claim: stops watching, disarms MCP doors, and leaves rollback to the caller. */
+  release: (reason: string) => Promise<void>;
+}
+
 /**
  * What a delegated task's usage costs: at the T3 instance (else driver) that ran it and the model it ran; an unpriced
  * one at the dearest row (`runningUsdOf`, never free).
@@ -148,20 +169,87 @@ export async function runT3Turn(
   ctx: T3TurnContext,
   input: T3TurnInput
 ): Promise<Run & { link: string; ref: string }> {
+  const { ref, isNew, agent } = input;
+  const threadId = resolveT3ThreadId(agent, ref, isNew, ctx.deps.newId);
+  const handle = await startT3TurnCore(ctx, {
+    agent,
+    isNew,
+    message: input.message,
+    messageId: agent.pluginChat?.messageId ?? ctx.deps.newId(),
+    modelSelection: input.modelSelection,
+    native: false,
+    onPromptSuggestion: input.onPromptSuggestion,
+    onUpdate: input.onUpdate,
+    ref,
+    signal: input.signal,
+    threadId,
+  });
+  return {
+    begun: handle.begun,
+    ended: handle.ended,
+    link: handle.link,
+    ref: handle.ref,
+  };
+}
+
+/**
+ * Prepares host instructions + pre-armed root MCP doors (`armedRuns: []`) and attaches the run watcher for a native
+ * T3 owner turn using `input.messageId` *before* returning so T3 can safely dispatch the owner's turn natively.
+ */
+export async function attachNativeT3Turn(
+  ctx: T3TurnContext,
+  input: NativeT3TurnInput
+): Promise<NativeT3TurnHandle> {
+  return await startT3TurnCore(ctx, {
+    agent: input.agent,
+    isNew: false,
+    message: "",
+    messageId: input.messageId,
+    modelSelection: input.modelSelection,
+    native: true,
+    onAdopted: input.onAdopted,
+    onPromptSuggestion: undefined,
+    onUpdate: input.onUpdate,
+    ref: input.threadId,
+    signal: undefined,
+    threadId: input.threadId,
+  });
+}
+
+async function startT3TurnCore(
+  ctx: T3TurnContext,
+  input: {
+    agent: Agent;
+    isNew: boolean | undefined;
+    message: string;
+    messageId: string;
+    modelSelection: ModelSelection;
+    native: boolean;
+    onAdopted?: (runId: string) => void;
+    onPromptSuggestion: ((suggestion: string) => void) | undefined;
+    onUpdate: (u: Update) => void;
+    ref: string | null;
+    signal: AbortSignal | undefined;
+    threadId: string;
+  }
+): Promise<NativeT3TurnHandle> {
   const { active, deps, observed, r, suggestionAborts, unload, unloading } =
     ctx;
   const {
     agent,
     isNew,
     message,
+    messageId,
     modelSelection,
+    native,
+    onAdopted,
     onPromptSuggestion,
     onUpdate,
     ref,
     signal,
+    threadId,
   } = input;
 
-  const threadId = resolveT3ThreadId(agent, ref, isNew, deps.newId);
   if (active.has(threadId)) {
     throw new SessionLive(`session ${threadId} runs a turn`);
   }
@@ -206,7 +294,6 @@ export async function runT3Turn(
     throw error;
   });
 
-  const messageId = agent.pluginChat?.messageId ?? deps.newId();
   const begun = Promise.withResolvers<void>();
   const ended = Promise.withResolvers<RunEnd>();
   // A run that ends before its model answers rejects `begun`; its caller reads `ended` for why.
@@ -277,15 +364,30 @@ export async function runT3Turn(
 
   /** Message ids dispatched via `steer_active`, and any separate T3 runs created for them (`runId -> latest T3Run`). */
   const steeredMessages = new Set<string>();
+  /** Steered admissions still awaiting a matching `T3Run` (`userMessageId === id`), `dropSteered`, or timer expiry. */
+  const pendingSteeredAdoptions = new Map<string, Timer>();
   const queuedSteerRuns = new Map<string, T3Run>();
   const followedSteerRuns = new Set<string>();
   /** Stream events observed while an unfollowed queued steer run exists, replayed in order once its follower activates. */
   const pendingSteerItems: T3StreamItem[] = [];
   const nextQueuedSteerRun = () =>
     [...queuedSteerRuns.values()].find((run) => !followedSteerRuns.has(run.id));
+  const clearPendingSteered = (id: string) => {
+    const timer = pendingSteeredAdoptions.get(id);
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      pendingSteeredAdoptions.delete(id);
+    }
+  };
+  const clearAllPendingSteered = () => {
+    for (const timer of pendingSteeredAdoptions.values()) {
+      clearTimeout(timer);
+    }
+    pendingSteeredAdoptions.clear();
+  };
 
   let startingFrom: number | undefined;
-  /** Ends a waiting turn once no task owes it a result, no queued steer run is pending, and no run is due. */
+  /** Ends a waiting turn once no task owes it a result, no queued steer run or pending steered admission remains, and no run is due. */
   const endIfOwedNothing = () => {
     if (
       startingFrom !== undefined &&
@@ -298,7 +400,8 @@ export async function runT3Turn(
       startingFrom === undefined &&
       followers.at(-1)?.runId === undefined &&
       !tasks.isOwed() &&
-      nextQueuedSteerRun() === undefined
+      nextQueuedSteerRun() === undefined &&
+      pendingSteeredAdoptions.size === 0
     ) {
       finish(waiting);
     }
@@ -330,6 +433,7 @@ export async function runT3Turn(
       return;
     }
     isEnded = true;
+    clearAllPendingSteered();
     tasks.close();
     active.delete(threadId);
     begun.reject(
@@ -481,7 +585,12 @@ export async function runT3Turn(
       doneUsages.push(end.usage);
     }
     const queuedRun = nextQueuedSteerRun();
-    if (isStopping || (!tasks.isOwed() && queuedRun === undefined)) {
+    if (
+      isStopping ||
+      (!tasks.isOwed() &&
+        queuedRun === undefined &&
+        pendingSteeredAdoptions.size === 0)
+    ) {
       finish(end);
       return;
     }
@@ -525,10 +634,19 @@ export async function runT3Turn(
     }
     let next: string | undefined;
     followRun((run: T3Run) => {
-      next ??=
-        IS_RUN_END.has(run.status) || followers.some((f) => f.runId === run.id)
-          ? undefined
-          : run.id;
+      const isSteeredPending =
+        steeredMessages.has(run.userMessageId) &&
+        !followedSteerRuns.has(run.id);
+      if (
+        next === undefined &&
+        (!IS_RUN_END.has(run.status) || isSteeredPending) &&
+        !followers.some((f) => f.runId === run.id)
+      ) {
+        next = run.id;
+        if (isSteeredPending) {
+          followedSteerRuns.add(run.id);
+        }
+      }
       return run.id === next;
     });
   };
@@ -569,10 +687,22 @@ export async function runT3Turn(
     cut: finish,
     dropSteered: (id) => {
       steeredMessages.delete(id);
+      clearPendingSteered(id);
+      endIfOwedNothing();
     },
     isWaiting: () => waiting !== undefined && runId() === undefined,
-    noteSteered: (id) => {
+    noteSteered: (id, pendingAdoptionMs) => {
       steeredMessages.add(id);
+      if (pendingAdoptionMs !== undefined) {
+        clearPendingSteered(id);
+        const timer = setTimeout(() => {
+          pendingSteeredAdoptions.delete(id);
+          steeredMessages.delete(id);
+          endIfOwedNothing();
+        }, pendingAdoptionMs);
+        timer.unref();
+        pendingSteeredAdoptions.set(id, timer);
+      }
     },
     runId,
     starting: () => {
@@ -598,45 +728,48 @@ export async function runT3Turn(
     },
   });
 
-  try {
-    await dispatchT3TurnMessage(
-      {
-        client: r.client,
-        projectId: ctx.projectId,
-        projectTitle: ctx.projectTitle,
-        projects: r.projects,
-        retitle: ctx.retitle,
-        title: ctx.title,
-        titles: ctx.titles,
-      },
-      {
-        stillAllowed: () =>
-          agent.isAccessCurrent?.() !== false &&
-          agent.pluginChat?.stillAllowed() !== false &&
-          signal?.aborted !== true,
-        agentFolder: agent.folder,
-        attachments: agent.pluginChat?.attachments,
-        messageId,
-        modelSelection,
-        ref,
-        text: message,
-        threadId,
-      }
-    );
-  } catch (error) {
-    active.delete(threadId);
-    if (access) await cleanup();
-    else void r.client.disarmMcpDoors?.(threadId).catch(observed("disarm"));
-    ctx.dirtyThreads.add(threadId);
-    isEnded = true;
-    // Refused by T3: nothing was dispatched. Lost on the way: T3 may have taken it, so it is never sent again.
-    if (error instanceof T3CallFailed && error.kind === "refused") {
-      throw new PrePromptCancelled(
-        `the embedded T3 server refused the turn: ${error.message}`
+  let adopted = false;
+  if (!native) {
+    try {
+      await dispatchT3TurnMessage(
+        {
+          client: r.client,
+          projectId: ctx.projectId,
+          projectTitle: ctx.projectTitle,
+          projects: r.projects,
+          retitle: ctx.retitle,
+          title: ctx.title,
+          titles: ctx.titles,
+        },
+        {
+          stillAllowed: () =>
+            agent.isAccessCurrent?.() !== false &&
+            agent.pluginChat?.stillAllowed() !== false &&
+            signal?.aborted !== true,
+          agentFolder: agent.folder,
+          attachments: agent.pluginChat?.attachments,
+          messageId,
+          modelSelection,
+          ref,
+          text: message,
+          threadId,
+        }
       );
+    } catch (error) {
+      active.delete(threadId);
+      if (access) await cleanup();
+      else void r.client.disarmMcpDoors?.(threadId).catch(observed("disarm"));
+      ctx.dirtyThreads.add(threadId);
+      isEnded = true;
+      // Refused by T3: nothing was dispatched. Lost on the way: T3 may have taken it, so it is never sent again.
+      if (error instanceof T3CallFailed && error.kind === "refused") {
+        throw new PrePromptCancelled(
+          `the embedded T3 server refused the turn: ${error.message}`
+        );
+      }
+      if (!access) void unload(r.client, threadId);
+      throw error;
     }
-    if (!access) void unload(r.client, threadId);
-    throw error;
   }
 
   /** The runs of the turn's own message the item being heard names, before its followers hear it. */
@@ -687,6 +820,7 @@ export async function runT3Turn(
           steeredMessages.has(run.userMessageId) ||
           queuedSteerRuns.has(run.id)
         ) {
+          clearPendingSteered(run.userMessageId);
           queuedSteerRuns.set(run.id, run);
         }
       }
@@ -710,6 +844,16 @@ export async function runT3Turn(
       const afterRuns = followers.flatMap((f) =>
         f.runId !== undefined ? [f.runId] : []
       );
+      for (const id of afterRuns) {
+        if (queuedSteerRuns.has(id)) {
+          followedSteerRuns.add(id);
+        }
+      }
+      if (afterRuns.length > 0 && !adopted) {
+        adopted = true;
+        const firstRun = afterRuns[0];
+        if (firstRun !== undefined) onAdopted?.(firstRun);
+      }
       if (
         !access &&
         hostDoors !== undefined &&
@@ -746,5 +890,29 @@ export async function runT3Turn(
     });
   }
   const run: Run = { begun: begun.promise, ended: ended.promise };
-  return { ...run, link: linkOf(threadId), ref: threadId };
+  return {
+    ...run,
+    feedSnapshot: (projection) => {
+      onStreamItem({ kind: "snapshot", projection, sequence: 0 });
+    },
+    hasAdopted: () => adopted,
+    link: linkOf(threadId),
+    ref: threadId,
+    release: async (reason) => {
+      if (isEnded || adopted) {
+        return;
+      }
+      isEnded = true;
+      clearAllPendingSteered();
+      unfollow();
+      tasks.close();
+      tasks.unlink();
+      active.delete(threadId);
+      ctx.dirtyThreads.add(threadId);
+      begun.reject(new Error(reason));
+      await r.client.disarmMcpDoors?.(threadId).catch(observed("disarm"));
+      deps.holdRecipients(threadId, undefined);
+      void unload(r.client, threadId);
+    },
+  };
 }

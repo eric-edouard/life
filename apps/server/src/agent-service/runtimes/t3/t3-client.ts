@@ -179,6 +179,12 @@ export interface T3Client {
   ) => Promise<{ hadStrayWhileDisarmed: boolean; inFlightAtDisarm: number }>;
   /** Life's patch 0015: strictly unloads `threadId` across all active provider sessions, revoking MCP credentials and propagating errors. */
   unloadThread?: (threadId: string) => Promise<void>;
+  /** Life's patch 0022: registers Life's loopback claim-and-arm URLs and per-launch shared bearer secret. */
+  registerTurnAdmission?: (input: {
+    claimUrl: string;
+    releaseUrl: string;
+    secret: string;
+  }) => Promise<void>;
   /** Uploads raw attachment bytes to a signed T3 upload `relativeUrl`. */
   upload?: (
     relativeUrl: string,
@@ -620,6 +626,9 @@ export function t3ClientOf(
     },
     async unloadThread(threadId) {
       await call(T3_METHODS.unloadThread, { threadId });
+    },
+    async registerTurnAdmission(input) {
+      await call(T3_METHODS.registerTurnAdmission, input);
     },
     async upload(relativeUrl, bytes, mimeType, signal) {
       const timeout = AbortSignal.timeout(30_000);

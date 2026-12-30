@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import { basename, join } from "node:path";
 
@@ -25,7 +25,11 @@ import {
 } from "../../../core/paths";
 import { WINDOWS, isMac, isOwnLife } from "../../../core/platform";
 import { settings } from "../../../core/settings";
-import { AGENT_TOOL_PORT } from "../../../host/connector/connector-http";
+import {
+  AGENT_TOOL_PORT,
+  T3_CLAIM_AND_ARM_PATH,
+  T3_RELEASE_CLAIM_PATH,
+} from "../../../host/connector/connector-http";
 import { briefText } from "../../../models/prompt-parts";
 import { payments } from "../../../payments/backend";
 import type { PrePromptRefusal } from "../../../wire/main-session-wire";
@@ -67,10 +71,16 @@ import {
   startT3Server,
   T3ServerRefused,
 } from "./t3-server";
-import type { ActiveT3Turn, RunningT3, T3TurnDeps } from "./t3-turn";
-import { runT3Turn } from "./t3-turn";
+import type {
+  ActiveT3Turn,
+  NativeT3TurnHandle,
+  RunningT3,
+  T3TurnDeps,
+} from "./t3-turn";
+import { attachNativeT3Turn, runT3Turn } from "./t3-turn";
 import { readT3Usage } from "./t3-usage";
 import { canChangeWorkerAccess } from "./t3-warm-session";
+import type { T3Projection } from "./t3-wire";
 import { T3ProviderThread, T3Run, t3RowsOf } from "./t3-wire";
 
 // The one runtime for every instance T3 lists: agents on the embedded T3 server (`plan/2026-12-18-finish-t3.md`), Life's
@@ -373,7 +383,17 @@ async function selectionForTurn(
 
 /** The embedded T3 server's runtimes, sharing its one server, its threads and their unloads; and the one-use pairing credential for his own T3 app (`T3_OWNER_PAIRING_SCOPES`). */
 export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
+  activeTurn: (threadId: string) => ActiveT3Turn | undefined;
+  admissionSecret: () => string | undefined;
+  attachNativeTurn: (input: {
+    agent: Agent;
+    messageId: string;
+    modelSelection?: ModelSelection;
+    onAdopted?: (runId: string) => void;
+    threadId: string;
+  }) => Promise<NativeT3TurnHandle & { modelSelection: ModelSelection }>;
   chatClient: () => Promise<T3Client>;
+  projectionOf: (threadId: string) => Promise<T3Projection>;
   /** One of his provider setup asks run on T3 (`runProviderSetup`), the server started if it isn't running. */
   providerSetup: (
     ask: ProviderSetupAsk
@@ -389,6 +409,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
   }>;
 } {
   let running: Promise<RunningT3> | undefined;
+  let currentAdmissionSecret: string | undefined;
   const active = new Map<string, ActiveT3Turn>();
   /** Each thread's unload after its last run: the next turn on it waits for it. */
   const unloading = new Map<string, Promise<void>>();
@@ -440,6 +461,26 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
         bootstrapSecret: server.bootstrapSecret,
         url: server.url,
       });
+      const secret = randomBytes(32).toString("hex");
+      currentAdmissionSecret = secret;
+      try {
+        if (client.registerTurnAdmission) {
+          await client.registerTurnAdmission({
+            claimUrl: `http://127.0.0.1:${AGENT_TOOL_PORT}${T3_CLAIM_AND_ARM_PATH}`,
+            releaseUrl: `http://127.0.0.1:${AGENT_TOOL_PORT}${T3_RELEASE_CLAIM_PATH}`,
+            secret,
+          });
+        }
+      } catch (error) {
+        if (currentAdmissionSecret === secret) {
+          currentAdmissionSecret = undefined;
+        }
+        client.close();
+        await server
+          .stop()
+          .catch(observed("stop after failed admission registration"));
+        throw error;
+      }
       const r: RunningT3 = {
         client,
         isSyncingSettings: false,
@@ -464,6 +505,9 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
           why: String(code),
         });
         client.close();
+        if (currentAdmissionSecret === secret) {
+          currentAdmissionSecret = undefined;
+        }
         dirtyThreads.clear();
         lastKnownRuns.clear();
         lastToolStates.clear();
@@ -733,51 +777,16 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     const stopRenewing = agent.isolated
       ? undefined
       : renewPiRoute(modelSelection.model);
-    const run = await runT3Turn(
-      {
-        active,
-        deps,
-        dirtyThreads,
-        unconfirmed,
-        instructionsText: agent.isolated
-          ? [
-              agent.rules,
-              agent.inForce,
-              "Isolated work can use only the listed Life lookups. Report missing access and any uncertainty.",
-            ]
-              .filter(Boolean)
-              .join("\n\n")
-          : agent.pluginChat
-            ? (agent.rules ?? "")
-            : instructionsOf(agent, Object.keys(toolDoorsOf())),
-        lastKnownRuns,
-        observed: agent.pluginChat
-          ? (what) => () => observed(what)(new Error("Plugin chat"))
-          : observed,
-        projectId,
-        projectTitle: lifeTitleOf(basename(agent.folder) || "Life"),
-        r,
-        retitle,
-        steerInto,
-        stopLeftTasks,
-        stopRun,
-        suggestionAborts,
-        title: lifeTitleOf(agent.title),
-        titles,
-        unload,
-        unloading,
-      },
-      {
-        agent,
-        isNew,
-        message,
-        modelSelection,
-        onPromptSuggestion,
-        onUpdate,
-        ref,
-        signal,
-      }
-    ).catch((error: unknown) => {
+    const run = await runT3Turn(turnContextOf(r, agent, projectId), {
+      agent,
+      isNew,
+      message,
+      modelSelection,
+      onPromptSuggestion,
+      onUpdate,
+      ref,
+      signal,
+    }).catch((error: unknown) => {
       stopRenewing?.();
       throw error;
     });
@@ -885,6 +894,40 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     };
   };
 
+  const turnContextOf = (r: RunningT3, agent: Agent, projectId: string) => ({
+    active,
+    deps,
+    dirtyThreads,
+    instructionsText: agent.isolated
+      ? [
+          agent.rules,
+          agent.inForce,
+          "Isolated work can use only the listed Life lookups. Report missing access and any uncertainty.",
+        ]
+          .filter(Boolean)
+          .join("\n\n")
+      : agent.pluginChat
+        ? (agent.rules ?? "")
+        : instructionsOf(agent, Object.keys(toolDoorsOf())),
+    lastKnownRuns,
+    observed: agent.pluginChat
+      ? (what: string) => () => observed(what)(new Error("Plugin chat"))
+      : observed,
+    projectId,
+    projectTitle: lifeTitleOf(basename(agent.folder) || "Life"),
+    r,
+    retitle,
+    steerInto,
+    stopLeftTasks,
+    stopRun,
+    suggestionAborts,
+    title: lifeTitleOf(agent.title),
+    titles,
+    unload,
+    unconfirmed,
+    unloading,
+  });
+
   const byInstance = new Map<string, Runtime>();
   const runtime = (instanceId: string): Runtime => {
     const known = byInstance.get(instanceId);
@@ -976,7 +1019,36 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
   };
 
   return {
+    activeTurn: (threadId) => active.get(threadId),
+    admissionSecret: () => currentAdmissionSecret,
+    attachNativeTurn: async (input) => {
+      const { agent, messageId, onAdopted, threadId } = input;
+      if (active.has(threadId)) {
+        throw new SessionLive(`session ${threadId} runs a turn`);
+      }
+      suggestionAborts.get(threadId)?.();
+      const r = await up();
+      await unloading.get(threadId);
+      const effectiveAgent: Agent = input.modelSelection
+        ? { ...agent, selection: input.modelSelection }
+        : agent;
+      const modelSelection = await checkSelection(r.client, effectiveAgent);
+      const projectId = projectIdOf(agent.folder);
+      const handle = await attachNativeT3Turn(
+        turnContextOf(r, effectiveAgent, projectId),
+        {
+          agent: effectiveAgent,
+          messageId,
+          modelSelection,
+          onAdopted,
+          onUpdate: planKeeperOf(agent.id),
+          threadId,
+        }
+      );
+      return { ...handle, modelSelection };
+    },
     chatClient: async () => (await up()).client,
+    projectionOf: async (threadId) => (await up()).client.projection(threadId),
     providerSetup: async (ask) => {
       if ("instanceId" in ask && ask.instanceId === "plugin-chat")
         throw new Error("Private chat provider.");

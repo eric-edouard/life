@@ -9,7 +9,9 @@ import {
   MAIN_SESSION_PATH,
   PLUGIN_CHAT_PATH,
   PROVIDER_SETUP_PATH,
+  T3_CLAIM_AND_ARM_PATH,
   T3_OWNER_PAIRING_PATH,
+  T3_RELEASE_CLAIM_PATH,
 } from "../host/connector/connector-http";
 import { localKey } from "../host/connector/local-key";
 import type { AgentToolPortRoute } from "./agent-tool-port";
@@ -106,7 +108,9 @@ describe("agent tool port admission", () => {
         PLUGIN_CHAT_PATH,
         LIVE_VOICE_EXCHANGE_PATH,
         MAIN_SESSION_PATH,
+        T3_CLAIM_AND_ARM_PATH,
         T3_OWNER_PAIRING_PATH,
+        T3_RELEASE_CLAIM_PATH,
         PROVIDER_SETUP_PATH,
       ].toSorted()
     );
@@ -162,6 +166,34 @@ describe("agent tool port admission", () => {
       expect(
         (await ask(route, path, { headers }, "rebound.example.test")).status
       ).toBe(403);
+    });
+  }
+
+  for (const path of [T3_CLAIM_AND_ARM_PATH, T3_RELEASE_CLAIM_PATH]) {
+    it(`${path} refuses the local key, requires the per-launch admission secret and loopback Host, then a POST`, async () => {
+      const route = AGENT_TOOL_PORT_ROUTES.get(path);
+      if (!route) {
+        throw new Error(`no route at ${path}`);
+      }
+      const admission = spyOn(T3_RUNTIMES, "admissionSecret").mockReturnValue(
+        "per-launch-secret"
+      );
+      // The local key is never accepted on the T3 admission endpoints.
+      expect(
+        (
+          await ask(route, path, {
+            headers: { authorization: key() },
+            method: "POST",
+            body: "{}",
+          })
+        ).status
+      ).toBe(401);
+      const headers = { authorization: "Bearer per-launch-secret" };
+      expect((await ask(route, path, { headers })).status).toBe(METHOD_REFUSED);
+      expect(
+        (await ask(route, path, { headers }, "rebound.example.test")).status
+      ).toBe(403);
+      expect(admission).toHaveBeenCalled();
     });
   }
 

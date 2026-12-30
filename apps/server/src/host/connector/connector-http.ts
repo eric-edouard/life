@@ -194,3 +194,6 @@ export const PROVIDER_SETUP_PATH = "/t3-providers";
 export const LIVE_VOICE_EXCHANGE_PATH = "/live-voice-exchange";
 /** The path on the agent tool server where his own T3 app's pairing credential is issued, by the local key. */
 export const T3_OWNER_PAIRING_PATH = "/t3-pair";
+/** Embedded T3 host-turn-admission loopback endpoints, guarded by the per-launch shared bearer secret. */
+export const T3_CLAIM_AND_ARM_PATH = "/t3/claim-and-arm";
+export const T3_RELEASE_CLAIM_PATH = "/t3/release-claim";

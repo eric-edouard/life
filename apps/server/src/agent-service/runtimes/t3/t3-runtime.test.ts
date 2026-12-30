@@ -19,7 +19,7 @@ import {
   t3TestAgent as agent,
 } from "../../test-support/t3-runtime-harness";
 import type { T3RuntimeDeps } from "./t3-runtime";
-import { REAL_T3_RUNTIME_DEPS } from "./t3-runtime";
+import { REAL_T3_RUNTIME_DEPS, t3RuntimesOf } from "./t3-runtime";
 
 test("a new session launches a thread at his model and effort, and maps the run to the contract", async () => {
   const f = fakeT3();
@@ -757,4 +757,37 @@ test("launching in a restored managed project folder without .git runs git init,
     rmSync(managed, { force: true, recursive: true });
     rmSync(custom, { force: true, recursive: true });
   }
+});
+
+test("stops the embedded T3 server and clears admissionSecret if registerTurnAdmission fails", async () => {
+  const f = fakeT3();
+  let stopped = 0;
+  let closed = 0;
+  const origClose = f.client.close.bind(f.client);
+  f.client.close = () => {
+    closed += 1;
+    origClose();
+  };
+  f.client.registerTurnAdmission = () =>
+    Promise.reject(new Error("admission registration refused"));
+  const rts = t3RuntimesOf({
+    ...f.deps,
+    start: async (settings) => {
+      const started = await f.deps.start(settings);
+      return {
+        ...started,
+        stop: async () => {
+          stopped += 1;
+          await started.stop();
+        },
+      };
+    },
+  });
+
+  await expect(
+    rts.runtime("codex").talk(agent(), null, "hi", () => undefined)
+  ).rejects.toThrow("admission registration refused");
+  expect(closed).toBe(1);
+  expect(stopped).toBe(1);
+  expect(rts.admissionSecret()).toBeUndefined();
 });

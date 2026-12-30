@@ -45,6 +45,7 @@ describe("the pin", () => {
       "0019-purge-session-errors.patch",
       "0020-isolated-pi-rpc.patch",
       "0021-isolated-pi-session.patch",
+      "0022-host-turn-admission.patch",
     ]);
   });
 
