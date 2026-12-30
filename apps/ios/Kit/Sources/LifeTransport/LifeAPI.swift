@@ -31,6 +31,10 @@ public protocol LifeAPI: Sendable {
     func fetch(_ ref: String, for target: PairingTarget) async throws -> String
     /// The pictures these ids name (a party's `picture.id`), at most 64 (`PictureCache`).
     func readPeopleAndOrganizationPictures(_ ids: [String]) async throws -> PersonPictures
+    /// A notification's picture: from the Life its message was read with, and only while the words can wait for it.
+    func readPeopleAndOrganizationPictures(
+        _ ids: [String], for target: PairingTarget, timeout: TimeInterval
+    ) async throws -> PersonPictures
     /// A matter in full (`read_matter`), as `Matter`: its page, from `target` (nil: the Life paired now).
     func readMatter(_ id: String, for target: PairingTarget) async throws -> String
     /// One project with its matters (`read_matters` of it).
@@ -379,7 +383,6 @@ public struct MCPLifeAPI: LifeAPI {
         try await decodeWire(
             try await client.call("read_people_and_organization_pictures", ["ids": ids]), as: PersonPictures.self)
     }
-    /// The notification extension's: from the Life its push was read with.
     public func readPeopleAndOrganizationPictures(
         _ ids: [String], for target: PairingTarget, timeout: TimeInterval
     ) async throws -> PersonPictures {

@@ -144,9 +144,7 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
             return
         }
         hold { $0.written(byChatMessage: payload, raw: read, life: life, client: client) }
-        let found = await ChatNotificationPicture.find(for: payload) { ids in
-            try await Self.api.readPeopleAndOrganizationPictures(ids, for: target, timeout: Self.pictureSeconds)
-        }
+        let found = await ChatNotificationPicture.find(for: payload, from: Self.api, target: target)
         let received = lock.withLock { pending?.received }
         deliver { written in
             let (content, outcome) = ChatNotificationPicture.adding(found, to: written, from: payload)
@@ -154,9 +152,6 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
             return content
         }
     }
-
-    /// How long the picture may go without an answer; a dropped connection is tried once more.
-    private static let pictureSeconds: TimeInterval = 4
 
     override func serviceExtensionTimeWillExpire() {
         finish(with: nil, life: nil, client: nil, badge: nil, timedOut: true)

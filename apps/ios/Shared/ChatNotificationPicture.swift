@@ -1,4 +1,5 @@
 import Foundation
+import LifeTransport
 import LifeWire
 import SwiftUI
 import UIKit
@@ -29,19 +30,22 @@ nonisolated enum ChatNotificationPicture {
     /// The chat's picture and where it came from: this device's copy, else Life's (never kept here: `PictureCache` alone
     /// keeps them, with its rule for hidden people), else its initial.
     static func find(
-        for payload: ChatMessageNotificationPayload, askLife: ([String]) async throws -> PersonPictures
+        for payload: ChatMessageNotificationPayload, from api: any LifeAPI, target: PairingTarget
     ) async -> (picture: Data, origin: String) {
         let drawn = DrawnFace.png(name: payload.name, isGroup: payload.isGroup)
         guard let id = payload.chatPicture?.oneID, Party.Picture.isID(id) else { return (drawn, "initial") }
         let kept = FileManager.default.contents(atPath: Party.Picture.file(id, in: AppGroup.pictures).path)
         if let square = kept.flatMap(NotificationFace.square) { return (square, "phone") }
         do {
-            let sent = try await askLife([id]).pictures.first { $0.id == id }
+            let sent = try await api.readPeopleAndOrganizationPictures([id], for: target, timeout: seconds)
+                .pictures.first { $0.id == id }
             return sent.flatMap { NotificationFace.square($0.data) }.map { ($0, "life") } ?? (drawn, "initial")
         } catch {
             return (drawn, "initial \(MCPError.of(error).kind)")
         }
     }
+    /// How long the picture may go without an answer; a dropped connection is tried once more.
+    private static let seconds: TimeInterval = 4
 }
 
 /// What stands in front of a chat's notification when Life has no picture of it: the app's own picture-less face (its

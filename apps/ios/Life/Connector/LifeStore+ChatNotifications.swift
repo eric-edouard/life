@@ -83,9 +83,7 @@ extension LifeStore {
                 info[ChatMessageNotification.isPassiveKey] = true
             }
             content.userInfo = info
-            let found = await ChatNotificationPicture.find(for: payload) { [api] ids in
-                try await api.readPeopleAndOrganizationPictures(ids)
-            }
+            let found = await ChatNotificationPicture.find(for: payload, from: api, target: paired.target)
             let (faced, outcome) = ChatNotificationPicture.adding(found, to: content, from: payload)
             AppEvents.record("notification.written", outcome.merging(["push": "chat"]) { own, _ in own })
             do {
