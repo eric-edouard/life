@@ -230,7 +230,7 @@ public struct MarkdownView: View {
 
     /// Completed passages keep the same immutable attributed string while the tail grows.
     /// Environment changes still reach the native view, including selection actions and Reduce Motion.
-    private nonisolated struct Passage: View, Equatable {
+    nonisolated private struct Passage: View, Equatable {
         let text: NSAttributedString
         let isWriting: Bool
 
