@@ -94,7 +94,7 @@ class CardNotificationTest {
         assertNotNull(CardNotification.answer("option:drop", null, proofDraft))
 
         val proofChoice = card(
-            options = """[{"id":"approve","label":"Use this version","requiresProofReview":true},{"id":"reject","label":"Decline","plainNo":true,"requiresProofReview":false}]""",
+            options = """[{"id":"approve","label":"Use this version","requiresProofReview":true},{"id":"reject","label":"Decline","icon":"drop","plainNo":true,"requiresProofReview":false}]""",
             more = """"recommended":"approve"$review""",
         )
         assertEquals(listOf("option:reject", "reply", "later"), ids(proofChoice))

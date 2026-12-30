@@ -219,8 +219,8 @@ class RequestReviewFilesAndGalleryTest {
               "draft": {"channel":"whatsapp","to":"Sam","text":"Here is the flyer"},
               "options": [
                 {"id": "send", "label": "Send", "outgoing": true, "requiresProofReview": true},
-                {"id": "later", "label": "Later", "role": "later", "requiresProofReview": false},
-                {"id": "decline", "label": "Decline", "role": "decline", "requiresProofReview": false},
+                {"id": "later", "label": "Later", "icon": "later", "role": "later", "requiresProofReview": false},
+                {"id": "decline", "label": "Decline", "icon": "drop", "plainNo": true, "role": "decline", "requiresProofReview": false},
                 {"id": "discard", "label": "Discard", "role": "discard", "requiresProofReview": false},
                 {"id": "pc", "label": "Show", "showsComputer": true, "requiresProofReview": false}
               ],

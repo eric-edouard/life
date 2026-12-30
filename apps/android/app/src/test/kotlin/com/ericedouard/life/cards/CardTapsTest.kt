@@ -161,7 +161,7 @@ class CardTapsTest {
             "dec_1",
             state = State.NEEDS_YOU,
             card = card(
-                """[{"id":"approve","label":"Approve","requiresProofReview":true},{"id":"decline","label":"Decline","plainNo":true,"requiresProofReview":false}]""",
+                """[{"id":"approve","label":"Approve","requiresProofReview":true},{"id":"decline","label":"Decline","icon":"drop","plainNo":true,"requiresProofReview":false}]""",
                 version = "v1",
                 more = """"reviewFiles":[{"index":0,"id":"file_$sha","name":"proof.png","mime":"image/png","size":64,"sha256":"$sha","available":true}]""",
             ),
