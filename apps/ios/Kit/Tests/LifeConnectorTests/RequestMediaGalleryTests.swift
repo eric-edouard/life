@@ -154,9 +154,9 @@ private func makeLifeLink(_ ref: String, kind: String = "file") throws -> Reques
           "question": "Approve print?",
           "asker": "agent_service",
           "options": [
-            {"id": "opt_a", "label": "Terracotta"},
-            {"id": "opt_b", "label": "Deep navy", "takes": "note"},
-            {"id": "drop", "label": "Drop", "icon": "drop", "plainNo": true}
+            {"id": "opt_a", "label": "Terracotta", "requiresProofReview": true},
+            {"id": "opt_b", "label": "Deep navy", "takes": "note", "requiresProofReview": true},
+            {"id": "drop", "label": "Drop", "icon": "drop", "plainNo": true, "requiresProofReview": false}
           ],
           "reviewFiles": [
             {"index": 0, "id": "file_\(sha1)", "name": "front-v1.png", "mime": "image/png", "size": 100, "sha256": "\(sha1)", "label": "Front unchanged", "changed": false, "available": true},
@@ -205,4 +205,12 @@ private func makeLifeLink(_ ref: String, kind: String = "file") throws -> Reques
     #expect(card.unavailableProofReason(forOptions: ["opt_b"]) == nil)
     #expect(card.unavailableProofReason(forOptions: ["opt_b"], failedFileIDs: ["file_\(sha1)"]) != nil)
     #expect(card.unavailableProofReason(forOptions: ["drop"], failedFileIDs: ["file_\(sha1)"]) == nil)
+
+    // Missing mark on a card with reviewFiles (older computer) fails closed and counts as needing proof.
+    let unmarkedJSON = json.replacingOccurrences(of: #", "requiresProofReview": false"#, with: "")
+        .replacingOccurrences(of: #", "requiresProofReview": true"#, with: "")
+    let unmarked = try JSONDecoder().decode(RequestForOwner.self, from: Data(unmarkedJSON.utf8))
+    #expect(unmarked.requiresProofReview(forOption: "drop"))
+    #expect(unmarked.requiresProofReview(forOption: "opt_a"))
+    #expect(unmarked.requiresProofReview(forOption: "opt_b"))
 }

@@ -163,9 +163,9 @@ class RequestReviewFilesAndGalleryTest {
               "question": "Approve print?",
               "asker": "agent_service",
               "options": [
-                {"id": "opt_a", "label": "Terracotta"},
-                {"id": "opt_b", "label": "Deep navy", "takes": "note"},
-                {"id": "drop", "label": "Drop", "icon": "drop", "plainNo": true}
+                {"id": "opt_a", "label": "Terracotta", "requiresProofReview": true},
+                {"id": "opt_b", "label": "Deep navy", "takes": "note", "requiresProofReview": true},
+                {"id": "drop", "label": "Drop", "icon": "drop", "plainNo": true, "requiresProofReview": false}
               ],
               "reviewFiles": [
                 {"index": 0, "id": "file_$sha1", "name": "front-v1.png", "mime": "image/png", "size": 100, "sha256": "$sha1", "label": "Front unchanged", "changed": false, "available": true},
@@ -218,11 +218,11 @@ class RequestReviewFilesAndGalleryTest {
               "asker": "agent",
               "draft": {"channel":"whatsapp","to":"Sam","text":"Here is the flyer"},
               "options": [
-                {"id": "send", "label": "Send", "outgoing": true},
-                {"id": "later", "label": "Later", "role": "later"},
-                {"id": "decline", "label": "Decline", "role": "decline"},
-                {"id": "discard", "label": "Discard", "role": "discard"},
-                {"id": "pc", "label": "Show", "showsComputer": true}
+                {"id": "send", "label": "Send", "outgoing": true, "requiresProofReview": true},
+                {"id": "later", "label": "Later", "icon": "later", "role": "later", "requiresProofReview": false},
+                {"id": "decline", "label": "Decline", "icon": "drop", "plainNo": true, "role": "decline", "requiresProofReview": false},
+                {"id": "discard", "label": "Discard", "role": "discard", "requiresProofReview": false},
+                {"id": "pc", "label": "Show", "showsComputer": true, "requiresProofReview": false}
               ],
               "reviewFiles": [
                 {"index": 0, "id": "file_$sha1", "name": "front.png", "mime": "image/png", "size": 100, "sha256": "$sha1", "available": true},
@@ -265,6 +265,14 @@ class RequestReviewFilesAndGalleryTest {
         assertTrue(card.canSend(DRAWN_DRAFT_FIELDS, emptySet(), loadedAll))
         assertNull(card.whyNotSend(DRAWN_DRAFT_FIELDS, emptySet(), loadedAll))
         assertEquals(listOf("send", "later", "decline", "discard"), card.oneTapOptions(emptySet(), loadedAll).map { it.id })
+
+        // Missing mark on a card with reviewFiles (older computer) fails closed and counts as needing proof.
+        val unmarked = card.copy(options = card.options.map { it.copy(requiresProofReview = null) })
+        assertTrue(unmarked.requiresProofReview("send"))
+        assertTrue(unmarked.requiresProofReview("later"))
+        assertTrue(unmarked.requiresProofReview("decline"))
+        assertTrue(unmarked.requiresProofReview("discard"))
+        assertTrue(unmarked.requiresProofReview("pc"))
     }
 
     // --- 6. ChatPageDraft.whyNotSend removes hardcoded reviewFiles stub ---

@@ -64,6 +64,8 @@ export interface OwnerAnswerOption {
   outgoing?: true;
   /** Whether this option is an asker's plain no (`isPlainNoOf`: a drop icon its asker set, never its id, never put-off or Life's `"no-reply"` role), emitted on every submitted request card so clients never guess from ids. */
   plainNo?: true;
+  /** Whether his pick needs the card's `reviewFiles` seen first (`requiresProofReviewOf`), on every option of a card that has some. His apps count a missing mark as true. */
+  requiresProofReview?: boolean;
   /** What the option is to his app (`optionRoleOf`), set on the way out. */
   role?: OptionRole;
   runs?: true;

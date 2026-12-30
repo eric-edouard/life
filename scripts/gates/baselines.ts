@@ -44,6 +44,7 @@ const CODE_TABLES_BY_FILE: Record<string, readonly string[]> = {
     "BOUNDED_BY_CONSTRUCTION",
     "MEMORY_JSONL_CAPS",
   ],
+  "scripts/gates/deletion-coverage.test.ts": ["KNOWN_GAPS"],
   "scripts/gates/names.test.ts": ["CAPS"],
   "scripts/gates/prompt-source-contracts.test.ts": [
     "INSTRUCTIONS_IN_CODE",

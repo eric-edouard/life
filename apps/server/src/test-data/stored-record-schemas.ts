@@ -39,6 +39,7 @@ import { OrganizationsFile } from "../records/organizations";
 import { OwnerChange } from "../records/owner-change";
 import { PeopleFile } from "../records/people-file";
 import { Persona } from "../records/persona";
+import { PluginSource } from "../records/plugin-source";
 import { Project } from "../records/project";
 import { Published } from "../records/publication";
 import { Situation } from "../records/situation";
@@ -604,5 +605,16 @@ export const ROWS: Row[] = [
       value: "17",
     },
     "name"
+  ),
+  row(
+    "PluginSource",
+    PluginSource,
+    {
+      at: AT,
+      kind: "chat",
+      label: "Made-up chat",
+      name: "made-up-plugin",
+    },
+    "label"
   ),
 ];

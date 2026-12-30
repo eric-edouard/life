@@ -250,7 +250,10 @@ private func parsedItem(_ json: String) throws -> RequestThreadItem {
     let sha = String(repeating: "a", count: 64)
     let reviewField =
         #","reviewFiles":[{"index":0,"id":"file_\#(sha)","name":"proof.png","mime":"image/png","size":128,"sha256":"\#(sha)","available":true}]"#
-    let withReviewFiles = try parsedItem(draftItemJSON(ref: "dec_proof", extraRequestFields: reviewField))
+    let withReviewFiles = try parsedItem(
+        draftItemJSON(ref: "dec_proof", extraRequestFields: reviewField)
+            .replacingOccurrences(of: #""outgoing":true"#, with: #""outgoing":true,"requiresProofReview":true"#)
+            .replacingOccurrences(of: #""role":"discard""#, with: #""role":"discard","requiresProofReview":false"#))
     #expect(ThreadRequestPresentation.evaluate(ask: withReviewFiles, latestRef: "dec_proof") == .row)
 
     // Draft with sendBlocked, plan steps, ends:step, or extra options hidden in `.matter` context defers to detail.
