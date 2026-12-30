@@ -216,7 +216,7 @@ export async function readStageSystem(
   if (stage === "approvals-preference") {
     // Judged where it is read: under a worker's whole rules on the owner's own Life.
     const { approvalsBlockOf } =
-      await import("@life/server/src/memory/matters/instructions");
+      await import("@life/server/src/memory/matters/approvals-preference");
     const { rulesOf } =
       await import("@life/server/src/agent-service/assignments/agent-packet");
     return `${rulesOf(context.worker, true)}\n\n${approvalsBlockOf(

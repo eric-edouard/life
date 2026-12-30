@@ -34,7 +34,7 @@ import { isOwnersApp } from "../connector/tool-call";
 
 /** What an agent handing his words on may add beside them (a start here, `forward_owner_ask_to_agent`). */
 export const HANDED_CONTEXT_SAYS =
-  "Only what this work needs that {{owner}}'s words don't say, in your words: what \"that\" refers to, files by path, what you already found. Never a limit or a missing permission {{owner}} didn't state. It reads this beside {{owner}}'s words, never as them; files {{owner}} attached to the ask go along by themselves";
+  "Only what {{owner}}'s words leave out, in your words: what \"that\" refers to, file paths, what you found. Never a limit or missing permission {{owner}} didn't state. Read beside {{owner}}'s words, never as them; attached files go along.";
 
 /** What the connector takes: the change, with a matter named by any of its ids (`step`), and his words. */
 export const RegisteredAgentChange = AgentChange.omit({
