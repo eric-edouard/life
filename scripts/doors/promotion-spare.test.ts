@@ -124,7 +124,15 @@ describe("a packaged Mac check GitHub gave no Mac", () => {
   it("settles together with the own Mac's Swift answer, waiting for both", async () => {
     await using r = await rehearsalOf();
     r.hasSwiftMac = true;
-    const asked = await starvedRun(r, MAC_PACKAGED_LABEL, SWIFT_JOB_LABEL);
+    await landReviewed(r, "s.md", "s");
+    advance(r);
+    await step(r);
+    // Simulate a fallback group=all run where GitHub starved both Mac jobs.
+    Object.assign(r.runs[0] ?? {}, {
+      group: "all",
+      starved: [MAC_PACKAGED_LABEL, SWIFT_JOB_LABEL],
+    });
+    const asked = await step(r);
     expect(asked.swift).toBeDefined();
     endPrimary(r);
     expect((await step(r)).reruns).toBeUndefined();
