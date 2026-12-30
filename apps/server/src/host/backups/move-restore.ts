@@ -23,6 +23,11 @@ import type { VoicePaths } from "../processes/voice";
 import { voicePathsHere, voiceStart } from "../processes/voice";
 import { runVoiceRecordings } from "../processes/voice-recordings-export";
 import { isSetUp } from "../setup/init";
+import {
+  drainCodeSaves,
+  beforeCodeRestore,
+  mergeCodeSaves,
+} from "./code-saves";
 import type {
   MoveDeps,
   RestoreFromMoveOptions,
@@ -420,6 +425,7 @@ export async function restoreFromMove(
 
   writeMoveGate("restoring", machineDir);
   try {
+    drainCodeSaves(machineDir);
     emitMoveProgress(deps, 1, "unpacking_life", "Unpacking memory and archive");
     const lifeRoot = await unpackSnapshotToRoot(
       resticBin,
@@ -448,6 +454,7 @@ export async function restoreFromMove(
 
     emitMoveProgress(deps, 1, "restoring_life", "Restoring memory and archive");
     await quiesceHostWriters(deps);
+    const localSaves = beforeCodeRestore(install.state, lifeRoot, parked);
     swap = await beginMoveSwap(install, Boolean(parked));
     const restoreFn = deps.restore ?? restore;
     const restoredLife =
@@ -456,6 +463,7 @@ export async function restoreFromMove(
         : await restoreFn(lifeRoot, install, {
             voiceArchivePath: join(voiceRoot, "archive.sqlite"),
           });
+    mergeCodeSaves(install.state, localSaves);
     restoredLifeFiles = restoredLife.files;
     if (voiceRoot !== undefined) {
       emitMoveProgress(

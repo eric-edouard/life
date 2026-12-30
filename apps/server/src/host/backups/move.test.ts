@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { createDecipheriv, createHmac } from "node:crypto";
 import {
   chmodSync,
   cpSync,
@@ -30,6 +31,7 @@ import {
 import { appAnswer } from "../status/app-answer";
 import { supervisorOf } from "../windows/supervisor-loop";
 import { backup } from "./backup";
+import { changeCodeSaves, codeSavesPath, readCodeSaves } from "./code-saves";
 import { stage } from "./export";
 import type { MoveDeps } from "./move";
 import {
@@ -61,7 +63,7 @@ import {
 import { readMoveReceipt } from "./move-receipt";
 import { restoreFromMove } from "./move-restore";
 import { beginMoveSwap } from "./move-swap";
-import type { Install } from "./restore";
+import { type Install, restore } from "./restore";
 
 const temps: string[] = [];
 const makeTemp = (prefix = "life-move-") => {
@@ -1213,6 +1215,12 @@ describe("restoreFromMove", () => {
       voiceExportDir: voiceExport,
     });
 
+    const originalSaves = JSON.stringify(
+      { records: [], deleted: [], vault: "a".repeat(64) },
+      null,
+      2
+    );
+    secret.writePrivate(codeSavesPath(install.state), originalSaves);
     // 1. Simulate failure AFTER partial state write & during Voice import -> full rollback.
     await expect(
       restoreFromMove(
@@ -1252,6 +1260,9 @@ describe("restoreFromMove", () => {
       )
     ).rejects.toThrow(/simulated voice import boom/);
 
+    expect(readFileSync(codeSavesPath(install.state), "utf8")).toBe(
+      originalSaves
+    );
     // Verify complete rollback: old data, old state, old voice, AND all nested secrets intact.
     expect(readFileSync(join(install.data, "marker.txt"), "utf8")).toBe(
       "old-macbook-data"
@@ -1450,6 +1461,148 @@ describe("restoreFromMove", () => {
       "fresh-data"
     );
     expect(readActiveHostLease(repo)?.state).toBe("active");
+  });
+
+  test("a native encrypted save survives export, fresh Move and divergent parked return", async () => {
+    const sourceMachine = makeTemp();
+    const key = Buffer.alloc(32, 7);
+    const vault = createHmac("sha256", key)
+      .update("life-vault-id-v1")
+      .digest("hex");
+    // Swift VaultRecovery.seal output from the synthetic interoperability test.
+    const save = {
+      id: "a096d76a3874428b89cedd6d5e01b653",
+      sealed:
+        "K6uIyKOQwoHZLyPNIPWvrGSbw932Ct9fQFhC07/WIV8WwlTy+TnBNBRhQduSj00TYPozrq3NoE0rxoKjzkmd4WZbUpUFOc0c/X6gNk2TpZmt+aJTE8r1nj0Lu7nCxjSGUKasx55EE0NdtgbyHyISFhZHFki43fIM2ltJooarNLPb5jQtdYUGImcFQiLdOCuG0MXeQJxq4Qj9xEr+EbFBuXtbI8veYtR3Kz4XoHIS02KbmmpTQ3jTfF4KKeZk19JK8IQ0Wu6rsgXbj+3D4+/oCjST/6A=",
+    };
+    const deletedHere = "1".repeat(32);
+    const deletedThere = "2".repeat(32);
+    const staged = makeTemp();
+    const older = makeTemp();
+    await stage(older);
+    try {
+      changeCodeSaves({ vault, save }, undefined, sourceMachine);
+      changeCodeSaves(
+        { vault, save: { ...save, id: deletedHere } },
+        undefined,
+        sourceMachine
+      );
+      changeCodeSaves(
+        { vault, remove: deletedThere },
+        undefined,
+        sourceMachine
+      );
+      await stage(staged);
+    } finally {
+      rmSync(codeSavesPath(), { force: true });
+    }
+    const stagedText = readFileSync(
+      codeSavesPath(join(staged, "state")),
+      "utf8"
+    );
+    for (const text of [
+      "synthetic802",
+      "wifi",
+      "msg:",
+      key.toString("base64url"),
+    ])
+      expect(stagedText).not.toContain(text);
+    function fresh() {
+      const root = makeTemp();
+      return {
+        archive: join(root, "archive"),
+        data: join(root, "data"),
+        state: join(root, "state"),
+      };
+    }
+    function open(state: string, recipient: Buffer) {
+      const record = readCodeSaves(state)?.records.find(
+        (r) => r.id === save.id
+      );
+      if (!record) throw new Error("Missing synthetic record");
+      const data = Buffer.from(record.sealed, "base64");
+      const cipher = createDecipheriv(
+        "aes-256-gcm",
+        recipient,
+        data.subarray(0, 12)
+      );
+      cipher.setAAD(Buffer.from(`life-vault-v1/${record.id}`));
+      cipher.setAuthTag(data.subarray(-16));
+      return Buffer.concat([
+        cipher.update(data.subarray(12, -16)),
+        cipher.final(),
+      ]).toString("utf8");
+    }
+    const target = fresh();
+    await restore(staged, target);
+    expect(open(target.state, key)).toContain("synthetic802");
+    expect(() => open(target.state, Buffer.alloc(32, 1))).toThrow();
+    const leftover = fresh();
+    changeCodeSaves({ vault, save }, leftover.state, sourceMachine);
+    await expect(restore(older, leftover)).rejects.toThrow(
+      "holds another file"
+    );
+    expect(open(leftover.state, key)).toContain("synthetic802");
+    for (const parked of [false, true]) {
+      const cloud = makeTemp();
+      const repo = repositoryPathOf(cloud);
+      mkdirSync(repo, { recursive: true });
+      writeFileSync(join(repo, "config"), "{}");
+      const machineDir = makeTemp();
+      const install = fresh();
+      const local = "3".repeat(32);
+      if (parked) {
+        changeCodeSaves(
+          { vault, save: { ...save, id: local } },
+          install.state,
+          machineDir
+        );
+        changeCodeSaves(
+          { vault, save: { ...save, id: deletedThere } },
+          install.state,
+          machineDir
+        );
+        changeCodeSaves(
+          { vault, remove: deletedHere },
+          install.state,
+          machineDir
+        );
+        writeParkedState(
+          {
+            hostId: readOrCreateHostId(machineDir),
+            parkedAt: "2026-12-25T16:00:00.000Z",
+            repository: repo,
+            version: 1,
+          },
+          machineDir
+        );
+      }
+      const { fakeExec } = makeFakeResticExec({
+        lifeExportDir: staged,
+        validKey: "synthetic-backup",
+      });
+      await restoreFromMove(
+        { folder: cloud, key: "synthetic-backup" },
+        {
+          exec: fakeExec,
+          install,
+          isSetUp: () => parked,
+          machineDir,
+          platform: "darwin",
+          resticBin: "restic",
+          startVoiceAfterRestore: false,
+        }
+      );
+      expect(open(install.state, key)).toContain("synthetic802");
+      expect(() => open(install.state, Buffer.alloc(32, 1))).toThrow();
+      const merged = readCodeSaves(install.state);
+      expect(merged?.records.map((r) => r.id).sort()).toEqual(
+        [parked ? local : deletedHere, save.id].sort()
+      );
+      expect(merged?.deleted.sort()).toEqual(
+        parked ? [deletedHere, deletedThere] : [deletedThere]
+      );
+    }
   });
 
   test("real stage() -> restoreFromMove() with production restore() preserves nested secrets on parked return", async () => {

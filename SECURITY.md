@@ -984,6 +984,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   Life removes its temporary file on ordinary failures. A crash or failed unlink can leave plaintext. Unix mode
   0600 does not isolate programs running as the same user. Windows access depends on the directory ACL.
   Life does not encrypt these files or migrate existing credentials in this step.
+- Paired owner apps use `/code-saves` for explicitly saved encrypted copies. The computer sees the Vault identifier, opaque record IDs, sizes, ciphertext and deleted IDs. The separate Vault recovery key stays with the owner. Original messages remain subject to their own storage and access rules. Exports and backups retain the encrypted copies they captured, including older versions. Use current Life versions at both ends of Move to preserve divergent saves and known deletions. A lost computer's last backup cannot restore later changes.
 - On Mac and Windows, the daily backup builds a plaintext export under `MACHINE_DIR/backup-staging`. Life removes
   the staged contents after the snapshot attempt under the backup lock. The local manifest remains for hash reuse
   and can reveal paths, timestamps, counts and hashes. An interruption or a cleanup failure can leave plaintext

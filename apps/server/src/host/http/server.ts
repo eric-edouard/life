@@ -40,6 +40,7 @@ import type { Admitted } from "./auth";
 import { admittedPort, ownerTokens } from "./auth";
 import { backupRoutes } from "./backup-routes";
 import { chatFileRoutes } from "./chat-files-routes";
+import { codeSaveRoutes } from "./code-save-routes";
 import { computerScreenRoutes } from "./computer-screen-routes";
 import { computerSignInRoutes } from "./computer-sign-in-routes";
 import { watchHolds } from "./gateway-holds";
@@ -521,6 +522,7 @@ export function publicPortRoutes(
     .route("/", macOverviewRoutes({ readOverview }))
     .route("/", hostUpdateRoutes())
     .route("/", notificationsTestRoute())
+    .route("/", codeSaveRoutes())
     .route("/", backupRoutes())
     .route("/", computerSignInRoutes())
     .route("/", secondMacRoutes())

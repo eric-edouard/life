@@ -101,7 +101,11 @@ export function clearMoveGate(
 export function isMoveGateActive(
   kind: MoveGateKind,
   machineDir = MACHINE_DIR,
-  opts: { nowMs?: number; pidAlive?: (pid: number) => boolean } = {}
+  opts: {
+    ignoreAge?: boolean;
+    nowMs?: number;
+    pidAlive?: (pid: number) => boolean;
+  } = {}
 ): boolean {
   const raw = readJson<unknown>(moveGatePath(kind, machineDir));
   if (raw === undefined) {
@@ -115,7 +119,7 @@ export function isMoveGateActive(
   const nowMs = opts.nowMs ?? clock().getTime();
   if (
     !Number.isFinite(startedMs) ||
-    nowMs - startedMs >= MOVE_GATE_MAX_AGE_MS
+    (opts.ignoreAge !== true && nowMs - startedMs >= MOVE_GATE_MAX_AGE_MS)
   ) {
     return false;
   }

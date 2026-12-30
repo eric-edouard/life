@@ -974,6 +974,10 @@ on his tap only) and his off (`life imessage-automation off`: `acts` and `proven
 growing: memory leaves them out by id (`isLifeOutput`). `LIFE_STATE_DIR/chat-leases.json` (`host/messaging/chat-leases.ts`, the
 gateway its one writer): `{<chat ref>: <until ms>}`, the chats his phone has open; rebuildable.
 
+## Codes and passwords
+
+`LIFE_STATE_DIR/vault/saves.json` holds the Vault ID, encrypted copies and deleted copy IDs. The first explicit save creates it. The ID is HMAC-SHA256 of `life-vault-id-v1` with the separate Vault key and remains after the last deletion. Each record binds a random ID to at most 64 KiB of AES-GCM data. The file limit is 8 MiB. See `host/backups/code-save-schema.ts`.
+
 ## The connector's sign-ins (not in memory/)
 
 `LIFE_STATE_DIR/oauth/state.json` is a secret written whole by `host/connector/oauth-store.ts`. It holds the signing
