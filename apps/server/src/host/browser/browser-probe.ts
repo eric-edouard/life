@@ -1,5 +1,6 @@
 import { statSync } from "node:fs";
 
+import { IS_COMPILED_HELPER } from "../../core/helper-environment";
 import type { VerifyBrowserOutcome } from "./browser-binary";
 import {
   findLifeBrowser,
@@ -93,4 +94,14 @@ export async function checkBrowserReadiness(
   }
   clearBrowserReadinessCache();
   return outcome === "timeout" ? "unknown" : "unavailable";
+}
+
+/** Host-level readiness check for overview status (returns `"idle"` in dev checkouts). */
+export function installedBrowserReadiness():
+  | Promise<BrowserReadiness>
+  | BrowserReadiness {
+  if (!IS_COMPILED_HELPER) {
+    return "idle";
+  }
+  return checkBrowserReadiness();
 }

@@ -5,11 +5,7 @@ import { IS_COMPILED_HELPER } from "../../core/helper-environment";
 import { LIFE_SKILLS, lifeSkillFileOf } from "../../core/paths";
 import { embeddedT3Dir, WINDOWS, WINDOWS_SYSTEM } from "../../core/platform";
 import { exec } from "../../core/proc";
-import type { BrowserReadiness } from "../browser/browser-probe";
-import { checkBrowserReadiness } from "../browser/browser-probe";
 import { bundledBunPath } from "./host-platform";
-
-export type { BrowserReadiness } from "../browser/browser-probe";
 
 export type ToolHealth = "ok" | "unknown" | "project" | "desktop" | "skills";
 
@@ -115,13 +111,4 @@ export function installedToolHealth(): Promise<ToolHealth> | ToolHealth {
   return dir !== undefined
     ? checkProjectTools(dir, bundledBunPath())
     : "project";
-}
-
-export function installedBrowserReadiness():
-  | Promise<BrowserReadiness>
-  | BrowserReadiness {
-  if (!IS_COMPILED_HELPER) {
-    return "idle";
-  }
-  return checkBrowserReadiness();
 }

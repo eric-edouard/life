@@ -1,6 +1,6 @@
 import type { ChildProcess } from "node:child_process";
 import { spawn } from "node:child_process";
-import { chmod, mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -11,9 +11,12 @@ import { z } from "zod";
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { WINDOWS } from "../../core/platform";
 import type { Send } from "../platform/browser-pipe";
 import { pipeOf } from "../platform/browser-pipe";
+import {
+  isolatedBrowserEnvOf,
+  lockProfileDir,
+} from "../platform/browser-platform";
 import {
   findLifeBrowser,
   stagehandExtensionDir,
@@ -60,24 +63,6 @@ export interface IsolatedBrowserSession {
   readonly stagehand: Stagehand;
   close: () => Promise<void>;
 }
-
-const isolatedBrowserEnvOf = (dir: string): Record<string, string> => {
-  if (!WINDOWS) {
-    return { HOME: dir, TMPDIR: dir };
-  }
-  const systemRoot = process.env.SystemRoot;
-  const winDir = process.env.WINDIR;
-  return {
-    LOCALAPPDATA: dir,
-    TEMP: dir,
-    TMP: dir,
-    USERPROFILE: dir,
-    ...(systemRoot !== undefined && systemRoot !== ""
-      ? { SystemRoot: systemRoot }
-      : {}),
-    ...(winDir !== undefined && winDir !== "" ? { WINDIR: winDir } : {}),
-  };
-};
 
 const warnClose = (step: string, error: unknown): void => {
   log("run.error", {
@@ -178,9 +163,7 @@ export async function launchIsolatedBrowser(
   };
 
   try {
-    if (!WINDOWS) {
-      await chmod(dir, 0o700);
-    }
+    await lockProfileDir(dir);
     const args = [
       "--remote-debugging-pipe",
       `--user-data-dir=${profileDir}`,

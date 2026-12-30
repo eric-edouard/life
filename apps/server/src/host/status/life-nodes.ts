@@ -2,8 +2,9 @@ import { HOUR } from "../../core/clock";
 import { providerStatusOf } from "../../models/llm";
 import { formatLocalReset, isActiveReset } from "../../wire/main-session-wire";
 import type { OverviewNode } from "../../wire/overview";
+import type { BrowserReadiness } from "../browser/browser-probe";
 import { backupProblemOf } from "../health/backup-status";
-import type { BrowserReadiness, ToolHealth } from "../platform/project-tools";
+import type { ToolHealth } from "../platform/project-tools";
 import type { AIAccountsOverview } from "../settings/ai-accounts-overview";
 import {
   clockOf,

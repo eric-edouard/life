@@ -57,6 +57,7 @@ import {
   onBridgeChecksForgotten,
   syncBridgeLinkStamp,
 } from "../bridges/bridge-check";
+import { installedBrowserReadiness } from "../browser/browser-probe";
 import { connectorOrigin } from "../connector/connector-http";
 import { readConnectedApps, readPairedApps } from "../connector/oauth-store";
 import {
@@ -85,10 +86,7 @@ import { readWaitingCount } from "../open-requests/open-requests";
 import { readReportDelivery } from "../outputs/report-delivery";
 import { hostPlatform } from "../platform/host-platform";
 import { isHeldByLife } from "../platform/never-sleep";
-import {
-  installedBrowserReadiness,
-  installedToolHealth,
-} from "../platform/project-tools";
+import { installedToolHealth } from "../platform/project-tools";
 import { readAIAccountsOverview } from "../settings/ai-accounts-overview";
 import type { AIAccountsOverview } from "../settings/ai-accounts-overview";
 import { makeDisplayProbeCache } from "../settings/display-probes";
