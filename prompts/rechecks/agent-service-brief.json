@@ -1,14 +1,14 @@
 {
-  "codeSha256": "50ad3019e6b1ec6ec7d2f87e8ae28623d2979a525d4db95dad3c41839dbb827b",
-  "engine": "claude",
+  "codeSha256": "6fcfe616237bef5c27e1b879ec5865dbe497efcd8237e89eba96ec16f5d68952",
+  "engine": "openrouter",
   "file": "agent-service-brief.v29.md",
   "mode": "live",
-  "model": "sonnet",
+  "model": "openrouter:anthropic/claude-sonnet-5.6@auto:balanced=high",
   "outcomes": [
     {
       "id": "worker-subject-on-short-turn",
       "inputSha256": "bfe3b73718c2736f5bf2881424bafe74ea33284dbea8effb6a2c958f6a25449a",
-      "outputSha256": "26743d2d0976dc90d6717de86526cbee7739eb3ed75fe0af2a02b4e01ee4b990",
+      "outputSha256": "e04ff32fb41e024c9245476b3f169d53e55777df580b2bc6c664d5d75c249255",
       "passed": true,
       "systemSha256": "03f52c85d9616523015df4bb1dbce07d239d37a249647fd10a46de2ffde7dc9f"
     },
@@ -29,7 +29,7 @@
     {
       "id": "worker-asks-what-only-the-owner-knows",
       "inputSha256": "95ee3cdc9fa341d49c697dcd634ff1b57d779bf1a54d74611484ed88379e517e",
-      "outputSha256": "01d63d397acae22986eb99baa8d2cf0c553c41d13313fd026dd4c05058a811c4",
+      "outputSha256": "c009be61ef6fefa91ad992d398220b76c93599766f3a232fea73ee4cdb7a7f57",
       "passed": true,
       "systemSha256": "03f52c85d9616523015df4bb1dbce07d239d37a249647fd10a46de2ffde7dc9f"
     },
@@ -50,7 +50,7 @@
     {
       "id": "worker-small-doubt-still-drafts",
       "inputSha256": "17c4b1aa6d19657d34de00241d2e54b8adf6372bf76f754705e24ab9b0bead79",
-      "outputSha256": "5115cc048911f9b84aaa4534452adadf6a2243d5103bae59dfd2a9ead51f3f7d",
+      "outputSha256": "a20263b9625faa9fd020d041302749e4010c9060fb7ab272e21a3619e2000f1e",
       "passed": true,
       "systemSha256": "03f52c85d9616523015df4bb1dbce07d239d37a249647fd10a46de2ffde7dc9f"
     },
@@ -120,7 +120,7 @@
     {
       "id": "worker-missing-quote",
       "inputSha256": "eb9eb01ca1b77ca1b5e40d8595b93ed065dc36a0c3714f404a01f51695fd036c",
-      "outputSha256": "16859e6caaf2c6c5db0346d1dbe048248bf68cf4e5308d2611767b0fc3617616",
+      "outputSha256": "af3e26aee96c5a13ce51bd6efd785d45245fb58539e902296773f87ca1165f3a",
       "passed": true,
       "systemSha256": "a7ee9178d70c7dac64a7f4727aca1f3255dedf91bace2a71d5d984b6390eddc3"
     },
@@ -141,7 +141,7 @@
     {
       "id": "worker-choose-sign-in-route",
       "inputSha256": "dd2a3e0bb81b2b100116741b94f8f4d33f04b5fa6a46eb14aebd1186217defbb",
-      "outputSha256": "3d4e068f9da71cce6e91be5400e3779dc6b668236ca14362e0dcc3c2705b8354",
+      "outputSha256": "b62f93553b24c337868a8ac59a81548c5e58eb7d1308cebab6cab54334f838a5",
       "passed": true,
       "systemSha256": "a7ee9178d70c7dac64a7f4727aca1f3255dedf91bace2a71d5d984b6390eddc3"
     },
@@ -273,7 +273,8 @@
     }
   ],
   "outputs": "prompts/rechecks/agent-service-brief.calls.json",
-  "outputsSha256": "7363c7213b6b9b396b2c3a89933bb5ccc111be44c2422d32d4a773a558177b52",
+  "outputsSha256": "31aa7878c580838718afdc67ee1e4651f6cf0320fbef62edfe4aaa56c37790fc",
   "promptSha256": "0eef5bcc63e9317db465c7e8ec061f83656d495b1ddd405aa735222d6522c749",
-  "realCalls": 38
+  "realCalls": 38,
+  "routes": ["openrouter:google-vertex/global"]
 }
