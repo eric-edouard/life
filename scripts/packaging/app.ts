@@ -13,6 +13,7 @@ import {
 } from "@life/server/src/core/pinned";
 import { resticBinaryPath } from "@life/server/src/core/platform";
 import { execOk } from "@life/server/src/core/proc";
+import { provePageLoads } from "@life/server/src/host/platform/browser-broker";
 
 import { buildServer } from "../../apps/voice-server/scripts/build-server";
 import { inHeavyLane } from "../gates/heavy-lane";
@@ -489,6 +490,17 @@ await timedStep("parallel parts", () =>
 );
 
 await smokeProjectTools(join(resources, "t3"), join(helpers, "bun"));
+await timedStep("browser loads a page", () =>
+  provePageLoads({
+    executablePath: join(
+      helpers,
+      "browser",
+      "Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
+    ),
+    // Signed and checked as it was staged; a build without the owner's identity has no publisher to check.
+    verify: () => Promise.resolve(),
+  })
+);
 
 await timedStep("bridges", () =>
   bundleBridges(join(helpers, "bridges"), BUILD_CACHE, { sign })

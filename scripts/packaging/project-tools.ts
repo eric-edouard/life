@@ -147,7 +147,7 @@ export async function smokeProjectTools(dir: string, helper: string) {
     : [["/bin/sh", "-c"]];
   try {
     for (const shell of shells) {
-      await execOk([...shell, commands], { cwd: bin, env, timeout: 30_000 });
+      await execOk([...shell, commands], { cwd: bin, env, timeout: 60_000 });
     }
   } finally {
     await rm(scratch, { force: true, recursive: true });

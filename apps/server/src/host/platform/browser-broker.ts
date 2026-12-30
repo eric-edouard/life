@@ -1,6 +1,8 @@
 import type { ChildProcess } from "node:child_process";
 import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -166,6 +168,9 @@ export async function launchIsolatedBrowser(
       `--user-data-dir=${profileDir}`,
       `--load-extension=${extension}`,
       `--disable-extensions-except=${extension}`,
+      // Its profile is thrown away, so it needs no key from the login Keychain. Asking for one hangs every page load
+      // behind a macOS dialog no one sees.
+      "--use-mock-keychain",
       "--no-first-run",
       "--disable-sync",
       "--disable-background-networking",
@@ -223,10 +228,51 @@ export async function launchIsolatedBrowser(
       cdpUrl: broker.cdpUrl,
       extensionCdpUrl: broker.extensionCdpUrl,
     });
-    stagehand = await Stagehand.create({ browser });
+    stagehand = await Stagehand.create({
+      browser,
+      // Its lines go to stdout, where `life browser` answers in JSON.
+      logging: { level: "off" },
+    });
     return { browser, close, send, stagehand };
   } catch (error) {
     await close();
     throw error;
+  }
+}
+
+/**
+ * Loads a page from this computer in a fresh isolated browser, and throws when it doesn't come up. A signed browser that
+ * starts is no proof: only a page that loads is. `life browser status` and packaging both ask this.
+ */
+export async function provePageLoads(
+  options: LaunchIsolatedBrowserOptions = {}
+): Promise<void> {
+  const title = "Life’s browser works";
+  const server = createServer((_request, response) => {
+    response.setHeader("content-type", "text/html; charset=utf-8");
+    response.end(`<title>${title}</title>`);
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  try {
+    const address = server.address();
+    if (address === null || typeof address === "string") {
+      throw new Error("The test page got no local port.");
+    }
+    const session = await launchIsolatedBrowser(options);
+    try {
+      const [page] = await session.browser.context.pages();
+      await page?.goto(`http://127.0.0.1:${address.port}/`);
+      if ((await page?.title()) !== title) {
+        throw new Error(
+          "Life’s browser opened, but its test page didn’t load."
+        );
+      }
+    } finally {
+      await session.close();
+    }
+  } finally {
+    server.closeAllConnections();
+    server.close();
   }
 }

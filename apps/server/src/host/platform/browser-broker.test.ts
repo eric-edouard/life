@@ -38,6 +38,9 @@ async function openSocket(url: string): Promise<WebSocket> {
 test("createPipeBroker enforces one-use endpoints, denies HTTP discovery and WebMCP, and forwards valid CDP calls", async () => {
   const seenMethods: string[] = [];
   const send: Send = (method, params) => {
+    if (method === "Page.navigate") {
+      return Promise.reject(new Error("Cannot navigate to invalid URL"));
+    }
     seenMethods.push(method);
     return Promise.resolve({ echo: method, params });
   };
@@ -81,6 +84,16 @@ test("createPipeBroker enforces one-use endpoints, denies HTTP discovery and Web
     expect(refused.error).toBeDefined();
     expect(seenMethods).toEqual(["Browser.getVersion"]);
 
+    const failedReply = new Promise<z.infer<typeof ReplySchema>>((resolve) => {
+      sdk.onmessage = (event) => {
+        resolve(ReplySchema.parse(JSON.parse(String(event.data))));
+      };
+    });
+    sdk.send(JSON.stringify({ id: 3, method: "Page.navigate", params: {} }));
+    expect((await failedReply).error?.message).toBe(
+      "Cannot navigate to invalid URL"
+    );
+
     const extClosed = new Promise<void>((resolve) => {
       ext.onclose = () => resolve();
     });
@@ -100,7 +113,9 @@ test("launchIsolatedBrowser cleans up its temporary profile directory when spawn
     launchIsolatedBrowser({
       executablePath: "/fake/browser",
       makeTempDir: () => Promise.resolve(dir),
-      spawnBrowser: () => {
+      spawnBrowser: (_executable, args) => {
+        // Without it macOS asks for the login Keychain and no page ever loads.
+        expect(args).toContain("--use-mock-keychain");
         throw new Error("simulated spawn failure");
       },
       verify: () => Promise.resolve(),

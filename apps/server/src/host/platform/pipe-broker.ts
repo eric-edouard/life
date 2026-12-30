@@ -103,7 +103,7 @@ export async function createPipeBroker(
         return;
       }
       const { id, method, params, sessionId } = parsed.data;
-      const fail = (reason = "Command refused") => {
+      const fail = (reason = "Browser command failed") => {
         if (client.readyState === client.OPEN) {
           client.send(
             JSON.stringify({
@@ -124,8 +124,9 @@ export async function createPipeBroker(
             client.send(JSON.stringify({ id, result, sessionId }));
           }
         },
-        () => {
-          fail("Browser command failed");
+        (error: unknown) => {
+          // Chrome's own words: the SDK and its extension read them, and a hidden one can't be diagnosed.
+          fail(error instanceof Error ? error.message : undefined);
         }
       );
     });
