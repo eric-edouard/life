@@ -58,7 +58,7 @@ func loginImportSummary(_ outcome: ImportBatchResult, device: String) -> (title:
 
 /// Reads and parses a user-selected CSV file off the main actor without `Task.detached`.
 @concurrent
-private nonisolated func loadAndParseImportCsv(at url: URL) async throws -> ImportParseResult {
+nonisolated private func loadAndParseImportCsv(at url: URL) async throws -> ImportParseResult {
     let data = try readBoundedImportFile(at: url)
     return LoginImport.parseGooglePasswordCsv(data)
 }

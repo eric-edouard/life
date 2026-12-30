@@ -167,15 +167,14 @@ internal fun DayLoginsPage(
         picture = {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 DayLockPicture(isOn = isLit || written > 0)
-                readError?.let {
-                    Text(it, style = small(brand.flag))
-                } ?: if (batchResult == null && !isLit) {
+                val errorText = readError
+                if (errorText != null) {
+                    Text(errorText, style = small(brand.flag))
+                } else if (batchResult == null && !isLit) {
                     Text(
                         "Exported CSV files aren’t encrypted. Delete the file after importing.",
                         style = small(brand.muted),
                     )
-                } else {
-                    Unit
                 }
             }
         },
