@@ -60,8 +60,16 @@ try {
   }
   $null = Invoke-SetupCommand @('init','--name','Sample','--engine','codex','--language','English')
   $reply = Invoke-SetupCommand @('pair','--link')
-  if ($reply -notmatch 'life://pair\?code=' -or $reply -notmatch '&mac=[0-9a-f]{64}' -or $reply -notmatch '&phoneProof=' -or $reply -notmatch '&relay=') {
-    throw 'Missing encrypted pairing credentials'
+  if ($reply -match 'phoneProof=|activityProof=') {
+    throw 'Setup /run leaked pairing proofs'
+  }
+  if ($reply -notmatch 'life://pair\?code=[^&\s]+&qr=([0-9a-fA-F-]+)') {
+    throw 'Missing pairing code or QR handle'
+  }
+  $qrHeaders = @{ Authorization = $headers.Authorization; 'Life-QR' = $Matches[1] }
+  $qrResponse = Invoke-WebRequest "$base/qr" -Headers $qrHeaders -TimeoutSec 15
+  if ($qrResponse.StatusCode -ne 200 -or $qrResponse.Content -notmatch '<svg' -or $qrResponse.Content -match 'phoneProof|activityProof') {
+    throw 'Missing or unsafe pairing QR SVG'
   }
   # The gateway's process once it listens and holds its UDP socket, other than `$Not`; none within `$Seconds`.
   function Wait-Gateway([int]$Seconds, [int]$Not = 0) {
