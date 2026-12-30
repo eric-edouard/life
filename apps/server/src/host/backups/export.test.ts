@@ -799,11 +799,15 @@ test("relative directory symlinks in data/ stay verbatim and restore cleanly on 
   }
 });
 
-test("export leaves out LIFE_STATE_DIR/plugin-chat and restore never restores it from an older export", async () => {
+test("export and restore both exclude plugin chat and activity credentials", async () => {
   const staged = mkdtempSync(join(tmpdir(), "life-plugin-chat-export-"));
   const archive = mkdtempSync(join(tmpdir(), "life-plugin-chat-archive-"));
   const targetRoot = mkdtempSync(join(tmpdir(), "life-plugin-chat-restore-"));
   const pluginChatDir = join(LIFE_STATE_DIR, "plugin-chat");
+  const activityDir = join(LIFE_STATE_DIR, "activity-bindings");
+  mkdirSync(activityDir, { recursive: true });
+  const activityFile = join(activityDir, "synthetic");
+  writeFileSync(activityFile, "synthetic");
   const sessionsDir = join(pluginChatDir, "sessions");
   mkdirSync(sessionsDir, { recursive: true });
   writeFileSync(
@@ -819,7 +823,11 @@ test("export leaves out LIFE_STATE_DIR/plugin-chat and restore never restores it
     );
     expect(existsSync(join(staged, "state", "plugin-chat"))).toBe(false);
 
-    // Even if an older Format-1 export contained state/plugin-chat/*, restore must never copy it.
+    expect(existsSync(join(staged, "state", "activity-bindings"))).toBe(false);
+    const oldBinding = join(staged, "state", "activity-bindings", "synthetic");
+    mkdirSync(join(staged, "state", "activity-bindings"), { recursive: true });
+    writeFileSync(oldBinding, "stale");
+    // Even if an older Format-1 export contained either directory, restore must never copy it.
     const legacyDir = join(staged, "state", "plugin-chat", "sessions");
     mkdirSync(legacyDir, { recursive: true });
     const legacyAuth = join(staged, "state", "plugin-chat", "auth.json");
@@ -833,6 +841,7 @@ test("export leaves out LIFE_STATE_DIR/plugin-chat and restore never restores it
     };
     const { sha256Of } = await import("../../core/hash");
     for (const [rel, abs] of [
+      ["state/activity-bindings/synthetic", oldBinding],
       ["state/plugin-chat/auth.json", legacyAuth],
       ["state/plugin-chat/sessions/s1.jsonl", legacySession],
     ] as const) {
@@ -851,8 +860,10 @@ test("export leaves out LIFE_STATE_DIR/plugin-chat and restore never restores it
       state: join(targetRoot, "state"),
     };
     await restore(staged, target);
+    expect(existsSync(join(target.state, "activity-bindings"))).toBe(false);
     expect(existsSync(join(target.state, "plugin-chat"))).toBe(false);
   } finally {
+    rmSync(activityFile, { force: true });
     rmSync(pluginChatDir, { force: true, recursive: true });
     rmSync(staged, { force: true, recursive: true });
     rmSync(archive, { force: true, recursive: true });

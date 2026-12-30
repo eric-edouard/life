@@ -173,12 +173,8 @@ final class LifeStore {
     var pairedOrigin: URL? { reachability.pairedOrigin }
     /// Nonsecret identifier of the active pairing (`endpoint.clientID`), distinguishing Mac Link Macs on loopback.
     var pairedClientID: String? { reachability.pairedClientID }
-    /// Latest Live Activity push-to-start token from iOS, kept so fresh pairing or re-pairing submits it immediately.
-    @ObservationIgnored private var lastLiveActivityStartToken: String?
-    /// Live Activity tokens Life hasn't taken yet (`sendLiveActivityTokens`): the latest of each activity.
-    @ObservationIgnored private var unsentActivityTokens: [(askId: UUID?, hex: String)] = []
-    /// Pending clear of Live Activity tokens on Life when iOS disabled Live Activities while offline.
-    @ObservationIgnored private var needsClearLiveActivityTokens = false
+    /// Re-read current system tokens on reconnect and renewal. Nil means the owner disabled activities.
+    @ObservationIgnored var liveActivityTokens: () -> [(askId: UUID?, hex: String)]? = { [] }
     /// A message he approved began to go: what comes back hears how it ended (`SendLiveActivity`).
     @ObservationIgnored var sendBegan: (() -> (ActionState<ActionProof>) -> Void)?
     /// Since when the newest reads have found Life out of reach.
@@ -1093,6 +1089,9 @@ final class LifeStore {
     /// Another Life, or none: nothing of the last one stays (its reads and their copies, files, cards, answers and their
     /// keys), and every read or action of it still under way applies nothing (`PairingGeneration`).
     private func startOver() {
+        if PhoneServices.needsPhoneSetup {
+            do { try ActivityKeys.device.forget() } catch { appEvent("life_activity.binding_clear_failed", [:]) }
+        }
         showsHiddenInLife = false
         hiddenContent.reset()
         hiddenResetEpoch &+= 1
@@ -1150,11 +1149,10 @@ final class LifeStore {
     func pair(_ link: LifePairing, onStep: (PairStep) -> Void = { _ in }) async throws {
         onStep(.accepting)
         let credentials = try await approve(link)
-        guard tokens.save(credentials) else { throw Pairing.NotKept() }
+        guard try tokens.savePairing(credentials, scanned: link) else { throw Pairing.NotKept() }
         reachability.setPairing(origin: credentials.endpoint.origin, clientID: credentials.endpoint.clientID)
         unlock.paired(credentials.endpoint.computer)
         // Another Life may be this one: nothing of the last one stays.
-        unsentActivityTokens = []
         startOver()
         cards.setPairingScope(origin: credentials.endpoint.origin, clientID: credentials.endpoint.clientID)
         hostMove.syncPairing(origin: credentials.endpoint.origin, clientID: credentials.endpoint.clientID)
@@ -1165,9 +1163,7 @@ final class LifeStore {
         await bounded(seconds: Self.pairCatalogTimeout) { await self.refreshDesignCatalog() }
         guard PhoneServices.needsPhoneSetup else { return }
         Task { await proveWebAddress() }
-        if let startToken = lastLiveActivityStartToken {
-            Task { await setLiveActivityToken(startToken, askId: nil) }
-        }
+        Task { await sendLiveActivityTokens() }
     }
 
     private static let pairReadTimeout: Double = 15
@@ -1217,53 +1213,45 @@ final class LifeStore {
         return ask?.isAnswerable == true ? ask?.requestForOwner : nil
     }
 
-    /// Registers a Live Activity token through Life's OAuth gateway (`PUT /live-activity-token`), bound to this phone's
-    /// revocable OAuth client. A short background wake is enough. One Life didn't take is kept, the latest of each
-    /// activity, and goes once Life is back (`sendLiveActivityTokens`): without it his computer can't move it on.
-    internal func setLiveActivityToken(_ hex: String, askId: UUID?) async {
-        needsClearLiveActivityTokens = false
-        if askId == nil { lastLiveActivityStartToken = hex }
-        unsentActivityTokens.removeAll { $0.askId == askId }
-        unsentActivityTokens.append((askId, hex))
-        guard pairedOrigin != nil else { return }
+    /// Register the newest token under the paired phone's key. On generation conflict renew all tokens together once.
+    internal func setLiveActivityToken(_ hex: String, askId: UUID?, retry: Bool = true) async {
+        guard let target = pairedTarget, liveActivityTokens() != nil else { return }
         let taskID = Awake()
         taskID.id = UIApplication.shared.beginBackgroundTask(withName: "live-activity-token") { taskID.end() }
         defer { taskID.end() }
         do {
             try await api.setLiveActivityToken(hex, askId: askId)
-            unsentActivityTokens.removeAll { $0.hex == hex }
             appEvent("life_activity.token_sent", ["kind": askId == nil ? "start" : "activity"])
+        } catch is ActivityKeyRenewed where retry && isCurrentPairing(target) {
+            await sendLiveActivityTokens(retry: false)
         } catch {
-            appEvent("life_activity.token_failed", ["error": "\(error)"])
+            appEvent("life_activity.token_failed", [:])
         }
     }
 
-    /// Clears this phone's Live Activity tokens on Life (`DELETE /live-activity-token`) when Live Activities are off
-    /// in iPhone Settings, so Life stops sending their text through the push relay and Apple. Retries on reconnect.
     internal func clearLiveActivityTokens() async {
-        lastLiveActivityStartToken = nil
-        unsentActivityTokens = []
-        needsClearLiveActivityTokens = true
-        guard pairedOrigin != nil else { return }
+        guard pairedOrigin != nil, liveActivityTokens() == nil else { return }
         let taskID = Awake()
         taskID.id = UIApplication.shared.beginBackgroundTask(withName: "live-activity-clear") { taskID.end() }
         defer { taskID.end() }
-        do {
-            try await api.clearLiveActivityTokens()
-            needsClearLiveActivityTokens = false
-            appEvent("life_activity.tokens_cleared", [:])
-        } catch {
-            appEvent("life_activity.tokens_clear_failed", ["error": "\(error)"])
-        }
+        do { try await api.clearLiveActivityTokens() } catch { appEvent("life_activity.tokens_clear_failed", [:]) }
     }
 
-    /// Sends again the activity tokens Life didn't take: before the asks that wait, so the first state of each has its way.
-    func sendLiveActivityTokens() async {
-        if needsClearLiveActivityTokens {
+    /// On launch or reconnect even unchanged tokens must reach a newly upgraded or restored host.
+    func sendLiveActivityTokens(retry: Bool = true) async {
+        guard let target = pairedTarget else { return }
+        guard let current = liveActivityTokens() else {
             await clearLiveActivityTokens()
             return
         }
-        for (askId, hex) in unsentActivityTokens { await setLiveActivityToken(hex, askId: askId) }
+        // The confirmation may have reached the host just before the previous app process ended.
+        do { try await api.confirmActivity(nil) } catch { return }
+        for (askId, hex) in current {
+            guard isCurrentPairing(target) else { return }
+            if liveActivityTokens()?.contains(where: { $0.askId == askId && $0.hex == hex }) == true {
+                await setLiveActivityToken(hex, askId: askId, retry: retry)
+            }
+        }
     }
 
     internal func refreshAfterNetworkReconnect() async {

@@ -3,6 +3,7 @@
 import pageNow from "../page-clock.js";
 import { createAddressActions } from "./setup-address.js";
 import { CANCELLED } from "./setup-agents.js";
+import { READ_TIMEOUT_MS } from "./setup-run.js";
 import {
   aiCommand,
   aiIntegration,
@@ -39,7 +40,8 @@ import {
  * @typedef {{
  *   ai: string | null,
  *   aiInterrupted: string,
- *   app: { backupKeyUnsaved?: boolean, started?: boolean } | null,
+ *   app: { backupKeyUnsaved?: boolean, started?: boolean, activityConfirmations?: import("./setup-steps.js").ActivityPhone[] } | null,
+ *   activityScan?: import("./setup-steps.js").ActivityScan,
  *   backupKey: string | null,
  *   isKeyReadFailed: boolean,
  *   backupWhy: string,
@@ -1056,6 +1058,114 @@ export function createSetupActions(rawCtx) {
     maybeAutoShowCode();
   }
 
+  // Keep the QR image out of page snapshots and storage. The normal pairing code keeps its own timer.
+  let activitySvg = "";
+  let activityTimer = 0;
+  function clearActivityScan() {
+    clearTimeout(activityTimer);
+    activitySvg = "";
+    S.activityScan = undefined;
+  }
+
+  /** @param {string} step */
+  function syncActivityScan(step) {
+    const scan = S.activityScan;
+    if (!scan || step !== "pair" || phoneOriginProblem() !== "") {
+      clearActivityScan();
+      return;
+    }
+    const phones = S.app?.activityConfirmations;
+    if (!Array.isArray(phones) || S.lost === true) return;
+    if (
+      (scan.clientId !== undefined &&
+        !phones.some((phone) => phone.clientId === scan.clientId)) ||
+      (scan.phase === "choose" && phones.length === 0)
+    ) {
+      clearActivityScan();
+      S.activityScan = { phase: "done" };
+    }
+  }
+
+  /** @param {string} action */
+  async function activityScanTap(action) {
+    const phones = S.app?.activityConfirmations;
+    const previous = S.activityScan;
+    clearActivityScan();
+    if (action === "back" || phones === undefined || phones.length === 0) {
+      draw();
+      return;
+    }
+    if (action === "other" || (action === "show" && phones.length > 1)) {
+      S.activityScan = { phase: "choose", choices: phones };
+      draw();
+      return;
+    }
+    const clientId =
+      action === "retry"
+        ? previous?.clientId
+        : action === "show"
+          ? phones[0]?.clientId
+          : previous?.choices?.[Number(action)]?.clientId;
+    if (
+      clientId === undefined ||
+      !phones.some((phone) => phone.clientId === clientId)
+    ) {
+      draw();
+      return;
+    }
+    const pending = { phase: /** @type {const} */ ("loading"), clientId };
+    S.activityScan = pending;
+    draw();
+    try {
+      const reply = await fetch("/activity-confirm", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${S.key}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ clientId }),
+        signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+      });
+      const result = /** @type {{svg:string,expiresAt:string}|null} */ (
+        reply.ok ? await reply.json() : null
+      );
+      if (S.activityScan !== pending) return;
+      if (
+        !result ||
+        typeof result.svg !== "string" ||
+        !result.svg.startsWith("<svg") ||
+        !Number.isFinite(Date.parse(result.expiresAt))
+      ) {
+        S.activityScan = { phase: "failed", clientId };
+      } else {
+        const remaining = Date.parse(result.expiresAt) - pageNow();
+        if (remaining <= 0) {
+          S.activityScan = { phase: "expired", clientId };
+        } else {
+          activitySvg = result.svg;
+          S.activityScan = { phase: "ready", clientId };
+          activityTimer = Number(
+            setTimeout(() => {
+              activitySvg = "";
+              S.activityScan = { phase: "expired", clientId };
+              draw();
+            }, remaining)
+          );
+        }
+      }
+    } catch {
+      if (S.activityScan !== pending) return;
+      S.activityScan = { phase: "failed", clientId };
+    }
+    draw();
+  }
+
+  function showActivityQr() {
+    const box = document.querySelector("#activity-qr");
+    if (box && !box.firstChild && activitySvg !== "")
+      box.innerHTML = activitySvg;
+  }
+
   function hideCode(expired = false) {
     clearTimeout(S.codeTimer);
     S.codeTimer = 0;
@@ -1166,15 +1276,20 @@ export function createSetupActions(rawCtx) {
     const linkAtStart = S.link;
     box.dataset.loading = "1";
     try {
-      const reply = await fetch(`/qr?text=${encodeURIComponent(linkAtStart)}`, {
-        headers: { authorization: `Bearer ${S.key}` },
+      const reply = await fetch("/qr", {
+        headers: {
+          authorization: `Bearer ${S.key}`,
+          "Life-QR": new URL(linkAtStart).searchParams.get("qr") ?? "",
+        },
       });
       if (S.link !== linkAtStart) {
         return;
       }
       if (reply.ok) {
+        const svg = await reply.text();
+        if (S.link !== linkAtStart) return;
         S.qrFailed = false;
-        box.innerHTML = await reply.text();
+        box.innerHTML = svg;
         return;
       }
       S.qrFailed = true;
@@ -1190,6 +1305,10 @@ export function createSetupActions(rawCtx) {
   }
 
   return {
+    activityScanTap,
+    clearActivityScan,
+    showActivityQr,
+    syncActivityScan,
     answerAddress,
     cancelAiConfirm,
     changeAiAccount,

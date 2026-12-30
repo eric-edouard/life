@@ -216,7 +216,11 @@ test("signed callers on the public port: both tool doors, device powers, revoke 
           authorization: `Bearer ${token}`,
           "content-type": "application/json",
         },
-        body: JSON.stringify({ token: "ab".repeat(32) }),
+        body: JSON.stringify({
+          activityKey: Buffer.alloc(32, 1).toString("base64"),
+          generation: 7,
+          token: "ab".repeat(32),
+        }),
       });
     expect((await putToken(await bearer("ios", { phone: true }))).status).toBe(
       200

@@ -1147,7 +1147,7 @@ struct RootView: View {
 
     /// Sends pending draft hand-backs, queued card answers, and offline typed asks once Life is reachable again.
     private func flushOnReconnect() async {
-        await life.sendLiveActivityTokens()
+        Task { [life] in await life.sendLiveActivityTokens() }
         await life.flushQueued()
         await thread.sendWaiting(screen: screenInFront)
     }

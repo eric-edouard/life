@@ -516,17 +516,19 @@ export function prepareVoiceSecrets(
 export const readVoiceBuild = async () =>
   (await sha256Of(process.execPath)).slice(0, 12);
 
-/** The QR carries one-use pairing proof only. */
+/** Only a direct phone pairing includes the independent activity enrollment proof. */
 export const pairLinkOf = (
   origin: string,
   code: string,
   macLink?: MacLinkAddress,
-  phoneProof?: string
+  phoneProof?: string,
+  activityProof?: string
 ) =>
   `life://pair?${new URLSearchParams({
     code,
     life: origin,
     ...(phoneProof && { phoneProof }),
+    ...(!macLink && activityProof !== undefined && { activityProof }),
     ...macLink,
   })}`;
 

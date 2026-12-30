@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import * as files from "../../core/files";
+import { sha256Of } from "../../core/hash";
 import { releasePath, takeOwned } from "../../core/lock";
 import { MACHINE_DIR, WINDOWS } from "../../core/platform";
 import * as secret from "../../core/secret";
@@ -1681,14 +1682,32 @@ describe("restoreFromMove", () => {
     }
   });
 
-  test("real stage() -> restoreFromMove() with production restore() preserves nested secrets on parked return", async () => {
+  async function parkedReturn(withVoice: boolean) {
     const cloud = makeTemp("life-cloud-real-");
     const repo = repositoryPathOf(cloud);
     mkdirSync(repo, { recursive: true });
     writeFileSync(join(repo, "config"), "{}", "utf8");
 
     const stagedDir = makeTemp("life-real-stage-");
-    await stage(stagedDir);
+    const manifest = await stage(stagedDir);
+    const files = [...manifest.files];
+    const records = ["synthetic", "direct-synthetic", "dismissed"];
+    for (const name of records) {
+      const path = `state/activity-bindings/${name}`;
+      const file = join(stagedDir, path);
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, "stale");
+      files.push({
+        path,
+        mtime: Date.now(),
+        sha256: await sha256Of(file),
+        size: 5,
+      });
+    }
+    writeFileSync(
+      join(stagedDir, "manifest.json"),
+      JSON.stringify({ ...manifest, files })
+    );
 
     const machineDir = makeTemp("life-machine-real-");
     const hostId = readOrCreateHostId(machineDir);
@@ -1711,7 +1730,9 @@ describe("restoreFromMove", () => {
     mkdirSync(install.archive, { recursive: true });
     mkdirSync(join(install.state, "oauth"), { recursive: true });
     mkdirSync(join(install.state, "peers"), { recursive: true });
-    mkdirSync(join(install.state, "agent-service", "t3"), { recursive: true });
+    mkdirSync(join(install.state, "agent-service", "t3"), {
+      recursive: true,
+    });
     writeFileSync(join(install.data, "stale.txt"), "stale", "utf8");
     writeFileSync(
       join(install.state, "oauth", "state.json"),
@@ -1729,25 +1750,67 @@ describe("restoreFromMove", () => {
       "utf8"
     );
 
+    const bindings = join(install.state, "activity-bindings");
+    mkdirSync(bindings, { recursive: true });
+    for (const name of records)
+      writeFileSync(join(bindings, name), `current-${name}`);
+    const checkCurrent = () => {
+      for (const name of records)
+        expect(readFileSync(join(bindings, name), "utf8")).toBe(
+          `current-${name}`
+        );
+    };
+    const voiceExportDir = makeTemp("voice-export-");
+    makeFakeVoiceExport(voiceExportDir);
+    const support = makeTemp("voice-support-");
     const { fakeExec } = makeFakeResticExec({
       lifeExportDir: stagedDir,
+      ...(withVoice ? { voiceExportDir } : {}),
       validKey: "real-key",
     });
+    const restoreParked = (fail: boolean) =>
+      restoreFromMove(
+        { folder: cloud, key: "real-key" },
+        {
+          exec: fakeExec,
+          install,
+          isSetUp: () => true,
+          machineDir,
+          platform: "darwin",
+          resticBin: "restic",
+          startVoiceAfterRestore: false,
+          stopVoice: () => Promise.resolve(),
+          voicePaths: {
+            helpers: support,
+            resources: support,
+            serverEnv: join(support, "server.env"),
+            support,
+          },
+          voiceImport: () => {
+            checkCurrent();
+            if (fail) return Promise.reject(new Error("interrupted import"));
+            writeFileSync(join(support, "archive.sqlite"), "synthetic");
+            return Promise.resolve();
+          },
+        }
+      );
+    return { restoreParked, checkCurrent, install };
+  }
 
-    // Uses production `restore()` (no deps.restore stub).
-    const res = await restoreFromMove(
-      { folder: cloud, key: "real-key" },
-      {
-        exec: fakeExec,
-        install,
-        isSetUp: () => true,
-        machineDir,
-        platform: "darwin",
-        resticBin: "restic",
-        startVoiceAfterRestore: false,
-      }
-    );
+  test("real stage() -> restoreFromMove() rolls back a failed voice import and preserves activity state on retry", async () => {
+    const { restoreParked, checkCurrent, install } = await parkedReturn(true);
+    await expect(restoreParked(true)).rejects.toThrow("interrupted import");
+    checkCurrent();
+    expect(existsSync(join(install.data, "stale.txt"))).toBe(true);
+    expect((await restoreParked(false)).preservedLocalSecrets).toBe(true);
+    checkCurrent();
+    expect(existsSync(join(install.data, "stale.txt"))).toBe(false);
+  });
 
+  test("real stage() -> restoreFromMove() with production restore() preserves nested secrets on parked return", async () => {
+    const { restoreParked, checkCurrent, install } = await parkedReturn(false);
+    const res = await restoreParked(false);
+    checkCurrent();
     expect(res.preservedLocalSecrets).toBe(true);
     expect(res.lifeFiles).toBeGreaterThan(0);
     expect(existsSync(join(install.data, "stale.txt"))).toBe(false);

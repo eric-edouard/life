@@ -1,14 +1,99 @@
-# Encrypted Live Activities [BLOCKED]
+# Encrypted Live Activities [IMPLEMENTING]
 
 Created: 2026-12-29
 Updated: 2026-12-30
-Branch: t3/encrypted-live-activities
+Branch: t3/activity-protected-path
 
 Keep the same words, timing, controls and pairing flow while hiding private
 activity state from the relay and Apple. Baseline c19c7a41 sends the state
-openly on both relay and direct APNs paths. No dedicated test iPhone has
-been identified. Main feeds real phones. Only a synthetic offline experiment
-and its findings may land until hardware and compatibility are proven.
+openly on both relay and direct APNs paths. Land the protected path through
+normal software checks and independent review for the joint candidate.
+The owner verifies signed Apple hardware, real APNs delivery, biometric
+unlock, relaunch and installed upgrades after promotion. These results
+remain unverified. No live changes, external sends or signing changes.
+
+## Reopened implementation
+
+Use the paired phone's authenticated, confidential token registration.
+Generate a dedicated random activity key before registering. Share it
+only with the widget through device-only Keychain storage accessible
+after first unlock. Bind it to the pairing, never Vault or OAuth secrets.
+Store the active binding and token digests under host secret storage
+outside exports. Check the authenticated client, token and current binding
+through the dedicated loopback check at every attempt. Clear on revocation.
+Never let an old registration roll back a rotation. Preserve pending work
+across interruption. A restored binding requires independent freshness
+before delivery. Inventory and obtain approval before changing real data.
+
+Seal the existing composed snapshot at the host with authenticated
+encryption after lossless compression. Use a unique nonce and authenticate
+the event and ordering information. Accept only the sealed activity on the
+relay and direct Apple path. Disable cached activity retries and return
+failure to host delivery as specified below. Keep unrelated pushes intact.
+Check both final byte budgets. Reject oversize without clipping or sending
+words. Any reachable loss of delivery remains a release blocker.
+
+Decode bounded authenticated content in the shared ActivityKit type for
+the app and widget. Preserve local activities without accepting remote
+plaintext. Reject stale generations and replays while allowing redraw.
+Exercise actual registration, retry, revoked and rotated credentials,
+restart and restore with intercepted transport, Swift state and tap parity,
+and existing non-activity contracts. Verify upgrade and rollback with synthetic stores before promotion. No flags or dual writers.
+Keep the existing disclosure until the entire cutover is proven.
+
+Use a dedicated phone/widget Keychain access group in branch project
+metadata. No profile or signing identity changes. Check shared entitlements in the project. Verify access on the signed
+installation after promotion. Re-read ActivityKit's current start and active update
+tokens on launch and reconnect, including unchanged tokens. Register
+idempotently, retry failed registration from that durable source and
+honor disablement. A phone-first rejection leaves registration pending.
+A host-first missing binding holds delivery until authenticated renewal.
+Keep the binding outside backups. Prove both upgrade orders and
+interruption, including loss of either endpoint. Reject stale generations.
+Supported restores must preserve independent freshness evidence or
+require renewal. See the separate whole-machine restore limit below.
+
+### Direct HTTPS pairing
+
+Windows without the native module can pair over HTTPS. Its terminating
+proxy can see the existing phone proof. Do not send activity keys in that
+channel. For fresh direct pairs, include a separate random 32-byte
+enrollment secret in the local pairing QR only. Keep it outside OAuth
+tokens, network requests, redirects, logs and backups. Bind its use to
+the scanned origin and that QR's grant. On the host keep it in the
+private activity directory keyed by the grant identifier. On the phone
+use device-only Keychain storage scoped to origin and client.
+
+Wrap registration and clear requests using AES-GCM with random nonces
+and authenticated method, origin and client. Authenticate replies in a
+separate direction and bind them to the exact request. Reject tampered,
+replayed or substituted registration, clear and acknowledgment. Never
+retry the same envelope or fall back to a readable request. Prove with
+intercepted requests and cross-language fixtures. Keep the same inner
+registration, generation and delivery rules for both secure transports.
+
+For existing direct-only pairs without a trusted binding, test one-time
+confirmation preserving the existing grant and pending deliveries across
+cancellation and interruption. Never run ordinary re-pair as recovery.
+On 30 December the owner approved “Yes, offer one scan to affected users only.”
+Use existing pairing surfaces only. Windows offers a short-lived, single-grant
+QR for an active direct iPhone grant with no native link or enrollment proof.
+No offer to Android, fresh pairs or protected grants. Bind the QR to the exact
+origin, grant and client. Only the in-app scanner accepts this purpose, never
+a deep link, paste or normal OAuth pairing. Stage a pending phone-only proof
+before sending the encrypted confirmation via the existing activity route.
+Promote only an authenticated, unexpired confirmation under the OAuth lock,
+without changing OAuth or any delivery state. Support lost acknowledgments
+by retrying with the same durably staged proof and a fresh counter. Never
+overwrite confirmed trust. On success re-register current tokens normally.
+No activity token or enabling previews is required to confirm. Skip, wrong
+phone, cancellation, expiry, retry and success must preserve the grant and
+pending work. Verify disappearance after success, including restart.
+Do not enable release until
+direct-only recovery and the other gates pass.
+
+The experiment-only constraints below record prior milestones. They
+do not restrict implementation on the isolated branch.
 
 ## Milestones
 
@@ -19,11 +104,7 @@ and its findings may land until hardware and compatibility are proven.
   and APNs bytes and timing. Exercise tampering, wrong device, absent key,
   replay, rotation, revocation and oversize. Never send or truncate. Reject
   old formats in the experiment. Keep shipping code and data untouched.
-- [ ] Hardware · independently review a separate test build before wiring
-  credentials or network. Prove Swift decoding and rendering from the shared
-  device-only key after first unlock on a dedicated phone. Compare locked,
-  background, force-quit and reboot start/update/end, privacy settings,
-  Dynamic Island, tap actions, dismissal and latency against today's app.
+- [ ] After promotion the owner checks the installed phone as detailed below.
 - [ ] Cutover · requires fresh strict review, parity and recovery evidence.
   Bind a distinct secret to authenticated pairing through host credentials,
   verify ownership again on retries, invalidate on revoke and re-pair.
@@ -55,7 +136,7 @@ EncryptedActivityExperimentTests. The public vector is synthetic. It
 covers the uncompressed typed answer only. The test receivers use the
 same authenticated header and a single activity in memory. An activity
 id is inside authenticated ciphertext. They assume an expected id for
-updates. Learning it on remote start is still a hardware gate.
+updates. Check remote start on the installed phone after promotion.
 
 A typed start with three agents and repeated multibyte text grew from
 3,767 to 4,915 bytes at the relay and 3,394 to 4,542 at Apple. In separate
@@ -69,28 +150,22 @@ escaping, length leakage across mixed-origin fields and bounded Swift
 decompression before choosing a codec. The local timing probe excludes
 key lookup, transport, wake and drawing.
 
-## Dedicated phone signoff
+## Owner acceptance after promotion
 
-1. Use isolated test credentials, sandbox push topics, a private relay and
-   synthetic pairs. Record OS, builds, pairing time and baseline screen
-   captures on the same hardware. Repeat with direct Apple delivery.
-2. With the phone unlocked, locked after unlock, backgrounded, OS-terminated,
-   force-quit and rebooted before unlock, test both a local start and a
-   remote spoken start. Check the widget and the app independently. Verify
-   the app adopts the same id and returns the update token without a tap.
-3. Send listening, transcription, answering, agents-only, Face ID, answered,
-   failed, deleted and stale cases. Compare all words, taps, sound, priority,
-   freshness, dismissal, preview settings and delivery times. Include typed
-   asks, the compact and expanded Dynamic Island and the Lock Screen. Capture bytes before each hop.
-4. Repeat with two phones. Swap tokens, replay an old start after restart,
-   reorder updates, alter outer dates and event, revoke mid-retry, rotate,
-   remove the key and re-pair. No old words may reappear. A redraw of current
-   state must still work. Check that logs and both hops contain no words.
-5. Exercise all eight old/new host, relay and phone combinations plus each
-   direct host/phone pair. Include existing tokens and an active ask during
-   upgrade and rollback. Old readers require clear fields today. Block
-   cutover until the encrypted combination can remain intact through rollback
-   and no pairing loses functionality. Restore the isolated test baseline.
+1. Check that the upgraded phone stays paired. Only existing unprotected
+   Windows HTTPS-only pairings need an optional scan. Confirm ordinary
+   renewals need no action.
+2. With the phone locked after first unlock, backgrounded and terminated,
+   try typed and spoken asks. Check start, progress, answer, timing, preview
+   settings, Dynamic Island and a single tap to the right thread.
+3. Reboot, unlock and relaunch. Check that interrupted work catches up
+   once, dismissed words stay gone and revoked phones get no new activity.
+
+Keep adversarial swaps, replays, failure injection and mixed-version
+rollback checks in synthetic tests. Never ask the owner to restore an
+old writer or share tokens. The separate sandbox procedure below applies
+only to an independently authorized lab run.
+
 ## Additional offline gates
 
 Keep all changes in test targets and synthetic fixtures. Extend the same
@@ -112,7 +187,7 @@ real tokens, network sends or user-device interaction.
   data, long tokens, maximal counters and worst escaping. Record counterexamples
   without changing current fields or assuming all valid states fit.
 - Run the focused Bun file and mini Swift test. Revert test changes to undo.
-  Hardware, trusted credential lifecycle and real delivery remain blocked.
+  This experiment did not exercise hardware, credential storage or real delivery.
 
 ### Follow-up observations
 
@@ -158,12 +233,221 @@ existing pairing flow. On repeat updates require no app launch, unlock or
 fetch. During rotation or transient failure require automatic recovery and
 the original one-tap destination without widening preview permissions.
 Verify a revoked pairing stays revoked. A new trust decision requires
-intentional pairing, never silent reauthorization. Any additional routine
-step blocks cutover. These interactions cannot be verified offline.
+intentional pairing, never silent reauthorization. Report any additional routine
+step as a regression during post-promotion acceptance.
 
-## Release migration and simulator check
+## Branch migration and release gates
 
-This release carries test evidence only. Keep the existing disclosure, wire,
+The branch adds private grant-scoped recipient records and phone device-only
+Keychain entries. Voice rows, OAuth grants and outstanding sequences retain
+their stored shapes. There is no conversion of unchanged rows. A fresh phone
+and an upgraded one register the same current tokens and use one sender.
+An existing direct-only grant without independent proof cannot safely enroll
+over the proxy. Preserve the grant and owed state through cancellation.
+Use the approved one-scan enrollment above.
+
+Host first holds unbound work. Phone first cannot accept the old readable
+wire. The new relay rejects old payloads, and an older sender can still leak
+words even on a rejected request. Block release until writer replacement,
+reader readiness and recovery are coordinated, including direct sends and
+restores. A rollback to a readable writer is unsafe. Repair forward with
+the encrypted reader and sender. Test outstanding work after rotation,
+restoration of an older voice snapshot, and loss of either endpoint.
+
+### Retire authorization for older voice writers
+
+The v1.7.0 voice process accepts a boolean from the same paired-phone
+read that the current host still serves. It can then send readable words
+to either destination. Replace that GET with one loopback-only
+`/paired-phones/status/:clientId` read for the current voice process.
+No alias. Keep both protected POST routes and the dedicated bearer.
+A missing route means temporarily unavailable, never revocation.
+Exercise the old request against the current host with a valid token,
+current paired and revoked reads, incorrect credentials, origin and host,
+the current client against an old host and a resumed current delivery
+after temporary refusal. Check the shared pendant status consumer too.
+Use the real v1.7.0 sender with synthetic destinations and intercepted
+transport. Verify no start, update or end escapes and pending work survives.
+
+This closes old voice with current host only. Before promotion also prove
+that the updater stops old processes and cannot automatically revert both
+writers after the first protected write. A complete machine restore
+including binaries and credentials cannot be detected from those same
+bytes. Distinguish that case from supported backup restore and test each
+available independent freshness source. Keep release held for unverified
+paths, including previously authorized in-flight sends.
+
+On 30 December a network-disabled probe loaded the v1.7.0 delivery
+module against the branch host, synthetic tokens and intercepted transport.
+Before retirement it sent start, update and end. Afterward the three
+checks yielded zero sends. With the same voice database, real host
+registration and current sender, the next flush sent one encrypted end.
+The decrypted answer matched and a second flush sent nothing. Separate
+direct and relay tests simulated an older host returning 404 and recovered
+the pending end after registration. Windows handoff and failed shutdown
+tests passed, as did Mac job refresh and changed build tests. These are
+synthetic checks, not installed updater or device results.
+
+### Coordinated recovery
+
+Include both durable host writers, activity-binding.ts and activity-direct.ts,
+in the existing Mac and Windows rollback shape. Their receipts and enrollment
+counters are new private state. No conversion. Test that changing either
+file independently changes the packaged shape, including across line endings.
+Exercise startup with a changed shape and no other conversion, both before
+and after the recovery acknowledgment. Through createStatusReads hit both
+paired-phone POST routes under a changed-shape transaction. Require 503
+and unchanged private files before acknowledgment, then normal claim
+and dismissal writes after acknowledgment. Run restoreFromMove with real
+restore, a synthetic manifest carrying stale activity bindings, deletion
+records and direct credentials, and a parked destination with newer ones.
+Verify only destination records survive both a failed voice import with
+rollback and a successful retry.
+Keep one active writer. No release script run, real restore or live writes.
+This covers the updater transaction and Life backups only. Keep independent
+restores of the entire machine and old processes as separate gates.
+
+### Automatic desktop Sparkle handoff
+
+The first supervisor refresh calls voice start with the new build.
+Previously keepRunning wrote the new plist before stopping the old job.
+An interruption there leaves the new file and an old loaded label.
+The next refresh can mistake those two facts for a current worker.
+For the Mac voice server, stage its new plist beside the destination,
+require confirmed unloading of its label, then publish by rename and
+bootstrap. Keep the existing app-only guard. Do not remove the last
+plist on interruption or change unrelated launch jobs. Preserve the
+automatic retry on failed refresh. No user step or new durable marker.
+Verify using a temporary plist and fake launchctl: initial start, changed
+build, unchanged live worker, failed stop, slow stop, interruption before
+bootstrap and retry. A failed stage leaves the existing worker alone.
+The retired GET prevents new readable dispatches during the transition.
+No check can retract a send authorized before the gateway switched.
+
+Synthetic results on 30 December: both writer mutations changed the
+packaged rollback shape. Before acknowledgment, both POST routes refused
+writes with 503 and left the private records unchanged. Both succeeded
+afterward. Production restore preserved current records over stale copies
+with and without a voice snapshot, including interrupted import and retry.
+With fake launchctl, failed staging and failed unload preserved the old
+configuration, a slow stop delayed publication and an interrupted
+bootstrap retried successfully. No real launch jobs or installs were used.
+
+### Promotion prerequisite
+
+Life must replace the old worker automatically on each host. No user
+should have to stop a job. Before declaring the protected path active,
+the release operator must remove old relay instances from ingress,
+allow outstanding requests to finish or terminate them, and confirm
+that only the protected image serves traffic. The relay has no durable
+queue. Old in-memory requests can still retry after a host timeout.
+Treat requests already issued to the relay or Apple as exposed even if
+they fail. Count sends newly authorized after handoff separately. In particular, changing the relay first
+still lets a readable request reach it. Direct Apple sends bypass it. A
+phone-first update cannot stop the old host from using a stored token.
+Keep the host, voice worker, reader and relay together in the candidate.
+Check that a current phone has registered before expecting delivery.
+
+On Windows the supervisor waits for its children before handing off and
+restarts unchanged on failure. On a phone-driven Mac update the supervisor
+drains, then LifeProcesses.clear unloads jobs and waits for exit before
+handoff. A Mac desktop Sparkle install lacks that recovery transaction.
+The supervisor refreshes the voice server job on launch and retries
+a failed refresh. Confirm the previous job is gone before publishing
+the new job configuration. This cannot cancel a previously authorized
+request. Never start a restored old system online with old credentials.
+That whole-machine rollback bypasses Life's updater and backup exclusions.
+For recovery, first stop its jobs and install the protected build offline.
+Treat prior attempts as potentially exposed. Do not replay old buffers.
+
+### Terminal retry and deletion
+
+Reuse the stored terminal snapshot and sequence on repeated typed or spoken
+delivery, including partial success across phones. Retain each phone’s
+acceptance. The sole successor to an attempted end is an immediate,
+wordless dismissal for deletion. Signal it only on the authenticated
+loopback attempt. Before reporting a deletion taken, persist its resolved
+ask id under the host OAuth lock via the dedicated loopback credential,
+even without a token or available phone. Keep this private deletion set
+outside voice restores alongside bindings for the one-day delivery window.
+Check it before granting any key. If that host write fails, retain the
+wordless snapshot and report failure for retry. Exercise pre-deletion
+restore after no token, offline phone and token rotation. Require a later
+sequence for the same ask and time for replacement of a pending end.
+For a phone that already accepted the end on this exact token and generation, settle locally without sending
+again. Never allow the earlier words to return. Exercise failure, restart,
+partial acceptance, deletion and stale replay with synthetic inputs.
+
+On 30 December a network-denied integration exercised the actual paired
+phone routes, protected sender and disposable voice database. After a
+429, only the missed phone retried sequence 2. A second failed end
+followed by deletion sent only the wordless dismissal to the missed
+phone at sequence 3 (11 assertions). This used intercepted transport.
+No live device or service was involved.
+
+### Late tokens after the activity cursor closes
+
+Check the entry through the host’s existing shown-entry read before a
+key can leave for any composed entry. Include its numeric entry only on
+authenticated loopback. A missing or unreadable store must withhold the
+key. If the entry is gone, persist deletion under the same lock even
+after the cursor closed, then return a deletion result without a key.
+For that result only, replace the outgoing state with an immediate
+wordless end, recheck authorization, and seal it. Never send a deleted
+start. Keep the existing pre-token deletion record. Reserve the largest
+safe sequence for authenticated dismissal alone, ahead of any restored
+ordinary receipt. Persist it before dispatch. Retry only the same
+wordless dismissal, never a conflicting ordinary end. Test a late token
+after the cursor closed, restore and reordering, and a newer host receipt.
+After acceptance on A and deletion, a replacement token B receives only
+the wordless dismissal, even if a snapshot was restored.
+
+The 30 December network-denied integration used an actual synthetic
+thread store, the host routes and two voice databases. After the end
+was taken without a token, deleting the entry and registering two
+successive tokens against the two copies yielded only dismissals.
+All 18 assertions passed. The protected sender regression additionally
+opens each packet and checks that no question, answer or agent survived.
+
+### Shared replies
+
+For a cached answer with a first line, send its digest on loopback.
+Resolve the reply the thread still shows, including a different entry
+answering a follow-up. Check visibility of both entries and compare the
+first line using the same renderer as the composer. If the source is
+gone or the text differs, withhold the key for that snapshot. Test a
+visible shared answer, deletion of only its source, and substitution of
+a different visible reply through the actual host route. Keep the tap on
+the asking entry. No extra stored field or public wire change.
+
+### Recovering an older voice snapshot
+
+Keep one ordering receipt per ask in the existing private phone binding,
+under the same lock, outside voice snapshots and host exports. Before
+returning a key, record the highest attempted sequence, event and digest
+of the composed state. Reject older or conflicting restores and any state
+after a terminal end. Allow the same pending state to be sealed again after
+an ambiguous timeout or rotation. On Apple acceptance record its exact
+receipt via loopback before marking voice sent. Require the exact token
+digest and generation as well as the current grant and state. An old
+acceptance never settles a new target. Test token and key rotation in
+flight followed by restore and retry. Measure lock time with a synthetic
+day of asks. A matching acknowledged
+snapshot only repairs the local sent marker. Never infer acceptance from
+a timeout. Do not retain words. Keep receipts across renewal for the same
+grant and prune at the existing one-day ask lifetime. Reject expired
+snapshots even after pruning. New grants start empty. A complete rollback
+of host state or loss of the private directory still requires independent
+phone freshness evidence. This change cannot constrain an old binary.
+
+Synthetic measure on 30 December: 288 distinct asks, each with a claim and
+acceptance, using the real OAuth lock and private writer. Last 54 lock
+operations had median 1.12 ms and p95 1.66 ms on macOS, excluding HTTP
+and Apple latency. Windows and production contention remain unmeasured.
+
+## Historical migration and simulator check
+
+The earlier offline PRs carried test evidence only. Keep the existing disclosure, wire,
 credentials and stores. No production change, conversion, deletion or new
 permission. Check fresh and upgraded hosts against the supported migration
 chain, including 1.7.0. Trace both orders of phone and host update, relay and
@@ -224,9 +508,22 @@ conversion for still-relevant asks with their original attribution and
 expiry. Never revive expired, deleted or revoked content. No conversion
 or replay of actual user data is authorized here.
 
+The 30 December isolated check used the tagged 0.17.0 writer and a
+current disposable SQLite store. A newly owed attributed update stayed
+owed with zero sends. A current snapshot for the same ask sent once to
+the fake sender. Restoring the old snapshot at 25 hours and running
+normal pruning removed the expired ask and token with no send (10
+assertions). Since 0.17.1 the writer creates only the current shape.
+The old widget registered `HeyLifeActivityAttributes`. The current app
+enumerates `LifeActivityAttributes` only. Conversion of JSON alone
+cannot give an old activity a current reader. Preserve existing aging
+and the underlying ask. No migration of old rows is authorized or
+needed on the 1.7.0 or fresh path. An in-progress direct jump from an
+older binary cannot promise continuation of the old widget.
+
 ### Timeout during key rotation
 
-**Encrypted release remains blocked.** In a network-disabled experiment,
+In the original network-disabled experiment,
 the shipping relay rejected the encrypted packet and the direct APNs
 builder expected readable state. Disposable copies accepted the envelope.
 On both routes, rotating the key during transport backoff left
@@ -252,6 +549,13 @@ revocation, send nothing. Test both outcomes of an ambiguous timeout
 (Apple accepted or missed the first attempt). Require one visible result,
 unchanged content, timing and tap, and no replay after acknowledgment or
 restore. Preserve bounded start recovery only while still listening.
+When Apple explicitly rejects the token with BadDeviceToken, preserve the
+shipped development and distribution routing. Return the attempted APNs
+environment to the host on both routes. Only the host may make one
+new attempt in the other environment, after a fresh recipient check and
+seal. Honor that explicit destination over cached routing. Unknown routing
+keeps work pending. The separate sandbox lab path must never switch.
+
 Today the host retries starts only when pairing authorization is
 unavailable, so removing transport retries alone could lose a start.
 
@@ -270,8 +574,8 @@ a redraw and refused a duplicate after restoring an older file. Restoring
 both copies lost that protection. Require device-bound freshness or safe
 renewal after restore. Once a protected writer commits, repair forward
 with compatible readers and senders. Never roll back to readable pushes.
-Block encrypted release until recovery, payload fit, user interaction and
-the device checks above all pass. Preserve the current disclosure meanwhile.
+Require software recovery, payload fit and interaction tests for promotion.
+Keep the disclosure for older writers. Device acceptance follows promotion.
 
 ### Simulator and sandbox
 

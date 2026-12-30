@@ -8,9 +8,9 @@ import { createPrivateKey, sign } from "node:crypto";
 import type { ClientHttp2Session } from "node:http2";
 import { connect } from "node:http2";
 
+import { SealedActivityPush } from "./push";
 import type {
   ActivityAround,
-  HeyLifeActivityPush,
   HeyLifePhase,
   LifeActivityPush,
   LifeActivityState,
@@ -20,6 +20,13 @@ import type {
 
 /** An Apple device's push token, hex: what the app uploads (`routes/health.ts`) and what the relay accepts on the wire. */
 export const PUSH_TOKEN = /^[0-9a-f]{16,512}$/;
+
+/** One parity digit preserves odd-length hex tokens without spending two bytes per byte. */
+export function packedActivityToken(token: string) {
+  if (!PUSH_TOKEN.test(token)) throw new TypeError("Invalid activity token");
+  const odd = token.length % 2;
+  return `${odd}.${Buffer.from(token.padEnd(token.length + odd, "0"), "hex").toString("base64")}`;
+}
 
 /** A push token as Life names it to the voice server (`POST /notifications`, `except`): never itself in a path. */
 export const pushTokenDigest = (token: string): string =>
@@ -230,7 +237,11 @@ export const apnsPusher = (
     try {
       return await transport(to, req);
     } catch (error) {
-      if (attempt >= RETRY_DELAYS_MS.length) {
+      // Only the host can recheck ownership and seal with the current key.
+      if (
+        req.headers["apns-push-type"] === "liveactivity" ||
+        attempt >= RETRY_DELAYS_MS.length
+      ) {
         throw error;
       }
       await pause(RETRY_DELAYS_MS[attempt] ?? FIRST_RETRY_DELAY_MS);
@@ -260,8 +271,12 @@ export const apnsPusher = (
       }
       return { ...answer, attempts: tried.n, host };
     };
-    const tryFirst = accepted.of(pushToken) ?? environment;
+    const tryFirst =
+      (push.kind === "liveActivity" ? push.environment : undefined) ??
+      accepted.of(pushToken) ??
+      environment;
     const first = await send(tryFirst);
+    if (push.kind === "liveActivity") return first;
     if (
       !(
         first.status === HTTP_BAD_REQUEST &&
@@ -399,50 +414,6 @@ const SECONDS = 1000;
 const ANSWER_STAYS_S = 300;
 const END_STAYS_S = 900;
 
-/** Apple takes 4 KB: what a state may weigh here, with `aps` and a start's alert around it. */
-const MAX_CONTENT_BYTES = 3600;
-
-/**
- * An ask by voice also as an app on 0.17.0 or older reads it, its own keys beside the new ones: each app ignores the
- * other's. When both don't fit, the ones of the app as old as the computer that sent it.
- * shortcut: goes with `HeyLifeActivityPush`.
- */
-const stateForAnyPhone = (
-  state: LifeActivityState,
-  isFromOlder: boolean
-): object => {
-  if (!("heyLife" in state.lead)) {
-    return state;
-  }
-  const older = state.lead.heyLife.state;
-  const both = { ...older, ...state };
-  if (Buffer.byteLength(JSON.stringify(both)) <= MAX_CONTENT_BYTES) {
-    return both;
-  }
-  return isFromOlder ? older : state;
-};
-
-/** An older computer's push as today's: nothing beside the ask, written now. */
-const asLifeActivity = ({
-  event,
-  staleAt,
-  state,
-}: HeyLifeActivityPush): LifeActivityPush => ({
-  event,
-  kind: "liveActivity",
-  priority: 10,
-  state: {
-    ...NOTHING_AROUND,
-    at: referenceSecondsOf(Date.now()),
-    id: state.id,
-    lead: { heyLife: { state } },
-  },
-  ...(staleAt === undefined ? {} : { staleAt }),
-  ...(event === "end"
-    ? { stays: "answered" in state.phase ? ANSWER_STAYS_S : END_STAYS_S }
-    : {}),
-});
-
 /**
  * A Live Activity push (`liveactivity`, its own topic): the phone's state as `content-state`, Apple's
  * `timestamp` so the newest wins, its `stale-date`. A start is push-to-start: the activity's type, an alert (Apple
@@ -450,13 +421,12 @@ const asLifeActivity = ({
  * app with the new activity's update token). Apple's budget pays for priority 10, so its composer keeps that for news.
  */
 const liveActivityOf = (
-  push: LifeActivityPush,
-  topic: string,
-  isFromOlder = false
+  push: SealedActivityPush,
+  topic: string
 ): Omit<PushRequest, "path"> => ({
   body: JSON.stringify({
     aps: {
-      "content-state": stateForAnyPhone(push.state, isFromOlder),
+      "content-state": push.state,
       event: push.event,
       timestamp: Math.floor(Date.now() / SECONDS),
       ...(push.staleAt === undefined ? {} : { "stale-date": push.staleAt }),
@@ -471,9 +441,7 @@ const liveActivityOf = (
             // No sound: the phone's own notification already sounded for this wake (`HeyLifeLiveActivity`).
             alert: HEARD,
             attributes: {},
-            "attributes-type": isFromOlder
-              ? "HeyLifeActivityAttributes"
-              : "LifeActivityAttributes",
+            "attributes-type": "LifeActivityAttributes",
             "input-push-token": 1,
           }
         : {}),
@@ -499,11 +467,10 @@ export const apnsRequestOf = (
   topic: string
 ): Omit<PushRequest, "path"> => {
   if (push.kind === "liveActivity") {
-    return liveActivityOf(push, topic);
-  }
-  if (push.kind === "heyLife.activity") {
-    // Its phone is most likely as old: one that isn't knows no such activity, and its notification stands in.
-    return liveActivityOf(asLifeActivity(push), topic, true);
+    const request = liveActivityOf(SealedActivityPush.parse(push), topic);
+    if (Buffer.byteLength(request.body) > 4096)
+      throw new RangeError("Activity payload too large");
+    return request;
   }
   if (push.kind === "chat.messages.removed") {
     return backgroundOf(topic, {
