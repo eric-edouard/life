@@ -83,7 +83,7 @@ public final class LiveVoiceSession {
 
     /// The phone's microphone is this conversation's now; `hearing` says since when, and when before.
     public private(set) var isHearing = false
-    @ObservationIgnored public nonisolated let hearing = LiveVoiceHearing()
+    @ObservationIgnored nonisolated public let hearing = LiveVoiceHearing()
 
     public var isOpen: Bool { phase == .starting || phase == .active || phase == .draining }
 

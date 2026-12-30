@@ -5,7 +5,13 @@ import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
+import { namesOnFileHeardAs } from "../../memory/people/people-reads";
 import { readPeople } from "../../memory/people/read-people";
+import {
+  hiddenSubjectsOf,
+  isPersonHidden,
+  readChatMarksFileNow,
+} from "../../memory/reads/hidden-visibility";
 import { localTime } from "../../memory/time/zone-store";
 import { briefText } from "../../models/prompt-parts";
 import { blockSplitter } from "../../wire/answer-blocks";
@@ -223,4 +229,25 @@ export function liveVoiceNewsReader(
     });
     return news.length > 0 ? news.join("\n---\n") : undefined;
   };
+}
+
+/**
+ * The names on file `said` sounds like, for a voice that heard it: in code, from what is already in memory, so it answers
+ * before the voice draws breath. None he hid, and none when that can't be read.
+ */
+export async function lookUpNameForVoice(said: string): Promise<string[]> {
+  const people = await readPeople();
+  let hidden: ReturnType<typeof hiddenSubjectsOf>;
+  try {
+    hidden = hiddenSubjectsOf(
+      readChatMarksFileNow({ mustRead: true }),
+      people.canon
+    );
+  } catch (error) {
+    log("live-voice.hidden-unreadable", errorOf(error));
+    return [];
+  }
+  return namesOnFileHeardAs(said, people, (ref) =>
+    isPersonHidden(hidden, people.canon, ref)
+  );
 }

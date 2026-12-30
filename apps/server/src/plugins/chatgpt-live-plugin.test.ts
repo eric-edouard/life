@@ -610,7 +610,9 @@ describe("chatgpt-live plugin", () => {
               : { text: "He said yes." }
           );
         },
-        notify: (method, params) => told.push({ method, params }),
+        notify: (method, params) => {
+          told.push({ method, params });
+        },
         wsBase: `ws://127.0.0.1:${server.port}`,
       },
       settings: {

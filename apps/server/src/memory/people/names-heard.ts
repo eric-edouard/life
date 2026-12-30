@@ -8,14 +8,14 @@ const MOST = 5;
 /** A name's letters by how they sound, roughly and in any of his languages: two spellings of one sound read the same. */
 const soundOf = (word: string) =>
   word
-    .replaceAll(/ph/gu, "f")
-    .replaceAll(/x/gu, "ks")
+    .replaceAll("ph", "f")
+    .replaceAll("x", "ks")
     .replaceAll(/[cq]/gu, "k")
     .replaceAll(/kh|ch/gu, "k")
     .replaceAll(/[yj]/gu, "i")
-    .replaceAll(/w/gu, "v")
-    .replaceAll(/z/gu, "s")
-    .replaceAll(/h/gu, "")
+    .replaceAll("w", "v")
+    .replaceAll("z", "s")
+    .replaceAll("h", "")
     .replaceAll(/(.)\1+/gu, "$1");
 
 /** How far two words sound apart; undefined when they are two names. */
@@ -39,9 +39,7 @@ function namesApart(said: string, name: string): number | undefined {
   const joins = [
     name.replaceAll(" ", ""),
     ...(whole === said ? [] : words),
-  ].flatMap(
-    (n) => wordsApart(whole, n) ?? []
-  );
+  ].flatMap((n) => wordsApart(whole, n) ?? []);
   const joined = joins.length > 0 ? Math.min(...joins) : undefined;
   const parts = said.split(" ").map((w) => {
     const near = words.flatMap((n) => wordsApart(w, n) ?? []);

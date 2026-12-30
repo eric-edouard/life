@@ -70,6 +70,7 @@ final class LiveVoiceWordsView: UIView {
     private var fresh = NewWordsMask()
     private var unmasking: Task<Void, Never>?
     private let edge = CAGradientLayer()
+    private var fadesTop = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -214,10 +215,10 @@ final class LiveVoiceWordsView: UIView {
         let share = Self.topFade / max(area.height, 1)
         edge.locations = [NSNumber(value: share), NSNumber(value: min(1, 2 * share)), 1]
         CATransaction.commit()
-        let first = tall > maxHeight + 1 ? UIColor.clear.cgColor : UIColor.black.cgColor
-        if edge.colors?.first.map({ ($0 as! CGColor) == first }) != true {
-            edge.colors = [first, UIColor.black.cgColor, UIColor.black.cgColor]
-        }
+        guard fadesTop != (tall > maxHeight + 1) else { return }
+        fadesTop.toggle()
+        let first: UIColor = fadesTop ? .clear : .black
+        edge.colors = [first.cgColor, UIColor.black.cgColor, UIColor.black.cgColor]
     }
 
     private static func textView() -> UITextView {

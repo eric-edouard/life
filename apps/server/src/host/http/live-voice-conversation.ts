@@ -8,7 +8,6 @@ import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { isObject } from "../../core/settings-schema";
-import { lookUpNameForVoice } from "../../memory/people/people-reads";
 import { PluginManifest } from "../../plugins/contract";
 import { PluginHostRpcError } from "../../plugins/host-rpc";
 import {
@@ -43,6 +42,7 @@ import { isPairedClient } from "../connector/oauth-store";
 import {
   defaultIsOpenDraftCard,
   liveVoiceNewsReader,
+  lookUpNameForVoice,
   readLiveVoiceContext,
   speechWordsOf,
 } from "./live-voice-context";

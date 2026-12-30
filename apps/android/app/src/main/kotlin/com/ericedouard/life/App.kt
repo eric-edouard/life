@@ -287,7 +287,7 @@ class App(application: Application) : AndroidViewModel(application) {
             if (tryStartLiveVoiceFromPage(targetId, page)) pendingLiveVoiceEntryId = null
         }
         // Asked by the pendant, whichever device heard it: the phone he is looking at hears better.
-        page.entries.filter { it.startsLiveVoice && it.isFromWake }.maxByOrNull { it.id }?.let { tryStartLiveVoiceFromPage(it.id, page) }
+        page.entries.filter { it.startsLiveVoice && it.wakeStart != null }.maxByOrNull { it.id }?.let { tryStartLiveVoiceFromPage(it.id, page) }
         withContext(Dispatchers.IO) {
             // An ask may end after he left the app, or behind a page: only the thread in front tells him.
             if (inFront) {

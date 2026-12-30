@@ -9,7 +9,6 @@ import { Hono } from "hono";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import * as recentSleep from "../../memory/pages/recent-sleep";
 import * as situationReads from "../../memory/pages/situation-reads";
-import { lookUpNameForVoice } from "../../memory/people/people-reads";
 import { nameable, readPeople } from "../../memory/people/read-people";
 import { dispatchPluginHostCall } from "../../plugins/host-rpc";
 import { writePluginSetting } from "../../plugins/plugin-settings";
@@ -24,6 +23,7 @@ import * as lifeThread from "../life-thread/life-thread";
 import type { Admitted } from "./auth";
 import {
   liveVoiceNewsReader,
+  lookUpNameForVoice,
   readThreadForVoice,
   readLiveVoiceContext,
   speechWordsOf,
@@ -567,9 +567,9 @@ describe("live-voice routes and conversation manager", () => {
       kind: "said",
       text: "Nora Lind",
     });
-    expect(await lookUp(4, "LOOK_UP lv_other Norah")).toMatchObject({
-      text: expect.stringContaining("only inside its own open conversation"),
-    });
+    expect(JSON.stringify(await lookUp(4, "LOOK_UP lv_other Norah"))).toContain(
+      "only inside its own open conversation"
+    );
     expect(lookedUp).toEqual(["Norah"]);
     expect(askedInputs).toHaveLength(1);
 
