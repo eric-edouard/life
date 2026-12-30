@@ -25,7 +25,14 @@ private func vaultPage(
 ) throws
     -> ChatPage
 {
-    let json = try edited("read_messaging_chat_page") { page in
+    let json = try vaultJSON(text, hidden: hidden, merged: merged, cut: cut, refusal: refusal)
+    return try JSONDecoder.wire.decode(ChatPage.self, from: Data(json.utf8))
+}
+
+private func vaultJSON(
+    _ text: String, hidden: Bool = false, merged: Bool = true, cut: Bool? = false, refusal: String = ""
+) throws -> String {
+    try edited("read_messaging_chat_page") { page in
         var item = try #require((page["messages"] as? [[String: Any]])?.first { $0["kind"] as? String == "text" })
         item["text"] = text
         item["hidden"] = hidden
@@ -49,7 +56,6 @@ private func vaultPage(
         page["chat"] = chat
         page["messages"] = [item]
     }
-    return try JSONDecoder.wire.decode(ChatPage.self, from: Data(json.utf8))
 }
 
 @Test func messageVaultAssignments() {
@@ -407,6 +413,36 @@ private func vaultPage(
         root: FileManager.default.temporaryDirectory, origin: "loopback", client: "test", testingKey: SyntheticKey())
     let row = vault.row(message, person: nil)
     let items = [OwnerCodes.Item(row: row, record: nil)]
+    for name in ["Beach house", "Inês", "Paulo’s garage", "Jean-Luc", "京都"] {
+        #expect(OwnerCodes.safeName(name) == name)
+    }
+    for name in ["PIN", "code", "OTP", "abc123", "key: blue", "a@b", "abc\nxyz", "one two three four five"] {
+        #expect(OwnerCodes.safeName(name) == nil)
+    }
+    func chatRow(_ name: String, hidden: Bool = false) throws -> ChatRow {
+        let json = try edited("read_chat_list") { list in
+            var chat = try #require((list["chats"] as? [[String: Any]])?.first)
+            chat["ref"] = message.chat.description
+            chat["name"] = name
+            chat["person"] = "person:test"
+            var marks = try #require(chat["marks"] as? [String: Any])
+            marks["hiddenInLife"] = hidden
+            marks["archived"] = false
+            chat["marks"] = marks
+            list = chat
+        }
+        return try JSONDecoder.wire.decode(ChatRow.self, from: Data(json.utf8))
+    }
+    func label(_ rows: [ChatRow], _ hidden: Set<String> = []) -> String? {
+        OwnerCodes.context(items[0], rows: rows, hidden: hidden, identifier: vault.identifier)
+    }
+    let beach = try chatRow("Beach house")
+    #expect(label([beach]) == "Beach house")
+    #expect(label([beach], ["person:test"]) == nil)
+    #expect(label([beach], [message.chat.description]) == nil)
+    #expect(try label([chatRow("Beach house", hidden: true)]) == nil)
+    #expect(try label([beach, chatRow("Other")]) == nil)
+    #expect(OwnerCodes.matching("beach house", items: items, context: { _ in "Beach house" }).count == 1)
     #expect(OwnerCodes.matching("password", items: items).count == 1)
     #expect(OwnerCodes.matching("syntheticviolet", items: items).isEmpty)
     #expect(OwnerCodes.cited(in: "[source](life:\(message.id))", items: items, identifier: vault.identifier).count == 1)
@@ -458,8 +494,28 @@ private func vaultPage(
     let saved = try #require(codes.items.first)
     await codes.updateHidden(hidden)
     #expect(codes.unlocked && saved.saved)
+    api.paged = { _ in try vaultJSON("Password: syntheticviolet") }
     await codes.show(saved)
-    #expect(codes.value == "syntheticviolet")
+    #expect(codes.value == "syntheticviolet" && codes.source == nil)
+    await codes.updateHidden([])
+    let presenter = UUID()
+    await codes.show(saved, presenter: presenter)
+    codes.leave(UUID())
+    #expect(codes.presenter == presenter && codes.source == first.id)
+    codes.leave(presenter)
+    #expect(codes.value == nil && !codes.unlocked)
+    api.paged = { _ in try vaultJSON("Password: different") }
+    await codes.show(saved)
+    #expect(codes.source == nil && codes.value == "syntheticviolet")
+    api.paged = { _ in throw MCPError.refused("no chat Messaging lists holds this message") }
+    await codes.show(saved)
+    #expect(codes.source == nil && codes.value == "syntheticviolet")
+    api.paged = { _ in throw MCPError.unreachable }
+    await codes.show(saved)
+    #expect(codes.source == nil && codes.lastVerified != nil && codes.value == "syntheticviolet")
+    api.paged = { _ in throw MCPError.refused("denied") }
+    await codes.show(saved, presenter: presenter)
+    #expect(codes.value == nil && !codes.unlocked && codes.failedPresenter == presenter)
     api.codeRead = { throw MCPError.unreachable }
     await codes.showRecoveryKey()
     #expect(codes.recoveryCode != nil)

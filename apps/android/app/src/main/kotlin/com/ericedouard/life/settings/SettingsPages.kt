@@ -12,7 +12,6 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
-import com.ericedouard.life.messaging.OwnerCodes
 import com.ericedouard.life.answers.Party
 import com.ericedouard.life.pendant.PendantState
 import com.ericedouard.life.pendant.ReportedPendant
@@ -545,8 +544,3 @@ internal fun rememberPrivacyFreshness(offline: Boolean, attempt: Int, read: susp
         }
         fresh
     }
-
-@Composable
-internal fun LockedCodeLink(app: App, item: OwnerCodes.Item) {
-    SettingsRow(app, SettingsPath.Codes, item.title, "Locked · " + item.row.network)
-}

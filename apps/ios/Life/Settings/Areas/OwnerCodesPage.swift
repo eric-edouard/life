@@ -1,3 +1,4 @@
+import LocalAuthentication
 import LifeMessaging
 import LifeNavigation
 import LifeUI
@@ -5,12 +6,21 @@ import SwiftUI
 
 struct OwnerCodesPage: View {
     @Environment(MessagingStore.self) private var messaging
-    @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.scenePhase) private var phase
     @State private var key = ""
     @State private var selected: OwnerCodes.Item?
     @State private var deleting: OwnerCodes.Item?
     private var codes: OwnerCodes { messaging.codes }
+
+    private var unlockTitle: String? {
+        let context = LAContext()
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else { return nil }
+        switch context.biometryType {
+        case .faceID: return "Show with Face ID"
+        case .touchID: return "Show with Touch ID"
+        default: return "Show codes"
+        }
+    }
 
     var body: some View {
         SettingsPageScaffold(
@@ -49,7 +59,11 @@ struct OwnerCodesPage: View {
                 if codes.items.isEmpty {
                     SettingsNoteLine(text: "None yet. Open a message with a code to find it here.")
                 }
-                ForEach(codes.items) { item in row(item) }
+                ForEach(codes.items.filter { !$0.sensitive }) { item in row(item) }
+                if codes.items.contains(where: { $0.sensitive }) {
+                    Text("Asks every time").font(.headline)
+                    ForEach(codes.items.filter { $0.sensitive }) { item in row(item) }
+                }
                 if codes.hasRecoveryKey {
                     Button("Show recovery key") {
                         selected = nil
@@ -59,7 +73,14 @@ struct OwnerCodesPage: View {
                 Button("Lock now") { codes.lock() }
             } else {
                 SettingsNoteLine(text: "\(codes.items.count) on this device · Locked")
-                Button("Show codes and passwords") { perform { await codes.unlock() } }.buttonStyle(.pill(.filled))
+                if let unlockTitle {
+                    Button(unlockTitle) { perform { await codes.unlock() } }.buttonStyle(.pill(.filled))
+                } else {
+                    SettingsNoteLine(
+                        text:
+                            "Set a passcode or login password in device settings first. Life needs a device that locks."
+                    )
+                }
             }
             if codes.enabled {
                 SettingsNoteLine(
@@ -67,7 +88,7 @@ struct OwnerCodesPage: View {
                         "Linked codes go when their messages are deleted. Copies you save separately stay until you delete them here. One-time codes are never kept."
                 )
                 Button("Stop keeping new codes") { perform { await codes.disable() } }
-            } else {
+            } else if unlockTitle != nil {
                 SettingsNoteLine(
                     text:
                         "Keep codes from messages you open on this device. Life only keeps a reference to recovery phrases and private keys unless you save a copy."
@@ -102,32 +123,7 @@ struct OwnerCodesPage: View {
 
     private func row(_ item: OwnerCodes.Item) -> some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            Text(item.title).font(.headline)
-            SettingsNoteLine(
-                text:
-                    "\(item.network) · \(item.date.formatted(date: .abbreviated, time: .omitted)) · \(item.saved ? "Saved copy" : "Linked to message")"
-            )
-            if codes.showing == item.id {
-                if let value = codes.value {
-                    Text(verbatim: value).font(.titleLight).privacySensitive()
-                    if !item.sensitive {
-                        CopyButton(text: value, label: "Copy", expiresAt: .now.addingTimeInterval(30), localOnly: true)
-                    }
-                    SettingsNoteLine(text: "Hides automatically within 30 seconds.")
-                }
-                if let date = codes.lastVerified {
-                    SettingsNoteLine(text: "Offline. Last checked \(date.formatted()). Later changes may be missing.")
-                }
-                if !item.saved, codes.lastVerified == nil, let source = codes.source, let chat = codes.chat {
-                    Button("Open message") {
-                        door.open(.chatPage(ChatPagePresentation(target: .chat(chat), around: source)), zoom: .system)
-                    }
-                }
-                Button("Hide") { codes.hide() }
-            } else {
-                Button(item.sensitive && !item.saved ? "See source" : "Show") { perform { await codes.show(item) } }
-                    .buttonStyle(.pill(.filled))
-            }
+            CodeRevealRow(item: item)
             if item.saved {
                 Button("Delete saved copy", role: .destructive) { deleting = item }
             }
@@ -147,19 +143,74 @@ struct OwnerCodesPage: View {
     }
 }
 
-struct LockedCodeLink: View {
+struct CodeRevealRow: View {
+    @Environment(MessagingStore.self) private var messaging
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @Environment(\.scenePhase) private var phase
+    @State private var presenter = UUID()
     let item: OwnerCodes.Item
+    var inline = false
+    private var codes: OwnerCodes { messaging.codes }
 
     var body: some View {
-        if let door {
-            Button {
-                door.openSettings(.codes, zoom: .system)
-            } label: {
-                HStack {
-                    Glyph(.lock); Text("\(item.title) · \(item.network)")
+        let name = codes.context(item)
+        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+            HStack {
+                Glyph(.lock)
+                Text(name ?? item.title).font(.headline)
+                Spacer()
+                if codes.presenter != presenter || codes.showing != item.id {
+                    Button(item.sensitive && !item.saved ? "See source" : "Show") { show() }
+                        .buttonStyle(.pill(.filled)).disabled(codes.busy)
                 }
-            }.buttonStyle(.pill(.filled))
+            }
+            SettingsNoteLine(
+                text: [
+                    name == nil ? nil : item.title, item.network,
+                    item.date.formatted(date: .abbreviated, time: .omitted),
+                    item.saved ? "Saved copy" : (item.sensitive ? "Not kept" : "Linked to message"),
+                ]
+                .compactMap { $0 }.joined(separator: " · "))
+            if inline, codes.failedPresenter == presenter, let failure = codes.failure {
+                SettingsNoteLine(text: failure)
+            }
+            if codes.presenter == presenter, codes.showing == item.id {
+                if let value = codes.value {
+                    if item.phrase {
+                        ForEach(Array(value.split(separator: " ").enumerated()), id: \.offset) { index, word in
+                            Text(verbatim: "\(index + 1). \(word)").privacySensitive()
+                        }
+                    } else {
+                        Text(verbatim: value).font(.titleLight).privacySensitive()
+                    }
+                    if !item.sensitive {
+                        CopyButton(text: value, label: "Copy", expiresAt: .now.addingTimeInterval(30), localOnly: true)
+                    }
+                    SettingsNoteLine(text: "Hides automatically within 30 seconds.")
+                }
+                if let date = codes.lastVerified {
+                    SettingsNoteLine(text: "Offline. Last checked \(date.formatted()). Later changes may be missing.")
+                }
+                if let door, let source = codes.source, let chat = codes.chat {
+                    Button("Open message") {
+                        codes.lock()
+                        door.open(.chatPage(ChatPagePresentation(target: .chat(chat), around: source)), zoom: .system)
+                    }
+                }
+                Button("Hide") { inline ? codes.lock() : codes.hide() }
+            }
         }
+        .textSelection(.disabled)
+        .padding(.vertical, Metrics.Spacing.m)
+        .onDisappear {
+            request?.cancel(); codes.leave(presenter)
+        }
+        .onChange(of: phase) { if phase == .background { codes.leave(presenter) } }
+    }
+
+    @State private var request: Task<Void, Never>?
+
+    private func show() {
+        request = Task { await codes.show(item, presenter: presenter) }
     }
 }

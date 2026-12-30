@@ -85,9 +85,37 @@ class ChatPageModelTest {
             val saved = codes.items.single()
             codes.updateHidden(hidden)
             assertTrue(codes.unlocked && saved.record != null)
+            for (name in listOf("Beach house", "Inês", "Paulo’s garage", "Jean-Luc", "京都")) assertEquals(name, OwnerCodes.safeName(name))
+            for (name in listOf("PIN", "code", "OTP", "abc123", "key: blue", "a@b", "abc\nxyz", "one two three four five")) assertNull(OwnerCodes.safeName(name))
+            val chatRow = ChatRow(person = "person:test", source = "whatsapp", name = "Beach house",
+                last = ChatRow.Last(secret.id, secret.at), merged = listOf(ChatRow.Member(secret.chat, ChatRow.Newest(secret.id, secret.at))))
+            fun label(rows: List<ChatRow>, omitted: Set<String> = emptySet()) = OwnerCodes.context(saved, rows, omitted, vault::identifier)
+            assertEquals(listOf(saved), OwnerCodes.matching("beach house", listOf(saved)) { label(listOf(chatRow)) })
+            assertNull(label(listOf(chatRow), hidden))
+            assertNull(label(listOf(chatRow), setOf(secret.chat)))
+            assertNull(label(listOf(chatRow.copy(marks = ChatRow.Marks(hiddenInLife = true)))))
+            assertNull(label(listOf(chatRow, chatRow.copy(name = "Other"))))
+            fun wire(messages: List<ChatMessage>) = """{"chat":""" + Json.encodeToString(header) + ""","messages":""" + Json.encodeToString(messages) + "}"
+            life.answer = { wire(listOf(secret)) }
             codes.open(saved)
             assertEquals("syntheticviolet", codes.revealed?.value)
+            assertFalse(codes.hasSource)
+            codes.updateHidden(emptySet())
+            val presenter = Any()
+            codes.open(saved, presenter = presenter)
+            codes.leave(Any())
+            assertTrue(codes.presenter === presenter && codes.hasSource)
+            codes.leave(presenter)
+            assertTrue(codes.revealed == null && !codes.unlocked)
+            for (messages in listOf(listOf(secret.copy(text = "Password: different")), emptyList())) {
+                life.answer = { wire(messages) }
+                codes.open(saved)
+                assertFalse(codes.hasSource)
+                assertEquals("syntheticviolet", codes.revealed?.value)
+            }
             offline.set(true)
+            codes.open(saved)
+            assertTrue(!codes.hasSource && codes.verified != null && codes.revealed?.value == "syntheticviolet")
             codes.open(showKey = true)
             assertNotNull(codes.recoveryCode)
             codes.open(acknowledged = true)

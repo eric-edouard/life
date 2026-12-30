@@ -12,6 +12,7 @@ public final class OwnerCodes {
         public var saved: Bool { record != nil }
         public var date: Date { row.at }
         public var network: String { row.network }
+        public var phrase: Bool { row.kind == .phraseCopy }
         public var sensitive: Bool { row.kind.isCopy || row.kind == .phraseReference || row.kind == .keyReference }
         public var title: String {
             switch row.kind {
@@ -30,6 +31,12 @@ public final class OwnerCodes {
     public private(set) var enabled = false
     public private(set) var unlocked = false
     public private(set) var value: String?
+    public private(set) var presenter: UUID?
+    public private(set) var failedPresenter: UUID?
+    public func leave(_ id: UUID) {
+        if presenter == id { lock() }
+    }
+
     public private(set) var showing: String?
     public private(set) var lastVerified: Date?
     public private(set) var source: MessageRef?
@@ -105,6 +112,7 @@ public final class OwnerCodes {
     public func hide() {
         value = nil
         showing = nil
+        presenter = nil
         source = nil
         chat = nil
         lastVerified = nil
@@ -226,13 +234,18 @@ public final class OwnerCodes {
         else { throw VaultFailure.stale }
     }
 
-    private func run(fresh: Bool, _ work: (MessageVault, any LifeAPI, PairingTarget, UUID) async throws -> Void) async {
+    private func run(
+        fresh: Bool, presenter: UUID? = nil,
+        _ work: (MessageVault, any LifeAPI, PairingTarget, UUID) async throws -> Void
+    ) async {
         guard !busy, let vault, let api, let target = pairing?.target else { return }
         busy = true
         defer { busy = false }
         let token = generation
         failure = nil
+        failedPresenter = nil
         hide()
+        self.presenter = presenter
         do {
             let start = fresh || visit.context == nil
             try await visit.authenticate(reason: reason, fresh: fresh)
@@ -261,6 +274,7 @@ public final class OwnerCodes {
             if generation == token {
                 if case MCPError.unknownPhone = error { revoke() }
                 lock()
+                failedPresenter = presenter
                 if case MCPError.failed("Encrypted saves are full") = error {
                     failure = "Encrypted saves are full. Cancel the pending save or delete a copy."
                 } else {
@@ -321,8 +335,11 @@ public final class OwnerCodes {
         } catch { failure = "Couldn’t turn off automatic saving." }
     }
 
-    public func show(_ item: Item, save: Bool = false, code: String? = nil, acknowledged: Bool = false) async {
-        await run(fresh: item.sensitive) { vault, api, target, token in
+    public func show(
+        _ item: Item, presenter: UUID? = nil, save: Bool = false, code: String? = nil, acknowledged: Bool = false
+    ) async {
+        guard !Task.isCancelled else { return }
+        await run(fresh: item.sensitive, presenter: presenter) { vault, api, target, token in
             if save || item.saved {
                 try await self.useCopies(
                     item, save: save, code: code, acknowledged: acknowledged,
@@ -356,15 +373,45 @@ public final class OwnerCodes {
         return items.filter { ids.contains($0.row.id) }
     }
 
-    public func matching(_ words: String) -> [Item] {
-        Self.matching(words, items: items)
+    static func safeName(_ raw: String) -> String? {
+        let name = raw.precomposedStringWithCanonicalMapping
+        guard name.utf16.count <= 40, name.split(separator: " ").count <= 4,
+            name.wholeMatch(of: /\p{L}+(?:[ '’-]\p{L}+)*/) != nil,
+            name.lowercased().firstMatch(of: /password|passcode|pin|code|key|token|phrase|otp|wi-?fi|secret|seed/)
+                == nil
+        else { return nil }
+        return name
     }
 
-    static func matching(_ words: String, items: [Item]) -> [Item] {
+    public func context(_ item: Item) -> String? {
+        guard let vault, let messaging else { return nil }
+        return Self.context(item, rows: messaging.list.rows, hidden: hidden, identifier: vault.identifier)
+    }
+
+    static func context(_ item: Item, rows: [ChatRow], hidden: Set<String>, identifier: (String) -> String) -> String? {
+        var result: String?
+        for row in rows {
+            let refs = [row.ref?.description].compactMap { $0 } + (row.merged ?? []).map { $0.ref.description }
+            guard refs.contains(where: { identifier($0) == item.row.chat }) else { continue }
+            guard !row.marks.hiddenInLife, !row.marks.archived, hidden.isDisjoint(with: refs),
+                !hidden.contains(row.person ?? ""), let name = safeName(row.name),
+                result == nil || result == name
+            else { return nil }
+            result = name
+        }
+        return result
+    }
+
+    public func matching(_ words: String) -> [Item] {
+        Self.matching(words, items: items, context: context)
+    }
+
+    static func matching(_ words: String, items: [Item], context: (Item) -> String? = { _ in nil }) -> [Item] {
         let terms = words.split(whereSeparator: { $0.isWhitespace })
         guard !terms.isEmpty else { return [] }
         return items.filter { item in
-            terms.allSatisfy { (item.title + " " + item.network).localizedCaseInsensitiveContains(String($0)) }
+            let label = item.title + " " + item.network + " " + (context(item) ?? "")
+            return terms.allSatisfy { label.localizedCaseInsensitiveContains(String($0)) }
         }
     }
 
@@ -487,6 +534,29 @@ public final class OwnerCodes {
         if !save, let item, let record = item.record {
             guard saved.contains(where: { $0.record == record }) else { throw VaultFailure.stale }
             let opened = try recovery.restore(record)
+            let original = opened.message
+            var current = false
+            if !offline {
+                do {
+                    let page = try await api.readMessagingChatPage(
+                        nil, before: nil, after: nil, around: original.id, limit: 1, includeHidden: false)
+                    if let match = page.messages.first(where: { $0.id == original.id }),
+                        !hidden.contains(original.chat.description),
+                        !hidden.contains(page.chat.personNotify?.person ?? "")
+                    {
+                        current = VaultMessage.read(match, in: page, explicit: true) == original
+                    }
+                } catch MCPError.offline, MCPError.unreachable {
+                    offline = true
+                } catch MCPError.alreadyRemoved {
+                } catch MCPError.refused(let text) where text.hasPrefix("no chat Messaging lists holds ") {}
+            }
+            try Task.checkCancellation()
+            try check(token)
+            if current {
+                source = original.id
+                chat = original.chat
+            }
             showing = item.id
             value = opened.message.value
             lastVerified = offline ? opened.verified : nil

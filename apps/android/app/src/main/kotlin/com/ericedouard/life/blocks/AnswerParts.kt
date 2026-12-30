@@ -77,7 +77,7 @@ fun AnswerParts(
         for (part in parts) when (part) {
             is AnswerPart.Words -> {
                 AnswerWords(app, part.markdown)
-                for (item in app.codes.cited(part.markdown)) com.ericedouard.life.settings.LockedCodeLink(app, item)
+                com.ericedouard.life.settings.InlineCodes(app.codes, app.codes.cited(part.markdown)) { app.openFromWords(it) }
             }
             is AnswerPart.Block -> when (val block = part.block) {
                 is LifeBlock.Contact -> ContactBlock(block, app.toasts::say)

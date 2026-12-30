@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -67,6 +68,15 @@ internal class OwnerCodes(
         private set
     var unlocked by mutableStateOf(false)
         private set
+    var presenter by mutableStateOf<Any?>(null)
+        private set
+    var failedPresenter by mutableStateOf<Any?>(null)
+        private set
+    var hasSource by mutableStateOf(false)
+        private set
+    fun leave(id: Any) {
+        if (presenter === id) lock()
+    }
     var showing by mutableStateOf<String?>(null)
         private set
     var revealed by mutableStateOf<VaultMessage?>(null)
@@ -104,6 +114,8 @@ internal class OwnerCodes(
 
     fun hide() {
         showing = null
+        presenter = null
+        hasSource = false
         revealed = null
         verified = null
     }
@@ -223,7 +235,12 @@ internal class OwnerCodes(
         return cited(text, items, session::identifier)
     }
 
-    fun matching(words: String) = matching(words, items)
+    fun context(item: Item): String? {
+        val session = active ?: return null
+        return context(item, chats.list.rows, hidden, session::identifier)
+    }
+
+    fun matching(words: String) = matching(words, items, ::context)
 
     companion object {
         fun cited(text: String, items: List<Item>, identifier: (String) -> String): List<Item> {
@@ -233,10 +250,32 @@ internal class OwnerCodes(
             return items.filter { it.row.id in ids }
         }
 
-        fun matching(words: String, items: List<Item>): List<Item> {
+        private val nameForm = Regex("""\p{L}+(?:[ '’-]\p{L}+)*""")
+        private val credential = Regex("password|passcode|pin|code|key|token|phrase|otp|wi-?fi|secret|seed")
+        fun safeName(raw: String): String? = java.text.Normalizer.normalize(raw, java.text.Normalizer.Form.NFC).takeIf {
+            it.length <= 40 && it.count { c -> c == ' ' } < 4 && nameForm.matches(it) && !credential.containsMatchIn(it.lowercase())
+        }
+
+        fun context(item: Item, rows: List<ChatRow>, hidden: Set<String>, identifier: (String) -> String): String? {
+            var result: String? = null
+            for (row in rows) {
+                val refs = listOfNotNull(row.ref) + row.merged.orEmpty().map { it.ref }
+                if (refs.none { identifier(it) == item.row.chat }) continue
+                if (row.marks.hiddenInLife || row.marks.archived || row.person in hidden || refs.any { it in hidden }) return null
+                val name = safeName(row.name) ?: return null
+                if (result != null && result != name) return null
+                result = name
+            }
+            return result
+        }
+
+        fun matching(words: String, items: List<Item>, context: (Item) -> String? = { null }): List<Item> {
             if (words.isBlank()) return emptyList()
             val terms = words.trim().split(Regex("\\s+"))
-            return items.filter { item -> terms.all { (item.title + " " + item.row.network).contains(it, ignoreCase = true) } }
+            return items.filter { item ->
+                val label = item.title + " " + item.row.network + " " + context(item).orEmpty()
+                terms.all { label.contains(it, ignoreCase = true) }
+            }
         }
 
     }
@@ -259,7 +298,7 @@ internal class OwnerCodes(
         }
     }
 
-    suspend fun open(item: Item? = null, save: Boolean = false, code: String? = null, acknowledged: Boolean = false, remove: Boolean = false, showKey: Boolean = false) {
+    suspend fun open(item: Item? = null, save: Boolean = false, code: String? = null, acknowledged: Boolean = false, remove: Boolean = false, showKey: Boolean = false, presenter: Any? = null) {
         if (busy) return
         val session = active ?: return
         val token = generation
@@ -270,6 +309,8 @@ internal class OwnerCodes(
         }
         busy = true
         hide()
+        this.presenter = presenter
+        failedPresenter = null
         failure = null
         try {
             writer.withLock {
@@ -294,6 +335,7 @@ internal class OwnerCodes(
                     val result = session.open(item.row)
                     checkVisit()
                     revealed = result.message
+                    hasSource = result.offlineVerified == null
                     verified = result.offlineVerified
                     showing = item.id
                 } else {
@@ -309,8 +351,8 @@ internal class OwnerCodes(
                         }
                         val host = if (remove) null else try {
                             client.readCodeSaves()
-                        } catch (e: LifeError.Unreachable) {
-                            if (save || code != null) throw e
+                        } catch (e: LifeError) {
+                            if (save || code != null || (e !== LifeError.Unreachable && !(e is LifeError.Failed && e.isGateways))) throw e
                             offline = true
                             null
                         }
@@ -413,7 +455,23 @@ internal class OwnerCodes(
                         if (!save && !remove && item?.record != null) {
                             check(imported.any { it.record == item.record })
                             val result = key.restore(item.record.decoded())
+                            val original = result.message
+                            val current = if (offline) false else try {
+                                val page = client.readChatPage(ChatTarget(), around = original.id)
+                                val match = page.messages.singleOrNull { it.id == original.id }
+                                match != null && original.chat !in hidden && page.chat.personNotify?.person !in hidden &&
+                                    VaultMessage.read(match, page, explicit = true)?.matches(original) == true
+                            } catch (e: LifeError) {
+                                when {
+                                    e === LifeError.Unreachable || e is LifeError.Failed && e.isGateways -> offline = true
+                                    e is LifeError.Refused && (e.isAlreadyRemoved || e.reason.startsWith("no chat Messaging lists holds ")) -> Unit
+                                    else -> throw e
+                                }
+                                false
+                            }
+                            coroutineContext.ensureActive()
                             checkVisit()
+                            hasSource = current
                             revealed = result.message
                             showing = item.id
                             verified = result.verified.takeIf { offline }
@@ -431,6 +489,7 @@ internal class OwnerCodes(
             if (token == generation) {
                 if (e === LifeError.UnknownPhone) revoke()
                 lock()
+                failedPresenter = presenter
                 failure = when {
                     e is LifeError.Failed && e.status == 413 -> "Encrypted saves are full. Cancel the pending save or delete a copy."
                     pending -> "Still waiting for your computer to confirm the save."

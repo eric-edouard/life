@@ -97,7 +97,7 @@ struct AnswerView: View {
                             .disabled(isLive)
                             .allowsHitTesting(!isLive)
                         if !isLive, let messaging {
-                            ForEach(messaging.codes.cited(in: text)) { LockedCodeLink(item: $0) }
+                            ForEach(messaging.codes.cited(in: text)) { CodeRevealRow(item: $0, inline: true) }
                         }
                         if !isLive, let ref = unfolded[i] {
                             LinkUnfold(ref: ref, allowsVisual: allowsVisual).id(ref).transition(Motion.appears)

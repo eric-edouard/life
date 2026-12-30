@@ -43,7 +43,11 @@ struct SearchList: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-                ForEach(messaging.codes.matching(search.query)) { LockedCodeLink(item: $0) }
+                let codes = messaging.codes.matching(search.query)
+                if kept == nil && !codes.isEmpty {
+                    heading("Codes and passwords") { EmptyView() }
+                    ForEach(codes) { CodeRevealRow(item: $0, inline: true) }
+                }
                 if words.isEmpty {
                     if !isTyping { before }
                 } else {
