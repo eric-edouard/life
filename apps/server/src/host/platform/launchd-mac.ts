@@ -2,12 +2,14 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 
 import { SECOND } from "../../core/clock";
+import { stageBeside } from "../../core/files";
 import { IS_COMPILED_HELPER } from "../../core/helper-environment";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -143,12 +145,27 @@ export const bootstrapJob = async (
 };
 
 /** Keeps `args` running in `dir` as job `job`, replacing (so restarting) the job of that name if there is one. */
-export const keepRunning = async (job: string, dir: string, args: string[]) => {
+export const keepRunning = async (
+  job: string,
+  dir: string,
+  args: string[],
+  run = { exec: real(exec), execOk: real(execOk) }
+) => {
   // Windows has no launchd jobs: nothing to keep, no plist to write.
   const { path, text } = plistOf(job, dir, args);
-  mkdirSync(AGENTS, { recursive: true });
-  writeFileSync(path, text);
-  await reloadJob(labelOf(job), path);
+  if (job !== "voice-server") {
+    mkdirSync(AGENTS, { recursive: true });
+    writeFileSync(path, text);
+    return await reloadJob(labelOf(job), path, run);
+  }
+  // Publishing first would let an interrupted refresh mistake the old loaded label for the new build.
+  await using stage = await stageBeside(path);
+  const next = join(stage.path, "server.tmp");
+  writeFileSync(next, text);
+  const label = labelOf(job);
+  await stopJob(label, run.exec);
+  renameSync(next, path);
+  await bootstrapJob(label, path, run.execOk);
 };
 
 /** Stops job `job` and removes its plist. */
@@ -201,7 +218,9 @@ export const MAC_JOBS = {
   isKeptAs,
   isLoaded,
   isUnloaded,
-  keepRunning: onLiveJobs(keepRunning),
+  keepRunning: onLiveJobs((job: string, dir: string, args: string[]) =>
+    keepRunning(job, dir, args)
+  ),
   launchdDomain,
   logOf,
   mayChangeJobs,

@@ -304,16 +304,54 @@ in the existing Mac and Windows rollback shape. Their receipts and enrollment
 counters are new private state. No conversion. Test that changing either
 file independently changes the packaged shape, including across line endings.
 Exercise startup with a changed shape and no other conversion, both before
-and after the recovery acknowledgment. Verify the supported move preserves
-the destination's private activity records and excludes older copies.
+and after the recovery acknowledgment. Through createStatusReads hit both
+paired-phone POST routes under a changed-shape transaction. Require 503
+and unchanged private files before acknowledgment, then normal claim
+and dismissal writes after acknowledgment. Run restoreFromMove with real
+restore, a synthetic manifest carrying stale activity bindings, deletion
+records and direct credentials, and a parked destination with newer ones.
+Verify only destination records survive both a failed voice import with
+rollback and a successful retry.
 Keep one active writer. No release script run, real restore or live writes.
 This covers the updater transaction and Life backups only. Keep independent
 restores of the entire machine and old processes as separate gates.
 
+### Automatic desktop Sparkle handoff
+
+The first supervisor refresh calls voice start with the new build.
+Previously keepRunning wrote the new plist before stopping the old job.
+An interruption there leaves the new file and an old loaded label.
+The next refresh can mistake those two facts for a current worker.
+For the Mac voice server, stage its new plist beside the destination,
+require confirmed unloading of its label, then publish by rename and
+bootstrap. Keep the existing app-only guard. Do not remove the last
+plist on interruption or change unrelated launch jobs. Preserve the
+automatic retry on failed refresh. No user step or new durable marker.
+Verify using a temporary plist and fake launchctl: initial start, changed
+build, unchanged live worker, failed stop, slow stop, interruption before
+bootstrap and retry. A failed stage leaves the existing worker alone.
+The retired GET prevents new readable dispatches during the transition.
+No check can retract a send authorized before the gateway switched.
+
+Synthetic results on 30 December: both writer mutations changed the
+packaged rollback shape. Before acknowledgment, both POST routes refused
+writes with 503 and left the private records unchanged. Both succeeded
+afterward. Production restore preserved current records over stale copies
+with and without a voice snapshot, including interrupted import and retry.
+With fake launchctl, failed staging and failed unload preserved the old
+configuration, a slow stop delayed publication and an interrupted
+bootstrap retried successfully. No real launch jobs or installs were used.
+
 ### Promotion prerequisite
 
-Retire all running readable senders and drain their buffered attempts before
-declaring the protected path active. In particular, changing the relay first
+Life must replace the old worker automatically on each host. No user
+should have to stop a job. Before declaring the protected path active,
+the release operator must remove old relay instances from ingress,
+allow outstanding requests to finish or terminate them, and confirm
+that only the protected image serves traffic. The relay has no durable
+queue. Old in-memory requests can still retry after a host timeout.
+Treat requests already issued to the relay or Apple as exposed even if
+they fail. Count sends newly authorized after handoff separately. In particular, changing the relay first
 still lets a readable request reach it. Direct Apple sends bypass it. A
 phone-first update cannot stop the old host from using a stored token.
 Keep the host, voice worker, reader and relay together in the candidate.
@@ -323,8 +361,9 @@ On Windows the supervisor waits for its children before handing off and
 restarts unchanged on failure. On a phone-driven Mac update the supervisor
 drains, then LifeProcesses.clear unloads jobs and waits for exit before
 handoff. A Mac desktop Sparkle install lacks that recovery transaction.
-Verify the old worker has stopped there too. A changed build refreshes the
-voice job arguments, but this alone cannot cancel a previously authorized
+The supervisor refreshes the voice server job on launch and retries
+a failed refresh. Confirm the previous job is gone before publishing
+the new job configuration. This cannot cancel a previously authorized
 request. Never start a restored old system online with old credentials.
 That whole-machine rollback bypasses Life's updater and backup exclusions.
 For recovery, first stop its jobs and install the protected build offline.

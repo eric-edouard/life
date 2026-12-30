@@ -1,6 +1,14 @@
 import { Database } from "bun:sqlite";
 import { beforeEach, onTestFinished, expect, spyOn, test } from "bun:test";
-import { existsSync, readFileSync, mkdirSync } from "node:fs";
+import {
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+  existsSync,
+  readFileSync,
+  mkdirSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 
 import { Hono } from "hono";
@@ -19,6 +27,7 @@ import {
   readOAuthState,
   updateOAuthState,
 } from "../connector/oauth-store";
+import { isBeforeWriteBoundary } from "../updates/recovery-handshake";
 import vector from "./activity-direct.fixture.json";
 import type { Admitted } from "./auth";
 import { liveActivityRoutes } from "./live-activity-routes";
@@ -270,7 +279,7 @@ test("GET /paired-phones/status/:clientId enforces loopback host, no Origin, and
   ).toBe(403);
 });
 
-function activityChecks() {
+function activityChecks(before?: () => boolean) {
   const secret = "paired-test";
   const host = `127.0.0.1:${LOCAL_PORT}`;
   const local = () =>
@@ -283,7 +292,8 @@ function activityChecks() {
       undefined,
       undefined,
       undefined,
-      { refusal: keyRefusal(secret) }
+      { refusal: keyRefusal(secret) },
+      before
     );
   const askedAt = clock().getTime();
   const inspect = (
@@ -311,6 +321,65 @@ function activityChecks() {
   const id = "phone-client-1";
   return { secret, host, local, askedAt, inspect, id };
 }
+
+test("activity receipts and dismissals wait for the recovery watcher to acknowledge the changed shape", async () => {
+  const state = mkdtempSync(join(tmpdir(), "activity-update-"));
+  onTestFinished(() => rmSync(state, { recursive: true, force: true }));
+  const root = join(state, "host-update");
+  const attempt = "11111111-2222-4333-8444-777777777777";
+  mkdirSync(join(root, attempt), { recursive: true });
+  writeFileSync(
+    join(root, "transaction.json"),
+    JSON.stringify({
+      id: attempt,
+      phase: "preflight",
+      recoveryProtocol: 2,
+      shape: "old",
+      target: "next",
+      targetShape: "new",
+    })
+  );
+  const { inspect, id, local, host, secret } = activityChecks(() =>
+    isBeforeWriteBoundary("next", state)
+  );
+  const app = mountLiveActivity({ clientId: id, extra: { phone: true } }, () =>
+    Promise.resolve(true)
+  );
+  expect(
+    (
+      await app.request("/live-activity-token", {
+        method: "PUT",
+        body: JSON.stringify(REGISTER),
+        headers: { "content-type": "application/json" },
+      })
+    ).status
+  ).toBe(200);
+  const path = join(SECRET_DIRS.activityBindings, sha256Hex(id));
+  const dismissed = join(SECRET_DIRS.activityBindings, "dismissed");
+  const deletion = () =>
+    existsSync(dismissed) ? readFileSync(dismissed, "utf8") : undefined;
+  const before = readFileSync(path, "utf8");
+  const prior = deletion();
+  const claim = () =>
+    inspect(id, { token: TOKEN, askId: attempt, event: "start", sequence: 1 });
+  const dismiss = () =>
+    local().request(`http://${host}/paired-phones/dismiss/${attempt}`, {
+      method: "POST",
+      headers: { host, authorization: `Bearer ${secret}` },
+    });
+  expect((await claim()).status).toBe(503);
+  expect((await dismiss()).status).toBe(503);
+  expect(readFileSync(path, "utf8")).toBe(before);
+  expect(deletion()).toBe(prior);
+  writeFileSync(
+    join(root, attempt, "write-boundary.ack"),
+    JSON.stringify(attempt)
+  );
+  expect(await (await claim()).json()).toMatchObject({ activityKey: KEY });
+  expect(readFileSync(path, "utf8")).not.toBe(before);
+  expect((await dismiss()).status).toBe(204);
+  expect(deletion()).not.toBe(prior);
+});
 
 test("late delivery checks the original and shared answer after the activity cursor closed", async () => {
   const { inspect, id } = activityChecks();
