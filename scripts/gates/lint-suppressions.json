@@ -4015,7 +4015,7 @@
   },
   "apps/server/src/host/site-sign-in/site-sign-in.ts": {
     "life/no-silent-catch": {
-      "count": 5
+      "count": 2
     }
   },
   "apps/server/src/host/status/app-answer.test.ts": {

@@ -6,9 +6,12 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { chromeEnvOf, findSignInBrowser } from "../core/chrome";
+import {
+  chromeEnvOf,
+  findLifeBrowser,
+  findSignInBrowser,
+} from "../core/chrome";
 import { isMac, WINDOWS } from "../core/platform";
-import { findLifeBrowser } from "../host/platform/browser-binary";
 import type { Listen, Send } from "../host/platform/browser-pipe";
 import { pipeOf } from "../host/platform/browser-pipe";
 import {

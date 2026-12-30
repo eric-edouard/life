@@ -4,13 +4,15 @@ import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 
 import { HEADERS, text } from "../connector/connector-http";
+import {
+  listRetainedSessions,
+  revokeRetainedSession,
+} from "../site-sign-in/kept-sign-ins";
 import type { OpRunner } from "../site-sign-in/one-password-op";
 import { defaultOpRunner, scrubOpText } from "../site-sign-in/one-password-op";
 import {
   enterCodeByHisWord,
-  listRetainedSessions,
   listSignInMatchesByHisWord,
-  revokeRetainedSession,
   signInByHisWord,
   signInWithOnePasswordByHisWord,
 } from "../site-sign-in/sign-in-by-his-word";

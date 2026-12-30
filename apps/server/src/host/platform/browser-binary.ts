@@ -3,34 +3,14 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { LIFE_CODE_DIR } from "../../core/paths";
-import type {
-  FindLifeBrowserOptions,
-  VerifyLifeBrowserOptions,
-} from "./browser-platform";
-import {
-  lifeBrowserCandidatesOf,
-  verifyLifeBrowserOutcome,
-} from "./browser-platform";
+import type { VerifyLifeBrowserOptions } from "./browser-platform";
+import { verifyLifeBrowserOutcome } from "./browser-platform";
 
 export type {
-  FindLifeBrowserOptions,
   VerifyBrowserOutcome,
   VerifyLifeBrowserOptions,
 } from "./browser-platform";
-export {
-  lifeBrowserCandidatesOf,
-  verifyLifeBrowserOutcome,
-} from "./browser-platform";
-
-/** First existing isolated browser executable, or undefined when none is installed. Not yet signature-verified. */
-export function findLifeBrowser(
-  options: FindLifeBrowserOptions = {}
-): string | undefined {
-  const exists = options.exists ?? existsSync;
-  return lifeBrowserCandidatesOf(options).find((candidate) =>
-    exists(candidate)
-  );
-}
+export { verifyLifeBrowserOutcome } from "./browser-platform";
 
 /** Verifies the isolated browser executable is signed by its publisher before launching it. Fails closed on timeout or bad signature. */
 export async function verifyLifeBrowser(

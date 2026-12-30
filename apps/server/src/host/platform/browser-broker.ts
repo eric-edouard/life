@@ -8,14 +8,11 @@ import { setTimeout as delay } from "node:timers/promises";
 import { localBrowser, Stagehand } from "@browserbasehq/stagehand";
 import { z } from "zod";
 
+import { findLifeBrowser } from "../../core/chrome";
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import {
-  findLifeBrowser,
-  stagehandExtensionDir,
-  verifyLifeBrowser,
-} from "./browser-binary";
+import { stagehandExtensionDir, verifyLifeBrowser } from "./browser-binary";
 import type { Send } from "./browser-pipe";
 import { pipeOf } from "./browser-pipe";
 import { isolatedBrowserEnvOf, lockProfileDir } from "./browser-platform";

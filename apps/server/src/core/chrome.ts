@@ -2,13 +2,15 @@ import { existsSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { posix, win32 } from "node:path";
 
+import { LIFE_CODE_DIR, LIFE_STATE_DIR } from "./paths";
 import { HOME, WINDOWS } from "./platform";
 import { powershellCommandOf } from "./windows-powershell";
 
-// Verified Google Chrome discovery and minimal spawn environment for credential-bearing sign-in browsers
-// (`host/site-sign-in/site-sign-in.ts` and `host/bridges/sign-in-browser.ts`). Never resolves unsigned
-// browser caches, and verifies the publisher's signature asynchronously before launch. On a PC
-// without Chrome, a bridge's sign-in uses Microsoft Edge under the same check.
+// Where the browsers Life signs in with are, and the minimal environment they start in: Life's own, for websites and
+// public pages (checked in `host/platform/browser-binary.ts`), and verified desktop Google Chrome for a messaging
+// network's window (`host/bridges/sign-in-browser.ts`). Never resolves unsigned browser caches, and verifies the
+// publisher's signature asynchronously before launch. On a PC without Chrome, a bridge's sign-in uses Microsoft Edge
+// under the same check.
 
 const MAC_CHROME_REQUIREMENT =
   '=anchor apple generic and identifier "com.google.Chrome" and certificate leaf[subject.OU] = EQHXZ8M8AV';
@@ -244,4 +246,54 @@ export async function verifyChrome(
       chromePath,
     ])
   );
+}
+
+export interface FindLifeBrowserOptions {
+  codeDir?: string;
+  exists?: (path: string) => boolean;
+  stateDir?: string;
+  windows?: boolean;
+}
+
+/** Life's self-signed Chrome for Testing executable candidates (bundled app copy first, then managed state dir). */
+export function lifeBrowserCandidatesOf(
+  options: FindLifeBrowserOptions = {}
+): string[] {
+  const windows = options.windows ?? WINDOWS;
+  const codeDir = options.codeDir ?? LIFE_CODE_DIR;
+  const stateDir = options.stateDir ?? LIFE_STATE_DIR;
+  if (windows) {
+    return [
+      win32.join(codeDir, "browser", "chrome.exe"),
+      win32.join(stateDir, "browser", "chrome.exe"),
+    ];
+  }
+  return [
+    posix.join(
+      codeDir,
+      "..",
+      "..",
+      "Helpers",
+      "browser",
+      "Google Chrome for Testing.app",
+      "Contents",
+      "MacOS",
+      "Google Chrome for Testing"
+    ),
+    posix.join(
+      stateDir,
+      "browser",
+      "Google Chrome for Testing.app",
+      "Contents",
+      "MacOS",
+      "Google Chrome for Testing"
+    ),
+  ];
+}
+
+/** Life's own browser, or undefined when it isn't installed. Not yet verified (`verifyLifeBrowser`). */
+export function findLifeBrowser(
+  options: FindLifeBrowserOptions = {}
+): string | undefined {
+  return lifeBrowserCandidatesOf(options).find(options.exists ?? existsSync);
 }

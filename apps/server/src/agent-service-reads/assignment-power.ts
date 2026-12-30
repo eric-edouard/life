@@ -241,19 +241,24 @@ export const readAssignmentPower = (
 };
 
 /**
- * Assignment `id`'s power read now from the agent service's store, for a reader outside it (an admin command's last
- * look, `host/acts/`): undefined for no store, no such assignment or a closed one.
+ * Open assignment `id`'s matter and power, read now from the agent service's store, for a reader outside it (an admin
+ * command's last look, `host/acts/`; a kept sign-in's use): undefined for no store, no such assignment or a closed one.
  */
-export const readOpenAssignmentPower = async (
+export const readOpenAssignmentWork = async (
   id: string
-): Promise<AgentPower | undefined> => {
+): Promise<{ matter: string | undefined; power: AgentPower } | undefined> => {
   if (!existsSync(AGENT_SERVICE_STORE)) {
     return undefined;
   }
   const db = openReadOnly(AGENT_SERVICE_STORE);
   try {
     const s = assignmentOf(db, id);
-    return s?.closed_at === null ? await readAssignmentPower(db, s) : undefined;
+    return s?.closed_at === null
+      ? {
+          matter: s.matter_id ?? undefined,
+          power: await readAssignmentPower(db, s),
+        }
+      : undefined;
   } finally {
     db.close();
   }

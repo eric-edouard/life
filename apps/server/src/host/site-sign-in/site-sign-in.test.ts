@@ -4,17 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { isMac, WINDOWS } from "../../core/platform";
-import { canSignInNow } from "../../memory/asks/sign-in-ready";
-import {
-  cleanupProfileAndNotify,
-  isCodeFieldNameOf,
-  signInOnSite,
-} from "./site-sign-in";
+import { cleanupProfileAndNotify } from "./site-browser";
+import { isCodeFieldNameOf, signInOnSite } from "./site-sign-in";
 
-/** Only macOS has codesign: on Linux the check can't finish, and Chrome is refused all the same. */
+/** Only macOS has codesign: on Linux the check can't finish, and the browser is refused all the same. */
 const REFUSED = isMac
-  ? "Reinstall Chrome"
-  : "couldn't finish checking that Chrome comes from Google";
+  ? "isn’t signed by its expected publisher"
+  : "couldn’t finish verifying its browser signature";
 
 const temps: string[] = [];
 const makeTemp = () => {
@@ -41,92 +37,23 @@ describe("a site sign-in's destination and browser guard", () => {
     ).rejects.toThrow("a sign-in goes only to an https site");
   });
 
-  test("respects passed windows option in default verify instead of hostPlatform.windows", async () => {
-    const dir = makeTemp();
-    const fake = join(dir, "chrome.exe");
-    writeFileSync(fake, "not-a-signed-binary");
-    chmodSync(fake, 0o755);
-
-    // Passing the opposite platform forces the other verifier (PowerShell on macOS/Linux, codesign on Windows),
-    // which is absent here and rejects with "couldn't finish checking" rather than the host platform's verifier.
-    await expect(
-      signInOnSite({
-        chromePath: fake,
-        password: "synthetic-Pa55",
-        url: "https://example.com/login",
-        windows: !WINDOWS,
-      })
-    ).rejects.toThrow("couldn't finish checking that Chrome comes from Google");
-  });
-
-  test("rejects an unsigned substitute binary before spawning Chrome", async () => {
-    if (WINDOWS) {
-      return;
-    }
-    const dir = makeTemp();
-    const marker = join(dir, "ran");
-    const fake = join(dir, "Google Chrome");
-    writeFileSync(fake, `#!/bin/sh\necho ran > "${marker}"\n`);
-    chmodSync(fake, 0o755);
-
-    await expect(
-      signInOnSite({
-        chromePath: fake,
-        password: "synthetic-Pa55",
-        url: "https://example.com/login",
-        windows: false,
-      })
-    ).rejects.toThrow(REFUSED);
-    expect(await Bun.file(marker).exists()).toBe(false);
-  });
-
-  test("accepts Edge-only Windows in canSignInNow and passes name Edge to verifyChrome", async () => {
-    const edgeOnly = {
-      env: { ProgramFiles: "C:\\Program Files" },
-      exists: (path: string) => path.endsWith("msedge.exe"),
-    };
-    expect(canSignInNow({ ...edgeOnly, windows: true })).toBe(true);
-    expect(canSignInNow({ ...edgeOnly, windows: false })).toBe(false);
-
-    const dir = makeTemp();
-    const fakeEdge = join(dir, "msedge.exe");
-    writeFileSync(fakeEdge, "not-a-signed-binary");
-    chmodSync(fakeEdge, 0o755);
-
-    const verified: { name: "Chrome" | "Edge"; path: string }[] = [];
-    await expect(
-      signInOnSite({
-        findBrowser: () => ({ name: "Edge", path: fakeEdge }),
-        password: "synthetic-Pa55",
-        url: "https://example.com/login",
-        verify: (path, name) => {
-          verified.push({ name, path });
-          throw new Error("stop-after-verify");
-        },
-        windows: true,
-      })
-    ).rejects.toThrow("stop-after-verify");
-    expect(verified).toEqual([{ name: "Edge", path: fakeEdge }]);
-  });
-
   test.skipIf(WINDOWS)(
-    "default verifyChrome checks Microsoft publisher when Edge is discovered on Windows",
+    "refuses a browser that isn't Life's before starting it",
     async () => {
       const dir = makeTemp();
-      const fakeEdge = join(dir, "msedge.exe");
-      writeFileSync(fakeEdge, "not-a-signed-binary");
-      chmodSync(fakeEdge, 0o755);
+      const marker = join(dir, "ran");
+      const fake = join(dir, "Google Chrome for Testing");
+      writeFileSync(fake, `#!/bin/sh\necho ran > "${marker}"\n`);
+      chmodSync(fake, 0o755);
 
       await expect(
         signInOnSite({
-          findBrowser: () => ({ name: "Edge", path: fakeEdge }),
+          browserPath: fake,
           password: "synthetic-Pa55",
           url: "https://example.com/login",
-          windows: true,
         })
-      ).rejects.toThrow(
-        "couldn't finish checking that Edge comes from Microsoft"
-      );
+      ).rejects.toThrow(REFUSED);
+      expect(await Bun.file(marker).exists()).toBe(false);
     }
   );
 });

@@ -17,13 +17,13 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { WINDOWS } from "../../core/platform";
 import { SECRET_DIRS } from "../../core/secret";
-import { lockProfileDir } from "./browser-platform";
+import { keepOutOfBackups, lockProfileDir } from "./browser-platform";
 
-// Persistent opt-in browser profiles for Life's isolated Stagehand browser (D05).
+// The sign-ins he chose to keep ("Stay signed in"), each a profile folder of Life's own browser (D05).
 // Owner rulings of 30 Dec 2026:
 // - Persist explicitly opted-in account sessions as long as needed (no Life-imposed idle timeout).
 // - Accept Life's existing same-user threat boundary for retained profiles (mode 0o700 / 0o600 under
-//   `LIFE_STATE_DIR/browser-profiles/`, excluded from backups, exports, sync and git, single-writer lease,
+//   `LIFE_STATE_DIR/browser-profiles/`, excluded from every backup (Time Machine too), export, sync and git, single-writer lease,
 //   private CDP pipe).
 // Never stores passwords or cookies in the registry; revocation denies new leases, closes active sessions,
 // deletes the entire opaque profile folder, and leaves `state: "revoking"` if deletion is still pending.
@@ -66,6 +66,16 @@ export interface BrowserProfileStoreOptions {
 
 const REGISTRY_FILE = "registry.json";
 const CLEANUP_RETRIES = 5;
+
+/** Another browser holds this profile now: it frees when that one closes. */
+export class ProfileInUse extends Error {}
+
+/** Whether `a` and `b` keep the same person signed in to the same site. */
+const isSameSignIn = (
+  a: Pick<BrowserProfileRecord, "account" | "origin">,
+  b: Pick<BrowserProfileRecord, "account" | "origin">
+): boolean =>
+  a.origin === b.origin && a.account.toLowerCase() === b.account.toLowerCase();
 
 const canonicalOriginOf = (rawUrl: string): string => {
   const parsed = new URL(rawUrl);
@@ -158,30 +168,14 @@ export class BrowserProfileStore {
     });
   }
 
-  /** Finds an active retained profile for the exact HTTPS `(origin, account)` pair. */
-  async findActive(
-    urlOrOrigin: string,
-    account: string
-  ): Promise<BrowserProfileRecord | undefined> {
-    const origin = canonicalOriginOf(urlOrOrigin);
-    const trimmed = account.trim();
-    const profiles = await this.readRegistry();
-    return profiles.find(
-      (p) =>
-        p.state === "active" && p.origin === origin && p.account === trimmed
-    );
-  }
-
   /**
-   * Creates (or returns existing active) opted-in retained profile for an exact HTTPS `(origin, account)`.
-   * Pass `initialState: "pending"` during a sign-in flow so incomplete/abandoned sign-ins never appear as `"active"`
-   * until `activate(id)` is called after sign-in succeeds.
+   * Creates a profile for one sign-in to an exact HTTPS origin, `"pending"` until `activate(id)`: an abandoned sign-in is
+   * never listed or read. A sign-in kept before stays in use until then. Refused where backups can't be kept from it.
    */
   async enroll(
     urlOrOrigin: string,
     account: string,
-    createdByRef?: string,
-    initialState: "active" | "pending" = "active"
+    createdByRef?: string
   ): Promise<BrowserProfileRecord> {
     const origin = canonicalOriginOf(urlOrOrigin);
     const trimmed = account.trim();
@@ -190,13 +184,6 @@ export class BrowserProfileStore {
     }
     return await this.withRegistryLock(async () => {
       const profiles = await this.readRegistry();
-      const existing = profiles.find(
-        (p) =>
-          p.state === "active" && p.origin === origin && p.account === trimmed
-      );
-      if (existing !== undefined) {
-        return existing;
-      }
       const now = clock().toISOString();
       const record: BrowserProfileRecord = {
         account: trimmed,
@@ -207,10 +194,11 @@ export class BrowserProfileStore {
         id: `prof_${randomBytes(12).toString("hex")}`,
         lastUsedAt: now,
         origin,
-        state: initialState,
+        state: "pending",
       };
       const dir = this.profileDir(record.id);
       await this.ensureBaseDir();
+      await keepOutOfBackups(this.baseDir);
       await mkdir(dir, { recursive: true });
       await lockProfileDir(dir);
       await this.writeRegistry([...profiles, record]);
@@ -218,24 +206,45 @@ export class BrowserProfileStore {
     });
   }
 
-  /** Promotes a `"pending"` profile to `"active"` once sign-in succeeds (no-op if already active or revoking). */
-  activate(profileId: string): Promise<boolean> {
-    return this.withRegistryLock(async () => {
+  /**
+   * Keeps a `"pending"` profile once its sign-in succeeded, in the place of any kept before for the same site and account,
+   * which are wiped. False when it was signed out meanwhile.
+   */
+  async activate(profileId: string): Promise<boolean> {
+    const replaced = await this.withRegistryLock(async () => {
       const profiles = await this.readRegistry();
       const record = profiles.find((p) => p.id === profileId);
       if (record === undefined || record.state === "revoking") {
-        return false;
+        return undefined;
       }
-      if (record.state === "active") {
-        return true;
-      }
-      await this.writeRegistry(
-        profiles.map((p) =>
-          p.id === profileId ? { ...p, state: "active" as const } : p
-        )
+      const older = profiles.filter(
+        (p) =>
+          p.id !== profileId && p.state === "active" && isSameSignIn(p, record)
       );
-      return true;
+      await this.writeRegistry(
+        profiles.map((p) => {
+          if (p.id === profileId) {
+            return { ...p, state: "active" as const };
+          }
+          return older.includes(p) ? { ...p, state: "revoking" as const } : p;
+        })
+      );
+      return older;
     });
+    for (const { id } of replaced ?? []) {
+      await this.revoke(id);
+    }
+    return replaced !== undefined;
+  }
+
+  /** The profile sign-in card `ref` created, kept or still being kept. */
+  async readByCreatedRef(
+    ref: string
+  ): Promise<BrowserProfileRecord | undefined> {
+    const profiles = await this.readRegistry();
+    return profiles.findLast(
+      (p) => p.createdByRef === ref && p.state !== "revoking"
+    );
   }
 
   /**
@@ -253,7 +262,7 @@ export class BrowserProfileStore {
         throw new Error("Retained browser session is no longer active.");
       }
       if (this.activeLeases.has(profileId)) {
-        throw new Error(
+        throw new ProfileInUse(
           "Another task is already using this retained browser session."
         );
       }
@@ -373,37 +382,14 @@ export class BrowserProfileStore {
     return { deleted: true, pending: false };
   }
 
-  /** Promotes any `"pending"` profile created by `ref` to `"active"` once sign-in succeeds. */
-  activateByCreatedRef(ref: string): Promise<number> {
-    return this.withRegistryLock(async () => {
-      const profiles = await this.readRegistry();
-      let activated = 0;
-      const next = profiles.map((p) => {
-        if (p.createdByRef === ref && p.state === "pending") {
-          activated += 1;
-          return { ...p, state: "active" as const };
-        }
-        return p;
-      });
-      if (activated > 0) {
-        await this.writeRegistry(next);
-      }
-      return activated;
-    });
-  }
-
-  /** Revokes any retained profile originally created by sign-in card `ref` (survives restarts and Chrome exits). */
-  async revokeByCreatedRef(ref: string): Promise<number> {
+  /** Revokes any retained profile originally created by sign-in card `ref` (survives restarts and browser exits), and names them. */
+  async revokeByCreatedRef(ref: string): Promise<string[]> {
     const profiles = await this.readRegistry();
-    const matches = profiles.filter((p) => p.createdByRef === ref);
-    let revoked = 0;
-    for (const p of matches) {
-      const result = await this.revoke(p.id);
-      if (result.deleted) {
-        revoked += 1;
-      }
+    const ids = profiles.filter((p) => p.createdByRef === ref).map((p) => p.id);
+    for (const id of ids) {
+      await this.revoke(id);
     }
-    return revoked;
+    return ids;
   }
 
   /** Retries deletion of any profiles left in `"revoking"` or abandoned `"pending"` state (e.g. after a lock or restart). */
