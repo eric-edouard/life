@@ -9,7 +9,6 @@
 	<key>keychain-access-groups</key>
 	<array>
 		<string>$(AppIdentifierPrefix)$(PHONE_BUNDLE_ID).widgets</string>
-		<string>$(AppIdentifierPrefix)$(PHONE_BUNDLE_ID).live-activity</string>
 	</array>
 </dict>
 </plist>
