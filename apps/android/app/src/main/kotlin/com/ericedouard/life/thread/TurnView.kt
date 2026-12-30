@@ -787,7 +787,7 @@ private fun HandedRows(
     onUndo: suspend (String) -> String?,
 ) {
     val now by produceState(Instant.now(), handed) {
-        while (handed.any { it.running || it.waitUntil != null }) {
+        while (handed.any { (it.matter != null && it.running) || it.waitUntil != null }) {
             value = Instant.now()
             delay(60_000)
         }
@@ -801,6 +801,10 @@ private fun HandedRows(
     var undoing by remember { mutableStateOf(emptySet<String>()) }
     var failures by remember { mutableStateOf(emptyMap<String, String>()) }
     rows.forEach { (work, standing) ->
+        if (work.matter == null && (work.running || standing == "Starting soon")) {
+            WorkingStepLine(work.title)
+            return@forEach
+        }
         val isUndoing = work.kind in undoing
         val left = if (isUndoing) null else work.left(now)
         val showUndo = canUndo && work.running && !isUndoing && work.kind.isNotEmpty()

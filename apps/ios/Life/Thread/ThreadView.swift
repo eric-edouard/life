@@ -1220,7 +1220,7 @@ private struct EntryView: View {
 
     private var handedItems: [ThreadWireEntry.Handed] { (entry.handed ?? []).filter { $0.presentation != nil } }
     private var hasRunningHanded: Bool {
-        handedItems.contains { $0.presentation == .underWay || $0.waitUntil != nil }
+        handedItems.contains { ($0.matter != nil && $0.presentation == .underWay) || $0.waitUntil != nil }
     }
     private var handedRows: some View {
         ForEach(Array(handedItems.enumerated()), id: \.offset) { offset, work in handedRow(work, offset: offset) }
@@ -1229,41 +1229,46 @@ private struct EntryView: View {
     @ViewBuilder
     private func handedRow(_ work: ThreadWireEntry.Handed, offset: Int) -> some View {
         if let presentation = work.presentation(at: reachability.now()) {
-            let isUndoing = undoingHanded.contains(work.kind)
-            let style: (state: ItemState, line: String?) =
-                switch presentation {
-                case .underWay: (.underWay(progress: line(of: work).0, estimate: line(of: work).1), nil)
-                case .assigned: (.queued, "Starting soon")
-                case .waiting(let label): (.queued, label)
-                case .waitingOnSomeone(let label): (.waitingOnSomeone, label)
-                case .settled(let label): (.settled, label)
-                case .stopped(let outcome): (.undone(outcome), nil)
-                case .status(let label): (.needsYou, label)
-                }
-            let canUndo = presentation == .underWay && entry.entry != nil && work.kind != .unknown
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                ThreadItemRow(
-                    title: work.title, state: style.state, icon: icon(of: work),
-                    face: work.provider.map { .provider($0) }, line: style.line,
-                    canFold: false, isInteractive: work.matter != nil,
-                    trailingAction: canUndo
-                        ? (
-                            isUndoing ? UICopy.undoing : GlanceCopy.undo, isUndoing,
-                            {
-                                guard !undoingHanded.contains(work.kind) else { return }
-                                undoingHanded.insert(work.kind)
-                                handedFailure.removeValue(forKey: work.kind)
-                                Task {
-                                    let why = await thread.stopHanded(entry.id, kind: work.kind)
-                                    undoingHanded.remove(work.kind)
-                                    if let why { handedFailure[work.kind] = why }
+            if work.matter == nil, presentation == .underWay || presentation == .assigned {
+                StepsLine(verb: work.title, what: "", stage: .thinking)
+                    .appears(Motion.fade)
+            } else {
+                let isUndoing = undoingHanded.contains(work.kind)
+                let style: (state: ItemState, line: String?) =
+                    switch presentation {
+                    case .underWay: (.underWay(progress: line(of: work).0, estimate: line(of: work).1), nil)
+                    case .assigned: (.queued, "Starting soon")
+                    case .waiting(let label): (.queued, label)
+                    case .waitingOnSomeone(let label): (.waitingOnSomeone, label)
+                    case .settled(let label): (.settled, label)
+                    case .stopped(let outcome): (.undone(outcome), nil)
+                    case .status(let label): (.needsYou, label)
+                    }
+                let canUndo = presentation == .underWay && entry.entry != nil && work.kind != .unknown
+                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                    ThreadItemRow(
+                        title: work.title, state: style.state, icon: icon(of: work),
+                        face: work.provider.map { .provider($0) }, line: style.line,
+                        canFold: false, isInteractive: work.matter != nil,
+                        trailingAction: canUndo
+                            ? (
+                                isUndoing ? UICopy.undoing : GlanceCopy.undo, isUndoing,
+                                {
+                                    guard !undoingHanded.contains(work.kind) else { return }
+                                    undoingHanded.insert(work.kind)
+                                    handedFailure.removeValue(forKey: work.kind)
+                                    Task {
+                                        let why = await thread.stopHanded(entry.id, kind: work.kind)
+                                        undoingHanded.remove(work.kind)
+                                        if let why { handedFailure[work.kind] = why }
+                                    }
                                 }
-                            }
-                        ) : nil,
-                    flashesOnChange: false, toggle: { open(work, from: offset) }, detail: { EmptyView() }
-                ).pageZoomSource(zoomID(zoomScope, "\(offset)"))
-                if let failure = handedFailure[work.kind] {
-                    SettingsFailure(text: failure)
+                            ) : nil,
+                        flashesOnChange: false, toggle: { open(work, from: offset) }, detail: { EmptyView() }
+                    ).pageZoomSource(zoomID(zoomScope, "\(offset)"))
+                    if let failure = handedFailure[work.kind] {
+                        SettingsFailure(text: failure)
+                    }
                 }
             }
         }

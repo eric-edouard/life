@@ -175,8 +175,17 @@ test("a main session turn leaves no scheduled job behind: one that planned its o
   }
 });
 
-test("a worker's session is never kept, however quiet", async () => {
-  expect(await unloadsAfter({}, { isMainSession: false })).toBe(1);
+test("a healthy quiescent full-power worker stays warm; reads and non-quiescent workers unload", async () => {
+  expect(await unloadsAfter({}, { isMainSession: false })).toBe(0);
+  expect(await unloadsAfter({}, { isMainSession: false, power: "reads" })).toBe(
+    1
+  );
+  expect(
+    await unloadsAfter(
+      { providerThreads: [{ ...THREAD, pendingBackgroundTasks: ["bg_1"] }] },
+      { isMainSession: false }
+    )
+  ).toBe(1);
 });
 
 test("main-session status settles immediately on turn end, survives post-turn stop interrupt, preserves same-session context on next send, and clears on fresh session", async () => {

@@ -357,9 +357,9 @@ export async function runT3Turn(
       waitMs: deps.promptSuggestionWaitMs ?? 5000,
     });
     // Disarm host MCP doors immediately (aborting any open relay and reporting quiescence), then keep a healthy
-    // full-power main-session turn warm when nothing of it is left. Only a turn that left something, or may have, is
-    // stopped, then unloaded: a stop right after a run rewrites it as interrupted, and T3 then drops the compacted copy
-    // it is making beside the session (28 Dec 2026).
+    // full-power turn warm when nothing of it is left (workers keep T3's 2-minute idle timeout; main keeps 20 min).
+    // Only a turn that left something, or may have, is stopped, then unloaded: a stop right after a run rewrites it
+    // as interrupted, and T3 then drops the compacted copy it is making beside the session (28 Dec 2026).
     const done = (
       r.client.disarmMcpDoors
         ? r.client.disarmMcpDoors(threadId).catch((error: unknown) => {
@@ -371,8 +371,8 @@ export async function runT3Turn(
     )
       .then(async (quiescence) => {
         const isClean = () =>
-          agent.isMainSession === true &&
           agent.power === "full" &&
+          agent.pluginChat !== true &&
           end.ok &&
           !isStopping &&
           quiescence.inFlightAtDisarm === 0 &&
