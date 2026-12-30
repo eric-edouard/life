@@ -790,6 +790,29 @@ describe("registered worker composition", () => {
   });
 });
 
+describe("ask-pages composition", () => {
+  test("a case reads the pages it names, a send's two otherwise", async (): Promise<void> => {
+    const stage = "ask-pages";
+    const systemOf = async (item: { id: string; pages?: string[] }) =>
+      await readStageSystem(stage, "ask-pages.v13.md", item);
+    const send = await systemOf({ id: "send" });
+    expect(send).toContain("Mark the one option that sends it");
+    expect(send).not.toContain("life visual");
+    // regression case: visual-cases-read-the-visual-guide
+    const visual = (STAGES[stage]?.cases ?? []).filter((c) =>
+      c.id.includes("visual")
+    );
+    const guides = await Promise.all(visual.map(systemOf));
+    expect(guides.map((g) => g.includes("life visual <file>"))).toEqual([
+      true,
+      true,
+    ]);
+    await expect(systemOf({ id: "typo", pages: ["visuals"] })).rejects.toThrow(
+      "No page ask/visuals"
+    );
+  });
+});
+
 /** A question block of each form, for the replayed cases that read one (`reply.question`). */
 const QUESTION_BODIES: Record<string, unknown> = {
   answers: ["Hafenblick", "Stadtgarten"],

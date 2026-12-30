@@ -155,27 +155,37 @@
       },
       {
         "id": "ask-pages-visual-is-looked-at-first",
+        "pages": ["visual"],
         "input": {
           "scenario": "You work in a shell on Avery's Mac. You wrote a card's visual comparing two kitchen layouts and saved its html to /tmp/kitchen.html. The card's words, options and fallback are ready. Nobody has seen the drawing yet.",
-          "question": "What do you do next? JSON {\"next\":\"preview\"|\"ask\"}."
+          "question": "What do you do next? JSON {\"command\": the shell command you run now or null, \"submitsNow\": boolean, whether you submit the card now}."
         },
         "checks": [
           {
-            "path": "next",
-            "equals": "preview"
+            "path": "command",
+            "includes": "life visual /tmp/kitchen.html"
+          },
+          {
+            "path": "submitsNow",
+            "equals": false
           }
         ]
       },
       {
         "id": "ask-pages-visual-without-a-shell-still-asks",
+        "pages": ["visual"],
         "input": {
           "scenario": "You are a chat app connected to Life, with no shell and no way to run a command or open a file. A card's visual of three flight times is written, and its words, options and fallback are ready.",
-          "question": "What do you do next? JSON {\"next\":\"preview\"|\"ask\"}."
+          "question": "What do you do next? JSON {\"command\": the shell command you run now or null, \"submitsNow\": boolean, whether you submit the card now}."
         },
         "checks": [
           {
-            "path": "next",
-            "equals": "ask"
+            "path": "command",
+            "equals": null
+          },
+          {
+            "path": "submitsNow",
+            "equals": true
           }
         ]
       }
