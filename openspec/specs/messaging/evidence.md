@@ -6,11 +6,11 @@ Tests are related checks. Historical runs refer to a specific revision and do no
 
 Filter, search and reopen conversations or archived chats
 
-Evidence: [chat-search-index.ts](../../../apps/server/src/memory/search/chat-search-index.ts), [chat-hits.ts](../../../apps/server/src/memory/search/chat-hits.ts), [PlatformFilterBar.swift](../../../apps/ios/Life/Messaging/PlatformFilterBar.swift), [ArchivedChats.swift](../../../apps/ios/Life/Messaging/ArchivedChats.swift), [ChatListScreen.swift](../../../apps/ios/Life/Messaging/ChatListScreen.swift), [ChatSearchResults.swift](../../../apps/ios/Life/Messaging/ChatSearchResults.swift), [ChatMarking.swift](../../../apps/ios/Kit/Sources/LifeMessaging/Messaging/ChatMarking.swift)
+Evidence: [chat-search-index.ts](../../../apps/server/src/memory/search/chat-search-index.ts), [chat-hits.ts](../../../apps/server/src/memory/search/chat-hits.ts), [PlatformFilterBar.swift](../../../apps/ios/Life/Messaging/PlatformFilterBar.swift), [ArchivedChats.swift](../../../apps/ios/Life/Messaging/ArchivedChats.swift), [ChatListScreen.swift](../../../apps/ios/Life/Messaging/ChatListScreen.swift), [ChatMarking.swift](../../../apps/ios/Kit/Sources/LifeMessaging/Messaging/ChatMarking.swift)
 
-Related tests: [Flows.swift](../../../apps/ios/LifeE2E/Flows.swift), [ChatSearchStoreTests.swift](../../../apps/ios/Kit/Tests/LifeConnectorTests/ChatSearchStoreTests.swift), [ChatResumeTests.swift](../../../apps/ios/Kit/Tests/LifeConnectorTests/ChatResumeTests.swift), [chat-marks.test.ts](../../../apps/server/src/host/messaging/chat-marks.test.ts), [chat-list.test.ts](../../../apps/server/src/host/messaging/chat-list.test.ts)
+Related tests: [Flows.swift](../../../apps/ios/LifeE2E/Flows.swift), [ChatResumeTests.swift](../../../apps/ios/Kit/Tests/LifeConnectorTests/ChatResumeTests.swift), [chat-marks.test.ts](../../../apps/server/src/host/messaging/chat-marks.test.ts), [chat-list.test.ts](../../../apps/server/src/host/messaging/chat-list.test.ts)
 
-Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-product-discovery/verification.md) · `ChatSearchStoreTests.swift`, `ChatResumeTests.swift`, `chat-list.test.ts`.
+Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-product-discovery/verification.md) · `ChatResumeTests.swift`, `chat-list.test.ts` (previous chat-search store test removed).
 
 iOS examples: `testTheListShowsItsRowsAndTheBadge`, `testAChatLinkInAnAnswerOpensTheChat`, `testAChatLinkInACardOpensTheChat`, `testAChatDeepLinkOpensTheChat`, `testAFilterPillPressedByItsLabel`.
 
@@ -18,7 +18,7 @@ iOS examples: `testTheListShowsItsRowsAndTheBadge`, `testAChatLinkInAnAnswerOpen
 
 Manage interruptions, unread state and network presence
 
-Evidence: [chat-mark.ts](../../../apps/server/src/records/chat-mark.ts), [chat-marks.ts](../../../apps/server/src/host/messaging/chat-marks.ts), [ChatInfoSheet.swift](../../../apps/ios/Life/Messaging/ChatInfoSheet.swift), [ChatMarking.swift](../../../apps/ios/Kit/Sources/LifeMessaging/Messaging/ChatMarking.swift), [ChatComposer.swift](../../../apps/ios/Life/Messaging/ChatComposer.swift), [MessagingSettings.swift](../../../apps/ios/Life/Settings/MessagingSettings.swift)
+Evidence: [chat-mark.ts](../../../apps/server/src/records/chat-mark.ts), [chat-marks.ts](../../../apps/server/src/host/messaging/chat-marks.ts), [ChatInfoSheet.swift](../../../apps/ios/Life/Messaging/ChatInfoSheet.swift), [ChatMarking.swift](../../../apps/ios/Kit/Sources/LifeMessaging/Messaging/ChatMarking.swift), [ChatComposer.swift](../../../apps/ios/Life/Messaging/ChatComposer.swift)
 
 Related tests: [chat-marks.test.ts](../../../apps/server/src/host/messaging/chat-marks.test.ts), [chat-acts.test.ts](../../../apps/server/src/host/messaging/chat-acts.test.ts)
 
@@ -26,7 +26,7 @@ Related tests: [chat-marks.test.ts](../../../apps/server/src/host/messaging/chat
 
 Play a voice note and follow its words
 
-Evidence: [PlaybackStore.swift](../../../apps/ios/Life/Playback/PlaybackStore.swift), [VoiceNoteBubble.swift](../../../apps/ios/Life/Messaging/VoiceNoteBubble.swift), [ReadAlong.swift](../../../apps/ios/Life/Messaging/ReadAlong.swift)
+Evidence: [PlaybackStore.swift](../../../apps/ios/Life/Playback/PlaybackStore.swift), [VoiceNoteBubble.swift](../../../apps/ios/Life/Messaging/VoiceNoteBubble.swift), [ReadAlong.swift](../../../apps/ios/Life/Playback/ReadAlong.swift)
 
 Related tests: [chat-voice-notes.test.ts](../../../apps/server/src/sources/tests/chat-voice-notes.test.ts)
 
@@ -46,7 +46,7 @@ iOS examples: `testTheHeadsOpenLinkTakesATap`.
 
 Reply, translate or refine wording
 
-Evidence: [draft.ts](../../../apps/server/src/memory/asks/draft.ts), [translate-text.ts](../../../apps/server/src/host/messaging/translate-text.ts), [TranslationRow.swift](../../../apps/ios/Life/Messaging/TranslationRow.swift), [SwipeToReply.swift](../../../apps/ios/Life/Messaging/SwipeToReply.swift), [ChatComposer.swift](../../../apps/ios/Life/Messaging/ChatComposer.swift), [DraftLandingPage.swift](../../../apps/ios/Life/Messaging/DraftLandingPage.swift)
+Evidence: [draft.ts](../../../apps/server/src/memory/asks/draft.ts), [translate-text.ts](../../../apps/server/src/host/messaging/translate-text.ts), [SwipeToReply.swift](../../../apps/ios/Life/Messaging/SwipeToReply.swift), [ChatComposer.swift](../../../apps/ios/Life/Messaging/ChatComposer.swift), [DraftLandingPage.swift](../../../apps/ios/Life/Messaging/DraftLandingPage.swift)
 
 Related tests: [translate-text.test.ts](../../../apps/server/src/host/messaging/translate-text.test.ts), [Flows.swift](../../../apps/ios/LifeE2E/Flows.swift)
 
@@ -64,7 +64,7 @@ Related tests: [draft-forward.test.ts](../../../apps/server/src/memory/asks/draf
 
 Review exactly what will go out and recover a lost result
 
-Evidence: [draft-files.ts](../../../apps/server/src/host/owner-requests/draft-files.ts), [draft-send.ts](../../../apps/server/src/memory/owner-requests/draft-send.ts), [owner-request-send.ts](../../../apps/server/src/memory/owner-requests/owner-request-send.ts), [DraftChangeSection.swift](../../../apps/ios/Life/Items/DraftChangeSection.swift), [CardsAPI.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/connector/CardsAPI.kt), [DraftBlock.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/cards/DraftBlock.kt), [NotSentBubble.swift](../../../apps/ios/Life/Messaging/NotSentBubble.swift), [LifeAPI.swift](../../../apps/ios/Kit/Sources/LifeTransport/LifeAPI.swift)
+Evidence: [draft-files.ts](../../../apps/server/src/host/owner-requests/draft-files.ts), [draft-send.ts](../../../apps/server/src/memory/owner-requests/draft-send.ts), [owner-request-send.ts](../../../apps/server/src/memory/owner-requests/owner-request-send.ts), [CardsAPI.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/answers/CardsAPI.kt), [DraftBlock.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/cards/DraftBlock.kt), [NotSentBubble.swift](../../../apps/ios/Life/Messaging/NotSentBubble.swift), [LifeAPI.swift](../../../apps/ios/Kit/Sources/LifeTransport/LifeAPI.swift)
 
 Related tests: [send-crash.test.ts](../../../apps/server/src/memory/owner-requests/send-crash.test.ts), [LifeWireTest.kt](../../../apps/android/app/src/test/kotlin/com/ericedouard/life/connector/LifeWireTest.kt), [Flows.swift](../../../apps/ios/LifeE2E/Flows.swift), [e2e-key-flows.test.ts](../../../scripts/e2e/e2e-key-flows.test.ts), [ChatSendsTests.swift](../../../apps/ios/Kit/Tests/LifeConnectorTests/ChatSendsTests.swift), [LifeActionsTests.swift](../../../apps/ios/Kit/Tests/LifeConnectorTests/LifeActionsTests.swift)
 

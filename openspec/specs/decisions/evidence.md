@@ -26,8 +26,6 @@ Related tests: [DictationPressTests.swift](../../../apps/ios/Kit/Tests/FieldDict
 
 Show a phrase to someone or play it in their language
 
-Evidence: [PhraseBlock.swift](../../../apps/ios/Life/Blocks/PhraseBlock.swift)
-
 Related tests: [Flows.swift](../../../apps/ios/LifeE2E/Flows.swift)
 
 iOS examples: `testPhraseFillsItsTurn`.
@@ -60,7 +58,7 @@ Case notes: [Reconciliation](../../../docs/research/2026-12-12-product-discovery
 
 Answer a current question and reject a superseded one
 
-Evidence: [answer-owner-request.ts](../../../apps/server/src/memory/needs-owner/answer-owner-request.ts), [CardRoute.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/cards/CardRoute.kt), [CardsAPI.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/connector/CardsAPI.kt), [owner-request-tools.ts](../../../apps/server/src/host/http/tools/owner-request-tools.ts), [LifeAPI.swift](../../../apps/ios/Kit/Sources/LifeTransport/LifeAPI.swift)
+Evidence: [answer-owner-request.ts](../../../apps/server/src/memory/needs-owner/answer-owner-request.ts), [CardRoute.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/cards/CardRoute.kt), [CardsAPI.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/answers/CardsAPI.kt), [owner-request-tools.ts](../../../apps/server/src/host/http/tools/owner-request-tools.ts), [LifeAPI.swift](../../../apps/ios/Kit/Sources/LifeTransport/LifeAPI.swift)
 
 Related tests: [answer-stale-revision.test.ts](../../../apps/server/src/host/owner-requests/answer-stale-revision.test.ts), [Flows.swift](../../../apps/ios/LifeE2E/Flows.swift), [owner-request-tools.test.ts](../../../apps/server/src/host/http/tools/owner-request-tools.test.ts), [e2e-key-flows.test.ts](../../../scripts/e2e/e2e-key-flows.test.ts)
 

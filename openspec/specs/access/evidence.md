@@ -16,7 +16,7 @@ Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-p
 
 Pair a phone and recover a failed attempt
 
-Evidence: [OnboardingStore.swift](../../../apps/ios/Life/Onboarding/OnboardingStore.swift), [PairingSheet.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/pairing/PairingSheet.kt), [QRScannerView.swift](../../../apps/ios/Life/Onboarding/QRScannerView.swift), [PairOtherOptionsSheet.swift](../../../apps/ios/Life/Onboarding/PairOtherOptionsSheet.swift), [LinkAction.swift](../../../apps/ios/Kit/Sources/LifeNavigation/Navigation/LinkAction.swift), [Pairing.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/Pairing.kt)
+Evidence: [OnboardingStore.swift](../../../apps/ios/Life/Onboarding/OnboardingStore.swift), [PairingSheet.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/pairing/PairingSheet.kt), [QRScannerView.swift](../../../apps/ios/Life/Onboarding/Phone/QRScannerView.swift), [PairOtherOptionsSheet.swift](../../../apps/ios/Life/Onboarding/PairOtherOptionsSheet.swift), [LinkAction.swift](../../../apps/ios/Kit/Sources/LifeNavigation/Navigation/LinkAction.swift), [Pairing.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/Pairing.kt)
 
 Related tests: [OnboardingFlowMachineTests.swift](../../../apps/ios/Kit/Tests/LifeOnboardingTests/OnboardingFlowMachineTests.swift), [Flows.swift](../../../apps/ios/LifeE2E/Flows.swift), [PairingTest.kt](../../../apps/android/app/src/test/kotlin/com/ericedouard/life/PairingTest.kt)
 
@@ -28,9 +28,9 @@ iOS examples: `testPairByLink`, `testBadPairingKeepsTheOld`, `testNoTabBarUntilP
 
 Connect an assistant or withdraw its access
 
-Evidence: [ConnectedAppsPage.swift](../../../apps/ios/Life/Settings/Areas/ConnectedAppsPage.swift), [MenuBar.swift](../../../apps/mac/Sources/LifeApp/MenuBar.swift), [oauth.ts](../../../apps/server/src/host/http/oauth.ts)
+Evidence: [ConnectedAppsPage.swift](../../../apps/ios/Life/Settings/Areas/ConnectedAppsPage.swift), [MenuBar.swift](../../../apps/mac/Sources/LifeApp/MenuBar.swift), [oauth.ts](../../../apps/server/src/host/connector/oauth.ts)
 
-Related tests: [pairing-tools.test.ts](../../../apps/server/src/host/http/tools/pairing-tools.test.ts), [Flows.swift](../../../apps/ios/LifeE2E/Flows.swift), [oauth.test.ts](../../../apps/server/src/host/http/oauth.test.ts)
+Related tests: [pairing-tools.test.ts](../../../apps/server/src/host/http/tools/pairing-tools.test.ts), [Flows.swift](../../../apps/ios/LifeE2E/Flows.swift), [oauth.test.ts](../../../apps/server/src/host/connector/oauth.test.ts)
 
 Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-product-discovery/verification.md) · `pairing-tools.test.ts`.
 
@@ -62,7 +62,7 @@ Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-p
 
 Choose profile details, language and reading preferences
 
-Evidence: [SettingsRoutes.swift](../../../apps/ios/Kit/Sources/LifeNavigation/Navigation/SettingsRoutes.swift), [StructuredSettingEditor.swift](../../../apps/ios/Life/Settings/StructuredSettingEditor.swift), [PhonePages.swift](../../../apps/ios/Life/Settings/PhonePages.swift), [TextAndSpacingPage.swift](../../../apps/ios/Life/Settings/TextAndSpacingPage.swift), [PhoneSettings.swift](../../../apps/ios/Life/Settings/PhoneSettings.swift)
+Evidence: [SettingsRoutes.swift](../../../apps/ios/Kit/Sources/LifeNavigation/Navigation/SettingsRoutes.swift), [StructuredSettingEditor.swift](../../../apps/ios/Life/Settings/StructuredSettingEditor.swift), [PhonePages.swift](../../../apps/ios/Life/Settings/PhonePages.swift), [PhoneSettings.swift](../../../apps/ios/Life/Settings/PhoneSettings.swift)
 
 Related tests: [Flows.swift](../../../apps/ios/LifeE2E/Flows.swift)
 
