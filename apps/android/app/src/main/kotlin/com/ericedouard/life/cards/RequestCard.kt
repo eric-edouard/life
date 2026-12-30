@@ -434,8 +434,8 @@ fun RequestCard(
             ) }
             if (editsInComposer && !isFaded && editableCard != null && card?.changeUnderWay(state, given) == null && state?.isRunning != true && doneTick == null) {
                 Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DraftKey(R.drawable.ic_pencil, "Edit draft") { beginEdit?.invoke(activeEdit?.bubble ?: 0) }
-                    if (editableCard.canRevise) DraftKey(R.drawable.ic_sparkle, "Ask Life to change it") {
+                    DraftKey(R.drawable.ic_pencil, "Edit draft", isOn = activeEdit != null) { beginEdit?.invoke(activeEdit?.bubble ?: 0) }
+                    if (editableCard.canRevise) DraftKey(R.drawable.ic_sparkle, "Ask Life to change it", isOn = draftEdits?.changingRef == ask.ref) {
                         if (draftEdits?.changingRef == ask.ref) draftEdits.closeChange() else draftEdits?.beginChange(ask.ref)
                     }
                 }
@@ -884,10 +884,13 @@ fun RequestCard(
 
 /** A round key beside a draft: his pencil, or the sparkle that asks Life. */
 @Composable
-internal fun DraftKey(icon: Int, label: String, onClick: () -> Unit) {
+internal fun DraftKey(icon: Int, label: String, isOn: Boolean = false, onClick: () -> Unit) {
     val brand = Brand.current
-    IconButton(onClick, Modifier.size(MIN_TOUCH_TARGET_DP.dp).clip(CircleShape).background(brand.tint)) {
-        Icon(painterResource(icon), label, Modifier.size(18.dp), tint = brand.ink)
+    IconButton(
+        onClick,
+        Modifier.size(MIN_TOUCH_TARGET_DP.dp).semantics { selected = isOn }.clip(CircleShape).background(if (isOn) brand.ink else brand.tint),
+    ) {
+        Icon(painterResource(icon), label, Modifier.size(18.dp), tint = if (isOn) brand.page else brand.ink)
     }
 }
 

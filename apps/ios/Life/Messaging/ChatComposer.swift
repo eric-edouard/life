@@ -13,6 +13,7 @@ import UIKit
 /// go to its card alone, never to the person; his own wait in the slot meanwhile. His typing shows in the chat only while his
 /// switch for the network and the chat both take it.
 struct ChatComposer: View {
+    private static let readsAgainAfter: Duration = .seconds(5)
     let target: ChatPageTarget
     /// The translation of what he is about to send, over the page (`ChatPage`).
     @Binding var review: TranslationReview?
@@ -162,7 +163,7 @@ struct ChatComposer: View {
                 // Read again until it is: a read that failed once must not leave his Send off.
                 while ask != nil, isTopLayer, !isRead, !life.isOutOfReach, !Task.isCancelled {
                     await messaging.prepareToSend(in: target)
-                    if !isRead { try? await Task.sleep(for: .seconds(5)) }
+                    if !isRead { try? await Task.sleep(for: Self.readsAgainAfter) }
                 }
             }
             .onChange(of: isTypingShown, initial: true) { _, isShown in typing?.isAllowed = isShown }

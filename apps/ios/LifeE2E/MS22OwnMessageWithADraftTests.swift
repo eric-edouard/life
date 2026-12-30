@@ -42,6 +42,9 @@ import XCTest
         app.typeText(Self.own)
         appears(faded, "the draft's row says his own removes it")
         XCTAssertFalse(draftSend.exists, "one Send at a time")
+        poll("the row stands clear of the composer") {
+            self.faded.isHittable && self.faded.frame.maxY < self.composer.frame.minY - 12
+        }
         shot("\(page), writing his own")
         key("Send").tap()
         poll("his message, asked once") { self.messages == 1 }

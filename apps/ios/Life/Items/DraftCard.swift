@@ -146,7 +146,7 @@ struct DraftCard: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .isEditedDraft(inField != nil)
+        .isEditedDraft(inField != nil || isFaded)
         .motion(Motion.turn, value: card.cardVersion)
         .motion(Motion.standard, value: state)
     }
@@ -356,7 +356,8 @@ struct DraftCard: View {
             check: opensNetworkApp,
             // Only his edit open here: one left in a chat never dims this card's Send on its card or matter page. One on
             // its way holds Send everywhere: what goes is what Life has.
-            isEditing: inField != nil || isSavingEdit, isFaded: isFaded)
+            isEditing: inField != nil || isSavingEdit, open: inField.map { $0.isByHand ? .edit : .change },
+            isFaded: isFaded)
     }
 
     /// Who wrote before his Send could go, where he can't see the chat: he sends anyway, or Life updates the draft. Send

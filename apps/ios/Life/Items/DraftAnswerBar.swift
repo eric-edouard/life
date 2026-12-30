@@ -60,6 +60,8 @@ struct DraftAnswerBar: View {
     /// He is editing its words in the field: the field's send is the one primary, so this Send waits (it would send the
     /// words as stored, not his edit).
     var isEditing = false
+    /// The pencil or the sparkle, while the field does what it says: filled.
+    var open: DraftBarState.Control?
     /// He writes a message of his own, which takes this draft's place: the row says so where its answers stood.
     var isFaded = false
 
@@ -218,7 +220,7 @@ struct DraftAnswerBar: View {
             }
         case .edit:
             if let edit {
-                mark(.pencil, "Edit the words", act: edit).disabled(isBusy || !canEdit)
+                mark(.pencil, "Edit the words", isOn: open == .edit, act: edit).disabled(isBusy || !canEdit)
                     .accessibilityIdentifier(AID.draftEdit(ref))
             }
         case .change:
@@ -226,8 +228,10 @@ struct DraftAnswerBar: View {
                 Button("Update draft", action: updateDraft).buttonStyle(DraftPill()).disabled(isBusy || !canChange)
                     .accessibilityIdentifier(AID.draftUpdate(ref))
             } else if let change {
-                mark(.sparkle, "Ask Life to change it", act: change).disabled(isBusy || !canChange)
-                    .accessibilityIdentifier(AID.draftChange(ref))
+                mark(.sparkle, "Ask Life to change it", isOn: open == .change, act: change).disabled(
+                    isBusy || !canChange
+                )
+                .accessibilityIdentifier(AID.draftChange(ref))
             }
         case .send:
             send(
@@ -246,9 +250,12 @@ struct DraftAnswerBar: View {
         }
     }
 
-    private func mark(_ glyph: Glyph.Mark, _ label: String, act: @escaping () -> Void) -> some View {
+    private func mark(
+        _ glyph: Glyph.Mark, _ label: String, isOn: Bool = false, act: @escaping () -> Void
+    ) -> some View {
         Button(action: act) { Glyph(glyph, size: Metrics.Spacing.l) }
-            .buttonStyle(DraftPill(isRound: true)).accessibilityLabel(label)
+            .buttonStyle(DraftPill(isRound: true, isOn: isOn)).accessibilityLabel(label)
+            .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
     @ViewBuilder private func send(_ label: String) -> some View {

@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
@@ -387,6 +388,11 @@ internal fun ChatPageSends(
                                 isBusy = isBusy,
                                 isSavingEdit = isSavingEdit,
                                 isEditing = activeEdit != null || app.draftEdits.changingRef == ref,
+                                open = when {
+                                    activeEdit != null -> DraftBarState.Control.EDIT
+                                    app.draftEdits.changingRef == ref -> DraftBarState.Control.CHANGE
+                                    else -> null
+                                },
                                 isLifeOutOfReach = isLifeOutOfReach,
                                 canEdit = canEdit || (isHeld && shownCard.canHandEdit),
                                 isHeld = isHeld,
@@ -542,6 +548,8 @@ internal fun DraftControlRow(
     isBusy: Boolean,
     isSavingEdit: Boolean,
     isEditing: Boolean,
+    /** The pencil or the sparkle, while the composer does what it says: filled. */
+    open: DraftBarState.Control? = null,
     isLifeOutOfReach: Boolean,
     canEdit: Boolean,
     /** He sent it: Send spins, then ticks, in its own place, and the others fade but keep their room. */
@@ -615,13 +623,13 @@ internal fun DraftControlRow(
                     IconButton(
                         onClick = onToggleChange,
                         enabled = enabled,
-                        modifier = Modifier.alpha(othersAlpha).size(40.dp).clip(CircleShape).background(brand.card).alpha(if (enabled || isHeld) 1f else 0.45f),
+                        modifier = Modifier.alpha(othersAlpha).size(40.dp).clip(CircleShape).semantics { selected = open == control }.background(if (open == control) brand.ink else brand.card).alpha(if (enabled || isHeld) 1f else 0.45f),
                     ) {
                         Icon(
                             painterResource(R.drawable.ic_sparkle),
                             contentDescription = "Ask Life to change it",
                             modifier = Modifier.size(18.dp),
-                            tint = brand.ink,
+                            tint = if (open == control) brand.page else brand.ink,
                         )
                     }
                 }
@@ -654,13 +662,13 @@ internal fun DraftControlRow(
                     IconButton(
                         onClick = onEdit,
                         enabled = !isHeld,
-                        modifier = Modifier.alpha(othersAlpha).size(40.dp).clip(CircleShape).background(brand.card),
+                        modifier = Modifier.alpha(othersAlpha).size(40.dp).clip(CircleShape).semantics { selected = open == control }.background(if (open == control) brand.ink else brand.card),
                     ) {
                         Icon(
                             painterResource(R.drawable.ic_pencil),
                             contentDescription = "Edit draft",
                             modifier = Modifier.size(18.dp),
-                            tint = brand.ink,
+                            tint = if (open == control) brand.page else brand.ink,
                         )
                     }
                 }
