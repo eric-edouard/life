@@ -40,6 +40,8 @@ internal class OwnerCodes(
     }
 
     private val file = File(root, "code-copies/records")
+    private val refusal = File(root, "message-vault/refused")
+    private var refused = false
     private val bound = File(root, "code-copies/pairing")
     private val kept = File(root, "code-copies/acknowledged")
     private val writer = Mutex()
@@ -47,6 +49,11 @@ internal class OwnerCodes(
     private var pairing: String? = null
     private var expiry: Job? = null
     private var saved = emptyList<Item>()
+    private var linked = emptyList<MessageVault.Row>()
+    var hasRecoveryKey by mutableStateOf(false)
+        private set
+
+    fun canReplace(item: Item) = item.record != null && linked.any { it.id == item.row.id }
     private var generation = 0L
     var items by mutableStateOf(emptyList<Item>())
         private set
@@ -71,6 +78,23 @@ internal class OwnerCodes(
     var failure by mutableStateOf<String?>(null)
         private set
 
+    fun revoke() {
+        if (active == null || refused) return
+        lock()
+        refused = true
+        chats.vaultSession = null
+        items = emptyList()
+        saved = emptyList()
+        linked = emptyList()
+        hasRecoveryKey = false
+        try {
+            refusal.parentFile?.mkdirs()
+            check(refusal.createNewFile() || refusal.isFile)
+        } catch (_: Exception) {
+            failure = "Couldn’t record the pairing change."
+        }
+    }
+
     fun hide() {
         showing = null
         revealed = null
@@ -90,10 +114,13 @@ internal class OwnerCodes(
     fun disconnect() {
         lock()
         chats.vaultSession = null
+        hidden = emptySet()
         active = null
         pairing = null
         items = emptyList()
         saved = emptyList()
+        linked = emptyList()
+        hasRecoveryKey = false
         enabled = false
         pending = false
         failure = null
@@ -117,7 +144,19 @@ internal class OwnerCodes(
                 pairing = id
                 active = session
                 session.onCapture = { if (active === session) refresh(session) }
-                chats.vaultSession = session
+                refused = refusal.exists()
+                if (!refused) {
+                    chats.vaultSession = session
+                    val journal = withContext(Dispatchers.IO) {
+                        if (bound.exists() && bound.readText() == session.identifier("pairing") && file.exists())
+                            VaultCopies.read(file) else null
+                    }
+                    if (active !== session || refused) return
+                    if (journal != null) {
+                        saved = journal.saves.records.mapNotNull { record -> journal.labels[record.id]?.let { Item(it, record) } }
+                        pending = journal.pending != null
+                    }
+                }
                 refresh(session)
             } catch (e: CancellationException) {
                 throw e
@@ -128,10 +167,20 @@ internal class OwnerCodes(
     }
 
     private suspend fun refresh(session: VaultSession) {
-        val linked = session.rows()
+        val rows = session.rows()
         check(active === session)
         enabled = session.enabled
+        if (refused) return
+        linked = rows
         items = saved + linked.filter { row -> saved.none { it.row.id == row.id } }.map { Item(it) }
+    }
+
+    private var hidden = emptySet<String>()
+
+    suspend fun updateHidden(refs: Set<String>) {
+        val added = refs - hidden
+        hidden = refs
+        invalidate(added)
     }
 
     suspend fun invalidate(refs: Set<String>) {
@@ -139,9 +188,13 @@ internal class OwnerCodes(
         if (refs.isEmpty()) return
         lock()
         items = saved
+        linked = emptyList()
         try {
-            session.invalidate(refs)
-            refresh(session)
+            writer.withLock {
+                if (active !== session) return
+                session.invalidate(refs)
+                refresh(session)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -152,16 +205,25 @@ internal class OwnerCodes(
     fun cited(text: String): List<Item> {
         val session = active ?: return emptyList()
         if (items.isEmpty() || "life:msg:" !in text) return emptyList()
-        val ids = Regex("""\]\(life:(msg:[^\s)]+)\)""").findAll(text).map {
-            session.identifier(android.net.Uri.decode(it.groupValues[1]))
-        }.toSet()
-        return items.filter { it.row.id in ids }
+        return cited(text, items, session::identifier)
     }
 
-    fun matching(words: String): List<Item> {
-        if (words.isBlank()) return emptyList()
-        val terms = words.trim().split(Regex("\\s+"))
-        return items.filter { item -> terms.all { (item.title + " " + item.row.network).contains(it, ignoreCase = true) } }
+    fun matching(words: String) = matching(words, items)
+
+    companion object {
+        fun cited(text: String, items: List<Item>, identifier: (String) -> String): List<Item> {
+            val ids = Regex("""\]\(life:(msg:[^\s)]+)\)""").findAll(text).map {
+                runCatching { identifier(java.net.URLDecoder.decode(it.groupValues[1].replace("+", "%2B"), "UTF-8")) }.getOrNull()
+            }.toSet()
+            return items.filter { it.row.id in ids }
+        }
+
+        fun matching(words: String, items: List<Item>): List<Item> {
+            if (words.isBlank()) return emptyList()
+            val terms = words.trim().split(Regex("\\s+"))
+            return items.filter { item -> terms.all { (item.title + " " + item.row.network).contains(it, ignoreCase = true) } }
+        }
+
     }
 
     suspend fun toggle() {
@@ -169,7 +231,7 @@ internal class OwnerCodes(
         lock()
         writer.withLock {
             try {
-                if (session.enabled) session.stop(false) else session.start(true)
+                if (session.enabled) session.stop(false) else { check(!refused); session.start(true) }
                 refresh(session)
                 failure = null
             } catch (e: CancellationException) {
@@ -182,7 +244,7 @@ internal class OwnerCodes(
         }
     }
 
-    suspend fun open(item: Item? = null, save: Boolean = false, code: String? = null, acknowledged: Boolean = false, remove: Boolean = false) {
+    suspend fun open(item: Item? = null, save: Boolean = false, code: String? = null, acknowledged: Boolean = false, remove: Boolean = false, showKey: Boolean = false) {
         if (busy) return
         val session = active ?: return
         val token = generation
@@ -197,12 +259,21 @@ internal class OwnerCodes(
         try {
             writer.withLock {
                 check(token == generation)
-                val fresh = item?.sensitive == true || remove
-                session.authenticate(fresh && (item?.record != null || remove))
+                val fresh = item?.sensitive == true || remove || showKey
+                session.authenticate(showKey || remove || (fresh && item?.record != null && !save))
                 checkVisit()
                 if (fresh || expiry?.isActive != true) {
                     expiry?.cancel()
                     expiry = scope.launch { delay(30_000); lock() }
+                }
+                if (refused) {
+                    client.readCodeSaves()
+                    checkVisit()
+                    java.nio.file.Files.deleteIfExists(refusal.toPath())
+                    refused = false
+                    chats.vaultSession = session
+                    refresh(session)
+                    checkVisit()
                 }
                 if (item != null && item.record == null && !save) {
                     val result = session.open(item.row)
@@ -214,6 +285,13 @@ internal class OwnerCodes(
                     withContext(Dispatchers.IO) {
                         val local = if (file.exists()) VaultCopies.read(file) else null
                         var offline = false
+                        if (showKey) {
+                            check(hasRecoveryKey && local != null)
+                            val recovery = local.unlock(KeystoreVaultKey("copies." + local.saves.vault))
+                            checkVisit()
+                            recoveryCode = recovery.code
+                            return@withContext
+                        }
                         val host = if (remove) null else try {
                             client.readCodeSaves()
                         } catch (e: LifeError.Unreachable) {
@@ -244,6 +322,7 @@ internal class OwnerCodes(
                         val key = journal.unlock(KeystoreVaultKey("copies." + journal.saves.vault))
                         checkVisit()
                         needsKey = false
+                        hasRecoveryKey = true
                         if (remove) {
                             check(known)
                             journal.remove(checkNotNull(item?.record?.id ?: journal.pending?.save?.id))
@@ -266,8 +345,6 @@ internal class OwnerCodes(
                                 return@withContext
                             }
                             bound.writeText(session.identifier("pairing"))
-                            saved = emptyList()
-                            items = items.filter { it.record == null }
                             var useFirstRead = !remove
                             suspend fun sync() {
                                 journal.sync(file, key, {
@@ -283,19 +360,40 @@ internal class OwnerCodes(
                                 checkVisit()
                                 pending = journal.pending != null
                             }
-                            sync()
-                            if (save && item != null) {
-                                val record = checkNotNull(session.open(item.row, key).prepared)
-                                checkVisit()
-                                journal.prepare(record, item.record?.id, key)
-                                journal.write(file)
-                                pending = true
+                            try {
                                 sync()
-                                check(journal.saves.records.any { it.id == record.id })
+                                if (save && item != null) {
+                                    val source = linked.single { it.id == item.row.id }
+                                    val record = checkNotNull(session.open(source, key).prepared)
+                                    check(item.record == null || key.restore(record).message.kind == item.row.kind)
+                                    checkVisit()
+                                    journal.prepare(record, item.record?.id, key)
+                                    journal.write(file)
+                                    pending = true
+                                    sync()
+                                    check(journal.saves.records.any { it.id == record.id })
+                                }
+                            } catch (e: LifeError.Failed) {
+                                if (e.status != 413) throw e
+                                failure = "Encrypted saves are full. Cancel the pending save or delete a copy."
+                            } catch (e: LifeError.Unreachable) {
+                                if (!remove) throw e
+                                offline = true
+                            } finally {
+                                if (active === session) {
+                                    val deleted = journal.saves.deleted.toSet()
+                                    saved = saved.filterNot { it.id in deleted }
+                                    items = items.filterNot { it.id in deleted }
+                                }
                             }
                         }
                         val imported = journal.saves.records.map { record -> Item(session.label(key.restore(record.decoded()).message), record) }
                         checkVisit()
+                        val labels = imported.associate { it.id to it.row }
+                        if (labels != journal.labels) {
+                            journal.labels = labels
+                            journal.write(file)
+                        }
                         saved = imported
                         if (!save && !remove && item?.record != null) {
                             check(imported.any { it.record == item.record })
@@ -316,6 +414,7 @@ internal class OwnerCodes(
             throw e
         } catch (e: Exception) {
             if (token == generation) {
+                if (e === LifeError.UnknownPhone) revoke()
                 lock()
                 failure = when {
                     e is LifeError.Failed && e.status == 413 -> "Encrypted saves are full. Cancel the pending save or delete a copy."

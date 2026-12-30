@@ -21,6 +21,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.PaddingValues
 import com.ericedouard.life.messaging.OwnerCodes
+import com.ericedouard.life.ui.CopyButton
 import com.ericedouard.life.ui.Pill
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -70,7 +71,10 @@ internal fun OwnerCodesPage(codes: OwnerCodes, padding: PaddingValues, openMessa
                     keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password))
                 action("Use my recovery key", true) { codes.open(code = entry.text.toString()) }
             }
-            !codes.unlocked -> action("Show codes and passwords", true) { codes.open() }
+            !codes.unlocked -> {
+                Said("${codes.items.size} on this device · Locked")
+                action("Show codes and passwords", true) { codes.open() }
+            }
             else -> {
                 if (codes.items.isEmpty()) Said("None yet. Open a message with a code to find it here.")
                 for (item in codes.items) {
@@ -79,10 +83,11 @@ internal fun OwnerCodesPage(codes: OwnerCodes, padding: PaddingValues, openMessa
                     if (codes.showing == item.id) {
                         codes.revealed?.value?.let {
                             Text(it, Modifier.inset)
+                            if (!item.sensitive) CopyButton(it, isSecret = true)
                             Said("Hides automatically within 30 seconds.")
                         }
                         codes.verified?.let { Said("Offline. Last checked " + time.format(it) + ". Later changes may be missing.") }
-                        action("Open message") { codes.revealed?.let { openMessage("life:" + it.id) } }
+                        if (!saved && codes.verified == null) action("Open message") { codes.revealed?.let { openMessage("life:" + it.id) } }
                         action("Hide") { codes.hide() }
                     } else action(if (item.sensitive && !saved) "See source" else "Show", true) { codes.open(item) }
                     when {
@@ -91,15 +96,22 @@ internal fun OwnerCodesPage(codes: OwnerCodes, padding: PaddingValues, openMessa
                             action("Delete") { codes.open(item, remove = true) }
                             action("Cancel") { deleting = null }
                         }
-                        saved -> action("Delete saved copy") { deleting = item.id }
+                        saved && !codes.canReplace(item) -> action("Delete saved copy") { deleting = item.id }
                         selected?.id == item.id -> {
                             Said(if (item.sensitive) "Anyone with this can take control. This copy stays after the message is deleted."
                                 else "This encrypted copy stays even if the message is deleted.")
-                            action("Save separately") { codes.open(item, save = true) }
+                            action(if (saved) "Replace saved copy" else "Save separately") { codes.open(item, save = true) }
                             action("Cancel") { selected = null }
                         }
-                        else -> action("Keep a separate copy") { selected = item }
+                        else -> {
+                            action(if (saved) "Update from message" else "Keep a separate copy") { selected = item }
+                            if (saved) action("Delete saved copy") { deleting = item.id }
+                        }
                     }
+                }
+                if (codes.hasRecoveryKey) action("Show recovery key") {
+                    selected = null
+                    codes.open(showKey = true)
                 }
                 action("Lock now") { codes.lock() }
             }

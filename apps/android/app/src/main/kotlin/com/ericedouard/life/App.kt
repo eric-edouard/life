@@ -709,14 +709,19 @@ class App(application: Application) : AndroidViewModel(application) {
     init {
         chats.invalidateCode = codes::invalidate
         viewModelScope.launch {
+            snapshotFlow { thread.outOfReachReason }.collect {
+                if (it == com.ericedouard.life.connector.OutOfReachReason.UnknownPhone) codes.revoke()
+            }
+        }
+        viewModelScope.launch {
             store.pairing.status.collect { status ->
                 codes.pair(!status.isPairedWithLife && Half.Life !in status.unknown)
-                hiddenInLife?.let { codes.invalidate(it.chatRefs + it.personRefs) }
+                hiddenInLife?.let { codes.updateHidden(it.chatRefs + it.personRefs) }
             }
         }
         viewModelScope.launch {
             snapshotFlow { hiddenInLife }.collect { hidden ->
-                hidden?.let { codes.invalidate(it.chatRefs + it.personRefs) }
+                hidden?.let { codes.updateHidden(it.chatRefs + it.personRefs) }
             }
         }
         store.readScreenInFront = screenInFront

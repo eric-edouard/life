@@ -21,6 +21,23 @@ class MessageVaultTest {
         override fun forget() { pair = null }
     }
 
+    @Test fun visitExpiresAndCloses() = runBlocking {
+        var time = 0L
+        var approvals = 0
+        val visit = VaultSession.Visit({ time }) { approvals++; true }
+        assertTrue(visit.approve(false))
+        time = 29_999
+        assertTrue(visit.approve(false))
+        assertEquals(1, approvals)
+        time++
+        assertFalse(visit.active())
+        assertTrue(visit.approve(false))
+        assertTrue(visit.approve(true))
+        assertEquals(3, approvals)
+        visit.close()
+        assertFalse(visit.active())
+    }
+
     @Test fun recovery() {
         // Same authenticated record as the Apple test, including its exact combining sequence.
         val recovery = VaultRecovery.from("BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc")
@@ -249,7 +266,31 @@ class MessageVaultTest {
             assertTrue(replacement.restore(other.saves.records.single().decoded()).message.matches(message))
             assertNull(parseCodeSaves("null"))
             assertTrue(runCatching { parseCodeSaves("broken") }.isFailure)
+            val vault = MessageVault(root, "test", device) { true }
+            val label = vault.row(message, null)
+            restarted.labels = mapOf(sent.id to label)
+            restarted.write(file)
+            assertFalse(file.readText().contains(message.id))
+            assertFalse(file.readText().contains("syntheticviolet"))
+            assertEquals(label, VaultCopies.read(file).labels[sent.id])
+            val items = listOf(OwnerCodes.Item(label, sent))
+            assertEquals(items, OwnerCodes.matching("password", items))
+            assertTrue(OwnerCodes.matching("syntheticviolet", items).isEmpty())
+            assertEquals(items, OwnerCodes.cited("[source](life:${message.id})", items, vault::identifier))
+            assertTrue(OwnerCodes.cited("life:${message.id}", items, vault::identifier).isEmpty())
             val stale = VaultCopies.read(file)
+            val retry = VaultCopies.read(file)
+            val full = recovery.seal(message, Instant.now())
+            retry.prepare(full, null, recovery)
+            val error = runCatching {
+                retry.sync(file, recovery, { host }) { throw LifeError.Failed("Encrypted saves are full", 413) }
+            }.exceptionOrNull()
+            assertEquals(413, (error as LifeError.Failed).status)
+            assertEquals(listOf(sent), retry.saves.records)
+            retry.remove(sent.id)
+            retry.remove(full.id)
+            assertTrue(retry.labels.isEmpty())
+            assertNull(retry.pending)
             val pending = recovery.seal(message, Instant.now())
             val newer = CodeSaves.Record(recovery.seal(message, Instant.now()))
             stale.prepare(pending, record.id, recovery)

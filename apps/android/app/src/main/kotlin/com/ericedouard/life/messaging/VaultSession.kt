@@ -20,7 +20,7 @@ internal class VaultSession(
     private val vault: MessageVault,
     private val visit: Visit? = null,
 ) {
-    internal class Visit(private val checkOwner: suspend () -> Boolean) {
+    internal class Visit(private val now: () -> Long = { android.os.SystemClock.elapsedRealtime() }, private val checkOwner: suspend () -> Boolean) {
         @Volatile private var expires = 0L
         @Volatile private var generation = UUID.randomUUID()
 
@@ -36,12 +36,12 @@ internal class VaultSession(
             if (!checkOwner()) return false
             return synchronized(this) {
                 if (generation != started) return false
-                expires = android.os.SystemClock.elapsedRealtime() + 30_000
+                expires = now() + 30_000
                 true
             }
         }
 
-        fun active() = android.os.SystemClock.elapsedRealtime() < expires
+        fun active() = now() < expires
     }
 
     companion object {

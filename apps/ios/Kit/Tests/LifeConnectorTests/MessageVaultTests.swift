@@ -341,6 +341,27 @@ private func vaultPage(
         Issue.record("An exact readback must not repost")
     }
     #expect(restarted.pending == nil)
+    let vault = try MessageVault(root: root, origin: "loopback", client: "app", testingKey: device)
+    let label = vault.row(message, person: nil)
+    restarted.labels = [record.id: label]
+    try restarted.write(to: file)
+    let raw = try Data(contentsOf: file)
+    #expect(raw.range(of: Data("syntheticviolet".utf8)) == nil)
+    #expect(raw.range(of: Data(message.id.description.utf8)) == nil)
+    #expect(try JSONDecoder().decode(VaultCopies.self, from: raw).labels[record.id] == label)
+    let full = try recovery.seal(message, verified: Date())
+    var retry = restarted
+    try retry.prepare(full, replacing: nil, using: recovery)
+    do {
+        try await retry.sync(at: file, using: recovery, read: { host }) { _ in
+            throw MCPError.failed("Encrypted saves are full")
+        }
+        Issue.record("A full store cannot confirm a save")
+    } catch MCPError.failed("Encrypted saves are full") {}
+    #expect(retry.saves.records == [record])
+    try retry.remove(record.id)
+    try retry.remove(full.id)
+    #expect(retry.labels.isEmpty && retry.pending == nil)
     #expect(try restarted.reconcile(nil, using: unlocked).first?.save == record)
     let replacement = try VaultRecovery(code: recovery.code)
     var other = try VaultCopies.enroll(
@@ -374,4 +395,21 @@ private func vaultPage(
     #expect(try other.reconcile(host, using: replacement).first?.remove == record.id)
     #expect(try restarted.reconcile(other.saves, using: unlocked).isEmpty)
     #expect(restarted.saves.records.isEmpty)
+}
+
+@MainActor @Test func messageVaultLockedSearch() throws {
+    let page = try vaultPage("Password: syntheticviolet")
+    let first = try #require(page.messages.first)
+    let message = try #require(VaultMessage.read(first, in: page))
+    let vault = try MessageVault(
+        root: FileManager.default.temporaryDirectory, origin: "loopback", client: "test", testingKey: SyntheticKey())
+    let row = vault.row(message, person: nil)
+    let items = [OwnerCodes.Item(row: row, record: nil)]
+    #expect(OwnerCodes.matching("password", items: items).count == 1)
+    #expect(OwnerCodes.matching("syntheticviolet", items: items).isEmpty)
+    #expect(OwnerCodes.cited(in: "[source](life:\(message.id))", items: items, identifier: vault.identifier).count == 1)
+    #expect(OwnerCodes.cited(in: "life:\(message.id)", items: items, identifier: vault.identifier).isEmpty)
+    let visit = VaultVisit()
+    visit.close()
+    #expect(visit.context == nil)
 }

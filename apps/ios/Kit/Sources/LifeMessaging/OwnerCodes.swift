@@ -39,6 +39,12 @@ public final class OwnerCodes {
     public private(set) var recoveryCode: String?
     public private(set) var needsKey = false
     public private(set) var pending = false
+    public private(set) var hasRecoveryKey = false
+    private var linked: [MessageVault.Row] = []
+
+    public func canReplace(_ item: Item) -> Bool {
+        item.saved && linked.contains { $0.id == item.row.id }
+    }
 
     private let visit = VaultVisit()
     private weak var messaging: MessagingStore?
@@ -62,6 +68,24 @@ public final class OwnerCodes {
         needsKey = false
     }
 
+    private var refusal: URL { root.appendingPathComponent("refused") }
+    private var refused = false
+
+    public func revoke() {
+        guard let vault, !refused else { return }
+        lock()
+        refused = true
+        messaging?.bindCodes(capture: nil)
+        items = []
+        saved = []
+        linked = []
+        hasRecoveryKey = false
+        do {
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            try Data(vault.identifier("pairing").utf8).write(to: refusal, options: .atomic)
+        } catch { failure = "Couldn’t record the pairing change." }
+    }
+
     public func hide() {
         value = nil
         showing = nil
@@ -75,12 +99,15 @@ public final class OwnerCodes {
         messaging.bindCodes(capture: nil)
         self.messaging = messaging
         self.api = api
+        hidden = []
         pairing = life
         let old = vault
         vault = nil
         enabled = false
         pending = false
         saved = []
+        linked = []
+        hasRecoveryKey = false
         items = []
         failure = nil
         if let life, let client = life.target.clientID {
@@ -88,6 +115,7 @@ public final class OwnerCodes {
                 root: root, origin: life.target.origin.absoluteString, client: client, visit: visit)
         }
         let next = vault
+        refused = next != nil && FileManager.default.fileExists(atPath: refusal.path)
         let directory = root
         Task {
             do {
@@ -96,6 +124,19 @@ public final class OwnerCodes {
                 if next != nil || forget { try MessageVault.sweep(root: directory, keeping: next) }
                 guard let next else { return }
                 try await next.resume()
+                let file = copies.appendingPathComponent("records")
+                if !refused,
+                    (try? Data(contentsOf: copies.appendingPathComponent("pairing")))
+                        == Data(next.identifier("pairing").utf8),
+                    let data = try? Data(contentsOf: file)
+                {
+                    let journal = try JSONDecoder().decode(VaultCopies.self, from: data)
+                    guard vault === next else { return }
+                    saved = journal.saves.records.compactMap { record in
+                        journal.labels[record.id].map { Item(row: $0, record: record) }
+                    }
+                    pending = journal.pending != nil
+                }
                 try await bind(next)
             } catch { failure = "Couldn’t open the codes on this device." }
         }
@@ -106,12 +147,14 @@ public final class OwnerCodes {
         let rows = try await active.rows()
         guard vault === active, pairing == messaging?.pairedLife() else { throw VaultFailure.stale }
         enabled = ticket != nil
+        guard !refused else { return }
+        linked = rows
         items =
             saved + rows.filter { row in !saved.contains { $0.row.id == row.id } }.map { Item(row: $0, record: nil) }
         guard let ticket else { messaging?.bindCodes(capture: nil); return }
         messaging?.bindCodes { [weak self] page in
             Task {
-                guard let self, self.vault === active else { return }
+                guard let self, !self.refused, self.vault === active else { return }
                 do {
                     try await active.capture(page, ticket: ticket)
                     try await self.bind(active)
@@ -120,11 +163,20 @@ public final class OwnerCodes {
         }
     }
 
+    private var hidden = Set<String>()
+
+    public func updateHidden(_ refs: Set<String>) async {
+        let added = refs.subtracting(hidden)
+        hidden = refs
+        await invalidate(added)
+    }
+
     public func invalidate(_ refs: Set<String>) async {
         guard let vault, !refs.isEmpty else { return }
         lock()
         messaging?.bindCodes(capture: nil)
         items = saved
+        linked = []
         do {
             try await vault.invalidate(refs)
             try await bind(vault)
@@ -155,11 +207,22 @@ public final class OwnerCodes {
                     self?.lock()
                 }
             }
+            if refused {
+                _ = try await api.readCodeSaves(for: target)
+                try check(token)
+                if FileManager.default.fileExists(atPath: refusal.path) {
+                    try FileManager.default.removeItem(at: refusal)
+                }
+                refused = false
+                try await bind(vault)
+                try check(token)
+            }
             try await work(vault, api, target, token)
             try check(token)
             unlocked = true
         } catch {
             if generation == token {
+                if case MCPError.unknownPhone = error { revoke() }
                 lock()
                 if case MCPError.failed("Encrypted saves are full") = error {
                     failure = "Encrypted saves are full. Cancel the pending save or delete a copy."
@@ -170,6 +233,18 @@ public final class OwnerCodes {
                         : "Couldn’t verify access. Check your device lock and connection."
                 }
             }
+        }
+    }
+
+    public func showRecoveryKey() async {
+        await run(fresh: true) { _, _, _, token in
+            guard hasRecoveryKey else { throw VaultFailure.stale }
+            let local = copies.appendingPathComponent("records")
+            let journal = try JSONDecoder().decode(VaultCopies.self, from: Data(contentsOf: local))
+            let key = EnclaveVaultKey(scope: "copies." + journal.saves.vault, visit: visit)
+            let recovered = try journal.unlock(key, reason: reason)
+            try check(token)
+            recoveryCode = recovered.code
         }
     }
 
@@ -232,15 +307,23 @@ public final class OwnerCodes {
 
     public func cited(in text: String) -> [Item] {
         guard let vault, !items.isEmpty, text.contains("life:msg:") else { return [] }
+        return Self.cited(in: text, items: items, identifier: vault.identifier)
+    }
+
+    static func cited(in text: String, items: [Item], identifier: (String) -> String) -> [Item] {
         let ids = Set(
             text.matches(of: /\]\(life:(msg:[^\s)]+)\)/).compactMap { match -> String? in
                 guard let ref = String(match.1).removingPercentEncoding, MessageRef(ref) != nil else { return nil }
-                return vault.identifier(ref)
+                return identifier(ref)
             })
         return items.filter { ids.contains($0.row.id) }
     }
 
     public func matching(_ words: String) -> [Item] {
+        Self.matching(words, items: items)
+    }
+
+    static func matching(_ words: String, items: [Item]) -> [Item] {
         let terms = words.split(whereSeparator: { $0.isWhitespace })
         guard !terms.isEmpty else { return [] }
         return items.filter { item in
@@ -277,7 +360,7 @@ public final class OwnerCodes {
         }
         try check(token)
         let binding = copies.appendingPathComponent("pairing")
-        let scope = MessageVault.digest(target.origin.absoluteString + "|" + (target.clientID ?? ""))
+        let scope = vault.identifier("pairing")
         let known = (try? Data(contentsOf: binding)) == Data(scope.utf8)
         if offline && !known { if item != nil { throw VaultFailure.stale }; return }
         if let journal, let host, journal.saves.vault != host.vault { throw VaultFailure.stale }
@@ -297,6 +380,7 @@ public final class OwnerCodes {
         let recovery = try journal.unlock(key, reason: reason)
         try check(token)
         needsKey = false
+        hasRecoveryKey = true
         let kept = copies.appendingPathComponent("acknowledged")
         if host == nil && !known && !acknowledged {
             recoveryCode = recovery.code
@@ -322,29 +406,44 @@ public final class OwnerCodes {
                 try await self.check(token)
                 try await api.changeCodeSaves(change, for: target)
             }
-            saved = []
-            items.removeAll { $0.saved }
             pending = journal.pending != nil
-            try await journal.sync(at: local, using: recovery, initial: host, read: read, send: send)
-            try check(token)
-            if let item, save {
-                let opened = try await vault.open(item.row, reason: reason, preserve: recovery) { ref in
-                    try await api.readMessagingChatPage(
-                        nil, before: nil, after: nil, around: ref, limit: 1, includeHidden: false)
-                }
+            do {
+                try await journal.sync(at: local, using: recovery, initial: host, read: read, send: send)
                 try check(token)
-                guard let record = opened.prepared else { throw VaultFailure.stale }
-                try journal.prepare(record, replacing: item.record?.id, using: recovery)
-                try journal.write(to: local)
-                pending = true
-                try await journal.sync(at: local, using: recovery, read: read, send: send)
-                guard journal.saves.records.contains(record) else { throw VaultFailure.stale }
+                if let item, save {
+                    guard let row = linked.first(where: { $0.id == item.row.id }) else { throw VaultFailure.stale }
+                    let opened = try await vault.open(row, reason: reason, preserve: recovery) { ref in
+                        try await api.readMessagingChatPage(
+                            nil, before: nil, after: nil, around: ref, limit: 1, includeHidden: false)
+                    }
+                    try check(token)
+                    guard let record = opened.prepared else { throw VaultFailure.stale }
+                    if item.saved, try recovery.restore(record).message.kind != item.row.kind {
+                        throw VaultFailure.stale
+                    }
+                    try journal.prepare(record, replacing: item.record?.id, using: recovery)
+                    try journal.write(to: local)
+                    pending = true
+                    try await journal.sync(at: local, using: recovery, read: read, send: send)
+                    guard journal.saves.records.contains(record) else { throw VaultFailure.stale }
+                }
+            } catch MCPError.failed("Encrypted saves are full") {
+                failure = "Encrypted saves are full. Cancel the pending save or delete a copy."
+            } catch {
+                saved.removeAll { journal.saves.deleted.contains($0.id) }
+                items.removeAll { journal.saves.deleted.contains($0.id) }
+                throw error
             }
         }
         try check(token)
         pending = journal.pending != nil
         saved = try journal.saves.records.map { record in
             Item(row: vault.row(try recovery.restore(record).message, person: nil), record: record)
+        }
+        let labels = Dictionary(uniqueKeysWithValues: saved.map { ($0.id, $0.row) })
+        if labels != journal.labels {
+            journal.labels = labels
+            try journal.write(to: local)
         }
         try await bind(vault)
         try check(token)
@@ -353,8 +452,6 @@ public final class OwnerCodes {
             let opened = try recovery.restore(record)
             showing = item.id
             value = opened.message.value
-            source = opened.message.id
-            chat = opened.message.chat
             lastVerified = offline ? opened.verified : nil
         }
     }

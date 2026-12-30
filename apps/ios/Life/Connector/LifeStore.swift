@@ -818,7 +818,7 @@ final class LifeStore {
                 received: { self.unlock.read($0, from: token) }
             ) { [api] in try await api.readSettings(ifNot: $0) } == .succeeded
         if answered, let client, client == pairedClientID, let view = settings.value {
-            await messaging.codes.invalidate(hiddenInLife.chatRefs.union(hiddenInLife.personRefs))
+            await messaging.codes.updateHidden(hiddenInLife.chatRefs.union(hiddenInLife.personRefs))
             let usageBeforeRead = usagePeriod.since
             let errorsBeforeRead = errorPeriod.since
             usagePeriod.read(
@@ -966,6 +966,7 @@ final class LifeStore {
 
     private func recordConnection<V: Sendable>(_ event: ReadState<V>.Event, asked: Date) {
         if reachability.recordConnection(event, asked: asked) {
+            if reachability.isUnknownPhone { messaging.codes.revoke() }
             noteReach()
         }
         tellAskOutOfReach(triedAt: reachability.lastAsked)

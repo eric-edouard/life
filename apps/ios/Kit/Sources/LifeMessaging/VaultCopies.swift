@@ -5,6 +5,7 @@ import LifeWire
 struct VaultCopies: Codable {
     let wrapped: Data
     private(set) var saves: CodeSaves
+    var labels: [String: MessageVault.Row] = [:]
     private(set) var pending: CodeSaves.Change?
 
     static func enroll(_ recovery: VaultRecovery, key: any VaultKey, at file: URL, reason: String) throws -> Self {
@@ -54,6 +55,7 @@ struct VaultCopies: Codable {
             throw VaultFailure.stale
         }
         saves.records.removeAll { $0.id == id }
+        labels.removeValue(forKey: id)
         saves.deleted.append(id)
     }
 
@@ -67,6 +69,7 @@ struct VaultCopies: Codable {
         else { throw VaultFailure.stale }
         let deleted = Set(saves.deleted + host.deleted)
         saves.deleted = deleted.sorted()
+        labels = labels.filter { !deleted.contains($0.key) }
         saves.records.removeAll { deleted.contains($0.id) }
         var records = Dictionary(uniqueKeysWithValues: saves.records.map { ($0.id, $0) })
         for record in host.records where !deleted.contains(record.id) {

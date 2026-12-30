@@ -181,7 +181,7 @@ class ConnectorTest {
         life.accessToken = "access-2"
         val http = LifeOAuth.defaultHttp.newBuilder().addInterceptor { chain ->
             val request = chain.request()
-            check(request.url.encodedPath == "/code-saves")
+            if (request.url.encodedPath != "/code-saves") return@addInterceptor chain.proceed(request)
             val status = when {
                 request.header("authorization") != "Bearer access-2" -> 401
                 request.method == "GET" -> 200

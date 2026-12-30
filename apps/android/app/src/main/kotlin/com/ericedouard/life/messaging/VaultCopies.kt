@@ -14,6 +14,7 @@ import kotlinx.serialization.json.Json
 internal class VaultCopies private constructor(
     private val wrapped: String,
     private var state: CodeSaves,
+    var labels: Map<String, MessageVault.Row> = emptyMap(),
     private var change: CodeSaves.Change? = null,
 ) {
     val saves get() = state
@@ -65,6 +66,7 @@ internal class VaultCopies private constructor(
     }
 
     fun remove(id: String) {
+        labels = labels - id
         if (change?.save?.id == id) change = null else check(state.records.any { it.id == id })
         state = CodeSaves(state.vault, state.records.filterNot { it.id == id }, state.deleted + id)
     }
@@ -77,6 +79,7 @@ internal class VaultCopies private constructor(
         check(vault == recovery.identity && host.vault == vault && ids.distinct().size == ids.size &&
             ids.all { it.matches(Regex("[0-9a-f]{32}")) })
         val deleted = (state.deleted + host.deleted).toSet()
+        labels = labels - deleted
         state = CodeSaves(vault, state.records.filterNot { it.id in deleted }, deleted.toList())
         val records = state.records.associateBy { it.id }.toMutableMap()
         for (record in host.records) {

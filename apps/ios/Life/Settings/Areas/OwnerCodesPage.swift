@@ -50,8 +50,15 @@ struct OwnerCodesPage: View {
                     SettingsNoteLine(text: "None yet. Open a message with a code to find it here.")
                 }
                 ForEach(codes.items) { item in row(item) }
+                if codes.hasRecoveryKey {
+                    Button("Show recovery key") {
+                        selected = nil
+                        Task { await codes.showRecoveryKey() }
+                    }
+                }
                 Button("Lock now") { codes.lock() }
             } else {
+                SettingsNoteLine(text: "\(codes.items.count) on this device · Locked")
                 Button("Show codes and passwords") { Task { await codes.unlock() } }.buttonStyle(.pill(.filled))
             }
             if codes.enabled {
@@ -99,12 +106,15 @@ struct OwnerCodesPage: View {
             if codes.showing == item.id {
                 if let value = codes.value {
                     Text(verbatim: value).font(.titleLight).privacySensitive()
+                    if !item.sensitive {
+                        CopyButton(text: value, label: "Copy", expiresAt: .now.addingTimeInterval(30), localOnly: true)
+                    }
                     SettingsNoteLine(text: "Hides automatically within 30 seconds.")
                 }
                 if let date = codes.lastVerified {
                     SettingsNoteLine(text: "Offline. Last checked \(date.formatted()). Later changes may be missing.")
                 }
-                if let source = codes.source, let chat = codes.chat {
+                if !item.saved, codes.lastVerified == nil, let source = codes.source, let chat = codes.chat {
                     Button("Open message") {
                         door.open(.chatPage(ChatPagePresentation(target: .chat(chat), around: source)), zoom: .system)
                     }
@@ -116,15 +126,18 @@ struct OwnerCodesPage: View {
             }
             if item.saved {
                 Button("Delete saved copy", role: .destructive) { deleting = item }
-            } else if selected?.id == item.id {
+            }
+            if selected?.id == item.id {
                 SettingsNoteLine(
                     text: item.sensitive
                         ? "Anyone with this can take control. This copy stays after the message is deleted."
                         : "This encrypted copy stays even if the message is deleted.")
-                Button("Save separately") { Task { await codes.show(item, save: true) } }
+                Button(item.saved ? "Replace saved copy" : "Save separately") {
+                    Task { await codes.show(item, save: true) }
+                }
                 Button("Cancel") { selected = nil }
-            } else {
-                Button("Keep a separate copy") { selected = item }
+            } else if !item.saved || codes.canReplace(item) {
+                Button(item.saved ? "Update from message" : "Keep a separate copy") { selected = item }
             }
         }.padding(.vertical, Metrics.Spacing.m)
     }
@@ -139,7 +152,9 @@ struct LockedCodeLink: View {
             Button {
                 door.openSettings(.codes, zoom: .system)
             } label: {
-                Label("\(item.title) · \(item.network)", systemImage: "lock.fill")
+                HStack {
+                    Glyph(.lock); Text("\(item.title) · \(item.network)")
+                }
             }.buttonStyle(.pill(.filled))
         }
     }

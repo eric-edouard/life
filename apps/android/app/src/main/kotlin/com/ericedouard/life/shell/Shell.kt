@@ -263,7 +263,7 @@ private fun SearchRoute(app: App) {
     PageFrame(app, "Search", isRoot = true, field = { SearchField(search, app.dictationHost, app.pages, Tab.Search) }) { padding ->
         SearchList(
             { query ->
-                for (item in app.codes.matching(query).take(3)) com.ericedouard.life.settings.LockedCodeLink(app, item)
+                for (item in app.codes.matching(query)) com.ericedouard.life.settings.LockedCodeLink(app, item)
             },
             search, app.thread, app.people, app.hiddenInLife, app.store.settingsModel.view, app.chats.pictures, app.toasts, padding,
             pendantPlace = com.ericedouard.life.pendant.pendantPlace(app),

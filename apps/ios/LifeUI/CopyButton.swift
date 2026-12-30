@@ -8,13 +8,15 @@ public struct CopyButton: View {
     let text: String
     let label: String
     let expiresAt: Date?
+    let localOnly: Bool
     @State private var isCopied = false
 
     /// - Parameter expiresAt: when the words leave the clipboard by themselves; nil keeps them.
-    public init(text: String, label: String, expiresAt: Date? = nil) {
+    public init(text: String, label: String, expiresAt: Date? = nil, localOnly: Bool = false) {
         self.text = text
         self.label = label
         self.expiresAt = expiresAt
+        self.localOnly = localOnly
     }
 
     public var body: some View {
@@ -53,7 +55,7 @@ public struct CopyButton: View {
             return
         }
         UIPasteboard.general.setItems(
-            [[UTType.utf8PlainText.identifier: text]], options: [.expirationDate: expiresAt])
+            [[UTType.utf8PlainText.identifier: text]], options: [.expirationDate: expiresAt, .localOnly: localOnly])
     }
 
     private func clearCopied() async {
