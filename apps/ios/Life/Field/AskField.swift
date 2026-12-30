@@ -175,6 +175,8 @@ struct AskField: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var frozenLiveBar = FrozenLiveBar()
+    /// Hidden is not enough: closed but still there, the bar stays readable to VoiceOver.
+    @State private var isLiveBarClosing = false
     private var isAttaching: Bool { canAttach && draftEdit == nil }
 
     private var act: SendKey.Act {
@@ -235,19 +237,22 @@ struct AskField: View {
             if let session = liveVoiceSession {
                 let isLiveOpen = session.isOpen
                 LiveVoiceBarReveal(progress: isLiveOpen ? 1 : 0) {
-                    LiveVoiceBar(
-                        speaker: isLiveOpen ? session.speaker : frozenLiveBar.speaker,
-                        speaking: isLiveOpen ? session.speaking : .idle,
-                        words: isLiveOpen ? session.words : frozenLiveBar.words,
-                        level: isLiveOpen ? session.level : 0,
-                        isMuted: isLiveOpen ? session.isMuted : frozenLiveBar.isMuted,
-                        isOpen: isLiveOpen,
-                        openSettings: life.liveVoiceInfo.map { info in
-                            { door.openSettings(.plugin(info.id), zoom: .system) }
-                        },
-                        toggleMute: { session.toggleMute() },
-                        end: { session.end() }
-                    )
+                    if isLiveOpen || isLiveBarClosing {
+                        LiveVoiceBar(
+                            speaker: isLiveOpen ? session.speaker : frozenLiveBar.speaker,
+                            speaking: isLiveOpen ? session.speaking : .idle,
+                            words: isLiveOpen ? session.words : frozenLiveBar.words,
+                            level: isLiveOpen ? session.level : 0,
+                            isMuted: isLiveOpen ? session.isMuted : frozenLiveBar.isMuted,
+                            isOpen: isLiveOpen,
+                            openSettings: life.liveVoiceInfo.map { info in
+                                { door.openSettings(.plugin(info.id), zoom: .system) }
+                            },
+                            toggleMute: { session.toggleMute() },
+                            end: { session.end() }
+                        )
+                        .transition(.identity)
+                    }
                 }
                 .opacity(isLiveOpen ? 1 : 0)
                 .clipped()
@@ -326,6 +331,13 @@ struct AskField: View {
         .onChange(of: liveVoiceSession?.isOpen) { _, _ in bindLiveVoiceRestore() }
         .onChange(of: liveVoiceSnapshot) { _, next in
             if let next { frozenLiveBar = next }
+        }
+        .task(id: liveVoiceSession?.isOpen) {
+            if liveVoiceSession?.isOpen == true {
+                isLiveBarClosing = true
+            } else if isLiveBarClosing, (try? await Task.sleep(for: .seconds(0.6))) != nil {
+                isLiveBarClosing = false
+            }
         }
         .task(id: isTakingShares) { await takeShares() }
         .onChange(of: draftKey) { _, key in focusDraftEdit(key) }

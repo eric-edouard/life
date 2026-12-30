@@ -3,7 +3,7 @@
 Created: 2026-12-30
 Updated: 2026-12-30
 Branch: t3/smooth-live-voice-flow
-PRs:
+PRs: #6745
 
 ## Goal
 
@@ -76,7 +76,7 @@ his approval; until then names are already gone, because the host stops sending 
 
 - [x] No names · L01
 - [x] Fast lookup · L02
-- [ ] Hand over · L03
-- [ ] Live words, glass and gear on iPhone and Mac · L04
-- [ ] The same on Android · L05
+- [x] Hand over · L03
+- [x] Live words, glass and gear on iPhone and Mac · L04
+- [x] The same on Android · L05
 - [ ] Proof, review, landing · L06
