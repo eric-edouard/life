@@ -6,6 +6,7 @@ import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.Json
@@ -66,7 +67,7 @@ class ChatPageModelTest {
             }
         }
         val prompts = java.util.concurrent.atomic.AtomicInteger()
-        val timers = TestScope()
+        val timers = TestScope(UnconfinedTestDispatcher())
         val clock = timers.testScheduler
         fun advance(ms: Long) {
             clock.advanceTimeBy(ms)
@@ -121,6 +122,14 @@ class ChatPageModelTest {
             resume.complete(true)
             pending.join()
             assertTrue(!codes.unlocked && !codes.hasSource && !currentVisit.active())
+            approve = { true }
+            codes.open(sensitive)
+            assertTrue(codes.unlocked)
+            val denied = Any()
+            approve = { false }
+            codes.open(sensitive, save = true, presenter = denied)
+            assertTrue(!codes.unlocked && codes.failure != null && codes.failedPresenter === denied)
+            assertTrue(!currentVisit.active() && VaultCopies.read(file).pending == null)
             approve = { advance(35_000); true }
             codes.open(sensitive)
             advance(29_999)

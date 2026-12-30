@@ -435,13 +435,10 @@ internal class OwnerCodes(
                                 if (save && item != null) {
                                     val source = linked.single { it.id == item.row.id }
                                     if (item.sensitive) expiry?.cancel()
-                                    val record = try {
-                                        checkNotNull(session.open(source, key).prepared)
-                                    } finally {
-                                        if (item.sensitive && token == generation) scheduleLock()
-                                    }
+                                    val record = checkNotNull(session.open(source, key).prepared)
                                     check(item.record == null || key.restore(record).message.kind == item.row.kind)
                                     checkVisit()
+                                    if (item.sensitive) scheduleLock()
                                     journal.prepare(record, item.record?.id, key)
                                     journal.write(file)
                                     pending = true
@@ -449,7 +446,7 @@ internal class OwnerCodes(
                                     check(journal.saves.records.any { it.id == record.id })
                                 }
                             } catch (e: LifeError.Failed) {
-                                if (e.status != 413) throw e
+                                if (e.status != 413 || expiry?.isActive != true) throw e
                                 failure = "Encrypted saves are full. Cancel the pending save or delete a copy."
                             } catch (e: LifeError.Unreachable) {
                                 if (!remove) throw e
