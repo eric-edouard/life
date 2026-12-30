@@ -114,6 +114,64 @@ describe("installViewOf: where his phone stands", () => {
   });
 });
 
+describe("ota-over-testflight: an iPhone running Life from TestFlight", () => {
+  // regression case: ota-over-testflight (30 Dec 2026: "Life" is Already Installed, whatever the page's version)
+  const duo: PhoneReport = {
+    ...phoneOn("20261216.0900", 1, 1, "iPhone19,4"),
+    isTestFlight: true,
+  };
+  const other = phoneOn("20261216.0900");
+  const viewOn = (
+    part: PageStatus,
+    current = duo.model,
+    picked = duo.model
+  ): InstallView =>
+    installViewOf(
+      statusWith({ phones: [duo, other], ...part }),
+      0,
+      NOW,
+      current,
+      picked
+    );
+
+  it("is sent to TestFlight, even while the Mac is too old or the phone is silent", () => {
+    const silent = { ...duo, seenAt: ago(DAYS * HOURS_PER_DAY * 60) };
+    for (const part of [
+      {},
+      { host: { state: "too_old" as const } },
+      { phones: [silent, other] },
+    ]) {
+      expect(viewOn(part)).toMatchObject({
+        action: { href: "itms-beta://", label: "Open TestFlight" },
+        other: { href: latest.installUrl, primary: false },
+        title: "Updates come from TestFlight",
+      });
+    }
+  });
+
+  it("is never called behind, and the other iPhone still updates from the page", () => {
+    const [first, second] = phoneRowsOf(latest, [duo, other], NOW);
+    expect(first).toMatchObject({
+      note: "From TestFlight · seen 1 min ago",
+      tone: "quiet",
+    });
+    expect(second).toMatchObject({ tone: "flag" });
+    expect(viewOn({}, other.model, other.model).action?.href).toBe(
+      latest.installUrl
+    );
+    expect(viewOn({}, other.model).action).toBeUndefined();
+  });
+
+  it("follows a real download once Life was removed", () => {
+    const status = (minutes: number): PageStatus => ({
+      lastDownload: { ...downloaded(minutes), model: duo.model },
+      phones: [{ ...duo, seenAt: ago(MINUTES_PER_HOUR) }, other],
+    });
+    expect(viewOn(status(0)).title).toBe("Installing on iPhone Duo");
+    expect(viewOn(status(MINUTES_AGO_FAR)).title).toBe("Current build unknown");
+  });
+});
+
 describe("changesSinceOf: the difference from his iPhone's build", () => {
   const withChanges: PageBuild = {
     ...latest,
@@ -576,6 +634,11 @@ describe("the page's script", () => {
     });
     expect(view(behind, 0, NOW).detail).toBe(
       "1 change since your iPhone's build."
+    );
+    const duo = phoneOn("20261216.0900", 1, 1, "iPhone19,4");
+    const testFlight = statusWith({ phones: [{ ...duo, isTestFlight: true }] });
+    expect(view(testFlight, 0, NOW, duo.model).title).toBe(
+      "Updates come from TestFlight"
     );
     expect(html).toContain('rel="manifest"');
     expect(html).toContain('rel="apple-touch-icon"');

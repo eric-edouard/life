@@ -233,6 +233,11 @@ describe("ota-server and his iPhones", (): void => {
       },
       { model: "iPhone17,1", seenAt: "2026-12-02T09:00:00Z" },
     ];
+    // 1.1 went to TestFlight; the other never did. Damaged receipts beside it never take the page down.
+    await Bun.write(
+      join(root, ".git/life-release/testflight.json"),
+      JSON.stringify({ attempt: { buildNumber: "1.1" }, confirmed: [null] })
+    );
     const voice = Bun.serve({
       fetch: (req: Request): Response =>
         req.headers.get("authorization") === "Bearer t"
@@ -243,6 +248,7 @@ describe("ota-server and his iPhones", (): void => {
     try {
       const handle = otaHandlerOf({
         eventsPath: join(root, "events.jsonl"),
+        host: { infoPlistPath: join(root, "Info.plist"), repoDir: root },
         ipaPrefix: "Life",
         port: 0,
         publicDir: root,
@@ -254,6 +260,7 @@ describe("ota-server and his iPhones", (): void => {
           phones: z.array(
             z.object({
               build: z.string(),
+              isTestFlight: z.literal(true).optional(),
               model: z.string(),
               runningSince: z.string(),
               seenAt: z.string(),
@@ -274,6 +281,7 @@ describe("ota-server and his iPhones", (): void => {
         },
         {
           build: "1.1",
+          isTestFlight: true,
           model: "iPhone18,3",
           runningSince: "2026-12-01T09:00:00Z",
           seenAt: "2026-12-02T09:00:00Z",

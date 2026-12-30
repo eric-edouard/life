@@ -340,6 +340,30 @@ const phoneByModelOf = (
 ): PhoneReport | undefined =>
   model === undefined ? undefined : phones.find((p) => p.model === model);
 
+/** A phone whose copy came from TestFlight. iOS refuses this page there before any download, whatever the version or
+ * signature (`appstored`, 27.3: "Must uninstall existing app"), so the page never offers an update it can't make.
+ * Deleting that copy would lose its pairing and unsent recordings: only someone who already did is offered the install. */
+const testFlightViewOf = (
+  latest: PageBuild,
+  phone: PhoneReport,
+  isInspectingOther: boolean
+): InstallView => ({
+  ...quietViewOf(
+    "Updates come from TestFlight",
+    `${phoneNameOf(phone.model)} got Life from TestFlight. iOS won't let this page install over it, so update it in TestFlight.`
+  ),
+  ...(isInspectingOther
+    ? {}
+    : {
+        action: {
+          href: "itms-beta://",
+          label: "Open TestFlight",
+          primary: true,
+        },
+        other: installActionOf(latest, "Life was removed? Install it", false),
+      }),
+});
+
 const focusedPhoneViewOf = (
   latest: PageBuild,
   focused: PhoneReport,
@@ -636,6 +660,15 @@ const phoneRowsOf = (
       };
     }
     const seen = `seen ${agoOf(p.seenAt, now)}`;
+    if (p.isTestFlight === true) {
+      return {
+        ...meta,
+        build: buildLabelOf(p.build),
+        name: phoneNameOf(p.model),
+        note: `From TestFlight · ${seen}`,
+        tone: "quiet",
+      };
+    }
     if (!latest || p.build === latest.build) {
       return {
         ...meta,
@@ -714,6 +747,14 @@ const installViewOf = (
     selectedModel !== currentModel;
   const phones = status.phones ?? [];
   const focused = phoneByModelOf(phones, focusModel);
+  // A download it made since its last report: that copy was removed, and what it runs now is unknown.
+  const hasDownloadedSince =
+    focused !== undefined &&
+    status.lastDownload?.model === focused.model &&
+    instantOf(status.lastDownload.at) > instantOf(focused.seenAt);
+  if (focused?.isTestFlight === true && !hasDownloadedSince) {
+    return testFlightViewOf(latest, focused, isInspectingOther);
+  }
   const hasBuild =
     focused !== undefined
       ? phoneHasBuild(latest, focused, status.lastDownload)
@@ -868,6 +909,7 @@ const EMBEDDED_FUNCTIONS: [string, (...args: never[]) => unknown][] = [
   ["phoneRowsOf", phoneRowsOf],
   ["phoneViewOf", phoneViewOf],
   ["quietViewOf", quietViewOf],
+  ["testFlightViewOf", testFlightViewOf],
 ];
 const EMBEDDED_SCRIPT = [
   `const BUILD_NUMBER = ${BUILD_NUMBER.toString()};`,
