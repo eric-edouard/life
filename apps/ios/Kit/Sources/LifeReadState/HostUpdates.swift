@@ -361,6 +361,32 @@ public final class HostUpdates {
         return nil
     }
 
+    /// What the waiting computer is busy with, on the Updates page. It waits twice: before the download (`preparing`)
+    /// and before the restart.
+    public func waitingLine(at now: Date = Date()) -> String {
+        let reason = status?.reason
+        switch reason {
+        case "ownerStep": return "Your computer has a step waiting for you."
+        case "recoveryKey": return "Save your recovery key on your computer first."
+        default: break
+        }
+        let activity =
+            switch reason {
+            case "nightly": "updating your memory"
+            case "import": "bringing in your older messages"
+            case "voice": "finishing with a recording"
+            default: "finishing its current work"
+            }
+        if let since = waitingSince, now.timeIntervalSince(since) >= 300 {
+            let minutes = Int(now.timeIntervalSince(since) / 60)
+            return "It is \(activity). The update has waited \(minutes) minutes and goes in right after."
+        }
+        if status?.stage == "preparing" {
+            return reason == nil ? "Getting ready." : "Life is \(activity) first, then the update starts."
+        }
+        return "Downloaded. Life is \(activity) first, then it restarts by itself."
+    }
+
     /// True when the host supports canceling the active wait/download (`Not now`).
     public var canCancel: Bool {
         guard let status, !sending else { return false }

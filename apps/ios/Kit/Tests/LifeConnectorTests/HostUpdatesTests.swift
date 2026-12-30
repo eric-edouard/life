@@ -418,6 +418,37 @@ func anUpdatesStepFollowsWhatTheComputerSaid(phase: String, stage: String?, step
     #expect(updates.isAcceptedOnComputerOnly == (phase == "desktop"))
 }
 
+/// update-wait-hid-its-reason (30 Dec 2026): a 28-minute wait before the download read "Getting ready." throughout.
+@MainActor
+@Test(
+    arguments: [
+        ("preparing", nil, 0, "Getting ready."),
+        ("preparing", "nightly", 0, "Life is updating your memory first, then the update starts."),
+        (
+            "preparing", "nightly", 28,
+            "It is updating your memory. The update has waited 28 minutes and goes in right after."
+        ),
+        ("preparing", "recoveryKey", 28, "Save your recovery key on your computer first."),
+        (nil, "import", 0, "Downloaded. Life is bringing in your older messages first, then it restarts by itself."),
+        (nil, "voice", 5, "It is finishing with a recording. The update has waited 5 minutes and goes in right after."),
+    ] as [(String?, String?, Int, String)])
+func aWaitingUpdateSaysWhatItWaitsFor(stage: String?, reason: String?, minutes: Int, line: String) async throws {
+    let name = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let updates = HostUpdates(defaults: defaults)
+    let more = [stage.map { "\"stage\":\"\($0)\"," }, reason.map { "\"reason\":\"\($0)\"," }].compactMap(\.self)
+        .joined()
+    let json = """
+        {"platform":"mac","phase":"waiting","current":"1.0.0","target":"2.0.0",\(more)"stageAt":1000000}
+        """
+    let status = try JSONDecoder().decode(HostUpdate.self, from: Data(json.utf8))
+    _ = await updates.refresh(PairedLife(origin: testURL("https://example.invalid"), generation: 1)) { _, _ in
+        .status(status)
+    }
+    #expect(updates.waitingLine(at: Date(timeIntervalSince1970: 1000 + Double(minutes) * 60)) == line)
+}
+
 @Test func aBarNeedsAKnownTotal() {
     #expect(HostUpdate.Progress(completed: 5, unit: .bytes).fraction == nil)
     #expect(HostUpdate.Progress(completed: 1, unit: .steps).fraction == nil)

@@ -176,28 +176,26 @@ private fun HostUpdates.underWay(nowMillis: Long): UpdateWords {
         return UpdateWords("One click left on your computer", "Choose Install and Relaunch there.")
     }
     if (phase == Phase.Waiting) {
-        val waitedMs = waitingSinceMillis?.let { (nowMillis - it).coerceAtLeast(0L) } ?: 0L
+        val waitedMs = waitingSinceMillis?.let { nowMillis - it } ?: 0L
+        val activity = when (reason) {
+            "nightly" -> "updating your memory"
+            "import" -> "bringing in your older messages"
+            "voice" -> "finishing with a recording"
+            else -> "finishing its current work"
+        }
         if (waitedMs >= 300_000L) {
-            val mins = (waitedMs / 60_000L).coerceAtLeast(5L)
-            val activity = when (reason) {
-                "nightly" -> "updating your memory"
-                "import" -> "bringing in your older messages"
-                "voice" -> "finishing with a recording"
-                else -> "finishing its current work"
-            }
             return UpdateWords(
                 "Still waiting for Life",
-                "It is $activity, and started $mins minutes ago. The update is downloaded and goes in right after.",
+                "It is $activity. The update has waited ${waitedMs / 60_000L} minutes and goes in right after.",
             )
         }
-        if (stage == "preparing") return UpdateWords("Updating your computer", "Getting ready.")
-        val first = when (reason) {
-            "nightly" -> "Life is updating your memory first"
-            "import" -> "Life is bringing in your older messages first"
-            "voice" -> "Life is finishing with a recording first"
-            else -> "Life is finishing its current work first"
+        // It waits twice: before the download (`preparing`) and before the restart.
+        val line = when {
+            stage != "preparing" -> "Downloaded. Life is $activity first, then it restarts by itself."
+            reason == null -> "Getting ready."
+            else -> "Life is $activity first, then the update starts."
         }
-        return UpdateWords("Updating your computer", "Downloaded. $first, then it restarts by itself.")
+        return UpdateWords("Updating your computer", line)
     }
     return when (phase) {
         Phase.Downloading -> UpdateWords("Updating your computer", "You can leave this page. Life keeps going.")

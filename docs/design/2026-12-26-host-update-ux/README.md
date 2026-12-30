@@ -116,8 +116,9 @@ The page. During the run the title stays the same and only the line under it cha
 | Only at the computer | Life 1.2.0 is ready at your computer | This one has to be installed there. | Later |
 | Downloading | Updating your computer | You can leave this page. Life keeps going. | |
 | Getting ready | Updating your computer | Getting ready. | |
+| Waiting for Life, before the download | Updating your computer | Life is updating your memory first, then the update starts. | |
 | Waiting for Life | Updating your computer | Downloaded. Life is updating your memory first, then it restarts by itself. | |
-| Waiting over 5 minutes | Still waiting for Life | It is updating your memory, and started 6 minutes ago. The update is downloaded and goes in right after. | Not now |
+| Waiting over 5 minutes | Still waiting for Life | It is updating your memory. The update has waited 6 minutes and goes in right after. | Not now |
 | Installing, restarting | Updating your computer | Life is restarting there. This phone reconnects by itself. | |
 | Backing up | Updating your computer | Copying your data first, to be safe. | |
 | Updating data | Updating your computer | Updating your data. Keep your computer on. | |

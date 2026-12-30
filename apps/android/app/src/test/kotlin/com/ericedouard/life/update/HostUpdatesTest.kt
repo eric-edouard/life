@@ -508,6 +508,25 @@ class HostUpdatesTest {
         }
     }
 
+    /** update-wait-hid-its-reason (30 Dec 2026): before the download, the wait claimed the update was downloaded. */
+    @Test fun aWaitingUpdateSaysWhatItWaitsFor() = runBlocking {
+        fun more(stage: String?, reason: String?) =
+            listOfNotNull(stage?.let { """"stage":"$it"""" }, reason?.let { """"reason":"$it"""" }, """"stageAt":1000000""").joinToString(",")
+        for ((stage, reason, minutes, line) in listOf(
+            Wait("preparing", null, 0, "Getting ready."),
+            Wait("preparing", "nightly", 0, "Life is updating your memory first, then the update starts."),
+            Wait("preparing", "nightly", 28, "It is updating your memory. The update has waited 28 minutes and goes in right after."),
+            Wait("preparing", "recoveryKey", 28, "Save your recovery key on your computer first."),
+            Wait(null, "import", 0, "Downloaded. Life is bringing in your older messages first, then it restarts by itself."),
+            Wait(null, "voice", 5, "It is finishing with a recording. The update has waited 5 minutes and goes in right after."),
+        )) {
+            updates.hear(status("waiting", more = more(stage, reason)))
+            assertEquals(line, updates.words(true, true, null, nowMillis = 1_000_000L + minutes * 60_000L).detail)
+        }
+    }
+
+    private data class Wait(val stage: String?, val reason: String?, val minutes: Int, val line: String)
+
     @Test fun aBarNeedsItsOwnStepAndAKnownTotal() {
         fun measure(phase: String, progress: String) = status(phase, more = """"progress":{$progress}""").measure
         assertEquals(0.25f to "25% downloaded", measure("downloading", """"completed":1,"total":4,"unit":"bytes""""))
