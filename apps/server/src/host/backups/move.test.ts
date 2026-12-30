@@ -13,7 +13,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import * as files from "../../core/files";
@@ -184,6 +184,41 @@ function handleFakeRestore(
     return { code: 0, stderr: "", stdout: "" };
   }
   return { code: 1, stderr: "snapshot not found", stdout: "" };
+}
+
+function blockRestic(
+  repo: string,
+  command: string,
+  pid: number,
+  execute: NonNullable<MoveDeps["exec"]>
+) {
+  const dir = join(repo, "locks");
+  mkdirSync(dir, { recursive: true });
+  const lock = join(dir, Bun.SHA256.hash("lock", "hex"));
+  writeFileSync(lock, "lock");
+  const calls: string[][] = [];
+  const run: NonNullable<MoveDeps["exec"]> = (cmd, opts) => {
+    calls.push(cmd);
+    const probe = cmd[1] === "cat" && cmd[2] === "lock";
+    if (!probe && (cmd[1] !== command || !existsSync(lock))) {
+      return execute(cmd, opts);
+    }
+    return Promise.resolve({
+      code: probe ? 0 : 11,
+      stderr: "locked",
+      killed: null,
+      timedOut: false,
+      stdout: probe
+        ? JSON.stringify({
+            hostname: hostname(),
+            pid,
+            time: "2026-01-01T00:00:00Z",
+            exclusive: true,
+          })
+        : "",
+    });
+  };
+  return { run, calls, lock };
 }
 
 /** Builds a fake `exec` stub that simulates `restic` cat config, snapshots, backup, tag, and restore. */
@@ -399,6 +434,44 @@ describe("discoverMoveSources & locateExportRoot", () => {
 });
 
 describe("prepareMove & resumeMove", () => {
+  test("locked Move preflight recovers a dead local owner before stopping helpers and refuses a live one", async () => {
+    for (const live of [true, false]) {
+      const repo = makeTemp();
+      const machineDir = makeTemp();
+      writeFileSync(join(repo, "config"), "config");
+      const blocked = blockRestic(
+        repo,
+        "cat",
+        live ? process.pid : 2147483647,
+        makeFakeResticExec({ validKey: "pw" }).fakeExec
+      );
+      let stopped = false;
+      await expect(
+        prepareMove({
+          machineDir,
+          exec: blocked.run,
+          resticBin: "bundled-restic",
+          readBackupTarget: () =>
+            Promise.resolve({ repository: repo, password: "pw" }),
+          notifyPhoneHostMoving: () => Promise.resolve(false),
+          stopHelpers: () => {
+            stopped = true;
+            return Promise.resolve();
+          },
+          restartHelpers: () => Promise.resolve(),
+          backup: () =>
+            Promise.resolve({ state: "failed", error: "stop here", at: "now" }),
+        })
+      ).rejects.toMatchObject({
+        code: live ? "backup_not_ready" : "backup_failed",
+      });
+      expect(stopped).toBe(!live);
+      expect(existsSync(blocked.lock)).toBe(live);
+      expect(blocked.calls[0]).toEqual(["bundled-restic", "cat", "config"]);
+      expect(blocked.calls).toHaveLength(live ? 2 : 3);
+    }
+  });
+
   test("refuses prepareMove when no backup is configured or unreachable", async () => {
     const machineDir = makeTemp("life-machine-");
     await expect(
@@ -703,7 +776,7 @@ describe("recordings that wait in the holding store", () => {
 });
 
 describe("Move recovery key rollback", () => {
-  function fixture(previous?: Buffer) {
+  function fixture(previous?: Buffer, blockedCommand?: string) {
     const folder = makeTemp();
     const repo = repositoryPathOf(folder);
     mkdirSync(repo, { recursive: true });
@@ -719,6 +792,10 @@ describe("Move recovery key rollback", () => {
       data: makeTemp(),
       state: makeTemp(),
     };
+    const blocked =
+      blockedCommand !== undefined
+        ? blockRestic(repo, blockedCommand, 2147483647, fakeExec)
+        : undefined;
     const key = join(install.state, "backup.key");
     const marker = join(install.data, "marker.txt");
     if (previous !== undefined) {
@@ -738,7 +815,7 @@ describe("Move recovery key rollback", () => {
       restoreFromMove(
         { folder, key: "incoming", takeover },
         {
-          exec: fakeExec,
+          exec: blocked?.run ?? fakeExec,
           install,
           machineDir,
           isSetUp: () => previous !== undefined,
@@ -757,6 +834,7 @@ describe("Move recovery key rollback", () => {
         }
       );
     return {
+      blocked,
       calls,
       key,
       repo,
@@ -766,6 +844,15 @@ describe("Move recovery key rollback", () => {
       stateDir: install.state,
     };
   }
+
+  test("Move restore recovers a dead lock during config or unpack", async () => {
+    for (const command of ["cat", "restore"]) {
+      const { blocked, run, marker } = fixture(undefined, command);
+      await run();
+      expect(readFileSync(marker, "utf8")).toBe("restored");
+      expect(blocked?.calls.filter((cmd) => cmd[2] === "lock")).toHaveLength(1);
+    }
+  });
 
   test("lease refusal restores prior bytes or absence and permits retry", async () => {
     for (const previous of [

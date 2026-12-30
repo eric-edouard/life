@@ -192,6 +192,20 @@ function readUnsavedKey(): string {
 /** "I saved it": Life never shows the key again. */
 const saidKeySaved = (): void => rmSync(KEY_UNSAVED, { force: true });
 
+export function resticExecutor(
+  repository: string,
+  execute: typeof exec = exec
+): typeof exec {
+  return (cmd, options) =>
+    runWithResticLockRecovery(
+      repository,
+      cmd.slice(1),
+      options?.timeout ?? HOUR,
+      (args, timeout) =>
+        execute([cmd[0] ?? "restic", ...args], { ...options, timeout })
+    );
+}
+
 /**
  * `bun life backup check` (Life.app's setup): whether the backup is ready, never on the setting alone (it survives a
  * restore without its key): its password reads, and its repository opens with it (`restic cat config`), or, for a local
@@ -202,7 +216,20 @@ async function isBackupReady(runExec: typeof exec = exec): Promise<boolean> {
   if (!target?.repository) {
     return false;
   }
-  const { password, repository } = target;
+  // Setup polls this read-only check even while another process owns the repository.
+  return canOpenBackup(target, runExec, [
+    "restic",
+    "cat",
+    "config",
+    ...(isLocalRepository(target.repository) ? ["--no-lock"] : []),
+  ]);
+}
+
+export async function canOpenBackup(
+  { password, repository }: { password: string; repository: string },
+  runExec: typeof exec,
+  command: string[]
+): Promise<boolean> {
   if (
     isLocalRepository(repository) &&
     !existsSync(join(repository, "config"))
@@ -212,7 +239,7 @@ async function isBackupReady(runExec: typeof exec = exec): Promise<boolean> {
       existsSync(dirname(dirname(repository)))
     );
   }
-  const opened = await runExec(["restic", "cat", "config"], {
+  const opened = await runExec(command, {
     env: {
       ...process.env,
       RESTIC_PASSWORD: password,
@@ -522,15 +549,7 @@ function runBackup(deps: BackupDeps = {}): Promise<BackupResult> {
   return inBackupTurn(async () => {
     const started = performance.now();
     const staging = deps.staging ?? BACKUP_STAGING;
-    const execute = deps.exec ?? exec;
-    const runExec: typeof exec = (cmd, options) =>
-      runWithResticLockRecovery(
-        expandedRepo,
-        cmd.slice(1),
-        options?.timeout ?? HOUR,
-        (args, timeout) =>
-          execute([cmd[0] ?? "restic", ...args], { ...options, timeout })
-      );
+    const runExec = resticExecutor(expandedRepo, deps.exec);
     const runStage = deps.stage ?? stage;
     const env = {
       ...process.env,

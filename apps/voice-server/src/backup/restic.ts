@@ -255,6 +255,7 @@ export function resticFor(
     const backup = await exec(
       resticBackupArgs("voice", staging, { json: false })
     );
+    if (backup.timedOut) throw new Error(backup.error);
     const outcome = interpretResticBackup(backup.code, backup.stderr);
     if (!outcome.complete) {
       throw new Error(outcome.error ?? backup.error);

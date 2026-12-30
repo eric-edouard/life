@@ -15,7 +15,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../../core/paths";
 import { MACHINE_DIR } from "../../core/platform";
-import { exec } from "../../core/proc";
+import type { exec } from "../../core/proc";
 import { writePrivate } from "../../core/secret";
 import { ARCHIVE } from "../../sources/archive/archived";
 import { hostPlatform } from "../platform/host-platform";
@@ -23,6 +23,7 @@ import type { VoicePaths } from "../processes/voice";
 import { voicePathsHere, voiceStart } from "../processes/voice";
 import { runVoiceRecordings } from "../processes/voice-recordings-export";
 import { isSetUp } from "../setup/init";
+import { resticExecutor } from "./backup";
 import {
   drainCodeSaves,
   beforeCodeRestore,
@@ -175,7 +176,7 @@ async function verifyRestoreAccess(
       "Recovery key is required to unlock this Life backup."
     );
   }
-  const runExec = deps.exec ?? exec;
+  const runExec = resticExecutor(repository, deps.exec);
   const resticBin = deps.resticBin ?? resolveResticBinary();
   const resticEnv = {
     ...process.env,
