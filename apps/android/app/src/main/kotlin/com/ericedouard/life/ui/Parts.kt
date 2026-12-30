@@ -26,9 +26,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -157,9 +158,9 @@ fun Line(label: String, tone: Color, value: String, isCount: Boolean = false) {
 }
 
 /** The draft's dashed outline: the one outline Life draws. */
-fun Modifier.dashedOutline(color: Color) = drawBehind {
-    drawRoundRect(
-        color, cornerRadius = CornerRadius(Brand.control.toPx()),
+fun Modifier.dashedOutline(color: Color, shape: Shape = RoundedCornerShape(Brand.control)) = drawBehind {
+    drawOutline(
+        shape.createOutline(size, layoutDirection, this), color,
         style = Stroke(width = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))),
     )
 }

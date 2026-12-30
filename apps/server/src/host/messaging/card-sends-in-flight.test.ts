@@ -33,6 +33,7 @@ import type { ChatListAnswer } from "./chat-list";
 import { chatListReader } from "./chat-list";
 import type { CallSource } from "./chat-page";
 import { chatPageReader } from "./chat-page";
+import { pageTranslator } from "./message-translations";
 
 // A card's send in flight on a chat page: each part his answer already sent names its card (`sentByCard`) as soon as
 // it is confirmed, before the card's send line lands, so his phone hands each draft bubble over as its message arrives.
@@ -49,6 +50,17 @@ const BUBBLES = [
   "Perfect, see you there",
   "I'll bring the wine",
   "Table is at 8",
+] as const;
+/** A made-up reply in a language he doesn't read, and what each bubble says in his. */
+const SPANISH = [
+  "Perfecto, nos vemos allí a las ocho",
+  "Yo llevo el vino y algo de postre para todos",
+  "Guárdame un sitio, por favor",
+] as const;
+const IN_ENGLISH = [
+  "Perfect, see you there at eight",
+  "I'll bring the wine and some dessert for everyone",
+  "Save me a seat, please",
 ] as const;
 /** His three parts' ids, as the network gives them back. */
 const PART_IDS: readonly string[] = ["out1", "out2", "out3"];
@@ -118,10 +130,16 @@ interface PageFixture {
   tagsOf: () => Promise<[string, string | null][]>;
 }
 
-const pageFixture = (): PageFixture => {
+const pageFixture = ({
+  askedAt = "2026-12-09T11:40:00.000Z",
+  bubbles = BUBBLES,
+}: {
+  askedAt?: string;
+  bubbles?: readonly string[];
+} = {}): PageFixture => {
   const wa = fakeMessaging([{ chat: CHAT, members: ["+33600000001"] }]);
   wa.add(CHAT, {
-    at: "2026-12-09T11:40:00.000Z",
+    at: askedAt,
     id: "in1",
     sender: "+33600000001",
     text: "Dinner at 8 tonight?",
@@ -135,7 +153,19 @@ const pageFixture = (): PageFixture => {
       { label: "WhatsApp", messaging: wa.reads, name: "whatsapp" },
     ])
   );
-  const page = chatPageReader(fold, (): CallSource[] => []);
+  // He reads English: only what he sent in another language keeps its translation.
+  const translations = pageTranslator({
+    now: (): Date => new Date("2026-12-09T12:00:00.000Z"),
+    onAnswered: (): void => undefined,
+    path: "/nonexistent/translations.sqlite",
+    readability: () =>
+      Promise.resolve((words: string) =>
+        SPANISH.some((s): boolean => s === words) ? "foreign" : "reads"
+      ),
+    rule: () => ({ into: "en", languages: ["en"] }),
+    stamp: "/nonexistent/stamp",
+  });
+  const page = chatPageReader(fold, (): CallSource[] => [], translations);
   const list = chatListReader(fold);
   const pageNow = async (): Promise<Page> =>
     JSON.parse(JSON.stringify(await page({ chat: REF })));
@@ -149,7 +179,7 @@ const pageFixture = (): PageFixture => {
         fromMe: true,
         id: PART_IDS[n - 1] ?? "",
         sender: "me",
-        text: BUBBLES[n - 1] ?? "",
+        text: bubbles[n - 1] ?? "",
       }),
     pageNow,
     state,
@@ -350,6 +380,59 @@ describe("draft-send-in-place on the wire", () => {
     state.cards = [sentCard()];
     state.stamp = "d2";
     expectWire("read_messaging_chat_page_draft_sent", await pageNow());
+  });
+
+  // The chat was quiet for more than an hour before it: its first message opens a date line.
+  it("draft-send-keeps-translations-wire: each landed bubble carries the draft's own translation from its first read", async () => {
+    const { lands, pageNow, state } = pageFixture({
+      askedAt: "2026-12-09T10:20:00.000Z",
+      bubbles: SPANISH,
+    });
+    const draft = {
+      bubbles: [...SPANISH],
+      ...WHERE,
+      to: "Ben",
+      translations: [...IN_ENGLISH],
+    };
+    // Newest first, as the page reads.
+    const landsAs = async (words: readonly string[]): Promise<void> => {
+      const { messages } = await pageNow();
+      expect(messages.filter((m): boolean => m.fromMe)).toMatchObject(
+        words.map((text) => ({ translation: { text } }))
+      );
+    };
+    state.cards = [cardOf({ draft })];
+    expectWire("read_messaging_chat_page_draft_translated", await pageNow());
+    state.cards = [cardOf({ ...ANSWERED, draft })];
+    state.stamp = "d1";
+    expectWire(
+      "read_messaging_chat_page_draft_translated_answered",
+      await pageNow()
+    );
+    noteCardPartSent(CARD, draft, ["out1"]);
+    lands(1);
+    await landsAs([IN_ENGLISH[0]]);
+    expectWire(
+      "read_messaging_chat_page_draft_translated_sending_1",
+      await pageNow()
+    );
+    noteCardPartSent(CARD, draft, ["out2"]);
+    lands(2);
+    await landsAs([IN_ENGLISH[1], IN_ENGLISH[0]]);
+    expectWire(
+      "read_messaging_chat_page_draft_translated_sending_2",
+      await pageNow()
+    );
+    noteCardPartSent(CARD, draft, ["out3"]);
+    endCardSendInFlight(CARD);
+    lands(SPANISH.length);
+    state.cards = [{ ...sentCard(), draft }];
+    state.stamp = "d2";
+    await landsAs(IN_ENGLISH.toReversed());
+    expectWire(
+      "read_messaging_chat_page_draft_translated_sent",
+      await pageNow()
+    );
   });
 });
 

@@ -18,7 +18,8 @@ class FlowTest: XCTestCase {
     /// Flows that keep animations on: with them off the system never ends a swipe back, nor does a jump travel.
     private static let animatedFlows: Set<String> = [
         "AR2AnswerRoomTests", "C24LongAnswerAfterRelaunchTests", "DS1DraftSettlesInThreadTests",
-        "MS19DraftSuggestionsOnChatTests", "NP1SwipeBackTests", "PH1PhoneHeaderTests",
+        "MS19DraftSuggestionsOnChatTests", "MS21TranslatedDraftSendsStillTests", "NP1SwipeBackTests",
+        "PH1PhoneHeaderTests",
         "SF1SpeaksFirstTests",
     ]
     private func watchPause() { if Self.isWatched { Thread.sleep(forTimeInterval: 1.5) } }
@@ -27,9 +28,10 @@ class FlowTest: XCTestCase {
         continueAfterFailure = false
         app = XCUIApplication()
         executionTimeAllowance = 90
-        dir = URL(filePath: "/tmp/voice-e2e/\(type(of: self))")
+        // One folder per account: another's can't be written, and every step would silently never come.
+        dir = URL(filePath: "/tmp/voice-e2e-\(getuid())/\(type(of: self))")
         try? FileManager.default.removeItem(at: dir)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     }
 
     override func tearDown() async throws {

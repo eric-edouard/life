@@ -165,45 +165,62 @@ class ChatDraftsTest {
         sends.shown(mapOf("dec_a" to 2))
         assertNotNull(sends.activeDraft("dec_a"))
 
+        sends.settle("dec_a")
+        assertNotNull("one message still to land", sends.activeDraft("dec_a"))
+
+        // Every message shows: its row stands until the page closes it, once.
         sends.shown(mapOf("dec_a" to 3))
+        assertNotNull(sends.activeDraft("dec_a"))
+        sends.settle("dec_a")
         assertNull(sends.activeDraft("dec_a"))
 
         door.endNext(ChatAnswerEnd.Answered("dec_1", sent()))
         typed.await()
     }
 
-    /** Regression case `set-says-sent-once`: no message of a set says how far it went until the last one landed. */
+    /** Regression cases `set-says-sent-once` and `draft-send-moves-nothing`: no message of a set says how far it went, nor
+     * opens a date line, until the last one landed and its row closed; the message before it keeps its own caption. */
     @Test fun aSetSaysHowFarItWentOnlyUnderItsLast() = runBlocking {
         val door = DraftDoor()
         val sends = ChatSends(door)
         val shown = draftCard(bubbles = listOf("One", "Two", "Three", "Four"))
+        fun captioned(ref: String) = captionedMessageId(listOf(message("before", "Hi"), message("newest", "One", sentByCard = ref)), sends)
         val job = async { sends.answerDraft(ChatAnswer.Card(AnswerRequest("dec_a", listOf("send"), "v1")), ref = "dec_a", shown = shown) }
         while (door.draftAsked.isEmpty()) yield()
         for (count in 1..3) {
             sends.shown(mapOf("dec_a" to count))
-            assertFalse("$count of 4 landed", isNewestCaptioned(sends))
+            assertEquals("$count of 4 landed", "before", captioned("dec_a"))
+            assertTrue(sends.holdsLine(message("m", "One", sentByCard = "dec_a")))
+            assertTrue(sends.isMoreToLand(message("m", "One", sentByCard = "dec_a")))
         }
         sends.shown(mapOf("dec_a" to 4))
-        assertTrue(isNewestCaptioned(sends))
+        assertFalse(sends.isMoreToLand(message("m", "One", sentByCard = "dec_a")))
+        sends.settle("dec_a")
+        assertEquals("Life has not confirmed it yet", "before", captioned("dec_a"))
         door.endNext(ChatAnswerEnd.Answered("dec_a", sent()))
         job.await()
+        sends.settle("dec_a")
+        assertEquals("newest", captioned("dec_a"))
+        assertFalse(sends.holdsLine(message("m", "One", sentByCard = "dec_a")))
 
-        // One bubble: said as it lands.
+        // One bubble: said once its row closed.
         val single = async { sends.answerDraft(ChatAnswer.Card(AnswerRequest("dec_b", listOf("send"), "v1")), ref = "dec_b", shown = draftCard(ref = "dec_b")) }
         while (door.draftAsked.size < 2) yield()
         sends.shown(mapOf("dec_b" to 1))
-        assertTrue(isNewestCaptioned(sends))
+        assertEquals("before", captioned("dec_b"))
         door.endNext(ChatAnswerEnd.Answered("dec_b", sent()))
         single.await()
+        sends.settle("dec_b")
+        assertEquals("newest", captioned("dec_b"))
 
         // Stopped midway: the answer ends the stand-in, and what went says so again.
         val stopped = async { sends.answerDraft(ChatAnswer.Card(AnswerRequest("dec_c", listOf("send"), "v1")), ref = "dec_c", shown = draftCard(ref = "dec_c", bubbles = listOf("One", "Two"))) }
         while (door.draftAsked.size < 3) yield()
         sends.shown(mapOf("dec_c" to 1))
-        assertFalse(isNewestCaptioned(sends))
+        assertEquals("before", captioned("dec_c"))
         door.endNext(ChatAnswerEnd.Answered("dec_c", notSent("1 of 2 sent")))
         stopped.await()
-        assertTrue(isNewestCaptioned(sends))
+        assertEquals("newest", captioned("dec_c"))
     }
 
     @Test fun aSentDraftIsLetGoOnFailureOrWhenHeLeaves() = runBlocking {

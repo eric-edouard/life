@@ -78,7 +78,7 @@ class ChatSends(
         data class Ended(val failure: ActionFailure) : Phase
     }
 
-    /** A draft card sent from the chat page: stands in for its messages until each lands. */
+    /** A draft card sent from the chat page: stands in for its messages until each lands and its row closed (`settle`). */
     data class ActiveDraftSend(
         val originalRef: String,
         val activeRef: String,
@@ -297,6 +297,25 @@ class ChatSends(
     /** Whether his bubble stood here for this message, its date line over it: the message takes their place at once. */
     fun stoodIn(message: ChatMessage): Boolean = message.sentByCard in stood
 
+    /** Whether the draft that sent this message still stands: its date line waits for the row to close, so nothing moves
+     * from his tap to the last message (the owner, 30 Dec 2026). */
+    fun holdsLine(message: ChatMessage): Boolean = standingFor(message) != null
+
+    /** Whether messages of the same draft still stand under this one. */
+    fun isMoreToLand(message: ChatMessage): Boolean = standingFor(message)?.let { !isAllLanded(it) } == true
+
+    /** Whether every message of this sent draft shows: only its row is left. */
+    fun isAllLanded(sent: ActiveDraftSend): Boolean = landed(sent.activeRef) >= sent.words.size
+
+    private fun standingFor(message: ChatMessage): ActiveDraftSend? =
+        message.sentByCard?.let { ref -> activeDrafts.values.firstOrNull { it.activeRef == ref } }
+
+    /** Every message of `ref` shows and Life ended the answer: its row closes. The page calls it a beat (`ROW_RESTS_MILLIS`) after. */
+    fun settle(ref: String) {
+        val sent = activeDrafts[ref] ?: return
+        if (ref !in answeringDrafts && isAllLanded(sent)) activeDrafts = activeDrafts - ref
+    }
+
     /** Submits now or holds behind the active send. */
     suspend fun send(card: OwnerComposedMessage, id: String = UUID.randomUUID().toString()) {
         refusal = null
@@ -488,7 +507,6 @@ class ChatSends(
     private fun dropShown() {
         stood += outgoing.mapNotNull { it.ref } + activeDrafts.values.map { it.activeRef }
         outgoing = outgoing.filterNot { it.phase == Phase.Sent && left(it).isEmpty() }
-        activeDrafts = activeDrafts.filterValues { landed(it.activeRef) < it.words.size }
     }
 
     private fun isLapsed(one: Outgoing): Boolean {
@@ -603,6 +621,9 @@ class ChatSends(
     companion object {
         /** A typed card lapses 1 h after it was asked (`onSilence: drop`). */
         const val LAPSE_MILLIS = 3_600_000L
+
+        /** Long enough to see Send's tick before the row closes. */
+        const val ROW_RESTS_MILLIS = 700L
 
         /** Keeps `draft` as a chat stand-in ONLY when sent from the chat page itself. */
         fun standIn(draft: ChatPageDraft?, isOnChatPage: Boolean): ChatPageDraft? = draft.takeIf { isOnChatPage }

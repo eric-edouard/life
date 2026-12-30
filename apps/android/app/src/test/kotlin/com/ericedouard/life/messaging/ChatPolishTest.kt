@@ -1,5 +1,6 @@
 package com.ericedouard.life.messaging
 
+import com.ericedouard.life.answers.ChatAnswerEnd
 import com.ericedouard.life.connector.LifeAPI
 import java.time.Instant
 import java.time.LocalDate
@@ -87,7 +88,10 @@ class ChatPolishTest {
             msg("msg:3", 30, fromMe = true, delivery = "delivered"),
             msg("msg:4", 40, fromMe = true, kind = "system", delivery = null),
         )
-        assertEquals("msg:3", newestOwnMessageId(messages))
+        assertEquals("msg:3", captionedMessageId(messages, ChatSends(object : ChatSendDoor {
+            override suspend fun askAndSend(card: OwnerComposedMessage, isReachable: () -> Boolean, sameSecond: () -> List<String>, asked: (String, String) -> Unit) = ChatAnswerEnd.OutOfReach
+            override suspend fun answerCard(ref: String, cardVersion: String, isReachable: () -> Boolean) = ChatAnswerEnd.OutOfReach
+        })))
     }
 
     @Test fun newReactionKeyIgnoresOwnReactions() {

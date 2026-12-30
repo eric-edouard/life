@@ -88,6 +88,7 @@ import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.chatColours
 import com.ericedouard.life.ui.PluginAnnotationPills
 import com.ericedouard.life.ui.PluginAnnotationSheet
+import com.ericedouard.life.ui.dashedOutline
 import com.ericedouard.life.ui.hueOf
 import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.small
@@ -112,6 +113,8 @@ internal fun MessageView(
     onTapAnnotation: ((PluginAnnotation) -> Unit)? = null,
     outOfReachReason: OutOfReachReason? = null,
     formatting: List<String> = emptyList(),
+    /** Not sent yet: the same bubble, dashed, so nothing moves as it goes. */
+    isDrafted: Boolean = false,
 ) {
     val message = row.message
     message.call?.let { call ->
@@ -237,7 +240,7 @@ internal fun MessageView(
                     else -> Modifier
                 }
                 Box(Modifier.graphicsLayer { translationX = swipeReplyTranslationX(pull.value) }) {
-                    MessageBody(row, delivery, time, isFlashed, jump, openVersions, media, chatKey, open, openFile, playback, loadVoiceWords, press, formatting)
+                    MessageBody(row, delivery, time, isFlashed, jump, openVersions, media, chatKey, open, openFile, playback, loadVoiceWords, press, formatting, isDrafted)
                 }
                 if (onFocus == null && hide != null) DropdownMenu(isMenuOpen, { isMenuOpen = false }) {
                     // Time lives on long-press instead of inside every bubble (A211).
@@ -279,7 +282,7 @@ private fun MessageBody(
     row: MessageRow, delivery: String?, time: String, isFlashed: Boolean, jump: (String) -> Unit, openVersions: () -> Unit,
     media: ChatMedia?, chatKey: String, open: ChatOpen?, openFile: (ChatMessage.File, ImageBitmap?) -> Unit,
     playback: PlaybackStore?, loadVoiceWords: (suspend (String) -> List<List<Long>>?)?, modifier: Modifier,
-    formatting: List<String> = emptyList(),
+    formatting: List<String> = emptyList(), isDrafted: Boolean = false,
 ) {
     val message = row.message
     val shape = remember(row.opensRun, row.closesRun, message.fromMe) { bubbleShape(row) }
@@ -325,7 +328,7 @@ private fun MessageBody(
             }
         }
         if (showBubble) {
-            Bubble(row, delivery, time, isFlashed, jump, openVersions, media, open, captioned, openFile, hasInlineVoice = hasInlineVoice, formatting = formatting, modifier = Modifier)
+            Bubble(row, delivery, time, isFlashed, jump, openVersions, media, open, captioned, openFile, hasInlineVoice = hasInlineVoice, formatting = formatting, isDrafted = isDrafted, modifier = Modifier)
         }
     }
 }
@@ -416,20 +419,23 @@ private fun Bubble(
     media: ChatMedia?, open: ChatOpen?, captioned: ChatMessage.File?, openFile: (ChatMessage.File, ImageBitmap?) -> Unit,
     hasInlineVoice: Boolean = false,
     formatting: List<String> = emptyList(),
+    isDrafted: Boolean = false,
     modifier: Modifier,
 ) {
     val message = row.message
     val brand = Brand.current
     val colours = chatColours(sourceOf(message.chat))
     val isDeleted = message.deleted != null
-    val isLive = message.fromMe && !isDeleted
+    val isLive = message.fromMe && !isDeleted && !isDrafted
     val ink = if (isLive) colours.text else if (isDeleted) brand.muted else brand.ink
     val quiet = if (isLive) colours.text.copy(alpha = 0.75f) else brand.muted
     val shape = bubbleShape(row)
     val horizontalPad = if (captioned != null) 0.dp else 12.dp
     val verticalPad = if (captioned != null) 0.dp else 8.dp
     Column(
-        modifier.clip(shape).background(if (isLive) colours.sent else SolidColor(brand.card)).background(if (isFlashed) brand.ai.copy(alpha = 0.25f) else Color.Transparent)
+        modifier.clip(shape)
+            .then(if (isDrafted) Modifier.dashedOutline(brand.muted, shape) else Modifier.background(if (isLive) colours.sent else SolidColor(brand.card)))
+            .background(if (isFlashed) brand.ai.copy(alpha = 0.25f) else Color.Transparent)
             .padding(horizontal = horizontalPad, vertical = verticalPad),
         Arrangement.spacedBy(if (captioned != null) 0.dp else 4.dp),
     ) {
@@ -457,6 +463,7 @@ private fun Bubble(
                         mentionColour = if (isLive) ink else brand.ai,
                         mentions = message.mentions,
                         addresses = message.addresses,
+                        showLinkDestinations = isDrafted,
                     )
                 }
             }

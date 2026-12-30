@@ -132,9 +132,8 @@ struct DraftAnswerBar: View {
         .motion(Motion.standard, value: blockedBy)
     }
 
-    /// On card and matter pages, keep the button row and quiet row in place while sending or confirmed so nothing
-    /// around the draft moves or resizes.
-    private var isHeld: Bool { (context == .card || context == .matter) && (state == .sending || state == .done) }
+    /// The rows keep their place while sending or confirmed, on every page, so nothing around the draft moves or resizes.
+    private var isHeld: Bool { state == .sending || state == .done }
     /// While he still has the choice.
     private var showsBlock: Bool {
         switch state {

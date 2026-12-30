@@ -37,7 +37,9 @@ import XCTest
     /// accessibility frame is not where it is drawn.
     private func tops() -> [CGFloat] {
         ["Dinner at 8 tonight?", Self.bubbles[2]].map { words in
-            app.staticTexts.matching(NSPredicate(format: "label == %@", words)).firstMatch.frame.minY
+            // A button while a tap edits it, "Sending: …" once it goes: the bubble either way.
+            app.descendants(matching: .any).matching(NSPredicate(format: "label ENDSWITH %@", words)).firstMatch.frame
+                .minY
         }
     }
 
@@ -64,14 +66,13 @@ import XCTest
         XCTAssertEqual(send.label, "Send", "one word: the chat is right there")
         XCTAssertFalse(text("Goes to").exists, "no line about where it goes")
         eachOnce("drafted")
+        let drawn = tops()
         send.tap()
         // His tap is answered; Life's next read no longer has the draft, and nothing landed yet.
         step(1)
-        vanishes(send, "the row under it, once it goes")
         eachOnce("the draft gone from Life's read")
         appears(sent(Self.bubbles[0]), "its first bubble sent, in place")
         eachOnce("its first part confirmed")
-        let drawn = tops()
         stands(drawn, captions: 0, "0 landed")
         // Its first part lands: that bubble leaves the foot for its message.
         step(2)

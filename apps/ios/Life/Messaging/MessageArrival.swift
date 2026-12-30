@@ -28,17 +28,15 @@ struct LineArrival: Transition {
     }
 }
 
-/// A draft leaving the foot: its room closes as it shrinks and fades, so the messages above glide down without jumping.
+/// A draft leaving the foot: it shrinks and fades where it stands, while the drafts' `ClosingRoom` closes.
 struct DraftRemoval: Transition {
     var scales = true
 
     func body(content: Content, phase: TransitionPhase) -> some View {
         let isThere = phase.isIdentity
-        OpeningRoom(share: isThere ? 1 : 0, edge: .bottom) {
-            content
-                .scaleEffect(scales && !isThere ? 0.9 : 1, anchor: .bottomTrailing)
-                .opacity(isThere ? 1 : 0)
-        }
+        content
+            .scaleEffect(scales && !isThere ? 0.9 : 1, anchor: .bottomTrailing)
+            .opacity(isThere ? 1 : 0)
     }
 }
 

@@ -42,6 +42,8 @@ struct DraftBubble<Content: View>: View {
             shape.fill(look.fill(.sent)).opacity(isSolid ? 1 : 0)
         }
         .clipShape(shape)
+        // One piece: as a message over it lands, a translation inside it would travel alone and come back.
+        .geometryGroup()
         .contentShape(shape)
         .gesture(edit, isEnabled: tap != nil)
         .accessibilityAddTraits(tap == nil ? [] : .isButton)
