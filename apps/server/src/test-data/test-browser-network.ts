@@ -1,4 +1,6 @@
 import "./only-in-tests";
+import { z } from "zod";
+
 import type { Send } from "../host/platform/browser-pipe";
 
 export interface TestRequest {
@@ -14,6 +16,7 @@ export interface TestResponse {
   headers: () => Record<string, string>;
   json: () => Promise<unknown>;
   ok: () => boolean;
+  request: () => TestRequest;
   status: () => number;
   text: () => Promise<string>;
   url: () => string;
@@ -39,13 +42,104 @@ export interface TestRoute {
   request: () => TestRequest;
 }
 
-export type RouteHandler = (route: TestRoute) => Promise<unknown> | unknown;
+export type RouteHandler = (route: TestRoute) => unknown;
 export type UrlMatcher = RegExp | string | ((url: URL) => boolean);
 
 export interface RouteEntry {
   handler: RouteHandler;
   matcher: UrlMatcher;
 }
+
+export const CdpExceptionEvent = z.object({
+  exceptionDetails: z
+    .object({
+      exception: z.object({ description: z.string().optional() }).optional(),
+      text: z.string().optional(),
+    })
+    .optional(),
+});
+
+export const CdpConsoleEvent = z.object({
+  args: z
+    .array(
+      z.object({
+        description: z.string().optional(),
+        value: z.unknown().optional(),
+      })
+    )
+    .optional(),
+  type: z.string().optional(),
+});
+
+export const CdpFrameNavigated = z.object({
+  frame: z
+    .object({ parentId: z.string().optional(), url: z.string().optional() })
+    .optional(),
+});
+
+export const CdpRequestWillBeSent = z.object({
+  request: z
+    .object({
+      headers: z.record(z.string(), z.string()).optional(),
+      method: z.string().optional(),
+      postData: z.string().optional(),
+      url: z.string().optional(),
+    })
+    .optional(),
+  requestId: z.string().optional(),
+});
+
+export const CdpRequestIdEvent = z.object({
+  requestId: z.string().optional(),
+});
+
+export const CdpResponseReceived = z.object({
+  requestId: z.string().optional(),
+  response: z
+    .object({
+      headers: z.record(z.string(), z.string()).optional(),
+      status: z.number().optional(),
+      url: z.string().optional(),
+    })
+    .optional(),
+});
+
+export const CdpFetchPaused = z.object({
+  request: z.object({
+    headers: z.record(z.string(), z.string()).optional(),
+    method: z.string(),
+    postData: z.string().optional(),
+    url: z.string(),
+  }),
+  requestId: z.string(),
+});
+
+export const CdpResponseBody = z.object({
+  base64Encoded: z.boolean().optional(),
+  body: z.string().optional(),
+});
+
+export const CdpEvalResult = z.object({
+  exceptionDetails: z
+    .object({
+      exception: z.object({ description: z.string().optional() }).optional(),
+      text: z.string().optional(),
+    })
+    .optional(),
+  result: z
+    .object({
+      objectId: z.string().optional(),
+      value: z.unknown().optional(),
+    })
+    .optional(),
+});
+
+export const CdpScreenshotResult = z.object({ data: z.string() });
+export const CdpContextResult = z.object({ browserContextId: z.string() });
+export const CdpTargetResult = z.object({ targetId: z.string() });
+export const CdpSessionResult = z.object({ sessionId: z.string() });
+
+export const parseJsonUnknown = (raw: string): unknown => JSON.parse(raw);
 
 const globToRegExp = (pattern: string): RegExp => {
   const escaped = pattern
@@ -89,6 +183,7 @@ export function buildNetworkResponse(opts: {
   finishedRequests: ReadonlySet<string>;
   headers: Record<string, string>;
   reqId?: string;
+  request: TestRequest;
   requestFinishWaiters: Map<string, (() => void)[]>;
   send: Send;
   sessionId: string;
@@ -100,6 +195,7 @@ export function buildNetworkResponse(opts: {
     finishedRequests,
     headers,
     reqId,
+    request,
     requestFinishWaiters,
     send,
     sessionId,
@@ -125,19 +221,18 @@ export function buildNetworkResponse(opts: {
   const testRes: TestResponse = {
     finished: waitFinished,
     headers: () => headers,
-    json: async () => JSON.parse(await testRes.text()),
+    json: async () => parseJsonUnknown(await testRes.text()),
     ok: () => status >= 200 && status < 300,
+    request: () => request,
     status: () => status,
     text: async () => {
       if (reqId === undefined) {
         return "";
       }
       await waitFinished();
-      const res = (await send(
-        "Network.getResponseBody",
-        { requestId: reqId },
-        sessionId
-      )) as { base64Encoded?: boolean; body?: string };
+      const res = CdpResponseBody.parse(
+        await send("Network.getResponseBody", { requestId: reqId }, sessionId)
+      );
       return res.base64Encoded === true
         ? Buffer.from(res.body ?? "", "base64").toString("utf8")
         : (res.body ?? "");
@@ -151,15 +246,7 @@ export async function dispatchPausedRequest(
   send: Send,
   sessionId: string,
   routes: readonly RouteEntry[],
-  params: {
-    request: {
-      headers?: Record<string, string>;
-      method: string;
-      postData?: string;
-      url: string;
-    };
-    requestId: string;
-  }
+  params: z.infer<typeof CdpFetchPaused>
 ): Promise<void> {
   const { request, requestId } = params;
   const chain: RouteHandler[] = [];
@@ -185,7 +272,9 @@ export async function dispatchPausedRequest(
     method: () => request.method,
     postData: () => request.postData ?? null,
     postDataJSON: () =>
-      request.postData !== undefined ? JSON.parse(request.postData) : null,
+      request.postData !== undefined
+        ? parseJsonUnknown(request.postData)
+        : null,
     url: () => request.url,
   };
   const dispatchAt = async (index: number): Promise<void> => {
@@ -238,21 +327,22 @@ export async function dispatchPausedRequest(
         });
         const bodyText = await res.text();
         const hdrs: Record<string, string> = {};
-        res.headers.forEach((v, k) => {
+        for (const [k, v] of res.headers.entries()) {
           hdrs[k] = v;
-        });
+        }
         return {
           finished: () => Promise.resolve(null),
           headers: () => hdrs,
-          json: () => Promise.resolve(JSON.parse(bodyText)),
+          json: () => Promise.resolve(parseJsonUnknown(bodyText)),
           ok: () => res.ok,
+          request: () => testReq,
           status: () => res.status,
           text: () => Promise.resolve(bodyText),
           url: () => res.url,
         };
       },
       fulfill: async (opts) => {
-        const headers: Record<string, string> = { ...(opts.headers ?? {}) };
+        const headers: Record<string, string> = { ...opts.headers };
         let buf: Buffer;
         if (opts.json !== undefined) {
           buf = Buffer.from(JSON.stringify(opts.json), "utf8");

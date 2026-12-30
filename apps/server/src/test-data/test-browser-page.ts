@@ -1,9 +1,13 @@
 import "./only-in-tests";
+import { EventEmitter } from "node:events";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import type { Send } from "../host/platform/browser-pipe";
+import { createKeyboard, createMouse } from "./test-browser-input";
 import type {
   TestElementHandle,
   TestFilePayload,
@@ -24,165 +28,83 @@ import type {
 } from "./test-browser-network";
 import {
   buildNetworkResponse,
+  CdpConsoleEvent,
+  CdpEvalResult,
+  CdpExceptionEvent,
+  CdpFetchPaused,
+  CdpFrameNavigated,
+  CdpRequestIdEvent,
+  CdpRequestWillBeSent,
+  CdpResponseReceived,
+  CdpScreenshotResult,
   dispatchPausedRequest,
   lowerHeaders,
   matchesUrl,
+  parseJsonUnknown,
 } from "./test-browser-network";
 
-const KEY_CODES: Record<
-  string,
-  { code: string; key: string; keyCode: number; text?: string }
-> = {
-  ArrowDown: { code: "ArrowDown", key: "ArrowDown", keyCode: 40 },
-  ArrowLeft: { code: "ArrowLeft", key: "ArrowLeft", keyCode: 37 },
-  ArrowRight: { code: "ArrowRight", key: "ArrowRight", keyCode: 39 },
-  ArrowUp: { code: "ArrowUp", key: "ArrowUp", keyCode: 38 },
-  Backspace: { code: "Backspace", key: "Backspace", keyCode: 8 },
-  End: { code: "End", key: "End", keyCode: 35 },
-  Enter: { code: "Enter", key: "Enter", keyCode: 13, text: "\r" },
-  Escape: { code: "Escape", key: "Escape", keyCode: 27 },
-  Home: { code: "Home", key: "Home", keyCode: 36 },
-  Space: { code: "Space", key: " ", keyCode: 32, text: " " },
-  Tab: { code: "Tab", key: "Tab", keyCode: 9 },
+const consoleArgText = (arg: {
+  description?: string | undefined;
+  value?: unknown;
+}): string => {
+  if (
+    typeof arg.value === "string" ||
+    typeof arg.value === "number" ||
+    typeof arg.value === "boolean"
+  ) {
+    return String(arg.value);
+  }
+  return arg.description ?? "";
 };
 
-const keyInfoOf = (key: string) =>
-  KEY_CODES[key] ?? {
-    code: key.length === 1 ? `Key${key.toUpperCase()}` : key,
-    key,
-    keyCode: key.length === 1 ? key.charCodeAt(0) : 0,
-    ...(key.length === 1 ? { text: key } : {}),
-  };
+const emptyRequestOf = (url: string): TestRequest => ({
+  headers: () => ({}),
+  method: () => "GET",
+  postData: () => null,
+  postDataJSON: () => null,
+  url: () => url,
+});
+
+export interface TestConsoleMessage {
+  text: () => string;
+  type: () => string;
+}
 
 export class TestPage {
   defaultTimeoutMs = 15_000;
+  private readonly send: Send;
+  private readonly sessionId: string;
+  private readonly targetId: string;
+  private readonly browserContextId: string;
+  private readonly onCloseCallback: () => void;
   private readonly routes: RouteEntry[] = [];
-  private readonly pageErrorListeners: ((err: Error) => void)[] = [];
-  private readonly consoleListeners: ((msg: {
-    text: () => string;
-    type: () => string;
-  }) => void)[] = [];
-  private readonly responseListeners: ((res: TestResponse) => void)[] = [];
-  private readonly requestListeners: ((req: TestRequest) => void)[] = [];
+  private readonly events = new EventEmitter();
+  private readonly responseListeners: ((res: TestResponse) => unknown)[] = [];
+  private readonly requestListeners: ((req: TestRequest) => unknown)[] = [];
   private readonly loadWaiters: (() => void)[] = [];
+  private readonly requestsById = new Map<string, TestRequest>();
   private readonly finishedRequests = new Set<string>();
   private readonly requestFinishWaiters = new Map<string, (() => void)[]>();
   private closed = false;
   private currentUrl = "about:blank";
-
-  readonly keyboard = {
-    down: async (key: string): Promise<void> => {
-      const k = keyInfoOf(key);
-      await this.send(
-        "Input.dispatchKeyEvent",
-        {
-          code: k.code,
-          key: k.key,
-          ...(k.text !== undefined ? { text: k.text } : {}),
-          type: "keyDown",
-          windowsVirtualKeyCode: k.keyCode,
-        },
-        this.sessionId
-      );
-    },
-    press: async (key: string): Promise<void> => {
-      await this.keyboard.down(key);
-      await this.keyboard.up(key);
-    },
-    type: async (text: string): Promise<void> => {
-      await this.send("Input.insertText", { text }, this.sessionId);
-    },
-    up: async (key: string): Promise<void> => {
-      const k = keyInfoOf(key);
-      await this.send(
-        "Input.dispatchKeyEvent",
-        {
-          code: k.code,
-          key: k.key,
-          type: "keyUp",
-          windowsVirtualKeyCode: k.keyCode,
-        },
-        this.sessionId
-      );
-    },
-  };
-
-  readonly mouse = {
-    click: async (x: number, y: number): Promise<void> => {
-      await this.send(
-        "Input.dispatchMouseEvent",
-        { type: "mouseMoved", x, y },
-        this.sessionId
-      );
-      await this.send(
-        "Input.dispatchMouseEvent",
-        {
-          button: "left",
-          buttons: 1,
-          clickCount: 1,
-          type: "mousePressed",
-          x,
-          y,
-        },
-        this.sessionId
-      );
-      await this.send(
-        "Input.dispatchMouseEvent",
-        {
-          button: "left",
-          buttons: 0,
-          clickCount: 1,
-          type: "mouseReleased",
-          x,
-          y,
-        },
-        this.sessionId
-      );
-    },
-    down: async (): Promise<void> => {
-      await this.send(
-        "Input.dispatchMouseEvent",
-        {
-          button: "left",
-          buttons: 1,
-          clickCount: 1,
-          type: "mousePressed",
-          x: 0,
-          y: 0,
-        },
-        this.sessionId
-      );
-    },
-    move: async (x: number, y: number): Promise<void> => {
-      await this.send(
-        "Input.dispatchMouseEvent",
-        { type: "mouseMoved", x, y },
-        this.sessionId
-      );
-    },
-    up: async (): Promise<void> => {
-      await this.send(
-        "Input.dispatchMouseEvent",
-        {
-          button: "left",
-          buttons: 0,
-          clickCount: 1,
-          type: "mouseReleased",
-          x: 0,
-          y: 0,
-        },
-        this.sessionId
-      );
-    },
-  };
+  readonly keyboard: ReturnType<typeof createKeyboard>;
+  readonly mouse: ReturnType<typeof createMouse>;
 
   constructor(
-    private readonly send: Send,
-    private readonly sessionId: string,
-    private readonly targetId: string,
-    private readonly browserContextId: string,
-    private readonly onCloseCallback: () => void
-  ) {}
+    send: Send,
+    sessionId: string,
+    targetId: string,
+    browserContextId: string,
+    onCloseCallback: () => void
+  ) {
+    this.send = send;
+    this.sessionId = sessionId;
+    this.targetId = targetId;
+    this.browserContextId = browserContextId;
+    this.onCloseCallback = onCloseCallback;
+    this.keyboard = createKeyboard(send, sessionId);
+    this.mouse = createMouse(send, sessionId);
+  }
 
   handleEvent(method: string, params: unknown): void {
     if (this.closed) {
@@ -195,66 +117,51 @@ export class TestPage {
       return;
     }
     if (method === "Runtime.exceptionThrown") {
-      const details = (
-        params as {
-          exceptionDetails?: {
-            exception?: { description?: string };
-            text?: string;
-          };
-        }
-      ).exceptionDetails;
+      const parsed = CdpExceptionEvent.safeParse(params);
+      const details = parsed.success ? parsed.data.exceptionDetails : undefined;
       const err = new Error(
         details?.exception?.description ?? details?.text ?? "Page exception"
       );
-      for (const fn of this.pageErrorListeners) {
-        fn(err);
-      }
+      this.events.emit("pageerror", err);
       return;
     }
     if (method === "Runtime.consoleAPICalled") {
-      const p = params as {
-        args?: { description?: string; value?: unknown }[];
-        type?: string;
-      };
-      const msgText = (p.args ?? [])
-        .map((a) => String(a.value ?? a.description ?? ""))
-        .join(" ");
-      const msgType = p.type ?? "log";
-      for (const fn of this.consoleListeners) {
-        fn({ text: () => msgText, type: () => msgType });
+      const parsed = CdpConsoleEvent.safeParse(params);
+      if (!parsed.success) {
+        return;
       }
+      const msgText = (parsed.data.args ?? []).map(consoleArgText).join(" ");
+      const msgType = parsed.data.type ?? "log";
+      this.events.emit("console", { text: () => msgText, type: () => msgType });
       return;
     }
     if (method === "Page.frameNavigated") {
-      const frame = (params as { frame?: { parentId?: string; url?: string } })
-        .frame;
-      if (frame?.parentId === undefined && typeof frame?.url === "string") {
+      const parsed = CdpFrameNavigated.safeParse(params);
+      const frame = parsed.success ? parsed.data.frame : undefined;
+      if (frame?.parentId === undefined && frame?.url !== undefined) {
         this.currentUrl = frame.url;
       }
       return;
     }
     if (method === "Network.requestWillBeSent") {
-      const req = (
-        params as {
-          request?: {
-            headers?: Record<string, string>;
-            method?: string;
-            postData?: string;
-            url?: string;
-          };
-        }
-      ).request;
+      const parsed = CdpRequestWillBeSent.safeParse(params);
+      const req = parsed.success ? parsed.data.request : undefined;
       if (req?.url === undefined) {
         return;
       }
+      const url = req.url;
       const testReq: TestRequest = {
         headers: () => lowerHeaders(req.headers),
         method: () => req.method ?? "GET",
         postData: () => req.postData ?? null,
         postDataJSON: () =>
-          req.postData !== undefined ? JSON.parse(req.postData) : null,
-        url: () => req.url ?? "",
+          req.postData !== undefined ? parseJsonUnknown(req.postData) : null,
+        url: () => url,
       };
+      if (parsed.success && parsed.data.requestId !== undefined) {
+        this.requestsById.set(parsed.data.requestId, testReq);
+      }
+      this.events.emit("request", testReq);
       for (const fn of this.requestListeners) {
         fn(testReq);
       }
@@ -264,7 +171,8 @@ export class TestPage {
       method === "Network.loadingFinished" ||
       method === "Network.loadingFailed"
     ) {
-      const reqId = (params as { requestId?: string }).requestId;
+      const parsed = CdpRequestIdEvent.safeParse(params);
+      const reqId = parsed.success ? parsed.data.requestId : undefined;
       if (reqId !== undefined) {
         this.finishedRequests.add(reqId);
         const waiters = this.requestFinishWaiters.get(reqId);
@@ -278,48 +186,43 @@ export class TestPage {
       return;
     }
     if (method === "Network.responseReceived") {
-      const p = params as {
-        requestId?: string;
-        response?: {
-          headers?: Record<string, string>;
-          status?: number;
-          url?: string;
-        };
-      };
-      if (p.response?.url === undefined) {
+      const parsed = CdpResponseReceived.safeParse(params);
+      if (!parsed.success || parsed.data.response?.url === undefined) {
         return;
       }
+      const reqId = parsed.data.requestId;
+      const url = parsed.data.response.url;
+      const request =
+        (reqId !== undefined ? this.requestsById.get(reqId) : undefined) ??
+        emptyRequestOf(url);
       const testRes = buildNetworkResponse({
         defaultTimeoutMs: this.defaultTimeoutMs,
         finishedRequests: this.finishedRequests,
-        headers: p.response.headers ?? {},
-        ...(p.requestId !== undefined ? { reqId: p.requestId } : {}),
+        headers: parsed.data.response.headers ?? {},
+        ...(reqId !== undefined ? { reqId } : {}),
+        request,
         requestFinishWaiters: this.requestFinishWaiters,
         send: this.send,
         sessionId: this.sessionId,
-        status: p.response.status ?? 0,
-        url: p.response.url,
+        status: parsed.data.response.status ?? 0,
+        url,
       });
+      this.events.emit("response", testRes);
       for (const fn of this.responseListeners) {
         fn(testRes);
       }
       return;
     }
     if (method === "Fetch.requestPaused") {
-      void dispatchPausedRequest(
-        this.send,
-        this.sessionId,
-        this.routes,
-        params as {
-          request: {
-            headers?: Record<string, string>;
-            method: string;
-            postData?: string;
-            url: string;
-          };
-          requestId: string;
-        }
-      );
+      const parsed = CdpFetchPaused.safeParse(params);
+      if (parsed.success) {
+        void dispatchPausedRequest(
+          this.send,
+          this.sessionId,
+          this.routes,
+          parsed.data
+        );
+      }
     }
   }
 
@@ -337,7 +240,7 @@ export class TestPage {
 
   context(): {
     close: () => Promise<void>;
-    on: (event: string, fn: () => void) => void;
+    on: (event: string, fn: () => unknown) => void;
   } {
     return {
       close: () => this.close(),
@@ -345,29 +248,33 @@ export class TestPage {
     };
   }
 
+  on(event: "pageerror", listener: (err: Error) => unknown): void;
+  on(event: "console", listener: (msg: TestConsoleMessage) => unknown): void;
+  on(event: "response", listener: (res: TestResponse) => unknown): void;
+  on(event: "request", listener: (req: TestRequest) => unknown): void;
   on(
     event: "console" | "pageerror" | "request" | "response",
-    listener: (...args: never[]) => void
+    listener: (...args: never[]) => unknown
   ): void {
-    if (event === "pageerror") {
-      this.pageErrorListeners.push(listener as (err: Error) => void);
-    } else if (event === "console") {
-      this.consoleListeners.push(
-        listener as (msg: { text: () => string; type: () => string }) => void
-      );
-    } else if (event === "response") {
-      this.responseListeners.push(listener as (res: TestResponse) => void);
-    } else if (event === "request") {
-      this.requestListeners.push(listener as (req: TestRequest) => void);
-    }
+    this.events.on(event, (...args: never[]) => {
+      listener(...args);
+    });
   }
 
   async route(matcher: UrlMatcher, handler: RouteHandler): Promise<void> {
     this.routes.push({ handler, matcher });
-    const patterns = this.routes.every((r) => typeof r.matcher === "string")
-      ? this.routes.map((r) => ({
-          urlPattern: (r.matcher as string).replaceAll("**", "*"),
-        }))
+    const stringMatchers: string[] = [];
+    let allStrings = true;
+    for (const r of this.routes) {
+      if (typeof r.matcher === "string") {
+        stringMatchers.push(r.matcher.replaceAll("**", "*"));
+      } else {
+        allStrings = false;
+        break;
+      }
+    }
+    const patterns = allStrings
+      ? stringMatchers.map((urlPattern) => ({ urlPattern }))
       : [{ urlPattern: "*" }];
     await this.send("Fetch.enable", { patterns }, this.sessionId);
   }
@@ -431,7 +338,7 @@ export class TestPage {
     return new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => {
         const idx = this.loadWaiters.indexOf(done);
-        if (idx >= 0) {
+        if (idx !== -1) {
           this.loadWaiters.splice(idx, 1);
         }
         reject(new Error(`Page load timed out after ${timeout}ms`));
@@ -469,17 +376,13 @@ export class TestPage {
   }
 
   async evalExpr<T>(expression: string): Promise<T> {
-    const res = (await this.send(
-      "Runtime.evaluate",
-      { awaitPromise: true, expression, returnByValue: true },
-      this.sessionId
-    )) as {
-      exceptionDetails?: {
-        exception?: { description?: string };
-        text?: string;
-      };
-      result?: { value?: T };
-    };
+    const res = CdpEvalResult.parse(
+      await this.send(
+        "Runtime.evaluate",
+        { awaitPromise: true, expression, returnByValue: true },
+        this.sessionId
+      )
+    );
     if (res.exceptionDetails !== undefined) {
       throw new Error(
         res.exceptionDetails.exception?.description ??
@@ -487,7 +390,7 @@ export class TestPage {
           "Runtime.evaluate failed"
       );
     }
-    return res.result?.value as T;
+    return z.custom<T>(() => true).parse(res.result?.value);
   }
 
   async evaluate<R, A = undefined>(
@@ -530,7 +433,13 @@ export class TestPage {
       } catch {
         val = false;
       }
-      if (Boolean(val)) {
+      if (
+        val !== false &&
+        val !== null &&
+        val !== undefined &&
+        val !== 0 &&
+        val !== ""
+      ) {
         return;
       }
       if (performance.now() >= deadline) {
@@ -578,7 +487,7 @@ export class TestPage {
     return new Promise<TestResponse>((resolve, reject) => {
       const timer = setTimeout(() => {
         const idx = this.responseListeners.indexOf(onRes);
-        if (idx >= 0) {
+        if (idx !== -1) {
           this.responseListeners.splice(idx, 1);
         }
         reject(new Error(`waitForResponse timed out after ${timeout}ms`));
@@ -587,7 +496,7 @@ export class TestPage {
         if (check(res)) {
           clearTimeout(timer);
           const idx = this.responseListeners.indexOf(onRes);
-          if (idx >= 0) {
+          if (idx !== -1) {
             this.responseListeners.splice(idx, 1);
           }
           resolve(res);
@@ -611,7 +520,7 @@ export class TestPage {
     return new Promise<TestRequest>((resolve, reject) => {
       const timer = setTimeout(() => {
         const idx = this.requestListeners.indexOf(onReq);
-        if (idx >= 0) {
+        if (idx !== -1) {
           this.requestListeners.splice(idx, 1);
         }
         reject(new Error(`waitForRequest timed out after ${timeout}ms`));
@@ -620,7 +529,7 @@ export class TestPage {
         if (check(req)) {
           clearTimeout(timer);
           const idx = this.requestListeners.indexOf(onReq);
-          if (idx >= 0) {
+          if (idx !== -1) {
             this.requestListeners.splice(idx, 1);
           }
           resolve(req);
@@ -634,14 +543,18 @@ export class TestPage {
     fullPage?: boolean;
     path?: string;
   }): Promise<Buffer> {
-    const res = (await this.send(
-      "Page.captureScreenshot",
-      {
-        ...(options?.fullPage === true ? { captureBeyondViewport: true } : {}),
-        format: "png",
-      },
-      this.sessionId
-    )) as { data: string };
+    const res = CdpScreenshotResult.parse(
+      await this.send(
+        "Page.captureScreenshot",
+        {
+          ...(options?.fullPage === true
+            ? { captureBeyondViewport: true }
+            : {}),
+          format: "png",
+        },
+        this.sessionId
+      )
+    );
     const buf = Buffer.from(res.data, "base64");
     if (options?.path !== undefined) {
       await writeFile(options.path, buf);
@@ -650,14 +563,16 @@ export class TestPage {
   }
 
   async elementHandleForSteps(steps: unknown[]): Promise<TestElementHandle> {
-    const evalRes = (await this.send(
-      "Runtime.evaluate",
-      {
-        expression: `(() => { const isVisible = ${isElementVisibleExpr}; const resolve = ${RESOLVE_STEPS_FN}; return resolve(${JSON.stringify(steps)})[0]; })()`,
-        returnByValue: false,
-      },
-      this.sessionId
-    )) as { result?: { objectId?: string } };
+    const evalRes = CdpEvalResult.parse(
+      await this.send(
+        "Runtime.evaluate",
+        {
+          expression: `(() => { const isVisible = ${isElementVisibleExpr}; const resolve = ${RESOLVE_STEPS_FN}; return resolve(${JSON.stringify(steps)})[0]; })()`,
+          returnByValue: false,
+        },
+        this.sessionId
+      )
+    );
     const objectId = evalRes.result?.objectId;
     if (objectId === undefined) {
       throw new Error("elementHandle target element not found");
@@ -667,24 +582,23 @@ export class TestPage {
         fn: (el: Element, arg: A) => R,
         arg?: A
       ): Promise<R> => {
-        const callRes = (await this.send(
-          "Runtime.callFunctionOn",
-          {
-            arguments: arg !== undefined ? [{ value: arg }] : [],
-            awaitPromise: true,
-            functionDeclaration: `function(arg) { return (${fn.toString()})(this, arg); }`,
-            objectId,
-            returnByValue: true,
-          },
-          this.sessionId
-        )) as {
-          exceptionDetails?: { text?: string };
-          result?: { value?: R };
-        };
+        const callRes = CdpEvalResult.parse(
+          await this.send(
+            "Runtime.callFunctionOn",
+            {
+              arguments: arg !== undefined ? [{ value: arg }] : [],
+              awaitPromise: true,
+              functionDeclaration: `function(arg) { return (${fn.toString()})(this, arg); }`,
+              objectId,
+              returnByValue: true,
+            },
+            this.sessionId
+          )
+        );
         if (callRes.exceptionDetails !== undefined) {
           throw new Error(callRes.exceptionDetails.text ?? "evaluate failed");
         }
-        return callRes.result?.value as R;
+        return z.custom<R>(() => true).parse(callRes.result?.value);
       },
     };
   }
@@ -693,14 +607,16 @@ export class TestPage {
     steps: unknown[],
     files: (string | TestFilePayload)[]
   ): Promise<void> {
-    const evalRes = (await this.send(
-      "Runtime.evaluate",
-      {
-        expression: `(() => { const isVisible = ${isElementVisibleExpr}; const resolve = ${RESOLVE_STEPS_FN}; return resolve(${JSON.stringify(steps)})[0]; })()`,
-        returnByValue: false,
-      },
-      this.sessionId
-    )) as { result?: { objectId?: string } };
+    const evalRes = CdpEvalResult.parse(
+      await this.send(
+        "Runtime.evaluate",
+        {
+          expression: `(() => { const isVisible = ${isElementVisibleExpr}; const resolve = ${RESOLVE_STEPS_FN}; return resolve(${JSON.stringify(steps)})[0]; })()`,
+          returnByValue: false,
+        },
+        this.sessionId
+      )
+    );
     const objectId = evalRes.result?.objectId;
     if (objectId === undefined) {
       throw new Error("setInputFiles target element not found");
@@ -724,11 +640,26 @@ export class TestPage {
     );
   }
 
+  async click(
+    selector: string,
+    options?: { force?: boolean; timeout?: number }
+  ): Promise<void> {
+    await this.locator(selector).click(options);
+  }
+
+  async fill(
+    selector: string,
+    value: string,
+    options?: { timeout?: number }
+  ): Promise<void> {
+    await this.locator(selector).fill(value, options);
+  }
+
   locator(
     selector: string,
-    options?: { hasText?: RegExp | string }
+    options?: { hasNotText?: RegExp | string; hasText?: RegExp | string }
   ): TestLocator {
-    return new TestLocator(this, parseCssSteps(selector, options?.hasText));
+    return new TestLocator(this, parseCssSteps(selector, options));
   }
 
   getByText(text: RegExp | string, options?: { exact?: boolean }): TestLocator {

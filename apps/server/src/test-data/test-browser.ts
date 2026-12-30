@@ -10,6 +10,11 @@ import { WINDOWS } from "../core/platform";
 import { findLifeBrowser } from "../host/platform/browser-binary";
 import type { Listen, Send } from "../host/platform/browser-pipe";
 import { pipeOf } from "../host/platform/browser-pipe";
+import {
+  CdpContextResult,
+  CdpSessionResult,
+  CdpTargetResult,
+} from "./test-browser-network";
 import { TestPage } from "./test-browser-page";
 
 export type {
@@ -37,13 +42,19 @@ export interface TestBrowserContextOptions {
 export class TestBrowser {
   private closed = false;
   private readonly pages = new Map<string, TestPage>();
+  private readonly proc: ChildProcess;
+  private readonly profileDir: string;
+  private readonly send: Send;
 
   constructor(
-    private readonly proc: ChildProcess,
-    private readonly profileDir: string,
-    private readonly send: Send,
+    proc: ChildProcess,
+    profileDir: string,
+    send: Send,
     listen: Listen
   ) {
+    this.proc = proc;
+    this.profileDir = profileDir;
+    this.send = send;
     for (const method of [
       "Page.loadEventFired",
       "Page.frameNavigated",
@@ -64,18 +75,21 @@ export class TestBrowser {
   }
 
   async newPage(options?: TestBrowserContextOptions): Promise<TestPage> {
-    const { browserContextId } = (await this.send(
-      "Target.createBrowserContext",
-      {}
-    )) as { browserContextId: string };
-    const { targetId } = (await this.send("Target.createTarget", {
-      browserContextId,
-      url: "about:blank",
-    })) as { targetId: string };
-    const { sessionId } = (await this.send("Target.attachToTarget", {
-      flatten: true,
-      targetId,
-    })) as { sessionId: string };
+    const { browserContextId } = CdpContextResult.parse(
+      await this.send("Target.createBrowserContext", {})
+    );
+    const { targetId } = CdpTargetResult.parse(
+      await this.send("Target.createTarget", {
+        browserContextId,
+        url: "about:blank",
+      })
+    );
+    const { sessionId } = CdpSessionResult.parse(
+      await this.send("Target.attachToTarget", {
+        flatten: true,
+        targetId,
+      })
+    );
     const page = new TestPage(
       this.send,
       sessionId,
@@ -191,7 +205,7 @@ export async function launchTestBrowser(options?: {
       gone = true;
     });
     const { listen, send } = pipeOf(proc, () => gone);
-    await send("Browser.getVersion");
+    await send("Browser.getVersion", {});
     return new TestBrowser(proc, profileDir, send, listen);
   } catch (error: unknown) {
     try {

@@ -15,9 +15,19 @@ export interface TestElementHandle {
 
 export interface LocatorStep {
   exact?: boolean;
+  hasNotText?: RegExp | string;
   hasText?: RegExp | string;
   index?: number;
-  kind: "css" | "filter" | "label" | "nth" | "or" | "role" | "text" | "visible";
+  kind:
+    | "css"
+    | "filter"
+    | "label"
+    | "not_filter"
+    | "nth"
+    | "or"
+    | "role"
+    | "text"
+    | "visible";
   left?: LocatorStep[];
   name?: RegExp | string;
   right?: LocatorStep[];
@@ -38,7 +48,7 @@ export interface TestLocatorHost {
   evalExpr: <T>(expression: string) => Promise<T>;
   keyboard: {
     press: (key: string) => Promise<void>;
-    type: (text: string) => Promise<void>;
+    type: (text: string, options?: { delay?: number }) => Promise<void>;
   };
   mouse: {
     click: (x: number, y: number) => Promise<void>;
@@ -50,7 +60,9 @@ export interface TestLocatorHost {
 }
 
 export const sleep = (ms: number): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, ms));
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
 
 const serializeMatcher = (
   m?: RegExp | string
@@ -141,6 +153,10 @@ export const RESOLVE_STEPS_FN = `function resolveSteps(steps) {
       for (const el of roots) {
         if (matchVal(el.innerText ?? el.textContent, step.hasText, false)) next.push(el);
       }
+    } else if (step.kind === "not_filter") {
+      for (const el of roots) {
+        if (!matchVal(el.innerText ?? el.textContent, step.hasNotText, false)) next.push(el);
+      }
     } else if (step.kind === "visible") {
       for (const el of roots) {
         if (typeof isVisible === "function" && isVisible(el)) next.push(el);
@@ -173,7 +189,7 @@ export const isElementVisibleExpr = `(el) => {
 
 export const parseCssSteps = (
   selector: string,
-  hasText?: RegExp | string
+  options?: { hasNotText?: RegExp | string; hasText?: RegExp | string }
 ): LocatorStep[] => {
   let raw = selector.trim();
   let onlyVisible = false;
@@ -189,8 +205,11 @@ export const parseCssSteps = (
           { hasText: hasTextMatch[3] ?? "", kind: "filter" },
         ]
       : [{ kind: "css", selector: raw || "*" }];
-  if (hasText !== undefined) {
-    steps.push({ hasText, kind: "filter" });
+  if (options?.hasText !== undefined) {
+    steps.push({ hasText: options.hasText, kind: "filter" });
+  }
+  if (options?.hasNotText !== undefined) {
+    steps.push({ hasNotText: options.hasNotText, kind: "not_filter" });
   }
   if (onlyVisible) {
     steps.push({ kind: "visible" });
@@ -199,15 +218,21 @@ export const parseCssSteps = (
 };
 
 export class TestLocator {
-  constructor(
-    private readonly page: TestLocatorHost,
-    private readonly steps: readonly LocatorStep[]
-  ) {}
+  private readonly page: TestLocatorHost;
+  private readonly steps: readonly LocatorStep[];
+
+  constructor(page: TestLocatorHost, steps: readonly LocatorStep[]) {
+    this.page = page;
+    this.steps = steps;
+  }
 
   private serializedSteps(): unknown[] {
     const ser = (steps: readonly LocatorStep[]): unknown[] =>
       steps.map((s) => ({
         ...(s.exact !== undefined ? { exact: s.exact } : {}),
+        ...(s.hasNotText !== undefined
+          ? { hasNotText: serializeMatcher(s.hasNotText) }
+          : {}),
         ...(s.hasText !== undefined
           ? { hasText: serializeMatcher(s.hasText) }
           : {}),
@@ -231,11 +256,11 @@ export class TestLocator {
 
   locator(
     selector: string,
-    options?: { hasText?: RegExp | string }
+    options?: { hasNotText?: RegExp | string; hasText?: RegExp | string }
   ): TestLocator {
     return new TestLocator(this.page, [
       ...this.steps,
-      ...parseCssSteps(selector, options?.hasText),
+      ...parseCssSteps(selector, options),
     ]);
   }
 
@@ -279,14 +304,18 @@ export class TestLocator {
     ]);
   }
 
-  filter(options: { hasText?: RegExp | string }): TestLocator {
-    return new TestLocator(this.page, [
-      ...this.steps,
-      {
-        ...(options.hasText !== undefined ? { hasText: options.hasText } : {}),
-        kind: "filter",
-      },
-    ]);
+  filter(options: {
+    hasNotText?: RegExp | string;
+    hasText?: RegExp | string;
+  }): TestLocator {
+    const next: LocatorStep[] = [...this.steps];
+    if (options.hasText !== undefined) {
+      next.push({ hasText: options.hasText, kind: "filter" });
+    }
+    if (options.hasNotText !== undefined) {
+      next.push({ hasNotText: options.hasNotText, kind: "not_filter" });
+    }
+    return new TestLocator(this.page, next);
   }
 
   first(): TestLocator {
@@ -321,6 +350,12 @@ export class TestLocator {
   async allInnerTexts(): Promise<string[]> {
     return await this.runOnElements<string[]>(
       "return els.map((e) => String(e.innerText ?? e.textContent ?? ''));"
+    );
+  }
+
+  async allTextContents(): Promise<string[]> {
+    return await this.runOnElements<string[]>(
+      "return els.map((e) => String(e.textContent ?? ''));"
     );
   }
 
@@ -591,8 +626,8 @@ export class TestLocator {
     await this.page.setInputFilesForSteps(this.serializedSteps(), list);
   }
 
-  async evaluate<R, A = undefined>(
-    fn: (el: Element, arg: A) => R,
+  async evaluate<R, E extends Element = Element, A = undefined>(
+    fn: (el: E, arg: A) => R,
     arg?: A
   ): Promise<R> {
     await this.waitFor({ state: "attached" });
