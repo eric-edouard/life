@@ -58,27 +58,32 @@ async function removeDeadLocks(
     .slice(0, 8)) {
     const remaining = Math.floor(deadline - performance.now());
     if (remaining <= 0) break;
-    const path = join(dir, id);
-    const file = lstatSync(path);
-    if (!file.isFile() || file.size > 16_384) continue;
-    const result = await probe(["cat", "lock", id, "--no-lock"], remaining);
-    if (result.timedOut || result.code !== 0 || !hasDeadOwner(result.stdout))
+    try {
+      const path = join(dir, id);
+      const file = lstatSync(path);
+      if (!file.isFile() || file.size > 16_384) continue;
+      const result = await probe(["cat", "lock", id, "--no-lock"], remaining);
+      if (result.timedOut || result.code !== 0 || !hasDeadOwner(result.stdout))
+        continue;
+      const current = lstatSync(dir);
+      const entry = lstatSync(path);
+      if (
+        !current.isDirectory() ||
+        current.ino !== root.ino ||
+        current.dev !== root.dev ||
+        !entry.isFile() ||
+        entry.ino !== file.ino ||
+        entry.dev !== file.dev ||
+        entry.size !== file.size ||
+        sha256Hex(readFileSync(path)) !== id
+      )
+        continue;
+      unlinkSync(path);
+      removed = true;
+    } catch {
+      // A disappearing or unreadable lock says nothing about the other owners.
       continue;
-    const current = lstatSync(dir);
-    const entry = lstatSync(path);
-    if (
-      !current.isDirectory() ||
-      current.ino !== root.ino ||
-      current.dev !== root.dev ||
-      !entry.isFile() ||
-      entry.ino !== file.ino ||
-      entry.dev !== file.dev ||
-      entry.size !== file.size ||
-      sha256Hex(readFileSync(path)) !== id
-    )
-      continue;
-    unlinkSync(path);
-    removed = true;
+    }
   }
   return removed;
 }

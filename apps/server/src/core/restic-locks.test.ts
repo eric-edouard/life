@@ -82,3 +82,44 @@ test("restic lock recovery requires an unchanged local lock and a dead PID, with
     rmSync(repo, { recursive: true, force: true });
   }
 });
+
+test("a broken neighboring lock cannot prevent recovery or cancel its retry", async () => {
+  const repo = mkdtempSync(join(tmpdir(), "life-locks-"));
+  const dir = join(repo, "locks");
+  mkdirSync(dir);
+  const dead = JSON.stringify({
+    hostname: hostname(),
+    pid: 2147483647,
+    time: "2026-01-01T00:00:00Z",
+    exclusive: true,
+  });
+  try {
+    for (const badIndex of [0, 1]) {
+      for (const value of ["a", "b"])
+        writeFileSync(join(dir, sha256Hex(value)), value);
+      const inspected: string[] = [];
+      let attempts = 0;
+      await runWithResticLockRecovery(repo, ["backup"], 5000, (args) => {
+        if (args[0] !== "cat") {
+          attempts++;
+          return Promise.resolve({ code: 11, stdout: "", timedOut: false });
+        }
+        const broken = inspected.length === badIndex;
+        inspected.push(args[2] ?? "");
+        return Promise.resolve({
+          code: 0,
+          stdout: broken ? "{" : dead,
+          timedOut: false,
+        });
+      });
+      expect(inspected).toHaveLength(2);
+      expect(attempts).toBe(2);
+      expect(inspected.map((id) => existsSync(join(dir, id)))).toEqual([
+        badIndex === 0,
+        badIndex === 1,
+      ]);
+    }
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
