@@ -97,10 +97,11 @@ const settledTreeOf = async (
   const until = clock().getTime() + SETTLE_MS;
   let last: PageTree | undefined;
   for (;;) {
-    const read = await readTree(page).catch((error: unknown) => {
+    const read = await readTree(page).catch((error: unknown): undefined => {
       if (clock().getTime() >= until) {
         throw error;
       }
+      return undefined;
     });
     const isSettled =
       read?.isLoaded === true &&
