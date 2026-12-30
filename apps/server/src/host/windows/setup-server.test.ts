@@ -96,6 +96,7 @@ test("the app's answer and the settings come back as JSON, with the key", async 
     fetch(at(path), { headers: { authorization: `Bearer ${key}` } });
   const app = SetupAppJson.parse(await (await read("/app")).json());
   expect(Object.keys(app).toSorted()).toEqual([
+    "activityConfirmations",
     "aiOverview",
     "analyticsSince",
     "backupKeyUnsaved",

@@ -30,6 +30,10 @@ import { MACHINE_DIR } from "../../core/platform";
 import { isObject, settings } from "../../core/settings";
 import { forgetBridgeChecks } from "../bridges/bridge-check";
 import {
+  issueActivityConfirmation,
+  readActivityConfirmations,
+} from "../connector/activity-confirmation";
+import {
   connectorOrigin,
   phonePairProblemOf,
   text,
@@ -822,6 +826,7 @@ export function serveSetup(
         "/run",
         "/event",
         "/setup-cursor",
+        "/activity-confirm",
         "/ui-failure",
         "/network/sign-in",
         "/overview/press",
@@ -849,9 +854,11 @@ export function serveSetup(
     })
     .get("/app", async () => {
       const answer = appAnswer();
+      const activityConfirmations = readActivityConfirmations();
       reporter.progress();
       return Response.json({
         ...answer,
+        activityConfirmations,
         startupRegistration,
         speechJob: speech.status(),
         phonePairProblem: phonePairProblemOf(connectorOrigin(), {
@@ -859,6 +866,28 @@ export function serveSetup(
           windows: true,
         }),
       });
+    })
+    .post("/activity-confirm", async (c) => {
+      if (!isOwnOrigin(c.req.header("origin") ?? null, port))
+        return text("not our page", 403);
+      const asked = z
+        .strictObject({ clientId: z.string().min(1) })
+        .safeParse(await c.req.json().catch(() => null));
+      if (!asked.success) return text("not a phone", 400);
+      try {
+        const qr = issueActivityConfirmation(asked.data.clientId);
+        if (!qr) return text("confirmation unavailable", 409);
+        const svg = renderSVG(qr.link, {
+          blackColor: "black",
+          whiteColor: "transparent",
+        });
+        return Response.json(
+          { svg, expiresAt: qr.expiresAt },
+          { headers: { "cache-control": "no-store" } }
+        );
+      } catch {
+        return text("confirmation unavailable", 503);
+      }
     })
     .get("/settings", () => Response.json(settings()))
     .get("/setup-cursor", () =>
