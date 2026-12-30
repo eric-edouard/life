@@ -42,6 +42,7 @@ const storage = /** @type {Storage | undefined} */ (
 /** The page's state: what the steps draw and what the answers wrote. A page's own data, so no shape is declared.
  * @type {any} */
 export const S = {
+  activityScan: undefined,
   ai: null,
   aiInterrupted: "",
   app: null,
@@ -704,6 +705,7 @@ export function hasPairedPendantIn(ints) {
 export function enterPair(app) {
   const state =
     /** @type {{
+     *   activityScan?: unknown,
      *   checkingPair: boolean,
      *   code: string,
      *   codeExpired: boolean,
@@ -720,6 +722,7 @@ export function enterPair(app) {
      *   saveWhy: string,
      *   settings?: { connector?: { origin?: string } }
      * }} */ (/** @type {unknown} */ (S));
+  state.activityScan = undefined;
   clearTimeout(state.codeTimer);
   state.codeTimer = 0;
   state.pairEpoch = (state.pairEpoch ?? 0) + 1;

@@ -1,7 +1,6 @@
 import { afterAll, beforeEach, expect, setSystemTime, test } from "bun:test";
 
-import type { Pusher } from "@life/push-relay/apns-request";
-import type { LifeActivityPush, RelayPush } from "@life/push-relay/push";
+import type { LifeActivityPush } from "@life/push-relay/push";
 
 import {
   pendingHeyLifeAskIds,
@@ -11,6 +10,7 @@ import {
 import { testDb } from "../test-support/testing";
 import { heyLifeActivities } from "./hey-life-activity";
 import type { ClientPairStatus } from "./life-activity";
+import type { ActivitySender } from "./protected-activity";
 
 // An ask typed in the app, on the Live Activity. Made-up tokens, ids and instants.
 const ASK = "0b8f6a52-5d0e-4c1a-9e1f-1c3a2b4d5e6f";
@@ -25,15 +25,14 @@ afterAll(() => {
 let sent: LifeActivityPush[] = [];
 let answer = { body: "", status: 200 };
 let paired: ClientPairStatus = "paired";
-const pusher: Pusher = (_token, push: RelayPush) => {
-  if (push.kind === "liveActivity") {
-    sent.push(push);
-  }
+const pusher: ActivitySender = (_token, push: LifeActivityPush) => {
+  sent.push(push);
   return Promise.resolve(answer);
 };
 const activities = (retryMs: number[] = []) =>
   heyLifeActivities(env.db, pusher, {
     isClientPaired: () => Promise.resolve(paired),
+    recordDeletion: () => Promise.resolve(true),
     now: () => ASKED_AT + 60_000,
     retryMs,
   });
@@ -124,4 +123,46 @@ test("an ended ask no phone ever showed keeps its words 15 minutes, not a day", 
   } finally {
     setSystemTime();
   }
+});
+
+test("a typed end retry after restart keeps the sequence and skips the phone that accepted it", async () => {
+  const one = activities();
+  await one.tokenStored(ACTIVITY, ASK, "phone-a");
+  await one.tokenStored("cc".repeat(32), ASK, "phone-b");
+  const calls: string[] = [];
+  const deliver = () =>
+    heyLifeActivities(
+      env.db,
+      (_token, _push, { sequence, clientId }) => {
+        calls.push(`${clientId}-${sequence}`);
+        return Promise.resolve({
+          status: clientId === "phone-b" && calls.length <= 2 ? 429 : 200,
+          body: "",
+        });
+      },
+      { isClientPaired: () => Promise.resolve("paired"), retryMs: [] }
+    );
+  expect((await deliver().toldTyped(ASK, ASKED_AT, answered)).taken).toBe(
+    false
+  );
+  const before = readHeyLifeAsk(env.db, ASK);
+  expect((await deliver().toldTyped(ASK, ASKED_AT, answered)).sent).toBe(true);
+  expect(readHeyLifeAsk(env.db, ASK)?.latestSeq).toBe(before?.latestSeq);
+  expect(calls.sort()).toEqual(["phone-a-2", "phone-b-2", "phone-b-2"]);
+});
+
+test("a deletion without tokens stays owed on a failed host write and strips every word", async () => {
+  const deletion = { ...answered, isDeleted: true, asked: "bike" };
+  expect(
+    (await heyLifeActivities(env.db, pusher).toldTyped(ASK, ASKED_AT, deletion))
+      .taken
+  ).toBe(false);
+  const row = readHeyLifeAsk(env.db, ASK);
+  expect(JSON.stringify(row)).not.toContain("bike");
+  expect(JSON.stringify(row)).not.toContain("Booked");
+  expect((await activities().toldTyped(ASK, ASKED_AT, deletion)).taken).toBe(
+    true
+  );
+  expect(readHeyLifeAsk(env.db, ASK)?.latestSeq).toBe(row?.latestSeq);
+  expect(sent).toHaveLength(0);
 });

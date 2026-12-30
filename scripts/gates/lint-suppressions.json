@@ -191,18 +191,7 @@
       "count": 4
     }
   },
-  "apps/push-relay/relay.test.ts": {
-    "typescript/no-unsafe-argument": {
-      "count": 1
-    },
-    "typescript/no-unsafe-assignment": {
-      "count": 1
-    }
-  },
   "apps/push-relay/relay.ts": {
-    "no-console": {
-      "count": 2
-    },
     "typescript/strict-boolean-expressions": {
       "count": 3
     }
@@ -2135,10 +2124,10 @@
       "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 7
+      "count": 6
     },
     "typescript/strict-boolean-expressions": {
-      "count": 7
+      "count": 6
     },
     "typescript/strict-void-return": {
       "count": 2

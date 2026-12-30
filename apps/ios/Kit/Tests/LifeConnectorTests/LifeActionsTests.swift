@@ -357,6 +357,8 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func cancelComputerSignIn(flow _: String) { /* nothing to answer */  }
     func sendTestNotification() -> Bool { true }
     func reportToDeveloper(_: PhoneReport.Submission) {}
+    func readActivityOffer() -> ActivityOffer? { nil }
+    func confirmActivity(_: ActivityConfirmation?) {}
     func setLiveActivityToken(_: String, askId _: UUID?) {
         // Test double: live activity registration is verified separately.
     }

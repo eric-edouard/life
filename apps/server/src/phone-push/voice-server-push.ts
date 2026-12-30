@@ -120,6 +120,24 @@ export const LIVE_ACTIVITY_LIMITS = {
   wordsOf: activityWordsOf,
 };
 
+/** The first line of an answer as he reads it: its words without Markdown's marks or a link's address, never code or a table. */
+export const activityAnswerLineOf = (answer: string): string | undefined => {
+  // A line of its own on both sides: a list's item holds its nested list.
+  const line = (words: string): string => `\n${words}\n`;
+  return activityWordsOf(
+    Bun.markdown
+      .render(answer.trim(), {
+        code: () => "\n",
+        heading: line,
+        listItem: line,
+        paragraph: line,
+        table: () => "\n",
+      })
+      .split("\n")
+      .find((words) => words.trim() !== "")
+  );
+};
+
 /** What his Live Activity is told of one ask: by voice, named by a wake's start; typed in the app, by his phone's id. */
 export interface LiveActivityUpdate {
   around: ActivityAround;

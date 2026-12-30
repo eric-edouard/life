@@ -16,5 +16,11 @@
 	<array>
 		<string>group.$(PHONE_BUNDLE_ID)</string>
 	</array>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)$(PHONE_BUNDLE_ID)</string>
+		<string>$(AppIdentifierPrefix)$(PHONE_BUNDLE_ID).live-activity</string>
+		<string>$(AppIdentifierPrefix)$(PHONE_BUNDLE_ID).live-activity-enrollment</string>
+	</array>
 </dict>
 </plist>

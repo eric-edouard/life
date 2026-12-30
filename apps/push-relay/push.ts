@@ -206,29 +206,25 @@ export type Push = z.infer<typeof Push>;
 export type GooglePush = Exclude<Push, { kind: "voice.ready" }>;
 
 export const isForGoogle = (push: RelayPush): push is GooglePush =>
-  push.kind !== "liveActivity" &&
-  push.kind !== "heyLife.activity" &&
-  push.kind !== "voice.ready";
+  push.kind !== "liveActivity" && push.kind !== "voice.ready";
 
-/**
- * What a computer on Life 0.17.0 or older pushes for a "Hey Life" ask. One relay serves every install, so it takes this
- * until none runs those: `asLifeActivity` (`apns-request.ts`) turns it into the state above.
- * shortcut: goes once every install is past 0.17.0.
- */
-export const HeyLifeActivityPush = z
-  .object({
-    event: z.enum(["start", "update", "end"]),
-    kind: z.literal("heyLife.activity"),
-    staleAt: z.number().int().positive().optional(),
-    state: HeyLifeLead,
-  })
-  .strict();
-export type HeyLifeActivityPush = z.infer<typeof HeyLifeActivityPush>;
+/** Only this envelope crosses a network. The composer and pending store use LifeActivityPush. */
+export const SealedActivityPush = LifeActivityPush.extend({
+  environment: z.enum(["sandbox", "production"]).optional(),
+  state: z
+    .object({
+      v: z.literal(2),
+      generation: z.int().positive(),
+      sequence: z.int().positive(),
+      event: LifeActivityPush.shape.event,
+      box: z.base64().min(40).max(4096),
+    })
+    .strict(),
+}).refine((push) => push.event === push.state.event);
+export type SealedActivityPush = z.infer<typeof SealedActivityPush>;
 
-/** What the relay forwards and the APNs builder composes: an ids-only push, or the Live Activity's state. */
 export const RelayPush = z.discriminatedUnion("kind", [
-  LifeActivityPush,
-  HeyLifeActivityPush,
+  SealedActivityPush,
   ...Push.options,
 ]);
 

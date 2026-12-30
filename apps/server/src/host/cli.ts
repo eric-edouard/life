@@ -1,5 +1,3 @@
-import { randomBytes } from "node:crypto";
-
 import { ProtocolError } from "@modelcontextprotocol/server";
 import { Command, CommanderError } from "commander";
 
@@ -91,7 +89,7 @@ import {
   phonePairProblemOf,
 } from "./connector/connector-http";
 import { macLinkAddress } from "./connector/mac-link";
-import { pair } from "./connector/oauth";
+import { pair, pairPhone } from "./connector/oauth-store";
 import { gateway } from "./gateway";
 import { waitForEvents } from "./http/event-poll";
 import { askLifeMainSession } from "./http/tools/agent-tools";
@@ -254,7 +252,7 @@ function buildPairCommand(slot: ExitSlot): Command {
         console.log(pair(agent));
         return 0;
       }
-      const origin = connectorOrigin();
+      const origin = connectorOrigin() ?? "";
       const mac = origin
         ? await hostPlatform.pairAddress(macLinkAddress)
         : undefined;
@@ -266,9 +264,12 @@ function buildPairCommand(slot: ExitSlot): Command {
         console.error(problem);
         return 2;
       }
-      const phoneProof = randomBytes(32).toString("base64url");
-      const code = pair(undefined, undefined, phoneProof);
-      console.log(pairLinkOf(origin as string, code, mac, phoneProof));
+      const direct = hostPlatform.windows && !mac;
+      const life = direct ? origin.replace(/\/+$/, "") : origin;
+      const { code, phoneProof, activityProof } = pairPhone(
+        direct ? life : undefined
+      );
+      console.log(pairLinkOf(life, code, mac, phoneProof, activityProof));
       return 0;
     },
     {

@@ -3,11 +3,19 @@ import { bodyLimit } from "hono/body-limit";
 import { except } from "hono/combine";
 import { z } from "zod";
 
+import { readAgentServiceStore } from "../../agent-service-reads/agent-service-read";
+import {
+  isGoneOf,
+  threadEntriesShownOf,
+} from "../../agent-service-reads/thread-reads";
+import { sha256Hex } from "../../core/hash";
 import { off } from "../../core/outputs";
 import { isAbortError } from "../../core/proc";
 import { notDone, Refused } from "../../core/refused";
 import { same } from "../../core/secret";
+import { deletionsNow } from "../../memory/corrections/corrections";
 import { readCurrentSituation } from "../../memory/pages/situation-reads";
+import { activityAnswerLineOf } from "../../phone-push/voice-server-push";
 import { isoDate } from "../../records/fields";
 import {
   readVoiceSecrets,
@@ -15,6 +23,11 @@ import {
 } from "../../voice-server/voice-server-call";
 import { MatterListQuery } from "../../wire/matter-list-query";
 import { NetworkSignIn, signInToNetwork } from "../bridges/network-sign-in";
+import {
+  ActivityAttempt,
+  recordActivityAttempt,
+  recordActivityDeletion,
+} from "../connector/activity-binding";
 import {
   connector,
   HEADERS,
@@ -28,7 +41,11 @@ import {
   RELAY,
 } from "../connector/mac-link";
 import { mintMacAppLink } from "../connector/oauth";
-import { isPairedPhoneClient } from "../connector/oauth-store";
+import {
+  isPairedPhoneClient,
+  withOAuthState,
+  isPairedToken,
+} from "../connector/oauth-store";
 import { dialPeerPair, PeerFrame, sendPeerFrame } from "../connector/peer-link";
 import { PEER_ENDPOINT_ID } from "../connector/peer-store";
 import { askSecondMac, SecondMacAsk } from "../connector/second-mac";
@@ -239,7 +256,62 @@ export function createStatusReads(
       "*",
       async (c, next) => (await pairedAdmit(c.req.raw)) ?? (await next())
     )
-    .get("/:clientId", (c) =>
+    .post("/dismiss/:askId", (c) => {
+      if (isBeforeBoundary()) return text("update in progress", 503);
+      const id = z.uuid().safeParse(c.req.param("askId"));
+      if (!id.success) return text("invalid activity", 400);
+      try {
+        withOAuthState(() => ({ result: recordActivityDeletion(id.data) }));
+        return new Response(null, { status: 204, headers: HEADERS });
+      } catch {
+        return text("activity delivery unavailable", 503);
+      }
+    })
+    .post("/:clientId", async (c) => {
+      if (isBeforeBoundary()) return text("update in progress", 503);
+      const clientId = c.req.param("clientId");
+      const parsed = ActivityAttempt.safeParse(
+        await c.req.json<unknown>().catch(() => null)
+      );
+      if (!parsed.success) return text("not an activity destination", 400);
+      try {
+        return withOAuthState((s) => {
+          const pairingId = s.grants?.[clientId]?.id;
+          const paired = isPairedToken(clientId, { phone: true, pairingId }, s);
+          const { entry, askId, dismiss, answerDigest } = parsed.data;
+          if (paired && entry !== undefined && !dismiss) {
+            // A late token can arrive after the host has closed its delivery cursor.
+            const visible = readAgentServiceStore(
+              (db) => {
+                const shown = threadEntriesShownOf(db, [entry])[0];
+                const gone = deletionsNow().refs;
+                if (!shown || isGoneOf(gone, shown.entry)) return false;
+                if (answerDigest === undefined) return true;
+                const { reply } = shown;
+                if (!reply || isGoneOf(gone, reply)) return false;
+                const line = activityAnswerLineOf(reply.answer ?? "");
+                return line !== undefined && sha256Hex(line) === answerDigest;
+              },
+              null,
+              true
+            );
+            if (visible.state !== "ok" || visible.value === null)
+              return { result: text("activity entry unavailable", 503) };
+            if (!visible.value) recordActivityDeletion(askId);
+          }
+          const binding = paired
+            ? recordActivityAttempt(clientId, pairingId, parsed.data)
+            : undefined;
+          return {
+            result: Response.json({ paired, ...binding }, { headers: HEADERS }),
+          };
+        });
+      } catch {
+        return text("activity delivery unavailable", 503);
+      }
+    })
+    // Older voice workers treat the former GET as permission to send readable activity content.
+    .get("/status/:clientId", (c) =>
       Response.json(
         { paired: isPairedPhone(c.req.param("clientId")) },
         { headers: HEADERS }

@@ -97,6 +97,7 @@ public final class LifeToken: TokenStore {
     }
 
     public func clear() {
+        if destination == .phone, let endpoint = load()?.endpoint { ActivityEnrollment.device.forget(endpoint) }
         if destination == .mac, defaults.data(forKey: Self.endpointKey) != nil {
             defaults.set(true, forKey: Self.revokedKey)
             MacLinkSecret.forgetDesktopIdentity(delete: deleteKeychain)

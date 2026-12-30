@@ -14,13 +14,13 @@ struct LifeActivityWidget: Widget {
 
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: LifeActivityAttributes.self) { context in
-            let shown = LifeActivityPresentation(context.state, isStale: context.isStale)
+            let shown = LifeActivityPresentation(context.state.value, isStale: context.isStale)
             LifeActivityLockScreen(shown: shown)
                 .activityBackgroundTint(Palette.bg)
                 .activitySystemActionForegroundColor(Palette.fg)
                 .widgetURL(shown.link)
         } dynamicIsland: { context in
-            let shown = LifeActivityPresentation(context.state, isStale: context.isStale)
+            let shown = LifeActivityPresentation(context.state.value, isStale: context.isStale)
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     LifeActivityMark(shown, size: 28).padding(.leading, Self.inset)

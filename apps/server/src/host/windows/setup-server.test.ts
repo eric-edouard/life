@@ -32,7 +32,7 @@ const SetupAppJson = z
   .loose();
 
 // Setup's page on Windows: its own address (`Host`), the local key and the page's origin, and the one list of commands it
-// may run. The page's files, the integrations and the QR are untested here: they hold no decision of their own.
+// may run. The page's files and integrations are untested here: they hold no decision of their own.
 
 /** A command that answers lines without running one: the page's protocol, its exit and its error line. */
 const fakeRun: SetupRunner = (args, input, onLine) => {
@@ -96,6 +96,7 @@ test("the app's answer and the settings come back as JSON, with the key", async 
     fetch(at(path), { headers: { authorization: `Bearer ${key}` } });
   const app = SetupAppJson.parse(await (await read("/app")).json());
   expect(Object.keys(app).toSorted()).toEqual([
+    "activityConfirmations",
     "aiOverview",
     "analyticsSince",
     "backupKeyUnsaved",
@@ -360,6 +361,14 @@ test("Windows phone pairing refuses loopback and non-HTTPS origins while macOS a
       windows: true,
     })
   ).toBeNull();
+  for (const suffix of ["?query", "#fragment"]) {
+    expect(
+      phonePairProblemOf(`https://life.example.test${suffix}`, {
+        hasMacLink: false,
+        windows: true,
+      })
+    ).not.toBeNull();
+  }
   const linked = { hasMacLink: true, windows: true };
   expect(phonePairProblemOf("http://127.0.0.1:46200", linked)).toBeNull();
   for (const bad of [
@@ -1233,5 +1242,55 @@ test("Windows pauses on arrival of an off request queued behind Start, even if o
     release.resolve();
     local.close();
     setupConsent = false;
+  }
+});
+
+test("the setup page receives a local QR handle without either pairing proof", async () => {
+  const local = serveSetup(
+    (_args, _input, send) => {
+      send(
+        "life://pair?life=https%3A%2F%2Flife.example.test&code=ABC123&phoneProof=phone-secret&activityProof=activity-secret"
+      );
+      return Promise.resolve({ code: 0 });
+    },
+    undefined,
+    quietReporter()
+  );
+  const url = new URL(local.url);
+  const authorization = `Bearer ${url.hash.slice(1)}`;
+  const mint = async () => {
+    const response = await fetch(new URL("/run", url), {
+      method: "POST",
+      headers: { authorization, origin: url.origin },
+      body: JSON.stringify({ args: ["pair", "--link"] }),
+    });
+    const output = await response.text();
+    expect(output).not.toContain("secret");
+    const link = new URL(output.split("\n")[0] ?? "");
+    expect(link.searchParams.get("code")).toBe("ABC123");
+    return link.searchParams.get("qr") ?? "";
+  };
+  const get = (handle: string) =>
+    fetch(new URL("/qr", url), {
+      headers: { authorization, "Life-QR": handle },
+    });
+  try {
+    const first = await mint();
+    expect(first).not.toBe("");
+    expect(
+      (await fetch(new URL("/qr", url), { headers: { "Life-QR": first } }))
+        .status
+    ).toBe(401);
+    expect((await get("wrong")).status).toBe(404);
+    const answer = await get(first);
+    expect(answer.headers.get("cache-control")).toBe("no-store");
+    const svg = await answer.text();
+    expect(svg).toContain("<svg");
+    expect(svg).not.toContain("secret");
+    expect(await (await get(first)).text()).toBe(svg);
+    expect(await mint()).not.toBe(first);
+    expect((await get(first)).status).toBe(404);
+  } finally {
+    local.close();
   }
 });

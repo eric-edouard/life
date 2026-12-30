@@ -2,10 +2,8 @@
 
 What `relay.ts` answers on `life-push.fly.dev`. It holds the app's APNs key and the key that sends through Google's push
 service, so no install's own server does; it only
-forwards a push that is ids only, but for one kind: `liveActivity`, the Live Activity's state, which carries what the
-owner asked, by voice or typed in the app, Life's step, the answer's first line or the reason it ended, and his agents'
-steps, titles and providers (the owner's rulings of 21 Dec 2026, "privacy not an issue, it's literally their phone and
-they decided to talk to it", and of 22 Dec 2026 for typed asks and agents). Nothing is kept: the hourly
+forwards identifiers or a sealed Live Activity. The relay sees the token, length, event, priority,
+generation, sequence and timing. It has no activity key. Nothing is kept: the hourly
 counters are in memory, and a log line holds the push kind and the token's first 8 characters, never the token whole,
 never an id and never a word.
 
@@ -27,40 +25,42 @@ the card itself from its connector.
 
 To an Android phone the push goes through Google's push service (Firebase Cloud Messaging) as data alone: `kind`, `level`,
 `pushId`, or `removed` (its ids with commas between), never a title or a word, not even an alert's fixed ones; at high
-priority only when the phone will show it. `liveActivity`, `heyLife.activity` and `voice.ready` are refused for one.
+priority only when the phone will show it. `liveActivity` and `voice.ready` are refused for one.
 
-`liveActivity` is the exception: `{event, kind, priority, state, staleAt?, stays?}`, where `state` is the phone's
-`LifeActivityState` as its JSON coding writes it (`RelayPush` in `push.ts`: the ids-only `Push` Life sends never carries
-one), each words field at most 300 characters, an agent's at most 80, and `stays` how many seconds an end stays up. `token` is then the Live Activity's push token, or the app's push-to-start token for
+A `liveActivity` carries a sealed state. The phone and host share a dedicated 32-byte key.
+The host compresses the composed JSON with raw DEFLATE and uses AES-256-GCM with
+UTF-8 authenticated data `2|generation|event|sequence` (substitute decimal numbers and
+the event). The base64 box contains a fresh 12-byte nonce, ciphertext and 16-byte tag.
+The relay checks that both events agree. Only the host retries an activity after checking
+the current binding. The response header `apns-environment` identifies the attempted
+Apple host. Only a 400 with reason `BadDeviceToken` permits one freshly sealed retry
+with `push.environment` set to the other host (`sandbox` or `production`).
+Activity tokens use a parity digit and a dot
+followed by base64 of the hex-decoded bytes. Append a zero nibble for an odd
+length and set the digit to 1, otherwise use 0. The example uses dummy bytes. `token` is then the Live Activity's push token, or the app's push-to-start token for
 `event: "start"`; the relay sends it to Apple with `apns-push-type: liveactivity`,
 the push's own `priority` (10 for news, 5 for agents alone or a sign of life), on the topic `<APNS_TOPIC>.push-type.liveactivity`:
 
 ```json
 {
-  "token": "0123456789abcdef0123456789abcdef",
+  "token": "0.ASNFZ4mrze8BI0VniavN7w==",
   "push": {
     "event": "update",
     "kind": "liveActivity",
     "priority": 10,
     "staleAt": 1798000000,
     "state": {
-      "agentCount": 1,
-      "agents": [{ "doing": "Comparing three quotes", "done": 3, "isSilent": false, "provider": "claudeAgent", "title": "Bike repair", "total": 5 }],
-      "agentsLead": false,
-      "at": 819000012,
-      "id": "0b8f6a52-5d0e-4c1a-9e1f-1c3a2b4d5e6f",
-      "lead": {
-        "asked": { "state": { "asked": "What is on tomorrow", "phase": { "answering": { "entry": 4127 } } } }
-      }
+      "v": 2,
+      "generation": 7,
+      "event": "update",
+      "sequence": 2,
+      "box": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
     }
   }
 }
 ```
 
-A computer on Life 0.17.0 or older sends `heyLife.activity` instead (`{event, kind, state, staleAt?}`, `state` being the
-ask by voice alone). The relay turns it into the state above. Whichever computer sent it, an ask by voice reaches the
-phone with the older app's keys beside today's, so either app draws it; when both don't fit, with the keys of the app as
-old as the computer.
+Readable activity payloads, including `heyLife.activity`, are refused.
 
 A caller is held by the `fly-client-ip` header Fly's proxy stamps. The relay sends to Apple's production host with its
 key and topic (`APNS_TOPIC`), and answers what Apple answered. For an Android phone it answers in the same words: 200, 410
@@ -100,4 +100,4 @@ names).
 | 6000 an hour per caller, 1000 per token                                        | `push-relay-hourly-limits`              |
 | Each counter holds 10,000 keys, and a flood of one never resets the other      | `push-relay-token-flood-keeps-ip-limit` |
 | Every example here parses under `push.ts`                                      | `push-relay-wire-examples-parse`        |
-| Every push a public version of Life still sends is taken                       | `push-relay-public-versions`            |
+| Ordinary pushes remain valid and readable activities are refused                       | `push-relay-public-versions`            |

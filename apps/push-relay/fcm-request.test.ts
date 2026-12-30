@@ -4,8 +4,8 @@ import { generateKeyPairSync, verify } from "node:crypto";
 import { z } from "zod";
 
 import { fcmMessageOf, fcmPusher } from "./fcm-request";
-import type { RelayPush } from "./push";
 import { GOOGLE_TOKEN } from "./push";
+import { sealedActivity } from "./test-support/activity-fixture";
 
 const TOKEN = `${"c".repeat(22)}:APA91b${"x-_".repeat(40)}`;
 const PUSH_ID = "9f2c41d07ab35e68";
@@ -245,29 +245,7 @@ test("a try cut off, Google down or a refused sign-in is tried once more, the la
 
 test("words never go to Google, whoever asks: a Live Activity is refused before anything is sent", async () => {
   const { messages, pusher, signIns } = google();
-  const activity: RelayPush = {
-    event: "update",
-    kind: "liveActivity",
-    priority: 10,
-    state: {
-      agentCount: 0,
-      agents: [],
-      agentsLead: false,
-      at: 819_000_000,
-      id: "4f7b1c1e-6a55-4d0e-9d43-0d5b1f3c9a10",
-      lead: {
-        heyLife: {
-          state: {
-            asked: "Where did I park?",
-            id: "4f7b1c1e-6a55-4d0e-9d43-0d5b1f3c9a10",
-            joinsUntil: 819_000_010,
-            phase: { listening: {} },
-            wakes: [{ end: 819_000_001, start: 819_000_000 }],
-          },
-        },
-      },
-    },
-  };
+  const activity = sealedActivity("update");
   await expect(pusher(TOKEN, activity)).rejects.toThrow("never goes to Google");
   expect(messages.length + signIns.length).toBe(0);
 });

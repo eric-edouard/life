@@ -5,10 +5,14 @@ import Security
 /// device only, never logged. `DeviceToken`, `LifeToken` and `MacLinkSecret` each keep one item in the app's (`app`).
 public struct Keychain: Sendable {
     public let service: String
+    private let accessGroup: String?
 
     /// The service named from an app's id (its bundle id, then ".server"). Never rename it: a phone paired under the old
     /// name would read nothing.
-    public init(appID: String) { service = "\(appID).server" }
+    public init(appID: String, accessGroup: String? = nil) {
+        service = "\(appID).server"
+        self.accessGroup = accessGroup
+    }
 
     /// The app's, named from its id (`LifeBundleID`, project.yml) in every target, so an extension that lists the app's
     /// Keychain group reads the same items.
@@ -20,11 +24,13 @@ public struct Keychain: Sendable {
     }()
 
     private func query(_ account: String) -> [String: Any] {
-        [
+        var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
         ]
+        query[kSecAttrAccessGroup as String] = accessGroup
+        return query
     }
 
     public func read(_ account: String) -> String? {
