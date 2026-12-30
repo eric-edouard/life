@@ -648,7 +648,7 @@ describe("Move recovery key rollback", () => {
     mkdirSync(repo, { recursive: true });
     const lifeExportDir = makeTemp();
     makeFakeLifeExport(lifeExportDir);
-    const { fakeExec } = makeFakeResticExec({
+    const { fakeExec, calls } = makeFakeResticExec({
       lifeExportDir,
       validKey: "incoming",
     });
@@ -695,7 +695,15 @@ describe("Move recovery key rollback", () => {
           },
         }
       );
-    return { key, repo, marker, machineDir, run };
+    return {
+      calls,
+      key,
+      repo,
+      marker,
+      machineDir,
+      run,
+      stateDir: install.state,
+    };
   }
 
   test("lease refusal restores prior bytes or absence and permits retry", async () => {
@@ -743,6 +751,99 @@ describe("Move recovery key rollback", () => {
     expect(readFileSync(key, "utf8")).toBe("prior-key");
     expect(readFileSync(marker, "utf8")).toBe("prior");
     expect(isMoveRestoring(machineDir)).toBe(false);
+  });
+
+  test("same snapshots after failed unpark require an offline key check and unchanged ownership", async () => {
+    const { machineDir, key, stateDir, repo, run } = fixture(
+      Buffer.from("bad")
+    );
+    const path = parkedStatePath(machineDir);
+    const hostId = readOrCreateHostId(machineDir);
+    const settings = join(stateDir, "settings.json");
+    const backup = { repository: repo };
+    writeFileSync(settings, JSON.stringify({ backup }));
+    writeFileSync(join(repo, "config"), "config");
+    rmSync(path);
+    mkdirSync(path);
+    await expect(run()).rejects.toThrow("Move Life back here");
+    const claimed = readActiveHostLease(repo);
+    expect(claimed?.lifeSnapshotId).toBe("1111aaaa2222bbbb");
+    rmSync(path, { recursive: true });
+    writeParkedState(
+      {
+        hostId,
+        repository: repo,
+        version: 1,
+        lifeSnapshotId: "1111aaaa2222bbbb",
+        parkedAt: "2026-12-25T16:00:00.000Z",
+      },
+      machineDir
+    );
+    let checks = 0;
+    let timedOut = false;
+    let changed = false;
+    const exec: NonNullable<MoveDeps["exec"]> = (args, options) => {
+      checks++;
+      expect(args).toEqual([
+        "restic",
+        "--no-cache",
+        "--no-lock",
+        "cat",
+        "config",
+      ]);
+      expect(options?.timeout).toBe(10000);
+      expect(options?.stdin).toBeUndefined();
+      expect(options?.env?.RESTIC_REPOSITORY).toBe(repo);
+      expect(
+        Object.keys(options?.env ?? {})
+          .filter((k) => k.startsWith("RESTIC_"))
+          .sort()
+      ).toEqual(["RESTIC_PASSWORD", "RESTIC_REPOSITORY"]);
+      if (changed)
+        writeActiveHostLease(repo, {
+          hostId: "new-owner",
+          platform: "win32",
+          version: 1,
+          state: "active",
+          updatedAt: "2026-12-29T00:00:00Z",
+        });
+      return Promise.resolve({
+        code: options?.env?.RESTIC_PASSWORD === "incoming" ? 0 : 1,
+        killed: null,
+        timedOut,
+        stdout: "",
+        stderr: "",
+      });
+    };
+    const resume = () =>
+      resumeMove({ machineDir, stateDir, exec, resticBin: "restic" });
+    await expect(resume()).rejects.toThrow("Move Life back here");
+    expect(readFileSync(key, "utf8")).toBe("bad");
+    writeFileSync(key, "incoming\n");
+    for (const invalid of [
+      { ...backup, password: "never-run" },
+      { repository: stateDir },
+      { ...backup, off: true },
+    ]) {
+      writeFileSync(settings, JSON.stringify({ backup: invalid }));
+      await expect(resume()).rejects.toThrow("Move Life back here");
+    }
+    expect(checks).toBe(1);
+    writeFileSync(settings, JSON.stringify({ backup }));
+    timedOut = true;
+    await expect(resume()).rejects.toThrow("Move Life back here");
+    expect(readActiveHostLease(repo)).toEqual(claimed);
+    timedOut = false;
+    changed = true;
+    await expect(resume()).rejects.toThrow();
+    expect(readActiveHostLease(repo)?.hostId).toBe("new-owner");
+    expect(isMoveParked(machineDir)).toBe(true);
+    changed = false;
+    if (!claimed) throw new Error("Missing test claim");
+    writeActiveHostLease(repo, claimed);
+    await resume();
+    expect(checks).toBe(4);
+    expect(isMoveParked(machineDir)).toBe(false);
   });
 
   test("failed unpark blocks stale Resume on both computers but permits restore retry", async () => {
@@ -856,7 +957,7 @@ describe("Move recovery key rollback", () => {
   });
 
   test("refuses a directory, link or dangling link without touching its target", async () => {
-    const { key, marker, run } = fixture();
+    const { calls, key, marker, run } = fixture();
     mkdirSync(key);
     await expect(run()).rejects.toThrow("regular file");
     rmSync(key, { recursive: true });
@@ -868,8 +969,16 @@ describe("Move recovery key rollback", () => {
     expect(readFileSync(sentinel, "utf8")).toBe("untouched");
     rmSync(target, { recursive: true });
     await expect(run()).rejects.toThrow("regular file");
+    expect(calls).toHaveLength(0);
     expect(lstatSync(key).isSymbolicLink()).toBe(true);
     expect(existsSync(marker)).toBe(false);
+  });
+
+  test("restore rechecks a key path replaced while unpacking", async () => {
+    const { key, repo, run } = fixture();
+    await expect(run(() => mkdirSync(key))).rejects.toThrow("backup.key");
+    expect(lstatSync(key).isDirectory()).toBe(true);
+    expect(readActiveHostLease(repo)).toBeUndefined();
   });
 
   test("a key rollback error preserves the lease failure and still rolls back data", async () => {

@@ -1,5 +1,4 @@
 import {
-  lstatSync,
   unlinkSync,
   mkdirSync,
   mkdtempSync,
@@ -14,12 +13,10 @@ import { clock, HOUR } from "../../core/clock";
 import { readJson, whileBusy, writeJson } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { pathInside } from "../../core/path-inside";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../../core/paths";
 import { MACHINE_DIR } from "../../core/platform";
 import { exec } from "../../core/proc";
-import { SECRETS, writePrivate } from "../../core/secret";
-import { SETTINGS } from "../../core/settings";
+import { writePrivate } from "../../core/secret";
 import { ARCHIVE } from "../../sources/archive/archived";
 import { hostPlatform } from "../platform/host-platform";
 import type { VoicePaths } from "../processes/voice";
@@ -32,6 +29,9 @@ import type {
   RestoreFromMoveResult,
 } from "./move";
 import {
+  backupKeyPath,
+  moveSettingsPath,
+  hasLocalKey,
   emitMoveProgress,
   findLatestCompleteSnapshot,
   locateExportRoot,
@@ -74,38 +74,19 @@ function rewriteBackupSettingForTarget(
   stateDir: string,
   repository: string
 ): void {
-  const settingsFile = join(
-    stateDir,
-    pathInside(LIFE_STATE_DIR, SETTINGS) ?? "settings.json"
-  );
+  const settingsFile = moveSettingsPath(stateDir);
   const current = readJson<Record<string, unknown>>(settingsFile) ?? {};
   whileBusy(() =>
     writeJson(settingsFile, { ...current, backup: { repository } })
   );
 }
 
-function backupKeyPath(stateDir: string) {
-  return join(
-    stateDir,
-    pathInside(LIFE_STATE_DIR, SECRETS.backupKey) ?? "backup.key"
-  );
-}
-
-function readLocalKey(path: string) {
-  const file = lstatSync(path, { throwIfNoEntry: false });
-  if (!file) return undefined;
-  if (!file.isFile())
-    throw new MoveError(
-      "invalid_key",
-      "The backup key must be a regular file."
-    );
-  return readFileSync(path);
-}
-
 function resolveRestoreKey(
   explicitKey: string | undefined,
   stateDir: string
 ): string | undefined {
+  const path = backupKeyPath(stateDir);
+  const present = hasLocalKey(path);
   if (typeof explicitKey === "string" && explicitKey.trim().length > 0) {
     return explicitKey.trim();
   }
@@ -113,7 +94,7 @@ function resolveRestoreKey(
   if (envKey !== undefined && envKey.length > 0) {
     return envKey;
   }
-  return readLocalKey(backupKeyPath(stateDir))?.toString("utf8").trim();
+  return present ? readFileSync(path, "utf8").trim() : undefined;
 }
 
 async function unpackSnapshotToRoot(
@@ -248,7 +229,7 @@ function commitRestoredHost(args: {
 }): string {
   rewriteBackupSettingForTarget(args.install.state, args.repository);
   const path = backupKeyPath(args.install.state);
-  const previous = readLocalKey(path);
+  const previous = hasLocalKey(path) ? readFileSync(path) : undefined;
   if (
     !isDeepStrictEqual(readLeaseForClaim(args.repository), args.existingLease)
   ) {
@@ -273,7 +254,14 @@ function commitRestoredHost(args: {
         ? { voiceSnapshotId: args.voiceSnapId }
         : {}),
     });
-    clearParkedState(args.machineDir);
+    try {
+      clearParkedState(args.machineDir);
+    } catch {
+      throw new MoveError(
+        "restore_failed",
+        "Life couldn’t finish the move on this computer. Choose Move Life back here and enter your recovery key again."
+      );
+    }
     return restoredAt;
   } catch (error) {
     try {
