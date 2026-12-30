@@ -7,7 +7,6 @@ A folder uses only the folders above it, with no exceptions.
 | Folder | What it does |
 | --- | --- |
 | `platform/` | The one place that knows which computer it is on: the Mac's and the Windows PC's operations, chosen once. |
-| `browser/` | Life's isolated Stagehand browser: verified binary resolution, pipe broker and readiness probe. |
 | `health/` | Job, watcher and spending health, the networks the owner must sign in, and the record of what the owner changed. |
 | `open-requests/` | The open requests, as host code reads them. |
 | `connector/` | What every connector call needs: its address, keys, paired apps, OAuth issuer, Mac link, computer screen and remote unlock sessions. |

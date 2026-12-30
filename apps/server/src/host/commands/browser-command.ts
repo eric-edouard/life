@@ -2,8 +2,8 @@ import { writeFile } from "node:fs/promises";
 
 import { Command } from "commander";
 
-import { launchIsolatedBrowser } from "../browser/browser-broker";
-import { checkBrowserReadiness } from "../browser/browser-probe";
+import { launchIsolatedBrowser } from "../platform/browser-broker";
+import { checkBrowserReadiness } from "../platform/browser-probe";
 import type { ExitSlot } from "./cli-output";
 import { addSub } from "./cli-output";
 

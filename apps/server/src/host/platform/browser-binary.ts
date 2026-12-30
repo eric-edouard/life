@@ -6,21 +6,21 @@ import { LIFE_CODE_DIR } from "../../core/paths";
 import type {
   FindLifeBrowserOptions,
   VerifyLifeBrowserOptions,
-} from "../platform/browser-platform";
+} from "./browser-platform";
 import {
   lifeBrowserCandidatesOf,
   verifyLifeBrowserOutcome,
-} from "../platform/browser-platform";
+} from "./browser-platform";
 
 export type {
   FindLifeBrowserOptions,
   VerifyBrowserOutcome,
   VerifyLifeBrowserOptions,
-} from "../platform/browser-platform";
+} from "./browser-platform";
 export {
   lifeBrowserCandidatesOf,
   verifyLifeBrowserOutcome,
-} from "../platform/browser-platform";
+} from "./browser-platform";
 
 /** First existing isolated browser executable, or undefined when none is installed. Not yet signature-verified. */
 export function findLifeBrowser(

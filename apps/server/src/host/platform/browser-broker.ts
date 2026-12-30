@@ -11,17 +11,14 @@ import { z } from "zod";
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import type { Send } from "../platform/browser-pipe";
-import { pipeOf } from "../platform/browser-pipe";
-import {
-  isolatedBrowserEnvOf,
-  lockProfileDir,
-} from "../platform/browser-platform";
 import {
   findLifeBrowser,
   stagehandExtensionDir,
   verifyLifeBrowser,
 } from "./browser-binary";
+import type { Send } from "./browser-pipe";
+import { pipeOf } from "./browser-pipe";
+import { isolatedBrowserEnvOf, lockProfileDir } from "./browser-platform";
 import type { PipeBroker } from "./pipe-broker";
 import { createPipeBroker } from "./pipe-broker";
 

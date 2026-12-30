@@ -73,7 +73,6 @@ export const HOST_DIR = "apps/server/src/host/";
 /** `host/`'s folders, lowest first. */
 export const HOST_FOLDERS = [
   "platform",
-  "browser",
   "health",
   "open-requests",
   "connector",
