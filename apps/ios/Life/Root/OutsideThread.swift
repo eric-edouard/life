@@ -73,8 +73,10 @@ enum OutsideThread {
     case confirm(Confirmation)
     /// iOS's Files picker: one folder, or any files, several at once.
     case filesPicker(types: [UTType], picked: (Result<[URL], any Error>) -> Void)
-    /// Review and save website logins imported from a local CSV file (`LoginImportReviewSheet`).
-    case loginImport(ImportParseResult, onComplete: (ImportBatchResult) -> Void)
+    /// Where his passwords are now, and the way in from one of those apps.
+    case loginSources, loginSource(LoginSource)
+    /// The logins another app sent, or a file's: looked over, then saved.
+    case loginImport(LoginImportRun)
     /// iOS's photo library picker, several at once.
     case photos(picked: ([AskAttachment]) -> Void)
     /// The camera, for one photo.
@@ -171,7 +173,7 @@ extension OutsideThread: TabbedPage {
             .finishAtComputer, .settingsWaiting, .setupStep, .reachComputer, .aiSheet,
             .ownWords, .savedWords, .privacySheet, .phoneSheet, .pendantSheet, .settingsAsk,
             .pendantPair, .pendantReplace, .pendantLightGuide, .confirm, .filesPicker,
-            .loginImport, .photos, .camera, .computerScreen, .messageVersions,
+            .loginSources, .loginSource, .loginImport, .photos, .camera, .computerScreen, .messageVersions,
             .pluginAnnotation, .leavePluginChat, .forward, .pairOtherOptions, .gallery:
             false
         }
@@ -512,6 +514,17 @@ extension OutsideThread: TabbedPage {
 
     fileprivate func closeModal(from level: Int) { pages.closeModal(from: level) }
 
+    /// The choice of a password app, its guide or an earlier import goes, with all above it.
+    func closeLoginPages() {
+        let first = modals.firstIndex {
+            switch $0.what {
+            case .loginSources, .loginSource, .loginImport: true
+            default: false
+            }
+        }
+        if let first { pages.closeModal(from: first) }
+    }
+
     private func animate(_ animated: Bool, _ change: () -> Void) {
         var transaction = Transaction()
         transaction.disablesAnimations = !animated
@@ -767,16 +780,10 @@ private struct ModalLevel: ViewModifier {
             ForwardSheet(presentation: presentation) { door.closeModal(from: level) }
         case .voiceNamePicker(let presentation):
             VoiceNamePickerSheet(presentation: presentation) { door.closeModal(from: level) }
-        case .loginImport(let parsed, let onComplete):
-            LoginImportReviewSheet(
-                parsed: parsed,
-                savedLogins: life.savedLogins,
-                close: { door.closeModal(from: level) },
-                onComplete: { outcome in
-                    door.closeModal(from: level)
-                    onComplete(outcome)
-                }
-            )
+        case .loginSources: LoginSourcesSheet { door.closeModal(from: level) }
+        case .loginSource(let source): LoginSourceSheet(source: source) { door.closeModal(from: level) }
+        case .loginImport(let run):
+            LoginImportSheet(run: run) { door.closeModal(from: level) }.id(ObjectIdentifier(run))
         case .ask, .matter, .matterHistory, .profile, .chatInfo, .file, .artifact, .archivedChats, .chatPage,
             .pluginChat, .draftLanding, .pendant, .settingsPage, .confirm, .filesPicker, .photos, .project:
             EmptyView()

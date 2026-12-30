@@ -31,12 +31,14 @@ public struct SavedLogin: Identifiable, Hashable, Sendable {
     public let account: String
     /// The Keychain's own handle on the item, so a read, update or delete reaches this one item alone.
     public let ref: Data
+    /// When its password last changed, if known: he typed it here, or its password app said.
+    public let changedAt: Date?
 
     public var id: String { "\(origin.text)|\(account)" }
     public var buttonLabel: String { "Sign in with saved login · \(account)" }
 
-    public init(origin: SavedLogins.Origin, account: String, ref: Data) {
-        (self.origin, self.account, self.ref) = (origin, account, ref)
+    public init(origin: SavedLogins.Origin, account: String, ref: Data, changedAt: Date? = nil) {
+        (self.origin, self.account, self.ref, self.changedAt) = (origin, account, ref, changedAt)
     }
 }
 
@@ -161,30 +163,36 @@ public struct SavedLogin: Identifiable, Hashable, Sendable {
         pending = nil
         let existing = list().first { $0.origin == kept.origin && $0.account == login.account }
         return await Self.write(
-            items, origin: kept.origin, account: login.account, password: login.password, replacing: existing?.ref,
-            reason: reason)
+            items, origin: kept.origin, account: login.account, password: login.password, changedAt: now,
+            replacing: existing?.ref, reason: reason)
     }
 
     /// Off the main thread: an update waits on Face ID. Returns the raw Keychain OSStatus so callers can stop on cancel.
     @concurrent nonisolated private static func writeStatus(
-        _ items: any SavedLoginItems, origin: Origin, account: String, password: String, replacing ref: Data?,
-        reason: String, context: LAContext? = nil
+        _ items: any SavedLoginItems, origin: Origin, account: String, password: String, changedAt: Date?,
+        replacing ref: Data?, reason: String, context: LAContext? = nil
     ) async -> OSStatus {
         if let ref {
             return items.update(
                 itemQuery(ref, reason: reason, context: context),
-                with: [kSecValueData as String: Data(password.utf8)])
+                with: [
+                    kSecValueData as String: Data(password.utf8),
+                    kSecAttrComment as String: comment(changedAt),
+                ])
         }
-        guard let item = newItem(origin, account: account, password: password) else { return errSecParam }
+        guard let item = newItem(origin, account: account, password: password, changedAt: changedAt) else {
+            return errSecParam
+        }
         return items.add(item)
     }
 
     @concurrent nonisolated private static func write(
-        _ items: any SavedLoginItems, origin: Origin, account: String, password: String, replacing ref: Data?,
-        reason: String
+        _ items: any SavedLoginItems, origin: Origin, account: String, password: String, changedAt: Date?,
+        replacing ref: Data?, reason: String
     ) async -> Bool {
-        await writeStatus(items, origin: origin, account: account, password: password, replacing: ref, reason: reason)
-            == errSecSuccess
+        await writeStatus(
+            items, origin: origin, account: account, password: password, changedAt: changedAt, replacing: ref,
+            reason: reason) == errSecSuccess
     }
 
     // MARK: Items
@@ -200,7 +208,10 @@ public struct SavedLogin: Identifiable, Hashable, Sendable {
                 let ref = row[kSecValuePersistentRef as String] as? Data,
                 let origin = Origin(host: server, port: row[kSecAttrPort as String] as? Int)
             else { return nil }
-            return SavedLogin(origin: origin, account: account, ref: ref)
+            return SavedLogin(
+                origin: origin, account: account, ref: ref,
+                changedAt: (row[kSecAttrComment as String] as? String).flatMap(TimeInterval.init)
+                    .map(Date.init(timeIntervalSince1970:)))
         }
         .sorted { ($0.origin.text, $0.account) < ($1.origin.text, $1.account) }
     }
@@ -232,65 +243,38 @@ public struct SavedLogin: Identifiable, Hashable, Sendable {
             == errSecSuccess
     }
 
-    /// Saves a bounded batch of validated imported logins into this device's Keychain.
+    /// Saves a bounded batch of validated imported logins into this device's Keychain. A login already saved here stays,
+    /// unless the imported password is known to be newer (`ImportCandidate.isNewer`).
     /// Shares one `LAContext` across updates in the batch so Face ID prompts at most once, and stops immediately
     /// on user cancel / auth failure without prompting for remaining items.
-    public func importBatch(
-        _ candidates: [ImportCandidate],
-        conflictPolicy: ImportConflictPolicy = .keepExisting,
-        reason: String
-    ) async -> ImportBatchResult {
-        guard !candidates.isEmpty else {
-            return ImportBatchResult(saved: 0, updated: 0, skipped: 0, failed: 0)
-        }
+    public func importBatch(_ candidates: [ImportCandidate], reason: String) async -> ImportBatchResult {
         guard hasPasscode() else {
             return ImportBatchResult(saved: 0, updated: 0, skipped: 0, failed: candidates.count)
         }
-        var existingById = Dictionary(list().map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let existingById = Dictionary(list().map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let batchContext = LAContext()
         batchContext.localizedReason = reason
         var seen = Set<String>()
-        var saved = 0
-        var updated = 0
-        var skipped = 0
-        var failed = 0
+        var (saved, updated, skipped, failed) = (0, 0, 0, 0)
 
         for (index, candidate) in candidates.enumerated() {
-            guard seen.insert(candidate.id).inserted else {
+            let existing = existingById[candidate.id]
+            guard seen.insert(candidate.id).inserted,
+                existing.map({ candidate.isNewer(than: $0.changedAt) }) ?? true
+            else {
                 skipped += 1
                 continue
             }
-            if let existing = existingById[candidate.id] {
-                switch conflictPolicy {
-                case .keepExisting:
-                    skipped += 1
-                case .replaceExisting:
-                    let status = await Self.writeStatus(
-                        items, origin: candidate.origin, account: candidate.account, password: candidate.password,
-                        replacing: existing.ref, reason: reason, context: batchContext)
-                    if status == errSecSuccess {
-                        updated += 1
-                    } else if Self.isAuthStop(status) {
-                        failed += candidates.count - index
-                        return ImportBatchResult(saved: saved, updated: updated, skipped: skipped, failed: failed)
-                    } else {
-                        failed += 1
-                    }
-                }
+            let status = await Self.writeStatus(
+                items, origin: candidate.origin, account: candidate.account, password: candidate.password,
+                changedAt: candidate.changedAt, replacing: existing?.ref, reason: reason, context: batchContext)
+            if status == errSecSuccess {
+                if existing == nil { saved += 1 } else { updated += 1 }
+            } else if Self.isAuthStop(status) {
+                failed += candidates.count - index
+                break
             } else {
-                let status = await Self.writeStatus(
-                    items, origin: candidate.origin, account: candidate.account, password: candidate.password,
-                    replacing: nil, reason: reason, context: batchContext)
-                if status == errSecSuccess {
-                    saved += 1
-                    existingById[candidate.id] = SavedLogin(
-                        origin: candidate.origin, account: candidate.account, ref: Data())
-                } else if Self.isAuthStop(status) {
-                    failed += candidates.count - index
-                    return ImportBatchResult(saved: saved, updated: updated, skipped: skipped, failed: failed)
-                } else {
-                    failed += 1
-                }
+                failed += 1
             }
         }
         return ImportBatchResult(saved: saved, updated: updated, skipped: skipped, failed: failed)
@@ -324,7 +308,9 @@ public struct SavedLogin: Identifiable, Hashable, Sendable {
     }
 
     /// Nil when the access control can't be made: never an item without it.
-    nonisolated static func newItem(_ origin: Origin, account: String, password: String) -> [String: Any]? {
+    nonisolated static func newItem(_ origin: Origin, account: String, password: String, changedAt: Date?)
+        -> [String: Any]?
+    {
         guard let access = accessControl() else { return nil }
         var item: [String: Any] = [
             kSecClass as String: kSecClassInternetPassword,
@@ -332,10 +318,16 @@ public struct SavedLogin: Identifiable, Hashable, Sendable {
             kSecAttrProtocol as String: kSecAttrProtocolHTTPS,
             kSecAttrAccount as String: account,
             kSecValueData as String: Data(password.utf8),
+            kSecAttrComment as String: comment(changedAt),
             kSecAttrAccessControl as String: access,
         ]
         if let port = origin.port { item[kSecAttrPort as String] = port }
         return item
+    }
+
+    /// When the password last changed, in the item's comment: the Keychain's own dates say when the item was written.
+    nonisolated private static func comment(_ changedAt: Date?) -> String {
+        changedAt.map { String($0.timeIntervalSince1970) } ?? ""
     }
 
     /// Face ID or the passcode on every read; this device only; gone if he removes his passcode.

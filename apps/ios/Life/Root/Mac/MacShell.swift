@@ -47,7 +47,8 @@ private struct DesktopPage<BottomBar: View>: View {
                     if page.tab == .life, door.isLifeRootCovered, page.what.isFieldPage {
                         bottomBar(page, review)
                     }
-                })
+                }
+            )
             .environment(\.pageID, page.id)
             .environment(\.isTopLayer, door.isTopLayer(page.id, in: page.tab))
             .toastsUnderHeader()

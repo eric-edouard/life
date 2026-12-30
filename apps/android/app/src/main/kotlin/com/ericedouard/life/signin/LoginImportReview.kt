@@ -2,6 +2,8 @@ package com.ericedouard.life.signin
 
 import android.content.Context
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -24,14 +26,22 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.credentials.providerevents.ProviderEventsManager
+import androidx.credentials.providerevents.exception.ImportCredentialsCancellationException
+import androidx.credentials.providerevents.exception.ImportCredentialsException
+import androidx.credentials.providerevents.exception.ImportCredentialsNoExportOptionException
+import androidx.credentials.providerevents.exception.ImportCredentialsProviderConfigurationException
+import androidx.credentials.providerevents.transfer.CredentialTypes
+import androidx.credentials.providerevents.transfer.ImportCredentialsRequest
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.small
+import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
 
 /** Masks an account identifier for review lists while keeping enough context to recognize it. */
 internal fun maskImportAccount(account: String): String {
@@ -46,31 +56,24 @@ internal fun maskImportAccount(account: String): String {
     return if (trimmed.length <= 2) "${trimmed.first()}•••" else "${trimmed.first()}•••${trimmed.last()}"
 }
 
-/** Shared honest outcome summary used by both onboarding and Settings -> Security -> Saved logins. */
-internal fun loginImportSummary(outcome: ImportBatchResult): Pair<String, String> {
+/** What an import did, in words. */
+internal fun loginImportSummary(outcome: ImportBatchResult, isFile: Boolean): Pair<String, String> {
     val written = outcome.saved + outcome.updated
     val title = when {
+        written == 0 && outcome.failed == 0 -> if (outcome.skipped == 1) "Life already has this login" else "Life already has them"
         written == 0 -> "Nothing was saved"
         written == 1 -> "1 login saved on this phone"
         else -> "$written logins saved on this phone"
     }
     val detail = buildList {
-        if (written > 0) {
-            add("Life hasn’t signed in anywhere. Delete the exported CSV file when you’re done.")
-        }
+        if (written > 0) add("Life hasn’t signed in anywhere. It asks you first.")
+        if (outcome.updated > 0) add("${outcome.updated} had a newer password.")
+        if (outcome.skipped > 0 && written > 0) add(if (outcome.skipped == 1) "1 was already here." else "${outcome.skipped} were already here.")
         if (outcome.failed > 0) {
-            add(
-                if (written == 0) {
-                    "${outcome.failed} couldn’t be saved. Check that a screen lock is set on this phone."
-                } else {
-                    "${outcome.failed} couldn’t be saved."
-                },
-            )
+            add("${outcome.failed} couldn’t be saved." + if (written == 0) " Check that a screen lock is set on this phone." else "")
         }
-        if (outcome.skipped > 0) {
-            add("${outcome.skipped} already saved.")
-        }
-    }.ifEmpty { listOf("You can import logins anytime in Settings.") }.joinToString(" ")
+        if (isFile) add("Delete the file now: anyone who opens it can read your passwords.")
+    }.joinToString(" ")
     return title to detail
 }
 
@@ -101,6 +104,7 @@ internal suspend fun readAndParseImportCsv(context: Context, uri: Uri): ImportPa
 internal fun LoginImportReviewDialog(
     savedLogins: SavedLogins,
     parsed: ImportParseResult,
+    isFile: Boolean,
     onDismiss: () -> Unit,
     onComplete: (ImportBatchResult) -> Unit,
 ) {
@@ -108,7 +112,8 @@ internal fun LoginImportReviewDialog(
     val brand = Brand.current
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
-    var selectedIds by remember { mutableStateOf(emptySet<String>()) }
+    // He picked them in the other app a moment ago; a file holds whatever it holds.
+    var selectedIds by remember { mutableStateOf(if (isFile) emptySet() else parsed.candidates.map { it.id }.toSet()) }
     var isSaving by remember { mutableStateOf(false) }
 
     val filtered = remember(parsed, query) {
@@ -124,17 +129,16 @@ internal fun LoginImportReviewDialog(
 
     AlertDialog(
         onDismissRequest = { if (!isSaving) onDismiss() },
-        title = { Text("Which logins should Life keep?") },
+        title = { Text(if (parsed.candidates.size == 1) "1 login arrived" else "${parsed.candidates.size} logins arrived") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (parsed.rejected > 0 || parsed.truncated) {
-                    val word = if (parsed.rejected == 1) "entry" else "entries"
-                    val note = buildList {
-                        if (parsed.rejected > 0) add("${parsed.rejected} unsupported $word skipped.")
-                        if (parsed.truncated) add("Only the first ${LoginImport.MAX_ROWS} rows were read.")
-                    }.joinToString(" ")
-                    Text(note, style = small(brand.muted))
-                }
+                val note = buildList {
+                    add(if (isFile) "Tap the ones Life should keep." else "Tap any you want to leave out.")
+                    if (parsed.rejected == 1) add("1 other item stays behind: Life takes website logins only.")
+                    if (parsed.rejected > 1) add("${parsed.rejected} other items stay behind: Life takes website logins only.")
+                    if (parsed.truncated) add("Only the first ${LoginImport.MAX_ROWS} fit in one go.")
+                }.joinToString(" ")
+                Text(note, style = small(brand.muted))
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
@@ -158,7 +162,7 @@ internal fun LoginImportReviewDialog(
                             }
                         },
                     ) {
-                        Text(if (allFilteredSelected) "Clear" else "Select all")
+                        Text(if (allFilteredSelected) "Deselect all" else "Select all")
                     }
                 }
                 LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp)) {
@@ -201,10 +205,7 @@ internal fun LoginImportReviewDialog(
                 onClick = {
                     isSaving = true
                     scope.launch {
-                        val outcome = savedLogins.importBatch(
-                            selectedCandidates,
-                            ImportConflictPolicy.KeepExisting,
-                        )
+                        val outcome = savedLogins.importBatch(selectedCandidates)
                         isSaving = false
                         onComplete(outcome)
                     }
@@ -220,3 +221,82 @@ internal fun LoginImportReviewDialog(
         },
     )
 }
+
+/** The way in for logins, the same in setup and Settings: Android's own list of password apps, then what arrived to look
+ * over. With no app to send them, or when he asks, a file with how to get it. Returns what starts it. */
+@Composable
+internal fun rememberLoginImport(savedLogins: SavedLogins, onProblem: (String?) -> Unit, onDone: (ImportBatchResult, isFile: Boolean) -> Unit): () -> Unit {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var arrived by remember { mutableStateOf<Pair<ImportParseResult, Boolean>?>(null) }
+    var fileWhy by remember { mutableStateOf<String?>(null) }
+    var isAsking by remember { mutableStateOf(false) }
+
+    fun receive(parsed: ImportParseResult?, isFile: Boolean) = when {
+        parsed == null -> onProblem(if (isFile) "Life couldn’t read that file." else "The logins didn’t arrive. Try again.")
+        parsed.candidates.isEmpty() -> onProblem(
+            when {
+                !isFile -> "None of what arrived was a website login."
+                parsed.truncated -> "That file is too large to import."
+                else -> "No website logins were found in that file."
+            },
+        )
+        else -> arrived = parsed to isFile
+    }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch { receive(readAndParseImportCsv(context, uri), isFile = true) }
+    }
+
+    fileWhy?.let { why ->
+        AlertDialog(
+            onDismissRequest = { fileWhy = null },
+            title = { Text("Bring them in a file") },
+            text = { Text("$why\n\n$FILE_STEPS") },
+            confirmButton = {
+                TextButton(onClick = {
+                    fileWhy = null
+                    picker.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain"))
+                }) { Text("Choose file") }
+            },
+            dismissButton = { TextButton(onClick = { fileWhy = null }) { Text("Cancel") } },
+        )
+    }
+    arrived?.let { (parsed, isFile) ->
+        LoginImportReviewDialog(savedLogins, parsed, isFile, onDismiss = { arrived = null }) { outcome ->
+            arrived = null
+            onDone(outcome, isFile)
+        }
+    }
+
+    return {
+        if (!isAsking) {
+            isAsking = true
+            onProblem(null)
+            scope.launch {
+                try {
+                    val json = ProviderEventsManager.create(context).importCredentials(
+                        context,
+                        ImportCredentialsRequest(setOf(CredentialTypes.CREDENTIAL_TYPE_BASIC_AUTH), emptySet()),
+                    ).response.responseJson
+                    receive(withContext(Dispatchers.Default) { LoginImport.parseTransfer(json) }, isFile = false)
+                } catch (_: ImportCredentialsCancellationException) {
+                    // He closed the list: his app may not be in it.
+                    fileWhy = "Your app wasn’t in the list?"
+                } catch (_: ImportCredentialsNoExportOptionException) {
+                    fileWhy = "No app on this phone can send its logins to Life yet."
+                } catch (_: ImportCredentialsProviderConfigurationException) {
+                    fileWhy = "This phone can’t move logins between apps."
+                } catch (_: ImportCredentialsException) {
+                    fileWhy = "The other app didn’t send its logins."
+                } finally {
+                    isAsking = false
+                }
+            }
+        }
+    }
+}
+
+/** Google's own words for its phone app (help page of Chrome on Android). */
+private const val FILE_STEPS = "In Chrome:\n1. Tap More, then Settings\n2. Tap Autofill and passwords\n3. Tap Google Password Manager, then Settings\n" +
+    "4. Tap Export passwords\n\nIn another app, look for Export and pick CSV, the kind of file Life reads.\n\nAnyone who opens that file can read your passwords. Delete it once your logins are here."

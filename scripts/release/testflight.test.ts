@@ -224,6 +224,7 @@ esac`;
 
 const BUNDLES: Record<string, string> = {
   "": "Life.app",
+  ".login-import": "Life.app/PlugIns/LifeLoginImport.appex",
   ".notification-content": "Life.app/PlugIns/NotificationContent.appex",
   ".notification-service": "Life.app/PlugIns/NotificationService.appex",
   ".share": "Life.app/PlugIns/Share.appex",

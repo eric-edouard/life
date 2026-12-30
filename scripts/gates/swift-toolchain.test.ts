@@ -407,6 +407,7 @@ test("accessory and shared UI targets cannot reach capture or connector runtime"
     "LifeNotificationContent",
     "LifeWidgets",
     "LifeShare",
+    "LifeLoginImport",
   ]) {
     const body =
       yaml.split(`  ${target}:`)[1]?.split(YAML_TARGET_BOUNDARY)[0] ?? "";

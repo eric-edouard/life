@@ -254,6 +254,8 @@ targets:
         destinationFilters: [iOS]
       - target: LifeShare
         destinationFilters: [iOS]
+      - target: LifeLoginImport
+        destinationFilters: [iOS]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(PHONE_BUNDLE_ID)
@@ -276,7 +278,8 @@ targets:
         # Asked at his first alarm (`ReminderAlarms.swift`).
         NSAlarmKitUsageDescription: Life rings the reminders you asked to be alarms, through silent mode and Focus.
         # What the notification extension makes of a chat's message, for iOS to draw its picture in front.
-        NSUserActivityTypes: [INSendMessageIntent]
+        # ASCredentialExchangeActivityType: another password app sent its logins (`onLoginTransfer`).
+        NSUserActivityTypes: [INSendMessageIntent, ASCredentialExchangeActivityType]
         # remote-notification: the server's silent push when a transcript or summary is ready.
         UIBackgroundModes: [audio, bluetooth-central, processing, remote-notification]
         # What Life is doing, on the Lock Screen and the Dynamic Island (`LifeActivityHost`): started by the app in
@@ -298,6 +301,8 @@ targets:
         aps-environment: development
         # Life's pushes at the level urgent (`levelOf`, owner-request-push.ts): without it iOS lowers them to active.
         com.apple.developer.usernotifications.time-sensitive: true
+        # Receiving logins from another password app asks for it on the app and on `LifeLoginImport`.
+        com.apple.developer.authentication-services.autofill-credential-provider: true
         # A chat message's notification shows the chat's picture in front (`ChatMessageNotification.communication`).
         com.apple.developer.usernotifications.communication: true
         com.apple.developer.healthkit: true
@@ -550,6 +555,38 @@ targets:
       path: Share/Share.entitlements
       properties:
         com.apple.security.application-groups: [group.$(PHONE_BUNDLE_ID)]
+  # Makes iOS offer Life where another password app sends its logins. It fills no password and shares nothing with the app.
+  LifeLoginImport:
+    type: app-extension
+    platform: iOS
+    sources:
+      - LoginImport
+      - Privacy/PrivacyInfo.xcprivacy
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(PHONE_BUNDLE_ID).login-import
+        PRODUCT_NAME: LifeLoginImport
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Life
+    info:
+      path: LoginImport/Info.plist
+      properties:
+        CFBundleDevelopmentRegion: en
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        ITSAppUsesNonExemptEncryption: false
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.authentication-services-credential-provider-ui
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).LoginImportProvider
+          NSExtensionAttributes:
+            ASCredentialProviderExtensionCapabilities:
+              SupportsCredentialExchange: true
+              SupportedCredentialExchangeVersions: ["1.0"]
+    entitlements:
+      path: LoginImport/LoginImport.entitlements
+      properties:
+        com.apple.developer.authentication-services.autofill-credential-provider: true
   # The Watch: the glance the iPhone relays (`WatchRelay`), as complications and a remote (Record/Pause, Split).
   LifeWatch:
     type: application

@@ -1,3 +1,4 @@
+import AuthenticationServices
 import Foundation
 
 /// One validated website login ready to be written into `SavedLogins`.
@@ -6,24 +7,25 @@ public struct ImportCandidate: Sendable, CustomStringConvertible {
     public let origin: SavedLogins.Origin
     public let account: String
     public let password: String
+    /// When its password app last changed it, if it says.
+    public let changedAt: Date?
 
     public var id: String { "\(origin.text)|\(account)" }
     public var description: String { "ImportCandidate(\(origin.text), \(account))" }
 
-    public init(origin: SavedLogins.Origin, account: String, password: String) {
-        (self.origin, self.account, self.password) = (origin, account, password)
+    public init(origin: SavedLogins.Origin, account: String, password: String, changedAt: Date? = nil) {
+        (self.origin, self.account, self.password, self.changedAt) = (origin, account, password, changedAt)
+    }
+
+    /// Whether it takes the place of a login for the same site and account: only when both dates are known and its own
+    /// is later. With a date missing, the one already held stays.
+    func isNewer(than heldChangedAt: Date?) -> Bool {
+        guard let changedAt, let heldChangedAt else { return false }
+        return changedAt > heldChangedAt
     }
 }
 
-/// How `SavedLogins.importBatch` handles an entry whose `(origin, account)` already exists on this device.
-public enum ImportConflictPolicy: Sendable {
-    /// Keep the existing saved login (default).
-    case keepExisting
-    /// Replace the existing saved login's password after device authentication.
-    case replaceExisting
-}
-
-/// Outcome of parsing a password export file before saving.
+/// What a password export holds for Life, before saving. `rejected` counts what was left behind.
 public struct ImportParseResult: Sendable {
     public let candidates: [ImportCandidate]
     public let rejected: Int
@@ -49,9 +51,8 @@ public struct ImportBatchResult: Equatable, Sendable {
     }
 }
 
-/// Bounded local parser for Google Password Manager / Chrome CSV exports (`name,url,username,password,...`).
-/// Rejects non-UTF-8 files, unclosed quotes, non-HTTPS origins, embedded URL credentials, oversized files/fields,
-/// and empty accounts or passwords.
+/// Reads website logins out of a password app's transfer (Apple's Credential Exchange) or its CSV file
+/// (`url`, `username` and `password` columns: Apple Passwords, 1Password, Chrome). Both pass the same `Collector`.
 public enum LoginImport {
     public static let maxBytes = 2 * 1024 * 1024
     public static let maxRows = 2_000
@@ -87,43 +88,89 @@ public enum LoginImport {
         let truncated = dataRows.count > maxRows
         let boundedRows = dataRows.prefix(maxRows)
 
-        var candidates: [ImportCandidate] = []
-        var seen = Set<String>()
-        var rejected = parsed.unterminated ? 1 : 0
-        var duplicates = 0
-
+        var kept = Collector()
+        kept.rejected = parsed.unterminated ? 1 : 0
         for row in boundedRows {
             if row.allSatisfy({ $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
                 continue
             }
-            guard urlIndex < row.count, userIndex < row.count, passIndex < row.count else {
-                rejected += 1
-                continue
-            }
-            let rawUrl = row[urlIndex].trimmingCharacters(in: .whitespacesAndNewlines)
-            let account = row[userIndex].trimmingCharacters(in: .whitespacesAndNewlines)
-            let password = row[passIndex]
             guard
-                !rawUrl.isEmpty, rawUrl.count <= maxFieldChars,
-                !account.isEmpty, account.count <= maxFieldChars,
-                !password.isEmpty, password.count <= maxFieldChars,
-                let url = URL(string: rawUrl),
-                url.user == nil, url.password == nil,
-                let origin = SavedLogins.Origin(url)
+                urlIndex < row.count, userIndex < row.count, passIndex < row.count,
+                let login = login(address: row[urlIndex], account: row[userIndex], password: row[passIndex])
             else {
-                rejected += 1
+                kept.rejected += 1
                 continue
             }
-            let candidate = ImportCandidate(origin: origin, account: account, password: password)
-            if seen.insert(candidate.id).inserted {
-                candidates.append(candidate)
-            } else {
-                duplicates += 1
+            kept.add(login)
+        }
+        return kept.result(truncated: truncated)
+    }
+
+    /// What another password app sent: a login for each https site of an item. Passkeys, codes, cards and notes are
+    /// never kept; an item that gives no login counts once as left behind.
+    public static func parseTransfer(_ accounts: [ASImportableAccount]) -> ImportParseResult {
+        var kept = Collector()
+        for item in accounts.lazy.flatMap(\.items) {
+            var found: [ImportCandidate] = []
+            for case .basicAuthentication(let basic) in item.credentials {
+                for url in item.scope?.urls ?? [] {
+                    guard
+                        let login = login(
+                            address: url.absoluteString, account: basic.userName?.value ?? "",
+                            password: basic.password?.value ?? "", changedAt: item.lastModified ?? item.created)
+                    else { continue }
+                    // Two pages of one site are one login, not a duplicate.
+                    if !found.contains(where: { $0.id == login.id }) { found.append(login) }
+                }
+            }
+            if found.isEmpty { kept.rejected += 1 }
+            for login in found {
+                guard kept.candidates.count < maxRows else { return kept.result(truncated: true) }
+                kept.add(login)
             }
         }
+        return kept.result(truncated: false)
+    }
 
-        return ImportParseResult(
-            candidates: candidates, rejected: rejected, duplicates: duplicates, truncated: truncated)
+    /// One login Life may keep: an https site, an account and a password, each within bounds. An address without a
+    /// scheme is https. The password is kept exactly as sent.
+    private static func login(address: String, account: String, password: String, changedAt: Date? = nil)
+        -> ImportCandidate?
+    {
+        var address = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        let account = account.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !address.contains("://"), address.contains("."), !address.contains(where: \.isWhitespace) {
+            address = "https://\(address)"
+        }
+        guard
+            address.count <= maxFieldChars,
+            !account.isEmpty, account.count <= maxFieldChars,
+            !password.isEmpty, password.count <= maxFieldChars,
+            let url = URL(string: address), url.user == nil, url.password == nil,
+            let origin = SavedLogins.Origin(url)
+        else { return nil }
+        return ImportCandidate(origin: origin, account: account, password: password, changedAt: changedAt)
+    }
+
+    private struct Collector {
+        private(set) var candidates: [ImportCandidate] = []
+        private var places: [String: Int] = [:]
+        private var duplicates = 0
+        var rejected = 0
+
+        mutating func add(_ login: ImportCandidate) {
+            guard let place = places[login.id] else {
+                places[login.id] = candidates.count
+                candidates.append(login)
+                return
+            }
+            duplicates += 1
+            if login.isNewer(than: candidates[place].changedAt) { candidates[place] = login }
+        }
+
+        func result(truncated: Bool) -> ImportParseResult {
+            ImportParseResult(candidates: candidates, rejected: rejected, duplicates: duplicates, truncated: truncated)
+        }
     }
 
     /// Walks Unicode scalars (not `Character` grapheme clusters) so Windows `\r\n` and combining marks after

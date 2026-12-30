@@ -7,6 +7,8 @@ code:
   - apps/server/src/agent-service/registered-agent-tools/signed-in-site-read.ts
   - apps/ios/Life/Items/SignInForm.swift
   - apps/ios/Kit/Sources/MacLink/LoginImport.swift
+  - apps/ios/Life/LoginImport/**
+  - apps/ios/LoginImport/**
   - apps/ios/Life/Settings/Areas/SavedLoginsPage.swift
   - apps/android/app/src/main/kotlin/com/ericedouard/life/signin/**
 ---
@@ -34,8 +36,18 @@ The kept session lasts until the site ends it, you undo the card, or you sign ou
 Manage logins in **Settings**, **Security**, **Saved logins**:
 
 - Device saved logins stay on your phone (iPhone Keychain or Android Keystore) and require biometrics or your screen lock.
-- On iPhone and Android, you can import a Google Password Manager or Chrome CSV export during onboarding or in **Settings**, **Security**, **Saved logins** (up to 2 MB and 2,000 rows; HTTPS sites only, fields up to 1,024 characters; existing entries are kept by default unless you choose to replace them). The file is parsed locally on your phone and saved directly into the Keychain or Keystore; passwords are not sent to your computer until you approve a sign-in card.
+- Bring logins from another password app during setup or with **Import logins**. See [Bring your logins](#bring-your-logins).
 - To use 1Password, connect a read-only service account token for one vault. This needs the 1Password CLI (version 2.18 or newer) on your computer. Disconnecting deletes the token and closes active 1Password sign-in sessions. A session you chose to keep stays until you sign out of it.
+
+## Bring your logins
+
+- iPhone: pick Apple Passwords, 1Password or Google Chrome. Life opens that app and shows each tap in a small floating window. The app then sends the logins straight to Life, with no file.
+- Android: tap **Choose the app** in setup, or **Import logins** in Settings, and pick your password app from Android's list.
+- Any other app, and the Mac app: export a CSV file and choose it in Life. Life shows how. Anyone who opens that file can read your passwords, so delete it afterwards.
+
+You see which logins arrived, never their passwords, and Life keeps only the ones you save. If the same login arrives twice or is already in Life, the password changed most recently wins. Without dates, Life keeps the one it has.
+
+Life takes website logins on HTTPS sites, up to 2,000 at a time. Passkeys, verification codes, cards and notes stay behind. Everything happens on your phone: passwords are not sent to your computer until you approve a sign-in card.
 
 ## Privacy and security
 

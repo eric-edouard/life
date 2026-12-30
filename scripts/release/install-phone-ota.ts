@@ -121,6 +121,12 @@ export function otaTargetsOf(baseBundleId: string): OtaTargetSpec[] {
       profileName: "Life Share AdHoc",
     },
     {
+      bundleId: `${baseBundleId}.login-import`,
+      entitlements: "LoginImport/LoginImport.entitlements",
+      name: "Life Login Import",
+      profileName: "Life Login Import AdHoc",
+    },
+    {
       bundleId: `${baseBundleId}.watchkitapp`,
       entitlements: "Watch/App/Watch.entitlements",
       name: "Life Watch",

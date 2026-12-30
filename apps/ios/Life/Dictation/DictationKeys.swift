@@ -103,7 +103,8 @@ struct DictationKeys: View {
                             SendKey(
                                 dictation: dictation,
                                 isLit: isRunning || (hasWords && dictation.phase == .rest),
-                                send: send, isCard: true, act: act, look: look, width: slot, network: network, onQueue: onQueue,
+                                send: send, isCard: true, act: act, look: look, width: slot, network: network,
+                                onQueue: onQueue,
                                 voiceStart: canOfferVoice ? liveVoice?.start : nil,
                                 showsVoiceInSlot: showsVoiceInSlot
                             )
