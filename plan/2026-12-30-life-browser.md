@@ -123,7 +123,7 @@ What the live check on the host found: public browsing never loaded a page (Chro
 An agent can only read or picture one page today. It needs to search, filter, page through results and follow a flow.
 
 - `life browser start <url>` opens Life's browser and prints a session id and the page. Then `look`, `click <ref>`, `type <ref> <text>`, `select <ref> <option>`, `press <key>`, `goto <url>`, `back`, `screenshot <out>` and `close`, each with that id. Each act prints the settled page. `open` and `screenshot <url>` stay as they are.
-- The page is Stagehand's accessibility tree with its element ids as refs. Before an act a fresh tree is read and the ref looked up in it, so an element that is gone is refused with "look again" and never becomes another one.
+- The page is Stagehand's accessibility tree with its element ids as refs. Chrome can reuse an id in another document, so an act needs the same document and the same line for that element as the agent last saw. Anything else is refused with "look again".
 - The browsers live in the gateway behind the local key (`POST /browser/use`), like the signed-in browser: an agent's shell kills its children, and the gateway cleans up. A session closes after 10 idle minutes or with the gateway.
 - A page counts as settled when it is loaded and reads the same twice, 8 seconds at most, then it is shown as it is and says it is still loading.
 - Left out: Stagehand's `act`, `observe` and `extract` (they call a second model; the agent is the model) and running the agent's own code in the page.
@@ -131,17 +131,19 @@ An agent can only read or picture one page today. It needs to search, filter, pa
 
 ### B. A kept sign-in is used without asking
 
-- `read_signed_in_site` takes no `requestId` when he chose to stay signed in: `open` or `save` names a page of that site, `account` the login when he keeps several there. The gateway opens the kept profile for that exact origin and account and returns what the page shows, with the account's name. No card, no push, and no answer written in his name.
-- Same checks as today: a live turn, its own open assignment, full power (a stranger's words never reach it), the origin guard, one use at a time, 30 minutes. New: his decline of that site for that task refuses it before any browser opens. Reading only. Acting on a site still needs his yes on an `interactive` card.
+- `read_signed_in_site` takes no `requestId` when he chose to stay signed in: `open` or `save` names a page of that site, `account` the login when he keeps several there (none given and several kept: refused, with their names). No card, no push, and no answer written in his name.
+- One browser per call, never held: take the profile, open the page, read or save, date the cookies, close, give the profile back. A second call waits for it, 30 seconds at most. `save` opens the site's first page before it fetches. The file lies under the assignment's id and goes with the browser files at the next gateway start, when he signs out in Settings, or after 30 minutes.
+- Checks: a live turn, its own open assignment and full power at the tool; the gateway reads again, by the assignment's id, that it is open at full power and that he has not declined that site for that task, before Chrome starts and once more before anything is returned, with the profile's revocation. The origin guard stays. Reading only: acting on a site still needs his yes on an `interactive` card. Any of his full-power workers may read any site he keeps, which `SECURITY.md` will say in those words.
 - Whether he is still signed in is the model's reading of the page. Code can't tell: the current guess (a redirect and any cookie) calls a marketing page signed in and misses a site that stays on one address. That guess is deleted. A signed-out page means the worker asks the usual card.
-- On his card, his password is always really used. If the kept profile shows no form, the site's cookies are cleared and the page opened again before filling.
-- A site's session cookies die when Chrome closes, so many sites would ask again each time. For a profile he keeps, Life gives those cookies a date before closing, through Chrome's own store, and closes Chrome properly so they are written. A date the site set is never changed. Settings' sign out still wipes the whole profile.
-- One use of a kept profile at a time. His own card comes first: it closes a silent use of that login. If another card holds it, he is signed in for this task only instead of being refused.
+- Every "Stay signed in" card signs in to a new `pending` profile, so his password is always really used. Success activates it and wipes the older profile of that origin and account. A wrong password, a page without a form or his Undo deletes only the new one. Undo of a sign-in that replaced another leaves nothing kept. Cost: a site that remembers devices may ask for a code again.
+- A site's session cookies die when Chrome closes, so many sites would ask again each time. For a kept profile, Life dates those cookies through Chrome's own store as soon as he is signed in and again before each close, one at a time and only that site's, then closes Chrome properly so they are written. A date the site set is never changed. A gateway restart closes these browsers the same way. Settings' sign out still wipes the whole profile.
 - Throwaway sign-in profiles skip the login Keychain like the public browser. Kept ones use it, so their cookies stay encrypted with the key macOS holds.
 
 Compatibility: none needed. No kept profile exists on any host yet, and the registry's shape does not change.
 
-Proof: A on a local site with a popup, a form, a late render and an element that disappears, then live on the locked host. B on the synthetic HTTPS site: kept sign-in read twice with zero cards, session-only cookies across a Chrome restart, signed-out page, decline, stranger's work, two accounts, two workers, sign-out during a read, and a card on a stale profile. Then live on the locked host with the synthetic site.
+Proof: A on a local site with a popup, a form, a late render and an element that disappears, then live on the locked host. B first: a kept Google Chrome profile on the locked host with the real Keychain. Then on the synthetic HTTPS site: a kept sign-in read twice with zero cards, `save` as the first call, session-only cookies across a close and a killed Chrome, a signed-out page, a wrong password and a page without a form while a good sign-in is kept, Undo of a second card, decline and sign-out while Chrome starts, stranger's work, two accounts and two workers at once. Then live on the locked host.
+
+Reviewed 30 December by an independent Opus 5.6 session: reshape, seven findings, all taken in above.
 
 ## Milestones
 

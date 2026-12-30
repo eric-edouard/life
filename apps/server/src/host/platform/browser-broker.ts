@@ -35,6 +35,10 @@ const TargetList = z.object({
   targetInfos: z.array(z.object({ type: z.string(), url: z.string() })),
 });
 
+const Dialog = z.object({ message: z.string(), type: z.string() });
+/** A yes to these goes on with what the page was doing; any other dialog asks something and is dismissed. */
+const ACCEPTED_DIALOGS = new Set(["alert", "beforeunload"]);
+
 const KILL_WAIT_MS = 3_000;
 const EXTENSION_READY_MS = 10_000;
 const EXTENSION_POLL_MS = 100;
@@ -61,6 +65,8 @@ export interface IsolatedBrowserSession {
   readonly send: Send;
   readonly stagehand: Stagehand;
   close: () => Promise<void>;
+  /** The words of the dialogs the page showed since the last call. */
+  takeDialogs: () => string[];
 }
 
 const warnClose = (step: string, error: unknown): void => {
@@ -103,6 +109,7 @@ export async function launchIsolatedBrowser(
   let browser: Awaited<ReturnType<typeof localBrowser.connect>> | undefined;
   let stagehand: Stagehand | undefined;
   let closed = false;
+  const dialogs: string[] = [];
 
   const isGone = (): boolean =>
     spawnErrored ||
@@ -199,6 +206,18 @@ export async function launchIsolatedBrowser(
 
     await send("Browser.getVersion", {});
     broker = await createPipeBroker(send, listen);
+    // An open dialog freezes its page, and no one is there to close it.
+    listen("Page.javascriptDialogOpening", (params, sessionId) => {
+      const { message, type } = Dialog.parse(params);
+      if (type !== "beforeunload") {
+        dialogs.push(message);
+      }
+      send(
+        "Page.handleJavaScriptDialog",
+        { accept: ACCEPTED_DIALOGS.has(type) },
+        sessionId
+      ).catch((error: unknown) => warnClose("dialog", error));
+    });
 
     const deadline = clock().getTime() + EXTENSION_READY_MS;
     let extensionReady = false;
@@ -230,15 +249,23 @@ export async function launchIsolatedBrowser(
     });
     stagehand = await Stagehand.create({
       browser,
-      // Its lines go to stdout, where `life browser` answers in JSON.
+      // Each page would log the refused `WebMCP` beside the command's answer.
       logging: { level: "off" },
     });
-    return { browser, close, send, stagehand };
+    return {
+      browser,
+      close,
+      send,
+      stagehand,
+      takeDialogs: () => dialogs.splice(0),
+    };
   } catch (error) {
     await close();
     throw error;
   }
 }
+
+const PROOF_MS = 60_000;
 
 /**
  * Loads a page from this computer in a fresh isolated browser, and throws when it doesn't come up. A signed browser that
@@ -254,7 +281,8 @@ export async function provePageLoads(
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
-  try {
+  const limit = new AbortController();
+  const proof = async (): Promise<void> => {
     const address = server.address();
     if (address === null || typeof address === "string") {
       throw new Error("The test page got no local port.");
@@ -271,7 +299,16 @@ export async function provePageLoads(
     } finally {
       await session.close();
     }
+  };
+  try {
+    await Promise.race([
+      proof(),
+      delay(PROOF_MS, undefined, { signal: limit.signal }).then(() => {
+        throw new Error("Life’s browser stopped answering.");
+      }),
+    ]);
   } finally {
+    limit.abort();
     server.closeAllConnections();
     server.close();
   }

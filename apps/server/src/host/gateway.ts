@@ -10,6 +10,7 @@ import { forgetLeftSignIns } from "./bridges/sign-in-browser";
 import { supervisedJob } from "./health/job-status";
 import { serve } from "./http/server";
 import type { ServeOptions, ServedGateway } from "./http/server";
+import { closeBrowserSessions } from "./platform/browser-sessions";
 import { untilNewCodeOrSources } from "./processes/running-code";
 import {
   forgetSignInFiles,
@@ -95,6 +96,7 @@ export async function gateway(
   void forgetLeftSignIns();
   await startGateway.perform(onEvent);
   await untilNewCodeOrSources(code, LIFE_CODE_DIR);
+  await closeBrowserSessions();
   onEvent({ at: clock().toISOString(), kind: "restarting" });
   return { state: "restarting" as const };
 }
