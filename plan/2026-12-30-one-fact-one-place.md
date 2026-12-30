@@ -48,7 +48,7 @@ Done when each item below has landed with the test named for it, or is dropped h
 
 ## Review
 
-Plan review of `00b6603b38`: reshape, four blockers (where a gone plugin is remembered, the owner-composed guard, the capability inputs and words, the reminder). All folded in above. A1's storage and `isDirect` differ from what the reviewer proposed, so they are rechecked before A starts.
+Plan review of `00b6603b38`: reshape, four blockers (where a gone plugin is remembered, the owner-composed guard, the capability inputs and words, the reminder). All folded in above. A1's storage and `isDirect` differ from what the reviewer proposed, so they were rechecked at `752b0ca0da`: passes, with the small file cached rather than read per unit.
 
 ## Wave 2, after wave 1 has landed
 
@@ -71,7 +71,7 @@ Not in this work until he answers: deleting the behaviour baseline (after its un
 
 ## Milestones
 
-- [ ] Plan review · M0
+- [x] Plan review · M0
 - [ ] Memory survives a gone plugin · A
 - [ ] Plugins declare · B
 - [ ] Agent facts · C
