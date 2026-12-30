@@ -1,4 +1,5 @@
 import Foundation
+import Glance
 import Observation
 import Wire
 
@@ -433,6 +434,21 @@ public enum OwnerVoiceRecovery {
             .contains("doesn’t know your voice")
     }
 
+    /// True when a failed, unanswered spoken entry is an unverified voice refusal (not a calm dismissal, and not a
+    /// missing owner voice profile).
+    public static func isSpokenVoiceRefusal(
+        isFailed: Bool,
+        hasAnswer: Bool,
+        hasTurn: Bool,
+        failure: String
+    ) -> Bool {
+        isFailed
+            && !hasAnswer
+            && hasTurn
+            && !HeyLifePresentation.isCalmWakeDismissal(failure)
+            && !isNoVoiceProfileMessage(failure)
+    }
+
     /// "That was me" on a thread entry is eligible to query candidates only on a failed, unanswered spoken entry
     /// carrying a valid voice-refusal turn ref on a paired host.
     public static func canConfirmSpokenRefusal(
@@ -440,9 +456,12 @@ public enum OwnerVoiceRecovery {
         hasAnswer: Bool,
         jobId: String?,
         turnIndex: Int?,
-        isHostSupported: Bool
+        isHostSupported: Bool,
+        failure: String = ""
     ) -> Bool {
-        guard isFailed, !hasAnswer, isHostSupported, let jobId, let turnIndex else { return false }
+        guard isHostSupported, let jobId, let turnIndex,
+            isSpokenVoiceRefusal(isFailed: isFailed, hasAnswer: hasAnswer, hasTurn: true, failure: failure)
+        else { return false }
         return canConfirmTurn(jobId: jobId, turnIndex: turnIndex)
     }
 

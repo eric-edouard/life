@@ -1,4 +1,5 @@
 import Foundation
+import Glance
 import LifeReadState
 import LifeTransport
 import LifeWire
@@ -338,6 +339,21 @@ private func assertPlainCopy(_ text: String, sourceLocation: SourceLocation = #_
             "Life doesn’t know your voice yet. Teach it in Life’s setup on your computer."))
     #expect(OwnerVoiceRecovery.isNoVoiceProfileMessage("Life doesn't know your voice yet."))
     #expect(!OwnerVoiceRecovery.isNoVoiceProfileMessage(OwnerVoiceRecovery.refusalMessage))
+    #expect(
+        OwnerVoiceRecovery.isSpokenVoiceRefusal(
+            isFailed: true, hasAnswer: false, hasTurn: true, failure: OwnerVoiceRecovery.refusalMessage))
+    #expect(
+        !OwnerVoiceRecovery.isSpokenVoiceRefusal(
+            isFailed: true, hasAnswer: false, hasTurn: true,
+            failure: "Life doesn’t know your voice yet. Teach it in Life’s setup on your computer."))
+    #expect(
+        !OwnerVoiceRecovery.isSpokenVoiceRefusal(
+            isFailed: true, hasAnswer: false, hasTurn: true, failure: HeyLifePresentation.spokenNoRequestLine))
+    #expect(
+        !OwnerVoiceRecovery.canConfirmSpokenRefusal(
+            isFailed: true, hasAnswer: false, jobId: "00000000-0000-0000-0000-000000000001", turnIndex: 0,
+            isHostSupported: true,
+            failure: "Life doesn’t know your voice yet. Teach it in Life’s setup on your computer."))
     assertPlainCopy(OwnerVoiceRecovery.refusalMessage)
     assertPlainCopy(OwnerVoiceRecovery.confirmPrompt)
     assertPlainCopy(OwnerVoiceRecovery.addedMessage)

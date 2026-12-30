@@ -100,6 +100,26 @@ fun namingPeople(card: RequestForOwner, everyone: List<Party>, query: String): N
     )
 }
 
+/** What typing a name on a who-is-it card resolves to: an exact eligible match (never the owner), or a new name. */
+sealed interface TypedName {
+    val label: String
+    data class Person(val party: Party) : TypedName { override val label get() = party.name }
+    data class New(val name: String) : TypedName { override val label get() = name }
+}
+
+/** Resolves typed words through `namingPeople`, matching iOS `ThreadRequests.typedName`. */
+fun typedName(card: RequestForOwner, everyone: List<Party>, rawWords: String): TypedName? {
+    val words = rawWords.trim()
+    if (words.isEmpty()) return null
+    val choices = namingPeople(card, everyone, words)
+    val match = (choices.suggested + choices.others).firstOrNull { it.name.equals(words, ignoreCase = true) }
+    return when {
+        match != null -> TypedName.Person(match)
+        choices.newName != null -> TypedName.New(choices.newName)
+        else -> null
+    }
+}
+
 /**
  * Disambiguation label shown beside/under a candidate's name so two people sharing one name are always told apart.
  * Uses `party.line`; when two visible candidates share the same name and the same/blank line, appends the ref suffix.

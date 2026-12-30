@@ -163,3 +163,10 @@ private func evaluate(
         #expect(SyncSummary(.caughtUp(at: now), lastCaughtUp: nil) == .upToDate(now))
     }
 }
+
+@Test func pendantStorageCopyMatchesDeviceKind() {
+    #expect(CaptureCondition.pendantFullLine(for: .limitless).contains("stopped recording"))
+    #expect(CaptureCondition.pendantFullLine(for: .omi).contains("replaces the oldest"))
+    #expect(CaptureCondition.pendantLowLine(freeFraction: 0.05, for: .limitless).contains("stops recording"))
+    #expect(CaptureCondition.pendantLowLine(freeFraction: 0.05, for: .omi).contains("replaces the oldest"))
+}

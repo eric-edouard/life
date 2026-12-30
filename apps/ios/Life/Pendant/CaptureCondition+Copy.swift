@@ -3,6 +3,7 @@ import Capture
 import Foundation
 import Incidents
 import LifeUI
+import PendantProtocol
 
 /// What the owner can do about a condition, shown as one compact pill.
 enum Recovery: Equatable {
@@ -22,7 +23,7 @@ enum Recovery: Equatable {
 /// The owner-facing words for each condition, two lines: what it means (the known reason, never a guessed one) and
 /// what to do about it (the bold one).
 extension CaptureCondition {
-    var means: String {
+    func means(for kind: DeviceKind) -> String {
         switch self {
         case .protectedDataUnavailable:
             "This iPhone restarted and hasn’t been unlocked yet, so Life can’t open its recordings. The Pendant keeps recording."
@@ -60,8 +61,9 @@ extension CaptureCondition {
         case .phoneStorageLow(let free):
             "\(free.formatted(.byteCount(style: .file))) free. Life needs space to save new recordings."
         case .pendantStorageLow(let fraction):
-            "\(fraction.formatted(.percent.precision(.fractionLength(0)))) free. It stops recording when full."
-        case .pendantStorageFull: "Recording has stopped. Audio is leaving the pendant now."
+            CaptureCondition.pendantLowLine(freeFraction: fraction, for: kind)
+        case .pendantStorageFull:
+            CaptureCondition.pendantFullLine(for: kind)
         case .recordingStopped:
             "It reported it isn’t recording, and nobody paused it from Life or with a long press."
         case .recordingControlFailed(.rejected(_, let message)): "The Pendant refused the command: \(message)"

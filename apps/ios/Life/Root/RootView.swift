@@ -1035,10 +1035,11 @@ struct RootView: View {
         let entries = thread.entries
         let refusals = entries.filter {
             $0.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                && $0.phase == .failed
-                && $0.answer == nil
-                && $0.spoken?.turn != nil
-                && !HeyLifePresentation.isCalmWakeDismissal($0.failure)
+                && OwnerVoiceRecovery.isSpokenVoiceRefusal(
+                    isFailed: $0.phase == .failed,
+                    hasAnswer: $0.answer != nil,
+                    hasTurn: $0.spoken?.turn != nil,
+                    failure: $0.failure)
         }
         if seenUnverifiedRefusalIDs == nil {
             guard !entries.isEmpty else { return }

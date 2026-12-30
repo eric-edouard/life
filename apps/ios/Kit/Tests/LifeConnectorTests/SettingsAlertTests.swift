@@ -479,3 +479,18 @@ private func everySetupStep() throws -> [(id: String, isSkippable: Bool)] {
     #expect(found.first?.fix.button == "Open")
     #expect(found.first?.fix.landing == .page(.messagingNetworks))
 }
+
+@Test func backupWordsUseStepProblemAndReason() {
+    let unchecked = ListedSetupStep(
+        id: "backup", label: "Backup", gain: "Safe copy", state: .broken,
+        problem: "unchecked", reason: "The last backup was made, but checking it failed.")
+    #expect(SettingsAlert.backupWords(for: unchecked).title == "Backup couldn’t be checked")
+    #expect(SettingsAlert.backupWords(for: unchecked).line == "The last backup was made, but checking it failed.")
+    let full = ListedSetupStep(
+        id: "backup", label: "Backup", gain: "Safe copy", state: .broken,
+        problem: "full", reason: "The disk for your backup is full.")
+    #expect(SettingsAlert.backupWords(for: full).title == "Backup stopped")
+    #expect(SettingsAlert.backupWords(for: full).line == "The disk for your backup is full.")
+    #expect(SettingsAlert.backupWords(for: nil).title == "Backup stopped")
+    #expect(SettingsAlert.backupWords(for: nil).line == "Nothing new is copied.")
+}

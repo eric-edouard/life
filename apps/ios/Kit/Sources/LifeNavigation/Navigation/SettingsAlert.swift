@@ -156,6 +156,20 @@ public enum SettingsAlert: Hashable, Sendable, Identifiable {
         return ai.isMissing("sign_in") ? .signedOut(name: memory?.provider ?? ai.name) : .other(why: ai.why)
     }
 
+    /// What a backup alert says: an unchecked copy keeps its own title, and the step's own reason wins when present.
+    public static func backupWords(for step: ListedSetupStep?) -> (title: String, line: String) {
+        if step?.problem == "unchecked" {
+            return (
+                title: "Backup couldn’t be checked",
+                line: step?.reason ?? "The last backup was made, but checking it failed."
+            )
+        }
+        return (
+            title: "Backup stopped",
+            line: step?.reason ?? "Nothing new is copied."
+        )
+    }
+
     /// Opening the step on the computer settles nothing: `waiting` is still what it was. Off by his choice is `done`.
     private static func isBackupStopped(_ view: SettingsView?) -> Bool {
         switch view?.setupSteps?.first(where: { $0.id == "backup" })?.state {

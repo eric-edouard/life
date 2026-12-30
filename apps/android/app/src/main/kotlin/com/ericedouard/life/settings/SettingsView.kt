@@ -317,6 +317,8 @@ internal object OpenRouterRetentionSerializer : KSerializer<OpenRouterRetention>
     val isSkippable: Boolean = true,
     /** Its step at the computer. */
     val macStep: String? = null,
+    /** Why a backup step is broken or needed, when Life knows (`BackupProblem`). */
+    val problem: String? = null,
     /** Why it is needed or broken, when Life knows. */
     val reason: String? = null,
 ) {
