@@ -48,6 +48,7 @@
   "Items": [
     "Blocks",
     "Connector",
+    "Field",
     "Messaging",
     "Pendant",
     "People",
