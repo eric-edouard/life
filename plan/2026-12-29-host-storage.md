@@ -42,6 +42,7 @@ These storage changes require no durable conversion. Preserve sign-in JSON, exis
 backup passwords, Android encrypted key records, host IDs, parked markers, leases and snapshot formats. Keep
 the original repository and separate recovery key. An ordinary backup does not supply its own password.
 No Keychain or DPAPI migration runs. Old and new clients use the same host contract.
+Preserve informed model choices including non-ZDR, opt-outs and revocations. No global strict requirement or switch.
 
 - **Existing and fresh hosts.** Compare first use, repeat use and restart. Reuse valid files unchanged. Verify
   private publication failures leave the destination intact. A failed stage resets on the next locked backup.
@@ -61,8 +62,14 @@ No Keychain or DPAPI migration runs. Old and new clients use the same host contr
 
 Synthetic [Windows backup](https://github.com/eric-edouard/life/actions/runs/52623946859) and
 [Move](https://github.com/eric-edouard/life/actions/runs/52632800135) tests passed. Android unit tests passed
-in [the debug build](https://github.com/eric-edouard/life/actions/runs/52634408120). The [offline rehearsal](https://github.com/eric-edouard/life/actions/runs/52635378070)
-showed the saved key control on Settings home but the Backup link stopped there. Require a successful rerun.
+in [the debug build](https://github.com/eric-edouard/life/actions/runs/52634408120). The [offline rehearsal](https://github.com/eric-edouard/life/actions/runs/52637715524)
+passed on Android after the cold-link fix. Settings home and Backup showed local recovery offline, with a single
+row after reconnect.
+The [Windows recovery rehearsal](https://github.com/eric-edouard/life/actions/runs/52641282827) passed 41
+checks across Move, startup routing and setup. It skipped the Unix permission test. Exercise an interrupted
+claim with matching snapshots and a wrong key, a timeout and a newer claim. Each must leave the computer
+parked. A disposable local restic repository rejected the wrong file key despite a correct inherited password
+and accepted the correct file key offline. Verify ordinary parked Resume without opening the repository.
 These tests do not establish signed upgrade, unattended reboot or new-account key recovery.
 
 ## Host inventory and recovery boundaries
@@ -86,6 +93,24 @@ Sunday retention selects complete daily snapshots separately per component, keep
 ### Private writes
 
 Reserve each sibling exclusively, close before publication, and preserve the original error even if cleanup fails. A failed link accepts only a valid regular-file winner. An interrupted process or a failed unlink may leave plaintext. This does not address concurrent repair of already malformed keys or malicious same-account swaps. No format changes. Reverting the code does not require restoring or converting files.
+
+### Command credentials and recovery
+
+Setup writes a repository and a private key file. Move writes the same shape using the verified recovery key.
+Neither creates a password command. Existing settings and backups can still carry one. The daily backup can
+pass it to restic. The host target reader runs it only on Mac. Removing those readers now could lock out a backup.
+
+No conversion is approved. Before retiring a command, identify who controls the credential. Never silently copy
+a key out of an external manager or change its access policy. Keep that setup intact unless the owner explicitly
+chooses a supported replacement. A blocked or unattended manager is no proof of an invalid key.
+
+For an approved conversion, first verify access to an existing snapshot and an independent restore with the
+old credential. Preserve the previous settings and key securely. Under the backup lock, stage the same key
+privately, verify it opens the same repository and restores the snapshot, then publish the key before atomically
+switching settings. Stop on a conflicting key. Before the switch the old source remains authoritative. After it,
+verify the file on restart and on a fresh restore. Retry without replacing a working credential. On failure retain
+both recovery options and repair forward without reverting newer data. Exercise older backup restores at that
+same boundary before retiring readers. Never log the command, output or key.
 
 ### Move recovery key rollback
 
