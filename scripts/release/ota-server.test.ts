@@ -233,13 +233,10 @@ describe("ota-server and his iPhones", (): void => {
       },
       { model: "iPhone17,1", seenAt: "2026-12-02T09:00:00Z" },
     ];
-    // 1.1 went to TestFlight; the other never did.
+    // 1.1 went to TestFlight; the other never did. Damaged receipts beside it never take the page down.
     await Bun.write(
       join(root, ".git/life-release/testflight.json"),
-      JSON.stringify({
-        confirmed: [{ buildNumber: "1.1" }],
-        manualAttempts: [],
-      })
+      JSON.stringify({ attempt: { buildNumber: "1.1" }, confirmed: [null] })
     );
     const voice = Bun.serve({
       fetch: (req: Request): Response =>

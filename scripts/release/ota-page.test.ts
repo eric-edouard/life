@@ -163,8 +163,12 @@ describe("ota-over-testflight: an iPhone running Life from TestFlight", () => {
   });
 
   it("follows a real download once Life was removed", () => {
-    const status = { lastDownload: { ...downloaded(0), model: duo.model } };
-    expect(viewOn(status).title).toBe("Installing on iPhone Duo");
+    const status = (minutes: number): PageStatus => ({
+      lastDownload: { ...downloaded(minutes), model: duo.model },
+      phones: [{ ...duo, seenAt: ago(MINUTES_PER_HOUR) }, other],
+    });
+    expect(viewOn(status(0)).title).toBe("Installing on iPhone Duo");
+    expect(viewOn(status(MINUTES_AGO_FAR)).title).toBe("Current build unknown");
   });
 });
 
@@ -630,6 +634,11 @@ describe("the page's script", () => {
     });
     expect(view(behind, 0, NOW).detail).toBe(
       "1 change since your iPhone's build."
+    );
+    const duo = phoneOn("20261216.0900", 1, 1, "iPhone19,4");
+    const testFlight = statusWith({ phones: [{ ...duo, isTestFlight: true }] });
+    expect(view(testFlight, 0, NOW, duo.model).title).toBe(
+      "Updates come from TestFlight"
     );
     expect(html).toContain('rel="manifest"');
     expect(html).toContain('rel="apple-touch-icon"');

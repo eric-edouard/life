@@ -747,7 +747,12 @@ const installViewOf = (
     selectedModel !== currentModel;
   const phones = status.phones ?? [];
   const focused = phoneByModelOf(phones, focusModel);
-  if (focused?.isTestFlight === true) {
+  // A download it made since its last report: that copy was removed, and what it runs now is unknown.
+  const hasDownloadedSince =
+    focused !== undefined &&
+    status.lastDownload?.model === focused.model &&
+    instantOf(status.lastDownload.at) > instantOf(focused.seenAt);
+  if (focused?.isTestFlight === true && !hasDownloadedSince) {
     return testFlightViewOf(latest, focused, isInspectingOther);
   }
   const hasBuild =

@@ -270,20 +270,24 @@ const readPhoneBuild = async (
   }
 };
 
-/** Every build number Life uploaded to TestFlight, from its own receipts (`testflight-state.ts`), none when unreadable. */
+const RECEIPT_BUILD = /"buildNumber":\s*"(?<build>[^"]+)"/gu;
+/** Every build number in Life's TestFlight receipts (`testflight-state.ts`), confirmed or on its way; none when
+ * unreadable, so a damaged file never takes the page down.
+ * shortcut: receipts keep 50 uploads; have the app report its channel if a phone ever falls further behind. */
 const readTestFlightBuilds = (host: OtaHostConfig | undefined): Set<string> => {
-  if (host === undefined) {
+  try {
+    const kept = readFileSync(
+      join(host?.repoDir ?? "", ".git/life-release/testflight.json"),
+      "utf-8"
+    );
+    return new Set(
+      [...kept.matchAll(RECEIPT_BUILD)].map(
+        (match): string => match.groups?.build ?? ""
+      )
+    );
+  } catch {
     return new Set();
   }
-  const kept = readJson<{
-    confirmed?: { buildNumber: string }[];
-    manualAttempts?: { buildNumber: string }[];
-  }>(join(host.repoDir, ".git/life-release/testflight.json"), {});
-  return new Set(
-    [...(kept.confirmed ?? []), ...(kept.manualAttempts ?? [])].map(
-      ({ buildNumber }): string => buildNumber
-    )
-  );
 };
 
 const phoneReaderOf = (voice: OtaConfig["voice"]): PhoneReader =>
