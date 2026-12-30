@@ -84,7 +84,7 @@ export function resolvePluginIconPaths(
 /** Attaches server-resolved `iconPaths` to `appearance` when available. */
 export function withResolvedPluginIcon<T extends PluginIconAppearance>(
   appearance?: T
-): T | undefined {
+): (T & { iconPaths?: string[] }) | undefined {
   if (!appearance) return undefined;
   const iconPaths = resolvePluginIconPaths(appearance);
   return iconPaths ? { ...appearance, iconPaths } : appearance;
