@@ -74,6 +74,7 @@ Picked scenes and proposals. A pick governs its scope immediately; "In App v4" r
 
 | Design | What it is | Where it stands |
 |---|---|---|
+| [Notification sounds](2026-12-30-notification-sounds/visual.html) | Choosing the sound of a person, a chat or a kind of notification, with sounds you can hear. Three structures: one Sounds page, a row in each chat, words only. Build: its [plan](../../plan/2026-12-30-notification-sounds.md). | Open |
 | [Your own message while a draft waits](2026-12-30-draft-composer/visual.html) | The composer sends his own message with a draft waiting, and changing the draft is a mode of its own. Three structures. Picked (30 Dec 2026): A, "Edit from the draft", for chat drafts on iPhone, Mac and Android. Build: its [plan](../../plan/2026-12-30-draft-composer.md). | Picked |
 | [Saved logins](2026-12-30-browser-onboarding/index.html) | Browser onboarding for saved logins. | Open |
 | [Bringing your logins](2026-12-30-login-import/index.html) | How Life guides him through Apple Passwords’ export: a list, a film, or a floating film. Picked C, the film that floats over Passwords (30 Dec 2026). | Picked |
