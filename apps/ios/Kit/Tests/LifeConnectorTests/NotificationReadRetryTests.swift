@@ -144,7 +144,7 @@ struct NotificationReadRetryTests {
         #expect(flock(fd, LOCK_EX | LOCK_NB) == 0)
         defer {
             close(fd)
-            try? FileManager.default.removeItem(at: lockURL)
+            do { try FileManager.default.removeItem(at: lockURL) } catch {}
         }
 
         // Expired token forces `LifeSession.refreshed(from:)` to contend on the held `lockURL` (normally a 30 s wait).

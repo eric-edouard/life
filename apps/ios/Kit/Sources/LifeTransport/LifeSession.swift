@@ -119,7 +119,7 @@ public actor LifeSession {
         }
         refreshing = (pairing, task)
         Task {
-            _ = try? await task.value
+            do { _ = try await task.value } catch {}
             self.clearRefreshing(task)
         }
         return try await Self.awaitCancellable(task).access
