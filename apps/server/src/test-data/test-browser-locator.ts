@@ -327,7 +327,7 @@ export class TestLocator {
   }
 
   private async runOnElements<T>(body: string, arg?: unknown): Promise<T> {
-    const expr = `(() => {
+    const expr = `(async () => {
       const isVisible = ${isElementVisibleExpr};
       const resolve = ${RESOLVE_STEPS_FN};
       const els = resolve(${JSON.stringify(this.serializedSteps())});
@@ -522,7 +522,10 @@ export class TestLocator {
            if (!e) return { why: "not visible" };
            if (e.matches(":disabled") || e.getAttribute("aria-disabled") === "true") return { why: "disabled" };
            e.scrollIntoView({ block: "center", inline: "center" });
+           const from = e.getBoundingClientRect();
+           await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
            const r = e.getBoundingClientRect();
+           if (!e.isConnected || r.x !== from.x || r.y !== from.y) return { why: "moving" };
            const x = r.left + r.width / 2;
            const y = r.top + r.height / 2;
            const hit = document.elementFromPoint(x, y);
@@ -560,6 +563,7 @@ export class TestLocator {
     });
     await this.runOnElements<void>(
       `const e = els[0]; if (!e) throw new Error("fill target missing");
+       if (e.matches(":disabled") || e.readOnly === true) throw new Error("fill target cannot be edited");
        e.focus();
        const proto = e instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
        const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;

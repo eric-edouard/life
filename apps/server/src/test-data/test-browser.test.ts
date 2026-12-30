@@ -148,6 +148,17 @@ testWithBrowser(
   }
 );
 
+testWithBrowser("a field nobody can type in is never filled", async () => {
+  const page = await pageOf(
+    `<input id="off" disabled><input id="fixed" readonly><input id="on">`
+  );
+  await expect(page.locator("#off").fill("a")).rejects.toThrow("edited");
+  await expect(page.locator("#fixed").fill("a")).rejects.toThrow("edited");
+  await page.locator("#on").fill("a");
+  expect(await page.locator("#on").inputValue()).toBe("a");
+  await page.close();
+});
+
 testWithBrowser("a window the page opens is reported", async () => {
   const page = await pageOf(
     `<button onclick="window.open('about:blank')">Open</button>`
