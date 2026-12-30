@@ -2,8 +2,6 @@ import { clock } from "../core/clock";
 import { codeAt } from "../core/git";
 import { hold } from "../core/lock";
 import { log } from "../core/log";
-import { log } from "../core/log";
-import { errorOf } from "../core/log-line";
 import { errorOf } from "../core/log-line";
 import { isOn } from "../core/outputs";
 import { LIFE_CODE_DIR } from "../core/paths";
