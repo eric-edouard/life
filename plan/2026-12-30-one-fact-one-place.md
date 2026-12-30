@@ -27,7 +27,7 @@ Done when each item below has landed with the test named for it, or is dropped h
 1. A manifest without `capabilities` may register anything, and its approval card, built from that list, says nothing of it (`plugins/loader.ts` `assertDeclaredCapabilities`). Fix: the field is required with at least one entry; the early return goes. A plugin without it is skipped, and Settings, Plugins and `plugin status` say in plain words that it must be updated to say what it does, never a raw schema error. `SECURITY.md`, the plugin docs and test manifests follow.
    Inputs, each allowed or refused by a test: no field; empty list; a listed capability used; an unlisted one used; a `command` plugin and an in-process one; `live_voice` alone (it returns before the usual registration); `chat` with and without its block; `events` in the manifest without the capability; the `annotations` and `pill` calls.
 2. What a plugin may read is decided in `host/cli.ts`. Move that block to its own host file; no change in behaviour.
-   Open: whether his installed plugins all declare it. The three examples do. Checked on the live host before this lands.
+   Checked on the live host, 30 Dec: every installed plugin declares it, as do the three examples, so none stops loading.
 
 **C. Agent facts in one table** (Strict: agent power)
 1. `run-agent-turn.ts` and `t3-turn-admission.ts` answer "full" for an assignment the owner opened, before the role's own read-only rule in `readAssignmentPower`. No role is known to be opened that way today. Fix: one synchronous check beside `readAssignmentPower` (reminder, `peers`, `plugin_chat`, `host_update`), asked first in both. His own ordinary turn keeps its speed.
