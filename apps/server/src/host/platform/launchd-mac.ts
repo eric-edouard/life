@@ -82,6 +82,11 @@ export const plistOf = (
     typeof job === "string" && INTERACTIVE.has(job)
       ? "\n<key>ProcessType</key><string>Interactive</string>"
       : "";
+  // Voice's restic child reads packs iCloud may have evicted: without this, launchd's default refuses to download them.
+  const cloudFiles =
+    job === "voice-server"
+      ? "\n<key>MaterializeDatalessFiles</key><true/>"
+      : "";
   return {
     path: join(AGENTS, `${label}.plist`),
     text: `<?xml version="1.0" encoding="UTF-8"?>
@@ -90,7 +95,7 @@ export const plistOf = (
 <key>Label</key><string>${xml(label)}</string>
 <key>ProgramArguments</key><array>${args.map((a) => `<string>${xml(a)}</string>`).join("")}</array>
 <key>WorkingDirectory</key><string>${xml(dir)}</string>
-${schedule}${processType}
+${schedule}${processType}${cloudFiles}
 <key>StandardOutPath</key><string>${xml(output)}</string><key>StandardErrorPath</key><string>${xml(output)}</string>
 </dict></plist>
 `,
