@@ -25,7 +25,8 @@ enum PhoneLayout {
 /// |---|---|---|---|---|
 /// | Status bar | top | on the rail | top | on the rail |
 /// | Tabs | bottom | on the rail | bottom | on the rail |
-/// | Life and a chat, top | blur and fade | blur and fade | blur and fade | blur and fade |
+/// | Life, top | blur and fade | blur and fade | blur and fade | blur and fade |
+/// | A chat, top | nothing | nothing | nothing | nothing |
 /// | Chat list, top | drawn blur and fade | drawn blur and fade | drawn blur and fade | drawn blur and fade |
 /// | All three, bottom | both | blur and fade | both | blur and fade |
 /// | Work pill on Life | above the edge | in the edge | in the edge | in the edge |
@@ -36,7 +37,7 @@ enum PhoneLayout {
 /// Every other screen has the system's blur and fade, whatever the layout. The computer's screen has a fade without
 /// blur (`ComputerScreenScrim`).
 enum EdgeBlur {
-    enum Screen { case life, chatList, chat }
+    enum Screen { case life, chatList }
 
     /// iOS's soft scroll edge: blurs, and fades to the page's color (black in dark mode). As tall as the bar over it.
     case systemBlurAndFade
@@ -50,8 +51,7 @@ enum EdgeBlur {
     /// `barFoot`: where the screen's top bar ends, from the top of the screen, the status bar included if one is there.
     static func top(_ screen: Screen, barFoot: CGFloat) -> EdgeBlur {
         switch screen {
-        // A chat is Life's own, with nothing drawn (owner, 27 Dec 2026).
-        case .life, .chat: .systemBlurAndFade
+        case .life: .systemBlurAndFade
         // The system's edge has faded out by the filters, where rows ran sharp behind them, and is near black at the
         // title. This one melts away just under the filters, with no line where it ends (owner, 27 Dec 2026).
         case .chatList: .drawnBlurAndFade(height: barFoot + Metrics.Spacing.xl)
@@ -110,13 +110,12 @@ struct BottomTabBlurOverlay: View {
 /// The chat list's drawn top edge, over the rows and under the title and the network filters.
 struct TopScrollBlurOverlay: View {
     let screen: EdgeBlur.Screen
-    var minBarFoot: CGFloat = 0
 
     @State private var barFoot: CGFloat = 0
 
     var body: some View {
         ZStack {
-            EdgeBlur.top(screen, barFoot: max(barFoot, minBarFoot)).drawn(at: .top)
+            EdgeBlur.top(screen, barFoot: barFoot).drawn(at: .top)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .ignoresSafeArea(.all, edges: .top)

@@ -13,6 +13,7 @@ import {
   readVoiceSecrets,
   secretOf,
 } from "../../voice-server/voice-server-call";
+import { MatterListQuery } from "../../wire/matter-list-query";
 import { NetworkSignIn, signInToNetwork } from "../bridges/network-sign-in";
 import {
   connector,
@@ -46,7 +47,10 @@ import {
 } from "../platform/computer-handoffs";
 import { hostPlatform } from "../platform/host-platform";
 import { readEmbedderModelStatus } from "../processes/embedder-model";
-import { runningMattersInWorker } from "../search/search-in-worker";
+import {
+  matterListInWorker,
+  runningMattersInWorker,
+} from "../search/search-in-worker";
 import { changeSetting } from "../settings/settings-gate";
 import { openComputerHandoffAction } from "../setup/open-computer-handoff";
 import { readSignedInSite } from "../site-sign-in/sign-in-by-his-word";
@@ -398,6 +402,19 @@ export function createStatusReads(
           headers: { ...HEADERS, "content-type": "application/json" },
         })
     )
+    .post("/running-matters", async (c) => {
+      const query = MatterListQuery.safeParse(
+        await c.req.json().catch(() => null)
+      );
+      if (!query.success) return text("Invalid matter list", 400);
+      try {
+        return new Response(await matterListInWorker(query.data), {
+          headers: { ...HEADERS, "content-type": "application/json" },
+        });
+      } catch {
+        return text("Could not read that matter list", 400);
+      }
+    })
     .get("/owner-situation", async () =>
       Response.json(await readCurrentSituation(), { headers: HEADERS })
     )

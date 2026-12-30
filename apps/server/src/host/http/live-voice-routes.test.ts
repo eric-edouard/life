@@ -603,6 +603,11 @@ describe("live-voice routes and conversation manager", () => {
       "Dinner is at 7.",
     ].join("\n");
 
+    expect(
+      speechWordsOf(
+        String.raw`- [Call bank \(urgent\) \[today\]](life:matter_aaaaaaaaaaaa): Pick \[one\]`
+      )
+    ).toBe("- Call bank (urgent) [today]: Pick [one]");
     const plain = speechWordsOf(raw);
     expect(plain).toBe("I checked with Nora on WhatsApp.\n\nDinner is at 7.");
     expect(plain).not.toContain("life:visual");

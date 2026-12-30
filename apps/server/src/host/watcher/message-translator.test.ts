@@ -274,6 +274,41 @@ test("never his own, a deleted, unavailable, hidden or secret one, a call or a n
   expect(asked).toHaveLength(0);
 });
 
+test.each([0x20, 0xa0, 0x202f])(
+  "translation hides credentials at space code point %i without changing the source",
+  async (point) => {
+    const space = String.fromCodePoint(point);
+    const benign = `Order${space}: 12345678`;
+    const gate = `Gate code${space}: 9274`;
+    const key = `Private key${space}: syntheticprivatekeysyntheticprivatekey`;
+    const context = `Door code${space}: 8451`;
+    arrives(benign, { fromMe: true });
+    arrives(context, { fromMe: true });
+    const phrase = `Passphrase${space}est syntheticphrase`;
+    arrives(gate);
+    arrives(DINNER);
+    arrives(phrase);
+    arrives(key);
+    await look();
+    expect(asked.flatMap(toTranslate)).toStrictEqual([DINNER]);
+    const input = JSON.stringify(asked);
+    expect(input).toContain(benign);
+    expect(input).not.toContain("8451");
+    expect(input).not.toContain("9274");
+    expect(input).not.toContain("syntheticphrase");
+    expect(input).not.toContain("syntheticprivatekey");
+    const original = await page({ chat: MAI_REF }, true);
+    expect(original.messages.map((m) => m.text)).toStrictEqual([
+      key,
+      phrase,
+      DINNER,
+      gate,
+      context,
+      benign,
+    ]);
+  }
+);
+
 test("a voice note's transcript is translated as words are", async () => {
   arrives("", {
     files: [

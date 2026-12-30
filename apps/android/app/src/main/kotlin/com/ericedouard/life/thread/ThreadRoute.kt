@@ -55,6 +55,7 @@ import com.ericedouard.life.settings.AgentWorkList
 import com.ericedouard.life.settings.AiPage
 import com.ericedouard.life.settings.privacy.BackupPage
 import com.ericedouard.life.settings.PairPage
+import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPage
 import com.ericedouard.life.settings.SettingsPath
@@ -157,6 +158,9 @@ fun ThreadRoute(app: App) {
     LaunchedEffect(app.pages.isThreadOnTop, isInterviewing) {
         if (!app.pages.isThreadOnTop || isInterviewing) app.isSessionPillOpen = false
     }
+    LaunchedEffect(isPillOpen, app.store.settingsModel.view == null) {
+        if (app.store.settingsModel.view == null) app.store.settingsModel.refresh()
+    }
     BackHandler(isPillOpen && app.pages.isThreadOnTop) { app.isSessionPillOpen = false }
     val hasAgents by remember { derivedStateOf { agents.work?.label != null } }
     val blocks by remember(agents) { derivedStateOf { agents.work?.pillBlocks.orEmpty() } }
@@ -225,16 +229,27 @@ fun ThreadRoute(app: App) {
                     },
                 )
             }
+            val mainSessionPicker = remember(app.thread.page?.mainSession, app.store.settingsModel.view) {
+                MainSessionPickerModel.of(app.thread.page?.mainSession, app.store.settingsModel.view)
+            }
             MainSessionDetails(
                 mainSessionPill,
+                picker = mainSessionPicker,
+                isOutOfReach = app.thread.outOfReachSince != null,
+                isSaving = app.store.settingsModel.isBusy(SettingsMap.ASK_LIFE_AI),
+                saveError = app.store.settingsModel.refusal(SettingsMap.ASK_LIFE_AI),
                 isExpanded = isPillOpen,
                 onClose = { app.isSessionPillOpen = false },
                 onChangeModel = {
                     app.isSessionPillOpen = false
                     app.openSettings(SettingsOpening(listOf(SettingsPath.Ai(AiPage.Agents))))
                 },
+                onPickSetting = { setting, value ->
+                    app.store.settingsModel.change(setting, to = value, isConfirmed = true)
+                },
                 pluginChatName = pluginChatName,
                 pluginChatId = app.pluginChat.state?.pluginId.takeIf { pluginChatName != null },
+                pluginChatAppearance = app.pluginChat.state?.appearance.takeIf { pluginChatName != null },
                 blocks = if (app.thread.outOfReachSince == null) blocks else emptyList(),
                 pluginChatNote = app.pluginChat.entryNote,
                 onOpenPluginChat = {
@@ -245,7 +260,12 @@ fun ThreadRoute(app: App) {
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                     .padding(bottom = fieldRoom),
             ) {
-                AgentWorkList(app, isOutOfReach = app.thread.outOfReachSince != null, now = now) { matter ->
+                AgentWorkList(
+                    app,
+                    isOutOfReach = app.thread.outOfReachSince != null,
+                    now = now,
+                    mainModel = mainSessionPill.modelTitle.takeIf { mainSessionPill.hasKnownModel },
+                ) { matter ->
                     app.isSessionPillOpen = false
                     app.pages.open(matter)
                 }

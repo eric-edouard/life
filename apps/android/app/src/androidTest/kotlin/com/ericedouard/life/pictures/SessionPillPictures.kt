@@ -21,12 +21,12 @@ class SessionPillPictures : Pictures() {
     ) { seeSpoken("Reading the third quote") }
 
     @Test fun open() = picture(
-        "session-pill-open", "Life", "The open pill: Life with Change, three agents, and one just finished.", Light, Dark, LargeText, Wide,
+        "session-pill-open", "Life", "The open pill: Life with inline controls, three agents, and one finished.", Light, Dark, LargeText, Wide,
         life = { working(3, isFinished = true) },
     ) {
         tapSpoken("Claude, $MODEL")
         see("Compare broadband quotes")
-        see("Just finished")
+        see("Gym membership")
     }
 
     @Test fun pluginBlock() = picture(

@@ -470,20 +470,30 @@ public struct MarkdownView: View {
         }
     }
 
+    /// As a table streams, only changed cells need to rebuild their attributed text.
+    private struct TableCell: View, Equatable {
+        let runs: [Inline]
+        let faces: InlineFaces
+
+        var body: some View { Text(runs.styled(faces).forText) }
+    }
+
     @ViewBuilder private func alone(_ block: ContextBlock) -> some View {
         switch block {
         case .table(let head, let rows):
+            let headStep: TypeStep = isAnswer ? .threadStrong : .heading
+            let header = faces(headStep)
+            let cells = bodyFaces
             Grid(alignment: .leading, horizontalSpacing: Metrics.Spacing.l, verticalSpacing: Metrics.Spacing.xs) {
                 GridRow {
                     ForEach(Array(head.enumerated()), id: \.offset) { _, c in
-                        let headStep: TypeStep = isAnswer ? .threadStrong : .heading
-                        Text(c.styled(faces(headStep)).forText).font(headStep)
+                        TableCell(runs: c, faces: header).equatable().font(headStep)
                     }
                 }
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                     GridRow {
                         ForEach(Array(row.enumerated()), id: \.offset) { _, c in
-                            Text(c.styled(bodyFaces).forText)
+                            TableCell(runs: c, faces: cells).equatable()
                         }
                     }
                 }

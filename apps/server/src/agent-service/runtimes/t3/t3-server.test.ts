@@ -156,7 +156,6 @@ describe("the launch", () => {
       "MCP_CONNECTION_NONBLOCKING",
       "ORT_DISABLE_TELEMETRY",
       "PATH",
-      "PLAYWRITER_TELEMETRY",
       "T3CODE_LAN",
       "T3CODE_TELEMETRY_ENABLED",
       "TMPDIR",
@@ -168,7 +167,6 @@ describe("the launch", () => {
     );
     expect(launch.env.DO_NOT_TRACK).toBe("1");
     expect(launch.env.ORT_DISABLE_TELEMETRY).toBe("1");
-    expect(launch.env.PLAYWRITER_TELEMETRY).toBe("0");
     expect(launch.env.T3CODE_TELEMETRY_ENABLED).toBe("false");
     expect(launch.env.T3CODE_LAN).toBe("false");
     // His settings file is no longer read: the window it set is held here, and Claude keeps no memory of its own.
@@ -251,7 +249,6 @@ describe("the launch", () => {
       ...agentEnv,
       DO_NOT_TRACK: "1",
       PATH: `/Applications/Life.app/Contents/Resources/t3/bin:${agentEnv.PATH}:/Users/someone/.bun/bin`,
-      PLAYWRITER_TELEMETRY: "0",
       T3CODE_LAN: "false",
       T3CODE_TELEMETRY_ENABLED: "false",
       TMPDIR: "/state/t3/tmp",
@@ -278,7 +275,6 @@ describe("the launch", () => {
       "C:\\Life app\\tools\\git\\usr\\bin",
     ]);
     expect(win.env.ORT_DISABLE_TELEMETRY).toBe("1");
-    expect(win.env.PLAYWRITER_TELEMETRY).toBe("0");
     expect(win.env[T3_ENVIRONMENT_ID_FILE_ENV]).toBe(
       "C:\\Life data\\t3\\userdata\\environment-id"
     );

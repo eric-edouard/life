@@ -373,6 +373,16 @@ data class Handed(
         }
     }
 
+    /** True for ephemeral work with no Matter while running or queued to start (renders as shimmering text). */
+    fun isInlineThinking(now: Instant, zone: java.time.ZoneId): Boolean {
+        if (matter != null) return false
+        if (running) return true
+        if (activity in setOf("stopped", "reported", "failed", "unknown")) return false
+        if (waitLine(now, zone) != null) return false
+        val status = matterStatus?.trim()?.ifEmpty { null }
+        return status == null || status == "moving"
+    }
+
     private fun waitLine(now: Instant, zone: java.time.ZoneId): String? {
         val check = waitUntil?.takeIf { it.isAfter(now) }?.let { nextCheckText(it, now, zone) }
         return check ?: if (waiting) "Waiting" else null

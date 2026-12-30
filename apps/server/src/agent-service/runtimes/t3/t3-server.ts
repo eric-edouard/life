@@ -273,8 +273,6 @@ export function t3LaunchOf(
       MCP_CONNECTION_NONBLOCKING: "1",
       ORT_DISABLE_TELEMETRY: "1",
       PATH: windows ? winPath : posixPath,
-      // Playwriter's detached relay inherits this alongside DO_NOT_TRACK=1 so Strada telemetry stays off.
-      PLAYWRITER_TELEMETRY: "0",
       ...(windows
         ? {
             APPDATA: agentEnv.APPDATA ?? path.join(home, "AppData", "Roaming"),

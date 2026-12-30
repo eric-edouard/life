@@ -89,6 +89,8 @@ export interface ToolDefinition<S extends z.ZodObject> {
   isData?: boolean;
   isHisOnly?: true;
   isOffered?: () => boolean;
+  /** Additional capability only the main session can use in its answer. */
+  mainSessionHelp?: string;
   name: string;
   /** A plain owner's app denied by ownerAppOnly can explain which device is needed. */
   ownerAppRefusal?: string;
@@ -701,7 +703,9 @@ export function tool<S extends z.ZodObject>(
       description: namingOwner(
         descriptionOf(
           name,
-          line,
+          server.isMainSession && def.mainSessionHelp !== undefined
+            ? `${line} ${def.mainSessionHelp}`
+            : line,
           page !== undefined,
           server.mode === "connector" ? isHisOnly : undefined
         )

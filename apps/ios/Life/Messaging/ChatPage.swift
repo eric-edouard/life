@@ -330,7 +330,10 @@ struct ChatPage: View {
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .defaultScrollAnchor(.bottom, for: .alignment)
         .defaultScrollAnchor(page.isAtNewest ? .bottom : .top, for: .sizeChanges)
-        .scrollEdgeEffectStyle(.soft, for: .vertical)
+        // Nothing softens a chat's top (owner, 30 Dec 2026). iOS drops its edge while a page zooms and pops it back after, and a
+        // chat opens with messages already under its bar, so it blinked black. Never bring it back here.
+        .scrollEdgeEffectStyle(.soft, for: .bottom)
+        .scrollEdgeEffectHidden(true, for: .top)
         // Someone reacted to a message of his he is looking at.
         .haptic(.impact(weight: .light), trigger: page.reactionsInSight)
         // At the newest the foot sits right over the field. Above the newest, keyboard, media, and incoming layout

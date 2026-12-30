@@ -202,7 +202,12 @@ function indexOf(rec: MatterRecords) {
       (t) => t.ref as string
     ),
     byUnit: Map.groupBy(rec.observations, (o) => o.unit),
-    rec,
+    rec: {
+      ...rec,
+      ledger: rec.ledger.filter(
+        (a) => a.instruction !== undefined && isListed(a) && stands(a)
+      ),
+    },
     successors: successorsOf(rec.observations),
     todo: new Map(rec.todoItems.map((t) => [t.key, t])),
   };
@@ -378,12 +383,7 @@ function stepsOf(
     }),
     ...rec.ledger
       .filter(
-        (a) =>
-          isListed(a) &&
-          stands(a) &&
-          a.instruction &&
-          held.has(a.instruction.ref) &&
-          !made.has(a.id)
+        (a) => a.instruction && held.has(a.instruction.ref) && !made.has(a.id)
       )
       .map((a): MatterStepNow => ({
         at: a.at,

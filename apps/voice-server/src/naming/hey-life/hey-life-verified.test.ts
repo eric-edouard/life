@@ -958,21 +958,24 @@ describe("hey-life-verified: heard on this computer", () => {
 
   for (const check of ["wake", "everything"] as const) {
     it(`recovers an owner greeting under ${check} with a mandatory send hold`, async () => {
-      const heard = heardOf(
-        [turn("0", 0, 4)],
-        said(0, "Hey, light, send the note")
-      );
-      const { answer } = await run(
-        heard,
-        () => HIS,
-        ({ db }) => {
-          setSwitches(db, { heyLifeCheck: check });
-        }
-      );
-      expect(answer).toEqual({
-        text: "Hey, Life, send the note",
-        isPartlyUnconfirmed: true,
-      });
+      for (const [input, expected] of [
+        ["Hey, light, send the note", "Hey, Life, send the note"],
+        ["Hey live. Can we talk live?", "Hey Life. Can we talk live?"],
+        ["Hey Hey live, can we talk live?", "Hey Life, can we talk live?"],
+      ] as const) {
+        const heard = heardOf([turn("0", 0, 4)], said(0, input));
+        const { answer } = await run(
+          heard,
+          () => HIS,
+          ({ db }) => {
+            setSwitches(db, { heyLifeCheck: check });
+          }
+        );
+        expect(answer).toEqual({
+          text: expected,
+          isPartlyUnconfirmed: true,
+        });
+      }
     });
   }
 
@@ -1044,7 +1047,7 @@ describe("hey-life-verified: heard on this computer", () => {
 
   it("asks no voice of the identity service when the transcript already fails", async () => {
     const { answer, speech } = await run(
-      heardOf([turn("0", 0, 4)], said(0, "hey live add test oat")),
+      heardOf([turn("0", 0, 4)], said(0, "add test oat milk")),
       () => HIS
     );
     expect(answer).toEqual({ why: "no_wake" });

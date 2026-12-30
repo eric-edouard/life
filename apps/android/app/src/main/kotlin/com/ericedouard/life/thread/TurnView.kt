@@ -787,7 +787,7 @@ private fun HandedRows(
     onUndo: suspend (String) -> String?,
 ) {
     val now by produceState(Instant.now(), handed) {
-        while (handed.any { it.running || it.waitUntil != null }) {
+        while (handed.any { (it.matter != null && it.running) || it.waitUntil != null }) {
             value = Instant.now()
             delay(60_000)
         }
@@ -802,8 +802,35 @@ private fun HandedRows(
     var failures by remember { mutableStateOf(emptyMap<String, String>()) }
     rows.forEach { (work, standing) ->
         val isUndoing = work.kind in undoing
-        val left = if (isUndoing) null else work.left(now)
         val showUndo = canUndo && work.running && !isUndoing && work.kind.isNotEmpty()
+        val runUndo: () -> Unit = {
+            undoing = undoing + work.kind
+            failures = failures - work.kind
+            scope.launch {
+                val why = onUndo(work.kind)
+                undoing = undoing - work.kind
+                if (why != null) failures = failures + (work.kind to why)
+            }
+        }
+        if (work.isInlineThinking(now, zone)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    WorkingStepLine(work.title, Modifier.weight(1f))
+                    if (showUndo) {
+                        Pill("Undo", primary = false, onClick = runUndo)
+                    } else if (isUndoing) {
+                        BasicText("Undoing…", style = small(brand.muted))
+                    }
+                }
+                failures[work.kind]?.let { why -> Failure(why) }
+            }
+            return@forEach
+        }
+        val left = if (isUndoing) null else work.left(now)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(Brand.block)).background(brand.card)
@@ -825,15 +852,7 @@ private fun HandedRows(
                     }
                 }
                 if (showUndo) {
-                    Pill("Undo", primary = false) {
-                        undoing = undoing + work.kind
-                        failures = failures - work.kind
-                        scope.launch {
-                            val why = onUndo(work.kind)
-                            undoing = undoing - work.kind
-                            if (why != null) failures = failures + (work.kind to why)
-                        }
-                    }
+                    Pill("Undo", primary = false, onClick = runUndo)
                 }
             }
             failures[work.kind]?.let { Failure(it) }

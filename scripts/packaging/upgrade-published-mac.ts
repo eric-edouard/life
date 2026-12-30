@@ -125,13 +125,26 @@ async function upgrade(zip: string, next: string) {
   // 1. The published version, set up and used.
   setUp(zip);
   const old = installed();
+  const modern = old === "1.7.0";
+  const checkReporting = () => {
+    const off = z.literal(false);
+    const saved = z.object({
+      reporting: z.object({ setup: off, analytics: off, diagnostics: off }),
+    });
+    assert(
+      saved.safeParse(JSON.parse(readFileSync(SETTINGS, "utf8"))).success,
+      "the reporting refusals are missing"
+    );
+  };
+  if (modern) checkReporting();
   must(["open", APP]);
   await until(`${old} to serve`, 240, isServing);
-  const oldVoice = await until("voice to answer", 180, voicePid);
+  await until("voice to answer", 180, voicePid);
   say(`${old} serves, with voice`);
   for (const change of CHANGES) {
     const { key, value } = change;
-    if (life(["settings", "get", key]).code !== 0) {
+    if (modern && !change.isKept) continue;
+    if (!modern && life(["settings", "get", key]).code !== 0) {
       say(`${old} has no setting ${key}`);
       continue;
     }
@@ -184,9 +197,27 @@ async function upgrade(zip: string, next: string) {
   await phone.close();
   say(`${old} holds settings, words, voice data and a paired phone`);
 
+  const key = modern
+    ? answerOf(["backup", "start", mkdtempSync(join(tmpdir(), "backup-"))])
+    : undefined;
+  const checkKey = () => {
+    checkReporting();
+    assert(
+      key !== undefined &&
+        key.length > 0 &&
+        readFileSync(join(STATE, "backup.key")).equals(Buffer.from(key)),
+      "the local backup key changed"
+    );
+  };
+  if (modern) {
+    checkKey();
+    answerOf(["backup", "key-saved"]);
+  }
+
   // 2. The new one in its place.
   await quit();
-  // Read once nothing of the old version writes any more.
+  // Voice can restart during setup and outlive the app. Sample it just before replacement.
+  const oldVoice = await until("the old voice server", 60, voicePid);
   const was = {
     agents: String(one(AGENTS_DB, "pragma user_version")),
     migrations: String(
@@ -242,20 +273,26 @@ async function upgrade(zip: string, next: string) {
       );
     }
   }
-  assert(
-    readdirSync(STATE)
-      .filter((name) => name.startsWith("settings.json.before-conversion-"))
-      .some((name) => readFileSync(join(STATE, name), "utf8") === was.settings),
-    "the settings weren't kept as they were before the conversion"
-  );
   const instructions = answerOf(["instructions", "list"]);
   assert(instructions.includes(SAID), "the instruction is gone");
-  assert(
-    readFileSync(join(DATA, "memory/instructions.jsonl"), "utf8").includes(
-      LIMIT
-    ),
-    "the to-do limit's words are gone"
-  );
+  if (modern) {
+    checkKey();
+  } else {
+    assert(
+      readdirSync(STATE)
+        .filter((name) => name.startsWith("settings.json.before-conversion-"))
+        .some(
+          (name) => readFileSync(join(STATE, name), "utf8") === was.settings
+        ),
+      "the settings weren't kept as they were before the conversion"
+    );
+    assert(
+      readFileSync(join(DATA, "memory/instructions.jsonl"), "utf8").includes(
+        LIMIT
+      ),
+      "the to-do limit's words are gone"
+    );
+  }
   for (const [file, lines] of owned) {
     assert(existsSync(file), `${file} is gone`);
     const now = linesOf(file);
@@ -314,6 +351,33 @@ async function upgrade(zip: string, next: string) {
     JSON.stringify(up) === JSON.stringify(later),
     `a helper started again: ${JSON.stringify(up)} then ${JSON.stringify(later)}`
   );
+  if (modern) {
+    const checkState = () => {
+      checkKey();
+      const saved = z.object({
+        voice: z.object({ speechModelsConsent: z.literal(false) }),
+      });
+      assert(
+        saved.safeParse(JSON.parse(readFileSync(SETTINGS, "utf8"))).success,
+        "the explicit speech refusal is gone"
+      );
+    };
+    answerOf([
+      "settings",
+      "set",
+      "voice.speechModelsConsent",
+      "false",
+      "--said",
+      SAID,
+      "--yes",
+    ]);
+    checkState();
+    await quit();
+    must(["open", APP]);
+    await until("Life to serve after restart", 240, isServing);
+    await until("voice after restart", 180, voicePid);
+    checkState();
+  }
   say(
     `PASSED: ${old} to ${version}, agents' store ${was.agents} to ${STORE_VERSION}, voice ${was.migrations} to ${expected}, helpers ${JSON.stringify(up)}`
   );

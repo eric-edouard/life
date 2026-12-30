@@ -81,7 +81,7 @@ import { T3ProviderThread, T3Run, t3RowsOf } from "./t3-wire";
 // (`requireT3Selection`); refused when T3 no longer offers it, never another in its place. One server for all, started on the first need as this
 // process's child (`t3-server.ts`); a session is one T3 thread (its `ref`), each turn one T3 run started by the message
 // Life dispatched (its id names the run). After a run ends, the thread's provider session is unloaded
-// (`provider-session.detach`) unless a main session's Claude can stay warm (`t3-warm-session.ts`), and the next turn
+// (`provider-session.detach`) unless a full-power thread can stay warm (`t3-warm-session.ts`), and the next turn
 // waits for that. A worker's turn (`start`, `send`) runs the same path as the main session's (`talk`), on its own thread.
 
 /** What the runtime touches outside itself; tests give fakes, so no unit test starts T3 or Codex. */
@@ -387,7 +387,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
   /** The title Life last gave each thread in this process: a turn renames its thread only when its title differs. */
   /** Threads whose last unload/cleanup failed or saw unexpected activity: must cleanly unload before arming again. */
   const dirtyThreads = new Set<string>();
-  /** Latest known T3 run id of a warm main-session thread, to detect unexpected post-turn runs before rearming. */
+  /** Latest known T3 run id of a warm thread, to detect unexpected post-turn runs before rearming. */
   const lastKnownRuns = new Map<string, string>();
   /** Offered dynamic tool state last seen by a warm thread (`tools.listChanged` is false, so changes require unload). */
   const lastToolStates = new Map<string, string>();

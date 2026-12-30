@@ -142,7 +142,7 @@ internal fun ChatListScreen(
                 ?.joinToString(",") { "${it.source}:${it.state}" }
                 ?.takeIf { canMark && it.isNotEmpty() }
             LaunchedEffect(troubleKey) { if (troubleKey != null) app.store.settingsModel.refreshIntegrations() }
-            LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(bottom = padding.calculateBottomPadding()), horizontalAlignment = Alignment.CenterHorizontally) {
+            LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(top = 8.dp, bottom = padding.calculateBottomPadding()), horizontalAlignment = Alignment.CenterHorizontally) {
                 val line = Modifier.widthIn(max = READING_WIDTH).fillMaxWidth().padding(horizontal = gutter)
                 // One item, there from the start: the list keeps its first row in place, and what came in over it would go unseen.
                 item("head") {
