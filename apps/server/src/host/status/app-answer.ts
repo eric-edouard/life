@@ -2,7 +2,6 @@ import { existsSync } from "node:fs";
 
 import { digest } from "../../core/hash";
 import { isOn } from "../../core/outputs";
-import { reportingPeriodsOf } from "../../core/reporting-consent";
 import { readOpenRouterKey } from "../../core/secret";
 import { settings } from "../../core/settings";
 import { readOwner, readOwnerEntry } from "../../memory/identity/read-truth";
@@ -48,6 +47,7 @@ import {
   voicePathsHere,
 } from "../processes/voice";
 import { readAIAccountsOverview } from "../settings/ai-accounts-overview";
+import { reportingPeriodsOf } from "../settings/settings-gate";
 import { isSetUp } from "../setup/init";
 import { transcriptionStepStatus } from "../setup/mac-steps";
 

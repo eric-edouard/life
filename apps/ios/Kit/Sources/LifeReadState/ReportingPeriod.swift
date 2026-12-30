@@ -1,7 +1,7 @@
 import Foundation
 
 /// Only a live answer grants permission. Remember an unconfirmed stop across launches.
-@MainActor
+@preconcurrency @MainActor
 public final class ReportingPeriod {
     private let key: String
     private let defaults: UserDefaults

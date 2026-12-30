@@ -1,7 +1,6 @@
 import { z } from "zod";
 
 import { notDone } from "../../../core/refused";
-import { reportingPeriodsOf } from "../../../core/reporting-consent";
 import { settings, withSettingsSnapshot } from "../../../core/settings";
 import { readAgentScopeNames } from "../../../memory/identity/read-truth";
 import { readModelPrivacy } from "../../../models/ai-privacy";
@@ -22,6 +21,7 @@ import { readListedRequests } from "../../open-requests/open-requests";
 import { readYesterdayNotifications } from "../../owner-requests/yesterday-notifications";
 import {
   changeSettingOf,
+  reportingPeriodsOf,
   reportingUnanswered,
 } from "../../settings/settings-gate";
 import { openMacSetupStep } from "../../setup/mac-steps";

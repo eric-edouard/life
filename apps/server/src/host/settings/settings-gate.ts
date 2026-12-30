@@ -104,6 +104,14 @@ export function reportingUnanswered({ reporting }: Settings) {
   );
 }
 
+// Paired clients need the period boundary, never the reporting ID.
+export const reportingPeriodsOf = (value: Settings["reporting"]) => ({
+  analyticsSince: Array.isArray(value?.analytics) ? value.analytics[1] : null,
+  diagnosticsSince: Array.isArray(value?.diagnostics)
+    ? value.diagnostics[1]
+    : null,
+});
+
 const alreadyAnswered = new Error("reporting answered");
 
 /** Refuses a scope naming none of his areas or projects of `truth/`: a typo would limit nothing. */
