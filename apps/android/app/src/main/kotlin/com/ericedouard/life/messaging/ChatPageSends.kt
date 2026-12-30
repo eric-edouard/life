@@ -136,6 +136,7 @@ internal fun ChatPageSends(
         }
 
         // Outgoing typed sends
+        val translateInto = list?.translateInto ?: "en"
         for (one in sends.standing) {
             val card = one.card
             val isPending = one.phase == ChatSends.Phase.Held || one.phase == ChatSends.Phase.Going
@@ -146,7 +147,11 @@ internal fun ChatPageSends(
             Pending(
                 sends.left(one).map { part ->
                     val file = part.file?.let { it.asPending(app.chats.media.cachedThumb(it.upload)?.run { width to height }) }
-                    part.bubble to pendingMessage(card.chat.description, one.sentAtMs, part.words, part.id, listOfNotNull(file), quote.takeIf { part.id == 0 })
+                    val rawTranslation = card.draft.translations?.getOrNull(part.bubble)
+                        ?: card.draft.translation.takeIf { part.bubble == 0 }
+                    val translation = rawTranslation?.trim()?.takeIf { it.isNotEmpty() && it != part.words }
+                        ?.let { ChatMessage.Translation(into = translateInto, text = it) }
+                    part.bubble to pendingMessage(card.chat.description, one.sentAtMs, part.words, part.id, listOfNotNull(file), quote.takeIf { part.id == 0 }, translation)
                 },
                 sends.sentBefore(one.id), isPending = { isPending && it >= confirmed },
                 label = { bubble, message ->
@@ -197,8 +202,13 @@ internal fun ChatPageSends(
                     val sent = slot.active
                     val delivery = DraftDelivery.of(answerStates[sent.activeRef] ?: ActionState.Idle)
                     val channel = sent.draft.draft?.channel.orEmpty()
+                    val draftTranslations = sent.draft.draft?.bubbleTranslations.orEmpty()
                     Pending(
-                        sent.words.withIndex().drop(sends.landed(sent.activeRef)).map { (i, words) -> i to pendingMessage(channel, sent.sentAtMs, words, i) },
+                        sent.words.withIndex().drop(sends.landed(sent.activeRef)).map { (i, words) ->
+                            val translation = draftTranslations.getOrNull(i)?.trim()?.takeIf { it.isNotEmpty() && it != words }
+                                ?.let { ChatMessage.Translation(into = translateInto, text = it) }
+                            i to pendingMessage(channel, sent.sentAtMs, words, i, translation = translation)
+                        },
                         before, delivery::isDrafted,
                         label = { bubble, message -> "${if (delivery.isDrafted(bubble)) "Sending" else delivery.spoken(bubble)}: ${message.text}" },
                     )

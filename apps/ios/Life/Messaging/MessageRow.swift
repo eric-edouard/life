@@ -51,6 +51,7 @@ struct MessageRow: View {
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.pageID) private var pageID
     @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
+    @Environment(\.messageTranslationOwner) private var translationOwner
     /// Where it is drawn in the page, for the focus to lift it in place.
     @State private var thumbnails: [String: UIImage] = [:]
     /// Its files' zoom ids' scope: a file's page grows out of its tile (`pageZoomSource`).
@@ -333,12 +334,13 @@ struct MessageRow: View {
         }
     }
 
-    /// What it says in his language, in its bubble; nil on his own and where he hid it.
+    /// What it says in his language, in its bubble (from his computer, else on-device when away); nil where he hid it.
     private var translation: ChatTranslation? {
-        guard let translation = message.translation, let words = message.translatable,
+        guard let words = message.translatable, isTranslated,
             translationVisibility.isShown(automatically: isTranslated)
         else { return nil }
-        return ChatTranslation(translation: translation, original: words, ink: look.ink(.theirs))
+        return ChatTranslation(
+            translation: message.translation, original: words, ink: look.ink(isMine ? .sent : .theirs))
     }
 
     /// The one photo or video its words caption, drawn inside their bubble; nil where the network sends the words apart
@@ -550,8 +552,11 @@ struct MessageRow: View {
         return counts.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.map(\.key)
     }
 
-    /// Whether his computer translates it for him.
-    private var isTranslated: Bool { message.translation != nil }
+    /// Whether his computer translates it for him, or his phone can on-device while his computer gave none.
+    private var isTranslated: Bool {
+        message.translation != nil
+            || message.translatable.map { MessageTranslations.hasPair($0, owner: translationOwner) } == true
+    }
 
     private var canReply: Bool {
         chat.takes(in: message.chat)?.reply == true && canAct && !isLine && !isCall && message.deleted == nil

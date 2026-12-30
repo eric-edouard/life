@@ -250,7 +250,7 @@ struct ChatPage: View {
                             last: last, newest: newest, side: side, now: now, today: today, calendar: calendar)
                     }
                 }
-                if page.hasLater { reading(page.isReadingLater) }
+                if page.isReadingLater { reading(true) }
                 // At the foot only while he is there: above, the dots coming and going would move what he reads (the
                 // head says who is typing).
                 let typer = showsTyping ? page.typing.first : nil
@@ -357,6 +357,11 @@ struct ChatPage: View {
         }
         .onChange(of: [hasDraft, showsSends, isAtFoot, canDraw], initial: true) {
             revealDraftIfNeeded()
+        }
+        // When opened around a message near the bottom, clear any trailing `hasLater` cursor as soon as the foot is in view.
+        .task(id: isAtFoot && page.hasLater) {
+            guard isAtFoot, page.hasLater else { return }
+            await page.readLater()
         }
         // Other messages took these ones' place: a new list at its bottom, never this one's offset past their end.
         .id(page.replacements)

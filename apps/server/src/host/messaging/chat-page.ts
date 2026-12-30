@@ -668,7 +668,24 @@ function aroundPage(
     rows.map((m) => ({ m, stream })),
     ...callStreams.map((s) => s.read({}).map((m) => ({ m, stream: s }))),
   ]);
-  return { isEnd: false, streams: [...chats, ...callStreams], taken };
+  // Only report `hasNewer` (a non-null `later` cursor) when a newer message or call actually exists past `taken[0]`.
+  const newestRow = rows[0];
+  const newestTaken = taken[0]?.m;
+  const hasNewerMessage =
+    newestRow !== undefined &&
+    member.m.page(member.key, { after: cursorOfRow(newestRow) }, 1).length > 0;
+  const hasNewerCall =
+    !hasNewerMessage &&
+    newestTaken !== undefined &&
+    calls({
+      before: FAR,
+      since: new Date(Date.parse(newestTaken.at)),
+    }).some((s) => s.read({ after: cursorOfRow(newestTaken) }).length > 0);
+  return {
+    isEnd: !(hasNewerMessage || hasNewerCall),
+    streams: [...chats, ...callStreams],
+    taken,
+  };
 }
 
 /**
@@ -914,7 +931,7 @@ function endsOf(
   };
   const isStart = direction === "before" && page.isEnd;
   const hasNewer =
-    direction === "around" ||
+    (direction === "around" && !page.isEnd) ||
     (direction === "before" && hasBefore) ||
     (direction === "after" && !page.isEnd);
   return {

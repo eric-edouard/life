@@ -104,6 +104,11 @@ extension EnvironmentValues {
     /// Being translated now: a row drawn meanwhile waits for the same one.
     private static var running: [Pair: Task<String?, Never>] = [:]
 
+    /// Whether `text` is detected as a language he reads translated.
+    public static func hasPair(_ text: String, owner: ChatList.Owner?) -> Bool {
+        pair(text, owner: owner) != nil
+    }
+
     /// What `text` is translated from and into for him; nil: he reads it as it is.
     static func pair(_ text: String, owner: ChatList.Owner?) -> Pair? {
         guard let owner, let target = owner.translateInto, let source = ChatLanguage.detect(text),
