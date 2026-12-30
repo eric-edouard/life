@@ -22,6 +22,7 @@ function installFixturePlugin(): void {
   writeFileSync(
     join(pluginDir, "plugin.json"),
     JSON.stringify({
+      capabilities: ["tools"],
       command: ["bun", "index.mjs"],
       description: "Test plugin for settings wire.",
       appearance: { accent: ACCENT, symbol: "wave" },
@@ -113,6 +114,7 @@ describe("declarative plugin settings via readSettingsView & changeSetting", () 
     const bySection = await readSettingsView({ section: "plugins" });
     expect(bySection.plugins).toContainEqual({
       appearance: { accent: ACCENT, symbol: "wave" },
+      capabilities: ["tools"],
       description: "Test plugin for settings wire.",
       id: TEST_PLUGIN_ID,
       isEnabled: true,

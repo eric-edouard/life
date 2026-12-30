@@ -9,6 +9,7 @@ import { notDone } from "../core/refused";
 import { isObject } from "../core/settings-schema";
 import type { SettingsPlugin } from "../wire/live-voice";
 import type { PluginSettingField } from "./contract";
+import { MISSING_CAPABILITIES_MESSAGE } from "./contract";
 import { reachNameOf } from "./plugin-card-facts";
 import { listPluginSecretNames } from "./plugin-secrets";
 import { listInstalledPlugins, setPluginEnabled } from "./plugin-state";
@@ -197,6 +198,9 @@ function pluginReadsMessages(plugin: InstalledPluginInfo): boolean {
 }
 
 function safePluginErrorOf(raw: string): string {
+  if (raw.includes(MISSING_CAPABILITIES_MESSAGE)) {
+    return MISSING_CAPABILITIES_MESSAGE;
+  }
   if (raw.includes("symlinked plugin folder")) {
     return "Symlinked plugin folders aren’t allowed.";
   }
