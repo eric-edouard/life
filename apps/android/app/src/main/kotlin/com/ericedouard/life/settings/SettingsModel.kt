@@ -230,7 +230,7 @@ class SettingsModel(
         val api = lifeOf(setting) ?: return SettingSave.Refused(LifeError.NotPaired.reason)
         val key = setting.key
         val mine = picks(key, if (to == JsonNull) setting.default else to)
-        val save = saves.pick(key) { send(api, key, to, confirmed, acceptsRetention) }
+        val save = saves.pick(key) { send(api, key, mine, to, confirmed, acceptsRetention) }
         // A newer pick is on its way: this one's end says nothing about it.
         if (newest[key] == mine) end(api, key, mine, save)
         return save
@@ -276,7 +276,7 @@ class SettingsModel(
             scope.launch {
                 val save = saves.change(
                     key, read = { read(api)?.setting(key)?.takeIf { !it.isUnavailable }?.value }, by = by,
-                    send = { send(api, key, it, confirmed, acceptsRetention) },
+                    send = { send(api, key, mine, it, confirmed, acceptsRetention) },
                 )
                 end(api, key, mine, save)
                 // Paired again meanwhile: how the last computer's change ended is said to nobody.
@@ -298,7 +298,7 @@ class SettingsModel(
         val api = current() ?: return SettingSave.Refused(LifeError.NotPaired.reason)
         standing[key] = value
         val mine = picks(key, value)
-        val save = saves.pick(key) { send(api, key, value, confirmed = confirmed) }
+        val save = saves.pick(key) { send(api, key, mine, value, confirmed = confirmed) }
         if (newest[key] == mine) end(api, key, mine, save)
         if (save == SettingSave.Saved && holds(api) && standing[key] == value) standing.remove(key)
         return save
@@ -374,11 +374,11 @@ class SettingsModel(
     private suspend fun send(
         api: LifeAPI,
         key: String,
+        pick: Int,
         value: JsonElement,
         confirmed: Boolean,
         acceptsRetention: String? = null,
     ): SettingSave {
-        val pick = newest[key]
         val failure = try {
             api.changeSetting(key, value, confirmed, acceptsRetention)
             null

@@ -500,14 +500,52 @@ class ChecksReportsAndCrashesTest {
             assertTrue(outbox.list().isEmpty())
 
             var clock = 2_000L
-            val consent = DiagnosticConsent(FakePreferences(), outbox, nowMillis = { clock })
-            consent.update(isDiagnosticsOn = true, isAnalyticsOn = false)
+            val prefs = FakePreferences()
+            val consent = DiagnosticConsent(prefs, outbox) { clock }
+            consent.update(true, null, true, 500L)
+            assertFalse(consent.isDiagnosticsOn)
+            val usage = consent.usagePeriod
+            consent.update(true, 100L, true, 500L)
+            val first = requireNotNull(consent.diagnosticsPeriod)
             assertEquals(2_000L, consent.diagnosticsSinceMs)
             outbox.enqueue("queued", "/diagnostics", """{"q":1}""", occurredAtMillis = 2_100L)
             assertEquals(1, outbox.list().size)
-            consent.update(isDiagnosticsOn = false, isAnalyticsOn = false)
+            consent.choosing(DiagnosticConsent.ERRORS, false)
+            consent.update(true, 100L, true, 500L)
+            consent.enqueue(first, "late", "{}", 2_200L)
+            assertTrue(usage === consent.usagePeriod)
+            consent.answered(DiagnosticConsent.ERRORS, false)
             assertEquals(0L, consent.diagnosticsSinceMs)
             assertTrue(outbox.list().isEmpty())
+
+            clock = 3_000L
+            val reopened = DiagnosticConsent(prefs, outbox) { clock }
+            reopened.update(true, 100L, true, 500L)
+            assertFalse(reopened.isDiagnosticsOn)
+            reopened.update(true, 200L, true, 500L)
+            val next = requireNotNull(reopened.diagnosticsPeriod)
+            reopened.enqueue(next, "gap", "{}", 2_500L)
+            assertTrue(outbox.list().isEmpty())
+            clock = 4_000L
+            reopened.update(true, 200L, true, 500L)
+            assertTrue(next === reopened.diagnosticsPeriod)
+            val continuous = DiagnosticConsent(prefs, outbox) { clock }
+            continuous.update(true, 200L, true, 500L)
+            assertEquals(3_000L, continuous.diagnosticsSinceMs)
+            continuous.update(true, 300L, true, 500L)
+            assertEquals(4_000L, continuous.diagnosticsSinceMs)
+            continuous.choosing(DiagnosticConsent.USAGE, false)
+            continuous.answered(DiagnosticConsent.USAGE, false)
+            continuous.update(true, 300L, true, 500L)
+            assertFalse(continuous.isAnalyticsOn)
+            assertTrue(continuous.isDiagnosticsOn)
+            continuous.choosing(DiagnosticConsent.USAGE, true)
+            continuous.answered(DiagnosticConsent.USAGE, true)
+            continuous.update(false, null, true, 500L)
+            assertTrue(continuous.isAnalyticsOn)
+            assertFalse(continuous.isDiagnosticsOn)
+            continuous.clear()
+            assertFalse(continuous.isAnalyticsOn)
 
             // Crash summary includes exception class + top frame file/line and redacts secrets.
             val err = IllegalStateException("bad life://pair?life=https://a&code=ABC123")

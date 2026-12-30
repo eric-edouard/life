@@ -1082,10 +1082,15 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
     public func macStep(_ id: String) -> MacStep? { macSteps.first { $0.id == id } }
 
     /// Desktop setup has its own, temporary permission. A missing row is not a choice.
+    public func reportingChoice(_ key: String) -> Bool? {
+        guard let row = setting(key), !row.isUnavailable, case .bool(let value) = row.value else { return nil }
+        return value
+    }
+
     public var reportingChoices: [String: Bool]? {
         var choices: [String: Bool] = [:]
         for key in ["reporting.analytics", "reporting.diagnostics"] {
-            guard let row = setting(key), !row.isUnavailable, case .bool(let value) = row.value else { return nil }
+            guard let value = reportingChoice(key) else { return nil }
             choices[key] = value
         }
         return choices

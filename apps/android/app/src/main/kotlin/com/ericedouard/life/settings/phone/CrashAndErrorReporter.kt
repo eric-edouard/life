@@ -171,9 +171,13 @@ class CrashOutbox(private val directory: File, private val maxFiles: Int = 20) {
     }
 }
 
-/** A live paired answer grants permission. Only a stop survives process death. */
-class DiagnosticConsent(private val prefs: SharedPreferences, private val outbox: CrashOutbox) {
-    class Period(val since: Long)
+/** A live paired answer grants permission. Persist stops and the local crash cutoff, never permission. */
+class DiagnosticConsent(
+    private val prefs: SharedPreferences,
+    private val outbox: CrashOutbox,
+    private val nowMillis: () -> Long = System::currentTimeMillis,
+) {
+    class Period(val start: Long, val since: Long = start)
     @Volatile var diagnosticsPeriod: Period? = null
         private set
     @Volatile var usagePeriod: Period? = null
@@ -194,7 +198,10 @@ class DiagnosticConsent(private val prefs: SharedPreferences, private val outbox
         val errors = key == ERRORS
         val period = if (errors) diagnosticsPeriod else usagePeriod
         if (errors) diagnosticsPeriod = null else usagePeriod = null
-        prefs.edit { putLong("paused.$key", period?.since ?: prefs.getLong("paused.$key", Long.MAX_VALUE)) }
+        prefs.edit {
+            putLong("paused.$key", period?.start ?: prefs.getLong("paused.$key", Long.MAX_VALUE))
+            if (errors) remove(KEY_PERIOD)
+        }
         discard(if (errors) "/diagnostics" else "/events")
     }
 
@@ -213,14 +220,32 @@ class DiagnosticConsent(private val prefs: SharedPreferences, private val outbox
         val valid = on == true && start != null && start > blocked
         if (blocked != 0L && (on == false || valid)) prefs.edit { remove("paused.$key") }
         if (!valid || start == null) return null
-        return held?.takeIf { it.since == start } ?: Period(start)
+        if (held?.start == start) return held
+        if (key == USAGE) return Period(start)
+        // Historical exits can predate our first live permission, even on a newly paired phone.
+        if (prefs.getLong(KEY_PERIOD, 0L) == start && prefs.getLong(KEY_SINCE, 0L) >= start) {
+            return Period(start, prefs.getLong(KEY_SINCE, 0L))
+        }
+        val since = maxOf(start, nowMillis())
+        prefs.edit {
+            putLong(KEY_PERIOD, start)
+            putLong(KEY_SINCE, since)
+        }
+        return Period(start, since)
     }
 
     @Synchronized fun update(errors: Boolean?, diagnosticsSince: Long?, usage: Boolean?, analyticsSince: Long?) {
         diagnosticsPeriod = current(ERRORS, diagnosticsPeriod, errors, diagnosticsSince)
         usagePeriod = current(USAGE, usagePeriod, usage, analyticsSince)
+        if (diagnosticsPeriod == null && prefs.contains(KEY_PERIOD)) prefs.edit { remove(KEY_PERIOD) }
         if (errors == false) discard("/diagnostics")
         if (usage == false) discard("/events")
+    }
+
+    @Synchronized fun enqueue(period: Period, id: String, body: String, at: Long) {
+        if (period === diagnosticsPeriod && at >= period.since) {
+            outbox.enqueue(id, "/diagnostics", body, occurredAtMillis = at)
+        }
     }
 
     @Synchronized fun clear() {
@@ -231,11 +256,15 @@ class DiagnosticConsent(private val prefs: SharedPreferences, private val outbox
             remove("paused.$ERRORS")
             remove("paused.$USAGE")
             remove(KEY_LAST_EXIT)
+            remove(KEY_PERIOD)
+            remove(KEY_SINCE)
         }
         outbox.clear()
     }
 
     companion object {
+        private const val KEY_PERIOD = "crashDiagnosticsPeriod"
+        private const val KEY_SINCE = "crashDiagnosticsSinceMs"
         const val ERRORS = "reporting.diagnostics"
         const val USAGE = "reporting.analytics"
         const val KEY_LAST_EXIT = "crashLastExitMs"
@@ -253,15 +282,14 @@ object CrashAndErrorReporter {
     private val installed = AtomicBoolean(false)
 
     fun installUncaughtHandler(
-        outbox: CrashOutbox,
+        consent: DiagnosticConsent,
         build: HeartbeatBuild,
-        isAllowed: () -> Boolean,
         nowMillis: () -> Long = System::currentTimeMillis,
     ) {
         if (!installed.compareAndSet(false, true)) return
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-            if (runCatching { isAllowed() }.getOrDefault(false)) {
+            consent.diagnosticsPeriod?.let { period ->
                 runCatching {
                     val occurredAt = nowMillis()
                     val at = Instant.ofEpochMilli(occurredAt).toString()
@@ -284,23 +312,22 @@ object CrashAndErrorReporter {
                             stack = DiagnosticSanitizer.stack(throwable),
                         ),
                     )
-                    outbox.enqueue(upload.id, "/diagnostics", json.encodeToString(upload), occurredAtMillis = occurredAt)
+                    consent.enqueue(period, upload.id, json.encodeToString(upload), occurredAt)
                 }
             }
             previous?.uncaughtException(thread, throwable)
         }
     }
 
-    /** Records new historical crash/ANR/low-memory exits strictly newer than `lastSeenTimestampMs` and `>= consentSinceMs`. */
+    /** Records new historical crash/ANR/low-memory exits strictly newer than `lastSeenTimestampMs` and within this consent period. */
     fun collectHistoricalExits(
         context: Context,
-        outbox: CrashOutbox,
+        consent: DiagnosticConsent,
+        period: DiagnosticConsent.Period,
         lastSeenTimestampMs: Long,
-        isAllowed: Boolean,
-        consentSinceMs: Long,
         build: HeartbeatBuild = AndroidDeviceSignals.currentBuild(),
     ): Long {
-        if (!isAllowed || consentSinceMs <= 0L) return lastSeenTimestampMs
+        if (period !== consent.diagnosticsPeriod) return lastSeenTimestampMs
         val manager = context.getSystemService(ActivityManager::class.java) ?: return lastSeenTimestampMs
         val exits = runCatching { manager.getHistoricalProcessExitReasons(context.packageName, 0, 10) }
             .getOrDefault(emptyList())
@@ -308,7 +335,7 @@ object CrashAndErrorReporter {
         for (exit in exits) {
             if (exit.timestamp <= lastSeenTimestampMs) continue
             if (exit.timestamp > newest) newest = exit.timestamp
-            if (exit.timestamp < consentSinceMs) continue
+            if (exit.timestamp < period.since) continue
             if (!DiagnosticSanitizer.isReportableExit(exit.reason)) continue
             val at = Instant.ofEpochMilli(exit.timestamp).toString()
             val code = DiagnosticSanitizer.exitReasonCode(exit.reason)
@@ -324,7 +351,7 @@ object CrashAndErrorReporter {
                     terminationReason = if (detail.isNotBlank()) "$code ($detail)".take(500) else code,
                 ),
             )
-            outbox.enqueue(upload.id, "/diagnostics", json.encodeToString(upload), occurredAtMillis = exit.timestamp)
+            consent.enqueue(period, upload.id, json.encodeToString(upload), exit.timestamp)
         }
         return newest
     }

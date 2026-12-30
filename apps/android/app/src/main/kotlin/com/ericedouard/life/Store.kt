@@ -131,7 +131,6 @@ import com.ericedouard.life.settings.items
 import com.ericedouard.life.settings.text
 import com.ericedouard.life.settings.privacy.ProfileChanges
 import com.ericedouard.life.settings.SettingsModel
-import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.settings.phone.AndroidDeviceSignals
 import com.ericedouard.life.settings.phone.CRASH_OUTBOX_DIR
 import com.ericedouard.life.settings.phone.CrashAndErrorReporter
@@ -573,10 +572,12 @@ class Store(private val context: Context) {
                             view.hiddenInLife?.let { it.personRefs + it.allHiddenMatterIDs }.orEmpty()
                     )
                 }
+                fun choice(key: String) = (view.setting(key)?.takeUnless { it.isUnavailable }?.value as? JsonPrimitive)
+                    ?.takeUnless { it.isString }?.booleanOrNull
                 val before = diagnosticConsent.diagnosticsPeriod
                 diagnosticConsent.update(
-                    view.setting(DiagnosticConsent.ERRORS)?.takeUnless { it.isUnavailable }?.value?.isOn, view.diagnosticsSince,
-                    view.setting(DiagnosticConsent.USAGE)?.takeUnless { it.isUnavailable }?.value?.isOn, view.analyticsSince,
+                    choice(DiagnosticConsent.ERRORS), view.diagnosticsSince,
+                    choice(DiagnosticConsent.USAGE), view.analyticsSince,
                 )
                 if (before !== diagnosticConsent.diagnosticsPeriod) uiFailures.reset()
                 pairing.load()?.let { wording.follow(view, it.endpoint.origin, it.endpoint.clientId) }
@@ -674,7 +675,7 @@ class Store(private val context: Context) {
     /** Bounded crash/error outbox cleared on unpair/re-pair or when `reporting.diagnostics` turns OFF. */
     val crashOutbox by lazy { CrashOutbox(File(context.noBackupFilesDir, CRASH_OUTBOX_DIR)) }
 
-    /** Persisted `reporting.diagnostics` / `reporting.analytics` consent boundary for O3 reporting. */
+    /** Live `reporting.diagnostics` / `reporting.analytics` consent boundary for O3 reporting. */
     val diagnosticConsent by lazy { DiagnosticConsent(prefs, crashOutbox) }
 
     private val reportJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -696,13 +697,12 @@ class Store(private val context: Context) {
         val diagOn = errors != null
         val analyticsOn = usage != null
         val sinceMs = errors?.since ?: 0L
-        if (diagOn && sinceMs > 0L) {
+        if (errors != null) {
             val newest = CrashAndErrorReporter.collectHistoricalExits(
                 context = context,
-                outbox = crashOutbox,
+                consent = diagnosticConsent,
+                period = errors,
                 lastSeenTimestampMs = diagnosticConsent.lastExitTimestampMs,
-                isAllowed = true,
-                consentSinceMs = sinceMs,
             )
             if (errors === diagnosticConsent.diagnosticsPeriod && newest > diagnosticConsent.lastExitTimestampMs) {
                 diagnosticConsent.lastExitTimestampMs = newest

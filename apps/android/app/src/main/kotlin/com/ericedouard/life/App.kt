@@ -712,9 +712,8 @@ class App(application: Application) : AndroidViewModel(application) {
         store.faceBitmap = faceBitmap
         store.chatPictureBitmap = chatPictureBitmap
         CrashAndErrorReporter.installUncaughtHandler(
-            outbox = store.crashOutbox,
+            consent = store.diagnosticConsent,
             build = AndroidDeviceSignals.currentBuild(),
-            isAllowed = { store.diagnosticConsent.isDiagnosticsOn },
         )
         viewModelScope.launch(Dispatchers.IO) {
             store.flushReports()

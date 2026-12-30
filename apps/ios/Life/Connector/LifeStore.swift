@@ -820,9 +820,9 @@ final class LifeStore {
             let oldUsage = usagePeriod.since
             let oldErrors = errorPeriod.since
             usagePeriod.read(
-                usage, client: client, on: view.reportingChoices?["reporting.analytics"], start: view.analyticsSince)
+                usage, client: client, on: view.reportingChoice("reporting.analytics"), start: view.analyticsSince)
             errorPeriod.read(
-                errors, client: client, on: view.reportingChoices?["reporting.diagnostics"],
+                errors, client: client, on: view.reportingChoice("reporting.diagnostics"),
                 start: view.diagnosticsSince)
             if oldUsage != usagePeriod.since { PhoneReport.UsageTracker.reset() }
             if oldErrors != errorPeriod.since { PhoneReport.FailureTracker.reset() }
