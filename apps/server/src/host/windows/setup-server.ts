@@ -35,6 +35,7 @@ import {
   text,
 } from "../connector/connector-http";
 import { keyRefusal, localKey } from "../connector/local-key";
+import { PAIRING_MS } from "../connector/oauth-store";
 import { integrationsNow } from "../integrations/integrations";
 import type { SetupRunner } from "../platform/children";
 import {
@@ -742,6 +743,35 @@ export function serveSetup(
 ): SetupServer {
   let startupRegistration: StartupRegistration = "checking";
   const key = keyRefusal();
+  // Never send the QR proofs as text to the page or let them enter a request URL.
+  let qr: { handle: string; svg: string; expires: number } | undefined;
+  let expiry: ReturnType<typeof setTimeout> | undefined;
+  const setupRun: SetupRunner = (args, input, onLine, signal) => {
+    if (args.join(" ") !== "pair --link")
+      return run(args, input, onLine, signal);
+    const expires = clock().getTime() + PAIRING_MS;
+    return run(
+      args,
+      input,
+      (line) => {
+        if (!line.startsWith("life://pair?")) return;
+        const code = new URL(line).searchParams.get("code");
+        if (code === null || code === "") return;
+        const handle = crypto.randomUUID();
+        const svg = renderSVG(line, {
+          blackColor: "black",
+          whiteColor: "transparent",
+        });
+        qr = { handle, svg, expires };
+        clearTimeout(expiry);
+        expiry = setTimeout(() => {
+          qr = undefined;
+        }, PAIRING_MS);
+        onLine(`life://pair?${new URLSearchParams({ code, qr: handle })}`);
+      },
+      signal
+    );
+  };
   const speech = speechInstallation(run, reporter, onMutate, () => {
     openAt("langs").catch((error: unknown) => {
       log("run.error", { ...errorOf(error), step: "open_page" });
@@ -851,20 +881,23 @@ export function serveSetup(
     })
     .get("/integrations", async () => Response.json(await integrationsNow()))
     .get("/qr", (c) => {
-      const code = c.req.query("text") ?? "";
-      return new Response(
-        renderSVG(code, {
-          blackColor: "black",
-          // The page's cream shows between the squares, and stays the quiet zone a camera needs.
-          whiteColor: "transparent",
-        }),
-        { headers: { "content-type": "image/svg+xml" } }
-      );
+      if (
+        !qr ||
+        qr.expires <= clock().getTime() ||
+        c.req.header("Life-QR") !== qr.handle
+      )
+        return text("pairing code unavailable", 404);
+      return new Response(qr.svg, {
+        headers: {
+          "content-type": "image/svg+xml",
+          "cache-control": "no-store",
+        },
+      });
     })
     .post("/run", (c) =>
       runSetupCommand(
         c.req.raw,
-        run,
+        setupRun,
         port,
         speech,
         reporter,
@@ -923,6 +956,8 @@ export function serveSetup(
   const openAt = (step?: string) => openInBrowser(setupPageUrlOf(url, step));
   return {
     close: () => {
+      clearTimeout(expiry);
+      qr = undefined;
       speech.cancel();
       overview.close();
       return server.stop(true);

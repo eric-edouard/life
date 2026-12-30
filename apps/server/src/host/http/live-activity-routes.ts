@@ -12,38 +12,55 @@ import {
   ActivityRegistration,
   replaceActivityBinding,
 } from "../connector/activity-binding";
+import { openActivityRequest } from "../connector/activity-direct";
 import { HEADERS, text } from "../connector/connector-http";
+import { isOverMacLink } from "../connector/mac-link";
 import { isPairedToken, withOAuthState } from "../connector/oauth-store";
 import type { Admitted } from "./auth";
 import { requireOwnerRoute } from "./auth";
 import { signInBodyLimit, signInJsonOf } from "./sign-in-routes";
 
 const inOrder = oneAtATimePer();
-const phone = requireOwnerRoute("phone", { macLink: true });
 
-/** Recheck the grant under the revocation lock after reading the body. Voice may flush immediately on registration. */
-function bind(
-  c: Context<Admitted>,
-  input:
-    | z.infer<typeof ActivityRegistration>
-    | z.infer<typeof ActivityGeneration>
-) {
+/** Check the grant, consume any direct request counter and persist the binding before Voice can flush. */
+function bind(c: Context<Admitted>, raw: unknown) {
   const { clientId, extra } = c.get("auth");
-  return withOAuthState<Response | undefined>((s) => {
+  const method = c.req.method;
+  const linked = isOverMacLink(c.env, c.req.raw);
+  return withOAuthState<
+    | Response
+    | {
+        input: z.infer<typeof ActivityRegistration | typeof ActivityGeneration>;
+        reply: (status: number, body: object) => Response;
+      }
+  >((s) => {
     if (!extra || !isPairedToken(clientId, extra, s))
       return { result: text("phone revoked", 403) };
-    const generation = replaceActivityBinding(
-      clientId,
-      s.grants?.[clientId]?.id,
-      input
-    );
-    if (generation === undefined) return { result: undefined };
-    return {
-      result:
-        "activityKey" in input
-          ? Response.json({ generation }, { headers: HEADERS, status: 409 })
-          : c.json({ cleared: true }, 200),
-    };
+    const grant = s.grants?.[clientId]?.id;
+    const direct =
+      !linked && grant !== undefined
+        ? openActivityRequest(grant, clientId, method, raw)
+        : undefined;
+    if (!linked && !direct)
+      return { result: text("protected registration required", 403) };
+    const reply = (status: number, body: object) =>
+      Response.json(direct ? direct.seal(status, body) : body, {
+        headers: HEADERS,
+        status,
+      });
+    const schema = method === "PUT" ? ActivityRegistration : ActivityGeneration;
+    const parsed = schema.safeParse(direct ? direct.input : raw);
+    if (!parsed.success) return { result: reply(400, {}) };
+    const input = parsed.data;
+    const generation = replaceActivityBinding(clientId, grant, input);
+    if (generation !== undefined)
+      return {
+        result:
+          "activityKey" in input
+            ? reply(409, { generation })
+            : reply(200, { cleared: true }),
+      };
+    return { result: { input, reply } };
   });
 }
 
@@ -52,52 +69,40 @@ export const liveActivityRoutes = (
   register: typeof registerVoiceLiveActivityToken = registerVoiceLiveActivityToken,
   clear: typeof clearVoiceLiveActivityTokens = clearVoiceLiveActivityTokens
 ): Hono<Admitted> =>
-  new Hono<Admitted>()
-    .put(
-      "/live-activity-token",
-      phone,
-      signInBodyLimit(),
-      async (c: Context<Admitted>) => {
-        const parsed = ActivityRegistration.safeParse(await signInJsonOf(c));
-        if (!parsed.success) return text("not a live activity token", 400);
-        const { clientId } = c.get("auth");
-        return await inOrder(clientId, async () => {
+  new Hono<Admitted>().on(
+    ["PUT", "DELETE"],
+    "/live-activity-token",
+    requireOwnerRoute("phone"),
+    signInBodyLimit(),
+    async (c: Context<Admitted>) => {
+      const raw = await signInJsonOf(c);
+      const { clientId } = c.get("auth");
+      return await inOrder(clientId, async () => {
+        try {
+          const bound = bind(c, raw);
+          if (bound instanceof Response) return bound;
+          const { input, reply } = bound;
           try {
-            const refusal = bind(c, parsed.data);
-            if (refusal) return refusal;
-            const { askId, token } = parsed.data;
-            if (
-              await register({
-                ...(askId === undefined ? {} : { askId }),
-                clientId,
-                token,
-              })
-            )
-              return c.json({ stored: true }, 200);
+            if ("activityKey" in input) {
+              const { askId, token } = input;
+              if (
+                await register({
+                  ...(askId === undefined ? {} : { askId }),
+                  clientId,
+                  token,
+                })
+              )
+                return reply(200, { stored: true });
+            } else if (await clear(clientId)) {
+              return reply(200, { cleared: true });
+            }
           } catch {
-            /* No request or secret in a refusal. */
+            // Voice failures must also be authenticated.
           }
+          return reply(502, {});
+        } catch {
           return text("voice server unavailable", 502);
-        });
-      }
-    )
-    .delete(
-      "/live-activity-token",
-      phone,
-      signInBodyLimit(),
-      async (c: Context<Admitted>) => {
-        const parsed = ActivityGeneration.safeParse(await signInJsonOf(c));
-        if (!parsed.success) return text("not an activity generation", 400);
-        const { clientId } = c.get("auth");
-        return await inOrder(clientId, async () => {
-          try {
-            const refusal = bind(c, parsed.data);
-            if (refusal) return refusal;
-            if (await clear(clientId)) return c.json({ cleared: true }, 200);
-          } catch {
-            /* No request or secret in a refusal. */
-          }
-          return text("voice server unavailable", 502);
-        });
-      }
-    );
+        }
+      });
+    }
+  );

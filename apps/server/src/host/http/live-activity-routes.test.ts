@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { Hono } from "hono";
+import { z } from "zod";
 
 import { clock, DAY } from "../../core/clock";
 import { sha256Hex } from "../../core/hash";
@@ -10,7 +11,12 @@ import { same, SECRET_DIRS, writePrivate } from "../../core/secret";
 import { LOCAL_PORT, text } from "../connector/connector-http";
 import { keyRefusal } from "../connector/local-key";
 import * as macLink from "../connector/mac-link";
-import { readOAuthState, updateOAuthState } from "../connector/oauth-store";
+import {
+  pair,
+  readOAuthState,
+  updateOAuthState,
+} from "../connector/oauth-store";
+import vector from "./activity-direct.fixture.json";
 import type { Admitted } from "./auth";
 import { liveActivityRoutes } from "./live-activity-routes";
 import { publicPortRoutes } from "./server";
@@ -46,7 +52,7 @@ beforeEach(() => {
 function mountLiveActivity(
   auth: {
     clientId: string;
-    extra?: { agent?: string; macApp?: true; phone?: true };
+    extra?: { agent?: string; macApp?: true; phone?: true; pairingId?: string };
   },
   register: Parameters<typeof liveActivityRoutes>[0],
   clear?: Parameters<typeof liveActivityRoutes>[1]
@@ -355,9 +361,12 @@ test("only the current grant and destination authorize dispatch across retry, ro
   const updated = { ...activity, token: "ed".repeat(32) };
   expect((await send({ ...REGISTER, ...updated })).status).toBe(200);
   expect((await send({ ...REGISTER, ...activity })).status).toBe(409);
-  expect(await read(activity)).toEqual({ paired: true });
+  expect(await read(activity)).toEqual({ paired: true, retired: true });
   expect(await read(updated)).toEqual(first);
-  expect(await read({ token: activity.token })).toEqual({ paired: true });
+  expect(await read({ token: activity.token })).toEqual({
+    paired: true,
+    retired: true,
+  });
   const rotated = {
     ...REGISTER,
     generation: 8,
@@ -427,4 +436,157 @@ test("revocation during registration removes the key before voice acknowledges a
   expect((await second).status).toBe(403);
   expect(attempts).toBe(1);
   expect(existsSync(path)).toBe(false);
+});
+
+test("direct enrollment requires the QR grant, authenticates replies and never replays across disable and renewal", async () => {
+  const { origin, clientId, activityProof, box, counter } = vector;
+  spyOn(macLink, "isOverMacLink").mockReturnValue(false);
+  pair(undefined, undefined, "synthetic-phone-proof", undefined, undefined, {
+    origin,
+    activityProof,
+  });
+  const pairingId = readOAuthState().pairing?.id;
+  if (pairingId === undefined) throw new Error("no QR grant");
+  updateOAuthState((s) => ({
+    ...s,
+    pairing: undefined,
+    grants: { [clientId]: { id: pairingId, codeExpires: 0 } },
+    refresh: {
+      r: { client: clientId, pairingId, expires: clock().getTime() + DAY },
+    },
+  }));
+  const seen: object[] = [];
+  let available = true;
+  const send = (payload: object, method = "PUT") =>
+    mountLiveActivity(
+      { clientId, extra: { phone: true, pairingId } },
+      (data) => {
+        seen.push(data);
+        return Promise.resolve(available);
+      },
+      (id) => {
+        seen.push({ clear: id });
+        return Promise.resolve(true);
+      }
+    ).request("/live-activity-token", {
+      method,
+      body: JSON.stringify(payload),
+    });
+  const key = await crypto.subtle.importKey(
+    "raw",
+    Buffer.from(activityProof, "base64url"),
+    "AES-GCM",
+    false,
+    ["encrypt", "decrypt"]
+  );
+  const aad = (method: string, n: number, ...reply: (string | number)[]) =>
+    Buffer.from(
+      JSON.stringify(["activity-v1", method, origin, clientId, n, ...reply])
+    );
+  const seal = async (
+    n: number,
+    method: string,
+    body: object,
+    additionalData = aad(method, n)
+  ) => {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const data = await crypto.subtle.encrypt(
+      { name: "AES-GCM", iv, additionalData },
+      key,
+      Buffer.from(JSON.stringify(body))
+    );
+    return {
+      counter: n,
+      box: Buffer.concat([iv, Buffer.from(data)]).toString("base64"),
+    };
+  };
+  const open = async (
+    response: Response,
+    request: { box: string; counter: number },
+    method = "PUT"
+  ) => {
+    const body = z
+      .strictObject({ box: z.base64() })
+      .parse(await response.json());
+    const bytes = Buffer.from(body.box, "base64");
+    const plain = await crypto.subtle.decrypt(
+      {
+        name: "AES-GCM",
+        iv: bytes.subarray(0, 12),
+        additionalData: aad(
+          method,
+          request.counter,
+          request.box,
+          response.status
+        ),
+      },
+      key,
+      bytes.subarray(12)
+    );
+    return JSON.parse(Buffer.from(plain).toString()) as unknown;
+  };
+  const original = { counter, box };
+  for (const bad of [
+    await seal(
+      1,
+      "PUT",
+      REGISTER,
+      Buffer.from(
+        JSON.stringify(["activity-v1", "PUT", origin, "another-phone", 1])
+      )
+    ),
+    await seal(
+      1,
+      "PUT",
+      REGISTER,
+      Buffer.from(
+        JSON.stringify(["activity-v1", "PUT", `${origin}/`, clientId, 1])
+      )
+    ),
+    REGISTER,
+    { counter: 2, box },
+    { counter, box: `Z${box.slice(1)}` },
+    { counter, box, ...REGISTER },
+  ]) {
+    expect((await send(bad)).status).toBe(403);
+  }
+  expect((await send(original, "DELETE")).status).toBe(403);
+  expect(seen).toHaveLength(0);
+  const responses = await Promise.all([send(original), send(original)]);
+  expect(responses.map((r) => r.status).toSorted((a, b) => a - b)).toEqual([
+    200, 403,
+  ]);
+  const stored = responses.find((r) => r.status === 200);
+  if (!stored) throw new Error("no successful registration");
+  await expect(
+    open(stored.clone(), { counter, box: vector.replyBox })
+  ).rejects.toThrow();
+  expect(await open(stored, original)).toEqual({ stored: true });
+  expect(await open(Response.json({ box: vector.replyBox }), original)).toEqual(
+    { stored: true }
+  );
+  expect(seen).toEqual([{ clientId, token: TOKEN }]);
+  const clear = await seal(2, "DELETE", { generation: 8 });
+  expect(await open(await send(clear, "DELETE"), clear, "DELETE")).toEqual({
+    cleared: true,
+  });
+  expect((await send(original)).status).toBe(403);
+  const stale = await seal(3, "PUT", REGISTER);
+  const conflict = await send(stale);
+  expect(conflict.status).toBe(409);
+  expect(await open(conflict, stale)).toEqual({ generation: 8 });
+  available = false;
+  const next = { ...REGISTER, generation: 9 };
+  const lost = await seal(4, "PUT", next);
+  const failed = await send(lost);
+  expect(failed.status).toBe(502);
+  expect(await open(failed, lost)).toEqual({});
+  available = true;
+  expect((await send(lost)).status).toBe(403);
+  const retry = await seal(5, "PUT", next);
+  expect(await open(await send(retry), retry)).toEqual({ stored: true });
+  expect((await send(clear, "DELETE")).status).toBe(403);
+  expect(seen).toHaveLength(4);
+  updateOAuthState(() => ({ clients: {}, refresh: {} }));
+  expect((await send(await seal(6, "PUT", next))).status).toBe(403);
 });

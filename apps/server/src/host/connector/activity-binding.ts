@@ -110,11 +110,10 @@ export function readActivityRecipient(
   if (
     binding?.activityKey === undefined ||
     !held ||
-    (target.askId !== undefined &&
-      held.registered <= clock().getTime() - DAY) ||
-    !same(held.digest, digestOf(target))
+    (target.askId !== undefined && held.registered <= clock().getTime() - DAY)
   )
     return undefined;
+  if (!same(held.digest, digestOf(target))) return { retired: true };
   return { activityKey: binding.activityKey, generation: binding.generation };
 }
 

@@ -1166,15 +1166,20 @@ export function createSetupActions(rawCtx) {
     const linkAtStart = S.link;
     box.dataset.loading = "1";
     try {
-      const reply = await fetch(`/qr?text=${encodeURIComponent(linkAtStart)}`, {
-        headers: { authorization: `Bearer ${S.key}` },
+      const reply = await fetch("/qr", {
+        headers: {
+          authorization: `Bearer ${S.key}`,
+          "Life-QR": new URL(linkAtStart).searchParams.get("qr") ?? "",
+        },
       });
       if (S.link !== linkAtStart) {
         return;
       }
       if (reply.ok) {
+        const svg = await reply.text();
+        if (S.link !== linkAtStart) return;
         S.qrFailed = false;
-        box.innerHTML = await reply.text();
+        box.innerHTML = svg;
         return;
       }
       S.qrFailed = true;
