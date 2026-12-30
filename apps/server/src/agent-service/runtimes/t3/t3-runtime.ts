@@ -1,3 +1,4 @@
+import type { Database } from "bun:sqlite";
 import { randomBytes, randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import { basename, join } from "node:path";
@@ -72,6 +73,7 @@ import {
   startT3Server,
   T3ServerRefused,
 } from "./t3-server";
+import { tidyThreadList } from "./t3-thread-list";
 import type {
   ActiveT3Turn,
   NativeT3TurnHandle,
@@ -400,6 +402,8 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
   ) => Promise<AccountActDone | ProviderRow[] | SignInStep>;
   /** Writes the owner's choices from T3's catalog now (`refreshAgentChoices`); once a poll. */
   refreshChoices: () => Promise<unknown>;
+  /** Groups Life's threads in his T3 app and settles the finished ones (`tidyThreadList`); one pass at a time. */
+  tidyThreads: (db: Database) => Promise<void>;
   /** The runtime of any instance id, one per id: its `block` and each turn's check read T3's live catalog. */
   runtime: (instanceId: string) => Runtime;
   ownerPairingCredential: () => Promise<{
@@ -410,6 +414,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
 } {
   let running: Promise<RunningT3> | undefined;
   let currentAdmissionSecret: string | undefined;
+  let tidying: Promise<void> | undefined;
   const active = new Map<string, ActiveT3Turn>();
   /** Each thread's unload after its last run: the next turn on it waits for it. */
   const unloading = new Map<string, Promise<void>>();
@@ -1073,6 +1078,14 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       return answer;
     },
     refreshChoices: async () => await refreshAgentChoices((await up()).client),
+    tidyThreads: (db) => {
+      tidying ??= up()
+        .then(({ client }) => tidyThreadList(db, client))
+        .finally(() => {
+          tidying = undefined;
+        });
+      return tidying;
+    },
     runtime,
     ownerPairingCredential: async () => {
       const r = await up();

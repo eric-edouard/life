@@ -416,6 +416,23 @@ export const TICK_PHASES: readonly TickPhase[] = [
     run: (agentService, { people }) => pollChannels(agentService, people),
   },
   { after: ["wake_due"], isPoll: true, name: "lost_turns", run: endLostTurns },
+  // Not waited for: his thread list never holds the tick.
+  {
+    after: ["over_matters", "lost_turns"],
+    isPoll: true,
+    name: "thread_list",
+    run: (agentService): void => {
+      agentService.instances
+        ?.tidyThreads(agentService.db)
+        .catch((error: unknown) => {
+          log("agent-service.runtime", {
+            runtime: "t3",
+            what: "t3.thread_list_untidied",
+            ...errorOf(error),
+          });
+        });
+    },
+  },
   // What the polls brought for a running turn reaches it this tick.
   {
     after: ["messages", "calls", "channels", "lost_turns"],

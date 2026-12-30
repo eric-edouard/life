@@ -71,6 +71,7 @@ export interface AgentService {
   instances?: {
     refreshChoices: () => Promise<unknown>;
     runtime: (instanceId: string) => Runtime;
+    tidyThreads: (db: Database) => Promise<void>;
   };
   /** The running matters the main session is told of; none given: the gateway's (`callRunningMatters`). */
   runningMatters?: () => Promise<{ matters: RunningMatter[] }>;

@@ -298,3 +298,11 @@ create index if not exists assignment_by_closed_matter on assignment (closed_at,
 export const TURN_MATTER_INDEX =
   "create index if not exists turn_by_matter on turn (matter_id);";
 export const SCHEMA: string = SCHEMA_BEFORE_TURN_INDEX + TURN_MATTER_INDEX;
+
+/** `assignment.outcome` when Life closed it past its failed retries. */
+export const FAILED_WITHOUT_RESULT =
+  "failed: released compute without default timer";
+/** `assignment.outcome` when its last turn ended with neither a wait nor a finish. */
+export const ENDED_WITHOUT_RESULT = "released compute without default timer";
+/** The outcomes of an assignment closed with its work undone (beside none: it never started). */
+export const WITHOUT_RESULT = [FAILED_WITHOUT_RESULT, ENDED_WITHOUT_RESULT];
