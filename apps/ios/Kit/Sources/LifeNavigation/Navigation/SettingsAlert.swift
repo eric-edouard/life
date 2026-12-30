@@ -172,12 +172,17 @@ public enum SettingsAlert: Hashable, Sendable, Identifiable {
 
     /// Opening the step on the computer settles nothing: `waiting` is still what it was. Off by his choice is `done`.
     private static func isBackupStopped(_ view: SettingsView?) -> Bool {
-        switch view?.setupSteps?.first(where: { $0.id == "backup" })?.state {
+        switch view?.backupStep?.state {
         case .broken: true
         case .waiting: view?.setting("backup")?.value.isOn == true
         case .needed, .working, .done, .skipped, .unknown, nil: false
         }
     }
+}
+
+extension SettingsView {
+    /// The backup's own setup step, whose reason and problem a backup alert says.
+    public var backupStep: ListedSetupStep? { setupSteps?.first { $0.id == "backup" } }
 }
 
 extension Integration {

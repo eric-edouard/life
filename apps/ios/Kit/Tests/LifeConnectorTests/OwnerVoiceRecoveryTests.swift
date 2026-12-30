@@ -35,37 +35,46 @@ private func assertPlainCopy(_ text: String, sourceLocation: SourceLocation = #_
 @Test func spokenRefusalVisibilityRequiresValidTurnRefAndFailedUnansweredEntry() {
     #expect(
         OwnerVoiceRecovery.canConfirmSpokenRefusal(
-            isFailed: true, hasAnswer: false, jobId: validJobId, turnIndex: 0, isHostSupported: true))
+            isFailed: true, hasAnswer: false, jobId: validJobId, turnIndex: 0, isHostSupported: true,
+            failure: ""))
     #expect(
         OwnerVoiceRecovery.canConfirmSpokenRefusal(
-            isFailed: true, hasAnswer: false, jobId: validJobId, turnIndex: 4, isHostSupported: true))
+            isFailed: true, hasAnswer: false, jobId: validJobId, turnIndex: 4, isHostSupported: true,
+            failure: ""))
 
     // Hidden when turn ref is absent (non-voice refusal or older host).
     #expect(
         !OwnerVoiceRecovery.canConfirmSpokenRefusal(
-            isFailed: true, hasAnswer: false, jobId: nil, turnIndex: nil, isHostSupported: true))
+            isFailed: true, hasAnswer: false, jobId: nil, turnIndex: nil, isHostSupported: true,
+            failure: ""))
     #expect(
         !OwnerVoiceRecovery.canConfirmSpokenRefusal(
-            isFailed: true, hasAnswer: false, jobId: validJobId, turnIndex: nil, isHostSupported: true))
+            isFailed: true, hasAnswer: false, jobId: validJobId, turnIndex: nil, isHostSupported: true,
+            failure: ""))
 
     // Hidden when jobId is malformed or turnIndex is negative.
     #expect(
         !OwnerVoiceRecovery.canConfirmSpokenRefusal(
-            isFailed: true, hasAnswer: false, jobId: "not-a-uuid", turnIndex: 0, isHostSupported: true))
+            isFailed: true, hasAnswer: false, jobId: "not-a-uuid", turnIndex: 0, isHostSupported: true,
+            failure: ""))
     #expect(
         !OwnerVoiceRecovery.canConfirmSpokenRefusal(
-            isFailed: true, hasAnswer: false, jobId: validJobId, turnIndex: -1, isHostSupported: true))
+            isFailed: true, hasAnswer: false, jobId: validJobId, turnIndex: -1, isHostSupported: true,
+            failure: ""))
 
     // Hidden when entry already has an answer, did not fail, or host is unsupported.
     #expect(
         !OwnerVoiceRecovery.canConfirmSpokenRefusal(
-            isFailed: true, hasAnswer: true, jobId: validJobId, turnIndex: 0, isHostSupported: true))
+            isFailed: true, hasAnswer: true, jobId: validJobId, turnIndex: 0, isHostSupported: true,
+            failure: ""))
     #expect(
         !OwnerVoiceRecovery.canConfirmSpokenRefusal(
-            isFailed: false, hasAnswer: false, jobId: validJobId, turnIndex: 0, isHostSupported: true))
+            isFailed: false, hasAnswer: false, jobId: validJobId, turnIndex: 0, isHostSupported: true,
+            failure: ""))
     #expect(
         !OwnerVoiceRecovery.canConfirmSpokenRefusal(
-            isFailed: true, hasAnswer: false, jobId: validJobId, turnIndex: 0, isHostSupported: false))
+            isFailed: true, hasAnswer: false, jobId: validJobId, turnIndex: 0, isHostSupported: false,
+            failure: ""))
 }
 
 @Test func pendantInlineActionShowsOnlyForOwnerGuesses() {

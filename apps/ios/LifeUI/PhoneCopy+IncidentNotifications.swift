@@ -35,6 +35,9 @@ extension PhoneCopy {
         /// Pendant storage low body.
         public static let pendantStorageLowBody: String =
             "It stops recording when full. Keep it near your iPhone so it can sync."
+        /// Pendant storage low body, for a pendant that records over its oldest audio when full (Omi).
+        public static let pendantStorageLowReplacingBody: String =
+            "When full, new audio replaces the oldest. Keep it near your iPhone so it can sync."
         /// Phone storage low title.
         public static let phoneStorageLowTitle: String = "iPhone storage almost full"
         /// Phone storage low body.

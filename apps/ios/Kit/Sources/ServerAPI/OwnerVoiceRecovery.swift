@@ -457,7 +457,7 @@ public enum OwnerVoiceRecovery {
         jobId: String?,
         turnIndex: Int?,
         isHostSupported: Bool,
-        failure: String = ""
+        failure: String
     ) -> Bool {
         guard isHostSupported, let jobId, let turnIndex,
             isSpokenVoiceRefusal(isFailed: isFailed, hasAnswer: hasAnswer, hasTurn: true, failure: failure)

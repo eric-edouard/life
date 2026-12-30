@@ -22,7 +22,7 @@ extension SettingsAlert {
     ///   - didNotHold: it is back within a week of its fix (`SettingsRepairs`).
     func words(
         lastSeen: Date? = nil, window: FinishStage.State? = nil, didNotHold: Bool = false,
-        backup: ListedSetupStep? = nil, pendant: DeviceKind = .limitless
+        backup: ListedSetupStep?, pendant: DeviceKind
     ) -> Words {
         var words = words(lastSeen: lastSeen, backup: backup, pendant: pendant)
         if didNotHold { words.line = Self.didNotHold + words.line }
@@ -230,11 +230,10 @@ struct SettingsAlertCard: View {
 
     var body: some View {
         let window = alert.windowWaiting(in: settings.value)
-        let backup = settings.value?.setupSteps?.first { $0.id == "backup" }
         let pendant = CaptureStore.pairedKind
         let words = alert.words(
             lastSeen: requests.readConfirmedAt, window: window, didNotHold: repairs.didNotHold(alert, now: .now),
-            backup: backup, pendant: pendant)
+            backup: settings.value?.backupStep, pendant: pendant)
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             HStack(alignment: .top, spacing: Metrics.Spacing.m) {
                 SettingsAlertMark(size: Metrics.Settings.alertMark)
