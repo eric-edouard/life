@@ -21,6 +21,15 @@ import kotlinx.serialization.json.putJsonObject
 import org.junit.Test
 
 class SettingsPictures : Pictures() {
+    @Test fun codeAccess() = at("settings-code-access", "Security", "Codes and passwords stays separate from saved logins.", "security", Light, Wide) {
+        scrollTo("Codes and passwords")
+        tap("Codes and passwords")
+        see("Show codes and passwords")
+        see("Keep them ready")
+        back()
+        see("Saved logins")
+    }
+
     @Test fun home() = at("settings", "Settings", "All good, then the seven areas.", "", Light, life = { withSetup("backup" to "done") }) { see("All good") }
 
     @Test fun alert() = at("settings-alert", "Settings, something stopped", "One card in place of the title, its fix and its way out; what waits behind it on one line.", "", Light, Dark, LargeText, Wide, life = ::withAlerts) {

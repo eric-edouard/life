@@ -257,6 +257,7 @@ internal fun SecurityArea(app: App) {
             }
         }
         SettingsRow("Unlock from phone", unlockDetail) { app.pages.open(UnlockPage) }
+        SettingsRow(app, SettingsPath.Codes, "Codes and passwords", "From your messages")
         SettingsRow(app, SettingsPath.Vault, "Saved logins", savedLoginsDetail)
         SettingsRow(app, SettingsPath.Privacy(PrivacyPage.ConnectedApps), "Connected apps", connectedAppsLine(view.pairedApps))
         val plugins = view.plugins

@@ -73,6 +73,7 @@ struct SettingsPageView: View {
         case .preferences: PreferencesPage()
         case .learnedSkill(let id): LearnedSkillPage(id: id)
         case .preference(let key): PreferenceDetailPage(key: key)
+        case .codes: OwnerCodesPage()
         case .vault: SavedLoginsPage()
         case .updates: UpdatesPage()
         case .ownerVoice: HeyLifePage()
@@ -126,7 +127,7 @@ extension SettingsPath {
             .speechToText, .recordingPrivacy, .newVoices:
             .pendant
         case .phone, .textAndSpacing: .phone
-        case .privacy(.connectedApps), .vault: .security
+        case .privacy(.connectedApps), .vault, .codes: .security
         case .privacy, .profile, .goalEdit, .addLanguage: .privacy
         case .computerSleep, .rememberedScreen, .computerSetup, .connectionAndSetup, .connectionDetails, .updates,
             .developer:

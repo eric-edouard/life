@@ -43,6 +43,11 @@ test("the two hosts agree across checkout line endings and reject individual sto
       "STORE_VERSION = 1",
     ],
     [
+      "apps/server/src/host/backups/code-save-schema.ts",
+      "deleted:",
+      "removed:",
+    ],
+    [
       "apps/server/src/host/connector/activity-binding.ts",
       "receipts:",
       "claims:",

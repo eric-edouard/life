@@ -727,6 +727,7 @@ public struct ChatMessage: Decodable, Sendable, Equatable, RunItem {
     public let sender: Sender?
     public let kind: Kind
     public let text: String
+    public let cut: Bool?
     public let edited: Edited?
     public let deleted: Deleted?
     public let replyTo: ReplyTo?

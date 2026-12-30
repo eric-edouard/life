@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { createDecipheriv, createHmac } from "node:crypto";
 import {
   chmodSync,
   cpSync,
@@ -20,6 +21,7 @@ import { sha256Of } from "../../core/hash";
 import { releasePath, takeOwned } from "../../core/lock";
 import { MACHINE_DIR, WINDOWS } from "../../core/platform";
 import * as secret from "../../core/secret";
+import { setSettings, settings } from "../../core/settings";
 import { OWNER_WRITES } from "../../core/write-allowlists";
 import { nightly } from "../night/nightly";
 import {
@@ -31,6 +33,7 @@ import {
 import { appAnswer } from "../status/app-answer";
 import { supervisorOf } from "../windows/supervisor-loop";
 import { backup } from "./backup";
+import { changeCodeSaves, codeSavesPath, readCodeSaves } from "./code-saves";
 import { stage } from "./export";
 import type { MoveDeps } from "./move";
 import {
@@ -47,6 +50,7 @@ import {
 } from "./move";
 import {
   checkHostTakeover,
+  clearMoveGate,
   hostIdPath,
   isMoveParked,
   isMovePreparing,
@@ -62,7 +66,7 @@ import {
 import { readMoveReceipt } from "./move-receipt";
 import { restoreFromMove } from "./move-restore";
 import { beginMoveSwap } from "./move-swap";
-import type { Install } from "./restore";
+import { type Install, restore } from "./restore";
 
 const temps: string[] = [];
 const makeTemp = (prefix = "life-move-") => {
@@ -251,6 +255,58 @@ function makeFakeResticExec(opts: {
   return { calls, fakeExec };
 }
 
+// Release the simulated writer only when Move actually waits for it under its gate.
+function holdSave(machine: string, gated: (dir: string) => boolean) {
+  const path = join(machine, "code-saves.lock");
+  const owner = takeOwned(path);
+  if (owner === null) throw new Error("Missing test lock");
+  let drained = false;
+  const wait = spyOn(Atomics, "wait").mockImplementation(() => {
+    drained = gated(machine);
+    releasePath(path, owner);
+    wait.mockRestore();
+    return "ok";
+  });
+  return () => {
+    wait.mockRestore();
+    expect(drained).toBe(true);
+  };
+}
+
+test("a restoring, parked or taken-over host refuses new saves", () => {
+  const state = makeTemp();
+  const machine = makeTemp();
+  const repo = join(makeTemp(), "restic");
+  const save = () =>
+    changeCodeSaves(
+      { vault: "a".repeat(64), remove: "b".repeat(32) },
+      state,
+      machine
+    );
+  writeMoveGate("restoring", machine);
+  expect(save).toThrow();
+  clearMoveGate("restoring", machine);
+  writeFileSync(parkedStatePath(machine), "damaged");
+  expect(save).toThrow();
+  rmSync(parkedStatePath(machine));
+  const before = settings().backup;
+  try {
+    setSettings({ backup: { password: "printf synthetic", repository: repo } });
+    writeActiveHostLease(repo, {
+      hostId: "other-computer-9999",
+      platform: "win32",
+      state: "active",
+      updatedAt: "2026-12-25T17:00:00.000Z",
+      version: 1,
+    });
+    expect(save).toThrow();
+    expect(isMoveParked(machine)).toBe(true);
+    expect(readCodeSaves(state)).toBeNull();
+  } finally {
+    setSettings({ backup: before ?? null });
+  }
+});
+
 describe("discoverMoveSources & locateExportRoot", () => {
   test("discovers existing restic repos across cloud + custom folders and reads lease without password", () => {
     const cloud = makeTemp("life-cloud-");
@@ -409,13 +465,16 @@ describe("prepareMove & resumeMove", () => {
     let voiceStopped = false;
     const { fakeExec } = makeFakeResticExec({ validKey: "pw" });
 
+    const drained = holdSave(machineDir, isMovePreparing);
     const prepared = await prepareMove({
-      backup: () =>
-        Promise.resolve({
+      backup: () => {
+        drained();
+        return Promise.resolve({
           at: "2026-12-25T17:00:00.000Z",
           snapshotId: "life-snap-999",
           state: "ok",
-        }),
+        });
+      },
       exec: fakeExec,
       isBackupReady: () => Promise.resolve(true),
       machineDir,
@@ -1214,6 +1273,12 @@ describe("restoreFromMove", () => {
       voiceExportDir: voiceExport,
     });
 
+    const originalSaves = JSON.stringify(
+      { records: [], deleted: [], vault: "a".repeat(64) },
+      null,
+      2
+    );
+    secret.writePrivate(codeSavesPath(install.state), originalSaves);
     // 1. Simulate failure AFTER partial state write & during Voice import -> full rollback.
     await expect(
       restoreFromMove(
@@ -1253,6 +1318,9 @@ describe("restoreFromMove", () => {
       )
     ).rejects.toThrow(/simulated voice import boom/);
 
+    expect(readFileSync(codeSavesPath(install.state), "utf8")).toBe(
+      originalSaves
+    );
     // Verify complete rollback: old data, old state, old voice, AND all nested secrets intact.
     expect(readFileSync(join(install.data, "marker.txt"), "utf8")).toBe(
       "old-macbook-data"
@@ -1451,6 +1519,167 @@ describe("restoreFromMove", () => {
       "fresh-data"
     );
     expect(readActiveHostLease(repo)?.state).toBe("active");
+  });
+
+  test("a native encrypted save survives export, fresh Move and divergent parked return", async () => {
+    const sourceMachine = makeTemp();
+    const key = Buffer.alloc(32, 7);
+    const vault = createHmac("sha256", key)
+      .update("life-vault-id-v1")
+      .digest("hex");
+    // Swift VaultRecovery.seal output from the synthetic interoperability test.
+    const save = {
+      id: "a096d76a3874428b89cedd6d5e01b653",
+      sealed:
+        "K6uIyKOQwoHZLyPNIPWvrGSbw932Ct9fQFhC07/WIV8WwlTy+TnBNBRhQduSj00TYPozrq3NoE0rxoKjzkmd4WZbUpUFOc0c/X6gNk2TpZmt+aJTE8r1nj0Lu7nCxjSGUKasx55EE0NdtgbyHyISFhZHFki43fIM2ltJooarNLPb5jQtdYUGImcFQiLdOCuG0MXeQJxq4Qj9xEr+EbFBuXtbI8veYtR3Kz4XoHIS02KbmmpTQ3jTfF4KKeZk19JK8IQ0Wu6rsgXbj+3D4+/oCjST/6A=",
+    };
+    const deletedHere = "1".repeat(32);
+    const deletedThere = "2".repeat(32);
+    const staged = makeTemp();
+    const older = makeTemp();
+    await stage(older);
+    try {
+      changeCodeSaves({ vault, save }, undefined, sourceMachine);
+      changeCodeSaves(
+        { vault, save: { ...save, id: deletedHere } },
+        undefined,
+        sourceMachine
+      );
+      changeCodeSaves(
+        { vault, remove: deletedThere },
+        undefined,
+        sourceMachine
+      );
+      await stage(staged);
+    } finally {
+      rmSync(codeSavesPath(), { force: true });
+    }
+    const stagedText = readFileSync(
+      codeSavesPath(join(staged, "state")),
+      "utf8"
+    );
+    for (const text of [
+      "synthetic802",
+      "wifi",
+      "msg:",
+      key.toString("base64url"),
+    ])
+      expect(stagedText).not.toContain(text);
+    function fresh() {
+      const root = makeTemp();
+      return {
+        archive: join(root, "archive"),
+        data: join(root, "data"),
+        state: join(root, "state"),
+      };
+    }
+    function open(state: string, recipient: Buffer) {
+      const record = readCodeSaves(state)?.records.find(
+        (r) => r.id === save.id
+      );
+      if (!record) throw new Error("Missing synthetic record");
+      const data = Buffer.from(record.sealed, "base64");
+      const cipher = createDecipheriv(
+        "aes-256-gcm",
+        recipient,
+        data.subarray(0, 12)
+      );
+      cipher.setAAD(Buffer.from(`life-vault-v1/${record.id}`));
+      cipher.setAuthTag(data.subarray(-16));
+      return Buffer.concat([
+        cipher.update(data.subarray(12, -16)),
+        cipher.final(),
+      ]).toString("utf8");
+    }
+    const target = fresh();
+    await restore(staged, target);
+    expect(open(target.state, key)).toContain("synthetic802");
+    expect(() => open(target.state, Buffer.alloc(32, 1))).toThrow();
+    const leftover = fresh();
+    changeCodeSaves({ vault, save }, leftover.state, sourceMachine);
+    await expect(restore(older, leftover)).rejects.toThrow(
+      "holds another file"
+    );
+    expect(open(leftover.state, key)).toContain("synthetic802");
+    for (const parked of [false, true]) {
+      const cloud = makeTemp();
+      const repo = repositoryPathOf(cloud);
+      mkdirSync(repo, { recursive: true });
+      writeFileSync(join(repo, "config"), "{}");
+      const machineDir = makeTemp();
+      const install = fresh();
+      const local = "3".repeat(32);
+      if (parked) {
+        changeCodeSaves(
+          { vault, save: { ...save, id: local } },
+          install.state,
+          machineDir
+        );
+        changeCodeSaves(
+          { vault, save: { ...save, id: deletedThere } },
+          install.state,
+          machineDir
+        );
+        changeCodeSaves(
+          { vault, remove: deletedHere },
+          install.state,
+          machineDir
+        );
+        writeParkedState(
+          {
+            hostId: readOrCreateHostId(machineDir),
+            parkedAt: "2026-12-25T16:00:00.000Z",
+            repository: repo,
+            version: 1,
+          },
+          machineDir
+        );
+      }
+      const { fakeExec } = makeFakeResticExec({
+        lifeExportDir: staged,
+        validKey: "synthetic-backup",
+      });
+      const retry = () =>
+        restoreFromMove(
+          { folder: cloud, key: "synthetic-backup" },
+          {
+            exec: fakeExec,
+            install,
+            isSetUp: () => parked,
+            machineDir,
+            platform: "darwin",
+            resticBin: "restic",
+            startVoiceAfterRestore: false,
+          }
+        );
+      const checkConflict = async () => {
+        changeCodeSaves({ vault, save }, install.state, machineDir);
+        const original = readFileSync(codeSavesPath(install.state));
+        await expect(retry()).rejects.toThrow("Cannot combine encrypted saves");
+        expect(readFileSync(codeSavesPath(install.state))).toEqual(original);
+      };
+      const aside = join(dirname(install.state), ".importing-stopped");
+      if (parked) {
+        cpSync(install.state, aside, { recursive: true });
+        rmSync(codeSavesPath(install.state));
+      } else {
+        await checkConflict();
+        rmSync(codeSavesPath(install.state));
+        secret.writePrivate(codeSavesPath(aside), stagedText);
+      }
+      const drained = holdSave(machineDir, isMoveRestoring);
+      await retry();
+      drained();
+      expect(open(install.state, key)).toContain("synthetic802");
+      expect(() => open(install.state, Buffer.alloc(32, 1))).toThrow();
+      const merged = readCodeSaves(install.state);
+      expect(merged?.records.map((r) => r.id).sort()).toEqual(
+        [parked ? local : deletedHere, save.id].sort()
+      );
+      expect(merged?.deleted.sort()).toEqual(
+        parked ? [deletedHere, deletedThere] : [deletedThere]
+      );
+    }
   });
 
   async function parkedReturn(withVoice: boolean) {

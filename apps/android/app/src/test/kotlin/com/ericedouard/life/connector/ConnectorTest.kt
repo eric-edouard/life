@@ -1,5 +1,10 @@
 package com.ericedouard.life.connector
 
+import com.ericedouard.life.messaging.readCodeSaves
+import com.ericedouard.life.messaging.changeCodeSaves
+import com.ericedouard.life.messaging.CodeSaves
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okhttp3.MediaType.Companion.toMediaType
 import com.ericedouard.life.PairLink
 import com.ericedouard.life.LifePairing
 import com.ericedouard.life.answers.ActionFailure
@@ -169,6 +174,29 @@ class ConnectorTest {
 
     @Test fun aWrongCodeIsSaid() {
         assertThrows(LifeError.WrongCode::class.java) { LifeOAuth().pair(LifePairing(life.origin, "ZZZ999")) }
+    }
+
+    @Test fun codeSavesRefreshAndAcceptAnEmptyHost() = runBlocking {
+        val credentials = life.pair()
+        life.accessToken = "access-2"
+        val http = LifeOAuth.defaultHttp.newBuilder().addInterceptor { chain ->
+            val request = chain.request()
+            if (request.url.encodedPath != "/code-saves") return@addInterceptor chain.proceed(request)
+            val status = when {
+                request.header("authorization") != "Bearer access-2" -> 401
+                request.method == "GET" -> 200
+                else -> 413
+            }
+            val text = if (status == 413) "Encrypted saves are full" else "null"
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(status).message("Synthetic").body(text.toResponseBody("text/plain".toMediaType()))
+                .header("content-type", "text/plain").build()
+        }.build()
+        val api = LifeAPI(MCPClient(FakeLife.Memory(credentials), http = { http }), credentials.pairingId)
+        assertEquals(null, api.readCodeSaves())
+        assertEquals(1, life.refreshes)
+        val full = runCatching { api.changeCodeSaves(CodeSaves.Change("synthetic", remove = "test")) }.exceptionOrNull()
+        assertEquals(413, (full as LifeError.Failed).status)
     }
 
     @Test fun refreshesOnceAfterA401() = runBlocking {

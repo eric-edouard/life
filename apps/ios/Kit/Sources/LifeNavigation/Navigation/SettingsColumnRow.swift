@@ -137,7 +137,7 @@ public enum SettingsColumnRow: String, CaseIterable, Hashable, Sendable, Identif
             .preferences
         case .plugins, .plugin, .pluginVoice:
             .plugins
-        case .vault:
+        case .vault, .codes:
             .security
         case .updates, .computerSleep, .rememberedScreen, .connectionAndSetup, .computerSetup, .connectionDetails,
             .speechToText, .recordingPrivacy, .newVoices:

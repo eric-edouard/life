@@ -4,7 +4,9 @@ import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -24,6 +26,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.time.Instant
+import java.nio.file.Files
 
 /** An open chat over the real client and a made-up Life: the iPhone's `ChatPageStoreTests`, for what this app reads. */
 class ChatPageModelTest {
@@ -32,6 +35,85 @@ class ChatPageModelTest {
     private val client = MCPClient(store)
     private val api = { store.held?.let { LifeAPI(client, it.pairingId) } }
     private val chat = ChatPageModel(api, ChatTarget(chat = CHAT))
+
+    @Test fun codesKeepOnlyConfirmedCopiesThroughHideRevocationAndRestart() = runBlocking {
+        val root = Files.createTempDirectory("vault-controller").toFile()
+        val copies = MessageVaultTest.SyntheticKey()
+        val linked = MessageVaultTest.SyntheticKey()
+        val id = checkNotNull(api()).pairingId
+        val folder = root.resolve("message-vault")
+        val vault = MessageVault(folder, id, linked) { true }
+        val secret = ChatMessage("msg:whatsapp|whatsapp:test/1", "chat:whatsapp|test", Instant.EPOCH, text = "Password: syntheticviolet", cut = false)
+        val header = PageChat(merged = listOf(PageChat.Member(secret.chat, ChatRow.Newest(secret.id, secret.at))),
+            name = "Test", personNotify = PageChat.PersonNotify("person:test"))
+        val page = ChatPageRead(header, listOf(secret), null, null, true, ReadThrough())
+        val recovery = VaultRecovery()
+        val file = root.resolve("code-copies/records")
+        val journal = VaultCopies.enroll(recovery, copies, file)
+        val message = VaultMessage(secret.id, secret.chat, secret.at, null, null, VaultMessage.Kind.Password, "syntheticviolet")
+        val record = recovery.seal(message, Instant.now())
+        val host = CodeSaves(recovery.identity, listOf(CodeSaves.Record(record)), emptyList())
+        journal.reconcile(host, recovery)
+        journal.prepare(recovery.seal(message, Instant.now()), record.id, recovery)
+        journal.write(file)
+        val offline = java.util.concurrent.atomic.AtomicBoolean()
+        life.route("/code-saves") { exchange ->
+            when {
+                offline.get() -> exchange.answer(503)
+                exchange.requestMethod == "GET" -> exchange.answer(200, Json.encodeToString(host))
+                else -> exchange.answer(413, "Encrypted saves are full", "text/plain")
+            }
+        }
+        fun controller() = OwnerCodes(this, api, root, com.ericedouard.life.cards.OwnerPrompt(), Chats(api) { false },
+            deviceKey = { if (it.startsWith("copies.")) copies else linked },
+            newSession = { pairing ->
+                VaultSession(this, pairing, api, MessageVault(folder, pairing, linked) { true }, VaultSession.Visit({ 1L }) { true })
+            })
+        val codes = controller()
+        val restarted = controller()
+        try {
+            vault.enable()
+            vault.capture(page, checkNotNull(vault.ticket()))
+            val hidden = setOf("person:test")
+            codes.updateHidden(hidden)
+            codes.pair()
+            assertEquals(1, codes.items.size)
+            codes.updateHidden(hidden)
+            assertTrue(codes.items.isEmpty())
+            codes.open()
+            assertTrue(codes.unlocked && codes.pending && codes.failure?.contains("full") == true)
+            val saved = codes.items.single()
+            codes.updateHidden(hidden)
+            assertTrue(codes.unlocked && saved.record != null)
+            codes.open(saved)
+            assertEquals("syntheticviolet", codes.revealed?.value)
+            offline.set(true)
+            codes.open(showKey = true)
+            assertNotNull(codes.recoveryCode)
+            codes.open(acknowledged = true)
+            assertNull(codes.recoveryCode)
+            codes.revoke()
+            restarted.pair()
+            restarted.open()
+            assertTrue(!restarted.unlocked && restarted.items.isEmpty())
+            store.save(checkNotNull(store.held).copy(pairingId = "new"))
+            restarted.pair()
+            restarted.toggle()
+            assertTrue(restarted.enabled && restarted.items.isEmpty())
+            offline.set(false)
+            restarted.open()
+            assertTrue(restarted.pending && restarted.items.size == 1)
+            offline.set(true)
+            restarted.open(remove = true)
+            assertFalse(restarted.pending)
+            restarted.open(saved, remove = true)
+            assertTrue(restarted.unlocked && restarted.items.isEmpty())
+        } finally {
+            codes.lock()
+            restarted.lock()
+            root.deleteRecursively()
+        }
+    }
 
     @After fun stop() = life.close()
 
@@ -49,6 +131,65 @@ class ChatPageModelTest {
             val range = at("before")?.let { it - 30..<it } ?: at("after")?.let { it + 1..it + 30 } ?: at("around")?.let { it - 15..it + 15 } ?: (newest - 29..newest)
             page(range.first.coerceAtLeast(1)..range.last.coerceAtMost(newest))
         }
+    }
+
+    @Test fun vaultReadsOnlyOpenVisiblePagesAndChecksOriginalByReference() = runBlocking {
+        val root = Files.createTempDirectory("vault-chat").toFile()
+        try {
+            val vault = MessageVault(root, checkNotNull(api()).pairingId, MessageVaultTest.SyntheticKey()) { true }
+            val session = coroutineScope {
+                val active = VaultSession(this, checkNotNull(api()).pairingId, api, vault)
+                active.start(enroll = true)
+                chat.vaultCapture = active::capture
+                life.answer = { page(1..1, mapOf(1 to mapOf("text" to JsonPrimitive("Gate code: 4512"), "cut" to JsonPrimitive(false)))) }
+                chat.seed(checkNotNull(api()).readChatPage(ChatTarget(chat = CHAT)))
+                assertTrue(vault.rows().isEmpty())
+                chat.open()
+                active
+            }
+            val row = session.rows().single()
+            val shown = session.open(row).message
+            assertEquals(id(1), shown.id)
+            assertTrue(shown.value == "4512")
+            assertEquals(id(1), words("around").last())
+            assertFalse(life.bodies.any { it.contains("4512") })
+            chat.vaultCapture = { error("must not dispatch in hidden mode") }
+            chat.showsHidden = true
+            chat.refresh()
+            chat.close()
+            store.held = null
+            assertTrue(runCatching { session.open(row) }.isFailure)
+            session.stop(forget = true)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test fun vaultFollowsVisiblePagesOnly() = runBlocking {
+        paged()
+        chat.open(around = id(50))
+        val captured = mutableListOf<String>()
+        chat.vaultCapture = { { reply -> captured.addAll(reply.messages.map { it.id }) } }
+        chat.readEarlier()
+        assertEquals((5..34).map { id(it) }.toSet(), captured.toSet())
+        captured.clear()
+        chat.readLater()
+        assertEquals((66..95).map { id(it) }.toSet(), captured.toSet())
+        captured.clear()
+        val requested = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val resume = java.util.concurrent.CountDownLatch(1)
+        life.answer = {
+            requested.complete(Unit)
+            check(resume.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            page(96..100)
+        }
+        coroutineScope {
+            launch { chat.readLater() }
+            kotlinx.coroutines.withTimeout(5000) { requested.await() }
+            chat.close()
+            resume.countDown()
+        }
+        assertTrue(captured.isEmpty())
     }
 
     @Test fun olderPagesGoOverWhatIsHeldUpToTheStart() = runBlocking {

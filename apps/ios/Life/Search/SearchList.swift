@@ -43,6 +43,7 @@ struct SearchList: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                ForEach(messaging.codes.matching(search.query)) { LockedCodeLink(item: $0) }
                 if words.isEmpty {
                     if !isTyping { before }
                 } else {
@@ -58,7 +59,7 @@ struct SearchList: View {
             .readingWidth()
         }
         .scrollDismissesKeyboard(.immediately)
-        .overlay { middle }
+        .overlay { if messaging.codes.matching(search.query).isEmpty { middle } }
         .onChange(of: words) { kept = nil }
         .onChange(of: people.value, initial: true) {
             party = Dictionary(

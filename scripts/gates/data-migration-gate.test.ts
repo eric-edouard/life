@@ -159,6 +159,7 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     const requiredDurable = [
       ...recordFiles,
       "apps/server/src/core/settings.ts",
+      "apps/server/src/host/backups/code-save-schema.ts",
       "apps/server/src/core/settings-schema.ts",
       "apps/server/src/agent-service-reads/agent-service-schema.ts",
       "apps/server/src/agent-service-reads/agent-service-shape.ts",

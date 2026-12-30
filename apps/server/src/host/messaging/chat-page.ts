@@ -579,6 +579,7 @@ function shownOf(
     const msgId = messageRefOf(stream.source, shown.id);
     const translation = translations.get(msgId);
     const annotations = annotationsByMessage.get(msgId) ?? [];
+    const cut = isChatMessageCut(stream.source, shown.id, fold.deletions);
     const addresses = addressesIn(shown.text);
     return [
       {
@@ -587,6 +588,7 @@ function shownOf(
         at: shown.at,
         call: shown.call,
         chat,
+        cut,
         deleted: shown.deleted,
         delivery: deliveryOf(read),
         edited: shown.edited,
@@ -609,12 +611,7 @@ function shownOf(
         text: shown.text,
         ...(translation ? { translation } : {}),
         unavailable: shown.unavailable ?? null,
-        voice: voiceOf(
-          shown,
-          isChatMessageCut(stream.source, shown.id, fold.deletions),
-          texts,
-          facts
-        ),
+        voice: voiceOf(shown, cut, texts, facts),
       },
     ];
   });

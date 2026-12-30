@@ -41,6 +41,7 @@ import java.time.Instant
 
 @Composable
 internal fun SearchList(
+    lockedCodes: @Composable (String) -> Unit,
     store: SearchStore, thread: ThreadModel, contacts: People, hidden: HiddenInLife?, settings: SettingsView?, pictures: ChatPictures,
     toasts: Toasts,
     padding: PaddingValues,
@@ -115,9 +116,8 @@ internal fun SearchList(
     }
     Box(Modifier.fillMaxSize().padding(padding).padding(top = toastRoom), contentAlignment = Alignment.Center) {
         // Words are in the field and nothing is up yet: what stands before a search is for an empty field.
-        if (words.isEmpty() && typed.isNotEmpty()) return@Box
         val before = if (words.isEmpty()) recent.opened.isEmpty() && recent.searched.isEmpty() else board.tokens.isEmpty()
-        if (before) {
+        if (before && typed.isEmpty()) {
             Statement("Search your life", "People, projects, matters, mail, notes, photos and what was said out loud.")
             return@Box
         }
@@ -141,6 +141,8 @@ internal fun SearchList(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = if (words.isNotEmpty() && board.sections.isEmpty()) Arrangement.Center else Arrangement.Top,
                 ) {
+                    if (typed.isNotEmpty()) item { lockedCodes(typed) }
+                    if (words.isEmpty() && typed.isNotEmpty()) return@LazyColumn
                     if (words.isEmpty()) {
                         if (recent.opened.isNotEmpty()) item { Heading("Opened last", "Clear", store::clearHistory) }
                         items(recent.opened) { opened ->

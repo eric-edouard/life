@@ -31,6 +31,7 @@ import {
 import { storeFiles } from "../../voice-server/voice-store";
 import { isEmpty } from "../setup/init";
 import { migrateStagedRestore } from "../updates/startup-admission";
+import { codeSavesPath } from "./code-saves";
 import type { Manifest } from "./export";
 import {
   EMBEDDED_T3_IN_EXPORT,
@@ -406,7 +407,11 @@ async function refusal(dir: string, m: Manifest, to: Install) {
     throw new Error(`${to.data} is not empty: nothing was changed`);
   }
   // Even an install mark absent from the export must not already exist.
-  for (const file of [SETTINGS, ...Object.values(storeFiles())]) {
+  for (const file of [
+    SETTINGS,
+    codeSavesPath(),
+    ...Object.values(storeFiles()),
+  ]) {
     const path = pathIn(LIFE_STATE_DIR, file);
     const at = join(to.state, path);
     if (existsSync(at) && !m.files.some((f) => f.path === `state/${path}`)) {

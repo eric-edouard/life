@@ -113,6 +113,11 @@ struct SecurityPage: View {
             id: AID.settingsRow(SettingsMap.unlockFromPhone),
             zooming: { door.open(.computerUnlock, zoom: .from($0)) }
         )
+        SettingsRowButton(
+            title: "Codes and passwords", detail: "From your messages",
+            mark: .key, id: AID.settingsRow("codes"),
+            zooming: { door.openSettings(.codes, zoom: .from($0)) }
+        )
         let logins = life.savedLogins.list().count + (life.isMacPasswordKept ? 1 : 0)
         SettingsRowButton(
             title: "Saved logins",

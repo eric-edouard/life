@@ -59,6 +59,7 @@ import {
   resolveResticBinary,
   runResticBackupAndTag,
 } from "./backup";
+import { drainCodeSaves } from "./code-saves";
 import {
   cancelRelayTransferBestEffort,
   collectMoveHandoff,
@@ -717,6 +718,7 @@ export async function prepareMove(
   writeMoveGate("preparing", machineDir);
   let committed = false;
   try {
+    drainCodeSaves(machineDir);
     emitMoveProgress(deps, 0, "quiescing", "Stopping background services");
     await quiesceHostWriters(deps);
     await waitForMemoryLockFree(

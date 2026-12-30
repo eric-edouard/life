@@ -96,6 +96,9 @@ struct AnswerView: View {
                             .environment(\.openURL, OpenURLAction { handleLink($0, in: i) })
                             .disabled(isLive)
                             .allowsHitTesting(!isLive)
+                        if !isLive, let messaging {
+                            ForEach(messaging.codes.cited(in: text)) { LockedCodeLink(item: $0) }
+                        }
                         if !isLive, let ref = unfolded[i] {
                             LinkUnfold(ref: ref, allowsVisual: allowsVisual).id(ref).transition(Motion.appears)
                         }

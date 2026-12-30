@@ -583,6 +583,7 @@ class App(application: Application) : AndroidViewModel(application) {
         draftEdits.onBackground()
         thread.wentToBackground()
         tray.left()
+        codes.lock()
         if (hidden.resetForBackground()) {
             pages.closeAll()
         } else {
@@ -652,6 +653,9 @@ class App(application: Application) : AndroidViewModel(application) {
     ) {
         store.settings.phone.value.messagingRows == PhoneSettings.MessagingRows.Person
     }.resetWith { forget() }
+    internal val codes = com.ericedouard.life.messaging.OwnerCodes(
+        viewModelScope, store::api, application.noBackupFilesDir, store.ownerPrompt, chats,
+    ).resetWith { disconnect() }
     val laterVersion = LaterVersion(installedVersion(application), store::api).resetWith { forget() }
     val hostUpdates = store.hostUpdates { laterVersion.offered }.resetWith { forget() }
         .also { updates -> store.isUpdatingComputerCheck = { updates.isUpdatingComputer } }
@@ -703,6 +707,23 @@ class App(application: Application) : AndroidViewModel(application) {
     /** Whether the app's own window has the focus: a sheet, a dialog or a menu is a window of its own and takes it. */
     var hasWindowFocus = false
     init {
+        chats.invalidateCode = codes::invalidate
+        viewModelScope.launch {
+            snapshotFlow { thread.outOfReachReason }.collect {
+                if (it == com.ericedouard.life.connector.OutOfReachReason.UnknownPhone) codes.revoke()
+            }
+        }
+        viewModelScope.launch {
+            store.pairing.status.collect { status ->
+                codes.pair(!status.isPairedWithLife && Half.Life !in status.unknown)
+                hiddenInLife?.let { codes.updateHidden(it.chatRefs + it.personRefs) }
+            }
+        }
+        viewModelScope.launch {
+            snapshotFlow { hiddenInLife }.collect { hidden ->
+                hidden?.let { codes.updateHidden(it.chatRefs + it.personRefs) }
+            }
+        }
         store.readScreenInFront = screenInFront
         store.stopInThread = stopInThread
         store.showInFront = showInFront
@@ -868,6 +889,7 @@ class App(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        codes.disconnect()
         pluginChat.forget()
         // Another one may have taken its place.
         if (store.readScreenInFront === screenInFront) store.readScreenInFront = null
@@ -898,6 +920,7 @@ class App(application: Application) : AndroidViewModel(application) {
         val computer = store.pairing.load()?.endpoint?.let { it.macLink?.mac ?: it.origin }
         setup.begin(on = computer)
         forget(kept = PairPage)
+        viewModelScope.launch { codes.pair() }
         viewModelScope.launch { restoreThreadDictationRecovery() }
         viewModelScope.launch { store.settingsModel.refresh() }
         viewModelScope.launch { readLook() }
@@ -1157,6 +1180,11 @@ class App(application: Application) : AndroidViewModel(application) {
             val api = store.api() ?: return@launch toasts.say("Life isn’t reachable right now.")
             try {
                 api.changeHiddenInLife(ChatMarksChange(target.scope, hiddenInLife = true))
+                when (target) {
+                    is HiddenInLifeTarget.Chat -> codes.invalidate(setOf(target.ref))
+                    is HiddenInLifeTarget.Person -> codes.invalidate(setOf(target.ref))
+                    is HiddenInLifeTarget.Matter -> Unit
+                }
                 store.clearDeliveredNotifications()
                 store.settingsModel.refresh()
                 hidden.afterHide()
