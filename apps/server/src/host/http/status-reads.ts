@@ -310,7 +310,8 @@ export function createStatusReads(
         return text("activity delivery unavailable", 503);
       }
     })
-    .get("/:clientId", (c) =>
+    // Older voice workers treat the former GET as permission to send readable activity content.
+    .get("/status/:clientId", (c) =>
       Response.json(
         { paired: isPairedPhone(c.req.param("clientId")) },
         { headers: HEADERS }

@@ -263,6 +263,73 @@ restores. A rollback to a readable writer is unsafe. Repair forward with
 the encrypted reader and sender. Test outstanding work after rotation,
 restoration of an older voice snapshot, and loss of either endpoint.
 
+### Retire authorization for older voice writers
+
+The v1.7.0 voice process accepts a boolean from the same paired-phone
+read that the current host still serves. It can then send readable words
+to either destination. Replace that GET with one loopback-only
+`/paired-phones/status/:clientId` read for the current voice process.
+No alias. Keep both protected POST routes and the dedicated bearer.
+A missing route means temporarily unavailable, never revocation.
+Exercise the old request against the current host with a valid token,
+current paired and revoked reads, incorrect credentials, origin and host,
+the current client against an old host and a resumed current delivery
+after temporary refusal. Check the shared pendant status consumer too.
+Use the real v1.7.0 sender with synthetic destinations and intercepted
+transport. Verify no start, update or end escapes and pending work survives.
+
+This closes old voice with current host only. Before promotion also prove
+that the updater stops old processes and cannot automatically revert both
+writers after the first protected write. A complete machine restore
+including binaries and credentials cannot be detected from those same
+bytes. Distinguish that case from supported backup restore and test each
+available independent freshness source. Keep release held for unverified
+paths, including previously authorized in-flight sends.
+
+On 30 December a network-disabled probe loaded the v1.7.0 delivery
+module against the branch host, synthetic tokens and intercepted transport.
+Before retirement it sent start, update and end. Afterward the three
+checks yielded zero sends. With the same voice database, real host
+registration and current sender, the next flush sent one encrypted end.
+The decrypted answer matched and a second flush sent nothing. Separate
+direct and relay tests simulated an older host returning 404 and recovered
+the pending end after registration. Windows handoff and failed shutdown
+tests passed, as did Mac job refresh and changed build tests. These are
+synthetic checks, not installed updater or device results.
+
+### Coordinated recovery
+
+Include both durable host writers, activity-binding.ts and activity-direct.ts,
+in the existing Mac and Windows rollback shape. Their receipts and enrollment
+counters are new private state. No conversion. Test that changing either
+file independently changes the packaged shape, including across line endings.
+Exercise startup with a changed shape and no other conversion, both before
+and after the recovery acknowledgment. Verify the supported move preserves
+the destination's private activity records and excludes older copies.
+Keep one active writer. No release script run, real restore or live writes.
+This covers the updater transaction and Life backups only. Keep independent
+restores of the entire machine and old processes as separate gates.
+
+### Promotion prerequisite
+
+Retire all running readable senders and drain their buffered attempts before
+declaring the protected path active. In particular, changing the relay first
+still lets a readable request reach it. Direct Apple sends bypass it. A
+phone-first update cannot stop the old host from using a stored token.
+Keep the host, voice worker, reader and relay together in the candidate.
+Check that a current phone has registered before expecting delivery.
+
+On Windows the supervisor waits for its children before handing off and
+restarts unchanged on failure. On a phone-driven Mac update the supervisor
+drains, then LifeProcesses.clear unloads jobs and waits for exit before
+handoff. A Mac desktop Sparkle install lacks that recovery transaction.
+Verify the old worker has stopped there too. A changed build refreshes the
+voice job arguments, but this alone cannot cancel a previously authorized
+request. Never start a restored old system online with old credentials.
+That whole-machine rollback bypasses Life's updater and backup exclusions.
+For recovery, first stop its jobs and install the protected build offline.
+Treat prior attempts as potentially exposed. Do not replay old buffers.
+
 ### Terminal retry and deletion
 
 Reuse the stored terminal snapshot and sequence on repeated typed or spoken

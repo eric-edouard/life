@@ -80,7 +80,7 @@ export type PairedClientCheck = (clientId: string) => Promise<ClientPairStatus>;
 const PAIRED_CHECK_TIMEOUT_MS = 2000;
 
 /**
- * Queries Life's loopback-only `GET /paired-phones/:clientId` endpoint behind its dedicated token.
+ * Queries Life's loopback-only `GET /paired-phones/status/:clientId` endpoint behind its dedicated token.
  * Fails closed (`"unavailable"`) when unconfigured, unreachable, timed out, or malformed.
  */
 export function lifePairedClientCheck({
@@ -97,7 +97,7 @@ export function lifePairedClientCheck({
   return async (clientId: string): Promise<ClientPairStatus> => {
     try {
       const res = await fetch(
-        `${base}/paired-phones/${encodeURIComponent(clientId)}`,
+        `${base}/paired-phones/status/${encodeURIComponent(clientId)}`,
         {
           headers: { authorization: `Bearer ${token}` },
           redirect: "error",

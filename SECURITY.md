@@ -953,7 +953,10 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   the phone: Apple, or Google, then refuses its token, which is dropped.
 - Encrypted Live Activity implementation on the development branch only. Existing released senders still expose
   the words described below. Do not mix them with the protected relay or assume that relay rejection prevented
-  disclosure. The protected host compresses each snapshot and encrypts it with AES-256-GCM using a separate
+  disclosure. The current host checks pairing at `GET /paired-phones/status/:clientId` and no longer
+  answers the old worker's authorization request. Stop old workers and drain authorized attempts before
+  switching. Restoring an entire old system with its credentials can restore readable sends.
+  The protected host compresses each snapshot and encrypts it with AES-256-GCM using a separate
   key for each paired phone. The push relay and Apple see the push token, topic, size, event, priority, generation,
   sequence, timing and fixed start alert. Only the phone and widget share the device-only activity Keychain group,
   readable after first unlock. The host stores a grant-bound key and token digests in private state
@@ -993,7 +996,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   (`LIFE`), never the shared phone `DEVICE` token. Revoking a paired phone (`revoke_paired_app` or `bun life pair
   revoke`) immediately deletes that phone's stored Live Activity tokens (and clears held ask words when no paired phone
   remains), and before every push delivery (start, update, finalization, retry, startup sweep, or completed-ask replay)
-  the voice server checks Life's loopback-only `GET /paired-phones/:clientId` behind a dedicated read-only token,
+  the voice server checks Life's loopback-only pairing status behind a dedicated read-only token,
   dropping revoked or unattributed tokens and failing closed if Life is unreachable. Pushes already handed to APNs
   before revocation cannot be recalled; if the voice server was unreachable at revoke time, cleanup stays pending and
   delivery remains blocked fail-closed until reachable.

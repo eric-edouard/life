@@ -76,6 +76,7 @@ for (const route of ["direct", "relay"])
     const sent: SealedActivityPush[] = [];
     let generation = 6;
     let registered = true;
+    let currentHost = true;
     let acceptedSequence = 0;
     const bodies: string[] = [];
     const hosts: string[] = [];
@@ -117,8 +118,14 @@ for (const route of ["direct", "relay"])
     );
     const intercept = async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = input instanceof Request ? input.url : input.toString();
-      if (url === `${endpoint}/paired-phones/phone`) {
-        if (init?.method !== "POST") return Response.json({ paired: true });
+      if (url === `${endpoint}/paired-phones/status/phone`)
+        return currentHost
+          ? Response.json({ paired: true })
+          : new Response(null, { status: 404 });
+      if (
+        url === `${endpoint}/paired-phones/phone` &&
+        init?.method === "POST"
+      ) {
         const request = z
           .object({
             token: z.string(),
@@ -201,8 +208,13 @@ for (const route of ["direct", "relay"])
         "update",
         "end",
       ]);
-      registered = false;
       const resumed = lifeActivityDelivery(env.db, sender(), options);
+      // A host without the current status route cannot authorize delivery or revoke the token.
+      currentHost = false;
+      expect((await resumed.flush(id)).taken).toBe(false);
+      expect(sent).toHaveLength(4);
+      currentHost = true;
+      registered = false;
       expect((await resumed.flush(id)).taken).toBe(false);
       expect(sent).toHaveLength(4);
       registered = true;

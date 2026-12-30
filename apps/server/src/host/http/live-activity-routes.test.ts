@@ -167,7 +167,7 @@ test("DELETE /live-activity-token clears only the authenticated paired phone's t
   expect(down.status).toBe(502);
 });
 
-test("GET /paired-phones/:clientId enforces loopback host, no Origin, and dedicated pairedPhoneCheckToken disjoint from localKey", async () => {
+test("GET /paired-phones/status/:clientId enforces loopback host, no Origin, and dedicated pairedPhoneCheckToken disjoint from localKey", async () => {
   const paired = new Set(["phone-a"]);
   const localSecret = "local-key-secret-value";
   const checkSecret = "paired-phone-check-secret";
@@ -193,8 +193,17 @@ test("GET /paired-phones/:clientId enforces loopback host, no Origin, and dedica
   );
   const url = (path: string) => `http://127.0.0.1:${LOCAL_PORT}${path}`;
 
+  // The old writer must hold its work even with valid credentials and a paired phone.
+  const retired = await app.request(url("/paired-phones/phone-a"), {
+    headers: {
+      authorization: `Bearer ${checkSecret}`,
+      host: `127.0.0.1:${LOCAL_PORT}`,
+    },
+  });
+  expect(retired.status).not.toBe(200);
+
   // Dedicated token reads paired status.
-  const resA = await app.request(url("/paired-phones/phone-a"), {
+  const resA = await app.request(url("/paired-phones/status/phone-a"), {
     headers: {
       authorization: `Bearer ${checkSecret}`,
       host: `127.0.0.1:${LOCAL_PORT}`,
@@ -203,19 +212,22 @@ test("GET /paired-phones/:clientId enforces loopback host, no Origin, and dedica
   expect(resA.status).toBe(200);
   expect(await resA.json()).toEqual({ paired: true });
 
-  const resRevoked = await app.request(url("/paired-phones/phone-gone"), {
-    headers: {
-      authorization: `Bearer ${checkSecret}`,
-      host: `127.0.0.1:${LOCAL_PORT}`,
-    },
-  });
+  const resRevoked = await app.request(
+    url("/paired-phones/status/phone-gone"),
+    {
+      headers: {
+        authorization: `Bearer ${checkSecret}`,
+        host: `127.0.0.1:${LOCAL_PORT}`,
+      },
+    }
+  );
   expect(resRevoked.status).toBe(200);
   expect(await resRevoked.json()).toEqual({ paired: false });
 
-  // localKey cannot open /paired-phones/:clientId; pairedPhoneCheckToken cannot open /status/integrations.
+  // localKey cannot open /paired-phones/status/:clientId; pairedPhoneCheckToken cannot open /status/integrations.
   expect(
     (
-      await app.request(url("/paired-phones/phone-a"), {
+      await app.request(url("/paired-phones/status/phone-a"), {
         headers: {
           authorization: `Bearer ${localSecret}`,
           host: `127.0.0.1:${LOCAL_PORT}`,
@@ -237,7 +249,7 @@ test("GET /paired-phones/:clientId enforces loopback host, no Origin, and dedica
   // Browser Origin and non-loopback Host are refused with 403.
   expect(
     (
-      await app.request(url("/paired-phones/phone-a"), {
+      await app.request(url("/paired-phones/status/phone-a"), {
         headers: {
           authorization: `Bearer ${checkSecret}`,
           host: `127.0.0.1:${LOCAL_PORT}`,
@@ -248,7 +260,7 @@ test("GET /paired-phones/:clientId enforces loopback host, no Origin, and dedica
   ).toBe(403);
   expect(
     (
-      await app.request(url("/paired-phones/phone-a"), {
+      await app.request(url("/paired-phones/status/phone-a"), {
         headers: {
           authorization: `Bearer ${checkSecret}`,
           host: "evil.example",
