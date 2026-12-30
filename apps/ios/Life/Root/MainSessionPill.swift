@@ -19,6 +19,7 @@ struct MainSessionPillHost: ViewModifier {
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.phoneLayout) private var phoneLayout
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     @State private var containerFrame: CGRect = .zero
     @State private var safeAreaTop: CGFloat = 0
 
@@ -110,12 +111,24 @@ struct MainSessionPill: View {
     let openModelSettings: () -> Void
     @Environment(OutsideThreadDoor.self) private var door
     @State private var plugin: PluginChatSession?
+    @State private var activeMenu: ActiveMenu?
+    @State private var browsingAccountId: String?
+    @State private var isSavingChoice = false
+    @State private var saveError: String?
+    @State private var optimisticModel: String?
+    @State private var optimisticEffortFraction: Double?
+
+    private enum ActiveMenu: Equatable {
+        case model
+        case effort
+    }
 
     @Environment(LifeStore.self) private var life
     @Environment(LifeThread.self) private var thread
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(ReadStore<AgentWorkNow>.self) private var agentWork
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let expanded = isExpanded
@@ -135,7 +148,14 @@ struct MainSessionPill: View {
         }
         // T3 publishes its final projection after the answer, sometimes after
         // the phone's last thread refresh. Reuse the conditional conversation read.
-        .task(id: expanded) { await pollWhileExpanded() }
+        .task(id: expanded) {
+            if !expanded {
+                activeMenu = nil
+                browsingAccountId = nil
+                saveError = nil
+            }
+            await pollWhileExpanded()
+        }
         .task(id: expanded) { if expanded { await life.refreshAgentWork() } }
         .task(id: expanded ? life.pairedTarget : nil) {
             plugin = nil
@@ -217,7 +237,10 @@ struct MainSessionPill: View {
                 .foregroundStyle(Palette.fg)
             } else {
                 ModelPillRow(
-                    driver: model.driver, title: model.modelTitle, detail: model.effort,
+                    driver: model.driver,
+                    title: optimisticModel ?? model.modelTitle,
+                    detail: model.effortFraction == nil ? model.effort : nil,
+                    effortFraction: optimisticEffortFraction ?? model.effortFraction,
                     hidesDetailAtAccessibilitySizes: true)
             }
             if let work, let label = work.label {
@@ -241,9 +264,16 @@ struct MainSessionPill: View {
         _ model: MainSessionPillPresentation, work: AgentWorkNow?, isOutOfReach: Bool, plugin: PluginChatSession?,
         now: Date
     ) -> some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-            lifeRow(model)
-            if let pendingSwitch = model.pendingSwitchText {
+        let picker = MainSessionPickerModel(status: thread.mainSession, settings: settings.value)
+        let blocks = work?.pillBlocks ?? []
+        let hasAgents = work.map { !$0.running.isEmpty || !$0.finished.isEmpty } ?? false
+        let hasPlugins = plugin != nil || !blocks.isEmpty
+        let hasLowerContent = hasAgents || hasPlugins || isOutOfReach
+        let mainModel = model.hasKnownModel ? model.modelTitle : nil
+        return VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+            lifeRow(model, picker: picker, isOutOfReach: isOutOfReach)
+                .padding(.bottom, hasLowerContent ? Metrics.Spacing.m : Metrics.Spacing.zero)
+            if let pendingSwitch = model.pendingSwitchText, saveError == nil {
                 Text(pendingSwitch)
                     .font(.meta)
                     .foregroundStyle(Palette.muted)
@@ -251,30 +281,71 @@ struct MainSessionPill: View {
                     .padding(.leading, Spinner.Size.workPage.rawValue + Metrics.Spacing.m)
                     .padding(.bottom, Metrics.Spacing.s)
             }
-            let blocks = work?.pillBlocks ?? []
-            AgentWorkList(work: work, isOutOfReach: isOutOfReach, now: now) { matter in
-                leave { door.open(.matter(matter), zoom: .system) }
-            } footer: {
-                if !blocks.isEmpty {
-                    if let plugin { chatRow(plugin) }
-                    ForEach(blocks) { block in
-                        if let plugin, block.opensChat(plugin.chat.pluginId) {
-                            Button {
-                                openChat(plugin)
-                            } label: {
-                                blockView(block)
+            ZStack(alignment: .topLeading) {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                    AgentWorkList(work: work, isOutOfReach: isOutOfReach, mainModel: mainModel, now: now) { matter in
+                        leave { door.open(.matter(matter), zoom: .system) }
+                    } footer: {
+                        if !blocks.isEmpty {
+                            pluginsHeading
+                            if let plugin { chatRow(plugin) }
+                            ForEach(blocks) { block in
+                                if let plugin, block.opensChat(plugin.chat.pluginId) {
+                                    Button {
+                                        openChat(plugin)
+                                    } label: {
+                                        blockView(block)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityHint("Opens chat")
+                                } else {
+                                    blockView(block)
+                                }
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityHint("Opens chat")
-                        } else {
-                            blockView(block)
                         }
                     }
+                    .layoutPriority(-1)
+                    if blocks.isEmpty, let plugin {
+                        pluginsHeading
+                        chatRow(plugin)
+                    }
+                }
+                .opacity(activeMenu == nil ? 1 : 0.25)
+                .allowsHitTesting(activeMenu == nil)
+
+                if activeMenu != nil {
+                    Button {
+                        Motion.animate(Motion.standard) { activeMenu = nil }
+                    } label: {
+                        Color.clear.contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Dismiss menu")
+                }
+
+                if activeMenu == .model {
+                    modelMenu(picker: picker)
+                        .transition(
+                            reduceMotion
+                                ? Motion.fade : .opacity.combined(with: .scale(scale: 0.96, anchor: .topLeading)))
+                } else if activeMenu == .effort {
+                    effortMenu(picker: picker)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .transition(
+                            reduceMotion
+                                ? Motion.fade : .opacity.combined(with: .scale(scale: 0.96, anchor: .topTrailing)))
                 }
             }
-            .layoutPriority(-1)
-            if blocks.isEmpty, let plugin { chatRow(plugin) }
+            .animation(Motion.standard, value: activeMenu)
         }
+    }
+
+    private var pluginsHeading: some View {
+        Text("Plugins")
+            .font(.metaStrong)
+            .foregroundStyle(Palette.muted)
+            .padding(.top, Metrics.Spacing.m)
+            .accessibilityAddTraits(.isHeader)
     }
 
     private func openChat(_ plugin: PluginChatSession) {
@@ -289,7 +360,7 @@ struct MainSessionPill: View {
             openChat(plugin)
         } label: {
             HStack(spacing: Metrics.Spacing.m) {
-                disc { Glyph(.chat, size: 16).foregroundStyle(Palette.fg) }
+                disc { pluginIcon(plugin.chat.appearance) }
                 VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
                     Text(plugin.chat.name).font(.lineStrong).foregroundStyle(Palette.fg)
                     if plugin.chat.switches.isApart {
@@ -302,7 +373,17 @@ struct MainSessionPill: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .padding(.top, Metrics.Spacing.m)
+        .padding(.top, Metrics.Spacing.xs)
+    }
+
+    @ViewBuilder private func pluginIcon(_ appearance: IntegrationAppearance?) -> some View {
+        if let paths = appearance?.iconPaths, !paths.isEmpty {
+            LifeIcon(paths: paths, size: 16).foregroundStyle(Palette.fg)
+        } else if let symbol = appearance?.symbol, !symbol.isEmpty {
+            ProductMark(product: nil, name: "", size: 16, appearance: appearance)
+        } else {
+            Glyph(.chat, size: 16).foregroundStyle(Palette.fg)
+        }
     }
 
     private func blockView(_ block: PluginPillBlock) -> some View {
@@ -329,40 +410,67 @@ struct MainSessionPill: View {
         .padding(.top, Metrics.Spacing.s)
     }
 
-    private func lifeRow(_ model: MainSessionPillPresentation) -> some View {
-        AtTextSize { textSize in lifeRow(model, isStacked: textSize.isAccessibilitySize) }
-            // Its own height first: the list below is what scrolls.
-            .fixedSize(horizontal: false, vertical: true)
+    private func lifeRow(
+        _ model: MainSessionPillPresentation, picker: MainSessionPickerModel, isOutOfReach: Bool
+    ) -> some View {
+        AtTextSize { textSize in
+            lifeRow(model, picker: picker, isOutOfReach: isOutOfReach, isStacked: textSize.isAccessibilitySize)
+        }
+        // Its own height first: the list below is what scrolls.
+        .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// In the largest text Change stands under Life's words, which then wrap whole.
-    private func lifeRow(_ model: MainSessionPillPresentation, isStacked: Bool) -> some View {
+    /// Variant A Life row: 1-line ellipsized model name (pressable for 2-selector provider+model menu),
+    /// speedometer thinking button (pressable for per-model thinking levels), and `•••` More button.
+    private func lifeRow(
+        _ model: MainSessionPillPresentation, picker: MainSessionPickerModel, isOutOfReach: Bool, isStacked: Bool
+    ) -> some View {
+        let canPickModel = picker.canSwitchModel && !model.isCompacting && !isOutOfReach && !isSavingChoice
+        let canPickEffort = !picker.efforts.isEmpty && !model.isCompacting && !isOutOfReach && !isSavingChoice
         let row =
             isStacked
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metrics.Spacing.xs))
-            : AnyLayout(HStackLayout(spacing: Metrics.Spacing.s))
-        let name =
-            isStacked
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metrics.Spacing.zero))
             : AnyLayout(HStackLayout(spacing: Metrics.Spacing.xs))
         return row {
-            Button(action: toggle) {
+            Button {
+                guard canPickModel else { return }
+                Haptics.play(.selection)
+                browsingAccountId = picker.currentAccountId ?? picker.providers.first?.id
+                Motion.animate(Motion.standard) {
+                    activeMenu = activeMenu == .model ? nil : .model
+                }
+            } label: {
                 HStack(spacing: Metrics.Spacing.m) {
                     disc { ProviderMark(driver: model.driver, size: 15) }
                     VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
-                        name {
-                            Text(model.modelTitle).font(.rowTitle).foregroundStyle(Palette.fg)
-                            if let effort = model.effort {
-                                Text(effort).font(.body15).foregroundStyle(Palette.muted).layoutPriority(1)
+                        HStack(spacing: Metrics.Spacing.xs) {
+                            Text(optimisticModel ?? model.modelTitle)
+                                .font(.rowTitle)
+                                .foregroundStyle(Palette.fg)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                            if canPickModel {
+                                Glyph(.fold, size: 12)
+                                    .rotationEffect(.degrees(activeMenu == .model ? 0 : 180))
+                                    .foregroundStyle(Palette.muted)
                             }
                         }
-                        if model.isCompacting {
+                        if isSavingChoice {
+                            Text("Saving…").foregroundStyle(Palette.muted)
+                        } else if let saveError {
+                            Text(saveError)
+                                .foregroundStyle(Palette.flag)
+                                .lineLimit(2)
+                        } else if model.isCompacting {
                             HStack(spacing: Metrics.Spacing.xs) {
                                 Spinner(size: .small)
                                 Text("Compacting…")
                             }
                         } else {
-                            Text(model.standing).contentTransition(.numericText())
+                            Text(model.standing)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                                .contentTransition(.numericText())
                         }
                     }
                     .font(.meta)
@@ -373,27 +481,191 @@ struct MainSessionPill: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .disabled(!canPickModel)
             .accessibilityLabel("\(model.voiceOverLabel), context \(model.contextText), cache \(model.cacheText)")
-            .accessibilityHint("Closes these details")
+            .accessibilityHint(canPickModel ? "Choose provider and model" : "")
             .accessibilityIdentifier(AID.sessionPill)
 
-            Button {
-                Haptics.play(.selection)
-                leave(for: openModelSettings)
-            } label: {
-                Text("Change")
-                    .font(.lineStrong)
-                    .fixedSize()
-                    .foregroundStyle(Palette.fg)
-                    .padding(.horizontal, Metrics.Spacing.m)
-                    .frame(minHeight: Metrics.chip)
-                    .pillFill(Palette.tint)
+            HStack(spacing: Metrics.Spacing.tight) {
+                if canPickEffort {
+                    Button {
+                        Haptics.play(.selection)
+                        Motion.animate(Motion.standard) {
+                            activeMenu = activeMenu == .effort ? nil : .effort
+                        }
+                    } label: {
+                        EffortGauge(
+                            fraction: optimisticEffortFraction ?? picker.currentEffortFraction ?? model.effortFraction,
+                            size: 17
+                        )
+                        .foregroundStyle(activeMenu == .effort ? Palette.bg : Palette.fg)
+                        .frame(width: 34, height: 34)
+                        .background(activeMenu == .effort ? Palette.fg : Palette.tint, in: .circle)
+                        .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(SpringPressStyle(pressedScale: 0.96))
+                    .accessibilityLabel("Thinking effort, \(picker.currentEffortLabel ?? model.effort ?? "Default")")
+                    .accessibilityHint("Choose thinking effort")
+                }
+
+                Button {
+                    Haptics.play(.selection)
+                    activeMenu = nil
+                    leave(for: openModelSettings)
+                } label: {
+                    Glyph(.more, size: 16)
+                        .foregroundStyle(Palette.fg)
+                        .frame(width: 34, height: 34)
+                        .background(Palette.tint, in: .circle)
+                        .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(SpringPressStyle(pressedScale: 0.96))
+                .accessibilityLabel("More model settings")
+                .accessibilityIdentifier(AID.sessionPillChangeModel)
+            }
+        }
+    }
+
+    private func modelMenu(picker: MainSessionPickerModel) -> some View {
+        let selectedProviderId = browsingAccountId ?? picker.currentAccountId ?? picker.providers.first?.id
+        let models = selectedProviderId.map { picker.models(for: $0) } ?? []
+        return VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            if picker.showsProviderSelector {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: Metrics.Spacing.xs) {
+                        ForEach(picker.providers) { provider in
+                            let isChosen = provider.id == selectedProviderId
+                            Button {
+                                Haptics.play(.selection)
+                                Motion.animate(Motion.standard) { browsingAccountId = provider.id }
+                            } label: {
+                                HStack(spacing: Metrics.Spacing.xs) {
+                                    ProviderMark(driver: provider.driver, size: 13)
+                                        .environment(
+                                            \.colorScheme,
+                                            isChosen ? (colorScheme == .dark ? .light : .dark) : colorScheme
+                                        )
+                                    Text(provider.label)
+                                        .font(.metaStrong)
+                                        .lineLimit(1)
+                                }
+                                .foregroundStyle(isChosen ? Palette.bg : Palette.fg)
+                                .padding(.horizontal, Metrics.Spacing.m)
+                                .frame(minHeight: 34)
+                                .background(isChosen ? Palette.fg : Palette.tint, in: .capsule)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+
+            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                ForEach(models) { choice in
+                    Button {
+                        guard let accountId = selectedProviderId else { return }
+                        selectModel(choice, onAccount: accountId, picker: picker)
+                    } label: {
+                        HStack(spacing: Metrics.Spacing.s) {
+                            Text(choice.name)
+                                .font(.lineStrong)
+                                .foregroundStyle(Palette.fg)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                            Spacer(minLength: 0)
+                            if choice.isSelected {
+                                Glyph(.tick, size: 14).foregroundStyle(Palette.ok)
+                            }
+                        }
+                        .padding(.horizontal, Metrics.Spacing.s)
+                        .frame(minHeight: Metrics.tapTarget)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(Metrics.Spacing.m)
+        .frame(maxWidth: 276, alignment: .leading)
+        .background(Palette.card, in: RoundedRectangle(cornerRadius: 24))
+    }
+
+    private func effortMenu(picker: MainSessionPickerModel) -> some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+            ForEach(picker.efforts) { effort in
+                Button {
+                    selectEffort(effort, picker: picker)
+                } label: {
+                    HStack(spacing: Metrics.Spacing.m) {
+                        EffortGauge(fraction: effort.fraction, size: 16)
+                            .foregroundStyle(Palette.fg)
+                        Text(effort.label)
+                            .font(.lineStrong)
+                            .foregroundStyle(Palette.fg)
+                            .lineLimit(1)
+                        Spacer(minLength: 0)
+                        if effort.isSelected {
+                            Glyph(.tick, size: 14).foregroundStyle(Palette.ok)
+                        }
+                    }
+                    .padding(.horizontal, Metrics.Spacing.s)
                     .frame(minHeight: Metrics.tapTarget)
                     .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(SpringPressStyle(pressedScale: 0.98))
-            .accessibilityLabel("Change model")
-            .accessibilityIdentifier(AID.sessionPillChangeModel)
+        }
+        .padding(Metrics.Spacing.m)
+        .frame(maxWidth: 212, alignment: .leading)
+        .background(Palette.card, in: RoundedRectangle(cornerRadius: 24))
+    }
+
+    private func selectModel(
+        _ choice: MainSessionPickerModel.ModelChoice, onAccount accountId: String, picker: MainSessionPickerModel
+    ) {
+        Haptics.play(.selection)
+        Motion.animate(Motion.standard) { activeMenu = nil }
+        guard !choice.isSelected, let setting = picker.setting,
+            let value = picker.settingValue(forModel: choice.id, onAccount: accountId)
+        else { return }
+        optimisticModel = choice.name
+        optimisticEffortFraction = nil
+        saveError = nil
+        isSavingChoice = true
+        Task {
+            let result = await life.changeSetting(setting, to: value, confirmed: true)
+            Motion.animate(Motion.standard) {
+                isSavingChoice = false
+                if let why = result.refusal {
+                    optimisticModel = nil
+                    saveError = why
+                } else {
+                    optimisticModel = nil
+                }
+            }
+        }
+    }
+
+    private func selectEffort(_ effort: MainSessionPickerModel.EffortChoice, picker: MainSessionPickerModel) {
+        Haptics.play(.selection)
+        Motion.animate(Motion.standard) { activeMenu = nil }
+        guard !effort.isSelected, let setting = picker.setting else { return }
+        optimisticEffortFraction = effort.fraction
+        saveError = nil
+        isSavingChoice = true
+        Task {
+            let result = await life.changeSetting(setting, to: effort.value, confirmed: true)
+            Motion.animate(Motion.standard) {
+                isSavingChoice = false
+                if let why = result.refusal {
+                    optimisticEffortFraction = nil
+                    saveError = why
+                } else {
+                    optimisticEffortFraction = nil
+                }
+            }
         }
     }
 
@@ -431,6 +703,7 @@ struct ModelPillRow: View {
     var driver: String? = nil
     let title: String
     var detail: String? = nil
+    var effortFraction: Double? = nil
     var hidesDetailAtAccessibilitySizes = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -446,12 +719,18 @@ struct ModelPillRow: View {
             Text(title)
                 .font(.lineStrong)
                 .foregroundStyle(Palette.fg)
-                .accessibleLineLimit(1, accessibility: hidesDetailAtAccessibilitySizes ? 1 : nil)
-            if showsDetail, let detail, !detail.isEmpty {
+                .lineLimit(1)
+                .truncationMode(.tail)
+            if showsDetail, let effortFraction {
+                EffortGauge(fraction: effortFraction, size: 15)
+                    .foregroundStyle(Palette.muted)
+                    .layoutPriority(1)
+            } else if showsDetail, let detail, !detail.isEmpty {
                 Text(detail)
                     .font(.line)
                     .foregroundStyle(Palette.muted)
-                    .accessibleLineLimit(1, accessibility: hidesDetailAtAccessibilitySizes ? 1 : nil)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
                     .layoutPriority(1)
             }
         }

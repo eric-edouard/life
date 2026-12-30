@@ -40,6 +40,7 @@ struct ProductMark: View {
         "paintbrush": .paintbrush,
         "search": .search, "magnifyingglass": .search,
         "archive": .archive, "archivebox": .archive,
+        "ghost": .ghost, "phantom": .ghost,
     ]
 
     let product: KnownProduct?
@@ -67,7 +68,9 @@ struct ProductMark: View {
                     .scaledToFit()
             }
         case nil:
-            if let glyph = Self.glyph(for: appearance?.symbol) {
+            if let paths = appearance?.iconPaths, !paths.isEmpty {
+                LifeIcon(paths: paths, size: size)
+            } else if let glyph = Self.glyph(for: appearance?.symbol) {
                 Glyph(glyph, size: size)
             } else {
                 Text(name.prefix(1).uppercased())

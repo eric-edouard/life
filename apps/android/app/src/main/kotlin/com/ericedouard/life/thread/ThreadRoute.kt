@@ -225,16 +225,25 @@ fun ThreadRoute(app: App) {
                     },
                 )
             }
+            val mainSessionPicker = remember(app.thread.page?.mainSession, app.store.settingsModel.view) {
+                MainSessionPickerModel.of(app.thread.page?.mainSession, app.store.settingsModel.view)
+            }
             MainSessionDetails(
                 mainSessionPill,
+                picker = mainSessionPicker,
+                isOutOfReach = app.thread.outOfReachSince != null,
                 isExpanded = isPillOpen,
                 onClose = { app.isSessionPillOpen = false },
                 onChangeModel = {
                     app.isSessionPillOpen = false
                     app.openSettings(SettingsOpening(listOf(SettingsPath.Ai(AiPage.Agents))))
                 },
+                onPickSetting = { setting, value ->
+                    app.store.settingsModel.change(setting, to = value, isConfirmed = true)
+                },
                 pluginChatName = pluginChatName,
                 pluginChatId = app.pluginChat.state?.pluginId.takeIf { pluginChatName != null },
+                pluginChatAppearance = app.pluginChat.state?.appearance.takeIf { pluginChatName != null },
                 blocks = if (app.thread.outOfReachSince == null) blocks else emptyList(),
                 pluginChatNote = app.pluginChat.entryNote,
                 onOpenPluginChat = {
@@ -245,7 +254,12 @@ fun ThreadRoute(app: App) {
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                     .padding(bottom = fieldRoom),
             ) {
-                AgentWorkList(app, isOutOfReach = app.thread.outOfReachSince != null, now = now) { matter ->
+                AgentWorkList(
+                    app,
+                    isOutOfReach = app.thread.outOfReachSince != null,
+                    now = now,
+                    mainModel = mainSessionPill.modelTitle.takeIf { mainSessionPill.hasKnownModel },
+                ) { matter ->
                     app.isSessionPillOpen = false
                     app.pages.open(matter)
                 }

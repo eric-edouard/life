@@ -12,7 +12,7 @@ public struct Glyph: View {
             translate,
             playOff, phone, phoneIncoming, phoneOutgoing, phoneMissed, video, more, sparkle, lock, unlock, blankKey,
             faceID, touchID, plane, pendant, pencil, chat, hidden, key, apps,
-            wifi, switchModel, compact, sidebar
+            wifi, switchModel, compact, sidebar, ghost
 
         fileprivate var path: (d: String, weight: CGFloat) {
             switch self {
@@ -49,6 +49,12 @@ public struct Glyph: View {
             // Lucide's minimize-2 (two arrows pointing towards each other for compacting).
             case .compact: ("M14 10 21 3M20 10H14V4M3 21 10 14M4 14H10V20", 1.8)
             case .sidebar: ("M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM9 3v18", 1.8)
+            // Lucide's ghost (lucide-static 1.89.0).
+            case .ghost:
+                (
+                    "M15 10v1M9 10v1M7.528 20.472a1.6 1.6 0 0 1 2.277 0l1.057 1.056a1.6 1.6 0 0 0 2.276 0l1.057-1.056a1.6 1.6 0 0 1 2.277 0l1.114 1.114a1.4 1.4 0 0 0 2.414-1V10a8 8 0 0 0-16 0v10.586a1.4 1.4 0 0 0 2.414 1z",
+                    1.8
+                )
             case .open: ("M8 16 16 8M9.5 8H16v6.5", 1.8)
             case .tick: ("m5 12.5 4.5 4.5L19 7.5", 2.2)
             // Lucide's copy, reply, forward and share (lucide-static 1.89.0).

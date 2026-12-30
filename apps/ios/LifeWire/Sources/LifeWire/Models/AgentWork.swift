@@ -64,6 +64,22 @@ public struct AgentWork: Decodable, Sendable, Equatable, Identifiable {
         }
         /// "Claude · Opus 5.5": the instance's and model's names.
         public var words: String { [label, model].compactMap { $0 }.joined(separator: " · ") }
+
+        /// Concise model name for the open pill: prefers `model` alone (avoiding "Claude · Claude Opus 5.6"),
+        /// falls back to `label`, and returns `nil` when it matches the main thread's current model.
+        public func displayModel(matching mainModel: String?) -> String? {
+            let trimmedModel = model?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
+            let chosen =
+                (trimmedModel?.isEmpty == false ? trimmedModel : nil) ?? (trimmedLabel.isEmpty ? nil : trimmedLabel)
+            guard let chosen else { return nil }
+            if let main = mainModel?.trimmingCharacters(in: .whitespacesAndNewlines), !main.isEmpty,
+                chosen.caseInsensitiveCompare(main) == .orderedSame
+            {
+                return nil
+            }
+            return chosen
+        }
     }
 
     public let turn: Int

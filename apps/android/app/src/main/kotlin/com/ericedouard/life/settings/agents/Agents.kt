@@ -125,6 +125,7 @@ fun providerShortLabel(driver: String?): String = when {
     driver.contains("claude", ignoreCase = true) -> "C"
     driver.contains("codex", ignoreCase = true) || driver.contains("openai", ignoreCase = true) -> "O"
     driver.contains("gemini", ignoreCase = true) || driver.contains("antigravity", ignoreCase = true) -> "G"
+    driver.equals("pi", ignoreCase = true) -> "π"
     else -> driver.take(1).uppercase()
 }
 
@@ -162,6 +163,14 @@ fun providerShortLabel(driver: String?): String = when {
         val model: String? = null,
     ) {
         val words: String get() = listOfNotNull(label.ifBlank { null }, model?.ifBlank { null }).joinToString(" · ")
+
+        /** Concise model name for the open pill: prefers `model` alone, falls back to `label`, and returns null when matching the main thread. */
+        fun displayModel(mainModel: String?): String? {
+            val chosen = model?.trim()?.ifEmpty { null } ?: label.trim().ifEmpty { null } ?: return null
+            val main = mainModel?.trim()?.ifEmpty { null }
+            if (main != null && chosen.equals(main, ignoreCase = true)) return null
+            return chosen
+        }
     }
 
     @Serializable data class Turn(

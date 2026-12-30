@@ -111,11 +111,18 @@ internal fun WorkRing(
 }
 
 /**
- * The agents in the open session pill (`AgentWorkList.swift`; glossary, "agent work overview"): each turn under way, then
- * "Just finished". Out of reach, or while its first read fails, one line says so; with nothing to say it takes no place.
+ * The agents in the open session pill (`AgentWorkList.swift`; glossary, "agent work overview"): each turn under way,
+ * followed by recently finished turns in the same list. Out of reach, or while its first read fails, one line says so;
+ * with nothing to say it takes no place.
  */
 @Composable
-internal fun AgentWorkList(app: App, isOutOfReach: Boolean, now: Instant, openMatter: (MatterPage) -> Unit) {
+internal fun AgentWorkList(
+    app: App,
+    isOutOfReach: Boolean,
+    now: Instant,
+    mainModel: String? = null,
+    openMatter: (MatterPage) -> Unit,
+) {
     val brand = Brand.current
     val agents = app.store.agents
     val work = agents.work
@@ -150,20 +157,13 @@ internal fun AgentWorkList(app: App, isOutOfReach: Boolean, now: Instant, openMa
     }
     if (work == null) return
     LaunchedEffect(Unit) { app.store.uiFailures.clear("activity") }
-    work.running.forEach { turn -> key(turn.turn) { WorkRow(turn, now, openMatter) } }
-    if (work.finished.isNotEmpty()) {
-        BasicText(
-            "Just finished",
-            Modifier.padding(top = 8.dp).semantics { heading() },
-            style = small(brand.muted).copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
-        )
-        work.finished.forEach { turn -> key(turn.turn) { WorkRow(turn, now, openMatter) } }
-    }
+    work.running.forEach { turn -> key(turn.turn) { WorkRow(turn, now, mainModel, openMatter) } }
+    work.finished.forEach { turn -> key(turn.turn) { WorkRow(turn, now, mainModel, openMatter) } }
 }
 
 /** One agent's turn. With no matter there is nothing more to open: no button. */
 @Composable
-private fun WorkRow(work: AgentWork.Turn, now: Instant, openMatter: (MatterPage) -> Unit) {
+private fun WorkRow(work: AgentWork.Turn, now: Instant, mainModel: String?, openMatter: (MatterPage) -> Unit) {
     val brand = Brand.current
     val matterId = work.matter
     val rowModifier = Modifier
@@ -182,7 +182,7 @@ private fun WorkRow(work: AgentWork.Turn, now: Instant, openMatter: (MatterPage)
             if (work.endedAt == null && !work.doing.isNullOrBlank() && work.doing != work.title) {
                 BasicText(work.doing, style = small(brand.ink.copy(alpha = 0.85f)))
             }
-            val metaParts = listOfNotNull(work.meta(now), work.runsOn?.words?.ifBlank { null })
+            val metaParts = listOfNotNull(work.meta(now), work.runsOn?.displayModel(mainModel))
             if (metaParts.isNotEmpty()) {
                 BasicText(metaParts.joinToString(" · "), style = small(brand.muted).copy(fontSize = 13.sp))
             }

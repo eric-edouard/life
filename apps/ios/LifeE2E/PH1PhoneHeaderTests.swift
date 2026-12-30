@@ -48,7 +48,7 @@ import XCTest
             }
             shot("agents, closed, \(pose)")
             pill.tap()
-            let last = text("Just finished")
+            let last = text("Comparing the last two quotes")
             appears(last, "the list, \(pose)")
             Thread.sleep(forTimeInterval: Self.zoomEnds)
             XCTAssertTrue(app.frame.contains(app.buttons[AID.sessionPillChangeModel].frame), pose)

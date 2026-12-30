@@ -73,3 +73,13 @@ private let read = #"""
     #expect(work.label == nil)
     #expect(try AgentWorkNow.parsed(read).pillBlocks == nil)
 }
+
+@Test func agentDisplayModelDeduplicatesAndOmitsSameAsMain() {
+    let claude = AgentWork.RunsOn(driver: "claudeAgent", label: "Claude", model: "Claude Opus 5.6")
+    #expect(claude.displayModel(matching: "GPT-6.3 Astra") == "Claude Opus 5.6")
+    #expect(claude.displayModel(matching: "Claude Opus 5.6") == nil)
+    #expect(claude.displayModel(matching: "claude opus 5.6") == nil)
+    let fallback = AgentWork.RunsOn(driver: "pi", label: "Pi", model: nil)
+    #expect(fallback.displayModel(matching: "Claude Opus 5.6") == "Pi")
+    #expect(fallback.displayModel(matching: "Pi") == nil)
+}

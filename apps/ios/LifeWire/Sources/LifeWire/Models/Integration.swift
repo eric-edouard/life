@@ -38,10 +38,14 @@ public struct IntegrationAppearance: Codable, Equatable, Hashable, Sendable {
 
     public let accent: Accent?
     public let symbol: String?
+    public let path: String?
+    public let iconPaths: [String]?
 
-    public init(accent: Accent? = nil, symbol: String? = nil) {
+    public init(accent: Accent? = nil, symbol: String? = nil, path: String? = nil, iconPaths: [String]? = nil) {
         self.accent = accent
         self.symbol = symbol
+        self.path = path
+        self.iconPaths = iconPaths
     }
 }
 

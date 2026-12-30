@@ -7,6 +7,7 @@ import { z } from "zod";
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { HEADERS, text } from "../../host/connector/connector-http";
+import { withResolvedPluginIcon } from "../../wire/plugin-icon";
 import type {
   ChatAttachment,
   ChatPlugin,
@@ -227,7 +228,9 @@ async function state(plugins: ChatPluginReader, isOpen = false) {
   const modelId = last?.model.id ?? p?.chat.model ?? "";
   // Derive display from the id so build detail never vanishes when the provider's list can't be read.
   const storedModel = displayModelOf({ id: modelId });
+  const appearance = withResolvedPluginIcon(p?.appearance);
   const base = {
+    ...(appearance ? { appearance } : {}),
     name: record?.name ?? p?.name,
     pluginId: p?.id,
     model: storedModel,

@@ -4,13 +4,16 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandIn
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,55 +33,73 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ericedouard.life.R
+import com.ericedouard.life.pluginchat.PluginChatAppearance
 import com.ericedouard.life.settings.AGENT_DISC
+import com.ericedouard.life.settings.Setting
 import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.settings.WorkRing
 import com.ericedouard.life.settings.agents.AgentWork
 import com.ericedouard.life.settings.agents.providerShortLabel
+import com.ericedouard.life.settings.pluginSymbolDrawable
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.MIN_TOUCH_TARGET_DP
 import com.ericedouard.life.ui.Motion
 import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.small
+import kotlinx.serialization.json.JsonElement
 import java.time.Duration
 import java.time.Instant
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.round
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /** Pure display projection for the expandable main-session pill (`MainSessionPillPresentation.swift`, #5398 / #5411 / #5462). */
 data class MainSessionPillPresentation(
@@ -86,6 +107,7 @@ data class MainSessionPillPresentation(
     val providerName: String?,
     val modelTitle: String,
     val effort: String?,
+    val effortFraction: Float? = null,
     val isCompacting: Boolean,
     val context: ContextDisplay?,
     val cacheText: String,
@@ -164,11 +186,14 @@ data class MainSessionPillPresentation(
                 else "Switching to ${sw.target} on next message"
             }
 
+            val effortFraction = MainSessionPickerModel.of(status, settings).currentEffortFraction
+
             return MainSessionPillPresentation(
                 driver = resolvedDriver,
                 providerName = resolvedProviderName,
                 modelTitle = modelTitle,
                 effort = effort,
+                effortFraction = effortFraction,
                 isCompacting = isCompacting,
                 context = context,
                 cacheText = cacheText,
@@ -251,12 +276,62 @@ data class MainSessionPillPresentation(
     }
 }
 
-/** Shared one-line model name with an optional quiet detail beside it (used by `MainSessionPill` and the side chat top pill). */
+/** Speedometer-style thinking effort indicator on a 24-unit grid (`EffortGauge.swift`). */
+@Composable
+internal fun EffortGauge(
+    fraction: Float?,
+    size: Dp = 18.dp,
+    tint: Color = Brand.current.ink,
+    modifier: Modifier = Modifier,
+) {
+    val animated by animateFloatAsState(
+        targetValue = (fraction ?: -1f).coerceIn(-1f, 1f),
+        label = "effortGauge",
+    )
+    Canvas(modifier.size(size)) {
+        val s = minOf(this.size.width, this.size.height) / 24f
+        val center = Offset(12f * s, 14f * s)
+        val radius = 9f * s
+        val strokeWidth = (if (size <= 16.dp) 2.3f else 2.0f) * s
+        val stroke = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val topLeft = Offset(center.x - radius, center.y - radius)
+        val arcSize = Size(radius * 2f, radius * 2f)
+
+        drawArc(tint.copy(alpha = 0.24f), startAngle = 150f, sweepAngle = 240f, useCenter = false, topLeft = topLeft, size = arcSize, style = stroke)
+        if (animated >= 0f) {
+            val sweep = 240f * animated.coerceIn(0f, 1f)
+            drawArc(tint, startAngle = 150f, sweepAngle = sweep, useCenter = false, topLeft = topLeft, size = arcSize, style = stroke)
+            val rad = ((150f + sweep) * PI / 180.0)
+            val needleLen = 5.4f * s
+            val tip = Offset(center.x + (cos(rad) * needleLen).toFloat(), center.y + (sin(rad) * needleLen).toFloat())
+            drawLine(tint, start = center, end = tip, strokeWidth = strokeWidth, cap = StrokeCap.Round)
+            drawCircle(tint, radius = 1.7f * s, center = center)
+        }
+    }
+}
+
+/** Draws server-resolved 24x24 SVG path strings natively (e.g. plugin custom icons). */
+@Composable
+private fun SvgPathsIcon(paths: List<String>, size: Dp, tint: Color) {
+    val parsed = remember(paths) {
+        paths.mapNotNull { d -> runCatching { PathParser().parsePathString(d).toPath() }.getOrNull() }
+    }
+    Canvas(Modifier.size(size)) {
+        val factor = minOf(this.size.width, this.size.height) / 24f
+        val stroke = Stroke(width = 2f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        scale(scaleX = factor, scaleY = factor, pivot = Offset.Zero) {
+            parsed.forEach { path -> drawPath(path, color = tint, style = stroke) }
+        }
+    }
+}
+
+/** Shared one-line model name with an optional quiet detail or speedometer beside it. */
 @Composable
 internal fun ModelNameDetailRow(
     name: String,
     detail: String?,
     modifier: Modifier = Modifier,
+    effortFraction: Float? = null,
     nameStyle: TextStyle = small(Brand.current.ink),
     detailStyle: TextStyle = small(Brand.current.muted),
 ) {
@@ -273,7 +348,9 @@ internal fun ModelNameDetailRow(
             overflow = TextOverflow.Ellipsis,
             style = nameStyle,
         )
-        if (cleanDetail != null) {
+        if (effortFraction != null) {
+            EffortGauge(fraction = effortFraction, size = 15.dp, tint = Brand.current.muted)
+        } else if (cleanDetail != null) {
             BasicText(
                 cleanDetail,
                 maxLines = 1,
@@ -320,7 +397,11 @@ internal fun MainSessionPill(presentation: MainSessionPillPresentation, work: Ag
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(6.dp).background(dotColor, CircleShape))
-                ModelNameDetailRow(name = label, detail = if (presentation.isCompacting) null else presentation.effort)
+                ModelNameDetailRow(
+                    name = label,
+                    detail = if (presentation.isCompacting || presentation.effortFraction != null) null else presentation.effort,
+                    effortFraction = if (presentation.isCompacting) null else presentation.effortFraction,
+                )
             }
             if (work != null && working != null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -344,11 +425,15 @@ internal fun MainSessionPill(presentation: MainSessionPillPresentation, work: Ag
 @Composable
 internal fun MainSessionDetails(
     presentation: MainSessionPillPresentation,
+    picker: MainSessionPickerModel? = null,
+    isOutOfReach: Boolean = false,
     isExpanded: Boolean,
     onClose: () -> Unit,
     onChangeModel: () -> Unit,
+    onPickSetting: ((Setting, JsonElement) -> Unit)? = null,
     pluginChatName: String?,
     pluginChatId: String?,
+    pluginChatAppearance: PluginChatAppearance? = null,
     blocks: List<AgentWork.PillBlock>,
     pluginChatNote: String?,
     onOpenPluginChat: () -> Unit,
@@ -358,23 +443,46 @@ internal fun MainSessionDetails(
     val brand = Brand.current
     val panelColor = pillPanelColor()
     val still = isReducedMotion
+    val hasPlugins = !pluginChatName.isNullOrBlank() || blocks.isNotEmpty()
     PillDetailsPanel(
         isExpanded, modifier, PaddingValues(horizontal = 14.dp, vertical = 8.dp), spacing = 0.dp,
         enter = if (still) fadeIn() else fadeIn() + expandIn(Motion.toastSpec(), expandFrom = Alignment.TopEnd),
         exit = if (still) fadeOut() else fadeOut() + shrinkOut(Motion.toastSpec(), shrinkTowards = Alignment.TopEnd),
     ) {
-        LifeRow(presentation, onClose, onChangeModel)
+        LifeRow(
+            presentation = presentation,
+            picker = picker,
+            isOutOfReach = isOutOfReach,
+            onClose = onClose,
+            onChangeModel = onChangeModel,
+            onPickSetting = onPickSetting,
+        )
         presentation.pendingSwitchText?.let {
             BasicText(it, Modifier.padding(start = AGENT_DISC + 12.dp, bottom = 8.dp), style = small(brand.muted).copy(fontSize = 13.sp))
+        }
+        val pluginsHeading: @Composable () -> Unit = {
+            BasicText(
+                "Plugins",
+                Modifier.padding(top = 12.dp).semantics { heading() },
+                style = small(brand.muted).copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+            )
         }
         val chatRow: @Composable () -> Unit = {
             if (!pluginChatName.isNullOrBlank()) {
                 Row(
-                    Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 52.dp).clickable(role = Role.Button, onClick = onOpenPluginChat),
+                    Modifier.fillMaxWidth().padding(top = 4.dp).heightIn(min = 52.dp).clickable(role = Role.Button, onClick = onOpenPluginChat),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Disc { Icon(painterResource(R.drawable.ic_chat), contentDescription = null, Modifier.size(16.dp), tint = brand.ink) }
+                    Disc {
+                        val iconPaths = pluginChatAppearance?.iconPaths?.takeIf { it.isNotEmpty() }
+                        val symbolRes = pluginSymbolDrawable(pluginChatAppearance?.symbol)
+                        if (iconPaths != null) {
+                            SvgPathsIcon(iconPaths, size = 16.dp, tint = brand.ink)
+                        } else {
+                            Icon(painterResource(symbolRes ?: R.drawable.ic_chat), contentDescription = null, Modifier.size(16.dp), tint = brand.ink)
+                        }
+                    }
                     Column {
                         BasicText(pluginChatName, maxLines = 1, overflow = TextOverflow.Ellipsis, style = rowTitle(brand.ink))
                         if (pluginChatNote != null) BasicText(pluginChatNote, style = small(brand.muted).copy(fontSize = 13.sp))
@@ -383,10 +491,11 @@ internal fun MainSessionDetails(
             }
         }
         val scroll = rememberScrollState()
-        Box(Modifier.weight(1f, fill = false)) {
+        Box(Modifier.weight(1f, fill = false).padding(top = 8.dp)) {
             Column(Modifier.verticalScroll(scroll).animateContentSize(Motion.finiteSpec(Motion.toastSpec(), isReducedMotion))) {
                 agents()
                 if (blocks.isNotEmpty()) {
+                    pluginsHeading()
                     chatRow()
                     blocks.forEach { block ->
                         key(block.pluginId) {
@@ -404,7 +513,10 @@ internal fun MainSessionDetails(
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(24.dp).background(Brush.verticalGradient(listOf(clear, panelColor))))
             }
         }
-        if (blocks.isEmpty()) chatRow()
+        if (blocks.isEmpty() && hasPlugins) {
+            pluginsHeading()
+            chatRow()
+        }
     }
 }
 
@@ -512,46 +624,227 @@ private fun pillPanelColor(): Color {
 }
 
 @Composable
-private fun LifeRow(presentation: MainSessionPillPresentation, onClose: () -> Unit, onChangeModel: () -> Unit) {
-    // In large text Change stands under Life's words, which then wrap whole.
+private fun LifeRow(
+    presentation: MainSessionPillPresentation,
+    picker: MainSessionPickerModel?,
+    isOutOfReach: Boolean,
+    onClose: () -> Unit,
+    onChangeModel: () -> Unit,
+    onPickSetting: ((Setting, JsonElement) -> Unit)?,
+) {
+    val canPickModel = picker?.canSwitchModel == true && onPickSetting != null && !presentation.isCompacting && !isOutOfReach
+    val canPickEffort = picker?.efforts?.isNotEmpty() == true && onPickSetting != null && !presentation.isCompacting && !isOutOfReach
+    var modelMenuOpen by remember { mutableStateOf(false) }
+    var effortMenuOpen by remember { mutableStateOf(false) }
+    var browsingAccountId by remember(picker?.currentAccountId) { mutableStateOf(picker?.currentAccountId ?: picker?.providers?.firstOrNull()?.id) }
+
+    val actions: @Composable () -> Unit = {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (canPickEffort && picker != null) {
+                Box {
+                    val brand = Brand.current
+                    Box(
+                        Modifier.size(MIN_TOUCH_TARGET_DP.dp).clip(CircleShape)
+                            .clickable(role = Role.Button) {
+                                modelMenuOpen = false
+                                effortMenuOpen = !effortMenuOpen
+                            }
+                            .clearAndSetSemantics {
+                                contentDescription = "Thinking effort, ${picker.currentEffortLabel ?: presentation.effort ?: "Default"}"
+                                role = Role.Button
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            Modifier.size(34.dp).clip(CircleShape).background(if (effortMenuOpen) brand.ink else brand.tint),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            EffortGauge(
+                                fraction = picker.currentEffortFraction ?: presentation.effortFraction,
+                                size = 17.dp,
+                                tint = if (effortMenuOpen) brand.page else brand.ink,
+                            )
+                        }
+                    }
+                    DropdownMenu(
+                        expanded = effortMenuOpen,
+                        onDismissRequest = { effortMenuOpen = false },
+                        shape = RoundedCornerShape(24.dp),
+                        containerColor = pillPanelColor(),
+                        shadowElevation = 0.dp,
+                    ) {
+                        Column(Modifier.widthIn(min = 196.dp, max = 220.dp).padding(vertical = 4.dp, horizontal = 8.dp)) {
+                            picker.efforts.forEach { effort ->
+                                Row(
+                                    Modifier.fillMaxWidth().heightIn(min = MIN_TOUCH_TARGET_DP.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable(role = Role.Button) {
+                                            effortMenuOpen = false
+                                            if (!effort.isSelected) {
+                                                picker.setting?.let { onPickSetting?.invoke(it, effort.value) }
+                                            }
+                                        }
+                                        .padding(horizontal = 10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    EffortGauge(fraction = effort.fraction, size = 16.dp, tint = brand.ink)
+                                    BasicText(effort.label, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = rowTitle(brand.ink))
+                                    if (effort.isSelected) {
+                                        Icon(painterResource(R.drawable.ic_tick), contentDescription = null, Modifier.size(14.dp), tint = brand.ok)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            MoreModelButton(onChangeModel)
+        }
+    }
+
+    val modelSection: @Composable (Modifier) -> Unit = { mod ->
+        Box(mod) {
+            LifeWords(
+                presentation = presentation,
+                canPickModel = canPickModel,
+                onClick = {
+                    if (canPickModel) {
+                        effortMenuOpen = false
+                        browsingAccountId = picker?.currentAccountId ?: picker?.providers?.firstOrNull()?.id
+                        modelMenuOpen = !modelMenuOpen
+                    } else {
+                        onClose()
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (canPickModel && picker != null) {
+                val brand = Brand.current
+                val selectedProviderId = browsingAccountId ?: picker.currentAccountId ?: picker.providers.firstOrNull()?.id
+                val models = selectedProviderId?.let(picker::models).orEmpty()
+                DropdownMenu(
+                    expanded = modelMenuOpen,
+                    onDismissRequest = { modelMenuOpen = false },
+                    shape = RoundedCornerShape(24.dp),
+                    containerColor = pillPanelColor(),
+                    shadowElevation = 0.dp,
+                ) {
+                    Column(
+                        Modifier.widthIn(min = 248.dp, max = 280.dp).padding(vertical = 6.dp, horizontal = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (picker.showsProviderSelector) {
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                picker.providers.forEach { provider ->
+                                    val chosen = provider.id == selectedProviderId
+                                    Row(
+                                        Modifier.heightIn(min = 34.dp).clip(RoundedCornerShape(50))
+                                            .background(if (chosen) brand.ink else brand.tint)
+                                            .clickable(role = Role.Button) { browsingAccountId = provider.id }
+                                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        BasicText(
+                                            providerShortLabel(provider.driver),
+                                            style = small(if (chosen) brand.page else brand.muted).copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
+                                        )
+                                        BasicText(
+                                            provider.label,
+                                            maxLines = 1,
+                                            style = small(if (chosen) brand.page else brand.ink).copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        models.forEach { choice ->
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = MIN_TOUCH_TARGET_DP.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable(role = Role.Button) {
+                                        modelMenuOpen = false
+                                        if (!choice.isSelected && selectedProviderId != null) {
+                                            val value = picker.settingValue(choice.id, selectedProviderId)
+                                            val setting = picker.setting
+                                            if (setting != null && value != null) onPickSetting?.invoke(setting, value)
+                                        }
+                                    }
+                                    .padding(horizontal = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                BasicText(
+                                    choice.name,
+                                    Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = rowTitle(brand.ink),
+                                )
+                                if (choice.isSelected) {
+                                    Icon(painterResource(R.drawable.ic_tick), contentDescription = null, Modifier.size(14.dp), tint = brand.ok)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     if (isLargeText) {
-        Column(Modifier.fillMaxWidth()) {
-            LifeWords(presentation, onClose, Modifier.fillMaxWidth())
-            ChangeModel(onChangeModel)
+        Column(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+            modelSection(Modifier.fillMaxWidth())
+            actions()
         }
     } else {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            LifeWords(presentation, onClose, Modifier.weight(1f))
-            ChangeModel(onChangeModel)
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            modelSection(Modifier.weight(1f))
+            actions()
         }
     }
 }
 
 @Composable
-private fun LifeWords(presentation: MainSessionPillPresentation, onClose: () -> Unit, modifier: Modifier) {
+private fun LifeWords(presentation: MainSessionPillPresentation, canPickModel: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val brand = Brand.current
     Row(
         modifier.heightIn(min = 52.dp)
-            .clickable(onClickLabel = "Close", role = Role.Button, onClick = onClose)
+            .clickable(onClickLabel = if (canPickModel) "Choose model" else "Close", role = Role.Button, onClick = onClick)
             .clearAndSetSemantics {
                 contentDescription = "${presentation.talkBackLabel}, context ${presentation.contextText}, cache ${presentation.cacheText}"
                 role = Role.Button
-                onClick("Close") { onClose(); true }
+                onClick(if (canPickModel) "Choose model" else "Close") { onClick(); true }
             },
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Disc { BasicText(providerShortLabel(presentation.driver), style = small(brand.muted).copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold)) }
-        Column {
-            BasicText(
-                buildAnnotatedString {
-                    append(presentation.modelTitle)
-                    presentation.effort?.let { withStyle(SpanStyle(color = brand.muted, fontWeight = FontWeight.Normal)) { append(" $it") } }
-                },
-                maxLines = if (isLargeText) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis, style = rowTitle(brand.ink),
-            )
+        Column(Modifier.weight(1f)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                BasicText(
+                    presentation.modelTitle,
+                    modifier = Modifier.weight(1f, fill = false),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = rowTitle(brand.ink),
+                )
+                if (canPickModel) {
+                    Icon(painterResource(R.drawable.ic_chevron_down), contentDescription = null, Modifier.size(13.dp), tint = brand.muted)
+                }
+            }
             BasicText(
                 if (presentation.isCompacting) "Compacting…" else presentation.standing,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 style = small(brand.muted).copy(fontSize = 13.sp),
             )
         }
@@ -559,23 +852,24 @@ private fun LifeWords(presentation: MainSessionPillPresentation, onClose: () -> 
 }
 
 @Composable
-private fun ChangeModel(onChangeModel: () -> Unit) {
+private fun MoreModelButton(onChangeModel: () -> Unit) {
     val brand = Brand.current
     Box(
-        Modifier.heightIn(min = MIN_TOUCH_TARGET_DP.dp).clip(RoundedCornerShape(50))
+        Modifier.size(MIN_TOUCH_TARGET_DP.dp).clip(CircleShape)
             .clickable(role = Role.Button, onClick = onChangeModel)
             .clearAndSetSemantics {
-                contentDescription = "Change model"
+                contentDescription = "More model settings"
                 role = Role.Button
                 onClick { onChangeModel(); true }
             },
         contentAlignment = Alignment.Center,
     ) {
-        BasicText(
-            "Change",
-            Modifier.background(brand.tint, RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 7.dp),
-            maxLines = 1, style = small(brand.ink).copy(fontWeight = FontWeight.SemiBold),
-        )
+        Box(
+            Modifier.size(34.dp).clip(CircleShape).background(brand.tint),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(R.drawable.ic_more), contentDescription = null, Modifier.size(16.dp), tint = brand.ink)
+        }
     }
 }
 

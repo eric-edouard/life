@@ -329,25 +329,24 @@ class GoldenFlowsE2ETest {
             launch(life = life)
             tapSpokenEnd("2 agents working")
 
-            find(By.desc("Change model"), "Change model")
+            find(By.desc("More model settings"), "More model settings")
             see("Car for Saturday")
             see("Comparing the last two quotes")
             see("Step 4 of 5")
             see("Subtask")
-            see("Just finished")
             see("Gym membership")
 
             device.pressBack()
             tapSpokenEnd("2 agents working")
-            see("Just finished")
+            see("Gym membership")
 
             // The link to his agents, from another tab with a page left over the thread: both go, and the pill stands open.
             tapRow("Car for Saturday")
-            waitUntilGone(By.text("Just finished"))
+            waitUntilGone(By.text("Gym membership"))
             follow("life://open?screen=messaging")
             follow("life://open?screen=agent-work")
-            see("Just finished")
-            find(By.desc("Change model"), "Change model")
+            see("Gym membership")
+            find(By.desc("More model settings"), "More model settings")
         }
     }
 
