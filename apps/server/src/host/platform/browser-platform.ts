@@ -1,8 +1,7 @@
-import { createHash } from "node:crypto";
-import { createReadStream } from "node:fs";
 import { chmod } from "node:fs/promises";
 import { posix, win32 } from "node:path";
 
+import { sha256Of } from "../../core/hash";
 import { LIFE_CODE_DIR, LIFE_STATE_DIR } from "../../core/paths";
 import { WINDOWS } from "../../core/platform";
 
@@ -108,14 +107,13 @@ const defaultRun = async (
   }
 };
 
-const defaultHashFile = (path: string): Promise<string | null> =>
-  new Promise((resolve) => {
-    const hash = createHash("sha256");
-    const stream = createReadStream(path);
-    stream.on("data", (chunk) => hash.update(chunk));
-    stream.on("end", () => resolve(hash.digest("hex")));
-    stream.on("error", () => resolve(null));
-  });
+const defaultHashFile = async (path: string): Promise<string | null> => {
+  try {
+    return await sha256Of(path);
+  } catch {
+    return null;
+  }
+};
 
 /**
  * Checks Life's macOS Developer ID signature (`FA22AU429R`, `--deep --strict`) or pinned Windows SHA-256
