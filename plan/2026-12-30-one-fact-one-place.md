@@ -91,5 +91,5 @@ Not in this work until he answers: deleting the behaviour baseline (after its un
 - [ ] Deletion gaps · I (#6737, review at `59ce2fcebe` found four blocking points, being fixed)
 - [x] Move stages · F (#6736, merged as `0480e1eac4`)
 - [x] Helper Mac · G (#6735, merged as `3527e468c0`)
-- [ ] Proof viewed, per option · E (#6738, in review at `ca9c972ed9`)
+- [ ] Proof viewed, per option · E (#6738, first review blocked it; back to the strict rule at `4448ab4151`, re-review running)
 - [ ] Tidy · H (after the others)
