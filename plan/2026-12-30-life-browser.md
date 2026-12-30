@@ -100,33 +100,38 @@ This replaces the earlier stream design. A spike on the providers' public test k
 
 **Goal.** When a site shows a CAPTCHA in Life's browser, he solves it on the card and the same task continues. Life never solves, scores or bypasses one, and never hides that the browser is automated. A site that still refuses is named on the card.
 
-**Two places, one mechanism.**
+**During a sign-in.**
 
-1. Signing in: `SiteSignInOutcome` gains `captchaNeeded`. The held session stays open, as for `codeNeeded`, and the sign-in form shows the CAPTCHA as its next step. Passed, the sign-in goes on by itself to signed in, code needed or failed. A password is never submitted twice.
-2. Reading a public site: the worker asks a card with one new `captcha` need naming its open `life browser` session. That session is held until the card is answered, withdrawn or 30 minutes pass, and refuses the worker's acts meanwhile. Solved, the card is answered in code and the worker wakes to the same page.
+- *What counts.* A visible, unsolved checkbox or an open challenge of a listed provider. Never a badge or an invisible widget. Checked before today's results for an error status, a refused submit or a visible password field, which would hide it.
+- *Where it holds.* Before each Enter, and after the submit. The password stays only in the held session's memory and is dropped at its one Enter or when the session closes. `passwordSent` is set just before that Enter, and Life never presses Enter for a password again.
+- *How it resumes.* After a solve the page settles first, because many sites submit by themselves. Life presses Enter only if nothing was submitted and the filled form is still there. An empty form is `failed`, and he starts again himself. A 1Password sign-in checks its connection again first, as the code step does.
+- *How it ends.* The outcome is the existing `{outcome, why}`, with `captchaNeeded` beside `codeNeeded`: signed in, code needed, failed, or another CAPTCHA. The server resumes once, under the card's `running` lock, so a lost reply or a second request starts nothing twice.
 
-**Routes**, owner apps only (`isOwnersApp`), never a connector tool, an agent or the local key:
+**On a public page.** The worker asks a card with one `captcha` need, `{kind, browser}`, worker-only like `signin`, with a 30-minute deadline. While it is open, the session refuses everything but `close`, `look` and `screenshot` included, its idle timer stops, and it starts only when no command is running. Solved, the card closes through `recordDoneSeenIfOpen`, which wakes the worker without inventing an answer from him. If the browser is gone, a gateway restart included, the card closes and the worker decides what next. Clicks and typing by an agent inside a listed provider's frame are refused in code at all times.
 
-- `POST /captcha/picture` `{ref, cardVersion}` returns `{state, picture, generation, width, height}`. State is `showing`, `passed`, `refused` or `ended`.
-- `POST /captcha/touch` `{ref, cardVersion, generation, points}` presses, moves and lets go along at most 200 points inside the picture, then returns the next picture. This covers taps and sliders. Typing is left out until a real site needs it.
+**One route**, owner apps only (`isOwnersApp`), never a connector tool, an agent or the local key: `POST /captcha` `{ref, cardVersion, generation?, touch?}`. With no touch it returns the picture. With one, `{x, y}` inside the picture, it presses there and returns the next. The browser comes from the stored card, never from the caller. The generation changes when the top document or the CAPTCHA's box changes. A touch on an older one is refused with the current picture. One touch at a time per card. Pictures stay in memory and reach no log, model or memory. Drags are added only if a listed provider's test needs one.
 
-The browser comes from the stored card, never from the caller. A touch naming an older generation is refused with the current picture: the generation changes when the top document or the CAPTCHA's box changes, not on every repaint. One touch at a time per card. Pictures stay in memory and reach no log, model or memory.
+**What the picture shows.** The CAPTCHA's own box. The guard keeps the frame id of each provider page it lets through, and Chrome gives that frame's owner element and box (`DOM.getFrameOwner`), which works inside a closed shadow root. In a sign-in there is no whole-page fallback, because a tap could press the site's own button: with no box it ends with the reason. A public page may show its whole viewport. The viewport is 400 by 760 during the hold only, then restored.
 
-**What the picture shows.** The CAPTCHA's own box, found from its frame element. The whole viewport only if the box cannot be found. During a sign-in the picture leaves out the site's fields, so a typed password never shows. The viewport is phone-shaped (400 by 760), because the default cut off the picture grid.
+**Passed** is a hint to read the page again, never proof of a sign-in: the provider's response field is filled (computed in the page, only true or false comes out) or its frame is gone. `settleOutcome` decides.
 
-**What the sign-in browser may now load.** Today `isAllowedOf` refuses other sites' frames and their POSTs, which blocks every CAPTCHA, invisible ones included. A fixed list in code opens these, over HTTPS, in subframes only and never as the top page: `www.google.com/recaptcha/` and `www.recaptcha.net/recaptcha/`, `hcaptcha.com` and its subdomains, `challenges.cloudflare.com`. A POST passes only from a frame of that provider to that provider. The password is never typed in such a frame and the origin check before each fill stays. Neither a site nor a model can add to the list. Public browsing already loads other sites' public frames and needs no change.
+**What the sign-in browser may now load.** Today `isAllowedOf` refuses other sites' frames and non-GET requests, which blocks every CAPTCHA. During a card's sign-in only, never a kept sign-in's reads, a fixed list in code opens these over HTTPS, matched on exact origin and path: `www.google.com/recaptcha/`, `www.recaptcha.net/recaptcha/`, `hcaptcha.com` and hosts ending in `.hcaptcha.com`, `challenges.cloudflare.com`.
+
+- Their pages load by GET alone, in a known frame that is not a top page, so no form can post a password into one.
+- Their `POST` and `OPTIONS` requests pass. The initiator is not checked: Chrome gives no trusted owner for it, and a site's script can already send data out by GET.
+- Each redirect hop is checked again.
+- Only the card's own origin sets `hasOwnSubmit` or takes `answersBlank`. Otherwise a provider's traffic would hide a refused submit.
+- Neither a site nor a model can add to the list. Public browsing needs no change here.
 
 `SECURITY.md` says it in "What leaves the Mac": a sign-in page with a CAPTCHA contacts its provider, which sees his internet address, browser details and the page's address, as in any browser. **This is his to approve, asked with the design.**
 
-**Passed** means the provider's response field in the site's page is filled, or its frame is gone and the page moved on. The token is never returned or logged. The usual `settleOutcome` then decides.
+**Ends.** Both waiting states (`codeNeeded`, `captchaNeeded`) are one in every cleanup path. While a CAPTCHA is held Life checks the card every few seconds and closes the browser once it is no longer open at that version. Signed in, Undo, withdrawal, any other answer, 30 minutes and a 1Password disconnect all close it, with the phone gone too.
 
-**Ends.** Signed in, Undo, withdrawal, a newer card version, 30 minutes, or the browser closing. Each one closes the held browser and ends the card's step in words. A gateway restart ends it as timed out, never resubmits.
+**Order.** Server and tests, then the picked screen on iPhone and Mac app (shared), then Android, in one PR with `SECURITY.md`, `acts-and-sends.md`, the glossary, the card's help page and `web-automation/SKILL.md`, which tells workers when to ask this card. `ask-sign-in-page.v3` does not change.
 
-**Order.** Server and tests, then the picked screen on iPhone and Mac app (shared), then Android, in one PR. `ask-sign-in-page.v3` does not change.
+**Proof.** Unit: each input class of the guard (provider frame by GET and POST, no frame id, provider as top page, look-alike host, HTTP, redirect to an unlisted host, unlisted provider, kept sign-in), stale generation, touch outside the picture, wrong app, wrong card version, two touches at once, agent acts during a hold. Real browser, synthetic site: a CAPTCHA at each of the four points, a site that submits by itself, a wrong password beside an invisible CAPTCHA, a refused submit beside provider traffic, a code step after, each ending, never a second submit. The three providers' official test keys on a local page. Live: one public demo solved by him on his phone.
 
-**Proof.** Unit: each input class of the guard (provider frame, provider as top page, sibling host, HTTP, POST from the site to the provider, unlisted provider), stale generation, points outside the picture, wrong app, wrong card version, two touches at once. Real browser, synthetic site: CAPTCHA before and after submit, code step after it, slider, expiry, closed mid-solve, no second submit. Official test keys on a local page for the three providers. Live: one public demo solved by him on his phone.
-
-**Limits said to him.** Windows and real sites with strict bot checks are unproven until tried. Audio CAPTCHAs do not play on the phone. Other providers show as blocked until added.
+**Limits said to him.** Windows and real sites with strict bot checks are unproven until tried. A solved CAPTCHA can expire in about two minutes, so a public form may ask again. Audio and typed CAPTCHAs, and other providers, are not covered.
 
 ## Complete retirement of the previous tools
 
