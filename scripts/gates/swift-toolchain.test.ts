@@ -549,6 +549,11 @@ test("Apple render bodies cannot rebuild timelines or decode images and markdown
     `${LIFE_CODE_DIR}/apps/ios/LifeUI/MarkdownView.swift`,
     "utf8"
   );
+  // A streaming table can redraw on every token. Resolve fonts outside the cell loops.
+  const table =
+    markdown.split("Grid(alignment:")[1]?.split(".font(bodyStep)")[0] ?? "";
+  expect(table).toContain("GridRow");
+  expect(table).not.toMatch(/\b(?:bodyFaces|faces\()/);
   expect(markdown.match(/ContextMarkdown\.blocks\(/g) ?? []).toHaveLength(1);
   expect(markdown).toMatch(
     /@concurrent\s+nonisolated\s+private\s+static\s+func\s+parse\([^)]*\)\s+async\s*->\s*\[ContextBlock\]\s*\{\s*ContextMarkdown\.blocks\(/u
