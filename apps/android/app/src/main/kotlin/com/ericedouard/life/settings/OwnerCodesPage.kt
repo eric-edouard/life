@@ -19,24 +19,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.ericedouard.life.App
+import androidx.compose.foundation.layout.PaddingValues
 import com.ericedouard.life.messaging.OwnerCodes
-import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.ui.Pill
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import kotlinx.coroutines.launch
 
-@Composable
-internal fun LockedCodeLink(app: App, item: OwnerCodes.Item) {
-    SettingsRow(app, SettingsPath.Codes, item.title, "Locked · " + item.row.network)
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun OwnerCodesPage(app: App) = PageFrame(app, "Codes and passwords", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Security)) }) { padding ->
-    val codes = app.codes
+internal fun OwnerCodesPage(codes: OwnerCodes, padding: PaddingValues, openMessage: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     val time = remember { DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault()) }
     var selected by remember(codes.unlocked) { mutableStateOf<OwnerCodes.Item?>(null) }
@@ -89,7 +82,7 @@ internal fun OwnerCodesPage(app: App) = PageFrame(app, "Codes and passwords", fi
                             Said("Hides automatically within 30 seconds.")
                         }
                         codes.verified?.let { Said("Offline. Last checked " + time.format(it) + ". Later changes may be missing.") }
-                        action("Open message") { codes.revealed?.let { app.openFromWords("life:" + it.id) } }
+                        action("Open message") { codes.revealed?.let { openMessage("life:" + it.id) } }
                         action("Hide") { codes.hide() }
                     } else action(if (item.sensitive && !saved) "See source" else "Show", true) { codes.open(item) }
                     when {

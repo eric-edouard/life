@@ -1,3 +1,4 @@
+import LifeMessaging
 import LifeNavigation
 import LifeReadState
 import LifeThreadState
@@ -12,6 +13,7 @@ struct SearchTab: View {
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.areCompactTabsShown) private var showsTabs
     @Environment(\.systemRailEdge) private var sideBar
+    @Environment(MessagingStore.self) private var messaging
     @Environment(LifeStore.self) private var life
     @Environment(LifeThread.self) private var thread
     @Environment(ReadStore<PeopleList>.self) private var people
@@ -45,7 +47,7 @@ struct SearchTab: View {
             .searchPageBackground()
             .toastsUnderHeader()
             .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) {
-                ForEach(life.messaging.codes.matching(words).prefix(3)) { LockedCodeLink(item: $0) }
+                ForEach(messaging.codes.matching(words).prefix(3)) { LockedCodeLink(item: $0) }
                 let kinds = life.search.board.sections.map(\.kind)
                 if !kinds.isEmpty {
                     SearchChips(kinds: kinds, kept: kept.flatMap { kinds.contains($0) ? $0 : nil }) { kept = $0 }

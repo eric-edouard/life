@@ -41,7 +41,7 @@ import java.time.Instant
 
 @Composable
 internal fun SearchList(
-    app: com.ericedouard.life.App,
+    lockedCodes: @Composable (String) -> Unit,
     store: SearchStore, thread: ThreadModel, contacts: People, hidden: HiddenInLife?, settings: SettingsView?, pictures: ChatPictures,
     toasts: Toasts,
     padding: PaddingValues,
@@ -123,7 +123,7 @@ internal fun SearchList(
             return@Box
         }
         Column(Modifier.widthIn(max = READING_WIDTH).fillMaxSize()) {
-            for (item in app.codes.matching(typed).take(3)) com.ericedouard.life.settings.LockedCodeLink(app, item)
+            lockedCodes(typed)
             if (board.sections.isNotEmpty()) {
                 LazyRow(
                     Modifier.fillMaxWidth().padding(top = 16.dp),

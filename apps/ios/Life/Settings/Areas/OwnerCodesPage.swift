@@ -4,13 +4,13 @@ import LifeUI
 import SwiftUI
 
 struct OwnerCodesPage: View {
-    @Environment(LifeStore.self) private var life
+    @Environment(MessagingStore.self) private var messaging
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.scenePhase) private var phase
     @State private var key = ""
     @State private var selected: OwnerCodes.Item?
     @State private var deleting: OwnerCodes.Item?
-    private var codes: OwnerCodes { life.messaging.codes }
+    private var codes: OwnerCodes { messaging.codes }
 
     var body: some View {
         SettingsPageScaffold(

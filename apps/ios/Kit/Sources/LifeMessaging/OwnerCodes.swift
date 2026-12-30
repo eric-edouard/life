@@ -3,7 +3,7 @@ import LifeTransport
 import LifeWire
 import Observation
 
-@MainActor @Observable
+@preconcurrency @MainActor @Observable
 public final class OwnerCodes {
     public struct Item: Identifiable {
         let row: MessageVault.Row

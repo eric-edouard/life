@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
+import com.ericedouard.life.messaging.OwnerCodes
 import com.ericedouard.life.answers.Party
 import com.ericedouard.life.pendant.PendantState
 import com.ericedouard.life.pendant.ReportedPendant
@@ -206,7 +207,9 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
             }
         }
     SettingsPath.Updates -> UpdatesPage(app)
-    SettingsPath.Codes -> OwnerCodesPage(app)
+    SettingsPath.Codes -> PageFrame(app, "Codes and passwords", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Security)) }) { padding ->
+        OwnerCodesPage(app.codes, padding) { app.openFromWords(it) }
+    }
     SettingsPath.Vault -> SavedLoginsPage(app)
     SettingsPath.Phone(PhonePage.Connection) -> ConnectionContent(app)
     SettingsPath.Phone(PhonePage.Diagnostics) -> DiagnosticsContent(app)
@@ -542,3 +545,8 @@ internal fun rememberPrivacyFreshness(offline: Boolean, attempt: Int, read: susp
         }
         fresh
     }
+
+@Composable
+internal fun LockedCodeLink(app: App, item: OwnerCodes.Item) {
+    SettingsRow(app, SettingsPath.Codes, item.title, "Locked · " + item.row.network)
+}
