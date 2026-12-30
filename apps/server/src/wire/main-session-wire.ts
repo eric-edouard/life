@@ -1,5 +1,11 @@
 import { z } from "zod";
 
+import type { UsageLimitProvider } from "../core/agent-providers";
+import {
+  driverOfProviderName,
+  UNKNOWN_PROVIDER_NAME,
+  USAGE_LIMIT_PROVIDERS,
+} from "../core/agent-providers";
 import { clock, daysBefore } from "../core/clock";
 import type { PrePromptRefusal } from "../core/pre-prompt-refusal";
 import { PRE_PROMPT_REFUSAL_REASONS } from "../core/pre-prompt-refusal";
@@ -134,11 +140,7 @@ export const RUN_FAILURE = {
 /** What he sees when a restart cut the turn on his ask: never asked again on its own, its acts could run twice. */
 export const CUT_BY_RESTART = "Life restarted before it finished this.";
 
-export type UsageLimitProvider =
-  | "Codex"
-  | "Claude"
-  | "OpenRouter"
-  | "AI provider";
+export type { UsageLimitProvider } from "../core/agent-providers";
 export type UsageWindowKind = "session" | "weekly" | "monthly" | "other";
 
 /** Shape of a verified T3 usage window (`UsageWindow` in `agent-choices.ts`), kept structural for wire purity. */
@@ -173,7 +175,7 @@ const UsageLimitStoredFailure = z
     failure: z.literal("usage_limit"),
     instanceId: z.string().min(1).optional(),
     limit: StoredUsageWindow.optional(),
-    provider: z.enum(["Codex", "Claude", "OpenRouter", "AI provider"]),
+    provider: z.enum(USAGE_LIMIT_PROVIDERS),
     resetAt: z.iso.datetime({ offset: true }).optional(),
   })
   .strict();
@@ -318,16 +320,7 @@ export function usageWindowLabelOf(limit: UsageLimitWindow): string {
 }
 
 const providerSubjectOf = (provider: UsageLimitProvider): string =>
-  provider === "AI provider" ? "Your AI provider" : provider;
-
-const driverOfProvider = (provider: UsageLimitProvider): string | undefined =>
-  provider === "Codex"
-    ? "codex"
-    : provider === "Claude"
-      ? "claudeAgent"
-      : provider === "OpenRouter"
-        ? "pi"
-        : undefined;
+  provider === UNKNOWN_PROVIDER_NAME ? "Your AI provider" : provider;
 
 /** Live read-only context used to recheck whether a stored limit still blocks Continue. */
 export interface UsageStatusContext {
@@ -377,7 +370,7 @@ const hasAvailableBackup = (
       return false;
     }
   } else {
-    const failedDriver = driverOfProvider(stored.provider);
+    const failedDriver = driverOfProviderName(stored.provider);
     if (failedDriver !== undefined && backupInstance.driver === failedDriver) {
       return false;
     }

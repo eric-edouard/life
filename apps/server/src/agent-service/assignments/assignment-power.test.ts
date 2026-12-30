@@ -6,14 +6,16 @@ import {
   assignmentOf,
 } from "../../agent-service-reads/agent-service-read";
 import {
+  knownAssignmentPowerOf,
   powerOf,
   readAssignmentPower,
 } from "../../agent-service-reads/assignment-power";
 import { OWNER } from "../../memory/identity/read-truth";
 import { lifeVoice } from "../../memory/matters/instructions";
-import { claimAgentTurn } from "../agent-turns/run-agent-turn";
+import { claimAgentTurn, runAgentTurn } from "../agent-turns/run-agent-turn";
 import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
+import { writing } from "../store/agent-service-writes";
 import { setup } from "../test-support/test-agent-service";
 import { openAssignment, register } from "./assignment-writes";
 import { sessionAgentFor } from "./session-agent";
@@ -210,5 +212,72 @@ describe("a turn's power", () => {
     expect(
       [agent.rules, agent.inForce].join("\n").split(lifeVoice([]))
     ).toHaveLength(2);
+  });
+
+  it("keeps owner-opened read-only roles and reminders at reads through runAgentTurn", async () => {
+    const { agentService } = setup();
+    const { db } = agentService;
+    const cases: {
+      label: string;
+      reminderId?: string;
+      role: string | null;
+    }[] = [
+      { label: "peers", role: "peers" },
+      { label: "plugin_chat", role: "plugin_chat" },
+      { label: "host_update", role: "host_update" },
+      { label: "reminder", reminderId: "rem_owner_1", role: null },
+    ];
+    for (const c of cases) {
+      const id = register(agentService, {
+        brief: `Test ${c.label}`,
+        runtime: "fake",
+      });
+      if (c.role !== null) {
+        writing(db, () => {
+          db.query("update agent set role = ? where id = ?").run(c.role, id);
+        });
+      }
+      const assignment = assignmentBy(agentService, "owner", id);
+      const { reminderId } = c;
+      if (reminderId !== undefined) {
+        writing(db, () => {
+          db.query("update assignment set reminder_id = ? where id = ?").run(
+            reminderId,
+            assignment.id
+          );
+        });
+      }
+      const a = agentOf(db, id);
+      const row = assignmentOf(db, assignment.id);
+      if (!a || !row) {
+        throw new Error(`missing seeded ${c.label}`);
+      }
+      expect(knownAssignmentPowerOf(db, row)).toBe("reads");
+      let seenPower: string | undefined;
+      const result = await runAgentTurn(agentService, {
+        agent: a,
+        assignmentId: row.id,
+        cause: "first turn",
+        context: {
+          canClaim: () => true,
+          mode: "wake",
+          selectedEvents: [],
+        },
+        dispatch: ({ turn }) => {
+          seenPower = activeTurnCredentialOf(db, turn)?.power;
+          return Promise.resolve({
+            run: {
+              begun: Promise.resolve(),
+              ended: Promise.resolve({ ok: true }),
+            },
+          });
+        },
+      });
+      expect(result.kind).toBe("started");
+      expect(seenPower).toBe("reads");
+    }
+
+    const ordinary = assignmentBy(agentService, "owner");
+    expect(knownAssignmentPowerOf(db, ordinary)).toBe("full");
   });
 });

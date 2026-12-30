@@ -492,6 +492,75 @@ describe("native T3 turn admission", () => {
     expect(activeTurnCredentialOf(db, body.turnId)).toBeUndefined();
   });
 
+  test("refuses owner-opened read-only roles and reminders in native admission", async () => {
+    const { db, service } = makeService();
+    const cases: {
+      agentId: string;
+      assignmentId: string;
+      reminderId?: string;
+      role: string | null;
+      session: string;
+    }[] = [
+      {
+        agentId: "agt_peers_ro",
+        assignmentId: "asg_peers_ro",
+        role: "peers",
+        session: "thread_peers_ro",
+      },
+      {
+        agentId: "agt_host_ro",
+        assignmentId: "asg_host_ro",
+        role: "host_update",
+        session: "thread_host_ro",
+      },
+      {
+        agentId: "agt_plugin_ro",
+        assignmentId: "asg_plugin_ro",
+        role: "plugin_chat",
+        session: "thread_plugin_ro",
+      },
+      {
+        agentId: "agt_rem_ro",
+        assignmentId: "asg_rem_ro",
+        reminderId: "rem_native_ro",
+        role: null,
+        session: "thread_rem_ro",
+      },
+    ];
+    for (const c of cases) {
+      seedWorker(db, {
+        agentId: c.agentId,
+        assignmentId: c.assignmentId,
+        openedBy: "owner",
+        role: c.role,
+        session: c.session,
+      });
+      if (c.reminderId !== undefined) {
+        db.query("update assignment set reminder_id = ? where id = ?").run(
+          c.reminderId,
+          c.assignmentId
+        );
+      }
+    }
+    const handlers = createTurnAdmissionHandlers(makeDeps());
+    for (const c of cases) {
+      const res = await post(
+        handlers.claimAndArm,
+        service,
+        T3_CLAIM_AND_ARM_PATH,
+        {
+          commandId: `cmd_${c.agentId}`,
+          dispatchMode: { type: "start_immediately" },
+          messageId: `msg_${c.agentId}`,
+          threadId: c.session,
+        }
+      );
+      // peers/host_update/plugin_chat are filtered out by resolveWorkerByThread (404); reminder hits the power guard (403).
+      expect(res.status).toBe(c.reminderId !== undefined ? 403 : 404);
+      expect(openTurn(db, c.agentId)).toBeNull();
+    }
+  });
+
   test("attachNativeT3Turn arms doors with empty armedRuns before returning, syncs armedRuns on run adoption, and disarms on run.ended", async () => {
     const f = fakeT3();
     const armCalls: { armedRuns?: string[]; updateRunsOnly?: boolean }[] = [];

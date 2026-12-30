@@ -1,3 +1,4 @@
+import { driverOfProviderName } from "../../core/agent-providers";
 import type { ProviderDiagnostic } from "../../core/developer-reporting";
 import { providerDiagnosticOf } from "../../core/developer-reporting";
 import type { RunEnd } from "../contracts/contract";
@@ -7,15 +8,8 @@ export function runProviderDiagnosticOf(
   end: Pick<RunEnd, "providerFailure" | "providerUsage" | "usedBackup">,
   instanceId?: string
 ): ProviderDiagnostic {
-  const provider = end.providerUsage?.provider;
   const driver =
-    provider === "Claude"
-      ? "claudeAgent"
-      : provider === "Codex"
-        ? "codex"
-        : provider === "OpenRouter"
-          ? "pi"
-          : instanceId;
+    driverOfProviderName(end.providerUsage?.provider) ?? instanceId;
   const cause =
     end.providerFailure !== "usage_limit"
       ? "failed"

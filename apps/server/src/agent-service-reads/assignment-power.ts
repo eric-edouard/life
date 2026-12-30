@@ -137,6 +137,34 @@ const isLastWordStrangers = (
   });
 
 /**
+ * Synchronous power decision when it needs no disk read: `reads` for no assignment, a judged reminder, or a read-only
+ * role (`peers`, `plugin_chat`, `host_update`); `full` for ordinary work the owner opened; `undefined` when
+ * `readAssignmentPower` must read the matter and people.
+ */
+export const knownAssignmentPowerOf = (
+  db: Database,
+  s:
+    | (Pick<AssignmentRow, "opened_by"> &
+        Partial<Pick<AssignmentRow, "agent_id" | "reminder_id">>)
+    | null
+    | undefined
+): AgentPower | undefined => {
+  if (s === null || s === undefined || typeof s.reminder_id === "string") {
+    return "reads";
+  }
+  const agentRole =
+    typeof s.agent_id === "string" ? agentOf(db, s.agent_id)?.role : undefined;
+  if (
+    agentRole === "peers" ||
+    agentRole === "plugin_chat" ||
+    agentRole === "host_update"
+  ) {
+    return "reads";
+  }
+  return s.opened_by === "owner" ? "full" : undefined;
+};
+
+/**
  * `powerOf` assignment `s`, its matter and the people read now; `reads` for no assignment or a read that fails. On an
  * inferred reply matter, `events` handed to it count too: a stranger's message is `reads` before the observer reads it.
  * Where only his standing ask authorizes the work (under requests-only, or on a matter `powerOf` would not trust), it is
@@ -151,23 +179,12 @@ export const readAssignmentPower = async (
     | undefined,
   events: readonly Pick<SelectedEvent, "name" | "payload">[] = []
 ): Promise<AgentPower> => {
-  // Judged reminder, peer-ask, and post-update (`host_update`) turns always stay `reads`.
-  const agentRole =
-    s !== null && s !== undefined && typeof s.agent_id === "string"
-      ? agentOf(db, s.agent_id)?.role
-      : undefined;
-  if (
-    s === null ||
-    s === undefined ||
-    typeof s.reminder_id === "string" ||
-    agentRole === "peers" ||
-    agentRole === "plugin_chat" ||
-    agentRole === "host_update"
-  ) {
-    return "reads";
+  const known = knownAssignmentPowerOf(db, s);
+  if (known !== undefined) {
+    return known;
   }
-  if (s.opened_by === "owner") {
-    return "full";
+  if (!s) {
+    return "reads";
   }
   const id = s.matter_id;
   try {
