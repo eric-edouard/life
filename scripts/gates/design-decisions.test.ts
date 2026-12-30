@@ -536,7 +536,9 @@ const checks: Record<string, () => void> = {
     expect(words).toContain(
       "attributes[.foregroundColor] = UIColor(Palette.ai)"
     );
-    expect(words).toContain("Text(c.styled(bodyFaces).forText)");
+    expect(words).toContain("let cells = bodyFaces");
+    expect(words).toContain("TableCell(runs: c, faces: cells)");
+    expect(words).toContain("Text(runs.styled(faces).forText)");
   },
   "inline-qr-pairing": () => {
     const primitives = ["OnboardingPairStage", "PairOtherOptionsSheet"]
