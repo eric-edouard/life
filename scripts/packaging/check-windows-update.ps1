@@ -12,7 +12,7 @@ param(
 # against the valid feed and assert safe idle handoff and survival of the paired app, settings and data.
 # Never print the local key, the pairing code or a token.
 $ErrorActionPreference = 'Stop'
-if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows') {
+if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
   throw 'This check requires a disposable Windows runner.'
 }
 $root = Join-Path $env:LOCALAPPDATA 'LifeApp'
@@ -24,7 +24,7 @@ $ps5 = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe
 $newHash = (Get-FileHash -LiteralPath $NewExe).Hash
 $newPackage = Get-ChildItem -LiteralPath $Feed -File -Filter '*-full.nupkg' | Select-Object -First 1
 if (!$newPackage) { throw 'The feed holds no full package' }
-if (Test-Path $root) { throw 'Expected a PC without Life' }
+if ((Test-Path $root) -or (Test-Path $life)) { throw 'Expected a PC without Life' }
 $offered = (Get-Content -LiteralPath (Join-Path $Feed 'releases.win.json') -Raw | ConvertFrom-Json).Assets | Where-Object Type -eq 'Full' | Select-Object -First 1
 if (!$offered -or !$offered.Version) { throw 'The feed names no Full release version' }
 $offeredVersion = [string]$offered.Version
@@ -415,6 +415,19 @@ $oldHash = (Get-FileHash -LiteralPath $exe).Hash
 if ($oldHash -eq $newHash) { throw 'N and N+1 are the same life.exe' }
 $null = Invoke-Life @('init', '--name', 'Sample', '--engine', 'codex', '--language', 'English')
 
+# Keep a local key without configuring a scheduled backup. A missing consent also reads as false in the UI.
+$null = Invoke-Life @('settings', 'set', 'voice.speechModelsConsent', 'false', '--said', 'rehearsal')
+$keyFile = Join-Path $life 'state/backup.key'
+$syntheticKey = [Text.Encoding]::ASCII.GetBytes([Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)))
+$stream = [IO.File]::Open($keyFile, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write)
+try { $stream.Write($syntheticKey, 0, $syntheticKey.Length) } finally { $stream.Dispose() }
+function Assert-RecoveryState {
+  $consent = (Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json).voice.speechModelsConsent
+  if ($consent -isnot [bool] -or $consent) { throw 'Explicit speech model refusal was lost' }
+  if ([Convert]::ToHexString([IO.File]::ReadAllBytes($keyFile)) -cne [Convert]::ToHexString($syntheticKey)) { throw 'Local backup key changed' }
+}
+Assert-RecoveryState
+
 # Two local feed copies with ReleaseNotes: one with a wrong SHA256, one valid.
 $isRecovery = $Mode -in @('recovery', 'recovery-rollback', 'recovery-repair')
 $runBadFeed = $Mode -ne 'recovery-rollback'
@@ -566,7 +579,8 @@ if ($isRecovery) {
     if ((Get-FileHash -LiteralPath $exe).Hash -ne $oldHash -or (Read-Update).offerId) { throw 'Rollback or suppression failed' }
     $refresh = Get-Refreshed $client $refresh
     if (!(Test-Path (Join-Path $life 'data/truth/people.yaml'))) { throw 'Data missing after rollback' }
-    Write-Host 'Abandoned recovery resumed at start, restored N before the write boundary, verified health and pairing'
+    Assert-RecoveryState
+  Write-Host 'Abandoned recovery resumed at start, restored N before the write boundary, verified health and pairing'
     Stop-Life
     if (!$runRepairAndApply) { exit 0 }
     # Reset just the disposable proof's failed-release suppression for a separate acceptance of the same N+1.
@@ -593,12 +607,14 @@ if ($isRecovery) {
   $answer = Invoke-WebRequest 'http://127.0.0.1:46200/host-update' -SkipHttpErrorCheck -TimeoutSec 10
   if ($answer.StatusCode -ne 401 -or "$($answer.Content)" -ne 'unauthorized') { throw "The gateway stopped answering after a failed conversion ($($answer.StatusCode))" }
   if (!(Test-Path (Join-Path $life 'data/truth/people.yaml'))) { throw 'Data missing after a failed conversion' }
+  Assert-RecoveryState
   Write-Host 'A conversion that failed past the write boundary parked for repair without a rollback'
   # With a store it can read again, the running N+1 finishes by itself and is ready for the next update.
   Restore-Store
   Wait-Until { !(Test-Path "$updateDir/transaction.json") -and (Read-Update).phase -eq 'current' -and (Test-Gateway) } 420 'the parked update to clear without a restart'
   if (!(Test-Path (Join-Path $attempt 'transaction.json'))) { throw 'The parked update left no record' }
   $refresh = Get-Refreshed $client $refresh
+  Assert-RecoveryState
   Write-Host 'The parked update cleared by itself once its store could be read'
   # Put N back by hand for the acceptance below.
   Stop-Life
@@ -679,6 +695,7 @@ foreach ($name in $settingsBefore.PSObject.Properties.Name) {
   }
 }
 if (!(Test-Path (Join-Path $life 'data/truth/people.yaml'))) { throw 'The data is gone' }
+Assert-RecoveryState
 Write-Host 'The paired app, the settings and the data survived the update from N to N+1'
 Stop-Life
 if ($Mode -eq 'desktop') { exit 0 }
