@@ -124,7 +124,7 @@ struct SavedLoginsPage: View {
             return
         } catch {
             if MCPError.of(error) == .cancelled { return }
-            sessionsReadError = "Life couldn't check which sites are signed in."
+            sessionsReadError = "Life couldn’t check which sites are signed in."
         }
     }
 
@@ -154,7 +154,7 @@ struct SavedLoginsPage: View {
                         do {
                             outcome = try await life.revokeRetainedSession(id: session.id)
                         } catch {
-                            revokeStatusLine = "Life couldn't sign out of \(session.siteLabel). Try again."
+                            revokeStatusLine = "Life couldn’t sign out of \(session.siteLabel). Try again."
                             return
                         }
                         revokeStatusLine =
