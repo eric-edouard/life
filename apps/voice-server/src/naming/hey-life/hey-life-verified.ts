@@ -7,7 +7,7 @@
 // messages for his own Send. Under `everything` (and always for follow-ups, which have no greeting of their own),
 // every kept word must belong to a clean >=1.5 s turn confirmed his, and an unsure or short post-wake turn refuses.
 // A bystander alone can never trigger Life.
-import { anchoredWakeOf, wakes } from "@life/server/src/core/wake-words";
+import { anchoredWakeOf } from "@life/server/src/core/wake-words";
 import type { Db } from "@voice/db";
 
 import type { ProfilesByModel } from "../../speakers/index";
