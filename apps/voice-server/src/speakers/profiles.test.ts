@@ -326,6 +326,7 @@ describe("speakerVoice model selection", () => {
       modelId: "m",
       modelRevision: "r",
       personId,
+      sampleId: `s-${conversationId}`,
     });
 
     // Without a >=3 s owner sample, 2.4 s owner clip does not build a profile.
@@ -346,7 +347,7 @@ describe("speakerVoice model selection", () => {
     // With a >=3 s owner sample, owner's 2.4 s clip counts, while 1.4 s, non-owner 2.4 s, and stranger 2.4 s stay out.
     const established = weighProfiles(
       [
-        row("owner", true, "c0", 4.0, 0),
+        row("owner", true, "c0", 4, 0),
         row("owner", true, "c1", 2.4, 1),
         row("owner", true, "c2", 1.4, 2),
         row("friend", false, "c3", 2.4, 3),

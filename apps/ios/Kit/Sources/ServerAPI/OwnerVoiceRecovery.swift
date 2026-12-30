@@ -427,8 +427,10 @@ public enum OwnerVoiceRecovery {
 
     /// True when the server specifically refused because no owner voice profile exists yet (never overwrite with "didn't recognize" or offer "That was me").
     public static func isNoVoiceProfileMessage(_ failure: String) -> Bool {
-        let lower = failure.lowercased()
-        return lower.contains("doesn’t know your voice") || lower.contains("doesn't know your voice")
+        failure
+            .replacingOccurrences(of: "\u{27}", with: "’")
+            .lowercased()
+            .contains("doesn’t know your voice")
     }
 
     /// "That was me" on a thread entry is eligible to query candidates only on a failed, unanswered spoken entry
