@@ -36,11 +36,6 @@ const BRANCH_REASONS: Record<string, { reason: string; times: number }> = {
     reason: "Wake-kind set (`payments`, `places`, `voice`), not source names.",
     times: 1,
   },
-  "apps/server/src/agent-service/runtimes/runtime-for.ts": {
-    reason:
-      "Agent runtime instanceId (`claude`), not the Claude export source.",
-    times: 1,
-  },
   "apps/server/src/agent-service/wakes/meaning-hits-poll.ts": {
     reason:
       "Meaning-hit channel (`voice`) distinguishes spoken asks from chats.",

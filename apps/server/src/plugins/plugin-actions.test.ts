@@ -252,14 +252,24 @@ createInterface({input:process.stdin}).on("line",line=>{
   test("removeInstalledPlugin purges pending actions for that plugin while preserving others", async () => {
     const pluginsDir = makeTempDir();
     const srcA = makeSourcePlugin(
-      { command: ["bun", "index.mjs"], id: "purge-alpha", name: "Purge Alpha" },
+      {
+        capabilities: ["actions"],
+        command: ["bun", "index.mjs"],
+        id: "purge-alpha",
+        name: "Purge Alpha",
+      },
       {
         "index.mjs":
           'export default { id: "purge-alpha", name: "Purge Alpha" };',
       }
     );
     const srcB = makeSourcePlugin(
-      { command: ["bun", "index.mjs"], id: "purge-beta", name: "Purge Beta" },
+      {
+        capabilities: ["actions"],
+        command: ["bun", "index.mjs"],
+        id: "purge-beta",
+        name: "Purge Beta",
+      },
       {
         "index.mjs": 'export default { id: "purge-beta", name: "Purge Beta" };',
       }
