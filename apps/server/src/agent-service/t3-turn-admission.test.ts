@@ -1406,4 +1406,164 @@ describe("native T3 turn admission", () => {
     await runCase("release");
     await runCase("timeout");
   });
+
+  test("reconnect snapshot showing already-completed follow-up run adopts it once with usage and settles cleanly", async () => {
+    const { db, service } = makeService();
+    const threadId = "t3-thread-terminal-snap";
+    seedWorker(db, { session: threadId });
+    db.query(
+      `insert into turn (agent_id, assignment_id, cause, started_at)
+       values ('agt_worker_1', 'asg_1', 'answer', '2026-12-30T10:00:00.000Z')`
+    ).run();
+
+    const f = fakeT3();
+    const active = new Map<string, ActiveT3Turn>();
+    const disarmCalls: string[] = [];
+    f.client.disarmMcpDoors = (id) => {
+      disarmCalls.push(id);
+      return Promise.resolve({
+        hadStrayWhileDisarmed: false,
+        inFlightAtDisarm: 0,
+      });
+    };
+
+    const handle = await attachNativeT3Turn(
+      {
+        active,
+        deps: f.deps,
+        dirtyThreads: new Set(),
+        instructionsText: "Worker instructions",
+        lastKnownRuns: new Map(),
+        observed: () => () => undefined,
+        projectId: "proj_1",
+        projectTitle: "Life",
+        r: {
+          client: f.client,
+          isSyncingSettings: false,
+          projects: new Set(["proj_1"]),
+          server: {
+            bootstrapSecret: "s",
+            exited: new Promise(() => {
+              // Stays alive for test duration.
+            }),
+            stop: () => Promise.resolve(),
+            url: "http://127.0.0.1:1",
+          },
+          syncedSettings: {
+            autoUpdateProviders: false,
+            backgroundCompaction: true,
+            keepAwake: true,
+            promptSuggestions: true,
+          },
+        },
+        retitle: () => undefined,
+        steerInto: () => Promise.resolve(false),
+        stopLeftTasks: () => Promise.resolve(true),
+        stopRun: () => Promise.resolve(),
+        suggestionAborts: new Map(),
+        title: "Worker",
+        titles: new Map(),
+        unconfirmed: new Map(),
+        unload: () => Promise.resolve(true),
+        unloading: new Map(),
+      },
+      {
+        agent: testAgent({
+          agentToolConnection: {
+            key: "trn_terminal_snap_key",
+            url: "http://127.0.0.1:46202/mcp/agt_worker_1",
+          },
+          id: "agt_worker_1",
+          isMainSession: false,
+          power: "full",
+        }),
+        messageId: "msg_init_snap",
+        modelSelection: {
+          instanceId: "codex",
+          model: "gpt-test",
+          options: [],
+        },
+        onUpdate: () => undefined,
+        threadId,
+      }
+    );
+
+    f.run(threadId, "msg_init_snap", "running", 1);
+    const handlers = createTurnAdmissionHandlers(
+      makeDeps({
+        activeTurn: (id) => active.get(id),
+        adoptionTimeoutMs: 5_000,
+      })
+    );
+
+    const followRes = await post(
+      handlers.claimAndArm,
+      service,
+      T3_CLAIM_AND_ARM_PATH,
+      {
+        commandId: "cmd_follow_terminal_snap",
+        deliveryIntent: "steer",
+        dispatchMode: { targetRunId: "run_1", type: "steer_active" },
+        messageId: "msg_follow_terminal_snap",
+        threadId,
+      }
+    );
+    expect(followRes.status).toBe(200);
+
+    // Original run finishes before the follow-up appears.
+    let settled = false;
+    void handle.ended.then(() => {
+      settled = true;
+    });
+    f.run(threadId, "msg_init_snap", "completed", 1);
+    await Bun.sleep(10);
+    expect(settled).toBe(false);
+    expect(disarmCalls).toEqual([]);
+
+    // Reconnect snapshot delivers run_2 already completed with its providerTurn usage.
+    handle.feedSnapshot({
+      providerTurns: [
+        {
+          id: "pt_2",
+          providerThreadId: "pth_1",
+          runAttemptId: "att_2",
+          status: "completed",
+          turnTokenUsage: {
+            inputTokens: 120,
+            outputTokens: 45,
+          },
+        },
+      ],
+      runs: [
+        {
+          activeAttemptId: "att_1",
+          id: "run_1",
+          ordinal: 1,
+          startedAt: "2026-12-30T10:00:00.000Z",
+          status: "completed",
+          threadId,
+          userMessageId: "msg_init_snap",
+        },
+        {
+          activeAttemptId: "att_2",
+          id: "run_2",
+          ordinal: 2,
+          startedAt: "2026-12-30T10:00:05.000Z",
+          status: "completed",
+          threadId,
+          userMessageId: "msg_follow_terminal_snap",
+        },
+      ],
+      subagents: [],
+      turnItems: [],
+    });
+
+    const end = await handle.ended;
+    expect(end.ok).toBe(true);
+    expect(end.usage?.tokensIn).toBe(120);
+    expect(end.usage?.tokensOut).toBe(45);
+    await Bun.sleep(10);
+    expect(active.has(threadId)).toBe(false);
+    expect(disarmCalls).toEqual([threadId]);
+  });
 });

@@ -634,10 +634,19 @@ async function startT3TurnCore(
     }
     let next: string | undefined;
     followRun((run: T3Run) => {
-      next ??=
-        IS_RUN_END.has(run.status) || followers.some((f) => f.runId === run.id)
-          ? undefined
-          : run.id;
+      const isSteeredPending =
+        steeredMessages.has(run.userMessageId) &&
+        !followedSteerRuns.has(run.id);
+      if (
+        next === undefined &&
+        (!IS_RUN_END.has(run.status) || isSteeredPending) &&
+        !followers.some((f) => f.runId === run.id)
+      ) {
+        next = run.id;
+        if (isSteeredPending) {
+          followedSteerRuns.add(run.id);
+        }
+      }
       return run.id === next;
     });
   };
