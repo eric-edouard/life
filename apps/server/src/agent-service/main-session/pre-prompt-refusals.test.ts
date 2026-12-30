@@ -687,7 +687,9 @@ test("scoped pre-prompt refusals surface actionable text in Ask Life, plugin cha
       fresh: true,
       messageId: randomUUID(),
       model: "example/model",
-      onRefusal: (line) => seenRefusals.push(line),
+      onRefusal: (line) => {
+        seenRefusals.push(line);
+      },
       prompt: "Hello",
       signal: new AbortController().signal,
       stillAllowed: () => true,
@@ -702,7 +704,7 @@ test("scoped pre-prompt refusals surface actionable text in Ask Life, plugin cha
     expect(chatErr).toBe(
       "This can't run in Isolated mode right now. Choose a supported OpenRouter model or switch to Full Access in Settings."
     );
-    expect(seenRefusals).toEqual([chatErr]);
+    expect(seenRefusals).toEqual([chatErr ?? ""]);
 
     // 3. Host update: isolated_unavailable settles permanently on first attempt with actionable scoped notice
     const updateDir = join(stateDir, "host-update");

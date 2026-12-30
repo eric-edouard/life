@@ -5,19 +5,22 @@ import {
   t3TestAgent,
   t3RuntimeOf,
 } from "../../test-support/t3-runtime-harness";
+
 const model = "openrouter/example/test";
 function fixture() {
   const f = fakeT3Runtime({ piModel: model });
   const doors: string[][] = [];
   const closed: string[] = [];
-  f.client.armMcpDoors = async (input) => {
+  f.client.armMcpDoors = (input) => {
     doors.push(Object.keys(input.doors));
+    return Promise.resolve();
   };
-  f.client.disarmMcpDoors = async () => ({
-    hadStrayWhileDisarmed: false,
-    inFlightAtDisarm: 0,
-  });
-  f.client.unloadThread = async () => {};
+  f.client.disarmMcpDoors = () =>
+    Promise.resolve({
+      hadStrayWhileDisarmed: false,
+      inFlightAtDisarm: 0,
+    });
+  f.client.unloadThread = () => Promise.resolve();
   const agent = t3TestAgent({
     assignmentId: "scope",
     isMainSession: false,
@@ -27,7 +30,7 @@ function fixture() {
         expect(selected).toBe(model);
         return {
           door: {
-            url: "http://127.0.0.1:1/isolated/" + thread,
+            url: `http://127.0.0.1:1/isolated/${thread}`,
             bearer: "test",
           },
           close: () => {
@@ -111,10 +114,19 @@ test("an unresolved peer blocks only the affected continuation across restart an
     });
     expect(f.calls.some((c) => c.kind === "launch")).toBe(false);
     delivered = true;
-    if (status !== "completed")
-      await expect(runtime.start(resumed, "retry")).rejects.toMatchObject({
-        refusal: { reason: "previous_work_unconfirmed" },
-      });
+    const retry =
+      status === "completed"
+        ? undefined
+        : await runtime
+            .start(resumed, "retry")
+            .catch((error: unknown) => error);
+    expect(retry).toEqual(
+      status === "completed"
+        ? undefined
+        : expect.objectContaining({
+            refusal: { reason: "previous_work_unconfirmed" },
+          })
+    );
     const run = await runtime.start(
       status === "completed" ? resumed : { ...agent, assignmentId: "other" },
       "fresh"
@@ -137,8 +149,9 @@ test("failed unload after an interrupted launch is rechecked even for a fresh th
     refusal: { reason: "previous_work_unconfirmed" },
   });
   const reaped: string[] = [];
-  f.client.unloadThread = async (id) => {
+  f.client.unloadThread = (id) => {
     reaped.push(id);
+    return Promise.resolve();
   };
   const fresh = await runtime.start(agent, "three");
   expect(reaped).toEqual(closed);

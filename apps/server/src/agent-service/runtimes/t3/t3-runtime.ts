@@ -651,13 +651,13 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     }
     const r = await up();
     const scope = agent.assignmentId;
-    const pending = scope ? unconfirmed.get(scope) : undefined;
+    const pending = scope !== undefined ? unconfirmed.get(scope) : undefined;
     const uncertain = () =>
       new PrePromptCancelled(
         "Check the previous work on its original computer.",
         { reason: "previous_work_unconfirmed" }
       );
-    if (scope && pending) {
+    if (scope !== undefined && pending !== undefined) {
       await unloading.get(pending);
       if (unconfirmed.has(scope)) {
         if (!r.client.unloadThread || !(await unload(r.client, pending)))
@@ -667,7 +667,10 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     }
     const prior = agent.previousWorkerSession;
     if (prior === null && agent.isolated) throw uncertain();
-    if (prior && prior.startsWith("life-isolated-") !== !!agent.isolated) {
+    if (
+      prior != null &&
+      prior.startsWith("life-isolated-") !== !!agent.isolated
+    ) {
       try {
         if (!canChangeWorkerAccess(await r.client.projection(prior)))
           throw uncertain();

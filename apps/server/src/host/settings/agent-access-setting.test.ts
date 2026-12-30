@@ -151,7 +151,7 @@ const callerOf = (
   agentNameOf: () => "Agent",
   askedVia: { via: "connector", why: "test" },
   askLifeRefOf: () => undefined,
-  byOf: () => ({ by: "app" }),
+  byOf: () => ({ clientId: "test" }),
   can: {
     actsOnHisTurnOnly: false,
     isHisRead: true,
@@ -165,11 +165,11 @@ const callerOf = (
   isSpoken: () => false,
   needsTapConfirm: false,
   ownsFaceIdRequest: () => false,
-  reader: { kind: "owner" } as WriteCaller["reader"],
+  reader: { kind: "owner" },
   report: () => {},
   server: { mode: "connector" },
-  submitFaceIdRequest: async () => ({}),
-  submitRequestForOwner: async () => ({}),
+  submitFaceIdRequest: () => Promise.resolve({ id: "test" }),
+  submitRequestForOwner: (_ask, _mail, id) => Promise.resolve({ id }),
   ...overrides,
 });
 
@@ -187,6 +187,7 @@ afterEach(() => {
 describe("D06a agentAccess schema, wire row, and downgrade safety", () => {
   test("defaults to full when absent, stores isolated, and deletes key on full or reset", () => {
     const def = settingDefinitionOf("agentAccess");
+    if (!def) throw new Error("missing definition");
     expect(def).toBeDefined();
     expect(def?.label).toBe("Access for new agent work");
     expect(def?.default).toBe("full");
@@ -196,16 +197,16 @@ describe("D06a agentAccess schema, wire row, and downgrade safety", () => {
       { label: "Isolated", value: "isolated" },
     ]);
 
-    expect(settingValueOf(def!, {})).toBe("full");
-    const isolated = settingsWithOf({}, def!, "isolated");
+    expect(settingValueOf(def, {})).toBe("full");
+    const isolated = settingsWithOf({}, def, "isolated");
     expect(isolated).toEqual({ agentAccess: "isolated" });
-    expect(settingValueOf(def!, isolated)).toBe("isolated");
+    expect(settingValueOf(def, isolated)).toBe("isolated");
 
-    const backToFull = settingsWithOf(isolated, def!, "full");
+    const backToFull = settingsWithOf(isolated, def, "full");
     expect("agentAccess" in backToFull).toBe(false);
     expect(backToFull).toEqual({});
 
-    const reset = settingsWithOf(isolated, def!, null);
+    const reset = settingsWithOf(isolated, def, null);
     expect("agentAccess" in reset).toBe(false);
     expect(reset).toEqual({});
   });
@@ -221,7 +222,8 @@ describe("D06a agentAccess schema, wire row, and downgrade safety", () => {
     expect(Settings.safeParse(isolatedJson).success).toBe(true);
     expect(olderHostSchema.safeParse(isolatedJson).success).toBe(false);
 
-    const def = settingDefinitionOf("agentAccess")!;
+    const def = settingDefinitionOf("agentAccess");
+    if (!def) throw new Error("missing definition");
     const reverted = settingsWithOf(isolatedJson, def, "full");
     expect("agentAccess" in reverted).toBe(false);
     expect(olderHostSchema.safeParse(reverted).success).toBe(true);
@@ -234,7 +236,8 @@ describe("D06a agentAccess schema, wire row, and downgrade safety", () => {
   test("wire row exposes info.effect mode descriptions and overlayRowOf recovery/limitation caption", async () => {
     const view = await readSettingsView({ key: "agentAccess" });
     expect(view.settings).toHaveLength(1);
-    const row = view.settings[0]!;
+    const row = view.settings[0];
+    if (!row) throw new Error("missing row");
     expect(row.key).toBe("agentAccess");
     expect(row.label).toBe("Access for new agent work");
     expect(row.rules).toBeUndefined();
@@ -252,17 +255,11 @@ describe("D06a owner-only enforcement and bulk/retention rejection", () => {
   const stubReadyIsolated = () => {
     readyPiSettings();
     spies.push(
-      spyOn(secret, "readOpenRouterKey").mockReturnValue("sk-or-test")
-    );
-    spies.push(
-      spyOn(agentChoices, "readAgentChoices").mockReturnValue(freshPiCatalog())
-    );
-    spies.push(
+      spyOn(secret, "readOpenRouterKey").mockReturnValue("sk-or-test"),
+      spyOn(agentChoices, "readAgentChoices").mockReturnValue(freshPiCatalog()),
       spyOn(isolatedPreflightDeps, "checkAssets").mockResolvedValue({
         ok: true,
-      })
-    );
-    spies.push(
+      }),
       spyOn(isolatedPreflightDeps, "readIsolatedModel").mockResolvedValue({
         isCurrent: () => true,
       })
@@ -295,10 +292,9 @@ describe("D06a owner-only enforcement and bulk/retention rejection", () => {
       { changes: [{ key: "agentAccess", value: "full" }] },
       mac
     );
-    const rawAfterFull = JSON.parse(readFileSync(SETTINGS, "utf8")) as Record<
-      string,
-      unknown
-    >;
+    const rawAfterFull = Settings.parse(
+      JSON.parse(readFileSync(SETTINGS, "utf8"))
+    );
     expect("agentAccess" in rawAfterFull).toBe(false);
 
     // Back to isolated, then null reset deletes key.
@@ -310,10 +306,9 @@ describe("D06a owner-only enforcement and bulk/retention rejection", () => {
       { changes: [{ key: "agentAccess", value: null }] },
       phone
     );
-    const rawAfterReset = JSON.parse(readFileSync(SETTINGS, "utf8")) as Record<
-      string,
-      unknown
-    >;
+    const rawAfterReset = Settings.parse(
+      JSON.parse(readFileSync(SETTINGS, "utf8"))
+    );
     expect("agentAccess" in rawAfterReset).toBe(false);
   });
 
@@ -426,12 +421,8 @@ describe("D06a preflight, readIsolatedModel, and stale-write lock", () => {
       })
     );
     spies.push(
-      spyOn(secret, "readOpenRouterKey").mockReturnValue("sk-or-test")
-    );
-    spies.push(
-      spyOn(agentChoices, "readAgentChoices").mockReturnValue(freshPiCatalog())
-    );
-    spies.push(
+      spyOn(secret, "readOpenRouterKey").mockReturnValue("sk-or-test"),
+      spyOn(agentChoices, "readAgentChoices").mockReturnValue(freshPiCatalog()),
       spyOn(isolatedPreflightDeps, "checkAssets").mockResolvedValue({
         ok: true,
       })
@@ -439,9 +430,9 @@ describe("D06a preflight, readIsolatedModel, and stale-write lock", () => {
     const seenModels: string[] = [];
     spies.push(
       spyOn(isolatedPreflightDeps, "readIsolatedModel").mockImplementation(
-        async (model) => {
+        (model) => {
           seenModels.push(model);
-          return { isCurrent: () => true };
+          return Promise.resolve({ isCurrent: () => true });
         }
       )
     );
@@ -552,8 +543,8 @@ describe("D06a preflight, readIsolatedModel, and stale-write lock", () => {
         sources: [],
       })
     );
-    spies.push(spyOn(secret, "readOpenRouterKey").mockReturnValue(undefined));
     spies.push(
+      spyOn(secret, "readOpenRouterKey").mockReturnValue(undefined),
       spyOn(agentChoices, "readAgentChoices").mockReturnValue(undefined)
     );
     const assetSpy = spyOn(
@@ -580,11 +571,9 @@ describe("D06a preflight, readIsolatedModel, and stale-write lock", () => {
     const keySpy = spyOn(secret, "readOpenRouterKey").mockReturnValue(
       "sk-or-test"
     );
-    spies.push(keySpy);
     spies.push(
-      spyOn(agentChoices, "readAgentChoices").mockReturnValue(freshPiCatalog())
-    );
-    spies.push(
+      keySpy,
+      spyOn(agentChoices, "readAgentChoices").mockReturnValue(freshPiCatalog()),
       spyOn(isolatedPreflightDeps, "checkAssets").mockResolvedValue({
         ok: true,
       })
@@ -594,9 +583,9 @@ describe("D06a preflight, readIsolatedModel, and stale-write lock", () => {
     const readIso = spyOn(
       isolatedPreflightDeps,
       "readIsolatedModel"
-    ).mockImplementation(async () => {
+    ).mockImplementation(() => {
       setSettings({ updateChecks: false });
-      return { isCurrent: () => true };
+      return Promise.resolve({ isCurrent: () => true });
     });
     spies.push(readIso);
 
@@ -627,9 +616,9 @@ describe("D06a preflight, readIsolatedModel, and stale-write lock", () => {
 
     // Case C: OpenRouter key disappears during async preflight
     readyPiSettings();
-    readIso.mockImplementation(async () => {
+    readIso.mockImplementation(() => {
       keySpy.mockReturnValue(undefined);
-      return { isCurrent: () => true };
+      return Promise.resolve({ isCurrent: () => true });
     });
     await expect(
       CHANGE_SETTING.run(

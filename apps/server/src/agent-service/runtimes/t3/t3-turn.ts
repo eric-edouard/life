@@ -178,14 +178,15 @@ export async function runT3Turn(
 
   const access = agent.isolated?.arm(threadId, modelSelection.model, signal);
   const cleanup = async () => {
-    if (agent.assignmentId) ctx.unconfirmed.set(agent.assignmentId, threadId);
+    if (agent.assignmentId !== undefined)
+      ctx.unconfirmed.set(agent.assignmentId, threadId);
     access?.close();
     await r.client.disarmMcpDoors?.(threadId).catch(observed("disarm"));
     deps.holdRecipients(threadId, undefined);
     ctx.titles.delete(threadId);
     if (
       (await unload(r.client, threadId)) &&
-      agent.assignmentId &&
+      agent.assignmentId !== undefined &&
       ctx.unconfirmed.get(agent.assignmentId) === threadId
     )
       ctx.unconfirmed.delete(agent.assignmentId);
@@ -351,7 +352,7 @@ export async function runT3Turn(
       tasks.unlink();
       const done = cleanup()
         .catch((error: unknown) => {
-          if (agent.assignmentId)
+          if (agent.assignmentId !== undefined)
             ctx.unconfirmed.set(agent.assignmentId, threadId);
           observed("isolated cleanup")(error);
         })
@@ -611,7 +612,7 @@ export async function runT3Turn(
       {
         stillAllowed: () =>
           agent.isAccessCurrent?.() !== false &&
-          agent.pluginChat?.stillAllowed?.() !== false &&
+          agent.pluginChat?.stillAllowed() !== false &&
           signal?.aborted !== true,
         agentFolder: agent.folder,
         attachments: agent.pluginChat?.attachments,

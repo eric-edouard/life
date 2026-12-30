@@ -68,7 +68,7 @@ export function fakeT3Runtime(
       toolHooks: true,
     },
     instanceId: id,
-    models: (id === "pi" && o.piModel
+    models: (id === "pi" && o.piModel !== undefined
       ? [o.piModel]
       : ["gpt-test", "gpt-6.3-astra", "sonnet"]
     ).map((slug) => ({
@@ -90,7 +90,11 @@ export function fakeT3Runtime(
     close: () => undefined,
     config: () =>
       Promise.resolve({
-        providers: ["claudeAgent", "codex", ...(o.piModel ? ["pi"] : [])]
+        providers: [
+          "claudeAgent",
+          "codex",
+          ...(o.piModel !== undefined ? ["pi"] : []),
+        ]
           .filter((id) => o.unlisted?.includes(id) !== true)
           .map(listed),
         settings: {

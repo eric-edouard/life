@@ -114,7 +114,7 @@ export async function isolatedProviderRequest(
       }
       if (!access.tools) return refuse();
       const result = await access.tools(input);
-      if (!live() || signal.aborted) return refuse();
+      if (!live() || req.signal.aborted) return refuse();
       release();
       return Response.json(result);
     }
@@ -129,7 +129,13 @@ export async function isolatedProviderRequest(
     const route = await readIsolatedModel(model, pin?.host);
     const { key, url } = ROUTERS.openrouter;
     const secret = readRouterKey(key);
-    if (!secret || !route || !route.isCurrent() || !live()) {
+    if (
+      secret === undefined ||
+      secret.length === 0 ||
+      !route ||
+      !route.isCurrent() ||
+      !live()
+    ) {
       recordModelAttempt("openrouter", false, "blocked");
       return refuse();
     }

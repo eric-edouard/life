@@ -77,7 +77,7 @@ export function resolveT3ThreadId(
           : "worker";
     return `life-isolated-${kind}-${newId()}`;
   }
-  if (ref?.startsWith("life-isolated-"))
+  if (ref?.startsWith("life-isolated-") === true)
     throw new PrePromptCancelled("Start a fresh session.", {
       reason: "isolated_unavailable",
     });

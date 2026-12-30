@@ -298,7 +298,9 @@ describe("isolated mode session selection, rotation and cross-mode steering", ()
     const secondPromise = askLife(
       t.agentService,
       { key: "iso-queued", words: "Isolated follow-up" },
-      (line) => secondLines.push(line)
+      (line) => {
+        secondLines.push(line);
+      }
     );
     await flush();
 

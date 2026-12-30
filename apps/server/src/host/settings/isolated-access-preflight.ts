@@ -39,7 +39,7 @@ const isRegularFile = async (
     if (!stat.isFile()) return false;
     await access(
       path,
-      requireExecutable ? constants.R_OK | constants.X_OK : constants.R_OK
+      requireExecutable ? constants.R_OK + constants.X_OK : constants.R_OK
     );
     return true;
   } catch {
@@ -143,11 +143,8 @@ export async function checkIsolatedRuntimeAssets(
 export const isolatedPreflightDeps = {
   checkAssets: (): Promise<IsolatedAssetsCheckResult> =>
     checkIsolatedRuntimeAssets(),
-  readIsolatedModel: async (
-    model: string
-  ): Promise<IsolatedModelRoute | undefined> => {
-    return await runtimeAuth.readIsolatedModel(model);
-  },
+  readIsolatedModel: (model: string): Promise<IsolatedModelRoute | undefined> =>
+    runtimeAuth.readIsolatedModel(model),
 };
 
 /**
@@ -225,7 +222,7 @@ export async function preflightIsolatedAccess(
   const routes: IsolatedModelRoute[] = [];
   for (const bareId of bareModels) {
     const route = await isolatedPreflightDeps.readIsolatedModel(bareId);
-    if (!route?.isCurrent()) {
+    if (route?.isCurrent() !== true) {
       throw notDone(
         "Your selected OpenRouter model is not supported for Isolated mode right now. Open AI models to pick an available OpenRouter model, or try again."
       );

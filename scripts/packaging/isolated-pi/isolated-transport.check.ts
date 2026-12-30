@@ -557,7 +557,7 @@ await test(
               content: [
                 {
                   type: "text",
-                  text: `matched:${String(req.arguments.query ?? "")}`,
+                  text: `matched:${typeof req.arguments.query === "string" ? req.arguments.query : ""}`,
                 },
                 { type: "text", text: "additional post-hook context" },
               ],

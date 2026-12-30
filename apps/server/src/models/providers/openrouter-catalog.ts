@@ -52,7 +52,7 @@ interface TokenPricing {
 }
 
 interface OpenRouterModelEntry extends TokenPricing {
-  hasTools: boolean;
+  hasTools?: boolean;
   contextLength: number;
   maxOutputTokens?: number;
   created: number;
@@ -598,23 +598,24 @@ export async function readIsolatedModel(model: string, pin?: string) {
     model.length > 256 ||
     !/^[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*$/iu.test(model)
   )
-    return;
+    return undefined;
   const route = await readOpenRouterRoute(
     model,
     settings().openrouter?.speed ?? "balanced",
     { pin }
   );
-  if ("pause" in route) return;
+  if ("pause" in route) return undefined;
   const [host] = route.hosts;
   const row = cachedOpenRouterCatalog()?.models.find((m) => m.id === model);
   if (
-    !host ||
-    !row?.hasTools ||
+    host === undefined ||
+    host.length === 0 ||
+    row?.hasTools !== true ||
     (pin !== undefined && (pin !== host || route.hosts.length !== 1))
   )
-    return;
+    return undefined;
   const isCurrent = () => route.isCurrent() && Boolean(readOpenRouterKey());
-  if (!isCurrent()) return;
+  if (!isCurrent()) return undefined;
   const { context, output } = openRouterLimits(model, 0, host);
   const contextWindow = Math.min(context, row.contextLength);
   const maxTokens = Math.min(
@@ -627,7 +628,7 @@ export async function readIsolatedModel(model: string, pin?: string) {
     !Number.isSafeInteger(maxTokens) ||
     maxTokens < 1
   )
-    return;
+    return undefined;
   const metadata = {
     contextWindow,
     maxTokens,

@@ -189,7 +189,7 @@ export function sessionAgentFor(
     (!isAccessCurrent() ||
       (isolated &&
         ((a.role !== null && a.role !== "main") ||
-          !selection.model?.startsWith("openrouter/"))))
+          selection.model?.startsWith("openrouter/") !== true)))
   )
     throw new PrePromptCancelled(
       "This work requires a supported Pi selection.",
@@ -218,20 +218,19 @@ export function sessionAgentFor(
       a.role === null && {
         previousWorkerSession: previousWorkerSessionOf(db, grant.assignmentId),
       }),
-    ...(isolated &&
-      grant && {
-        isolated: {
-          arm: (thread: string, model: string, signal?: AbortSignal) =>
-            armIsolatedProvider(
-              db,
-              grant,
-              thread,
-              model,
-              () => activeTurnCredentialOf(db, grant.turnId) === grant,
-              signal
-            ),
-        },
-      }),
+    ...(isolated && {
+      isolated: {
+        arm: (thread: string, model: string, signal?: AbortSignal) =>
+          armIsolatedProvider(
+            db,
+            grant,
+            thread,
+            model,
+            () => activeTurnCredentialOf(db, grant.turnId) === grant,
+            signal
+          ),
+      },
+    }),
     ...(inherited && !isolated
       ? {
           recordBackup: ({ instanceId, model }) => {

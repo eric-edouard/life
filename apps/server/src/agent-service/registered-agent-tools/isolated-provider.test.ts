@@ -62,23 +62,24 @@ function fixture(
   const sends: RequestInit[] = [];
   spyOn(secret, "readOpenRouterKey").mockReturnValue("synthetic-key");
   spyOn(globalThis, "fetch").mockImplementation(
-    Object.assign(
-      async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
-        const url = typeof input === "string" ? input : "";
-        if (url.endsWith("/chat/completions") && init) {
-          sends.push(init);
-          return response();
-        }
-        if (url.endsWith("/models")) return Response.json(data.models);
-        if (url.endsWith("/endpoints/zdr")) return Response.json(data.zdr);
-        return Response.json(
+    Object.assign((input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      const url = typeof input === "string" ? input : "";
+      if (url.endsWith("/chat/completions") && init) {
+        sends.push(init);
+        return Promise.resolve(response());
+      }
+      if (url.endsWith("/models"))
+        return Promise.resolve(Response.json(data.models));
+      if (url.endsWith("/endpoints/zdr"))
+        return Promise.resolve(Response.json(data.zdr));
+      return Promise.resolve(
+        Response.json(
           Object.entries(data.endpoints).find(([id]) =>
-            url.endsWith("/" + id + "/endpoints")
+            url.endsWith(`/${id}/endpoints`)
           )?.[1]
-        );
-      },
-      fetch
-    )
+        )
+      );
+    }, fetch)
   );
   const { door, close } = armIsolatedProvider(
     db,
@@ -107,12 +108,13 @@ test("isolated dispatch keeps ordinary authority current and pins only one host"
   const { send, sends, close, grant } = fixture();
   const ordinary = await readOpenRouterRoute(model, "balanced");
   if ("pause" in ordinary) throw new Error(ordinary.pause);
-  for (const headers of [
+  const rejected: Record<string, string>[] = [
     { origin: "https://example.test" },
     { authorization: `Bearer ${grant.key}` },
     { "x-t3-child-thread": "child" },
     { host: "example.test" },
-  ])
+  ];
+  for (const headers of rejected)
     expect((await send(admit, headers)).status).toBe(403);
   expect((await send(admit)).status).toBe(200);
   const reply = await send({
@@ -129,7 +131,9 @@ test("isolated dispatch keeps ordinary authority current and pins only one host"
   expect(sends[0]?.headers).toMatchObject({
     authorization: "Bearer synthetic-key",
   });
-  expect(JSON.parse(String(sends[0]?.body))).toMatchObject({
+  const sent = sends[0]?.body;
+  if (typeof sent !== "string") throw new Error("Missing body");
+  expect(JSON.parse(sent)).toMatchObject({
     provider: { only: [ordinary.hosts[0]], allow_fallbacks: false, zdr: true },
   });
   close();
