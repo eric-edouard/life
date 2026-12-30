@@ -60,6 +60,7 @@ export class TestBrowser {
     for (const method of [
       "Page.loadEventFired",
       "Page.frameNavigated",
+      "Page.navigatedWithinDocument",
       "Runtime.exceptionThrown",
       "Runtime.consoleAPICalled",
       "Network.requestWillBeSent",

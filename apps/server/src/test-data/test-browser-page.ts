@@ -34,6 +34,7 @@ import {
   CdpExceptionEvent,
   CdpFetchPaused,
   CdpFrameNavigated,
+  CdpNavigatedWithinDocument,
   CdpRequestIdEvent,
   CdpRequestWillBeSent,
   CdpResponseReceived,
@@ -140,7 +141,15 @@ export class TestPage {
       const parsed = CdpFrameNavigated.safeParse(params);
       const frame = parsed.success ? parsed.data.frame : undefined;
       if (frame?.parentId === undefined && frame?.url !== undefined) {
-        this.currentUrl = frame.url;
+        this.currentUrl = frame.url + (frame.urlFragment ?? "");
+      }
+      return;
+    }
+    if (method === "Page.navigatedWithinDocument") {
+      // The main frame's id is its target's.
+      const parsed = CdpNavigatedWithinDocument.safeParse(params);
+      if (parsed.success && parsed.data.frameId === this.targetId) {
+        this.currentUrl = parsed.data.url;
       }
       return;
     }
@@ -377,7 +386,6 @@ export class TestPage {
         ? Promise.resolve()
         : this.waitForLoad(timeout);
     await this.send("Page.navigate", { url }, this.sessionId);
-    this.currentUrl = url;
     await loadPromise;
   }
 

@@ -73,8 +73,16 @@ export const CdpConsoleEvent = z.object({
 
 export const CdpFrameNavigated = z.object({
   frame: z
-    .object({ parentId: z.string().optional(), url: z.string().optional() })
+    .object({
+      parentId: z.string().optional(),
+      url: z.string().optional(),
+      urlFragment: z.string().optional(),
+    })
     .optional(),
+});
+export const CdpNavigatedWithinDocument = z.object({
+  frameId: z.string(),
+  url: z.string(),
 });
 
 export const CdpRequestWillBeSent = z.object({

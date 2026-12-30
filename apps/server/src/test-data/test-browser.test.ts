@@ -171,3 +171,22 @@ testWithBrowser("a window the page opens is reported", async () => {
   expect(await opened.promise).toBe("opened");
   await page.close();
 });
+
+testWithBrowser("the address follows what the page did to it", async () => {
+  const page = await pageOf("");
+  const server = Bun.serve({
+    fetch: () =>
+      new Response("<script>history.replaceState(null, '', '/kept')</script>", {
+        headers: { "content-type": "text/html" },
+      }),
+    hostname: "127.0.0.1",
+    port: 0,
+  });
+  try {
+    await page.goto(`${server.url.origin}/asked#secret`, { timeout: 5000 });
+    expect(page.url()).toBe(`${server.url.origin}/kept`);
+  } finally {
+    await page.close();
+    await server.stop(true);
+  }
+});

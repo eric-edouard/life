@@ -523,7 +523,7 @@ export class TestLocator {
            if (e.matches(":disabled") || e.getAttribute("aria-disabled") === "true") return { why: "disabled" };
            e.scrollIntoView({ block: "center", inline: "center" });
            const from = e.getBoundingClientRect();
-           await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+           await new Promise((done) => setTimeout(done, 50));
            const r = e.getBoundingClientRect();
            if (!e.isConnected || r.x !== from.x || r.y !== from.y) return { why: "moving" };
            const x = r.left + r.width / 2;
