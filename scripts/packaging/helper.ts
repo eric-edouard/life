@@ -89,14 +89,14 @@ export async function buildResources(resources: string) {
     cp(join(ROOT, "docs", "brand.md"), join(resources, "docs", "brand.md")),
     cp(join(ROOT, "prompts"), join(resources, "prompts"), { recursive: true }),
     cp(join(ROOT, "assets"), join(resources, "assets"), { recursive: true }),
-    cp(
-      fileURLToPath(
-        new URL("extension", import.meta.resolve("@browserbasehq/stagehand"))
-      ),
-      join(resources, "assets", "stagehand-extension"),
-      { recursive: true }
-    ),
   ]);
+  await cp(
+    fileURLToPath(
+      new URL("extension", import.meta.resolve("@browserbasehq/stagehand"))
+    ),
+    join(resources, "assets", "stagehand-extension"),
+    { recursive: true }
+  );
   return resources;
 }
 
