@@ -296,6 +296,12 @@ test.skipIf(!browser)(
       await signIn.waitFor({ timeout: 3000 });
       await page.getByRole("button", { name: "Done", exact: true }).click();
 
+      await page.route("**/qr", (route) =>
+        route.fulfill({
+          body: '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+          contentType: "image/svg+xml",
+        })
+      );
       await page.goto(setupPageUrlOf(setup.url, trayStepOf("pair-an-app")));
       // WP3: Pair prepares one QR automatically on entry without an extra tap.
       await page.locator("#qr svg").waitFor({ timeout: 3500 });
@@ -2293,6 +2299,12 @@ test.skipIf(!browser)(
         await route.fulfill({ body: "{}\nexit: 0" });
       });
 
+      await page.route("**/qr", (route) =>
+        route.fulfill({
+          body: '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+          contentType: "image/svg+xml",
+        })
+      );
       // 1. Pair step prepares one QR automatically on entry + immediate Pair later option.
       await page.goto(setupPageUrlOf(setup.url, "pair"));
       await page.locator("#qr svg").waitFor();
@@ -2822,6 +2834,12 @@ test.skipIf(!browser)(
       await page.locator("[data-retry-report]").waitFor({ state: "detached" });
       expect(reportWrites).toEqual(["false", "false"]);
 
+      await page.route("**/qr", (route) =>
+        route.fulfill({
+          body: '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+          contentType: "image/svg+xml",
+        })
+      );
       // 2. Navigating to Pair mints FIRST1; clicking New code when renewal fails clears FIRST1 and shows Try again.
       await page.goto(setupPageUrlOf(setup.url, "pair"));
       await page.locator("#qr svg").waitFor();
