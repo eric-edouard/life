@@ -1,0 +1,36 @@
+import { expect, test } from "bun:test";
+
+import {
+  CFT_ENTITLEMENTS_PLIST,
+  CFT_VERSION,
+  cftDownloadUrlOf,
+  macSignOrderOf,
+} from "./browser-cft";
+
+test("cftDownloadUrlOf produces pinned official Chrome for Testing URLs", () => {
+  expect(cftDownloadUrlOf("mac-arm64")).toBe(
+    `https://storage.googleapis.com/chrome-for-testing-public/${CFT_VERSION}/mac-arm64/chrome-mac-arm64.zip`
+  );
+  expect(cftDownloadUrlOf("win64")).toBe(
+    `https://storage.googleapis.com/chrome-for-testing-public/${CFT_VERSION}/win64/chrome-win64.zip`
+  );
+});
+
+test("macSignOrderOf signs deepest dylibs, nested helper apps, frameworks, then outer app last", () => {
+  const app = "/dist/Google Chrome for Testing.app";
+  const framework = `${app}/Contents/Frameworks/Google Chrome for Testing Framework.framework`;
+  const helperApp = `${framework}/Versions/159/Helpers/Google Chrome for Testing Helper.app`;
+  const dylib = `${framework}/Versions/159/Libraries/libEGL.dylib`;
+  const order = macSignOrderOf(app, [app, framework, helperApp, dylib]);
+  expect(order).toEqual([dylib, helperApp, framework, app]);
+});
+
+test("CFT_ENTITLEMENTS_PLIST includes required Chromium hardened-runtime entitlements", () => {
+  expect(CFT_ENTITLEMENTS_PLIST).toContain("com.apple.security.cs.allow-jit");
+  expect(CFT_ENTITLEMENTS_PLIST).toContain(
+    "com.apple.security.cs.allow-unsigned-executable-memory"
+  );
+  expect(CFT_ENTITLEMENTS_PLIST).toContain(
+    "com.apple.security.cs.disable-library-validation"
+  );
+});
