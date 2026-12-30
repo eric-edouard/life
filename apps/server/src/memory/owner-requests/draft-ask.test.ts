@@ -30,7 +30,7 @@ import {
   source,
   useSendnetBridge,
 } from "../../test-data/draft-sources";
-import { TAKES_ALL } from "../../test-data/messaging-fake";
+import { fakeMessaging, TAKES_ALL } from "../../test-data/messaging-fake";
 import { StoredDraft } from "../asks/draft";
 import { readPeople } from "../people/read-people";
 import { INFERRED } from "../store/memory-paths";
@@ -79,8 +79,46 @@ test("a draft names one chat its bridge holds: a chat key, or a person with one 
   const toAna = await read("Test Ana");
   expect(toAna).toMatchObject({ chat: "!ana:life.local" });
   expect(toAna.people).toBeUndefined();
-  await expect(read("ana-export-id")).rejects.toThrow("no chat");
+  // Regression case draft-unsendable-chat-copy-card: a chat he has that no send path holds is his to copy, never refused.
+  for (const to of ["ana-export-id", "chat:sendnet|ana-export-id"]) {
+    expect(await read(to)).toMatchObject({
+      chat: "ana-export-id",
+      sendBlocked: "sendnet doesn't hold this chat now",
+      text: hi,
+      to: "Test Ana",
+    });
+  }
   await expect(read("Nobody Known")).rejects.toThrow("no chat");
+});
+
+// Regression case draft-chat-room-made-again.
+test("a chat under the key it had before is drafted into by the key it goes by now, with what was written under both", async () => {
+  const sendnet: Descriptor = {
+    ...source("sendnet", [
+      draftSourceLine("ana-old-room", "Test Ana"),
+      draftSourceLine("!ana:life.local", "Test Ana"),
+    ]),
+    messaging: {
+      ...fakeMessaging([]).reads,
+      readChatKeyOf: () => (key) =>
+        key === "ana-old-room" ? "!ana:life.local" : key,
+    },
+  };
+  for (const to of [
+    "chat:sendnet|ana-old-room",
+    "ana-old-room",
+    "!ana:life.local",
+    "Test Ana",
+  ]) {
+    const draft = await resolveDraft(
+      { channel: "sendnet", text: hi, to },
+      NOW,
+      [sendnet]
+    );
+    expect(draft).toMatchObject({ chat: "!ana:life.local", to: "Test Ana" });
+    expect(draft.sendBlocked).toBeUndefined();
+    expect(draft.recent).toHaveLength(2);
+  }
 });
 
 test("a draft is refused when asked: two chats for one person, or a source that doesn't send", async () => {

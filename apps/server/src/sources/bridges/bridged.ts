@@ -20,6 +20,7 @@ import type { Descriptor, Newest } from "../shared/contract";
 import type { ChatOpenFacts, Network } from "../shared/networks";
 import { copyBridged } from "./bridged-copy";
 import { readBridged, readEndedBridgedCalls } from "./bridged-reads";
+import { bridgedChatKeysOf, roomsNowOf } from "./bridged-rooms";
 
 // Bridged network portal lookups and source descriptor (`bridgedSource`); archive copying lives in `bridged-copy.ts`.
 
@@ -170,10 +171,15 @@ export const bridgedSource = (network: Network): Descriptor => {
             readEndedBridgedCalls(network, since, through),
         }
       : {}),
-    // A chat the bridge owns is its room (its bot or ghosts are joined); another bridge's or an export's is not.
-    send: matrixSend(name, {
-      roomOf: (chat) => bridgeRoomOf(name, chat),
-    }),
+    // A chat the bridge owns is its room (its bot or ghosts are joined), under any key it had; another bridge's or an
+    // export's is not.
+    send: {
+      ...matrixSend(name, {
+        roomOf: (chat) =>
+          bridgeRoomOf(name, roomsNowOf(name).get(chat) ?? chat),
+      }),
+      keysOf: (chat: string) => bridgedChatKeysOf(chat, roomsNowOf(name)),
+    },
     silentAfter: 72 * HOUR,
     store: {
       copies: "messages",
