@@ -57,6 +57,9 @@ struct SignInForm: View {
     @State private var paired: PairedLife?
     @FocusState private var focus: SiteSignIn.FlowStep?
 
+    /// A step has faded in (`Motion.fade`, 0.3 s).
+    private static let settlesAfter: Duration = .milliseconds(350)
+
     private var site: String { need.signInSite ?? "the site" }
     private var accountText: Binding<String> {
         Binding(get: { account ?? need.signInAccount ?? "" }, set: { account = $0 })
@@ -94,14 +97,7 @@ struct SignInForm: View {
                 signIn(with: initialMatch)
             }
         }
-        // iOS fills the form it saw when a field took focus: focused while its fields are still coming in, AutoFill
-        // fills nothing. So a step's field takes focus once the step has faded in (`Motion.fade`).
-        .task(id: flow.step) {
-            guard (try? await Task.sleep(for: .milliseconds(350))) != nil, !flow.isBusy, !flow.isSignedIn else {
-                return
-            }
-            focus = flow.step
-        }
+        .task(id: flow.step) { await focusOnceSettled() }
         .onDisappear { (password, code) = ("", "") }
     }
 
@@ -201,6 +197,14 @@ struct SignInForm: View {
     private var canSignIn: Bool { !flow.isBusy && !password.isEmpty && !life.isOutOfReach && paired != nil }
     private var trimmedCode: String { code.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var canVerify: Bool { !flow.isBusy && !trimmedCode.isEmpty && !life.isOutOfReach && paired != nil }
+
+    /// iOS fills the form it saw when a field took focus: focused while its fields are still coming in, AutoFill fills
+    /// nothing. So a step's field takes focus once the step has faded in.
+    private func focusOnceSettled() async {
+        do { try await Task.sleep(for: Self.settlesAfter) } catch { return }
+        guard !flow.isBusy, !flow.isSignedIn else { return }
+        focus = flow.step
+    }
 
     private func signIn() {
         guard canSignIn, let paired, flow.startManualSignIn() else { return }
