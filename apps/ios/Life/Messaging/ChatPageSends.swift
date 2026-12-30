@@ -36,22 +36,28 @@ struct ChatPageSends: View {
                     .padding(.top, joins ? Metrics.Spacing.optical : Metrics.Spacing.row)
                     .appears(Self.launchThenGone, reduced: Self.fadeThenGone)
             }
-            ForEach(slots) { slot in
-                let sent = slot.id == firstSent ? slot.active : nil
-                // Joined to his last message before he sends as after, so his tap moves nothing.
-                let at = sent?.sentAt ?? life.now()
-                let joins: Bool =
-                    slot.id == slots.first?.id && sends.standing.isEmpty
-                    && !page.opensLine(at: at, after: sends.sentBefore(nil))
-                    && continuesRun(slot.draft?.draft?.channel, at: at)
-                let isAllLanded = slot.active.map(sends.isAllLanded) ?? false
-                draftCard(slot, joins: joins, reply: reply)
-                    .padding(
-                        .top, isAllLanded ? Metrics.Spacing.zero : joins ? Metrics.Spacing.optical : Metrics.Spacing.row
-                    )
-                    .appears(
-                        slot.active == nil ? Self.launch : isAllLanded ? Self.rowCloses : Self.launchThenGone,
-                        reduced: slot.active == nil || isAllLanded ? Self.fadeThenClose : Self.fadeThenGone)
+            ClosingRoom(share: slots.isEmpty ? 0 : 1) {
+                VStack(spacing: Metrics.Spacing.zero) {
+                    ForEach(slots) { slot in
+                        let sent = slot.id == firstSent ? slot.active : nil
+                        // Joined to his last message before he sends as after, so his tap moves nothing.
+                        let at = sent?.sentAt ?? life.now()
+                        let joins: Bool =
+                            slot.id == slots.first?.id && sends.standing.isEmpty
+                            && !page.opensLine(at: at, after: sends.sentBefore(nil))
+                            && continuesRun(slot.draft?.draft?.channel, at: at)
+                        let isAllLanded = slot.active.map(sends.isAllLanded) ?? false
+                        draftCard(slot, joins: joins, reply: reply)
+                            .padding(
+                                .top,
+                                isAllLanded
+                                    ? Metrics.Spacing.zero : joins ? Metrics.Spacing.optical : Metrics.Spacing.row
+                            )
+                            .appears(
+                                slot.active == nil ? Self.launch : isAllLanded ? Self.rowCloses : Self.launchThenGone,
+                                reduced: slot.active == nil || isAllLanded ? Self.fadeThenClose : Self.fadeThenGone)
+                    }
+                }
             }
         }
         .motion(Motion.turn, value: slots.map(\.pose))
@@ -83,19 +89,19 @@ struct ChatPageSends: View {
         }
     }
 
-    /// Up from the field, as a message he sends; gone, its room closes as it shrinks and fades so nothing jumps.
+    /// Up from the field, as a message he sends; gone, it shrinks and fades as its room closes (`ClosingRoom`).
     private static let launch = AnyTransition.asymmetric(
         insertion: rises,
         removal: AnyTransition(DraftRemoval()).animation(Motion.leave))
-    /// Reduced motion: fades in, and closes its room on removal without travel or jump.
+    /// Reduced motion: fades in and out, without travel.
     private static let fadeThenClose = AnyTransition.asymmetric(
         insertion: Motion.fade,
         removal: AnyTransition(DraftRemoval(scales: false)).animation(Motion.leave))
     /// Sent, its messages took its place: nothing of it fades over them.
     private static let launchThenGone = AnyTransition.asymmetric(insertion: rises, removal: .identity)
-    /// Every message of it shows: its row, all that is left, closes with the page's own glide.
+    /// Every message of it shows: its row, all that is left, fades as its room closes (`ClosingRoom`).
     private static let rowCloses = AnyTransition.asymmetric(
-        insertion: rises, removal: AnyTransition(DraftRemoval(scales: false)).animation(Motion.turn))
+        insertion: rises, removal: AnyTransition(DraftRemoval(scales: false)).animation(Motion.leave))
     /// The same under Reduce Motion: it fades in where it stands.
     private static let fadeThenGone = AnyTransition.asymmetric(insertion: Motion.fade, removal: .identity)
     private static let rises = AnyTransition(MessageArrival(way: .fromField)).animation(Motion.turn)
