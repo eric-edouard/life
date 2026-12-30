@@ -245,7 +245,7 @@ class SiteSignInsTest {
         assertTrue(signIns.flows.value.isEmpty())
     }
 
-    @Test fun staySignedInOptInAndRetainedSessionsListAndRevoke() = with { _, signIns, says ->
+    @Test fun staySignedInOptInSendsFlag() = with { _, signIns, says ->
         signIns.open(card)
         says(200, """{"outcome":"signedIn"}""")
         signIns.signIn("dec_1", need, null, "hunter2", staySignedIn = true)
@@ -254,25 +254,32 @@ class SiteSignInsTest {
             listOf("/sign-in" to """{"ref":"dec_1","cardVersion":"v1","password":"hunter2","staySignedIn":true}"""),
             sent,
         )
-        sent.clear()
+    }
+
+    @Test fun retainedSessionsListAndRevoke() = FakeLife().use { life ->
+        val held = life.pair()
         val api = LifeAPI(MCPClient(FakeLife.Memory(held)), held.pairingId)
+        var revokeReply = """{"outcome":"revoked"}"""
         life.signIn = { path, body ->
             sent += path to body
             200 to if (path == "/sign-in/sessions") {
                 """{"sessions":[{"id":"prof_0123456789abcdef01234567","origin":"https://accounts.example.com","account":"ines@example.com","createdAt":"2026-12-30T00:00:00Z","lastUsedAt":"2026-12-30T01:00:00Z","state":"active"}]}"""
             } else {
-                """{"outcome":{"deleted":true,"pending":false}}"""
+                revokeReply
             }
         }
-        val listed = api.readRetainedSessions()
-        assertEquals(1, listed.size)
-        assertEquals("accounts.example.com", listed.single().siteLabel)
-        val outcome = api.revokeRetainedSession("prof_0123456789abcdef01234567")
-        assertTrue(outcome.deleted)
-        assertFalse(outcome.pending)
+        runBlocking {
+            val listed = api.readRetainedSessions()
+            assertEquals(1, listed.size)
+            assertEquals("accounts.example.com", listed.single().siteLabel)
+            assertEquals(RevokeSessionOutcome.Revoked, api.revokeRetainedSession("prof_0123456789abcdef01234567"))
+            revokeReply = """{"outcome":"pending"}"""
+            assertEquals(RevokeSessionOutcome.Pending, api.revokeRetainedSession("prof_0123456789abcdef01234567"))
+        }
         assertEquals(
             listOf(
                 "/sign-in/sessions" to "",
+                "/sign-in/sessions/revoke" to """{"id":"prof_0123456789abcdef01234567"}""",
                 "/sign-in/sessions/revoke" to """{"id":"prof_0123456789abcdef01234567"}""",
             ),
             sent,

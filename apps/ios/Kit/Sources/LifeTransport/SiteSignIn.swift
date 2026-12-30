@@ -121,21 +121,19 @@ public enum SiteSignIn {
         public let id: String
         public let origin: String
         public let account: String
-        public let createdAt: String
-        public let lastUsedAt: String
         public let state: String
 
-        public var siteLabel: String {
-            guard let host = URL(string: origin)?.host, !host.isEmpty else { return origin }
-            return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+        public var host: String {
+            guard let parsed = URL(string: origin)?.host, !parsed.isEmpty else { return origin }
+            return parsed
         }
 
-        public init(
-            id: String, origin: String, account: String, createdAt: String, lastUsedAt: String, state: String
-        ) {
-            (self.id, self.origin, self.account, self.createdAt, self.lastUsedAt, self.state) = (
-                id, origin, account, createdAt, lastUsedAt, state
-            )
+        public var siteLabel: String {
+            host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+        }
+
+        public init(id: String, origin: String, account: String, state: String) {
+            (self.id, self.origin, self.account, self.state) = (id, origin, account, state)
         }
     }
 
@@ -153,12 +151,10 @@ public enum SiteSignIn {
         public init(id: String) { self.id = id }
     }
 
-    /// Outcome of revoking a retained browser session (`POST /sign-in/sessions/revoke`).
-    public struct RevokeSessionOutcome: Decodable, Sendable, Equatable {
-        public let deleted: Bool
-        public let pending: Bool
-
-        public init(deleted: Bool, pending: Bool) { (self.deleted, self.pending) = (deleted, pending) }
+    /// Wire outcome of revoking a retained browser session (`POST /sign-in/sessions/revoke`).
+    public enum RevokeSessionOutcome: String, UnknownTolerant, Sendable {
+        case revoked, pending
+        case unknown
     }
 
     /// Response envelope from `POST /sign-in/sessions/revoke`.

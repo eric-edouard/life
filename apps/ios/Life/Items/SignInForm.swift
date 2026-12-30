@@ -44,6 +44,8 @@ struct SignInForm: View {
     var matchesError: String? = nil
     var isLoadingMatches = false
     var initialMatch: SignInPick? = nil
+    /// Explicit opt-in to keep the browser session on his computer until signed out in Settings (default off).
+    @Binding var staySignedIn: Bool
     var onRefreshMatches: (() -> Void)? = nil
     @Environment(LifeStore.self) private var life
 
@@ -51,8 +53,6 @@ struct SignInForm: View {
     @State private var account: String?
     @State private var password: String = ""
     @State private var code: String = ""
-    /// Explicit opt-in to keep the browser session on his computer until signed out in Settings (default off).
-    @State private var staySignedIn = false
     /// The Life the form was opened for: every step goes there or nowhere.
     @State private var paired: PairedLife?
     @FocusState private var focus: SiteSignIn.FlowStep?
@@ -80,15 +80,9 @@ struct SignInForm: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier(AID.signInSaid(requestForOwner.ref))
                 }
-                Text(
-                    staySignedIn
-                        ? "Your password goes only to \(site), through your computer. Life will keep you signed in to \(site) on your computer until you sign out in Settings."
-                        : (need.interactive == true
-                            ? "Your password goes only to \(site), through your computer. Signing in lets Life act on \(site) for this task. Life keeps your password only if you tap Save, on this \(DestinationCopy.phone)."
-                            : "Your password goes only to \(site), through your computer. Life keeps it only if you tap Save, on this \(DestinationCopy.phone).")
-                )
-                .font(.line).foregroundStyle(Palette.muted)
-                .fixedSize(horizontal: false, vertical: true)
+                Text(caption)
+                    .font(.line).foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         // While he types, the form's button stays above the keyboard.
@@ -154,6 +148,7 @@ struct SignInForm: View {
         Toggle("Stay signed in on your computer", isOn: $staySignedIn)
             .font(.line)
             .foregroundStyle(Palette.fg)
+            .tint(Palette.switchOn)
             .disabled(flow.isBusy || life.isOutOfReach || paired == nil)
         let manualFill: PillStyle.Kind =
             flow.manualSubmitEmphasis(pickCount: picks.count, hasTypedPassword: hasTypedPassword) == .primary
@@ -187,6 +182,15 @@ struct SignInForm: View {
             .buttonStyle(.pill(.quiet, size: .compact))
             .disabled(flow.isBusy)
         }
+    }
+
+    private var caption: String {
+        let base =
+            need.interactive == true
+            ? "Your password goes only to \(site), through your computer. Signing in lets Life act on \(site) for this task. Life keeps your password only if you tap Save, on this \(DestinationCopy.phone)."
+            : "Your password goes only to \(site), through your computer. Life keeps it only if you tap Save, on this \(DestinationCopy.phone)."
+        guard staySignedIn else { return base }
+        return "\(base) Life will keep you signed in to \(site) on your computer until you sign out in Settings."
     }
 
     private var canSignIn: Bool { !flow.isBusy && !password.isEmpty && !life.isOutOfReach && paired != nil }

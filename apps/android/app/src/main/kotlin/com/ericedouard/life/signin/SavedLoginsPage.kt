@@ -35,6 +35,7 @@ import com.ericedouard.life.settings.Said
 import com.ericedouard.life.settings.SettingsArea
 import com.ericedouard.life.settings.SettingsAsk
 import com.ericedouard.life.settings.SettingsColumn
+import com.ericedouard.life.settings.SettingsHeading
 import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.fieldColors
 import com.ericedouard.life.settings.inset
@@ -202,33 +203,34 @@ private fun RetainedSessionsPart(app: App) {
     val scope = rememberCoroutineScope()
     var sessions by remember { mutableStateOf<List<RetainedSession>>(emptyList()) }
     var toRevoke by remember { mutableStateOf<RetainedSession?>(null) }
-    var statusLine by remember { mutableStateOf<String?>(null) }
-    var isProblem by remember { mutableStateOf(false) }
+    var readError by remember { mutableStateOf<String?>(null) }
+    var revokeStatus by remember { mutableStateOf<String?>(null) }
+    var isRevokeProblem by remember { mutableStateOf(false) }
 
     suspend fun read() {
         val api = app.store.api() ?: return
-        sessions = try {
-            api.readRetainedSessions()
+        try {
+            sessions = api.readRetainedSessions()
+            readError = null
         } catch (_: LifeError) {
             currentCoroutineContext().ensureActive()
-            emptyList()
+            readError = "Life couldn’t check which sites are signed in."
         }
     }
 
     WhileInFront { read() }
-    if (sessions.isEmpty() && statusLine == null) return
-    if (sessions.isNotEmpty()) {
-        PlainRow("Signed in on your computer", null)
-        sessions.forEach { session ->
-            val detail = if (session.state == "revoking") "${session.account} · Signing out…" else session.account
-            PlainRow(
-                session.siteLabel,
-                detail,
-                trailing = { RowButton("Sign out", "${session.account} on ${session.siteLabel}") { toRevoke = session } },
-            )
-        }
+    if (sessions.isEmpty() && readError == null && revokeStatus == null) return
+    SettingsHeading("Signed in on your computer")
+    sessions.forEach { session ->
+        val detail = if (session.state == "revoking") "${session.account} · Signing out…" else session.account
+        PlainRow(
+            session.siteLabel,
+            detail,
+            trailing = { RowButton("Sign out", "${session.account} on ${session.siteLabel}") { toRevoke = session } },
+        )
     }
-    statusLine?.let { Said(it, isProblem = isProblem) }
+    readError?.let { Said(it, isProblem = true) }
+    revokeStatus?.let { Said(it, isProblem = isRevokeProblem) }
     toRevoke?.let { session ->
         AreYouSure(
             "Sign out on your computer?",
@@ -239,20 +241,21 @@ private fun RetainedSessionsPart(app: App) {
             toRevoke = null
             if (isYes) scope.launch {
                 val api = app.store.api() ?: return@launch
-                try {
-                    val outcome = api.revokeRetainedSession(session.id)
-                    isProblem = false
-                    statusLine = if (outcome.pending) {
-                        "Signing out of ${session.siteLabel} will finish once the browser closes."
-                    } else {
-                        null
-                    }
-                    read()
+                val outcome = try {
+                    api.revokeRetainedSession(session.id)
                 } catch (_: LifeError) {
                     currentCoroutineContext().ensureActive()
-                    isProblem = true
-                    statusLine = "Life couldn’t sign out of ${session.siteLabel}. Try again."
+                    isRevokeProblem = true
+                    revokeStatus = "Life couldn’t sign out of ${session.siteLabel}. Try again."
+                    return@launch
                 }
+                isRevokeProblem = false
+                revokeStatus = if (outcome == RevokeSessionOutcome.Pending) {
+                    "Signing out of ${session.siteLabel} will finish once the browser closes."
+                } else {
+                    null
+                }
+                read()
             }
         }
     }

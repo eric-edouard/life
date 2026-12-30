@@ -19,6 +19,8 @@ struct AskInProgressState {
     /// Logins saved on this phone for the card's exact origin (Vault 3b), listed from attributes alone.
     var savedLogins: [SavedLogin] = []
     var selectedMatch: SignInPick?
+    /// Explicit opt-in to keep the browser session on his computer until signed out in Settings (default off).
+    var staySignedIn = false
 }
 
 /// An ask's answers inline under its card (Option A): why his last tap failed, the pills with their live progress
@@ -321,6 +323,11 @@ struct AskActionsSection: View {
                     .disabled(life.isOutOfReach)
                     .accessibilityIdentifier(AID.signInMatch(requestForOwner.ref, pick.id))
                 }
+                Toggle("Stay signed in on your computer", isOn: $inProgress.staySignedIn)
+                    .font(.line)
+                    .foregroundStyle(Palette.fg)
+                    .tint(Palette.switchOn)
+                    .disabled(life.isOutOfReach)
             }
             .appears(Motion.fade)
         }
@@ -517,6 +524,7 @@ struct AskActionsSection: View {
                 saved: inProgress.savedLogins,
                 matchesError: inProgress.signInMatchesError, isLoadingMatches: inProgress.isLoadingMatches,
                 initialMatch: inProgress.selectedMatch,
+                staySignedIn: $inProgress.staySignedIn,
                 onRefreshMatches: {
                     Task { await loadSignInMatches(for: requestForOwner, refresh: true) }
                 }

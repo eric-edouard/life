@@ -79,8 +79,6 @@ data class RetainedSession(
     val id: String,
     val origin: String,
     val account: String,
-    val createdAt: String,
-    val lastUsedAt: String,
     val state: String,
 ) {
     val siteLabel: String
@@ -90,11 +88,16 @@ data class RetainedSession(
 @Serializable
 data class RetainedSessionsAnswer(val sessions: List<RetainedSession> = emptyList())
 
+/** Wire outcome of revoking a retained browser session (`POST /sign-in/sessions/revoke`). */
 @Serializable
-data class RevokeSessionOutcome(val deleted: Boolean = false, val pending: Boolean = false)
+enum class RevokeSessionOutcome {
+    @SerialName("revoked") Revoked,
+    @SerialName("pending") Pending,
+    Unknown,
+}
 
 @Serializable
-data class RevokeSessionAnswer(val outcome: RevokeSessionOutcome = RevokeSessionOutcome())
+data class RevokeSessionAnswer(val outcome: RevokeSessionOutcome = RevokeSessionOutcome.Unknown)
 
 suspend fun LifeAPI.readRetainedSessions(): List<RetainedSession> =
     readable<RetainedSessionsAnswer>(phoneOnly("/sign-in/sessions", null, OP_SECONDS)).sessions

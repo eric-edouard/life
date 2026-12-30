@@ -350,7 +350,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func connectOnePassword(_: VaultOnePassword.Connect) -> VaultOnePassword.Status { Self.noOnePassword }
     func disconnectOnePassword() -> VaultOnePassword.Status { Self.noOnePassword }
     func readRetainedSessions() -> [SiteSignIn.RetainedSession] { [] }
-    func revokeRetainedSession(id _: String) -> SiteSignIn.RevokeSessionOutcome { .init(deleted: true, pending: false) }
+    func revokeRetainedSession(id _: String) -> SiteSignIn.RevokeSessionOutcome { .revoked }
     var hostBackupRead: @Sendable () async throws -> HostBackup = { HostBackup(folders: []) }
     var hostBackupStart: @Sendable (String) async throws -> String = { _ in "made-up" }
     var hostBackupKeySaved: @Sendable (String) async throws -> Void = { _ in }
@@ -960,4 +960,24 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
     // The first one's Undo, tapped after the second skip.
     _ = try await life.changeSkippedSetupStep("power", isSkipped: false)
     #expect(try await life.readSkippedSetupSteps() == .list([.string("reach")]))
+}
+
+@Test func retainedSessionsAndRevokeWireFormatMatchServer() throws {
+    let sessionsJSON = Data(
+        """
+        {"sessions":[{"id":"prof_0123456789abcdef01234567","origin":"https://www.example.com","account":"ines@example.com","createdAt":"2026-12-30T00:00:00Z","lastUsedAt":"2026-12-30T01:00:00Z","state":"active","createdByRef":"dec_1"}]}
+        """.utf8)
+    let listed = try JSONDecoder.json().decode(SiteSignIn.RetainedSessionsAnswer.self, from: sessionsJSON)
+    #expect(listed.sessions.count == 1)
+    #expect(listed.sessions[0].siteLabel == "example.com")
+    #expect(listed.sessions[0].host == "www.example.com")
+    let revoked = try JSONDecoder.json().decode(
+        SiteSignIn.RevokeSessionAnswer.self, from: Data(#"{"outcome":"revoked"}"#.utf8))
+    #expect(revoked.outcome == .revoked)
+    let pending = try JSONDecoder.json().decode(
+        SiteSignIn.RevokeSessionAnswer.self, from: Data(#"{"outcome":"pending"}"#.utf8))
+    #expect(pending.outcome == .pending)
+    let future = try JSONDecoder.json().decode(
+        SiteSignIn.RevokeSessionAnswer.self, from: Data(#"{"outcome":"future_state"}"#.utf8))
+    #expect(future.outcome == .unknown)
 }

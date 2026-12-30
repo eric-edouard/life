@@ -3,7 +3,6 @@ package com.ericedouard.life.signin
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -12,7 +11,6 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SecureTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
@@ -23,7 +21,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.platform.LocalAutofillManager
@@ -36,6 +33,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.answers.Need
+import com.ericedouard.life.settings.SwitchRow
 import com.ericedouard.life.settings.fieldColors
 import com.ericedouard.life.signin.SiteSignIns.Flow
 import com.ericedouard.life.signin.SiteSignIns.Step
@@ -120,14 +118,13 @@ fun SignInForm(
                 keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
                 onKeyboardAction = { send() }, shape = RoundedCornerShape(Brand.panel), colors = fieldColors(),
             )
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BasicText("Stay signed in on your computer", style = body(brand.ink))
-                Switch(checked = staySignedIn, onCheckedChange = onStaySignedInChange, enabled = !isOutOfReach)
-            }
+            SwitchRow(
+                "Stay signed in on your computer",
+                isOn = staySignedIn,
+                isEnabled = !isOutOfReach,
+                isInset = false,
+                set = onStaySignedInChange,
+            )
             if (password.text.isNotBlank() && !isOutOfReach) Pill("Sign in", primary = true, Modifier.fillMaxWidth(), onClick = ::send)
         } else {
             TextField(
@@ -142,13 +139,16 @@ fun SignInForm(
                 signIns.startOver(ref)
             }
         }
+        val baseCaption = if (need.interactive == true) {
+            "Your password goes only to $site, through your computer. Signing in lets Life act on $site for this task. Life keeps your password only if you tap Save, on this phone."
+        } else {
+            "Your password goes only to $site, through your computer. Life keeps it only if you tap Save, on this phone."
+        }
         BasicText(
             if (staySignedIn) {
-                "Your password goes only to $site, through your computer. Life will keep you signed in to $site on your computer until you sign out in Settings."
-            } else if (need.interactive == true) {
-                "Your password goes only to $site, through your computer. Signing in lets Life act on $site for this task. Life keeps your password only if you tap Save, on this phone."
+                "$baseCaption Life will keep you signed in to $site on your computer until you sign out in Settings."
             } else {
-                "Your password goes only to $site, through your computer. Life keeps it only if you tap Save, on this phone."
+                baseCaption
             },
             style = small(brand.muted),
         )
