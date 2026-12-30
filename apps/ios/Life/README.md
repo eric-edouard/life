@@ -40,6 +40,7 @@ The logic without a screen is next door, in `../Kit` and `../LifeWire`.
 | `LiveActivity/`   | What shows on the Lock Screen and in the Dynamic Island while Life works.   |
 | `Search/`         | Global search, over the page it was asked from.                             |
 | `Settings/`       | Every setting.                                                              |
+| `LoginImport/`    | Importing saved logins from Apple Passwords, 1Password or Chrome.           |
 | `Export/`         | Backup and restore, on the phone.                                           |
 | `Health/`         | Apple Health, and reporting the app's own errors.                           |
 | `HeyLife/`        | Setting up “Hey Life”: the person's voice, the practice and what is ready.  |

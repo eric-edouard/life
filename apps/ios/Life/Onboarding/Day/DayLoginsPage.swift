@@ -7,10 +7,9 @@ import SwiftUI
 struct DayLoginsPage: View {
     let isLit: Bool
     let leave: (DayLeave) -> Void
-    @Environment(LifeStore.self) private var life
 
     var body: some View {
-        let hasLogins = isLit || life.loginImports > 0
+        let hasLogins = isLit
         DayPage(
             title: hasLogins ? "Your logins are ready" : "Where are your passwords?",
             lead: hasLogins

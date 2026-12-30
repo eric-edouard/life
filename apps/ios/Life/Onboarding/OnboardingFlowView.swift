@@ -152,7 +152,7 @@ struct OnboardingFlowView: View {
         case .pendant: DayPendantPage(isLit: isLit, leave: leave)
         case .voice: VoicePage(walk: walk, isLit: isLit, leave: leave)
         case .recordingPrivacy: DayRecordingPrivacy(leave: leave)
-        case .logins: DayLoginsPage(isLit: isLit, leave: leave)
+        case .logins: DayLoginsPage(isLit: isLit || life.loginImports > 0, leave: leave)
         case .awake, .backup, .past, .answers, .google, .chats, .plate: EmptyView()
         }
     }

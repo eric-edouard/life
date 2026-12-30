@@ -6,8 +6,9 @@ import SwiftUI
 /// The logins that arrived, for him to look over before Life keeps any. Never a password; accounts are masked.
 struct LoginImportSheet: View {
     @Bindable var run: LoginImportRun
+    let savedLogins: SavedLogins
+    let onImported: () -> Void
     let close: () -> Void
-    @Environment(LifeStore.self) private var life
     @State private var query = ""
     /// Fewer than this fit on one screen.
     private static let searchFrom = 8
@@ -125,8 +126,8 @@ struct LoginImportSheet: View {
 
     private func save() {
         Task {
-            await run.save(into: life.savedLogins)
-            if case .done(let outcome) = run.stage, outcome.saved + outcome.updated > 0 { life.loginImports += 1 }
+            await run.save(into: savedLogins)
+            if case .done(let outcome) = run.stage, outcome.saved + outcome.updated > 0 { onImported() }
         }
     }
 }
