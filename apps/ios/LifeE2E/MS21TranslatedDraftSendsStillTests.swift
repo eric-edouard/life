@@ -79,6 +79,9 @@ import XCTest
         }
         appears(app.descendants(matching: .any)["Sent: \(Self.bubbles[2])"], "its last bubble sent")
         step(4)
+        poll("message 3 stands for it") {
+            !self.app.descendants(matching: .any)["Sent: \(Self.bubbles[2])"].exists
+        }
         closesInOneGlide(from: before[1])
         vanishes(send, "the row, closed once every message landed")
         appears(app.staticTexts["Sent"].firstMatch, "one status, under the last")
