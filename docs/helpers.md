@@ -20,6 +20,7 @@ Reference: the existing helper for each need in the server. Search this page bef
 | Text embeddings for semantic search (Life & Voice) | embedder config & client | `apps/server/src/core/embedder.ts` |
 | Reciprocal rank fusion (semantic + lexical) | `fuse` | `apps/server/src/core/fusion.ts` |
 | Google CLI (`gog`) and account sign-in | `gogCall`, `readGoogleAccounts`, `connectGoogle` | `core/gog.ts`, `host/setup/connect-google.ts` |
+| Run ahead of, or behind, the Mac's other work (never `nice`: macOS ignores it) | `runAheadOfOtherWork`, `behindOtherWork` | `core/platform.ts` |
 | Spawn external processes | process runner | `apps/server/src/core/proc.ts` |
 | Run Windows PowerShell safely (built-in copy/modules only) | `powershellCommandOf`, `WINDOWS_POWERSHELL`, `WINDOWS_MODULES_ONLY` | `core/windows-powershell.ts` |
 | Serialize overlapping calls (in-process or cross-process) | `oneAtATime`, `oneAtATimeAcross` | `core/lock.ts` |

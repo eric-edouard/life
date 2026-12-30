@@ -350,11 +350,11 @@ elif [ "${1:-}" = "swift" ] && { [ "${2:-}" = "build" ] || [ "${2:-}" = "test" ]
   has_jobs=0; for a in "$@"; do case "$a" in -j|-j*|--jobs|--jobs=*) has_jobs=1 ;; esac; done
   if [ "$has_jobs" -eq 0 ]; then c2="$2"; shift 2; set -- swift "$c2" --jobs 8 "$@"; fi
 fi
-# Builds never starve his live Life (dictation took 10 s under load, 21 Nov): niceness 10, never stacked past it (a test
-# spawning heavy.sh inside the niced check ran at 19 and starved past its timeout under load).
-n=$(ps -o nice= -p $$)
+# Builds never starve his live Life (dictation took 10 s under load, 21 Nov). Not `nice`: macOS schedules by QoS and
+# ignores it (30 Dec 2026, core/platform.ts). Everything the command starts inherits this, and it never stacks.
+behind=(); [ -x /usr/sbin/taskpolicy ] && behind=(/usr/sbin/taskpolicy -c utility)
 rc=0
-nice -n $(( n < 10 ? 10 - n : 0 )) "$@" || rc=$?
+${behind[@]+"${behind[@]}"} "$@" || rc=$?
 ended_at=$(date +%s)
 if command -v jq >/dev/null 2>&1; then
   until take "$D/history.lock"; do sleep 0.1; done
