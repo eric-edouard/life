@@ -395,8 +395,11 @@ describe("live-voice routes and conversation manager", () => {
   test("a name he said is looked up among all he knows, but those he hid, and none when what he hid can't be read", async () => {
     const marks = join(LIFE_STATE_DIR, "chat-marks.json");
     const people = await readPeople();
-    const someone = nameable(people).find((p) => p.name.length > 4);
-    if (someone === undefined) throw new Error("no one in the made-up truth");
+    const [someone, other] = nameable(people).filter(
+      (p) => p.id !== "me" && p.name.length > 4
+    );
+    if (someone === undefined || other === undefined)
+      throw new Error("fewer than two people in the made-up truth");
     try {
       rmSync(marks, { force: true });
       expect(await lookUpNameForVoice(someone.name)).toContain(someone.name);
@@ -408,7 +411,7 @@ describe("live-voice routes and conversation manager", () => {
           filters: [],
           people: {
             [people.refOf(`person:${someone.id}`)]: {
-              hiddenInLife: { at: "2026-12-01T10:00:00.000Z" },
+              hiddenInLife: true,
             },
           },
           seq: 1,
@@ -418,6 +421,8 @@ describe("live-voice routes and conversation manager", () => {
       expect(await lookUpNameForVoice(someone.name)).not.toContain(
         someone.name
       );
+      // The marks were read: the others are still found.
+      expect(await lookUpNameForVoice(other.name)).toContain(other.name);
       writeFileSync(marks, "{ cut off");
       expect(await lookUpNameForVoice(someone.name)).toEqual([]);
     } finally {

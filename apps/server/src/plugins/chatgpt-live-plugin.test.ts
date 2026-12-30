@@ -682,6 +682,20 @@ describe("chatgpt-live plugin", () => {
     );
     // Looked up for an ask, never kept as an answer of the voice's own.
     expect(told.some((t) => t.method === "liveVoice.exchanged")).toBe(false);
+
+    // Two names in one breath: both found before the voice goes on, once.
+    const before = sent.length;
+    await says(
+      { type: "response.created" },
+      call("look_up_name", { name: "Janik" }),
+      call("look_up_name", { name: "Kovalchik" }),
+      done
+    );
+    expect(sent.slice(before).map((m) => m.type)).toEqual([
+      "conversation.item.create",
+      "conversation.item.create",
+      "response.create",
+    ]);
     session.end();
   });
 });

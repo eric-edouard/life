@@ -36,4 +36,6 @@ test("a name no one has finds no one, and never more than five", () => {
     name: `Nora ${i}`,
   }));
   expect(namesHeardAs("Nora", many)).toHaveLength(5);
+  const twice = many.flatMap((entry) => [entry, entry]);
+  expect(namesHeardAs("Nora", twice)).toEqual(many.slice(0, 5));
 });

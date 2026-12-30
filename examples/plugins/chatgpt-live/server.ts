@@ -316,7 +316,10 @@ export class ChatGPTLiveSession {
             name: "look_up_name",
             parameters: {
               properties: {
-                name: { description: "The name as you heard it.", type: "string" },
+                name: {
+                  description: "The name as you heard it.",
+                  type: "string",
+                },
               },
               required: ["name"],
               type: "object",
@@ -807,9 +810,7 @@ export class ChatGPTLiveSession {
       ) {
         // The turn goes on with the name: his words stay for the ask or the answer it was looked up for.
         if (this.currentSaid.length > 0) this.currentSaid += " ";
-        for (const call of calls) {
-          void this.handleLookUpNameCall(call.callId, call.rawArgs);
-        }
+        void this.lookUpNames(calls);
         return;
       }
       if (this.sawVoiceSinceHeard || this.turnAsked) {
@@ -823,6 +824,8 @@ export class ChatGPTLiveSession {
       this.io.onTurnComplete?.();
 
       if (isCompleted) {
+        const lookUps = calls.filter((c) => c.name === "look_up_name");
+        if (lookUps.length > 0) void this.lookUpNames(lookUps);
         for (const call of calls) {
           if (call.name === "ask_life") {
             void this.handleAskLifeCall(
@@ -831,8 +834,6 @@ export class ChatGPTLiveSession {
               heardSnapshot,
               heardItemId
             );
-          } else if (call.name === "look_up_name") {
-            void this.handleLookUpNameCall(call.callId, call.rawArgs);
           } else if (call.name === "end_conversation") {
             this.handleEndConversationCall(call.callId, spokeThisTurn);
           }
@@ -866,23 +867,29 @@ export class ChatGPTLiveSession {
     }
   }
 
-  private async handleLookUpNameCall(
-    callId: string,
-    rawArgs: string
+  /** Every name of one response, then one answer: never on the first name alone. */
+  private async lookUpNames(
+    calls: readonly { callId: string; rawArgs: string }[]
   ): Promise<void> {
-    let found: Record<string, unknown>;
+    await Promise.all(
+      calls.map(async ({ callId, rawArgs }) => {
+        this.sendFunctionOutput(callId, await this.namesFound(rawArgs), false);
+      })
+    );
+    this.requestResponse();
+  }
+
+  private async namesFound(rawArgs: string): Promise<Record<string, unknown>> {
     try {
       const args: unknown = JSON.parse(rawArgs);
       const result = await this.io.callHost("host.lookUpName", {
         conversation: this.conversation,
         name: isObjectRecord(args) ? args.name : undefined,
       });
-      found = isObjectRecord(result) ? result : { names: [] };
+      return isObjectRecord(result) ? result : { names: [] };
     } catch (error) {
-      found = { error: error instanceof Error ? error.message : String(error) };
+      return { error: error instanceof Error ? error.message : String(error) };
     }
-    if (this.closed) return;
-    this.sendFunctionOutput(callId, found, true);
   }
 
   private async handleAskLifeCall(

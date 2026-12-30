@@ -59,7 +59,7 @@ function namesApart(said: string, name: string): number | undefined {
     : joined;
 }
 
-/** The entries whose name or alias sounds like `said`, nearest first, then in the order given; five at most. */
+/** The entries whose name or alias sounds like `said`, nearest first, then in the order given; each name once, five at most. */
 export function namesHeardAs<T extends { aliases: string[]; name: string }>(
   said: string,
   known: readonly T[]
@@ -74,6 +74,10 @@ export function namesHeardAs<T extends { aliases: string[]; name: string }>(
       return apart.length > 0 ? [{ apart: Math.min(...apart), entry }] : [];
     })
     .toSorted((a, b) => a.apart - b.apart)
+    .filter(
+      ({ entry }, at, all) =>
+        all.findIndex((other) => other.entry.name === entry.name) === at
+    )
     .slice(0, MOST)
     .map(({ entry }) => entry);
 }

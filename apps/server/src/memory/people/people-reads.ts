@@ -55,5 +55,5 @@ export function namesOnFileHeardAs(
     ...nameable(people).filter((p) => !isHidden(`person:${p.id}`)),
     ...people.truth.projects.map((p) => ({ aliases: [], name: p.name })),
   ];
-  return [...new Set(namesHeardAs(said, known).map((p) => p.name))];
+  return namesHeardAs(said, known).map((p) => p.name);
 }
