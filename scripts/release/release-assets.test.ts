@@ -428,6 +428,62 @@ describe("carryReleaseAssets", () => {
     ]);
   });
 
+  it("a release of the host alone carries the previous Android file beside its marker, or neither", async () => {
+    using dir = testWorkspace();
+    const keys = await makeKeyPair();
+    const prev = await makeSyntheticRelease({
+      macVersion: "1.8.0",
+      sign: keys.sign,
+      tag: "v1.8.0",
+      winVersion: "1.8.0",
+    });
+    const carry = async (name: string) => {
+      const distDir = join(dir.path, name, "dist");
+      await writeFreshMac(distDir, "1.9.0");
+      await writeFreshWindows(distDir, "1.9.0");
+      const { assetArgs } = await carryReleaseAssets({
+        carryAndroid: true,
+        distDir,
+        github: prev.client,
+        macResult: "success",
+        previousTag: "v1.8.0",
+        repo: REPO,
+        sparkleKey: keys.publicKeyBase64,
+        version: "1.9.0",
+        windowsResult: "success",
+      });
+      return { assetArgs, distDir };
+    };
+    // Its Android job had failed: the desktops still ship.
+    expect((await carry("none")).assetArgs).toHaveLength(9);
+
+    const apk = enc("signed-apk");
+    const asset = {
+      browser_download_url: `https://github.com/${REPO}/releases/download/v1.8.0/Life.apk`,
+      digest: `sha256:${sha256Of(apk)}`,
+      id: 1,
+      label: "",
+      name: "Life.apk",
+      size: apk.byteLength,
+      state: "uploaded",
+    };
+    prev.files.set("Life.apk", apk);
+    prev.release.assets.push(asset);
+    const { assetArgs, distDir } = await carry("carried");
+    expect(assetArgs).toHaveLength(11);
+    expect(assetArgs.slice(-2)).toEqual([
+      join(distDir, "Life.apk"),
+      join(distDir, "Life.apk.unchanged"),
+    ]);
+    expect(await readFile(join(distDir, "Life.apk"))).toEqual(apk);
+    expect(
+      (await readFile(join(distDir, "Life.apk.unchanged"))).byteLength
+    ).toBeGreaterThan(0);
+
+    asset.digest = `sha256:${"0".repeat(64)}`;
+    await expect(carry("tampered")).rejects.toThrow("does not match");
+  });
+
   it("carries versioned Windows, skipped Mac, chained phone-only skips, and fresh-both cleanly", async () => {
     using dir = testWorkspace();
     const keys = await makeKeyPair();

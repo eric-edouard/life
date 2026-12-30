@@ -262,7 +262,14 @@ the tip. If it moved during the audit, start again. The command requires a promo
 notes baseline. (`bun scripts/release/release-notes.ts prepare` prints the same header and gathered changes without
 launching an agent.)
 
-`tools/promote.sh release` gathers every commit subject, PR title and patch tag since the last published release and
+**One side alone.** `tools/promote.sh release [vX.Y.0] --only host` ships Mac and Windows; `--only mobile` ships TestFlight
+and Android. Use it when the owner names one side ("release the host"); a plain "release" ships both. `ship` takes the
+same choice, without early signing. The tag's header carries it (`Ships: host` or `Ships: mobile`,
+`scripts/release/release-only.ts`), so the approval, the workflow and the signing Mac all read the approved choice.
+The skipped side keeps its last released version. The changelog agent first checks that the two versions work together
+and stops if not: such a change ships on both sides at once, never through a compatibility shim.
+
+`tools/promote.sh release` gathers every commit subject, PR title and patch tag since the last release that shipped the same side (for both, the older of the two) and
 hands them to a fresh agent through the private agent launcher (`$LIFE_PROMOTION_AGENT "<title>" changelog`, brief on
 stdin; the launcher picks the model outside the repo) with a one-time token. That fresh agent first runs the independent
 privacy audit on that exact commit ("Audit this project: will any of my data leak? Is it safe?"). Only when the audit
@@ -329,8 +336,10 @@ with the 1-day artifact retention.
 
 ### Which platforms ship
 
-`scripts/release/release-platforms.ts` compares the tag to the previous public release. Windows compares to the
-version in the previous Full package, so changes accumulate while Windows distribution is off. The signing Mac
+`scripts/release/release-platforms.ts` compares each desktop to the version of the package the previous public release
+carries (the Mac's zip, Windows' Full package), so changes accumulate while a side is skipped or Windows distribution is off.
+A release of one side alone never selects the other. A release of the host alone carries the previous `Life.apk`, its digest
+checked, beside a `Life.apk.unchanged` marker, and starts no TestFlight delivery; an earlier one still on its way goes on. The signing Mac
 compares iOS to the last confirmed Pilots delivery. On the first run it uses the previous audited public tag.
 Git reports both sides of moves. LifeWire affects the Mac and iPhone. Shared host code affects both desktops.
 Documentation and tests alone skip rebuilds, except for records packaged in the rollback fingerprint.
@@ -530,7 +539,7 @@ cache out, delete the `release-*` keys (`gh cache delete`) before the release: i
 
 Once the owner approved a public minor release tag (its `release.yml` run's `prepare` job, "Verify the release and select changed platforms", succeeded) or GitHub published it, the production promoter on the signing Mac checks for iOS changes on its next five-minute tick (the owner's ruling of 21 Dec 2026: Pilots at the approved tag). The trigger (`release-cut.ts`) accepts only the tag's one `push` run of `.github/workflows/release.yml` whose ref is the tag and whose head is the tag's commit, and only its latest attempt's `prepare`; rehearsals never count. Not yet approved, or GitHub unreadable, records nothing and asks again next tick. It compares with the last confirmed Pilots commit, starting with the previous audited public tag. A failed delivery preserves that comparison point. It also checks for publication after a failed workflow is rerun. A rerun of the same tag uploads nothing again. If a desktop build then fails, Pilots keeps its build. A release cut before this automation was installed does not trigger an upload.
 
-The worker verifies the tag (not superseded by a newer published release), audit and production commit, archives a clean detached checkout in the release lane, and uploads to the internal Pilots group (then the external hop below). The Mac must be awake with signing and App Store Connect access. The worker shares a lock and receipt with manual delivery in the Git common directory under `life-release/`. It records the build number before uploading. After the upload it checks Apple itself until the build is valid and links it to Pilots with its notes. On interruption it checks that build with Apple before any further action. If Apple finished processing after the upload command timed out, the worker verifies the internal group again and links the existing valid build without uploading another copy. A valid build linked to Pilots confirms delivery. A final failure sends its own alert even after an earlier processing notice. Check `tools/promote.sh status` for the receipt. An unresolved upload or missing group needs investigation before retrying. Delivery failures and confirmed automatic uploads notify the owner. Desktop publication and promotion can proceed independently.
+The worker verifies the tag (not superseded by a newer published release that ships mobile), audit and production commit, archives a clean detached checkout in the release lane, and uploads to the internal Pilots group (then the external hop below). The Mac must be awake with signing and App Store Connect access. The worker shares a lock and receipt with manual delivery in the Git common directory under `life-release/`. It records the build number before uploading. After the upload it checks Apple itself until the build is valid and links it to Pilots with its notes. On interruption it checks that build with Apple before any further action. If Apple finished processing after the upload command timed out, the worker verifies the internal group again and links the existing valid build without uploading another copy. A valid build linked to Pilots confirms delivery. A final failure sends its own alert even after an earlier processing notice. Check `tools/promote.sh status` for the receipt. An unresolved upload or missing group needs investigation before retrying. Delivery failures and confirmed automatic uploads notify the owner. Desktop publication and promotion can proceed independently.
 
 The archive is unsigned, so it needs no Xcode account; the export signs it for the App Store with the App Store Connect
 key `asc` uses, after the pinned tree's own entitlements went on ad hoc (`scripts/release/testflight-ipa.ts`).
@@ -550,7 +559,7 @@ Once a release's build is confirmed in Pilots, the same worker sends it to the a
 who join by public link) and to Beta App Review (`scripts/release/testflight-external.ts`): the iPhone side of
 publishing the desktops to every user, under the same release approval. It waits silently until GitHub publishes the
 release (the "is on TestFlight" mail says the external group follows). Each pass first re-verifies that the tag is
-still the newest published release, then reads Apple and does only the missing step: link the build to the group,
+still the newest published release that ships mobile, then reads Apple and does only the missing step: link the build to the group,
 then submit it. It counts as sent only when Apple reports the build in review, approved or in testing, never from a
 command's exit. A failure keeps Pilots confirmed, mails once (inside the "is on TestFlight" mail when both happen in
 one pass) and is retried on each five-minute tick for 24 hours after the Pilots confirmation (or the release adopting a manual build), then left to a person.
@@ -596,7 +605,7 @@ and it does until the first Android release. Until Google Play, people install i
   `apps/android/release/signer.sha256`, a debuggable build, another version or app. The job that builds sees no secret; the job that
   signs runs no build. On main `android.yml` proves each refusal with a throwaway key and starts the minified app on an emulator (`release/rehearse.sh`, `release/try.sh`).
 - **On a phone's processor.** One file holds arm64 and 32-bit ARM. Without the second, phones that run a 32-bit Android 13 (the Galaxy A13) answer "App not installed".
-- **The offer in the app.** A paired phone asks its own computer (`GET /host-update?phone=android`), which looks for the newest release's `Life.apk` at most hourly while
+- **The offer in the app.** A paired phone asks its own computer (`GET /host-update?phone=android`), which looks for the newest release's `Life.apk` at most hourly (stepping back past releases marked `Life.apk.unchanged`) while
   `updateChecks` is on, whatever version the computer runs. A release without its Android file offers nothing.
 - **A build for a tester, before a release:** `gh workflow run android-release.yml --ref production`. Once it ends, `gh run download <run> -n Life-android-<version>`, then
   send them the file. It publishes nothing, but GitHub keeps the file with the run for seven days, where anyone signed in can download it. Its signature is the

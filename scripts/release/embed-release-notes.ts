@@ -4,6 +4,7 @@ import { sliceWellFormedOf } from "../../apps/server/src/core/clip-words";
 import { rollbackShape } from "../packaging/rollback-shape";
 import { windowsFeedWith } from "../packaging/windows-feed";
 import { parseScriptArgs } from "../shared/script-cli";
+import { SHIPS_LINE } from "./release-only";
 
 // Embeds only the human-approved release notes body (without the generated header, change range, voice contract or
 // privacy audit line) into the Mac Sparkle appcast.xml and, when present, Windows Velopack releases.win.json before
@@ -92,7 +93,7 @@ const releaseNotesBodyOf = (approvedNotes: string, version: string): string => {
     `^Life v${escapeRegex(version)}\\n` +
       "Commit: [0-9a-f]{40}\\n" +
       "Since: (?:v(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)|initial commit)\\n" +
-      "Voice server contract: (?:changed|unchanged)\\n" +
+      `Voice server contract: (?:changed|unchanged)\\n${SHIPS_LINE}` +
       "Independent privacy audit: safe\\n\\n",
     "u"
   );

@@ -59,12 +59,15 @@ import {
   readReleaseRunFromGitHub,
   readRemoteTagDetailsIn,
   readRemoteTagIn,
+  lastReleaseOf,
   releaseRange,
   speculativeRange,
   speculativeTagParts,
   verifiedNotes,
   verifiedSpeculativeNotes,
 } from "./release-notes";
+import type { ReleaseSide } from "./release-only";
+import { onlySideOf, parseOnly } from "./release-only";
 import { readIsPrepareSucceeded } from "./release-run";
 import { enqueuePilotsDelivery, realDeliveryIo } from "./testflight-delivery";
 import { MAX_LAUNCHES, REPAIR_TITLE, repairBriefOf } from "./testflight-repair";
@@ -517,10 +520,11 @@ const changelogBriefOf = (args: {
   changesFile: string;
   info: ReleaseRangeInfo;
   notesFile: string;
+  only: { other: string | undefined; side: ReleaseSide } | undefined;
   root: string;
   token: string;
 }): string => {
-  const baseline = args.info.previous ?? "initial commit";
+  const baseline = args.info.since ?? "initial commit";
   const promote = join(args.root, "tools/promote.sh");
   const command = `LIFE_PROMOTION_ROOT=${args.root} ${promote} release-notes ${args.info.version} ${args.notesFile} --audit safe --token ${args.token}`;
   const lines = [
@@ -537,13 +541,26 @@ const changelogBriefOf = (args: {
     "   Write release notes that are beautiful, extensive, and fun: lead with user-visible changes first, grouped clearly by theme, written for Life's users in plain language.",
     "   If the header says `Voice server contract: changed`, clearly explain what users need to know.",
     "   Nothing personal: this repository and GitHub Releases are public. Follow AGENTS.md privacy rules and scrub — no personal names, aliases, emails, phones, handles, chat IDs, private paths, or secrets.",
-    "   Write ONLY the body of the release notes (omit the 4 generated header lines and omit `Independent privacy audit: safe` — the command prepends and verifies them).",
+    "   Write ONLY the body of the release notes (omit the generated header lines and omit `Independent privacy audit: safe` — the command prepends and verifies them).",
     "",
     "3. Hand-off:",
     `   Write the notes body to ${args.notesFile}, then run:`,
     `   ${command}`,
     "   Never share the token. Never create or push tags manually — release-notes scrubs the notes, builds the exact tag message, creates and verifies the annotated tag, and pushes it. Approving the release is not your step.",
   ];
+  if (args.only !== undefined) {
+    const { other = "an earlier version", side } = args.only;
+    const [ships, stays] =
+      side === "host"
+        ? ["the host (Mac and Windows)", "mobile (iPhone and Android)"]
+        : ["mobile (iPhone and Android)", "the host (Mac and Windows)"];
+    lines.push(
+      "",
+      `This release ships only ${ships}; ${stays} stays as released in ${other}. That changes two steps:`,
+      `   Before the notes, check that ${ships} at ${args.info.commit} works with ${stays} at ${other}, in the contracts they share. If a released app would lose something it relies on, stop and report it; do NOT run release-notes: that change has to ship on both sides together.`,
+      `   Write the notes only about what changes for someone who updates ${ships}.`
+    );
+  }
   if (args.changesDoc.length <= INLINE_CHANGES_LIMIT) {
     lines.push("", args.changesDoc);
   }
@@ -1086,9 +1103,22 @@ const completeSpeculativeRelease = async (
   };
 };
 
+/** Early signing covers every platform, so a release that reuses it can't become one side's. */
+const assertShipsEverything = (
+  pending: PendingRelease,
+  only: ReleaseSide | undefined
+): void => {
+  if (only !== undefined) {
+    throw new Error(
+      `${pending.version} is already under way for every platform; finish it before a release of the ${only} alone`
+    );
+  }
+};
+
 const startRelease = async (
   io: ReleaseIo,
-  tag?: string
+  tag?: string,
+  only?: ReleaseSide
 ): Promise<StartResult> => {
   await assertReleaseReady(io);
   const published = io.readPublished();
@@ -1098,6 +1128,7 @@ const startRelease = async (
     existingPending.completedAt === undefined &&
     existingPending.reusedSpeculative === true
   ) {
+    assertShipsEverything(existingPending, only);
     const reconciled = await reconcileUncertainReusedStart(
       io,
       existingPending,
@@ -1119,6 +1150,7 @@ const startRelease = async (
         `${existingPending.version} is still waiting for your approval in GitHub`
       );
     }
+    assertShipsEverything(existingPending, only);
     return {
       changesFile: existingPending.changesFile,
       commit: existingPending.commit,
@@ -1129,11 +1161,15 @@ const startRelease = async (
     };
   }
   await assertNoOutstandingRelease(io, published);
-  const reused = await tryReuseSpeculativeNotes(io, tag, published);
-  if (reused !== undefined) {
-    return reused;
+  if (only === undefined) {
+    const reused = await tryReuseSpeculativeNotes(io, tag, published);
+    if (reused !== undefined) {
+      return reused;
+    }
+  } else {
+    await clearSpeculative(io.common);
   }
-  const info = releaseRange(io.cwd, tag, false, published);
+  const info = releaseRange(io.cwd, tag, false, published, only);
   if (!io.hasLauncher()) {
     throw new Error(
       "No agent launcher configured (set LIFE_PROMOTION_AGENT first)"
@@ -1164,6 +1200,14 @@ const startRelease = async (
     changesFile,
     info,
     notesFile,
+    only: only && {
+      other: lastReleaseOf(
+        io.cwd,
+        published,
+        only === "host" ? "mobile" : "host"
+      ),
+      side: only,
+    },
     root: io.root,
     token,
   });
@@ -1299,7 +1343,13 @@ const createAndVerifyLocalTag = async (
   message: string,
   published: string[]
 ): Promise<void> => {
-  const current = releaseRange(io.cwd, pending.version, false, published);
+  const current = releaseRange(
+    io.cwd,
+    pending.version,
+    false,
+    published,
+    onlySideOf(pending.header)
+  );
   if (current.commit !== pending.commit) {
     throw new Error(
       `Production moved since release started (${pending.commit} -> ${current.commit}); run tools/promote.sh release again`
@@ -1335,7 +1385,10 @@ const finishRelease = async (
 ): Promise<CompleteResult> => {
   await writePending(io.common, {
     ...(extra?.awaitingApproval === true ? { awaitingApproval: true } : {}),
-    awaitingTestFlight: true,
+    // The host alone never enters the phone's delivery: an earlier build still on its way there keeps its record.
+    ...(onlySideOf(pending.header) === "host"
+      ? {}
+      : { awaitingTestFlight: true }),
     changesFile: pending.changesFile,
     commit: pending.commit,
     completedAt: io.now(),
@@ -1486,6 +1539,7 @@ if (import.meta.main) {
     options: {
       audit: { type: "string" },
       candidate: { type: "string" },
+      only: { type: "string" },
       token: { type: "string" },
       "verifier-receipt": { type: "string" },
     },
@@ -1493,7 +1547,7 @@ if (import.meta.main) {
   const [action, first, second] = positionals;
   const io = realReleaseIo(".");
   if (action === "start") {
-    const result = await startRelease(io, first);
+    const result = await startRelease(io, first, parseOnly(values.only));
     if (result.reusedSpeculative === true) {
       printLine(
         `Tagged and pushed ${result.version} on ${result.commit} reusing verified speculative notes (since ${result.previous ?? "initial commit"}).`
@@ -1573,7 +1627,7 @@ if (import.meta.main) {
     }
   } else {
     throw new Error(
-      "Expected start [vX.Y.0], start-speculative --candidate <sha> [vX.Y.0], complete <version> <file>, complete-speculative <rcTag> <file>, or resume-if-published"
+      "Expected start [vX.Y.0] [--only host|mobile], start-speculative --candidate <sha> [vX.Y.0], complete <version> <file>, complete-speculative <rcTag> <file>, or resume-if-published"
     );
   }
 }

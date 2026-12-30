@@ -6,6 +6,7 @@ import { execSyncResult } from "../shared/script-cli";
 import { releaseNotesBodyOf } from "./embed-release-notes";
 import type { RemoteTagDetails } from "./release-notes";
 import { verifiedNotes } from "./release-notes";
+import { onlySideOf, shipsLinesOf } from "./release-only";
 import type { changedPlatforms } from "./release-platforms";
 import type { BuildAndPublishOptions } from "./testflight";
 import type {
@@ -140,11 +141,18 @@ const assertRemoteReleaseTag = (
   args: {
     expectedCommit: string;
     isPublicationRequired: boolean;
+    isSuperseded: boolean;
     published: string[];
     version: string;
   }
 ): RemoteTagDetails => {
-  const { expectedCommit, isPublicationRequired, published, version } = args;
+  const {
+    expectedCommit,
+    isPublicationRequired,
+    isSuperseded,
+    published,
+    version,
+  } = args;
   if (!MINOR_TAG_RE.test(version)) {
     throw new Error(
       `Expected a public minor release tag vX.Y.0, got ${version}`
@@ -158,7 +166,7 @@ const assertRemoteReleaseTag = (
       `Release ${version} is not a published public GitHub release`
     );
   }
-  if (published.some((tag) => compareVersionTags(tag, version) > 0)) {
+  if (isSuperseded) {
     throw new Error(
       `Release ${version} is superseded by a newer published release`
     );
@@ -201,6 +209,7 @@ const assertExpectedTagMessage = (
     `Commit: ${commit}`,
     `Since: ${previous ?? "initial commit"}`,
     `Voice server contract: ${hasContractChange ? "changed" : "unchanged"}`,
+    ...shipsLinesOf(onlySideOf(localMessage)),
     "Independent privacy audit: safe",
     "",
   ].join("\n");
@@ -218,8 +227,8 @@ const assertExpectedTagMessage = (
 
 /**
  * Verifies that `version` is an immutable minor release tag on `origin` and locally, not superseded by a newer
- * published release, pointing to exact promoted production commit `expectedCommit`, with safe audit and approved
- * notes. The external hop also requires its publication (`isPublicationRequired`); internal Pilots delivery does not,
+ * published release that ships mobile (one that ships the host alone leaves the phone's build due), pointing to exact
+ * promoted production commit `expectedCommit`, with safe audit and approved notes. The external hop also requires its publication (`isPublicationRequired`); internal Pilots delivery does not,
  * since its trigger already required an approved run or publication. The previous tag is the newest published one
  * before it. When `worktreeDir` is supplied, also verifies clean detached HEAD equality and runs `verifiedNotes()`
  * directly against the pinned checkout.
@@ -235,8 +244,22 @@ export const verifyReleaseTag = (
   }
 ): VerifiedReleaseTag => {
   const { expectedCommit, published, version, worktreeDir } = args;
-  const remote = assertRemoteReleaseTag(io, args);
   const gitDir = worktreeDir ?? io.cwd;
+  const newer = published.filter((tag) => compareVersionTags(tag, version) > 0);
+  const laterHostReleases = newer.filter((tag) => {
+    // origin's tag decides, never a local copy: a wrong one would let a superseded build through.
+    const details = io.readRemoteTagDetails(tag);
+    if (details === undefined) {
+      throw new Error(
+        `Could not read newer release tag ${tag} on origin to tell whether it supersedes ${version}`
+      );
+    }
+    return details.isAnnotated && onlySideOf(details.message) === "host";
+  });
+  const remote = assertRemoteReleaseTag(io, {
+    ...args,
+    isSuperseded: laterHostReleases.length < newer.length,
+  });
   ensureLocalTag(io, gitDir, version);
 
   if (gitOut(gitDir, ["rev-parse", "--is-shallow-repository"]) !== "false") {
@@ -304,7 +327,13 @@ export const verifyReleaseTag = (
         `Pinned TestFlight worktree must be clean at exact release commit ${expectedCommit}`
       );
     }
-    verifiedNotes(worktreeDir, version, expectedCommit, publishedBefore);
+    verifiedNotes(
+      worktreeDir,
+      version,
+      expectedCommit,
+      publishedBefore,
+      laterHostReleases
+    );
   } else {
     assertExpectedTagMessage(
       gitDir,

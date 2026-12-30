@@ -233,6 +233,27 @@ describe('approving the release the owner asked for ("release")', () => {
     );
   });
 
+  it("approves a release of one side, and still refuses it without the safe audit", async () => {
+    const message = tagMessage().replace(
+      "unchanged\n",
+      "unchanged\nShips: host\n"
+    );
+    const steps = [
+      { pending: [releaseTags(1)], runs: [run()] },
+      { runs: [run({ conclusion: "success", status: "completed" })] },
+    ];
+    const safe = fakeApproval(steps, { ...safeTag, message });
+    await approveTagRun(safe.io, VERSION, LIMITS);
+    expect(safe.approvals).toEqual([[1]]);
+    const unsafe = fakeApproval(steps, {
+      ...safeTag,
+      message: message.replace("audit: safe", "audit: unsafe"),
+    });
+    await expect(approveTagRun(unsafe.io, VERSION, LIMITS)).rejects.toThrow(
+      "nothing approved"
+    );
+  });
+
   it("refuses a tag that is not the safe-audited annotated release tag", async () => {
     for (const tag of [
       { ...safeTag, message: tagMessage("Independent privacy audit: unsafe") },

@@ -30,6 +30,9 @@ const MAC_ARCHIVE = /^Life-.*\.(?:zip|dmg)$/u;
 const WIN_BINARY = /^(?:.*\.nupkg|LifeApp.*(?:Setup\.exe|Portable\.zip))$/u;
 const RAW_SETUP = `${PKG}-win-Setup.exe`;
 const RAW_PORTABLE = `${PKG}-win-Portable.zip`;
+/** Life.apk in a release that ships the host alone is an earlier one's: `android-version.ts` steps back past this marker. */
+const ANDROID_FILE = "Life.apk";
+const ANDROID_UNCHANGED = "Life.apk.unchanged";
 const WIN_META = ["assets.win.json", "releases.win.json", "RELEASES"] as const;
 
 export type PlatformResult = "success" | "skipped";
@@ -45,6 +48,8 @@ export interface GitHubReleaseClient {
 }
 
 export interface CarryOptions {
+  /** The release ships the host alone. */
+  carryAndroid?: boolean;
   distDir: string;
   github?: GitHubReleaseClient;
   ghToken?: string;
@@ -668,6 +673,20 @@ const stageCarriedWindows = async (ctx: CarryCtx) => {
   };
 };
 
+/** A previous release whose Android job failed has no file: then neither does this one, and the desktops still ship. */
+const stageCarriedAndroid = async (ctx: CarryCtx) => {
+  const asset = ctx.assets.get(ANDROID_FILE);
+  if (asset === undefined) {
+    return [];
+  }
+  await dlVerified(ctx, asset, join(ctx.stageDir, ANDROID_FILE));
+  await writeFile(
+    join(ctx.stageDir, ANDROID_UNCHANGED),
+    `This release leaves the Android app as it was in ${ctx.tag}.\n`
+  );
+  return [ANDROID_FILE, ANDROID_UNCHANGED];
+};
+
 const runCarryStage = async (opts: CarryOptions, sparkleKey: string) => {
   const { distDir, macResult, version, windowsResult } = opts;
   const [repo, tag] = [opts.repo ?? "", opts.previousTag ?? ""];
@@ -700,6 +719,8 @@ const runCarryStage = async (opts: CarryOptions, sparkleKey: string) => {
       macResult === "skipped" ? await stageCarriedMac(ctx) : undefined;
     const win =
       windowsResult === "skipped" ? await stageCarriedWindows(ctx) : undefined;
+    const android =
+      opts.carryAndroid === true ? await stageCarriedAndroid(ctx) : [];
     await mkdir(distDir, { recursive: true });
     if (mac) {
       await mkdir(join(distDir, "updates"), { recursive: true });
@@ -715,7 +736,12 @@ const runCarryStage = async (opts: CarryOptions, sparkleKey: string) => {
       await rm(target, { force: true, recursive: true });
       await rename(join(stageDir, "windows"), target);
     }
-    return { mac, win };
+    await Promise.all(
+      android.map(async (name) => {
+        await rename(join(stageDir, name), join(distDir, name));
+      })
+    );
+    return { android, mac, win };
   } finally {
     await rm(stageDir, { force: true, recursive: true });
   }
@@ -732,10 +758,12 @@ export const carryReleaseAssets = async (options: CarryOptions) => {
   } = options;
   check(VER_RE.test(version), `Invalid version "${version}"`);
   await checkLocalState(distDir, version, macResult, windowsResult);
-  const { mac, win } =
-    macResult === "skipped" || windowsResult === "skipped"
+  const { android, mac, win } =
+    options.carryAndroid === true ||
+    macResult === "skipped" ||
+    windowsResult === "skipped"
       ? await runCarryStage(options, sparkleKey)
-      : { mac: undefined, win: undefined };
+      : { android: [], mac: undefined, win: undefined };
   const [macVersion, windowsVersion] = [
     mac?.version ?? version,
     win?.version ?? version,
@@ -749,6 +777,7 @@ export const carryReleaseAssets = async (options: CarryOptions) => {
     withLabel(wp(win?.portableName ?? portableOf(version)), win?.portableLabel),
     withLabel(wp(win?.setupName ?? setupOf(version)), win?.setupLabel),
     ...WIN_META.toSorted().map(wp),
+    ...android.map((name) => join(distDir, name)),
   ];
   const manifestPath =
     options.manifestPath ?? join(distDir, "release-assets.txt");
@@ -798,6 +827,7 @@ if (import.meta.main) {
     msg = `named Windows assets for v${r.version}: ${r.setupName}, ${r.portableName}\n`;
   } else {
     const r = await carryReleaseAssets({
+      carryAndroid: env.MOBILE === "false",
       distDir: values.dist ?? "dist",
       ghToken: env.GH_TOKEN,
       macResult: parseResultEnv(env.MAC_RESULT, "MAC_RESULT"),

@@ -11,6 +11,7 @@ import { z } from "zod";
 import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
 import type { SpeculativeRelease } from "./release-cut-state";
 import { clearSpeculative, readSpeculative } from "./release-cut-state";
+import { parseOnly } from "./release-only";
 
 const MINOR_TAG_RE = /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.0$/u;
 const COMMIT_RE = /^[0-9a-f]{40}$/u;
@@ -327,19 +328,21 @@ if (import.meta.main) {
   const { positionals, values } = parseScriptArgs({
     allowPositionals: true,
     options: {
+      only: { type: "string" },
       repo: { type: "string" },
       runner: { type: "string" },
     },
     usage:
-      "usage: bun scripts/release/release-ship.ts wait [--repo <path>] [--runner <promote.sh>] [vX.Y.0]",
+      "usage: bun scripts/release/release-ship.ts wait [--repo <path>] [--runner <promote.sh>] [--only host|mobile] [vX.Y.0]",
   });
   const [action, ...rest] = positionals;
   if (action !== "wait") {
     throw new Error(
-      "usage: bun scripts/release/release-ship.ts wait [--repo <path>] [--runner <promote.sh>] [vX.Y.0]"
+      "usage: bun scripts/release/release-ship.ts wait [--repo <path>] [--runner <promote.sh>] [--only host|mobile] [vX.Y.0]"
     );
   }
   const version = parseShipVersion(rest);
+  const only = parseOnly(values.only);
   const repo = values.repo ?? ".";
   const runner = values.runner ?? join(repo, "tools/promote.sh");
   const common = gitOut(repo, [
@@ -366,8 +369,10 @@ if (import.meta.main) {
     );
   }
   const target = gitOut(repo, ["rev-parse", "refs/remotes/origin/main"]);
+  const io = realShipIo(repo, common, runner);
   await waitForPromotionToInclude(
-    realShipIo(repo, common, runner),
+    // Early signing covers every platform: a release of one side alone waits for promotion instead.
+    only === undefined ? io : { ...io, startSpeculative: undefined },
     target,
     undefined,
     version
