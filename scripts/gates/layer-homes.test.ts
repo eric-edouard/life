@@ -50,6 +50,7 @@ test("every records/ file is named in docs/SCHEMA.md", (): void => {
 
 // Runtime and development imports have separate inventories; scripts never expand voice's shipped core surface.
 const CORE_USED_BY_VOICE = [
+  "agent-providers",
   "cached",
   "clock",
   "developer-reporting",

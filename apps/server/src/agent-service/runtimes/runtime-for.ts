@@ -8,6 +8,7 @@ import {
   selectionOf,
 } from "../../agent-service-reads/agent-service-read";
 import type { ParkedSession } from "../../agent-service-reads/move-read";
+import { agentProviderByDriverOrAlias } from "../../core/agent-providers";
 import { clock } from "../../core/clock";
 import { settings } from "../../core/settings";
 import type { PrePromptRefusal } from "../../wire/main-session-wire";
@@ -63,7 +64,7 @@ export function instanceIdsOf(agentService: AgentService) {
 export const programLabelOf = (instanceId: string): string =>
   accountLabelOf(
     readAgentChoices(),
-    instanceId === "claude" ? "claudeAgent" : instanceId
+    agentProviderByDriverOrAlias(instanceId)?.driver ?? instanceId
   );
 
 /** Why `runtime` can't run now: its own block, or none the agent service drives by that name. */

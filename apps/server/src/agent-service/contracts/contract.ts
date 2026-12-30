@@ -1,3 +1,4 @@
+import type { UsageLimitProvider } from "../../core/agent-providers";
 import type { AgentPower } from "../../core/agent-role";
 import type {
   AgentSelection,
@@ -39,7 +40,7 @@ export interface RunEnd {
   providerResetAt?: string;
   usedBackup?: boolean;
   providerUsage?: {
-    provider: "Codex" | "Claude" | "OpenRouter" | "AI provider";
+    provider: UsageLimitProvider;
     limit?: UsageWindow;
   };
   failure?: "provider" | "stream" | "host";

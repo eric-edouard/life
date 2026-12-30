@@ -8,6 +8,7 @@ import {
   linkRootSession,
   setTurnRecipients,
 } from "../../../core/agent-acts";
+import { isAgentDriverId } from "../../../core/agent-providers";
 import { readJsonIfThere } from "../../../core/files";
 import { sha256Hex } from "../../../core/hash";
 import { log } from "../../../core/log";
@@ -366,8 +367,7 @@ async function selectionForTurn(
   )
     return primary;
   const id = selected.instanceId;
-  const setupProvider =
-    id === "codex" || id === "claudeAgent" || id === "pi" ? id : undefined;
+  const setupProvider = isAgentDriverId(id) ? id : undefined;
   if (agent.selection.setupProvider && !setupProvider) return primary;
   try {
     return await requireT3Selection(client, {
