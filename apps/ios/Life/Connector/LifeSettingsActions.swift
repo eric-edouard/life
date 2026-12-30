@@ -19,6 +19,17 @@ internal final class LifeSettingsActions {
 
     deinit {}
 
+    func readActivityOffer() async throws -> ActivityOffer? {
+        try await life?.api.readActivityOffer()
+    }
+
+    func confirmActivity(_ code: ActivityConfirmation) async throws {
+        guard let life else { throw URLError(.cancelled) }
+        try await life.api.confirmActivity(code)
+        guard !Task.isCancelled else { return }
+        Task { await life.sendLiveActivityTokens() }
+    }
+
     internal func refreshSettings() async {
         await life?.refreshSettings()
     }

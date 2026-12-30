@@ -134,7 +134,7 @@
         }
 
         /// Stale a moment from now: iOS marks an activity stale when its date passes, not when it starts past it.
-        private static func content(_ sample: Sample) -> ActivityContent<ProtectedActivityContent> {
+        private static func content(_ sample: Sample) -> ActivityContent<LifeActivityAttributes.ContentState> {
             ActivityContent(
                 state: .init(local: sample.state), staleDate: sample.isStale ? .now.addingTimeInterval(3) : nil)
         }

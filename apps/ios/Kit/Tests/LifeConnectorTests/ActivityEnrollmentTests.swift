@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import Glance
 @testable import LifeTransport
 import LifeWire
 import MacLink
@@ -136,8 +137,8 @@ struct ActivityEnrollmentTests {
             }
         }
         let life = LifeSession(store: MemoryStore(held), oauth: LifeOAuth(session: session), now: { epoch })
-        var client = MCPClient(session: life, urlSession: session)
-        client.activityKeys = isolatedActivityKeys()
+        var client = MCPClient(
+            session: life, urlSession: session, activityRegistration: isolatedActivityKeys().registration)
         client.enrollment = store
         let mcp = client
         let token = String(repeating: "ab", count: 32)
@@ -199,8 +200,8 @@ extension ActivityEnrollmentTests {
         }
         func restart() -> MCPClient {
             let life = LifeSession(store: grant, oauth: LifeOAuth(session: session), now: { epoch })
-            var client = MCPClient(session: life, urlSession: session)
-            client.activityKeys = isolatedActivityKeys()
+            var client = MCPClient(
+                session: life, urlSession: session, activityRegistration: isolatedActivityKeys().registration)
             client.enrollment = store
             return client
         }

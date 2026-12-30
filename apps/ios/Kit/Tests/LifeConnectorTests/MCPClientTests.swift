@@ -638,9 +638,7 @@ private func activityClient(
     let life = LifeSession(
         store: MemoryStore(LifeCredentials(endpoint: endpoint, tokens: c.tokens)),
         oauth: LifeOAuth(session: session, now: { epoch }), now: { epoch })
-    var mcp = MCPClient(session: life, urlSession: session)
-    mcp.activityKeys = isolatedActivityKeys()
-    return mcp
+    return MCPClient(session: life, urlSession: session, activityRegistration: isolatedActivityKeys().registration)
 }
 
 @Test func liveActivityTokenUsesPairedOAuthBearerAndFailsNotPairedOnRevoke() async throws {

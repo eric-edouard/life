@@ -95,8 +95,12 @@ struct ActivityPacket: Codable, Hashable, Sendable {
     }
 }
 
+public protocol ActivityKeyDirectory {
+    static var container: URL? { get }
+}
+
 /// ActivityKit always encodes a sealed packet. Both readers use the same authenticated state and presentation.
-public struct ProtectedActivityContent: Codable, Hashable, Sendable {
+public struct ProtectedActivityContent<Directory: ActivityKeyDirectory>: Codable, Hashable, Sendable {
     public let value: LifeActivityState
     private let received: ActivityPacket?
 
@@ -107,12 +111,12 @@ public struct ProtectedActivityContent: Codable, Hashable, Sendable {
 
     public init(from decoder: any Decoder) throws {
         let packet = try ActivityPacket(from: decoder)
-        value = try packet.open(keys: .device, now: .now)
+        value = try packet.open(keys: .device(directory: Directory.container), now: .now)
         received = packet
     }
 
     public func encode(to encoder: any Encoder) throws {
-        let packet = try received ?? ActivityPacket.local(value, keys: .device)
+        let packet = try received ?? ActivityPacket.local(value, keys: .device(directory: Directory.container))
         try packet.encode(to: encoder)
     }
 }

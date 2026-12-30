@@ -16,7 +16,7 @@ export function directIPhoneOf(s: Stored, clientId: string) {
   const grant = s.grants?.[clientId]?.id;
   // Without an immutable grant id, an old client id alone cannot distinguish re-pairing.
   if (
-    !hostPlatform.windows ||
+    !hostPlatform.phoneNeedsReachableAddress ||
     grant === undefined ||
     grant === "" ||
     client?.phone !== true ||
@@ -58,7 +58,7 @@ export function directIPhoneOf(s: Stored, clientId: string) {
 
 /** A read-only hint. Issuance and confirmation independently recheck the grant under the OAuth lock. */
 export function readActivityConfirmations() {
-  if (!hostPlatform.windows) return [];
+  if (!hostPlatform.phoneNeedsReachableAddress) return [];
   try {
     const s = readOAuthState();
     const phones = [];

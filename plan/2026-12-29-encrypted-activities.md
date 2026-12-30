@@ -613,3 +613,28 @@ Any later authorized provider test must use only
 `api.sandbox.push.apple.com` and the isolated bundle's
 `.push-type.liveactivity` topic. Stop on rejection. Do not use the normal
 APNs sender for this test. It can switch environments on a bad token.
+
+## Release repair · ownership
+
+Four folder checks and the Swift target graph failed on d7590549ee.
+Keep every gate unchanged. Leave MacLink untouched. Use Shared/AppGroup's
+existing Catalyst-safe container for the lock, refusing a missing group.
+Supply it to Glance through a directory provider generic on the Codable
+content type, specialized in Shared/LifeActivity.swift for phone and
+widget. This works even before app initialization. Keep the ActivityKit
+attributes name, packet and Keychain format, lock and access unchanged.
+
+Remove Glance from LifeTransport. Inject a Sendable registration closure
+from LifeStore into MCPClient returning only the generation and optional
+key for the existing enable, rotate and disable operations. Clients without
+the provider cannot register. Bind the same isolated key implementation
+in tests. No new target. Both the app and widget resolve the same lock.
+
+Use the injected LifeSettingsActions for offer reads, confirmation and
+token refresh. Observe LifeReachability’s paired Life directly so even a
+replacement pairing at the same address invalidates an old offer.
+Keep both row initializers unchanged and preserve cancellation, errors
+and retries. Use phoneNeedsReachableAddress in both eligibility checks
+and test fixtures, keeping all grant and phone checks. Verify all five
+gates, synthetic confirmation, Swift enrollment and unsigned Apple builds.
+No visual or stored data changes. Installed checks follow promotion.

@@ -9,7 +9,8 @@ import SwiftUI
 struct ActivityConfirmationRow: View {
     private enum Step { case row, instructions, scanning, confirm, working, expired, failed, ready }
 
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
+    @Environment(LifeSettingsActions.self) private var actions
     @Environment(\.scenePhase) private var scenePhase
     @State private var offer: ActivityOffer?
     @State private var code: ActivityConfirmation?
@@ -36,7 +37,7 @@ struct ActivityConfirmationRow: View {
             }
         }
         .animation(Motion.standard, value: step)
-        .task(id: life.pairedTarget) { await observeAvailability() }
+        .task(id: reachability.pairedLife) { await observeAvailability() }
         .onChange(of: scenePhase) { refreshWhenActive() }
     }
 
@@ -61,15 +62,18 @@ struct ActivityConfirmationRow: View {
     }
 
     private func checkEligibility() async {
-        guard life.pairedTarget != nil, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        guard let paired = reachability.pairedLife, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         let current: ActivityOffer?
         do {
-            current = try await life.api.readActivityOffer()
+            current = try await actions.readActivityOffer()
         } catch {
             // An unverified phone must not be offered a scan.
             current = nil
         }
-        if !Task.isCancelled, step == .row, ActivityAuthorizationInfo().areActivitiesEnabled { offer = current }
+        guard !Task.isCancelled, paired == reachability.pairedLife, step == .row,
+            ActivityAuthorizationInfo().areActivitiesEnabled
+        else { return }
+        offer = current
     }
 
     private func reset() {
@@ -124,10 +128,9 @@ struct ActivityConfirmationRow: View {
                 .task {
                     guard let code, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
                     do {
-                        try await life.api.confirmActivity(code)
+                        try await actions.confirmActivity(code)
                         guard !Task.isCancelled else { return }
                         step = .ready
-                        Task { [life] in await life.sendLiveActivityTokens() }
                     } catch MCPError.gone {
                         if !Task.isCancelled { step = .expired }
                     } catch {
