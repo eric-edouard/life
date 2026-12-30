@@ -19,7 +19,7 @@ import { stopOpenRun } from "./assignments/assignment-writes";
 import { activeTurnCredentialOf } from "./runtimes/session-tool-credentials";
 import type { ActiveT3Turn, NativeT3TurnHandle } from "./runtimes/t3/t3-turn";
 import { attachNativeT3Turn } from "./runtimes/t3/t3-turn";
-import type { T3Projection, T3StreamItem } from "./runtimes/t3/t3-wire";
+import type { T3Projection } from "./runtimes/t3/t3-wire";
 import type { AgentService } from "./store/agent-service-writes";
 import { createTurnAdmissionHandlers } from "./t3-turn-admission";
 import type { TurnAdmissionDeps } from "./t3-turn-admission";

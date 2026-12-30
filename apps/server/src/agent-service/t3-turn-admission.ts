@@ -1,13 +1,8 @@
 import { z } from "zod";
 
-import type {
-  AgentRow,
-  AssignmentRow,
-} from "../agent-service-reads/agent-service-read";
 import {
-  assignmentOf,
-  openAssignmentsOf,
   openTurn,
+  resolveActiveWorkerBySession,
   turnOf,
 } from "../agent-service-reads/agent-service-read";
 import { readAssignmentPower } from "../agent-service-reads/assignment-power";
@@ -162,52 +157,8 @@ export interface TurnAdmissionDeps {
   >;
 }
 
-interface TargetResolution {
-  agent: AgentRow;
-  assignment: AssignmentRow;
-}
-
-function resolveWorkerByThread(
-  db: AgentService["db"],
-  threadId: string
-): TargetResolution | undefined {
-  const byTurn = db
-    .query<{ agent_id: string; assignment_id: string }, [string]>(
-      `select t.agent_id, t.assignment_id
-       from turn t
-       join agent a on a.id = t.agent_id
-       where t.session = ? and a.status = 'active'
-       order by t.id desc limit 1`
-    )
-    .get(threadId);
-  const direct = db
-    .query<AgentRow, [string]>(
-      "select * from agent where session = ? and status = 'active' limit 1"
-    )
-    .get(threadId);
-  const agent =
-    (byTurn
-      ? db
-          .query<AgentRow, [string]>(
-            "select * from agent where id = ? and status = 'active' limit 1"
-          )
-          .get(byTurn.agent_id)
-      : null) ?? direct;
-  if (!agent || agent.role !== null) {
-    return undefined;
-  }
-  const fromTurn =
-    byTurn && byTurn.agent_id === agent.id
-      ? assignmentOf(db, byTurn.assignment_id)
-      : null;
-  const assignment =
-    fromTurn && fromTurn.closed_at === null
-      ? fromTurn
-      : openAssignmentsOf(db, agent.id).at(0);
-  if (!assignment || assignment.closed_at !== null) {
-    return undefined;
-  }
-  return { agent, assignment };
+function resolveWorkerByThread(db: AgentService["db"], threadId: string) {
+  return resolveActiveWorkerBySession(db, threadId);
 }
 
 function admissionRefusal(
