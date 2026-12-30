@@ -158,20 +158,27 @@ test("voice-restic-round-trip: a snapshot a day, the repository made once, Sunda
   await rm(join(dir, "missing-snapshot"));
   await calls();
 
-  // Stale lock during cold-packs backup: runs `restic unlock` once and retries cleanly.
-  await writeFile(join(dir, "locked-once"), "");
-  const recoveredId = await restic.archiveColdPacks(["raw/dev1/0001-abc.pack"]);
-  expect(recoveredId).toBe("9a8b7c6d5e");
-  expect(await calls()).toEqual([
-    "cat",
-    "backup",
-    "unlock",
-    "backup",
-    "tag",
-    "snapshots",
-  ]);
+  // JSON config refusal and cold backup refusal both recover through the shared path.
+  const locks = join(dir, "repo", "locks");
+  await mkdir(locks, { recursive: true });
+  for (const command of ["cat", "backup"]) {
+    await writeFile(join(locks, Bun.SHA256.hash("lock", "hex")), "lock");
+    await writeFile(join(dir, `locked-${command}`), "");
+    expect(await restic.archiveColdPacks(["raw/dev1/0001-abc.pack"])).toBe(
+      "9a8b7c6d5e"
+    );
+    expect(await calls()).toEqual([
+      "cat",
+      command,
+      "cat",
+      "backup",
+      "tag",
+      "snapshots",
+    ]);
+    await rm(join(dir, `locked-${command}`));
+  }
 
-  // Bounded cold-packs timeout: kills hung restic, runs `restic unlock` best-effort, and rejects cleanly.
+  // Timeout is ambiguous. Do not retry the write or unlock the whole repository.
   const boundedRestic = resticFor(
     env.db,
     {
@@ -194,7 +201,7 @@ test("voice-restic-round-trip: a snapshot a day, the repository made once, Sunda
     await expect(
       boundedRestic.archiveColdPacks(["raw/dev1/0001-abc.pack"])
     ).rejects.toThrow(/timed out/i);
-    expect(await calls()).toEqual(["cat", "backup", "unlock"]);
+    expect(await calls()).toEqual(["cat", "backup"]);
   } finally {
     await rm(join(dir, "hang-backup"), { force: true });
   }

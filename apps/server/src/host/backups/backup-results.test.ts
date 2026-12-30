@@ -10,7 +10,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { STORE_VERSION } from "../../agent-service-reads/agent-service-shape";
@@ -486,6 +486,75 @@ test("exit 3 on Sunday is incomplete: preserves prior okAt, skips complete tag a
     setSystemTime();
     rmSync(statusFile, { force: true });
     rmSync(BACKUP_STAGING, { force: true, recursive: true });
+  }
+});
+
+test("Life recovers dead config and Sunday maintenance locks but preserves an active lock and prior status", async () => {
+  const root = mkdtempSync(join(tmpdir(), "life-lock-"));
+  const before = settings().backup;
+  const locks = join(root, "repo", "locks");
+  mkdirSync(locks, { recursive: true });
+  const lock = join(locks, Bun.SHA256.hash("lock", "hex"));
+  setSettings({ backup: { repository: join(root, "repo") } });
+  setSystemTime(new Date(2026, 9, 25, 12));
+  try {
+    let pid = 2147483647;
+    const calls: string[] = [];
+    const run = () =>
+      backup({
+        stage: fakeStage,
+        exec: (cmd) => {
+          const probe = cmd[2] === "lock";
+          calls.push(probe ? "probe" : (cmd[1] ?? ""));
+          if (cmd[1] === "tag") writeFileSync(lock, "lock");
+          const blocked = !probe && existsSync(lock) && cmd[1] !== "tag";
+          const stdout = probe
+            ? JSON.stringify({
+                pid,
+                hostname: hostname(),
+                time: "2026-01-01T00:00:00Z",
+                exclusive: true,
+              })
+            : cmd[1] === "backup"
+              ? '{"snapshot_id":"raw"}'
+              : '{"new_snapshot_id":"verified"}';
+          return Promise.resolve({
+            code: blocked ? 11 : 0,
+            stdout,
+            stderr: "locked",
+            timedOut: false,
+            killed: null,
+          });
+        },
+      });
+    writeFileSync(lock, "lock");
+    expect((await run()).state).toBe("ok");
+    expect(calls).toEqual([
+      "cat",
+      "probe",
+      "cat",
+      "backup",
+      "check",
+      "tag",
+      "forget",
+      "probe",
+      "forget",
+    ]);
+    pid = process.pid;
+    calls.length = 0;
+    writeFileSync(lock, "lock");
+    expect((await run()).state).toBe("failed");
+    expect(calls).toEqual(["cat", "probe"]);
+    expect(existsSync(lock)).toBe(true);
+    expect(readBackup()).toMatchObject({
+      error: "restic cat config: locked",
+      verifiedSnapshot: "verified",
+    });
+  } finally {
+    setSystemTime();
+    setSettings({ backup: before ?? null });
+    rmSync(join(LIFE_STATE_DIR, "backup.json"), { force: true });
+    rmSync(root, { recursive: true, force: true });
   }
 });
 

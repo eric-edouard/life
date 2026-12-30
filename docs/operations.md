@@ -427,6 +427,10 @@ until he says he saved it, after a restart too (`backup unsaved-key`, then `back
 Whichever runs first makes the repository: both read "no repository there" with `isNoResticRepository`
 (`apps/server/src/core/restic.ts`) and run `restic init`.
 
+If restic refuses a lock (exit 11), Life and Voice inspect up to eight locks in a local repository.
+They remove a lock only after checking its contents, matching the computer name and confirming that its process no longer exists.
+They then retry the command once with locking enabled. Age alone never justifies removal. A timeout does not trigger a retry.
+
 Voice's daily snapshot goes into that same repository whenever `backup` is set, with that same password.
 
 Each snapshot holds one export (`stage`, `apps/server/src/host/backups/export.ts`, the same as `bun life export` and the app's Export

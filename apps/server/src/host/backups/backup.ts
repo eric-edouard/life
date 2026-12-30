@@ -37,6 +37,7 @@ import {
   resticCompleteTagArgs,
   resticForgetArgs,
 } from "../../core/restic";
+import { runWithResticLockRecovery } from "../../core/restic-locks";
 import { SECRETS, writeSecret } from "../../core/secret";
 import { expand, setSettings, settings } from "../../core/settings";
 import { localTime } from "../../memory/time/zone-store";
@@ -251,16 +252,19 @@ async function ensureResticRepo(
   ) => Promise<{ code: number; stderr: string; stdout: string }>,
   env: Record<string, string | undefined>,
   missed: string[]
-): Promise<void> {
+) {
   const there = await runExec(["restic", "cat", "config"], {
     env,
     timeout: HOUR,
   });
+  if (there.code === 11)
+    return there.stderr.trim().slice(-300) || "repository is locked";
   if (isNoResticRepository(there.code, there.stderr)) {
     await run(["restic", "init"]);
   } else if (there.code !== 0) {
     missed.push(`restic cat config: ${there.stderr.trim().slice(-300)}`);
   }
+  return undefined;
 }
 
 /** Resolves the bundled restic binary first (packaged macOS/Windows apps), falling back to PATH for checkouts. */
@@ -518,7 +522,15 @@ function runBackup(deps: BackupDeps = {}): Promise<BackupResult> {
   return inBackupTurn(async () => {
     const started = performance.now();
     const staging = deps.staging ?? BACKUP_STAGING;
-    const runExec = deps.exec ?? exec;
+    const execute = deps.exec ?? exec;
+    const runExec: typeof exec = (cmd, options) =>
+      runWithResticLockRecovery(
+        expandedRepo,
+        cmd.slice(1),
+        options?.timeout ?? HOUR,
+        (args, timeout) =>
+          execute([cmd[0] ?? "restic", ...args], { ...options, timeout })
+      );
     const runStage = deps.stage ?? stage;
     const env = {
       ...process.env,
@@ -534,7 +546,12 @@ function runBackup(deps: BackupDeps = {}): Promise<BackupResult> {
       }
       return r;
     };
-    await ensureResticRepo(runExec, run, env, missed);
+    const contention = await ensureResticRepo(runExec, run, env, missed);
+    if (contention !== undefined) {
+      const error = `restic cat config: ${contention}`;
+      writeJson(BACKUP_STATUS, { ...readBackup(), error });
+      return { at: clock().toISOString(), error, state: "failed" };
+    }
     const staged = await withStagedBackup(staging, runStage, () =>
       snapshotAndQualify(runExec, run, missed, { env, staging })
     );
