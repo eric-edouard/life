@@ -49,6 +49,7 @@ const TOOL_VERB =
 // Values of action/move/status fields and borrowed media vocabulary, not callable tools.
 const VALUES = new Set([
   "change_model",
+  "open_chat",
   "hand_over",
   "hand_back",
   "stop_here",

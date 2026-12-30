@@ -245,7 +245,7 @@ export function registeredAgentToolServer(
       allowedAgentRoles: w.allowedAgentRoles,
       input,
       // What most of his asks of the main session that end in an act come to, a chat page's draft always.
-      isLoadedAtStart: role === "main" && w.name === "submit_request_for_owner",
+      isLoadedAtStart: role === "main" && w.isLoadedAtStartForMain === true,
       isOffered: w.isOffered,
       name: w.name,
       run: (args, _s, _turn, caller) => w.run(args, caller),

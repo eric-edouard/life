@@ -62,6 +62,7 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
   // His phone's typed card is the connector's alone (`submitRequestAtConnector`); the agent tool server's `submitRequestForOwner` refuses one forced in.
   agentTool: { omit: ["typed"] },
   allowedAgentRoles: ["main", "reader", "worker"],
+  isLoadedAtStartForMain: true,
   input: OwnerRequestSubmission.extend({
     options: OwnerRequestSubmission.shape.options.describe(
       `2 or 3 \`{id, label, icon?}\`. \`icon\`: ${ANSWER_ICONS.filter((i) => !isLifeActIcon(i)).join(", ")}; none on an option Life acts on. At most one mark each, for what the pick does: \`outgoing: true\` (sends the draft, or you act outside Life), \`ends: "step"\` or \`"matter"\`, \`looks: true\`, \`adds: true\`, \`takes: "note"\`, \`showsComputer: true\`.`
