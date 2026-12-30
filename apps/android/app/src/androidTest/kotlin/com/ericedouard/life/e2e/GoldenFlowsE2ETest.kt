@@ -2,6 +2,7 @@ package com.ericedouard.life.e2e
 
 import android.app.KeyguardManager
 import android.content.Intent
+import android.graphics.Rect
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import com.ericedouard.life.messaging.KeystoreVaultKey
@@ -473,9 +474,9 @@ class GoldenFlowsE2ETest {
             val h = device.displayHeight
             var placed = false
             repeat(20) {
-                val btn = device.findObject(By.text("No answer"))
-                if (btn != null) {
-                    val midY = btn.visibleBounds.centerY()
+                val answer = boundsNow("No answer")
+                if (answer != null) {
+                    val midY = answer.centerY()
                     if (midY in stripTopY..stripBottomY) {
                         placed = true
                         return@repeat
@@ -507,8 +508,8 @@ class GoldenFlowsE2ETest {
 
             // Scroll up slightly so the answers leave the strip (still > 1 screen above bottom): the jump button returns.
             repeat(4) {
-                val btn = device.findObject(By.text("No answer"))
-                if (btn != null && btn.visibleBounds.bottom < stripTopY - 40) return@repeat
+                val answer = boundsNow("No answer")
+                if (answer != null && answer.bottom < stripTopY - 40) return@repeat
                 device.swipe(cx, (h * 0.65f).toInt(), cx, (h * 0.38f).toInt(), 30)
                 device.waitForIdle()
             }
@@ -525,9 +526,9 @@ class GoldenFlowsE2ETest {
 
             // Scroll "No answer" back into the bottom strip, verify pills fade again, and tap by screen coordinates.
             repeat(6) {
-                val btn = device.findObject(By.text("No answer"))
-                if (btn != null) {
-                    val midY = btn.visibleBounds.centerY()
+                val answer = boundsNow("No answer")
+                if (answer != null) {
+                    val midY = answer.centerY()
                     if (midY in stripTopY..stripBottomY) return@repeat
                     if (midY < stripTopY) {
                         device.swipe(cx, (h * 0.35f).toInt(), cx, (h * 0.55f).toInt(), 30)
@@ -539,8 +540,8 @@ class GoldenFlowsE2ETest {
             }
             waitUntilGone(By.desc("Scroll to bottom"))
 
-            val noAnswerBtn = find(By.text("No answer"), "No answer button")
-            val bounds = noAnswerBtn.visibleBounds
+            find(By.text("No answer"), "No answer button")
+            val bounds = checkNotNull(boundsNow("No answer")) { "No answer left the screen (${screenSummary()})" }
             device.click(bounds.centerX(), bounds.centerY())
             waitUntil("answer_request_for_owner sent for call card") {
                 life.answers.any { it.contains("dec_call_bikes") && it.contains("no_answer") }
@@ -648,6 +649,17 @@ class GoldenFlowsE2ETest {
                 if (attempt == TRIES - 1) throw e
             }
         }
+    }
+
+    /** Where `words` stand now, or null: looked up again when the screen is redrawn between finding and measuring them. */
+    private fun boundsNow(words: String): Rect? {
+        repeat(TRIES - 1) {
+            try {
+                return device.findObject(By.text(words))?.visibleBounds
+            } catch (_: StaleObjectException) {
+            }
+        }
+        return device.findObject(By.text(words))?.visibleBounds
     }
 
     private fun find(selector: BySelector, words: String, within: Long = WAIT_MILLIS): UiObject2 =
