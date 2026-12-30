@@ -119,6 +119,9 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         /// Life's `no-reply` role), set on every submitted request card so clients never guess from ids; on multi-select
         /// cards it answers alone.
         public let plainNo: Bool?
+        /// Server-decided proof-review mark, emitted on every option only on cards with `reviewFiles`.
+        /// Nil on a card with `reviewFiles` (older computer) fails closed and counts as requiring proof.
+        public let requiresProofReview: Bool?
         /// Life's own Discard on a draft: only the draft goes. Nothing is sent, the reply stays owed and its matter stays
         /// Life's.
         public let discards: Bool?
@@ -820,17 +823,13 @@ extension RequestForOwner {
     /// Whether any option on this card closes its entire matter (`ends: "matter"`), requiring native evidence to remain visible.
     public var hasMatterEndingOption: Bool { options.contains { $0.ends == .matter } }
 
-    /// Whether picking `optionId` approves or acts on bound review files that must be inspected in the app first
-    /// (never blocks declines, drops, discards, put-offs, or unrelated file-free choices).
+    /// Whether picking `optionId` requires inspecting attached review files first, read from the server's
+    /// `requiresProofReview` option mark. Fails closed (`true`) when a card has `reviewFiles` and the option carries no
+    /// mark (older computer).
     public func requiresProofReview(forOption optionId: String) -> Bool {
         guard let reviewFiles, !reviewFiles.isEmpty else { return false }
         guard let option = options.first(where: { $0.id == optionId }) else { return false }
-        if option.isPutOff || option.isDiscard || option.plainNo == true || option.role == .noReply
-            || option.role == .decline || option.showsComputer == true
-        {
-            return false
-        }
-        return reviewFiles.contains { $0.optionId == nil || $0.optionId == optionId }
+        return option.requiresProofReview ?? true
     }
 
     /// Why picking `optionId` is blocked because a required review file is unavailable or failed to load; nil when

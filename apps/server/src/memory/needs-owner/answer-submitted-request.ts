@@ -28,7 +28,10 @@ import {
 import { sendDraft } from "../owner-requests/draft-send";
 import type { Freshen, OnStep } from "../owner-requests/draft-send-parts";
 import type { AddEventByHisWord } from "../owner-requests/owner-request-add";
-import { isNonApprovalReviewOption } from "../owner-requests/owner-request-problems";
+import {
+  requiresProofReviewOf,
+  reviewOptionRoleOf,
+} from "../owner-requests/owner-request-problems";
 import { sendOnAnswer } from "../owner-requests/owner-request-send";
 import type { RequestVersionClosure } from "../owner-requests/owner-request-version";
 import {
@@ -156,7 +159,7 @@ const pickProblemOf = (
 
 /** Review files that must be intact before accepting `options`/`note` on card `d` (never blocks declines, drops, or correction notes). */
 function requiredReviewFilesFor(
-  d: Pick<SubmittedRequestForOwner, "options" | "reviewFiles">,
+  d: Pick<SubmittedRequestForOwner, "options" | "plan" | "reviewFiles">,
   options: readonly string[],
   note: string | undefined
 ): StoredReviewFile[] {
@@ -171,7 +174,11 @@ function requiredReviewFilesFor(
     return [];
   }
   const approving = new Set(
-    picked.filter((o) => !isNonApprovalReviewOption(o)).map((o) => o.id)
+    picked
+      .filter((o) =>
+        requiresProofReviewOf(o, reviewOptionRoleOf(d, o), d.reviewFiles)
+      )
+      .map((o) => o.id)
   );
   if (approving.size === 0) {
     return [];

@@ -528,6 +528,10 @@ test("revised multi-page PDF agreement: survives worker finish + cleanup, reject
     // Wire projection shows both PDFs available; download returns exact PDF bytes; ?form=thumb on PDF returns 404.
     const wire = agentQuestionCheckOf(v2Stored, { statuses: {} });
     expect(wire.reviewFiles).toHaveLength(2);
+    expect(wire.options.map((o) => [o.id, o.requiresProofReview])).toEqual([
+      ["sign", true],
+      ["drop", false],
+    ]);
     expect(wire.reviewFiles?.[0]).toMatchObject({
       available: true,
       changed: true,
@@ -948,6 +952,9 @@ test("option artwork variants bind per-option proof independently; unrelated fil
   const plainStored = must(readAll().get(plain.id), "plain card");
   const plainWire = agentQuestionCheckOf(plainStored, { statuses: {} });
   expect("reviewFiles" in plainWire).toBe(false);
+  expect(plainWire.options.every((o) => !("requiresProofReview" in o))).toBe(
+    true
+  );
   const plainVersion = agentQuestionVersionOf(plainStored);
   const answeredPlain = await answerSubmittedRequest(
     plain.id,
@@ -1323,4 +1330,57 @@ test("revising a proof-bound draft without d.revision preserves original sinceOf
     ...cursorAt(t2),
     sameSecond: [`msg-at-${t2.getTime()}`],
   });
+});
+
+test("requiresProofReview wire mark matches server answer enforcement for Not now without icon and plan decline", async () => {
+  const { assignment } = setupOpenWorker("not-now proof worker");
+  const proofPath = writeAsset("not-now.png", makePng("not-now-v1"));
+  const card = await submitAgentRequest(t.agentService, assignment, {
+    ask: "Approve proof",
+    context: "Attached proof.",
+    deadline: ahead(DAY),
+    onSilence: null,
+    options: [
+      { id: "approve", label: "Approve" },
+      { id: "not-now", label: "Not now" },
+      { id: "decline", label: "Decline" },
+    ],
+    plan: [{ by: "agent", text: "Ship the change" }],
+    push: "none",
+    question: "Approve this proof?",
+    recommended: "approve",
+    reviewFiles: [{ name: "not-now.png", path: proofPath }],
+    title: "Proof with Not now",
+  });
+  recordDelivered(card.id, { verdict: "deliver" });
+  const stored = must(readAll().get(card.id), "not-now proof card");
+  const wire = agentQuestionCheckOf(stored, { statuses: {} });
+  expect(wire.options.map((o) => [o.id, o.requiresProofReview])).toEqual([
+    ["approve", true],
+    ["not-now", false],
+    ["decline", false],
+    ["drop", false],
+  ]);
+
+  const version = agentQuestionVersionOf(stored);
+  const fileId = must(card.attachedFiles?.[0], "not-now proof file").id;
+  rmSync(askFilePathOf(fileId), { force: true });
+
+  await expect(
+    answerSubmittedRequest(card.id, ["approve"], undefined, {
+      version: { named: version, shown: version },
+      via: "connector",
+    })
+  ).rejects.toThrow("required proof");
+
+  const deferred = await answerSubmittedRequest(
+    card.id,
+    ["not-now"],
+    undefined,
+    {
+      version: { named: version, shown: version },
+      via: "connector",
+    }
+  );
+  expect(deferred[0]).toMatchObject({ kind: "answered", options: ["not-now"] });
 });

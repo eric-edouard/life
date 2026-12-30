@@ -25,14 +25,12 @@ val RequestForOwner.isRecipientGuessed: Boolean get() = confirm.isNotEmpty()
 /** While its draft is redone, Send waits (Life refuses it too). */
 val RequestForOwner.isRedoing: Boolean get() = revision?.state == RequestForOwner.Revision.State.REDOING
 
-/** Whether picking `option` approves or acts on bound review files that must be inspected before deciding
- * (never blocks declines, drops, discards, put-offs, or unrelated file-free choices). */
+/** Whether picking `option` requires inspecting attached review files first, read from the server's
+ * `requiresProofReview` option mark. Fails closed (`true`) when a card has `reviewFiles` and the option carries no
+ * mark (older computer). */
 fun RequestForOwner.requiresProofReview(option: Option): Boolean {
     if (reviewFiles.isEmpty()) return false
-    if (option.isPutOff || option.isDiscard || option.plainNo || option.role == Role.NO_REPLY ||
-        option.role == Role.DECLINE || option.showsComputer
-    ) return false
-    return reviewFiles.any { it.optionId == null || it.optionId == option.id }
+    return option.requiresProofReview ?: true
 }
 
 fun RequestForOwner.requiresProofReview(optionId: String): Boolean =

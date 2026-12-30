@@ -6,7 +6,13 @@ import { permissionsHelperPath } from "../../core/platform";
 import { isScreenOnPhone } from "../../core/settings";
 import type { MatterNow } from "../../records/matter-event";
 import { sourcesOfMatter } from "../../records/matter-event";
-import { isLifeActIcon } from "../../wire/answer-icon";
+import {
+  answerIconOf,
+  isLifeActIcon,
+  isPutOffRole,
+  optionRoleOf,
+} from "../../wire/answer-icon";
+import type { AnswerIcon, OptionRole } from "../../wire/answer-icon";
 import { adminCommandProblemOf } from "../asks/admin-command";
 import type { StoredDraft } from "../asks/draft";
 import {
@@ -299,18 +305,86 @@ function reviewFilesProblemOf(ask: z.infer<typeof Ask>) {
   );
 }
 
-/** Whether `o` is a non-approval option that never requires inspecting bound `reviewFiles`. */
-export const isNonApprovalReviewOption = (o: {
+/** Option fields read by `requiresProofReviewOf` and `isNonApprovalReviewOption`. */
+export interface ReviewOptionInput {
+  adds?: true;
   closesReply?: true;
   discards?: true;
-  icon?: string;
+  ends?: "matter" | "step";
+  icon?: AnswerIcon;
+  id: string;
+  label: string;
+  looks?: true;
   outgoing?: true;
+  runs?: true;
+  runsAdmin?: true;
   showsComputer?: true;
-}) =>
-  isPlainNoOf(o) ||
-  isDiscardOf(o) ||
-  o.showsComputer === true ||
-  o.icon === "later";
+  signsIn?: true;
+  unlocksHost?: true;
+  verifiesOwner?: true;
+}
+
+const hasActingMark = (o: ReviewOptionInput): boolean =>
+  o.outgoing === true ||
+  o.adds === true ||
+  o.looks === true ||
+  o.runs === true ||
+  o.runsAdmin === true ||
+  o.signsIn === true ||
+  o.verifiesOwner === true ||
+  o.unlocksHost === true;
+
+/** The option role used when deciding whether a review-file card option requires proof inspection. */
+export const reviewOptionRoleOf = (
+  card: { plan?: unknown },
+  o: ReviewOptionInput
+): OptionRole | undefined => {
+  const icon = answerIconOf(o);
+  return optionRoleOf(
+    { group: "agent question", plan: card.plan },
+    { ...o, ...(icon === undefined ? {} : { icon }) }
+  );
+};
+
+/** Whether `o` only declines, puts off, discards, or opens his computer without acting: never requires inspecting bound `reviewFiles`. */
+export const isNonApprovalReviewOption = (
+  o: ReviewOptionInput,
+  role?: OptionRole
+): boolean => {
+  if (hasActingMark(o)) {
+    return false;
+  }
+  if (o.ends !== undefined && !isPlainNoOf(o)) {
+    return false;
+  }
+  return (
+    isPlainNoOf(o) ||
+    isDiscardOf(o) ||
+    o.showsComputer === true ||
+    o.icon === "later" ||
+    isPutOffRole(role) ||
+    role === "decline" ||
+    role === "discard" ||
+    role === "no-reply"
+  );
+};
+
+/** The one rule for whether picking `option` requires inspecting attached `reviewFiles` first. */
+export const requiresProofReviewOf = (
+  option: ReviewOptionInput,
+  role: OptionRole | undefined,
+  reviewFiles: readonly { optionId?: string }[] | undefined
+): boolean => {
+  if (reviewFiles === undefined || reviewFiles.length === 0) {
+    return false;
+  }
+  if (isNonApprovalReviewOption(option, role)) {
+    return false;
+  }
+  return reviewFiles.some(
+    (f) => f.optionId === undefined || f.optionId === option.id
+  );
+};
 
 /** What is wrong with the option `onSilence` names; false when nothing is. */
 function silenceProblemOf(
@@ -330,7 +404,8 @@ function silenceProblemOf(
     ask.reviewFiles.some(
       (f) =>
         f.optionId === silence.id ||
-        (f.optionId === undefined && !isNonApprovalReviewOption(silence))
+        (f.optionId === undefined &&
+          !isNonApprovalReviewOption(silence, reviewOptionRoleOf(ask, silence)))
     )
   ) {
     return "`onSilence` never takes a proof-bound approval option: on silence nothing approves attached `reviewFiles`";
