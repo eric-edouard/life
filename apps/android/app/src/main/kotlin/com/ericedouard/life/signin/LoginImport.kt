@@ -43,17 +43,27 @@ object LoginImport {
     fun parseGooglePasswordCsv(bytes: ByteArray): ImportParseResult {
         if (bytes.isEmpty()) return ImportParseResult(emptyList(), rejected = 0, duplicates = 0, truncated = false)
         if (bytes.size > MAX_BYTES) return ImportParseResult(emptyList(), rejected = 1, duplicates = 0, truncated = true)
-        var text = bytes.decodeToString()
+        var text = try {
+            bytes.decodeToString(throwOnInvalidSequence = true)
+        } catch (_: CharacterCodingException) {
+            return ImportParseResult(emptyList(), rejected = 1, duplicates = 0, truncated = false)
+        }
         if (text.startsWith("\uFEFF")) text = text.substring(1)
 
-        val rows = parseCsvRows(text, maxRows = MAX_ROWS + 1)
-        val header = rows.firstOrNull() ?: return ImportParseResult(emptyList(), 0, 0, false)
+        val (rows, unterminated) = parseCsvRows(text, maxRows = MAX_ROWS + 1)
+        val header = rows.firstOrNull()
+            ?: return ImportParseResult(emptyList(), rejected = if (unterminated) 1 else 0, duplicates = 0, truncated = false)
         val normalized = header.map { it.trim().lowercase() }
         val urlIndex = normalized.indexOf("url")
         val userIndex = normalized.indexOf("username")
         val passIndex = normalized.indexOf("password")
         if (urlIndex < 0 || userIndex < 0 || passIndex < 0) {
-            return ImportParseResult(emptyList(), rejected = (rows.size - 1).coerceAtLeast(0), duplicates = 0, truncated = false)
+            return ImportParseResult(
+                emptyList(),
+                rejected = (rows.size - 1).coerceAtLeast(0) + if (unterminated) 1 else 0,
+                duplicates = 0,
+                truncated = false,
+            )
         }
 
         val dataRows = rows.drop(1)
@@ -62,7 +72,7 @@ object LoginImport {
 
         val candidates = mutableListOf<ImportCandidate>()
         val seen = mutableSetOf<String>()
-        var rejected = 0
+        var rejected = if (unterminated) 1 else 0
         var duplicates = 0
 
         for (row in bounded) {
@@ -96,7 +106,7 @@ object LoginImport {
         return ImportParseResult(candidates, rejected, duplicates, truncated)
     }
 
-    private fun parseCsvRows(text: String, maxRows: Int): List<List<String>> {
+    private fun parseCsvRows(text: String, maxRows: Int): Pair<List<List<String>>, Boolean> {
         val rows = mutableListOf<List<String>>()
         var row = mutableListOf<String>()
         val field = StringBuilder()
@@ -128,24 +138,25 @@ object LoginImport {
                         field.setLength(0)
                         rows += row
                         row = mutableListOf()
-                        if (rows.size > maxRows) return rows
+                        if (rows.size > maxRows) return rows to false
                     }
                     '\n' -> {
                         row += field.toString()
                         field.setLength(0)
                         rows += row
                         row = mutableListOf()
-                        if (rows.size > maxRows) return rows
+                        if (rows.size > maxRows) return rows to false
                     }
                     else -> field.append(ch)
                 }
             }
             i += 1
         }
+        if (inQuotes) return rows to true
         if (field.isNotEmpty() || row.isNotEmpty()) {
             row += field.toString()
             rows += row
         }
-        return rows
+        return rows to false
     }
 }

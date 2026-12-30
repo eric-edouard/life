@@ -50,7 +50,8 @@ public struct ImportBatchResult: Equatable, Sendable {
 }
 
 /// Bounded local parser for Google Password Manager / Chrome CSV exports (`name,url,username,password,...`).
-/// Rejects non-HTTPS origins, embedded URL credentials, oversized files/fields, and empty accounts or passwords.
+/// Rejects non-UTF-8 files, unclosed quotes, non-HTTPS origins, embedded URL credentials, oversized files/fields,
+/// and empty accounts or passwords.
 public enum LoginImport {
     public static let maxBytes = 2 * 1024 * 1024
     public static let maxRows = 2_000
@@ -61,12 +62,13 @@ public enum LoginImport {
             return ImportParseResult(
                 candidates: [], rejected: data.isEmpty ? 0 : 1, duplicates: 0, truncated: data.count > maxBytes)
         }
-        if text.hasPrefix("\u{FEFF}") {
-            text.removeFirst()
+        if text.unicodeScalars.first == "\u{FEFF}" {
+            text.unicodeScalars.removeFirst()
         }
-        let rows = parseCsvRows(text, maxRows: maxRows + 1)
-        guard let header = rows.first else {
-            return ImportParseResult(candidates: [], rejected: 0, duplicates: 0, truncated: false)
+        let parsed = parseCsvRows(text, maxRows: maxRows + 1)
+        guard let header = parsed.rows.first else {
+            return ImportParseResult(
+                candidates: [], rejected: parsed.unterminated ? 1 : 0, duplicates: 0, truncated: false)
         }
         let normalizedHeader = header.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
         guard
@@ -74,16 +76,20 @@ public enum LoginImport {
             let userIndex = normalizedHeader.firstIndex(of: "username"),
             let passIndex = normalizedHeader.firstIndex(of: "password")
         else {
-            return ImportParseResult(candidates: [], rejected: max(0, rows.count - 1), duplicates: 0, truncated: false)
+            return ImportParseResult(
+                candidates: [],
+                rejected: max(0, parsed.rows.count - 1) + (parsed.unterminated ? 1 : 0),
+                duplicates: 0,
+                truncated: false)
         }
 
-        let dataRows = rows.dropFirst()
+        let dataRows = parsed.rows.dropFirst()
         let truncated = dataRows.count > maxRows
         let boundedRows = dataRows.prefix(maxRows)
 
         var candidates: [ImportCandidate] = []
         var seen = Set<String>()
-        var rejected = 0
+        var rejected = parsed.unterminated ? 1 : 0
         var duplicates = 0
 
         for row in boundedRows {
@@ -120,63 +126,69 @@ public enum LoginImport {
             candidates: candidates, rejected: rejected, duplicates: duplicates, truncated: truncated)
     }
 
-    private static func parseCsvRows(_ text: String, maxRows: Int) -> [[String]] {
+    /// Walks Unicode scalars (not `Character` grapheme clusters) so Windows `\r\n` and combining marks after
+    /// delimiters/quotes are parsed accurately. Unclosed quotes at EOF are rejected rather than emitted.
+    private static func parseCsvRows(_ text: String, maxRows: Int) -> (rows: [[String]], unterminated: Bool) {
+        let scalars = text.unicodeScalars
         var rows: [[String]] = []
         var row: [String] = []
-        var field = ""
+        var field = String.UnicodeScalarView()
         var inQuotes = false
-        var index = text.startIndex
+        var index = scalars.startIndex
 
-        while index < text.endIndex {
-            let ch = text[index]
-            let nextIndex = text.index(after: index)
+        while index < scalars.endIndex {
+            let scalar = scalars[index]
+            let nextIndex = scalars.index(after: index)
             if inQuotes {
-                if ch == "\"" {
-                    if nextIndex < text.endIndex, text[nextIndex] == "\"" {
+                if scalar == "\"" {
+                    if nextIndex < scalars.endIndex, scalars[nextIndex] == "\"" {
                         field.append("\"")
-                        index = text.index(after: nextIndex)
+                        index = scalars.index(after: nextIndex)
                         continue
                     }
                     inQuotes = false
                 } else {
-                    field.append(ch)
+                    field.append(scalar)
                 }
             } else {
-                switch ch {
+                switch scalar {
                 case "\"":
                     if field.isEmpty {
                         inQuotes = true
                     } else {
-                        field.append(ch)
+                        field.append(scalar)
                     }
                 case ",":
-                    row.append(field)
-                    field = ""
+                    row.append(String(field))
+                    field = String.UnicodeScalarView()
                 case "\r":
-                    if nextIndex < text.endIndex, text[nextIndex] == "\n" {
+                    if nextIndex < scalars.endIndex, scalars[nextIndex] == "\n" {
                         index = nextIndex
                     }
-                    row.append(field)
-                    field = ""
+                    row.append(String(field))
+                    field = String.UnicodeScalarView()
                     rows.append(row)
                     row = []
-                    if rows.count > maxRows { return rows }
+                    if rows.count > maxRows { return (rows, false) }
                 case "\n":
-                    row.append(field)
-                    field = ""
+                    row.append(String(field))
+                    field = String.UnicodeScalarView()
                     rows.append(row)
                     row = []
-                    if rows.count > maxRows { return rows }
+                    if rows.count > maxRows { return (rows, false) }
                 default:
-                    field.append(ch)
+                    field.append(scalar)
                 }
             }
-            index = text.index(after: index)
+            index = scalars.index(after: index)
+        }
+        if inQuotes {
+            return (rows, true)
         }
         if !field.isEmpty || !row.isEmpty {
-            row.append(field)
+            row.append(String(field))
             rows.append(row)
         }
-        return rows
+        return (rows, false)
     }
 }
