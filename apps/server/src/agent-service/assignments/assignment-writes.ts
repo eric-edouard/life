@@ -538,9 +538,9 @@ const commitCanonicalMatterWatch = (params: {
   const scheduleZone =
     schedule === undefined
       ? undefined
-      : asked.scheduleAction === "keep"
-        ? existingWatch?.scheduleZone
-        : asked.scheduleAction.set.zone;
+      : typeof asked.scheduleAction === "object"
+        ? asked.scheduleAction.set.zone
+        : existingWatch?.scheduleZone;
   let watch: MatterWatch | null;
   if (asked.wait.cancel) {
     watch = null;
