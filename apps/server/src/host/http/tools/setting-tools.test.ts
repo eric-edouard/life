@@ -40,6 +40,28 @@ const call = async (bearer: string, name: string, args: object) => {
   };
 };
 
+test("only a whole owner settings read carries reporting periods without IDs", async () => {
+  const id = crypto.randomUUID();
+  writeSettings(SETTINGS, {
+    ...BEFORE,
+    reporting: { analytics: [id, 123], diagnostics: false },
+  });
+  const app = await his();
+  const whole = await call(app, "read_settings", {});
+  expect(JSON.parse(whole.text)).toMatchObject({
+    analyticsSince: 123,
+    diagnosticsSince: null,
+  });
+  expect(whole.text).not.toContain(id);
+  for (const result of [
+    await call(app, "read_settings", { key: "reporting.analytics" }),
+    await call(await token(), "read_settings", {}),
+  ]) {
+    expect(result.text).not.toContain("analyticsSince");
+    expect(result.text).not.toContain("diagnosticsSince");
+  }
+});
+
 test("only the first paired reporting answer wins, including two refusals", async () => {
   const app = await his();
   const read = async () =>

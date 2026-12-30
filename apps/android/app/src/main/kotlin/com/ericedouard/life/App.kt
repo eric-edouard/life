@@ -394,6 +394,7 @@ class App(application: Application) : AndroidViewModel(application) {
         isDone = { it.isDone(this) },
         loadCursor = { store.setup.cursor },
         saveCursor = { store.setup.cursor = it },
+        usagePeriod = { store.diagnosticConsent.usagePeriod },
         reportProgress = store::reportProgress,
     ).resetWith { resetWalk() }
 
@@ -712,9 +713,8 @@ class App(application: Application) : AndroidViewModel(application) {
         store.faceBitmap = faceBitmap
         store.chatPictureBitmap = chatPictureBitmap
         CrashAndErrorReporter.installUncaughtHandler(
-            outbox = store.crashOutbox,
+            consent = store.diagnosticConsent,
             build = AndroidDeviceSignals.currentBuild(),
-            isAllowed = { store.diagnosticConsent.isDiagnosticsOn },
         )
         viewModelScope.launch(Dispatchers.IO) {
             store.flushReports()

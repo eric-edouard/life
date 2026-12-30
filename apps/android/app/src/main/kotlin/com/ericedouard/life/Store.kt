@@ -131,7 +131,6 @@ import com.ericedouard.life.settings.items
 import com.ericedouard.life.settings.text
 import com.ericedouard.life.settings.privacy.ProfileChanges
 import com.ericedouard.life.settings.SettingsModel
-import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.settings.phone.AndroidDeviceSignals
 import com.ericedouard.life.settings.phone.CRASH_OUTBOX_DIR
 import com.ericedouard.life.settings.phone.CrashAndErrorReporter
@@ -323,18 +322,18 @@ class Store(private val context: Context) {
     )
 
     fun reportUiFailure(surface: String, action: String) {
-        if (!diagnosticConsent.isDiagnosticsOn) return
+        val period = diagnosticConsent.diagnosticsPeriod ?: return
         val report = uiFailures.record(surface, action) ?: return
         scope.launch {
-            PhoneProgressReporter.send(api(), report, isSharingEnabled = diagnosticConsent.isDiagnosticsOn)
+            PhoneProgressReporter.send(api(), report, isSharingEnabled = period === diagnosticConsent.diagnosticsPeriod)
         }
     }
 
     fun reportProgress(report: com.ericedouard.life.settings.phone.PhoneReport?) {
-        if (!diagnosticConsent.isAnalyticsOn) return
+        val period = diagnosticConsent.usagePeriod ?: return
         val valid = report ?: return
         scope.launch {
-            PhoneProgressReporter.send(api(), valid, isSharingEnabled = diagnosticConsent.isAnalyticsOn)
+            PhoneProgressReporter.send(api(), valid, isSharingEnabled = period === diagnosticConsent.usagePeriod)
         }
     }
     val setup = SetupStore(prefs)
@@ -573,14 +572,23 @@ class Store(private val context: Context) {
                             view.hiddenInLife?.let { it.personRefs + it.allHiddenMatterIDs }.orEmpty()
                     )
                 }
-                val diagnosticsOn = view.setting("reporting.diagnostics")?.value?.isOn == true
-                val analyticsOn = view.setting("reporting.analytics")?.value?.isOn == true
-                if (diagnosticsOn != diagnosticConsent.isDiagnosticsOn) uiFailures.reset()
-                diagnosticConsent.update(isDiagnosticsOn = diagnosticsOn, isAnalyticsOn = analyticsOn)
+                fun choice(key: String) = (view.setting(key)?.takeUnless { it.isUnavailable }?.value as? JsonPrimitive)
+                    ?.takeUnless { it.isString }?.booleanOrNull
+                val before = diagnosticConsent.diagnosticsPeriod
+                diagnosticConsent.update(
+                    choice(DiagnosticConsent.ERRORS), view.diagnosticsSince,
+                    choice(DiagnosticConsent.USAGE), view.analyticsSince,
+                )
+                if (before !== diagnosticConsent.diagnosticsPeriod) uiFailures.reset()
                 pairing.load()?.let { wording.follow(view, it.endpoint.origin, it.endpoint.clientId) }
-                if (diagnosticsOn || analyticsOn) scope.launch(Dispatchers.IO) { flushReports() }
+                if (diagnosticConsent.isDiagnosticsOn || diagnosticConsent.isAnalyticsOn) scope.launch(Dispatchers.IO) { flushReports() }
                 syncHeyLifeSettings(view)
             },
+            onReportingPick = { key, on ->
+                diagnosticConsent.choosing(key, on)
+                if (key == DiagnosticConsent.ERRORS && !on) uiFailures.reset()
+            },
+            onReportingAnswer = diagnosticConsent::answered,
             onTranscriptionOff = { liveAudio.liveAudio.transcription(false) },
             beforeRead = { unlockStore.beginRead() },
             afterRead = { view, token -> unlockStore.read(view, token as? UnlockStore.ReadToken) },
@@ -667,13 +675,14 @@ class Store(private val context: Context) {
     /** Bounded crash/error outbox cleared on unpair/re-pair or when `reporting.diagnostics` turns OFF. */
     val crashOutbox by lazy { CrashOutbox(File(context.noBackupFilesDir, CRASH_OUTBOX_DIR)) }
 
-    /** Persisted `reporting.diagnostics` / `reporting.analytics` consent boundary for O3 reporting. */
+    /** Live `reporting.diagnostics` / `reporting.analytics` consent boundary for O3 reporting. */
     val diagnosticConsent by lazy { DiagnosticConsent(prefs, crashOutbox) }
 
     private val reportJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     private fun clearReports() {
         diagnosticConsent.clear()
+        uiFailures.reset()
         prefs.edit { remove(HEARTBEAT_SCHEDULE_KEY) }
     }
 
@@ -682,19 +691,20 @@ class Store(private val context: Context) {
 
     /** Collects post-consent historical exits and flushes pending reports gated on current consent. */
     suspend fun flushReports() = withContext(Dispatchers.IO) {
+        val errors = diagnosticConsent.diagnosticsPeriod
+        val usage = diagnosticConsent.usagePeriod
         val reportsApi = voiceReports() ?: return@withContext
-        val diagOn = diagnosticConsent.isDiagnosticsOn
-        val analyticsOn = diagnosticConsent.isAnalyticsOn
-        val sinceMs = diagnosticConsent.diagnosticsSinceMs
-        if (diagOn && sinceMs > 0L) {
+        val diagOn = errors != null
+        val analyticsOn = usage != null
+        val sinceMs = errors?.since ?: 0L
+        if (errors != null) {
             val newest = CrashAndErrorReporter.collectHistoricalExits(
                 context = context,
-                outbox = crashOutbox,
+                consent = diagnosticConsent,
+                period = errors,
                 lastSeenTimestampMs = diagnosticConsent.lastExitTimestampMs,
-                isAllowed = true,
-                consentSinceMs = sinceMs,
             )
-            if (newest > diagnosticConsent.lastExitTimestampMs) {
+            if (errors === diagnosticConsent.diagnosticsPeriod && newest > diagnosticConsent.lastExitTimestampMs) {
                 diagnosticConsent.lastExitTimestampMs = newest
             }
         }
@@ -703,7 +713,11 @@ class Store(private val context: Context) {
             isDiagnosticsAllowed = diagOn,
             isEventsAllowed = analyticsOn,
             diagnosticsConsentSinceMs = sinceMs,
-        ) { path, bodyJson -> reportsApi.postRaw(path, bodyJson) }
+            analyticsConsentSinceMs = usage?.since ?: 0L,
+        ) { path, bodyJson ->
+            val current = if (path == "/diagnostics") errors === diagnosticConsent.diagnosticsPeriod else usage === diagnosticConsent.usagePeriod
+            if (current) reportsApi.postRaw(path, bodyJson) else 0
+        }
     }
 
     /** Sends a capture-health heartbeat when due (every 6 h, zone change, or notable link/storage/write transitions), or immediately when `force` is true (e.g. right after pairing). */

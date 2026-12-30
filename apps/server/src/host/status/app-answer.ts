@@ -47,6 +47,7 @@ import {
   voicePathsHere,
 } from "../processes/voice";
 import { readAIAccountsOverview } from "../settings/ai-accounts-overview";
+import { reportingPeriodsOf } from "../settings/settings-gate";
 import { isSetUp } from "../setup/init";
 import { transcriptionStepStatus } from "../setup/mac-steps";
 
@@ -162,13 +163,7 @@ export function appAnswer() {
       64
     ),
     importRunning: runningImport() !== null,
-    // Only the start of each consent period, never the ID.
-    analyticsSince: Array.isArray(current.reporting?.analytics)
-      ? current.reporting.analytics[1]
-      : null,
-    diagnosticsSince: Array.isArray(current.reporting?.diagnostics)
-      ? current.reporting.diagnostics[1]
-      : null,
+    ...reportingPeriodsOf(current.reporting),
     moveParked,
     // A move's list is still open (`move-summary.ts`): what "Finish setup" opens.
     moveUnfinished: readMoveReceipt() !== null,

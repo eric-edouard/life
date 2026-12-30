@@ -21,6 +21,7 @@ import { readListedRequests } from "../../open-requests/open-requests";
 import { readYesterdayNotifications } from "../../owner-requests/yesterday-notifications";
 import {
   changeSettingOf,
+  reportingPeriodsOf,
   reportingUnanswered,
 } from "../../settings/settings-gate";
 import { openMacSetupStep } from "../../setup/mac-steps";
@@ -42,7 +43,10 @@ export const READ_SETTINGS = connectorTool({
     const settingsView = await withSettingsSnapshot(async (current) => ({
       ...(await readSettingsView(q)),
       ...(q.key === undefined && q.section === undefined && isOwnersApp(caller)
-        ? { reportingUnanswered: reportingUnanswered(current) }
+        ? {
+            reportingUnanswered: reportingUnanswered(current),
+            ...reportingPeriodsOf(current.reporting),
+          }
         : {}),
     }));
     const view =

@@ -17,6 +17,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.longOrNull
 import com.ericedouard.life.settings.ai.AiOverview
 import com.ericedouard.life.settings.phone.MyConversationsNeeds
 import com.ericedouard.life.settings.phone.NightlyReport
@@ -70,6 +71,8 @@ data class SettingsView(
     val plugins: List<SettingsPlugin> = emptyList(),
     /** When this read landed on the phone (used to clear `unsure` account acts after a fresh refresh). */
     val readAt: Instant? = null,
+    val analyticsSince: Long? = null,
+    val diagnosticsSince: Long? = null,
     val reportingUnanswered: Boolean? = null,
 ) {
     @Serializable data class Section(val id: String, val title: String)
@@ -234,6 +237,8 @@ data class SettingsView(
                 answer["version"]?.text, sections, settings, macSteps, automation, stepWords, part("connectorAddress")?.text,
                 hostComputer, hostPower, aiOverview, openRouterModels, openRouterPauses, hostScreen, hostUnlock, speechModels, unread, pairedApps, readFrom, setupSteps, profile, hiddenInLife,
                 nightlyReport, myConversationsNeeds, plugins,
+                analyticsSince = (part("analyticsSince") as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull,
+                diagnosticsSince = (part("diagnosticsSince") as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull,
                 reportingUnanswered = when (part("reportingUnanswered")) {
                     JsonPrimitive(true) -> true
                     JsonPrimitive(false) -> false

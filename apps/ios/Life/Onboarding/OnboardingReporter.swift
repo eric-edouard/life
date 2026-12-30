@@ -14,6 +14,18 @@ final class OnboardingReporter {
     private var stepShownAt: Date?
     private var pairing: (kind: DeviceKind, since: Date, state: String?, isPaired: Bool, firmware: String?)?
 
+    private var observed: (version: Int, since: Int64?)?
+
+    private func canReport() -> Bool {
+        let period = life.usagePeriod
+        if observed?.version != period.version || observed?.since != period.since || !life.sharesUsage {
+            stepShownAt = nil
+            pairing = nil
+            observed = (period.version, period.since)
+        }
+        return life.sharesUsage
+    }
+
     init(life: LifeStore) { self.life = life }
 
     /// Records a post-setup UI failure shown or "Try again" tap (`reporting.diagnostics`).
@@ -27,14 +39,14 @@ final class OnboardingReporter {
 
     /// A step shown: its seconds are those spent in the step before.
     func shown(_ stage: OnboardingStage, now: Date = .now) {
-        guard life.sharesUsage else { stepShownAt = nil; return }
+        guard canReport() else { return }
         send(.step("shown", Self.stepName(stage), seconds: stepShownAt.map { now.timeIntervalSince($0) } ?? 0))
         stepShownAt = now
     }
 
     /// A step done or skipped: its seconds are those spent in it.
     func left(_ stage: OnboardingStage, isSkipped: Bool, now: Date = .now) {
-        guard let stepShownAt else { return }
+        guard canReport(), let stepShownAt else { return }
         let seconds = now.timeIntervalSince(stepShownAt)
         // Going on without a pendant ends its pairing's story: a later connection is no part of it.
         if isSkipped, stage == .page(.pendant) { pairing = nil }
@@ -43,14 +55,14 @@ final class OnboardingReporter {
 
     /// A pairing try began: what follows counts from now.
     func pairingBegan(_ kind: DeviceKind, now: Date = .now) {
-        pairing = life.sharesUsage ? (kind, now, nil, false, nil) : nil
+        pairing = canReport() ? (kind, now, nil, false, nil) : nil
     }
 
     /// The pendant's connection changed while a pairing runs, until its first sync.
     func connection(_ connection: ConnectionState, now: Date = .now) {
         // Several heard is still looking to the server's heartbeat, but here it is where pairing waits on him.
         let state = if case .choosing = connection { "several_nearby" } else { connection.caseName }
-        guard let p = pairing, p.state != state else { return }
+        guard canReport(), let p = pairing, p.state != state else { return }
         pairing?.state = state
         sendPendant("pendant_pairing_state", now: now, state: state)
         if !p.isPaired, case .ready = connection {
@@ -61,7 +73,7 @@ final class OnboardingReporter {
 
     /// The pendant's firmware version, once per pairing: tells which firmware a pairing that fails ran.
     func firmware(_ revision: String?, now: Date = .now) {
-        guard let p = pairing, let revision, p.firmware != revision,
+        guard canReport(), let p = pairing, let revision, p.firmware != revision,
             let report = PhoneReport.pendantFirmware(
                 kind: p.kind.rawValue, revision: revision, seconds: now.timeIntervalSince(p.since))
         else { return }
@@ -81,13 +93,13 @@ final class OnboardingReporter {
 
     /// A sync caught up: the first after pairing ends the pairing's story.
     func caughtUp(now: Date = .now) {
-        guard pairing?.isPaired == true else { return }
+        guard canReport(), pairing?.isPaired == true else { return }
         sendPendant("pendant_first_sync_done", now: now)
         pairing = nil
     }
 
     private func sendPendant(_ event: String, now: Date, state: String? = nil, reason: String? = nil) {
-        guard let p = pairing else { return }
+        guard canReport(), let p = pairing else { return }
         send(
             .pendant(
                 event, kind: p.kind.rawValue, seconds: now.timeIntervalSince(p.since), state: state, reason: reason))
@@ -110,17 +122,23 @@ final class OnboardingReporter {
 @MainActor
 extension LifeStore {
     fileprivate var sharesUsage: Bool {
-        isPaired && !isOutOfReach && settings.value?.reportingChoices?["reporting.analytics"] == true
+        isPaired && !isOutOfReach && usagePeriod.client == pairedClientID && usagePeriod.since != nil
     }
 
     /// Best-effort post-setup UI failure/retry telemetry (`POST /reporting/phone`, gated by `reporting.diagnostics`).
     func reportUiFailure(_ surface: String, action: String) {
-        guard isPaired, !isOutOfReach, settings.value?.reportingChoices?["reporting.diagnostics"] == true else {
+        guard isPaired, !isOutOfReach, errorPeriod.client == pairedClientID, let since = errorPeriod.since else {
             return
         }
         let api = self.api
         let report = PhoneReport.Submission(PhoneReport.FailureTracker.shared.record(surface, action: action))
-        Task { try? await api.reportToDeveloper(report) }
+        let version = errorPeriod.version
+        Task {
+            guard isPaired, !isOutOfReach, errorPeriod.client == pairedClientID,
+                errorPeriod.version == version, errorPeriod.since == since
+            else { return }
+            try? await api.reportToDeveloper(report)
+        }
     }
 
     func clearUiFailure(_ surface: String) {
@@ -132,7 +150,12 @@ extension LifeStore {
         guard sharesUsage, let observation = observation() else { return }
         let report = PhoneReport.Submission(observation)
         let api = self.api
-        Task { try? await api.reportToDeveloper(report) }
+        let version = usagePeriod.version
+        let since = usagePeriod.since
+        Task {
+            guard sharesUsage, usagePeriod.version == version, usagePeriod.since == since else { return }
+            try? await api.reportToDeveloper(report)
+        }
     }
 
     func beginSession(startKind: String? = nil) {

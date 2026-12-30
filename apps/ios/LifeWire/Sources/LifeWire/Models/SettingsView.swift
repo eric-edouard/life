@@ -603,6 +603,8 @@ public struct OpenRouterPause: Decodable, Sendable, Equatable, Identifiable {
 /// (`SettingsParts.swift`), each none when the read is narrowed to a section or key that leaves it out.
 public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesParties, VersionedRead {
     public let version: String?
+    public let analyticsSince: Int64?
+    public let diagnosticsSince: Int64?
     public let reportingUnanswered: Bool?
     public let aiOverview: AIAccountsOverview?
     public let openRouterModels: [OpenRouterCatalogModel]?
@@ -1022,6 +1024,7 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
     }
 
     private enum CodingKeys: String, CodingKey {
+        case analyticsSince, diagnosticsSince
         case version, reportingUnanswered, aiOverview, openRouterModels, openRouterPauses, sections, settings, macSteps,
             macStepWords,
             pairedApps, connectorAddress, profile, hostComputer, hostPower, hostScreen, hostUnlock, speechModels,
@@ -1032,6 +1035,8 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         version = try c.decodeIfPresent(String.self, forKey: .version)
+        analyticsSince = try c.decodeIfPresent(Int64.self, forKey: .analyticsSince)
+        diagnosticsSince = try c.decodeIfPresent(Int64.self, forKey: .diagnosticsSince)
         reportingUnanswered = try c.decodeIfPresent(Bool.self, forKey: .reportingUnanswered)
         aiOverview = try c.decodeIfPresent(AIAccountsOverview.self, forKey: .aiOverview)
         openRouterModels = try c.decodeIfPresent([OpenRouterCatalogModel].self, forKey: .openRouterModels)
@@ -1077,10 +1082,15 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
     public func macStep(_ id: String) -> MacStep? { macSteps.first { $0.id == id } }
 
     /// Desktop setup has its own, temporary permission. A missing row is not a choice.
+    public func reportingChoice(_ key: String) -> Bool? {
+        guard let row = setting(key), !row.isUnavailable, case .bool(let value) = row.value else { return nil }
+        return value
+    }
+
     public var reportingChoices: [String: Bool]? {
         var choices: [String: Bool] = [:]
         for key in ["reporting.analytics", "reporting.diagnostics"] {
-            guard let row = setting(key), !row.isUnavailable, case .bool(let value) = row.value else { return nil }
+            guard let value = reportingChoice(key) else { return nil }
             choices[key] = value
         }
         return choices

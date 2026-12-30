@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ericedouard.life.App
+import com.ericedouard.life.settings.phone.DiagnosticConsent
 import com.ericedouard.life.settings.phone.PhoneReport
 import com.ericedouard.life.settings.phone.RecordingPrivacyChoice
 
@@ -56,6 +57,7 @@ class Setup(
     private val loadCursor: () -> SetupWalkCursor = { SetupWalkCursor() },
     private val saveCursor: (SetupWalkCursor) -> Unit = {},
     private val nowMillis: () -> Long = System::currentTimeMillis,
+    private val usagePeriod: () -> DiagnosticConsent.Period? = { null },
     private val reportProgress: (PhoneReport) -> Unit = {},
 ) {
     private var kept by mutableStateOf(load())
@@ -77,16 +79,15 @@ class Setup(
         }
 
     private var done by mutableStateOf(emptySet<String>())
-    private var stepStartedAtMs: Long? = null
-
-    private fun elapsedSeconds(): Double {
-        val start = stepStartedAtMs ?: return 0.0
-        return ((nowMillis() - start).coerceAtLeast(0L)) / 1000.0
-    }
+    private var shown: Pair<DiagnosticConsent.Period, Long>? = null
 
     private fun emitStep(outcome: String, stepId: String) {
-        val seconds = if (outcome == "shown") 0.0 else elapsedSeconds()
-        if (outcome == "shown") stepStartedAtMs = nowMillis()
+        val period = usagePeriod()
+        if (shown?.first !== period) shown = null
+        if (period == null) return
+        val now = nowMillis()
+        if (outcome == "shown") shown = period to now
+        val seconds = (now - (shown?.second ?: now)).coerceAtLeast(0L) / 1000.0
         PhoneReport.step(outcome, stepId, seconds)?.let(reportProgress)
     }
 
@@ -180,7 +181,7 @@ class Setup(
     fun resetWalk() {
         isPutOff = false
         isInterviewAsked = false
-        stepStartedAtMs = null
+        shown = null
         resetDayUi()
         walkCursor = SetupWalkCursor()
     }
@@ -189,7 +190,7 @@ class Setup(
     fun completeFlow() {
         emitStep("done", "all_set")
         isPutOff = false
-        stepStartedAtMs = null
+        shown = null
         resetDayUi()
         walkCursor = SetupWalkCursor()
         record = record.copy(isOpen = false, hasCompletedFlow = true)
