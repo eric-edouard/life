@@ -266,7 +266,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   finished draft on a card rather than the chore (his ruling of 9 Dec 2026). An agent service brief edit that grants agents a new power lands with its
   `agent-service.md`/`SECURITY.md` line and the owner's dated ruling in the same PR.
 - A turn holding the main session's question ends only once it read his words (`main_question`); the main session
-  chooses how long it waits for the reply (`wait_seconds`, 60 by default).
+  chooses how long it waits for the reply (`wait_seconds`, 0 by default for async delivery on his thread, max 120).
 - A paused export (`pausedImportsNow`, `host/integrations/paused-import-requests.ts`) is offered directly by watcher code as an owner-request email draft card of its zero-PII shape report to `DEVELOPER_CONTACT` (sent only on his Send; no agent or model call).
 - The main session (`agent-service/main-session/main-session.ts`, one at most) wakes only on his words, never the clock, an
   event or automatic assignment; low-confidence words run no turn. His words are its prompt as he sent them (a fresh

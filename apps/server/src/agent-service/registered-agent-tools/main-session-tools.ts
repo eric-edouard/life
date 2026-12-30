@@ -176,7 +176,7 @@ export function mainSessionToolsOf(
           .max(120)
           .optional()
           .describe(
-            "With `question`: how long to wait for its reply, up to 120 (default 60); past it, the reply lands on {{owner}}'s thread"
+            "With `question`: how long to wait for its reply, up to 120 (default 0: return immediately and deliver the reply on {{owner}}'s thread)"
           ),
       }),
       isData: true,
@@ -236,7 +236,7 @@ export function mainSessionToolsOf(
       says: [
         "Hand the owner's ask (`said`, exact words) to an active registered `agent` (`read_registered_agents`), a durable worker that keeps the work, waits for replies or events, and reports back. Pass `matter` for an existing Matter (matching its `agentService.scopes` program when set), or `question` to ask about its work. Returns a receipt (`handed` is assigned, not done).",
         [
-          "`kind`: research, lookup, booking, reply, redraft ({{owner}}'s comment on its own draft; the receipt means no new card exists yet) or other; `question` asks the agent about its work, its answer back within `wait_seconds` (60 by default) or on {{owner}}'s thread. With no active agent, ask `change_registered_agent` to start one on {{owner}}'s word.",
+          "`kind`: research, lookup, booking, reply, redraft ({{owner}}'s comment on its own draft; the receipt means no new card exists yet) or other; `question` asks the agent about its work, returning immediately by default (`wait_seconds`: 0) so its reply lands on {{owner}}'s thread, or waiting up to `wait_seconds` (max 120) if specified. With no active agent, ask `change_registered_agent` to start one on {{owner}}'s word.",
           "Pass `matter` to join its existing goal. Separate outcomes need independent work even in one chat. `to`: an open assignment from an earlier receipt or answered question, for additions, corrections or a stop specific to that task. Stopping the agent affects all its work. For independent work start a worker with `change_registered_agent` or, in Only what I ask for, omit `to`. `reports_to`: when several assignments make one answer, the one this reports to (corrections too).",
           "One forward per ask and destination: the same again returns the same receipt. The receipt says what happens `next` and where the `result` goes ({{owner}}'s thread, with a push attempt): don't poll for it. When {{owner}} asks how it is going, `read_assignment` or `read_matter` shows it. If nothing could take the work, tell {{owner}}.",
           `An agent can wait for ${waits}, and follow up in Life while the host runs. Verify the wait in read_assignment. Assignment alone proves no schedule. Push depends on notifications and delivery.`,
