@@ -55,6 +55,7 @@ import com.ericedouard.life.settings.AgentWorkList
 import com.ericedouard.life.settings.AiPage
 import com.ericedouard.life.settings.privacy.BackupPage
 import com.ericedouard.life.settings.PairPage
+import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPage
 import com.ericedouard.life.settings.SettingsPath
