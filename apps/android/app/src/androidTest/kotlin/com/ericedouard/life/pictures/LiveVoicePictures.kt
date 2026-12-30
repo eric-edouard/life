@@ -121,7 +121,7 @@ class LiveVoicePictures : Pictures() {
     @Test fun liveLongWords() = picture(
         "live-voice-long",
         "Live voice bar with a long answer",
-        "The end of a 2,000-character answer, its first lines fading at the top, and the gear left of the microphone.",
+        "The end of a 750-character answer, its first lines fading at the top, and the gear left of the microphone.",
         Light,
         Dark,
         LargeText,
@@ -129,8 +129,8 @@ class LiveVoicePictures : Pictures() {
             withLiveVoice(
                 events = listOf(
                     """{"kind":"ready","conversation":"lv_1","speed":1.0}""",
-                    """{"kind":"heard","text":"${"We could leave early and stop for lunch by the lake. ".repeat(24)}"}""",
-                    """{"kind":"said","text":"${"The pass is open until six, so nine is a good time. ".repeat(40)}Have a lovely drive."}""",
+                    """{"kind":"heard","text":"${"We could leave early and stop for lunch by the lake. ".repeat(8)}"}""",
+                    """{"kind":"said","text":"${"The pass is open until six, so nine is a good time. ".repeat(14)}Have a lovely drive."}""",
                 ),
             )
         },

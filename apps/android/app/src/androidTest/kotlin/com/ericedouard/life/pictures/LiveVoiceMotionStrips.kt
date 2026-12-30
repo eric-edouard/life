@@ -198,7 +198,7 @@ class LiveVoiceMotionStrips {
             LifeTheme(Design.builtIn, hasHaptics = { false }) {
                 Box(Modifier.width(360.dp).background(Brand.current.page).padding(16.dp).testTag("strip")) {
                     Column(Modifier.fillMaxWidth().background(Brand.current.tint, RoundedCornerShape(Brand.panel))) {
-                        LiveVoiceBar(state = barState, onToggleMute = {}, onEnd = {})
+                        LiveVoiceBar(state = barState, onToggleMute = {}, onEnd = {}, onOpenSettings = {})
                     }
                 }
             }
@@ -220,6 +220,47 @@ class LiveVoiceMotionStrips {
             shows = "8-frame strip of Life stopping speech: level bars ease smoothly down to 4 dp rest without snapping.",
             frames = frames,
         )
+    }
+
+    /** A 1,200-character chunk of his after a short one, then Life's answer, growing: the end always in sight, no jump to the top. */
+    @Test fun stripLongWordsBothWays() {
+        rule.mainClock.autoAdvance = false
+        val mine = "We could leave early and stop for lunch by the lake. ".repeat(23).trim()
+        val answer = "The pass is open until six, so nine is a good time. ".repeat(40).trim()
+        var barState by mutableStateOf(
+            LiveVoiceState(
+                info = LiveVoiceInfo("gemini-live", "Gemini Live"),
+                phase = LiveVoiceState.Phase.Active,
+                speaker = LiveVoiceState.Speaker.Owner,
+                words = mine.take(52),
+            ),
+        )
+        rule.setContent {
+            LifeTheme(Design.builtIn, hasHaptics = { false }) {
+                Box(Modifier.width(360.dp).background(Brand.current.page).padding(16.dp).testTag("strip")) {
+                    Column(Modifier.fillMaxWidth().background(Brand.current.tint, RoundedCornerShape(Brand.panel))) {
+                        LiveVoiceBar(state = barState, onToggleMute = {}, onEnd = {}, onOpenSettings = {})
+                    }
+                }
+            }
+        }
+        rule.mainClock.advanceTimeBy(1_000L)
+        rule.waitForIdle()
+
+        fun strip(name: String, shows: String, change: LiveVoiceState) {
+            val frames = mutableListOf<Pair<Long, Bitmap>>()
+            frames += 0L to capture()
+            rule.runOnIdle { barState = change }
+            for (ms in listOf(32L, 96L, 160L, 256L, 352L, 480L, 720L)) {
+                rule.mainClock.advanceTimeBy(ms - frames.last().first)
+                frames += ms to capture()
+            }
+            saveStrip(name = name, shows = shows, frames = frames)
+        }
+        strip("live-voice-strip-long-mine", "One sentence of his, then 1,200 characters at once.", barState.copy(words = mine))
+        strip("live-voice-strip-turn", "Life's answer takes the place of his words.", barState.copy(speaker = LiveVoiceState.Speaker.Life, words = answer.take(60)))
+        strip("live-voice-strip-grows", "The answer grows by a line.", barState.copy(words = answer.take(104)))
+        strip("live-voice-strip-long-answer", "The answer's other 1,900 characters at once.", barState.copy(words = answer))
     }
 
     private fun withPairedApp(events: List<String> = emptyList(), body: (App) -> Unit) {

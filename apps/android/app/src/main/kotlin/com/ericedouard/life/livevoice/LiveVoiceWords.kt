@@ -85,6 +85,8 @@ private fun Run(run: LiveVoiceRun) {
     val maxHeight = if (density.fontScale >= LARGE_TEXT) 140.dp else 88.dp
     val most = with(density) { maxHeight.toPx() }
     val fresh = remember { NewWords() }
+    // Words just laid out, out of sight until the next frame says when they start.
+    val waiting = remember { arrayOf<NewWords.Fresh?>(null) }
     // What stood here last, and how tall: noted as words are laid out, before anything draws.
     val stood = remember { arrayOf<TextLayoutResult?>(null) }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
@@ -99,6 +101,8 @@ private fun Run(run: LiveVoiceRun) {
             if (last > 0) below = (below * exp((last - it) / GLIDE_NANOS)).let { left -> if (abs(left) < 0.5f) 0f else left }
             last = it
             now = it
+            waiting[0]?.let { new -> if (new.to - new.from > NewWords.MOST) fresh.landed(new.from, new.to, it) else fresh.grew(new.to, it, new.from) }
+            waiting[0] = null
         } while (fresh.isMoving(now) || below != 0f)
     }
 
@@ -106,7 +110,7 @@ private fun Run(run: LiveVoiceRun) {
         Modifier
             .fillMaxWidth()
             .graphicsLayer {
-                val isWhole = (layout?.size?.height ?: 0) <= most && !fresh.isMoving(now)
+                val isWhole = (layout?.size?.height ?: 0) <= most && !fresh.isMoving(now) && waiting[0] == null
                 compositingStrategy = if (isWhole) CompositingStrategy.Auto else CompositingStrategy.Offscreen
             }
             .drawWithContent {
@@ -115,6 +119,7 @@ private fun Run(run: LiveVoiceRun) {
                 val drawn = layout ?: return@drawWithContent
                 translate(top = size.height - drawn.size.height + below) {
                     for (words in fresh.fresh) if (words.ends + NewWords.FADE > at) ink(drawn, words, at)
+                    waiting[0]?.let { ink(drawn, it, at) }
                 }
                 if (drawn.size.height > most) {
                     drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), endY = TOP_FADE.toPx()), blendMode = BlendMode.DstIn)
@@ -138,9 +143,8 @@ private fun Run(run: LiveVoiceRun) {
                 if (said != was) {
                     val top = next.size.height - most
                     val inSight = if (top > 0) next.getLineStart(next.getLineForVerticalPosition(top + 1)) else 0
-                    val from = maxOf(keptWords(was, said), inSight)
-                    val at = System.nanoTime()
-                    if (said.length - from > NewWords.MOST) fresh.landed(from, said.length, at) else fresh.grew(said.length, at, from)
+                    val from = maxOf(minOf(keptWords(was, said), waiting[0]?.from ?: said.length), inSight)
+                    waiting[0] = NewWords.Fresh(from, said.length, Long.MAX_VALUE - NewWords.SWEEP, Long.MAX_VALUE)
                 }
                 // Up by a line or two the words glide; a long way they are simply there, fading in: nothing rushes past.
                 val grew = (next.size.height - (before?.size?.height ?: next.size.height)).toFloat()
