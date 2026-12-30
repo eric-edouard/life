@@ -134,6 +134,14 @@ struct ChatComposer: View {
         return !life.isOutOfReach && isComplete && !sends.answeringDrafts.contains(submission.edit.ref)
     }
 
+    /// On the draft's page, reads the chat again until it is read: a read that failed once must not leave his Send off.
+    private func readUntilHeCanSend() async {
+        while ask != nil, isTopLayer, !isRead, !life.isOutOfReach, !Task.isCancelled {
+            await messaging.prepareToSend(in: target)
+            if !isRead { try? await Task.sleep(for: Self.readsAgainAfter) }
+        }
+    }
+
     var body: some View {
         field
             .preference(key: ChatInteraction.self, value: isFocused ? .typing : .idle)
@@ -159,13 +167,7 @@ struct ChatComposer: View {
                     self.typing = typing
                 }
             }
-            .task(id: [isTopLayer, isRead, life.isOutOfReach]) {
-                // Read again until it is: a read that failed once must not leave his Send off.
-                while ask != nil, isTopLayer, !isRead, !life.isOutOfReach, !Task.isCancelled {
-                    await messaging.prepareToSend(in: target)
-                    if !isRead { try? await Task.sleep(for: Self.readsAgainAfter) }
-                }
-            }
+            .task(id: [isTopLayer, isRead, life.isOutOfReach]) { await readUntilHeCanSend() }
             .onChange(of: isTypingShown, initial: true) { _, isShown in typing?.isAllowed = isShown }
             // Nothing waits on reach: held Sends go back to the field, never asked later on their own.
             .onChange(of: canSend) { _, can in if !can { sends.stopHolding() } }
