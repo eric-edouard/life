@@ -12,10 +12,6 @@ import kotlinx.serialization.json.JsonPrimitive
 /** One of Life's components in an answer: a fenced block, ```` ```life:<kind> ````, around its JSON (the iPhone's `LifeBlock`,
  * the server's `wire/answer-blocks.ts`). An unknown kind or a body that does not read whole is dropped. */
 sealed interface LifeBlock {
-    companion object {
-        /** Highest answer-block catalog version this app can draw (server `server_enums.json` `LifeBlock.catalog`). */
-        const val CATALOG = 7
-    }
     data class Contact(val contacts: List<Entry>) : LifeBlock {
         data class Entry(val name: String, val number: String, val isOrganization: Boolean = false, val ref: String? = null)
     }
@@ -80,6 +76,8 @@ sealed interface LifeBlock {
     ) : LifeBlock
 
     companion object {
+        /** Highest answer-block catalog version this app can draw (server `server_enums.json` `LifeBlock.catalog`). */
+        const val CATALOG = 7
         private const val MAX_HTML_BYTES = 64_000
         private const val MAX_FALLBACK_BYTES = 1_000
         private const val MAX_TITLE = 120
