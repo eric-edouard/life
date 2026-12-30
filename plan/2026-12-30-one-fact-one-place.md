@@ -82,8 +82,12 @@ Not in this work until he answers: deleting the behaviour baseline (after its un
 ## Milestones
 
 - [x] Plan review · M0
-- [ ] Memory survives a gone plugin · A (#6732, review clear, static running)
+- [x] Memory survives a gone plugin · A (#6732, merged as `4d14f9eeb0`)
 - [x] Plugins declare · B (#6731, merged as `e6e5d79d97`)
 - [x] Agent facts · C (#6730, merged as `1377983b24`)
-- [ ] Phones say what is true · D (#6733, in review)
-- [ ] Wave 2 · E to I
+- [ ] Phones say what is true · D (#6733, review clear, static running)
+- [ ] Deletion gaps · I (building)
+- [ ] Move stages · F (building)
+- [ ] Helper Mac · G (building)
+- [ ] Proof viewed, per option · E (after D)
+- [ ] Tidy · H (after the others)
