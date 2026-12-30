@@ -63,10 +63,14 @@ interface SiteSignIn {
   chromePath?: string | undefined;
   /** Browser discovery hook for tests (defaults to `findSignInBrowser`). */
   findBrowser?: (options: { windows: boolean }) => SignInBrowser | undefined;
+  /** Keep `profileDir` on disk when the browser closes (opt-in retained session; default `false` deletes it). */
+  keepProfile?: boolean | undefined;
   /** Called once when the browser closes, on any path: its deadline, a failure or `close`. */
   onClosed?: () => void;
   password: string;
-  /** How long the browser lives before it closes itself. */
+  /** Existing profile directory leased from `BrowserProfileStore` (default creates a fresh temp dir). */
+  profileDir?: string | undefined;
+  /** How long a one-time browser lives before it closes itself (omitted for retained sessions unless explicitly set). */
   sessionMs?: number;
   url: string;
   /** Publisher verification hook (defaults to `verifyChrome`). */
@@ -564,6 +568,8 @@ const launch = async (
   options: {
     chromePath?: string | undefined;
     findBrowser: (opts: { windows: boolean }) => SignInBrowser | undefined;
+    keepProfile?: boolean | undefined;
+    profileDir?: string | undefined;
     verify: (path: string, name: "Chrome" | "Edge") => Promise<void> | void;
     windows: boolean;
   }
@@ -581,7 +587,9 @@ const launch = async (
   }
   await options.verify(browser.path, browser.name);
   const chrome = browser.path;
-  const profile = await mkdtemp(join(tmpdir(), "life-sign-in-"));
+  const keepProfile = options.keepProfile === true;
+  const profile =
+    options.profileDir ?? (await mkdtemp(join(tmpdir(), "life-sign-in-")));
   let isGone = false;
   let closing: Promise<void> | undefined;
   let proc: ChildProcess | undefined;
@@ -596,7 +604,11 @@ const launch = async (
           await hasExitedWithin(exited, KILL_MS);
         }
       } finally {
-        await cleanupProfileAndNotify(profile, onClosed);
+        if (keepProfile) {
+          onClosed();
+        } else {
+          await cleanupProfileAndNotify(profile, onClosed);
+        }
       }
     })();
     return closing;
@@ -683,9 +695,11 @@ const signInOnSite = async ({
   chromeArgs = [],
   chromePath,
   findBrowser = findSignInBrowser,
+  keepProfile = false,
   onClosed = (): void => undefined,
   password,
-  sessionMs = SESSION_MS,
+  profileDir,
+  sessionMs,
   url,
   verify,
   windows = hostPlatform.windows,
@@ -706,11 +720,22 @@ const signInOnSite = async ({
       clearTimeout(deadline);
       onClosed();
     },
-    { chromePath, findBrowser, verify: verifyBrowser, windows }
+    {
+      chromePath,
+      findBrowser,
+      keepProfile,
+      profileDir,
+      verify: verifyBrowser,
+      windows,
+    }
   );
-  deadline = setTimeout((): void => {
-    b.close().catch((): undefined => undefined);
-  }, sessionMs);
+  // One-time sessions keep the 30-minute ceiling; opt-in retained sessions have no Life-imposed idle timeout (owner ruling, 30 Dec 2026).
+  const timeoutMs = sessionMs ?? (keepProfile ? undefined : SESSION_MS);
+  if (timeoutMs !== undefined) {
+    deadline = setTimeout((): void => {
+      b.close().catch((): undefined => undefined);
+    }, timeoutMs);
+  }
   try {
     await open(b, url);
     if (originOf((await readPage(b)).url) !== origin) {
@@ -753,5 +778,14 @@ const signInOnSite = async ({
   }
 };
 
-export type { SiteSession, SiteSignInResult };
-export { cleanupProfileAndNotify, isCodeFieldNameOf, signInOnSite };
+export type { Browser, PageState, SiteSession, SiteSignInResult };
+export {
+  cleanupProfileAndNotify,
+  isCodeFieldNameOf,
+  launch,
+  open,
+  originOf,
+  readPage,
+  signInOnSite,
+  wordsOf,
+};

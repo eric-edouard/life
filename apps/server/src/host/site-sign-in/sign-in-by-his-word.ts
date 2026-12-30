@@ -14,6 +14,11 @@ import {
 } from "../../memory/owner-requests/submitted-request-state";
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
 import { readOpenRequestForOwner } from "../open-requests/open-requests";
+import type {
+  BrowserProfileRecord,
+  ProfileLease,
+} from "../platform/browser-profiles";
+import { BrowserProfileStore } from "../platform/browser-profiles";
 import type { OpRunner, SignInMatch } from "./one-password-op";
 import { defaultOpRunner, scrubOpText } from "./one-password-op";
 import type { OnePasswordStatus } from "./one-password-vault";
@@ -50,6 +55,8 @@ interface SignInByHisWord {
   cardVersion: string;
   password: string;
   ref: string;
+  /** Opt-in: keep a retained browser profile on this computer after sign-in (default `false` = one-time). */
+  staySignedIn?: boolean | undefined;
 }
 
 /** His one-use code for a sign-in waiting on one. */
@@ -64,6 +71,8 @@ interface OnePasswordSignInByHisWord {
   itemId: string;
   itemVersion: string;
   ref: string;
+  /** Opt-in: keep a retained browser profile on this computer after sign-in (default `false` = one-time). */
+  staySignedIn?: boolean | undefined;
   vaultId: string;
 }
 
@@ -72,10 +81,15 @@ type SignInSource = "1password" | "form";
 
 /** Cards whose sign-in is running now: a second submit waits for the first's outcome. */
 const running = new Set<string>();
+/** Default store for explicitly opted-in retained browser profiles (`LIFE_STATE_DIR/browser-profiles/`). */
+const profileStore = new BrowserProfileStore();
+
 /** A signed-in (or code-waiting) browser, with the card's version and how it began. */
 interface HeldSession {
   cardVersion: string;
   connectionGeneration?: number | undefined;
+  createdRetention?: boolean | undefined;
+  retainedProfileId?: string | undefined;
   session: SiteSession;
   source: SignInSource;
   state: "codeNeeded" | "signedIn";
@@ -95,11 +109,35 @@ const forgetSignInFiles = async (ref?: string): Promise<void> => {
 };
 
 /** Closes and forgets card `ref`'s browser, if any: his Undo of a sign-in, or a sign-in that came to nothing. */
-const closeSignInSession = async (ref: string): Promise<void> => {
+const closeSignInSession = async (
+  ref: string,
+  options: { revokeNewRetention?: boolean } = {}
+): Promise<void> => {
   const held = sessions.get(ref);
   sessions.delete(ref);
   await held?.session.close();
+  if (
+    options.revokeNewRetention === true &&
+    held?.createdRetention === true &&
+    held.retainedProfileId !== undefined
+  ) {
+    await profileStore.revoke(held.retainedProfileId);
+  }
   await forgetSignInFiles(ref);
+};
+
+/** Lists all opted-in retained browser sessions on this computer (opaque metadata only; zero cookies or paths). */
+const listRetainedSessions = (
+  store: BrowserProfileStore = profileStore
+): Promise<BrowserProfileRecord[]> => store.list();
+
+/** Revokes one retained browser session: closes any active browser, denies new leases, and wipes the folder. */
+const revokeRetainedSession = async (
+  profileId: string,
+  store: BrowserProfileStore = profileStore
+): Promise<"pending" | "revoked"> => {
+  const result = await store.revoke(profileId);
+  return result.pending ? "pending" : "revoked";
 };
 
 /** Closes every 1Password-started sign-in session (Disconnect or a new Connect); form sessions stay open. */
@@ -140,6 +178,8 @@ const keepOrClose = async (
   result: SiteSignInResult & { session?: SiteSession },
   originMeta: {
     connectionGeneration?: number | undefined;
+    createdRetention?: boolean | undefined;
+    retainedProfileId?: string | undefined;
     source: SignInSource;
   }
 ): Promise<void> => {
@@ -151,12 +191,20 @@ const keepOrClose = async (
     sessions.set(ref, {
       cardVersion,
       connectionGeneration: originMeta.connectionGeneration,
+      createdRetention: originMeta.createdRetention,
+      retainedProfileId: originMeta.retainedProfileId,
       session,
       source: originMeta.source,
       state: outcome,
     });
   } else {
     await session?.close();
+    if (
+      originMeta.createdRetention === true &&
+      originMeta.retainedProfileId !== undefined
+    ) {
+      await profileStore.revoke(originMeta.retainedProfileId);
+    }
   }
 };
 
@@ -246,32 +294,79 @@ const scrubbedErrorOf = (error: unknown, secrets: readonly string[]): Error => {
  * His sign-in on card `ref` from his form: refused unless the card is open, asks a `signin`, shows the version his form
  * showed and has no sign-in running. Returns what the site showed, with no secret in it.
  */
+const acquireOptionalRetention = async (
+  staySignedIn: boolean | undefined,
+  origin: string,
+  account: string | undefined,
+  ref: string
+): Promise<{ created: boolean; lease: ProfileLease } | undefined> => {
+  if (staySignedIn !== true || account === undefined || account.trim() === "") {
+    return undefined;
+  }
+  const existing = await profileStore.findActive(origin, account);
+  const record = existing ?? (await profileStore.enroll(origin, account));
+  const lease = await profileStore.acquireLease(record.id, () =>
+    closeSignInSession(ref)
+  );
+  return { created: existing === undefined, lease };
+};
+
 const signInByHisWord = ({
   account,
   cardVersion,
   password,
   ref,
+  staySignedIn,
 }: SignInByHisWord): Promise<SiteSignInResult> =>
-  withCardSignInLock(ref, cardVersion, async ({ need }) => {
+  withCardSignInLock(ref, cardVersion, async ({ need, origin }) => {
     await closeSignInSession(ref);
+    const effectiveAccount = account ?? need.account;
+    const retained = await acquireOptionalRetention(
+      staySignedIn,
+      origin,
+      effectiveAccount,
+      ref
+    );
     let session: SiteSession | undefined;
-    const result = await signInOnSite({
-      account: account ?? need.account,
-      onClosed: (): void => {
-        if (session !== undefined && sessions.get(ref)?.session === session) {
-          sessions.delete(ref);
-        }
-        forgetSignInFiles(ref).catch((): undefined => undefined);
-      },
-      password,
-      url: need.url,
-    });
-    ({ session } = result);
-    await keepOrClose(ref, cardVersion, result, { source: "form" });
-    if (result.outcome === "signedIn") {
-      await answerOrClose(ref, cardVersion);
+    let released = false;
+    const releaseLease = (): void => {
+      if (!released) {
+        released = true;
+        retained?.lease.release();
+      }
+    };
+    try {
+      const result = await signInOnSite({
+        account: effectiveAccount,
+        keepProfile: retained !== undefined,
+        onClosed: (): void => {
+          if (session !== undefined && sessions.get(ref)?.session === session) {
+            sessions.delete(ref);
+          }
+          releaseLease();
+          forgetSignInFiles(ref).catch((): undefined => undefined);
+        },
+        password,
+        profileDir: retained?.lease.dir,
+        url: need.url,
+      });
+      ({ session } = result);
+      await keepOrClose(ref, cardVersion, result, {
+        createdRetention: retained?.created,
+        retainedProfileId: retained?.lease.profile.id,
+        source: "form",
+      });
+      if (result.outcome === "signedIn") {
+        await answerOrClose(ref, cardVersion);
+      }
+      return { outcome: result.outcome, why: result.why };
+    } catch (error: unknown) {
+      releaseLease();
+      if (retained?.created === true) {
+        await profileStore.revoke(retained.lease.profile.id);
+      }
+      throw error;
     }
-    return { outcome: result.outcome, why: result.why };
   });
 
 /**
@@ -296,6 +391,7 @@ const signInWithOnePasswordByHisWord = (
     itemId,
     itemVersion,
     ref,
+    staySignedIn,
     vaultId,
   }: OnePasswordSignInByHisWord,
   runner: OpRunner = defaultOpRunner
@@ -309,32 +405,54 @@ const signInWithOnePasswordByHisWord = (
       runner,
       vaultId,
     });
+    let retained: { created: boolean; lease: ProfileLease } | undefined;
+    let released = false;
+    const releaseLease = (): void => {
+      if (!released) {
+        released = true;
+        retained?.lease.release();
+      }
+    };
     try {
       // Checkpoint 1: before Chrome starts.
       if (onePasswordGeneration() !== fetched.generation) {
         throw notDone("1Password was disconnected during sign-in.");
       }
       await closeSignInSession(ref);
+      retained = await acquireOptionalRetention(
+        staySignedIn,
+        origin,
+        fetched.account,
+        ref
+      );
       let session: SiteSession | undefined;
       const result = await signInOnSite({
         account: fetched.account,
+        keepProfile: retained !== undefined,
         onClosed: (): void => {
           if (session !== undefined && sessions.get(ref)?.session === session) {
             sessions.delete(ref);
           }
+          releaseLease();
           forgetSignInFiles(ref).catch((): undefined => undefined);
         },
         password: fetched.password,
+        profileDir: retained?.lease.dir,
         url: need.url,
       });
       ({ session } = result);
       // Checkpoint 2: as soon as Chrome returns, before any browser is kept for a code or answered.
       if (onePasswordGeneration() !== fetched.generation) {
         await session?.close();
+        if (retained?.created === true) {
+          await profileStore.revoke(retained.lease.profile.id);
+        }
         throw notDone("1Password was disconnected during sign-in.");
       }
       await keepOrClose(ref, cardVersion, result, {
         connectionGeneration: fetched.generation,
+        createdRetention: retained?.created,
+        retainedProfileId: retained?.lease.profile.id,
         source: "1password",
       });
       if (result.outcome === "signedIn") {
@@ -345,6 +463,10 @@ const signInWithOnePasswordByHisWord = (
         why: scrubOpText(result.why, fetched.secrets),
       };
     } catch (error: unknown) {
+      releaseLease();
+      if (retained?.created === true) {
+        await profileStore.revoke(retained.lease.profile.id);
+      }
       throw scrubbedErrorOf(error, fetched.secrets);
     }
   });
@@ -585,8 +707,10 @@ export {
   disconnectOnePasswordByHisWord,
   enterCodeByHisWord,
   forgetSignInFiles,
+  listRetainedSessions,
   listSignInMatchesByHisWord,
   readSignedInSite,
+  revokeRetainedSession,
   signInByHisWord,
   signInWithOnePasswordByHisWord,
 };
