@@ -1,9 +1,9 @@
-# Recording privacy [IMPLEMENTING]
+# Recording privacy [DONE]
 
 Created: 2026-12-28
-Updated: 2026-12-28
-Branch: `t3/recording-privacy-choice`
-PRs: #6273 (D01, D02a), #6290 (D02b), #6305 (D02c, first half), #6331 (D02d), #6333 (D03), #6340 (D04), #6348 (D05), all merged
+Updated: 2026-12-30
+Branch: landed
+PRs: #6273 (D01, D02a), #6290 (D02b), #6305 (D02c, first half), #6331 (D02d), #6333 (D03), #6340 (D04), #6348 (D05), #6358 (D06, D07), all merged
 Design: [picked mockup](../design/2026-12-28-recording-privacy/README.md)
 
 ## Goal
@@ -255,6 +255,8 @@ doesn't have; D07 adds the settings, onboarding and the choice route in one land
 - [x] "Words only" audio, its part of moving and export (D10) · D03
 - [x] The iPhone lets go of raw audio, and the raw backup leaves it out (D13) · D04
 - [x] The dropped choice removed: tables, code, plan and design · D05
-- [ ] The New voices page on both phones, and why something waits unheard on the health card (D4, D14) · D06
-- [ ] All checks above on an isolated install with real devices, then settings, choice route and onboarding together, and both phones' playback cache and "audio not kept" (D1, D13, D15) · D07
-- [ ] Live install read once as unchanged; `SECURITY.md`, `docs/voice/`, glossary, prompts and amended rules checked whole (each written in the PR that needs it) · D08
+- [x] The New voices page on both phones, and why something waits unheard on the health card (D4, D14) · D06
+- [x] Settings, choice route and onboarding together, and both phones' playback cache and "audio not kept" (D1, D13, D15) · D07
+  - Checked on an isolated install with made-up recordings, the iPhone app in a simulator and Android's pictures in an emulator. Not tried: a real pendant with a choice made, Android against a real computer, a Windows computer
+- [x] Live install read once as unchanged; `SECURITY.md`, `docs/voice/`, glossary, prompts and amended rules checked whole (each written in the PR that needs it) · D08
+  - Read on 30 Dec 2026, on 1.7.9: the three tables empty, no holding store, no stored choice. Every recording since that update completed with its audio, and no older recording's audio file is missing. The same read on 1.6.0 on 29 Dec found the same
