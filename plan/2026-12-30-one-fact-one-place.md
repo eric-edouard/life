@@ -73,7 +73,7 @@ Not in this work until he answers: deleting the behaviour baseline (after its un
 
 - [x] Plan review · M0
 - [ ] Memory survives a gone plugin · A
-- [ ] Plugins declare · B
-- [ ] Agent facts · C
+- [ ] Plugins declare · B (#6731, in review)
+- [x] Agent facts · C (#6730, merged as `1377983b24`)
 - [ ] Phones say what is true · D
 - [ ] Wave 2 · E to H
