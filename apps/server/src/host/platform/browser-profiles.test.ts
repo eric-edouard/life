@@ -48,7 +48,7 @@ test("BrowserProfileStore enrolls https origins, enforces single-writer leases, 
 
     // Different account on same origin can still lease independently.
     const leaseB = await store.acquireLease(b.id);
-    leaseB.release();
+    await leaseB.release();
 
     // Revoking stops the active session, deletes the folder, and drops the registry entry.
     const result = await store.revoke(a.id);

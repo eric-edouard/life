@@ -63,8 +63,6 @@ interface SiteSignIn {
   chromePath?: string | undefined;
   /** Browser discovery hook for tests (defaults to `findSignInBrowser`). */
   findBrowser?: (options: { windows: boolean }) => SignInBrowser | undefined;
-  /** True only when `profileDir` is an already-active retained profile (never true for a brand-new profile). */
-  isReusedProfile?: boolean | undefined;
   /** Keep `profileDir` on disk when the browser closes (opt-in retained session; default `false` deletes it). */
   keepProfile?: boolean | undefined;
   /** Called immediately after Chrome launches with its memoized `close` handle (for live revocation). */
@@ -700,43 +698,11 @@ const wordsOf = (error: unknown, secret: string): string => {
  * Signs in to the card's site (`url`, exact HTTPS origin) with his account and password, and keeps the browser for a code
  * step and the task's work until `close` or its deadline. Every failure closes it; a returned reason never names a secret.
  */
-const OriginCookies = z.object({
-  cookies: z.array(z.object({ value: z.string() })),
-});
-
-const isActiveRetainedPage = async (
-  b: Browser,
-  initial: PageState,
-  origin: string
-): Promise<boolean> => {
-  if (
-    !initial.ready ||
-    b.guard.status === undefined ||
-    b.guard.status < 200 ||
-    b.guard.status >= FIRST_ERROR_STATUS ||
-    b.guard.blockedHost !== undefined ||
-    initial.password ||
-    initial.user ||
-    initial.code
-  ) {
-    return false;
-  }
-  try {
-    const { cookies } = OriginCookies.parse(
-      await b.send("Network.getCookies", { urls: [origin] }, b.session)
-    );
-    return cookies.some((c) => c.value.length > 0);
-  } catch {
-    return false;
-  }
-};
-
 const signInOnSite = async ({
   account,
   chromeArgs = [],
   chromePath,
   findBrowser = findSignInBrowser,
-  isReusedProfile = false,
   keepProfile = false,
   onBrowserLaunched,
   onClosed = (): void => undefined,
@@ -781,20 +747,16 @@ const signInOnSite = async ({
   }, sessionMs);
   try {
     await open(b, url);
-    const initial = await readPage(b);
-    if (originOf(initial.url) !== origin) {
+    if (originOf((await readPage(b)).url) !== origin) {
       await b.close();
       return {
         outcome: "unknown",
         why: "the site sent the browser elsewhere before signing in",
       };
     }
-    const alreadySignedIn =
-      isReusedProfile && (await isActiveRetainedPage(b, initial, origin));
-    const result = alreadySignedIn
-      ? ({ outcome: "signedIn", why: "signed in" } as const)
-      : ((await fillAndSubmit(b, origin, account, password)) ??
-        (await settleOutcome(b, origin, afterPassword)));
+    const result =
+      (await fillAndSubmit(b, origin, account, password)) ??
+      (await settleOutcome(b, origin, afterPassword));
     if (result.outcome === "failed" || result.outcome === "unknown") {
       await b.close();
       return result;

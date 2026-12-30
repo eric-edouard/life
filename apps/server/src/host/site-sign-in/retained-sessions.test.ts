@@ -26,7 +26,7 @@ describe("D05 retained sign-in sessions", () => {
       );
       const lease = await store.acquireLease(record.id);
       await writeFile(join(lease.dir, "Cookies"), "synthetic-cookie-data");
-      lease.release();
+      await lease.release();
 
       const listed = await listRetainedSessions(store);
       expect(listed).toHaveLength(1);
@@ -104,10 +104,8 @@ describe("D05 retained sign-in sessions", () => {
       expect(lease.isRevoked()).toBe(true);
       expect((await store.list()).map((p) => p.state)).toEqual(["revoking"]);
 
-      // Once launcher aborts and calls release(), background revoke deletes the folder & record.
-      lease.release();
-      const swept = await store.sweepPendingRevocations();
-      expect(swept).toBeGreaterThanOrEqual(0);
+      // Once launcher aborts and awaits release(), cleanup deletes the folder & record deterministically.
+      await lease.release();
       expect(existsSync(lease.dir)).toBe(false);
       expect(await store.list()).toEqual([]);
     } finally {
@@ -179,7 +177,7 @@ describe("D05 retained sign-in sessions", () => {
         scopes: [],
         token: "tok",
       });
-      await next();
+      return await next();
     });
     app.route("/", signInRoutes());
 

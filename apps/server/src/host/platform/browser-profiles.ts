@@ -13,6 +13,8 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { clock } from "../../core/clock";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { WINDOWS } from "../../core/platform";
 import { lockProfileDir } from "./browser-platform";
@@ -49,7 +51,8 @@ export interface ProfileLease {
   isRevoked: () => boolean;
   readonly leaseId: string;
   readonly profile: BrowserProfileRecord;
-  release: () => void;
+  /** Releases the lease; when already revoked during launch, awaits profile cleanup. */
+  release: () => Promise<void>;
   /** Binds the live browser's `close` handle; invokes it immediately if already revoked. */
   setRevoker: (onRevoke: () => Promise<void> | void) => void;
 }
@@ -281,19 +284,24 @@ export class BrowserProfileStore {
         isRevoked: () => state.revoked,
         leaseId,
         profile: updated,
-        release: () => {
+        release: async (): Promise<void> => {
           const current = this.activeLeases.get(profileId);
           if (current?.leaseId === leaseId) {
             this.activeLeases.delete(profileId);
           }
           if (state.revoked) {
-            this.revoke(profileId).catch(() => undefined);
+            await this.revoke(profileId);
           }
         },
         setRevoker: (revoker: () => Promise<void> | void) => {
           state.onRevoke = revoker;
           if (state.revoked) {
-            Promise.resolve(revoker()).catch(() => undefined);
+            Promise.resolve(revoker()).catch((error: unknown) => {
+              log("run.error", {
+                ...errorOf(error),
+                step: "browser-profiles.revoke",
+              });
+            });
           }
         },
       };

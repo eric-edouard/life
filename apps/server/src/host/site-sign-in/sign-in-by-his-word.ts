@@ -3,6 +3,8 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { clock } from "../../core/clock";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { SIGN_IN_FILES } from "../../core/paths";
 import { notDone } from "../../core/refused";
 import { deletionsNow } from "../../memory/corrections/corrections";
@@ -132,6 +134,15 @@ const revokeRetainedSession = async (
 ): Promise<"pending" | "revoked"> => {
   const result = await store.revoke(profileId);
   return result.pending ? "pending" : "revoked";
+};
+
+/** Sweeps any abandoned `"pending"` or `"revoking"` retained browser profiles left by a previous gateway run. */
+const sweepRetainedSessions = (
+  store: BrowserProfileStore = profileStore
+): Promise<number> => store.sweepPendingRevocations();
+
+const logSignInCleanupError = (step: string, error: unknown): void => {
+  log("run.error", { ...errorOf(error), step });
 };
 
 /** Closes every 1Password-started sign-in session (Disconnect or a new Connect); form sessions stay open. */
@@ -328,13 +339,16 @@ const signInByHisWord = ({
     const releaseLease = (): void => {
       if (!released) {
         released = true;
-        retained?.lease.release();
+        if (retained !== undefined) {
+          retained.lease.release().catch((error: unknown): void => {
+            logSignInCleanupError("sign-in.release-lease", error);
+          });
+        }
       }
     };
     try {
       const result = await signInOnSite({
         account: effectiveAccount,
-        isReusedProfile: retained !== undefined && !retained.created,
         keepProfile: retained !== undefined,
         onBrowserLaunched: (close): void => {
           retained?.lease.setRevoker(close);
@@ -348,9 +362,13 @@ const signInByHisWord = ({
           if (wasCodeNeeded && retained?.created === true) {
             profileStore
               .revokeByCreatedRef(ref)
-              .catch((): undefined => undefined);
+              .catch((error: unknown): void => {
+                logSignInCleanupError("sign-in.revoke-pending", error);
+              });
           }
-          forgetSignInFiles(ref).catch((): undefined => undefined);
+          forgetSignInFiles(ref).catch((error: unknown): void => {
+            logSignInCleanupError("sign-in.forget-files", error);
+          });
         },
         password,
         profileDir: retained?.lease.dir,
@@ -423,7 +441,11 @@ const signInWithOnePasswordByHisWord = (
     const releaseLease = (): void => {
       if (!released) {
         released = true;
-        retained?.lease.release();
+        if (retained !== undefined) {
+          retained.lease.release().catch((error: unknown): void => {
+            logSignInCleanupError("sign-in.release-lease", error);
+          });
+        }
       }
     };
     try {
@@ -441,7 +463,6 @@ const signInWithOnePasswordByHisWord = (
       let session: SiteSession | undefined;
       const result = await signInOnSite({
         account: fetched.account,
-        isReusedProfile: retained !== undefined && !retained.created,
         keepProfile: retained !== undefined,
         onBrowserLaunched: (close): void => {
           retained?.lease.setRevoker(close);
@@ -455,9 +476,13 @@ const signInWithOnePasswordByHisWord = (
           if (wasCodeNeeded && retained?.created === true) {
             profileStore
               .revokeByCreatedRef(ref)
-              .catch((): undefined => undefined);
+              .catch((error: unknown): void => {
+                logSignInCleanupError("sign-in.revoke-pending", error);
+              });
           }
-          forgetSignInFiles(ref).catch((): undefined => undefined);
+          forgetSignInFiles(ref).catch((error: unknown): void => {
+            logSignInCleanupError("sign-in.forget-files", error);
+          });
         },
         password: fetched.password,
         profileDir: retained?.lease.dir,
@@ -744,4 +769,5 @@ export {
   revokeRetainedSession,
   signInByHisWord,
   signInWithOnePasswordByHisWord,
+  sweepRetainedSessions,
 };
