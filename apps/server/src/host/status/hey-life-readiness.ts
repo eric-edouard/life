@@ -135,7 +135,10 @@ function classifyWakeAsks(
 ): { missed: LedgerEntry[]; verified: LedgerEntry[] } {
   const inWindow = asks.filter((a) => {
     const ms = askAtMsOf(a);
-    return Number.isFinite(ms) && ms >= sinceMs;
+    // One released by his "That was me" is still a voice Life missed: its refusal is what counts.
+    return (
+      a.after.ownerConfirmed !== true && Number.isFinite(ms) && ms >= sinceMs
+    );
   });
 
   // Any non-marked-end watch ask's turns supersede a historical silent marked-wake end on the same recording.

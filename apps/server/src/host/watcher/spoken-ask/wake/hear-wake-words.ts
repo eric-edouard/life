@@ -197,7 +197,7 @@ export const speechIn = (store: Store, conversation: string, from: string) => {
 };
 
 /** True when a span holds only the greeting phrase (or a wake-marked name-only "Life.") with no question after it yet. */
-const isBareGreeting = (quote: string) =>
+export const isBareGreeting = (quote: string) =>
   quote
     .replaceAll(new RegExp(wakes().wake, "gi"), "")
     .replace(LEADING_NAME, "")
@@ -317,7 +317,7 @@ const continuationStart = (
  * Excludes any turn with wake words (including unattributed misheard wakes like "hey live") so the
  * misheard-wake naming safeguard is never bypassed.
  */
-const continuationSpanAt = (
+export const continuationSpanAt = (
   turns: readonly Turn[],
   firstAtFrom: number,
   anchor?: number,
@@ -412,7 +412,7 @@ const uncoveredTailOf = (
  * a bare greeting within the continuation window; `marked` when its marks (its spans) changed. The words are fetched from the voice server; a
  * failed fetch throws (the watcher hears the conversation again), never reads as silence.
  */
-async function readHeardTurns(
+export async function readHeardTurns(
   store: Store,
   conversation: string,
   since: string
@@ -473,7 +473,7 @@ async function readHeardTurns(
   return { firstAtFrom, from, turns };
 }
 
-const markOfTurns = (
+export const markOfTurns = (
   turns: readonly Turn[],
   indices: readonly number[]
 ): { wakeStart?: string } => {
@@ -508,7 +508,7 @@ const hasPendingMisheardWake = (turns: readonly Turn[], now: number): boolean =>
  * What another source's hearing made of the same words: the Pendant and the computer can both record a call, and he
  * asked once. `asked` when it asked them, `refused` when it told him it could not tell the voice, else undefined.
  */
-const twinAskOf = (
+export const twinAskOf = (
   store: Store,
   { at, ref }: { at: string; ref: string },
   pressed: ReadonlyMap<string, number>
@@ -545,7 +545,7 @@ const PressCover = z.object({
  * up to its instant, so a wake said later in that turn is still his to ask: the turn then keeps only the words from
  * that wake on. Counted by wakes, since a deletion or a new transcript can change the words around them.
  */
-const takeOutPressed = (
+export const takeOutPressed = (
   store: Store,
   conversation: string,
   turns: Turn[]
@@ -596,6 +596,23 @@ const takeOutPressed = (
   }
   return { others, pressed };
 };
+
+/**
+ * Each turn's start and words, when a span holds more than one: his tap or speech-end send may have taken only
+ * the first of them (the intake asks the turns said after it, `laterWordsOf`).
+ */
+export const turnsSaidOf = (
+  turns: readonly Turn[],
+  indexes: readonly number[]
+) =>
+  indexes.length < 2
+    ? {}
+    : {
+        turnsSaid: indexes.flatMap((i) => {
+          const t = turns[i];
+          return t ? [{ at: t.at, quote: t.text.trim() }] : [];
+        }),
+      };
 
 export const hear = async (
   store: Store,
@@ -729,17 +746,6 @@ export const hear = async (
     }
     return true;
   };
-  // Each turn's start and words, when a span holds more than one: his tap or speech-end send may have taken only
-  // the first of them (the intake asks the turns said after it, `laterWordsOf`).
-  const turnsSaidOf = (indexes: number[]) =>
-    indexes.length < 2
-      ? {}
-      : {
-          turnsSaid: indexes.flatMap((i) => {
-            const t = turns[i];
-            return t ? [{ at: t.at, quote: t.text.trim() }] : [];
-          }),
-        };
   const continuations = [
     ...(leadingContinuation ? [leadingContinuation] : []),
     ...tailContinuations,
@@ -758,7 +764,7 @@ export const hear = async (
         }),
         trigger: "continuation",
         turns: cont.turns,
-        ...turnsSaidOf(cont.turns),
+        ...turnsSaidOf(turns, cont.turns),
       },
       "watch",
       "continued its wake",
@@ -775,7 +781,7 @@ export const hear = async (
         conversation,
         ...(a.interjected && { interjected: true }),
         turns: a.turns,
-        ...turnsSaidOf(a.turns),
+        ...turnsSaidOf(turns, a.turns),
         ...markOfTurns(turns, a.turns),
       },
       "watch",

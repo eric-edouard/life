@@ -27,17 +27,32 @@ import { entryId } from "./change-todo-item";
 
 export const askIdOf = (ref: string): string => entryId(ref, "ask", "");
 
+/**
+ * The ask his "That was me" released from a voice refusal: on the refusal's own turn ref (deletions are matched by it),
+ * under an id of its own, so the refusal stays as history.
+ */
+export const confirmedAskIdOf = (ref: string): string =>
+  askIdOf(`confirmed:${ref}`);
+
+/** The asks on `refs`, syncing the ledger once. One he confirmed as his stands for its refusal. */
+export const readAsksForRefs = (refs: readonly string[]) => {
+  const asks = readLedgerAsksByIds(
+    refs.flatMap((ref) => [askIdOf(ref), confirmedAskIdOf(ref)])
+  );
+  const ids = new Set(asks.map((a) => a.id));
+  return asks.filter((a) => {
+    const released = confirmedAskIdOf(a.instruction?.ref ?? "");
+    return a.id === released || !ids.has(released);
+  });
+};
+
 /** A spoken wake uses its turn ref. A press uses press:<id>. */
 export const readAskForRef = (ref: string): LedgerEntry | undefined =>
-  readLedgerAskById(askIdOf(ref));
-
-/** Page-sized equivalent of readAskForRef, syncing the ledger once. */
-export const readAsksForRefs = (refs: readonly string[]) =>
-  readLedgerAsksByIds(refs.map(askIdOf));
+  readAsksForRefs([ref])[0];
 
 /**
  * Records one ask: his words, where they are (`ref`: the wake turn, the session) and `after` (`agent`, `confidence`;
- * for speech `conversation` and `turns`). The same ref asks once.
+ * for speech `conversation` and `turns`). The same ref asks once; a release of a refusal has an id of its own (`id`).
  */
 export function ask(
   instruction: Instruction,
@@ -45,13 +60,14 @@ export function ask(
   via: "connector" | "session" | "watch",
   why: string,
   now = clock().getTime(),
-  timing?: LedgerEntry["timing"]
+  timing?: LedgerEntry["timing"],
+  id = askIdOf(instruction.ref)
 ) {
   const line = {
     after,
     at: iso(now),
     // The title part of the recipe stays, empty, so every stored id is the one this makes.
-    id: askIdOf(instruction.ref),
+    id,
     // Clipped so it stays far under what a client may carry; `fetch` has the rest.
     instruction: { ...instruction, quote: clip(instruction.quote, 50_000) },
     kind: "ask",

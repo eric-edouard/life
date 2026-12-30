@@ -11,6 +11,7 @@ import { existsSync, readFileSync } from "node:fs";
 
 import { z } from "zod";
 
+import * as serviceReads from "../../agent-service-reads/agent-service-read";
 import {
   agentInRole,
   agentOf,
@@ -28,6 +29,7 @@ import { ASK_TOLD } from "../../events/events";
 import { ask, asksFor, readAskForRef } from "../../host/acts/asks";
 import * as heyLifeRequestEndModule from "../../host/status/hey-life-request-end";
 import { spokenProblemsOf } from "../../host/status/spoken-health";
+import { confirmRefusedWake } from "../../host/watcher/spoken-ask/wake/confirmed-wake";
 import { hear } from "../../host/watcher/spoken-ask/wake/hear-wake-words";
 import { readFetch } from "../../memory/lookups/words";
 import { LEDGER } from "../../memory/store/memory-paths";
@@ -1197,14 +1199,31 @@ describe("Hey Life from the voice feed to the phone relay", () => {
     const at = new Date(Date.now() - 2 * HOUR).toISOString();
     n += 1;
     const job = `wake-${n}`;
-    const words = `${greeting} Life, water plant ${n}`;
+    let words = `${greeting} Life, water plant ${n}`;
     let available = true;
+    let isTaught = true;
+    const isOwnStore = spyOn(
+      serviceReads,
+      "readAgentServiceStore"
+    ).mockImplementation((read) => ({
+      state: "ok",
+      value: read(d.s.agentService.db),
+    }));
     const server = voiceServer({
       [`/transcription-jobs/${job}/transcript`]: () =>
         available ? { turns: [{ speakerId: null, text: words }] } : null,
+      "/owner-voice": () => ({ state: "ready" }),
+      "/owner-voice/confirm": () =>
+        isTaught
+          ? { reason: null, state: "added" }
+          : { reason: "overlap", state: "refused" },
     });
-    const feed = (who: "owner" | "other" | null = "owner", elapsed = 0) => {
-      const turn = turnFixture(0, at, who, who, "c1", who === "owner");
+    const feed = (
+      who: "owner" | "other" | null = "owner",
+      elapsed = 0,
+      basis: "owner" | "recognized" | null = null
+    ) => {
+      const turn = turnFixture(0, at, who, who, "c1", who === "owner", basis);
       apply(store, pageFixture({ turns: [{ ...turn, jobId: job }] }), at);
       return hear(store, "c1", "", Date.parse(at) + elapsed);
     };
@@ -1222,14 +1241,17 @@ describe("Hey Life from the voice feed to the phone relay", () => {
       ...d,
       heyLife,
       pushes,
-      openRecording() {
+      openRecording(
+        who: "owner" | "other" = "owner",
+        basis: "owner" | null = null
+      ) {
         const recording = voiceStore();
         apply(
           recording,
           pageFixture({
             turns: [
               {
-                ...turnFixture(0, at, "owner", "owner", "c1", true),
+                ...turnFixture(0, at, who, who, "c1", who === "owner", basis),
                 jobId: job,
               },
             ],
@@ -1238,16 +1260,40 @@ describe("Hey Life from the voice feed to the phone relay", () => {
         );
         return recording;
       },
+      /** Refused for its voice, its refusal in his thread. */
+      async refused() {
+        await feed(null, 40_000);
+        await run();
+        await settle();
+        const id = entry()?.id ?? -1;
+        pushes.mockClear();
+        return id;
+      },
+      /** His "That was me" on refused entry `id`, the turn then `who`'s by his answer. */
+      confirm(id: number, who: "owner" | "other" = "owner") {
+        return confirmRefusedWake({ end: 9, entry: id, start: 1 }, () =>
+          this.openRecording(who, "owner")
+        );
+      },
+      says(text: string) {
+        words = text;
+      },
+      teaches(value: boolean) {
+        isTaught = value;
+      },
       feed,
       ledger,
       entry,
       run,
       finish,
+      at,
+      job,
       words,
       online(value: boolean) {
         available = value;
       },
       [Symbol.dispose]() {
+        isOwnStore.mockRestore();
         pushes.mockRestore();
         heyLife.mockRestore();
         server.close();
@@ -1431,6 +1477,114 @@ describe("Hey Life from the voice feed to the phone relay", () => {
     await c.run();
     expect(c.s.fake.said).toHaveLength(0);
     expect(c.pushes).toHaveBeenCalledTimes(1);
+  });
+
+  // confirmed-wake-runs-its-request (30 Dec 2026): "That was me" taught the voice and left the request unanswered.
+  test('his "That was me" on a refusal runs its request once, whatever is tapped again', async () => {
+    using c = chain();
+    using _heard = heardOwner(true);
+    const refusal = await c.refused();
+    expect(c.s.fake.said).toHaveLength(0);
+    expect(await c.confirm(refusal)).toEqual({ reason: null, state: "added" });
+    await c.run();
+    await c.finish();
+    expect(c.entry()?.id).not.toBe(refusal);
+    expect(c.entry()?.words).toBe(c.words);
+    expect(c.entry()?.answer).toBe("Watered.");
+    expect(JSON.stringify(c.s.fake.said)).toContain(
+      "he confirmed it was him at"
+    );
+    // A message it asks for waits for his Send: the tap stood in for the voice check.
+    expect(
+      c.s.agentService.db
+        .query("select 1 from cursor where name = ?")
+        .all(`thread_partly_unconfirmed:${c.entry()?.id}`)
+    ).toHaveLength(1);
+    // The refusal stays as it was.
+    expect(
+      c.s.agentService.db
+        .query("select error from thread_entry where id = ?")
+        .get(refusal)
+    ).toEqual({ error: VOICE_UNVERIFIED });
+    await c.confirm(refusal);
+    await c.feed("owner", 60_000, "owner");
+    await c.feed("owner", 70_000, "recognized");
+    await c.run();
+    await settle();
+    expect(c.s.fake.said).toHaveLength(1);
+  });
+
+  test("a wake that ended silently for its voice runs once he says it was him", async () => {
+    using c = chain();
+    using _heard = heardOwner(true);
+    await c.feed(null);
+    const { at, job } = c;
+    ask(
+      { at, quote: "", ref: `wake:${job}` },
+      {
+        agent: AGENT_SERVICE_ID,
+        confidence: "none",
+        markedWakeEnd: "voiceUnknown",
+        turnRefs: [turnRef(job, 0, at)],
+        wakeStart: at,
+        wakeTurnRef: turnRef(job, 0, at),
+      },
+      "watch",
+      "marked wake ended: voiceUnknown"
+    );
+    await c.run();
+    await settle();
+    const id = c.entryOf(readAskForRef(`wake:${job}`)?.id ?? "")?.id ?? -1;
+    await c.confirm(id);
+    await c.run();
+    await c.finish();
+    expect(c.entry()?.answer).toBe("Watered.");
+  });
+
+  test.each([
+    ["the turn is someone else's", "other", undefined, true],
+    ["the voice server refuses the clip", "owner", undefined, false],
+    ["its words hold no Hey Life", "owner", "we should water it", true],
+    ["its words are deleted", "owner", "", true],
+    ["nothing follows Hey Life", "owner", "Hey Life.", true],
+  ] as const)(
+    "his confirmation runs nothing when %s",
+    async (_why, who, text, teaches) => {
+      using c = chain();
+      using _heard = heardOwner(true);
+      const refusal = await c.refused();
+      if (text !== undefined) c.says(text);
+      c.teaches(teaches);
+      const answer = await c.confirm(refusal, who);
+      expect(answer.state).toBe(
+        who === "owner" && teaches ? "added" : "refused"
+      );
+      await c.run();
+      await settle();
+      expect(c.s.fake.said).toHaveLength(0);
+      expect(c.ledger()?.after.confidence).toBe("low");
+    }
+  );
+
+  test("only a request refused for its voice can be confirmed, never an answered or deleted one", async () => {
+    using c = chain();
+    using _heard = heardOwner(true);
+    await c.feed();
+    await c.run();
+    await c.finish();
+    await expect(c.confirm(c.entry()?.id ?? -1)).rejects.toThrow(
+      "refused for its voice"
+    );
+    await expect(c.confirm(999_999)).rejects.toThrow("refused for its voice");
+    using later = chain();
+    const refusal = await later.refused();
+    seeding(later.s.agentService.db).run(
+      "update thread_entry set deleted_at = asked_at where id = ?",
+      [refusal]
+    );
+    await expect(later.confirm(refusal)).rejects.toThrow(
+      "refused for its voice"
+    );
   });
 
   // case fresh-install-voice-not-set-up (21 Dec 2026): a new tester skipped voice setup, and every "Hey Life" ended

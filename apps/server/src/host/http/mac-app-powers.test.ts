@@ -355,6 +355,7 @@ test("signed callers on the public port: both tool doors, device powers, revoke 
       { opened: true },
       { siri: true, words: "Hello" },
       { ringing: { isAllowed: true } },
+      { confirmVoice: { end: 9, entry: 1, start: 1 } },
       { wakeStart: clock().toISOString(), words: "Hello" },
       { fromNotification: true, words: "Hello" },
     ]) {
