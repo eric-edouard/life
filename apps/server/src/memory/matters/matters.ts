@@ -110,7 +110,7 @@ let keptMatterRecords:
   | undefined;
 
 const retiredOf = (
-  observations: ReturnType<typeof succeedsOf>,
+  observations: ReturnType<typeof succeedsOf<Shown>>,
   allObservations: readonly Observation[],
   people: People,
   statusInputs: Awaited<

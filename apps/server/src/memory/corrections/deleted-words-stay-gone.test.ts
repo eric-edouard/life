@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { appendJsonl } from "../../core/jsonl";
 import { Correction } from "../../records/correction";
 import type { Observation } from "../../records/observation";
+import { parseOwnerText } from "../../records/owner-text";
 import type { Unit } from "../../records/unit";
 import { Unresolved } from "../../records/unresolved";
 import { Verdict } from "../../records/verdict";
@@ -18,12 +19,14 @@ import {
 } from "../../test-data/store-fixtures";
 import { apply } from "../../voice-server/voice-server-feed";
 import * as voiceStores from "../../voice-server/voice-store";
+import type { Truth } from "../identity/read-truth";
 import { hydrateObservationsInDb } from "../index/memory-reads";
 import { openMemoryStore } from "../index/memory-store";
 import { requestsForOwnerOf } from "../needs-owner/owner-request-model";
 import { MentionsFile, readMentions, readMentionsOn } from "../people/mentions";
 import { readUnresolvedPeople } from "../people/read-people";
 import { topicsOf } from "../reads/read-area-page";
+import * as appendedReads from "../store/appended-reads";
 import {
   CORRECTIONS,
   EXTRACTED,
@@ -34,7 +37,6 @@ import {
   UNRESOLVED,
   VERDICTS,
 } from "../store/memory-paths";
-import * as appendedReads from "../store/appended-reads";
 import * as buildUnits from "../units/build-units";
 import { TOLD_LIFE, ToldLife } from "../units/told-life";
 import {
@@ -147,8 +149,10 @@ const delCorrection = (
   ...over,
 });
 
-const emptyTruth = {
+const emptyTruth: Truth = {
   areas: [],
+  chats: [],
+  me: parseOwnerText(""),
   organizations: [],
   people: [],
   projects: [],
@@ -270,7 +274,7 @@ test("item 1: deleting ANOTHER message in the same chat keeps the untouched quot
 // --- Item 2: supersessions.jsonl `why` ---
 
 test("item 2: whyNow blanks why when either observation is deleted and keeps it otherwise", () => {
-  const row = {
+  const row: { by: string; observation: string; why: string | null } = {
     by: "obs_000000000002",
     observation: "obs_000000000001",
     why: "secret deleted reason",
@@ -584,25 +588,31 @@ test("item 1 regression: hydrateObservationsInDb blanks `why` when r.by is only 
   const { db } = openMemoryStore(INDEX);
   try {
     const oOld: Observation = {
+      area: null,
       at: "2026-10-14T09:00:00.000Z",
       confidence: 0.9,
       date: "2026-10-14",
       id: "obs_00000000old1",
       importance: 3,
       madeBy: {
-        at: "2026-10-14T09:05:00.000Z",
+        engine: "claude",
+        model: "test",
         prompt: "p",
         run: "r1",
         unitHash: "1111111111111111",
       },
       quote: "old fact quote",
-      schemaVersion: 2,
+      schemaVersion: 1,
       source: { channel: "whatsapp", ref: "msg:whatsapp|old-1" },
       speaker: "person:owner",
       subjects: ["person:owner"],
       text: "Old fact",
       type: "news",
+      tz: "UTC",
       unit: "unit_00000000old1",
+      validFrom: "2026-10-14",
+      validTo: null,
+      when: null,
     };
     const oBy = {
       ...oOld,
