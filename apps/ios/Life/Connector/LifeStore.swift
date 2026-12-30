@@ -818,7 +818,7 @@ final class LifeStore {
                 received: { self.unlock.read($0, from: token) }
             ) { [api] in try await api.readSettings(ifNot: $0) } == .succeeded
         if answered, let client, client == pairedClientID, let view = settings.value {
-            await messaging.codes.updateHidden(hiddenInLife.chatRefs.union(hiddenInLife.personRefs))
+            // A newer refusal can arrive while Vault hides codes. Apply this answer before yielding.
             let usageBeforeRead = usagePeriod.since
             let errorsBeforeRead = errorPeriod.since
             usagePeriod.read(
@@ -828,6 +828,7 @@ final class LifeStore {
                 start: view.diagnosticsSince)
             if usageBeforeRead != usagePeriod.since { PhoneReport.UsageTracker.reset() }
             if errorsBeforeRead != errorPeriod.since { PhoneReport.FailureTracker.reset() }
+            await messaging.codes.updateHidden(hiddenInLife.chatRefs.union(hiddenInLife.personRefs))
         }
         // A source, someone or a matter hidden, here or on his computer: what was found and searched goes.
         if let known, let read = settings.value, read.hidesMore(than: known) { forgetSearch() }
