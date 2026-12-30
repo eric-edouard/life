@@ -418,6 +418,7 @@ struct ThreadView: View, Equatable {
         let pairing = sync.pairedServerID
         return thread.entries.compactMap { entry in
             guard let turn = entry.spoken?.turn,
+                !OwnerVoiceRecovery.isNoVoiceProfileMessage(entry.failure),
                 OwnerVoiceRecovery.canConfirmSpokenRefusal(
                     isFailed: entry.phase == .failed,
                     hasAnswer: entry.answer != nil,
@@ -464,33 +465,6 @@ struct ThreadView: View, Equatable {
         guard let pairing = sync.pairedServerID, let turn = entry.spoken?.turn else { return false }
         return confirmedVoiceTurns.contains(
             OwnerVoiceTurnKey(pairing: pairing, jobId: turn.jobId, turnIndex: turn.turnIndex))
-    }
-
-    /// True only once candidate lookup has finished and confirmed no interactive recovery control exists for an empty
-    /// unverified spoken refusal, so it can be hidden from the chat thread without suppressing loading recovery cards.
-    private func isHiddenUnverifiedRefusal(_ entry: ThreadEntry) -> Bool {
-        guard entry.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-            entry.phase == .failed,
-            entry.answer == nil,
-            let turn = entry.spoken?.turn,
-            !isVoiceConfirmed(for: entry),
-            candidate(for: entry) == nil
-        else { return false }
-        guard let pairing = sync.pairedServerID, sync.client != nil else { return false }
-        if !OwnerVoiceRecovery.canConfirmSpokenRefusal(
-            isFailed: true, hasAnswer: false, jobId: turn.jobId, turnIndex: turn.turnIndex, isHostSupported: true)
-        {
-            return true
-        }
-        return voiceCandidates.hasUnavailableResult(pairing: pairing, jobId: turn.jobId, turnIndex: turn.turnIndex)
-    }
-
-    private var hiddenUnverifiedRefusalIDs: Set<UUID> {
-        var ids: Set<UUID> = []
-        for entry in thread.entries where isHiddenUnverifiedRefusal(entry) {
-            ids.insert(entry.id)
-        }
-        return ids
     }
 
     private func finishVoiceConfirm(for entry: ThreadEntry, outcome: OwnerVoiceRecovery.ConfirmState) {
@@ -614,11 +588,10 @@ struct ThreadView: View, Equatable {
     }
 
     var body: some View {
-        let hiddenIDs = hiddenUnverifiedRefusalIDs
         let rows = threadRows
         let dismissedIndependent = cards.dismissedIndependentRefs(among: rows)
         let timeline = thread.timeline(
-            calendar: calendar, hiding: hiddenIDs, requests: rows, dismissedIndependent: dismissedIndependent,
+            calendar: calendar, hiding: [], requests: rows, dismissedIndependent: dismissedIndependent,
             replacedHere: cards.replacedHere(by: rows))
         let space = requestSpace
         let hasStandaloneRequests = timeline.lines.contains {
@@ -637,7 +610,7 @@ struct ThreadView: View, Equatable {
                 space: space
             )
             : [:]
-        let latestVisibleEntryID = thread.entries.last { !hiddenIDs.contains($0.id) }?.id
+        let latestVisibleEntryID = thread.entries.last?.id
         let lines = timeline.lines
         let first = timeline.firstDrawn(from: firstDrawnTurn, count: Self.drawnTurns) { place.isDrawn($0) }
         let lastOwnerBubbleID: UUID? = lines[first...].last {
@@ -1453,6 +1426,10 @@ private struct EntryView: View {
                             .padding(.vertical, Metrics.Spacing.s)
                             .background(
                                 Palette.fg.opacity(Metrics.Opacity.well), in: .rect(cornerRadius: Metrics.Radius.block))
+                        } else if OwnerVoiceRecovery.isNoVoiceProfileMessage(entry.failure) {
+                            Text(entry.failure)
+                                .font(.threadSecondary)
+                                .foregroundStyle(Palette.fg)
                         } else if isVoiceConfirmed {
                             Text(OwnerVoiceRecovery.refusalMessage)
                                 .font(.threadSecondary)

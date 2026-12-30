@@ -288,7 +288,8 @@ export function usableSampleFor(
   ref: OwnerVoiceTurnRef,
   speakerLabel: string,
   parsed: ParsedTranscript,
-  clipped: [number, number]
+  clipped: [number, number],
+  minSeconds: number = RECOGNITION.minEvidenceSeconds
 ): Sample | null {
   const existing = readTurnSample(db, ref.jobId, ref.turnIndex);
   if (
@@ -296,7 +297,7 @@ export function usableSampleFor(
     existing.modelId !== model.modelId ||
     existing.modelRevision !== model.modelRevision ||
     existing.speakerLabel !== speakerLabel ||
-    existing.durationSeconds < RECOGNITION.minEvidenceSeconds ||
+    existing.durationSeconds < minSeconds ||
     !isValidEmbedding(existing.embedding)
   ) {
     return null;
@@ -320,7 +321,8 @@ export function usableSampleFor(
 
 export function resolvedEmbedRange(
   derived: [number, number],
-  requested: { end: number; start: number }
+  requested: { end: number; start: number },
+  minSamples: number = MIN_EVIDENCE_SAMPLES
 ): [number, number] {
   if (
     Math.abs(requested.start - derived[0]) <= RANGE_TOLERANCE_SECONDS &&
@@ -328,7 +330,7 @@ export function resolvedEmbedRange(
   ) {
     const start = Math.max(derived[0], requested.start);
     const end = Math.min(derived[1], requested.end);
-    if (identitySampleCount(start, end) >= MIN_EVIDENCE_SAMPLES) {
+    if (identitySampleCount(start, end) >= minSamples) {
       return [start, end];
     }
   }
@@ -350,11 +352,19 @@ function hasSampleReady(
   ref: OwnerVoiceTurnRef,
   speakerLabel: string,
   parsed: ParsedTranscript,
-  clipped: [number, number]
+  clipped: [number, number],
+  minSeconds: number
 ): boolean {
   return (
-    usableSampleFor(db, model, ref, speakerLabel, parsed, clipped) !== null ||
-    readPreparedSample(model, ref, speakerLabel, clipped) !== null
+    usableSampleFor(
+      db,
+      model,
+      ref,
+      speakerLabel,
+      parsed,
+      clipped,
+      minSeconds
+    ) !== null || readPreparedSample(model, ref, speakerLabel, clipped) !== null
   );
 }
 
@@ -371,7 +381,8 @@ export function validateTurnDb(
   db: Db,
   model: IdentityModel,
   ref: OwnerVoiceTurnRef,
-  minSamples: number
+  minSamples: number,
+  minSeconds: number = RECOGNITION.minEvidenceSeconds
 ): Validation {
   const owners = readOwnerIds(db);
   if (owners.length > 1) {
@@ -409,7 +420,8 @@ export function validateTurnDb(
     ref,
     quality.speakerLabel,
     quality.parsed,
-    quality.clipped
+    quality.clipped,
+    minSeconds
   );
   if (!hasUsableSample && !isBlockKey(job.objectKey)) {
     return { ok: false, reason: "quiet" };
@@ -446,7 +458,8 @@ export async function embedCleanRange(
   job: ValidatedTurn["job"],
   ogg: Uint8Array,
   range: [number, number],
-  signal: AbortSignal
+  signal: AbortSignal,
+  minSeconds: number = RECOGNITION.minEvidenceSeconds
 ): Promise<EmbedOutcome> {
   const result = await embedRanges(
     config,
@@ -497,7 +510,7 @@ export async function embedCleanRange(
     embedded.durationSeconds,
     identityClipSeconds(range[0], range[1])
   );
-  if (durationSeconds < RECOGNITION.minEvidenceSeconds) {
+  if (durationSeconds < minSeconds) {
     return {
       ok: false,
       reason: "too_short",

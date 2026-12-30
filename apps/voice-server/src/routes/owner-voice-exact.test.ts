@@ -232,7 +232,7 @@ test("exact: true returns all 3 refusals in one conversation (and >8 total) with
   );
 
   // Definitively ineligible turns -> must appear in `unavailable`.
-  const tooShort = seedJob({ at: NOW - 12 * MIN, turns: [turn(0, 2)] });
+  const tooShort = seedJob({ at: NOW - 12 * MIN, turns: [turn(0, 1.4)] });
   const media = seedJob({ at: NOW - 12 * MIN, turns: [turn(0, 6)] });
   env.db
     .insert(speakerAssignments)
@@ -320,7 +320,7 @@ test("exact: true leaves turns unlisted when identity/model is down, or busy, an
   seedOwner();
   const fast = seedJob({ at: NOW - 10 * MIN });
   const slow = seedJob({ at: NOW - 11 * MIN });
-  const short = seedJob({ at: NOW - 12 * MIN, turns: [turn(0, 2)] });
+  const short = seedJob({ at: NOW - 12 * MIN, turns: [turn(0, 1.4)] });
   const app = buildApp();
 
   // 1. Model / identity down -> both lists empty (not even `short` is marked unavailable).
@@ -389,4 +389,51 @@ test("exact: true leaves turns unlisted when identity/model is down, or busy, an
   expect(result.candidates.some((c) => c.jobId === slow.jobId)).toBe(false);
   expect(result.unavailable.some((u) => u.jobId === slow.jobId)).toBe(false);
   expect(env.db.select().from(voiceSamples).all()).toHaveLength(0);
+});
+
+test("short 1.55–3 s clips are refused before the owner has a >=3 s sample, and offered + confirmed once they do", async () => {
+  const shortWake = seedJob({ at: NOW - 10 * MIN, turns: [turn(0, 2.4)] });
+  const tooShort = seedJob({ at: NOW - 11 * MIN, turns: [turn(0, 1.4)] });
+  const app = buildApp();
+
+  // Before owner has any >=3 s sample: 2.4 s is refused as too_short.
+  const beforeRes = await post(app, {
+    exact: true,
+    turns: [{ jobId: shortWake.jobId, turnIndex: 0 }],
+  });
+  expect(ExactReply.parse(await beforeRes.json())).toEqual({
+    candidates: [],
+    unavailable: [
+      { jobId: shortWake.jobId, reason: "too_short", turnIndex: 0 },
+    ],
+  });
+
+  // Once owner has a >=3 s sample: 2.4 s is offered while 1.4 s stays too_short.
+  seedOwner();
+  const afterRes = await post(app, {
+    exact: true,
+    turns: [
+      { jobId: shortWake.jobId, turnIndex: 0 },
+      { jobId: tooShort.jobId, turnIndex: 0 },
+    ],
+  });
+  const afterBody = ExactReply.parse(await afterRes.json());
+  expect(afterBody.candidates.map((c) => c.jobId)).toEqual([shortWake.jobId]);
+  expect(afterBody.unavailable).toEqual([
+    { jobId: tooShort.jobId, reason: "too_short", turnIndex: 0 },
+  ]);
+
+  // Confirming the 2.4 s clip succeeds and stores it.
+  const confirmRes = await app.request("/owner-voice/confirm", {
+    body: JSON.stringify({
+      end: 2.4,
+      jobId: shortWake.jobId,
+      start: 0,
+      turnIndex: 0,
+    }),
+    headers: { ...auth, "content-type": "application/json" },
+    method: "POST",
+  });
+  expect(confirmRes.status).toBe(200);
+  expect(await confirmRes.json()).toEqual({ reason: null, state: "added" });
 });

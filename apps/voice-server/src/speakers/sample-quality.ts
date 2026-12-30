@@ -10,6 +10,13 @@ const MIN_OFFERED_CLIP_SECONDS = 3.05;
 export const MIN_OFFERED_CLIP_SAMPLES = Math.round(
   MIN_OFFERED_CLIP_SECONDS * IDENTITY_SAMPLE_RATE
 );
+// Once the owner already has a >=3 s voice sample, owner-confirmed clips count from 1.5 s (offered from 1.55 s).
+export const MIN_OWNER_CONFIRMED_SAMPLES =
+  RECOGNITION.minTurnSeconds * IDENTITY_SAMPLE_RATE;
+const MIN_OWNER_CONFIRMED_OFFERED_SECONDS = 1.55;
+export const MIN_OWNER_CONFIRMED_OFFERED_SAMPLES = Math.round(
+  MIN_OWNER_CONFIRMED_OFFERED_SECONDS * IDENTITY_SAMPLE_RATE
+);
 
 /**
  * Exact 16 kHz sample count Python's `clips_of` slices for `[start, end]`

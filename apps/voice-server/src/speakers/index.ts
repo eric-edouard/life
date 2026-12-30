@@ -40,6 +40,8 @@ export {
   identitySampleCount,
   MIN_EVIDENCE_SAMPLES,
   MIN_OFFERED_CLIP_SAMPLES,
+  MIN_OWNER_CONFIRMED_OFFERED_SAMPLES,
+  MIN_OWNER_CONFIRMED_SAMPLES,
   sampleRange,
 } from "./sample-quality";
 export { type VoiceUpkeep, voiceUpkeep } from "./upkeep";
