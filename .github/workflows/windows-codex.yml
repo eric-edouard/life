@@ -3,12 +3,8 @@ on: workflow_dispatch
 permissions:
   contents: read
 jobs:
-  native:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, windows-latest]
-    runs-on: ${{ matrix.os }}
+  source:
+    runs-on: windows-latest
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -33,6 +29,51 @@ jobs:
             bzip2 -dc archive > restic
             chmod 700 restic
           fi
+      - run: bun apps/server/src/host/backups/disposable-credential.ts produce
+        env:
+          DISPOSABLE_TEST: native-recovery
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: public-fixture
+          path: |
+            transfer/repo
+            transfer/reference
+          retention-days: 1
+          if-no-files-found: error
+  recovery:
+    needs: source
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version-file: package.json
+          no-cache: true
+      - shell: bash
+        run: |
+          set -euo pipefail
+          bun install --ignore-scripts --frozen-lockfile
+          NODE_ENV=test bun -e 'import {resticRelease,RESTIC_WINDOWS} from "./apps/server/src/core/pinned";const p=process.platform==="win32"?RESTIC_WINDOWS:resticRelease(process.arch==="arm64"?"arm64":"amd64"); console.log(p.url,p.sha256)' > pin
+          read -r url expected < pin
+          curl -fsSL --retry 2 "$url" -o archive
+          test "$(openssl dgst -sha256 -r archive | cut -d" " -f1)" = "$expected"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            python -m zipfile -e archive .
+            mv restic_*_windows_amd64.exe restic.exe
+          else
+            bzip2 -dc archive > restic
+            chmod 700 restic
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: public-fixture
+          path: transfer
+      - run: bun apps/server/src/host/backups/disposable-credential.ts consume
+        env:
+          DISPOSABLE_TEST: native-recovery
       - run: bun apps/server/src/host/backups/disposable-credential.ts
         env:
           DISPOSABLE_TEST: native-recovery
