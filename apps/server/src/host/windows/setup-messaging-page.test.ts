@@ -620,9 +620,10 @@ inChrome(
 inChrome(
   "messaging-reopened: the page reloaded mid sign-in stops the old one, shows where it stands and signs in again",
   async (b) => {
-    const { connect, errors, life, page, row, see, seeRows } = await open(b, {
-      answers: [QR, { hold: never, lines: [] }],
-    });
+    const { connect, errors, life, page, press, row, see, seeRows } =
+      await open(b, {
+        answers: [QR, { hold: never, lines: [] }],
+      });
     await connect("telegram");
     await see(SIGN_IN.scan.telegram);
     await expect.poll(() => asked.length).toBe(2);
@@ -636,9 +637,14 @@ inChrome(
     await seeRows();
     await expect.poll(() => asked[1]?.signal.aborted).toBe(true);
     await row("telegram").getByText("Telegram isn’t signed in.").waitFor();
-    queue = [QR];
+    queue = [QR, { hold: never, lines: [] }];
     await connect("telegram");
     await see(SIGN_IN.scan.telegram);
+    // Stop the follow-up wait-for-scan call before closing so it cannot steal the next test's queued answer.
+    await expect.poll(() => asked.length).toBe(4);
+    await press(SIGN_IN.finishLater);
+    await seeRows();
+    await expect.poll(() => asked[3]?.signal.aborted).toBe(true);
     expect(errors).toEqual([]);
     await page.close();
   }
