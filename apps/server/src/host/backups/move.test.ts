@@ -1651,12 +1651,12 @@ describe("restoreFromMove", () => {
             startVoiceAfterRestore: false,
           }
         );
-      async function checkConflict() {
+      const checkConflict = async () => {
         changeCodeSaves({ vault, save }, install.state, machineDir);
         const original = readFileSync(codeSavesPath(install.state));
         await expect(retry()).rejects.toThrow("Cannot combine encrypted saves");
         expect(readFileSync(codeSavesPath(install.state))).toEqual(original);
-      }
+      };
       const aside = join(dirname(install.state), ".importing-stopped");
       if (parked) {
         cpSync(install.state, aside, { recursive: true });
