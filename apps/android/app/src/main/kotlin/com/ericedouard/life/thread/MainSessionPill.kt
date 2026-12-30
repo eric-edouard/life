@@ -427,6 +427,8 @@ internal fun MainSessionDetails(
     presentation: MainSessionPillPresentation,
     picker: MainSessionPickerModel? = null,
     isOutOfReach: Boolean = false,
+    isSaving: Boolean = false,
+    saveError: String? = null,
     isExpanded: Boolean,
     onClose: () -> Unit,
     onChangeModel: () -> Unit,
@@ -453,12 +455,16 @@ internal fun MainSessionDetails(
             presentation = presentation,
             picker = picker,
             isOutOfReach = isOutOfReach,
+            isSaving = isSaving,
+            saveError = saveError,
             onClose = onClose,
             onChangeModel = onChangeModel,
             onPickSetting = onPickSetting,
         )
-        presentation.pendingSwitchText?.let {
-            BasicText(it, Modifier.padding(start = AGENT_DISC + 12.dp, bottom = 8.dp), style = small(brand.muted).copy(fontSize = 13.sp))
+        if (saveError == null) {
+            presentation.pendingSwitchText?.let {
+                BasicText(it, Modifier.padding(start = AGENT_DISC + 12.dp, bottom = 8.dp), style = small(brand.muted).copy(fontSize = 13.sp))
+            }
         }
         val pluginsHeading: @Composable () -> Unit = {
             BasicText(
@@ -628,12 +634,14 @@ private fun LifeRow(
     presentation: MainSessionPillPresentation,
     picker: MainSessionPickerModel?,
     isOutOfReach: Boolean,
+    isSaving: Boolean,
+    saveError: String?,
     onClose: () -> Unit,
     onChangeModel: () -> Unit,
     onPickSetting: ((Setting, JsonElement) -> Unit)?,
 ) {
-    val canPickModel = picker?.canSwitchModel == true && onPickSetting != null && !presentation.isCompacting && !isOutOfReach
-    val canPickEffort = picker?.efforts?.isNotEmpty() == true && onPickSetting != null && !presentation.isCompacting && !isOutOfReach
+    val canPickModel = picker?.canSwitchModel == true && onPickSetting != null && !presentation.isCompacting && !isOutOfReach && !isSaving
+    val canPickEffort = picker?.efforts?.isNotEmpty() == true && onPickSetting != null && !presentation.isCompacting && !isOutOfReach && !isSaving
     var modelMenuOpen by remember { mutableStateOf(false) }
     var effortMenuOpen by remember { mutableStateOf(false) }
     var browsingAccountId by remember(picker?.currentAccountId) { mutableStateOf(picker?.currentAccountId ?: picker?.providers?.firstOrNull()?.id) }
@@ -708,6 +716,8 @@ private fun LifeRow(
             LifeWords(
                 presentation = presentation,
                 canPickModel = canPickModel,
+                isSaving = isSaving,
+                saveError = saveError,
                 onClick = {
                     if (canPickModel) {
                         effortMenuOpen = false
@@ -768,7 +778,12 @@ private fun LifeRow(
                                     .clip(RoundedCornerShape(14.dp))
                                     .clickable(role = Role.Button) {
                                         modelMenuOpen = false
-                                        if (!choice.isSelected && selectedProviderId != null) {
+                                        if (choice.isSelected) return@clickable
+                                        if (choice.requiresRetentionConsent) {
+                                            onChangeModel()
+                                            return@clickable
+                                        }
+                                        if (selectedProviderId != null) {
                                             val value = picker.settingValue(choice.id, selectedProviderId)
                                             val setting = picker.setting
                                             if (setting != null && value != null) onPickSetting?.invoke(setting, value)
@@ -814,7 +829,14 @@ private fun LifeRow(
 }
 
 @Composable
-private fun LifeWords(presentation: MainSessionPillPresentation, canPickModel: Boolean, onClick: () -> Unit, modifier: Modifier) {
+private fun LifeWords(
+    presentation: MainSessionPillPresentation,
+    canPickModel: Boolean,
+    isSaving: Boolean,
+    saveError: String?,
+    onClick: () -> Unit,
+    modifier: Modifier,
+) {
     val brand = Brand.current
     Row(
         modifier.heightIn(min = 52.dp)
@@ -841,12 +863,16 @@ private fun LifeWords(presentation: MainSessionPillPresentation, canPickModel: B
                     Icon(painterResource(R.drawable.ic_chevron_down), contentDescription = null, Modifier.size(13.dp), tint = brand.muted)
                 }
             }
-            BasicText(
-                if (presentation.isCompacting) "Compacting…" else presentation.standing,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = small(brand.muted).copy(fontSize = 13.sp),
-            )
+            when {
+                isSaving -> BasicText("Saving…", maxLines = 1, overflow = TextOverflow.Ellipsis, style = small(brand.muted).copy(fontSize = 13.sp))
+                saveError != null -> BasicText(saveError, maxLines = 2, overflow = TextOverflow.Ellipsis, style = small(brand.flag).copy(fontSize = 13.sp))
+                else -> BasicText(
+                    if (presentation.isCompacting) "Compacting…" else presentation.standing,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = small(brand.muted).copy(fontSize = 13.sp),
+                )
+            }
         }
     }
 }

@@ -1,7 +1,10 @@
 package com.ericedouard.life.thread
 
+import com.ericedouard.life.settings.OpenRouterRetention
 import com.ericedouard.life.settings.Setting
+import com.ericedouard.life.settings.OpenRouterRetention
 import com.ericedouard.life.settings.SettingsMap
+import com.ericedouard.life.settings.OpenRouterRetention
 import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.settings.agents.AISelection
 import kotlinx.serialization.json.JsonElement
@@ -31,6 +34,8 @@ data class MainSessionPickerModel(
         val id: String,
         val name: String,
         val isSelected: Boolean,
+        /** True when this OpenRouter (`pi`) model may retain data and has not yet been accepted in Settings. */
+        val requiresRetentionConsent: Boolean = false,
     )
 
     data class EffortChoice(
@@ -61,11 +66,13 @@ data class MainSessionPickerModel(
             val agent = choice.agent ?: continue
             if (agent.instanceId != accountId) continue
             if (!seen.add(agent.modelId)) continue
+            val needsConsent = agent.openRouterModel != null && agent.retention != OpenRouterRetention.Nothing && !agent.isAccepted
             result.add(
                 ModelChoice(
                     id = agent.modelId,
                     name = agent.model,
                     isSelected = accountId == currentAccountId && agent.modelId == currentModelId,
+                    requiresRetentionConsent = needsConsent,
                 ),
             )
         }
@@ -75,19 +82,24 @@ data class MainSessionPickerModel(
     /**
      * Returns the `askLifeAI` `JsonElement` value for switching to `(accountId, modelId)`, keeping the current
      * thinking effort label if supported by the new model, else preferring `"medium"`, else the first choice.
+     * Returns `null` when the choice requires OpenRouter data-retention consent first.
      */
     fun settingValue(modelId: String, accountId: String): JsonElement? {
         val candidates = catalogChoices.filter {
             it.agent?.instanceId == accountId && it.agent.modelId == modelId
         }
         if (candidates.isEmpty()) return null
-        if (!currentEffortLabel.isNullOrBlank()) {
+        val chosen = if (!currentEffortLabel.isNullOrBlank()) {
             candidates.firstOrNull { it.agent?.effort?.equals(currentEffortLabel, ignoreCase = true) == true }
-                ?.let { return it.value }
+        } else {
+            null
+        } ?: candidates.firstOrNull { it.agent?.effort?.equals("medium", ignoreCase = true) == true }
+            ?: candidates.first()
+        val agent = chosen.agent
+        if (agent != null && agent.openRouterModel != null && agent.retention != OpenRouterRetention.Nothing && !agent.isAccepted) {
+            return null
         }
-        candidates.firstOrNull { it.agent?.effort?.equals("medium", ignoreCase = true) == true }
-            ?.let { return it.value }
-        return candidates.first().value
+        return chosen.value
     }
 
     companion object {

@@ -215,5 +215,27 @@ struct MainSessionPillTests {
         #expect(multiPicker.currentAccountId == "pi")
         #expect(multiPicker.efforts.isEmpty)
         #expect(multiPicker.currentEffortFraction == nil)
+
+        // OpenRouter retention consent: unaccepted non-"nothing" model blocks direct save from the pill.
+        let retentionJson = """
+            {"settings":[{
+              "key":"agentService.roleSelections","label":"Ask Life","section":"agents",
+              "control":{"kind":"page"},"value":null,
+              "choices":[
+                {"label":"Pi · Retains","value":{"main":{"instanceId":"pi","model":"openrouter/retains"}},
+                 "agent":{"account":"Pi","instanceId":"pi","model":"Retains","modelId":"openrouter/retains","openRouterModel":"retains","retention":"logs","isAccepted":false}},
+                {"label":"Pi · Clean","value":{"main":{"instanceId":"pi","model":"openrouter/clean"}},
+                 "agent":{"account":"Pi","instanceId":"pi","model":"Clean","modelId":"openrouter/clean","openRouterModel":"clean","retention":"nothing","isAccepted":false}},
+                {"label":"Pi · Accepted","value":{"main":{"instanceId":"pi","model":"openrouter/accepted"}},
+                 "agent":{"account":"Pi","instanceId":"pi","model":"Accepted","modelId":"openrouter/accepted","openRouterModel":"accepted","retention":"logs","isAccepted":true}}
+              ]
+            }]}
+            """
+        let retentionPicker = MainSessionPickerModel(status: nil, settings: try SettingsView.parsed(retentionJson))
+        let piModels = retentionPicker.models(for: "pi")
+        #expect(piModels.map(\.requiresRetentionConsent) == [true, false, false])
+        #expect(retentionPicker.settingValue(forModel: "openrouter/retains", onAccount: "pi") == nil)
+        #expect(retentionPicker.settingValue(forModel: "openrouter/clean", onAccount: "pi") != nil)
+        #expect(retentionPicker.settingValue(forModel: "openrouter/accepted", onAccount: "pi") != nil)
     }
 }

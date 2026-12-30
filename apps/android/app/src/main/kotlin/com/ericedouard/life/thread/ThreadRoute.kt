@@ -232,6 +232,8 @@ fun ThreadRoute(app: App) {
                 mainSessionPill,
                 picker = mainSessionPicker,
                 isOutOfReach = app.thread.outOfReachSince != null,
+                isSaving = app.store.settingsModel.isBusy(SettingsMap.ASK_LIFE_AI),
+                saveError = app.store.settingsModel.refusal(SettingsMap.ASK_LIFE_AI),
                 isExpanded = isPillOpen,
                 onClose = { app.isSessionPillOpen = false },
                 onChangeModel = {

@@ -379,8 +379,8 @@ struct MainSessionPill: View {
     @ViewBuilder private func pluginIcon(_ appearance: IntegrationAppearance?) -> some View {
         if let paths = appearance?.iconPaths, !paths.isEmpty {
             LifeIcon(paths: paths, size: 16).foregroundStyle(Palette.fg)
-        } else if let symbol = appearance?.symbol, !symbol.isEmpty {
-            ProductMark(product: nil, name: "", size: 16, appearance: appearance)
+        } else if let glyph = ProductMark.glyph(for: appearance?.symbol) {
+            Glyph(glyph, size: 16).foregroundStyle(Palette.fg)
         } else {
             Glyph(.chat, size: 16).foregroundStyle(Palette.fg)
         }
@@ -433,11 +433,14 @@ struct MainSessionPill: View {
             : AnyLayout(HStackLayout(spacing: Metrics.Spacing.xs))
         return row {
             Button {
-                guard canPickModel else { return }
-                Haptics.play(.selection)
-                browsingAccountId = picker.currentAccountId ?? picker.providers.first?.id
-                Motion.animate(Motion.standard) {
-                    activeMenu = activeMenu == .model ? nil : .model
+                if canPickModel {
+                    Haptics.play(.selection)
+                    browsingAccountId = picker.currentAccountId ?? picker.providers.first?.id
+                    Motion.animate(Motion.standard) {
+                        activeMenu = activeMenu == .model ? nil : .model
+                    }
+                } else {
+                    toggle()
                 }
             } label: {
                 HStack(spacing: Metrics.Spacing.m) {
@@ -481,9 +484,8 @@ struct MainSessionPill: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .disabled(!canPickModel)
             .accessibilityLabel("\(model.voiceOverLabel), context \(model.contextText), cache \(model.cacheText)")
-            .accessibilityHint(canPickModel ? "Choose provider and model" : "")
+            .accessibilityHint(canPickModel ? "Choose provider and model" : "Closes these details")
             .accessibilityIdentifier(AID.sessionPill)
 
             HStack(spacing: Metrics.Spacing.tight) {
@@ -562,7 +564,7 @@ struct MainSessionPill: View {
                 }
             }
 
-            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+            let modelRows = VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                 ForEach(models) { choice in
                     Button {
                         guard let accountId = selectedProviderId else { return }
@@ -586,6 +588,11 @@ struct MainSessionPill: View {
                     .buttonStyle(.plain)
                 }
             }
+            ViewThatFits(in: .vertical) {
+                modelRows
+                ScrollView { modelRows }
+                    .frame(maxHeight: 280)
+            }
         }
         .padding(Metrics.Spacing.m)
         .frame(maxWidth: 276, alignment: .leading)
@@ -593,7 +600,7 @@ struct MainSessionPill: View {
     }
 
     private func effortMenu(picker: MainSessionPickerModel) -> some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+        let effortRows = VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
             ForEach(picker.efforts) { effort in
                 Button {
                     selectEffort(effort, picker: picker)
@@ -617,6 +624,11 @@ struct MainSessionPill: View {
                 .buttonStyle(.plain)
             }
         }
+        return ViewThatFits(in: .vertical) {
+            effortRows
+            ScrollView { effortRows }
+                .frame(maxHeight: 280)
+        }
         .padding(Metrics.Spacing.m)
         .frame(maxWidth: 212, alignment: .leading)
         .background(Palette.card, in: RoundedRectangle(cornerRadius: 24))
@@ -627,7 +639,12 @@ struct MainSessionPill: View {
     ) {
         Haptics.play(.selection)
         Motion.animate(Motion.standard) { activeMenu = nil }
-        guard !choice.isSelected, let setting = picker.setting,
+        guard !choice.isSelected else { return }
+        if choice.requiresRetentionConsent {
+            leave(for: openModelSettings)
+            return
+        }
+        guard let setting = picker.setting,
             let value = picker.settingValue(forModel: choice.id, onAccount: accountId)
         else { return }
         optimisticModel = choice.name

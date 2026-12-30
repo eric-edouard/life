@@ -79,7 +79,7 @@ struct ProductMark: View {
         }
     }
 
-    private static func glyph(for raw: String?) -> Glyph.Mark? {
+    static func glyph(for raw: String?) -> Glyph.Mark? {
         guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
         return symbolMarks[trimmed]
     }

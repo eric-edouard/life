@@ -15,6 +15,8 @@ public struct MainSessionPickerModel: Equatable, Sendable {
         public let id: String
         public let name: String
         public let isSelected: Bool
+        /// True when this OpenRouter (`pi`) model may retain data and has not yet been accepted in Settings.
+        public let requiresRetentionConsent: Bool
     }
 
     public struct EffortChoice: Identifiable, Equatable, Sendable {
@@ -157,11 +159,13 @@ public struct MainSessionPickerModel: Equatable, Sendable {
         for choice in catalogChoices {
             guard let agent = choice.agent, agent.instanceId == accountId else { continue }
             guard seen.insert(agent.modelId).inserted else { continue }
+            let needsConsent = agent.openRouterModel != nil && agent.retention != .nothing && !agent.isAccepted
             result.append(
                 ModelChoice(
                     id: agent.modelId,
                     name: agent.model,
-                    isSelected: accountId == currentAccountId && agent.modelId == currentModelId
+                    isSelected: accountId == currentAccountId && agent.modelId == currentModelId,
+                    requiresRetentionConsent: needsConsent
                 ))
         }
         return result
@@ -169,23 +173,29 @@ public struct MainSessionPickerModel: Equatable, Sendable {
 
     /// Returns the `askLifeAI` `SettingValue` for switching to `(accountId, modelId)`, keeping the current thinking
     /// effort label if the new model supports it, else preferring `"medium"`, else the model's first choice.
+    /// Returns `nil` when the selected choice requires OpenRouter data-retention consent first.
     public func settingValue(forModel modelId: String, onAccount accountId: String) -> SettingValue? {
         let candidates = catalogChoices.filter {
             $0.agent?.instanceId == accountId && $0.agent?.modelId == modelId
         }
         guard !candidates.isEmpty else { return nil }
+        let chosen: Setting.Choice
         if let currentEffortLabel,
             let sameEffort = candidates.first(where: {
                 $0.agent?.effort?.caseInsensitiveCompare(currentEffortLabel) == .orderedSame
             })
         {
-            return sameEffort.value
-        }
-        if let medium = candidates.first(where: {
+            chosen = sameEffort
+        } else if let medium = candidates.first(where: {
             $0.agent?.effort?.caseInsensitiveCompare("medium") == .orderedSame
         }) {
-            return medium.value
+            chosen = medium
+        } else {
+            chosen = candidates[0]
         }
-        return candidates.first?.value
+        if let agent = chosen.agent, agent.openRouterModel != nil && agent.retention != .nothing && !agent.isAccepted {
+            return nil
+        }
+        return chosen.value
     }
 }
