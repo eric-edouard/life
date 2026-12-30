@@ -150,11 +150,31 @@ const PluginPermissions = z
 
 export type PluginPermissions = z.infer<typeof PluginPermissions>;
 
+export const MISSING_CAPABILITIES_MESSAGE =
+  "Update this plugin so it lists what it does.";
+
+export function pluginManifestErrorOf(error: unknown): string {
+  if (
+    error instanceof z.ZodError &&
+    error.issues.some(
+      (issue) =>
+        issue.path[0] === "capabilities" &&
+        (issue.code === "invalid_type" || issue.code === "too_small")
+    )
+  ) {
+    return MISSING_CAPABILITIES_MESSAGE;
+  }
+  return error instanceof Error ? error.message : String(error);
+}
+
 /** On-disk manifest (`<pluginDir>/plugin.json`) required for every owner-installed plugin. */
 export const PluginManifest = z
   .object({
     appearance: IntegrationAppearanceSchema.optional(),
-    capabilities: z.array(PluginCapability).max(10).optional(),
+    capabilities: z
+      .array(PluginCapability, { error: MISSING_CAPABILITIES_MESSAGE })
+      .min(1, MISSING_CAPABILITIES_MESSAGE)
+      .max(10),
     chat: z
       .strictObject({
         url: z.url({ protocol: /^https$/ }).refine((value) => {
@@ -204,12 +224,12 @@ export const PluginManifest = z
     "Declare the chat secret in permissions."
   )
   .refine(
-    (m) => !m.capabilities || m.capabilities.includes("chat") === !!m.chat,
+    (m) => m.capabilities.includes("chat") === !!m.chat,
     "Declare chat together with its capability."
   )
   .refine(
     (m) =>
-      m.capabilities?.includes("live_voice") !== true ||
+      !m.capabilities.includes("live_voice") ||
       (m.command !== undefined &&
         m.chat === undefined &&
         m.capabilities.every((c) => c === "live_voice") &&
@@ -221,7 +241,7 @@ export const PluginManifest = z
   .refine(
     (m) =>
       m.settings?.some((f) => f.type === "voice") !== true ||
-      m.capabilities?.includes("live_voice") === true,
+      m.capabilities.includes("live_voice"),
     'A "voice" setting is allowed only on a live_voice plugin.'
   );
 

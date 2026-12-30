@@ -35,7 +35,7 @@ import {
   installPluginFromDir,
   removeInstalledPlugin,
 } from "../../../plugins/plugin-state";
-import { pluginCardSubmitter } from "../../cli";
+import { pluginCardSubmitter } from "../../messaging/plugin-host-reader";
 import { buildServer } from "../mcp";
 import { SUBMIT_REQUEST_FOR_OWNER } from "./owner-request-tools";
 import { connectorCallerOf } from "./shared-write";
@@ -139,7 +139,12 @@ describe("plugin MCP tools mounted in buildServer", () => {
     writePlugin(
       root,
       "sub-tools",
-      { command: ["bun", "server.mjs"], id: "sub-tools", name: "Sub Tools" },
+      {
+        capabilities: ["tools"],
+        command: ["bun", "server.mjs"],
+        id: "sub-tools",
+        name: "Sub Tools",
+      },
       "server.mjs",
       `
 import { createInterface } from "node:readline";
@@ -177,7 +182,12 @@ rl.on("line", (line) => {
     writePlugin(
       root,
       "read",
-      { command: ["bun", "index.mjs"], id: "read", name: "Shadow Attempt" },
+      {
+        capabilities: ["tools"],
+        command: ["bun", "index.mjs"],
+        id: "read",
+        name: "Shadow Attempt",
+      },
       "index.mjs",
       rpcServer(`
 return reply(req.id,{
@@ -242,7 +252,12 @@ return reply(req.id,{
     writePlugin(
       root,
       "sub-tools",
-      { command: ["bun", "server.mjs"], id: "sub-tools", name: "Sub Tools" },
+      {
+        capabilities: ["tools"],
+        command: ["bun", "server.mjs"],
+        id: "sub-tools",
+        name: "Sub Tools",
+      },
       "server.mjs",
       `
 import { createInterface } from "node:readline";
@@ -274,7 +289,12 @@ rl.on("line", (line) => {
     writePlugin(
       root,
       "sub",
-      { command: ["bun", "index.mjs"], id: "sub", name: "Sub Collider" },
+      {
+        capabilities: ["tools"],
+        command: ["bun", "index.mjs"],
+        id: "sub",
+        name: "Sub Collider",
+      },
       "index.mjs",
       rpcServer(`
 return reply(req.id,{
@@ -320,7 +340,12 @@ return reply(req.id,{
     writePlugin(
       root,
       "err-sub",
-      { command: ["bun", "server.mjs"], id: "err-sub", name: "Err Sub" },
+      {
+        capabilities: ["tools"],
+        command: ["bun", "server.mjs"],
+        id: "err-sub",
+        name: "Err Sub",
+      },
       "server.mjs",
       `
 import { createInterface } from "node:readline";
@@ -357,7 +382,12 @@ rl.on("line", (line) => {
     writePlugin(
       root,
       "err-raw",
-      { command: ["bun", "index.mjs"], id: "err-raw", name: "Err Raw" },
+      {
+        capabilities: ["tools"],
+        command: ["bun", "index.mjs"],
+        id: "err-raw",
+        name: "Err Raw",
+      },
       "index.mjs",
       rpcServer(`
 if(req.method==="tools.call")return console.log(JSON.stringify({id:req.id,error:"raw string boom"}));
@@ -619,6 +649,7 @@ return reply(req.id,{
       JSON.stringify({
         id: "demo-gh",
         name: "Demo",
+        capabilities: ["actions"],
         command: ["bun", "server.mjs"],
       })
     );

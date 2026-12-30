@@ -141,52 +141,46 @@ const isLastWordStrangers = (
   });
 
 /**
- * Power decision from what a turn already holds, `role` being the assignment's agent's, so it costs no query: `reads` for no assignment, a judged reminder, or a read-only
+ * Synchronous power decision when it needs no disk read: `reads` for no assignment, a judged reminder, or a read-only
  * role (`peers`, `plugin_chat`, `host_update`); `full` for ordinary work the owner opened; `undefined` when
  * `readAssignmentPower` must read the matter and people.
  */
 export const knownAssignmentPowerOf = (
+  db: Database,
   s:
     | (Pick<AssignmentRow, "opened_by"> &
-        Partial<Pick<AssignmentRow, "reminder_id">>)
+        Partial<Pick<AssignmentRow, "agent_id" | "reminder_id">>)
     | null
     | undefined,
-  role: AgentRow["role"] | undefined
+  knownRole?: AgentRow["role"]
 ): AgentPower | undefined => {
   if (s === null || s === undefined || typeof s.reminder_id === "string") {
     return "reads";
   }
-  if (role === "peers" || role === "plugin_chat" || role === "host_update") {
+  const agentRole =
+    knownRole !== undefined
+      ? knownRole
+      : typeof s.agent_id === "string"
+        ? agentOf(db, s.agent_id)?.role
+        : undefined;
+  if (
+    agentRole === "peers" ||
+    agentRole === "plugin_chat" ||
+    agentRole === "host_update"
+  ) {
     return "reads";
   }
   return s.opened_by === "owner" ? "full" : undefined;
 };
 
 /**
- * `powerOf` assignment `s`, its matter and the people read now; `reads` for no assignment or a read that fails. On an
- * inferred reply matter, `events` handed to it count too: a stranger's message is `reads` before the observer reads it.
- * Where only his standing ask authorizes the work (under requests-only, or on a matter `powerOf` would not trust), it is
- * `full` until a stranger's message reaches it (`isLastWordStrangers`); an ask since withdrawn grants nothing more.
+ * Reads an assignment's matter and people to decide power after `knownAssignmentPowerOf(db, s)` returned `undefined`.
  */
-export const readAssignmentPower = async (
+export const readMatterAssignmentPower = async (
   db: Database,
-  s:
-    | (Pick<AssignmentRow, "id" | "matter_id" | "opened_by"> &
-        Partial<Pick<AssignmentRow, "agent_id" | "reminder_id">>)
-    | null
-    | undefined,
+  s: Pick<AssignmentRow, "id" | "matter_id" | "opened_by">,
   events: readonly Pick<SelectedEvent, "name" | "payload">[] = []
 ): Promise<AgentPower> => {
-  const known = knownAssignmentPowerOf(
-    s,
-    typeof s?.agent_id === "string" ? agentOf(db, s.agent_id)?.role : undefined
-  );
-  if (known !== undefined) {
-    return known;
-  }
-  if (!s) {
-    return "reads";
-  }
   const id = s.matter_id;
   try {
     const people = await readPeople();
@@ -220,6 +214,30 @@ export const readAssignmentPower = async (
   } catch {
     return "reads";
   }
+};
+
+/**
+ * `powerOf` assignment `s`, its matter and the people read now; `reads` for no assignment or a read that fails. On an
+ * inferred reply matter, `events` handed to it count too: a stranger's message is `reads` before the observer reads it.
+ * Where only his standing ask authorizes the work (under requests-only, or on a matter `powerOf` would not trust), it is
+ * `full` until a stranger's message reaches it (`isLastWordStrangers`); an ask since withdrawn grants nothing more.
+ */
+export const readAssignmentPower = (
+  db: Database,
+  s:
+    | (Pick<AssignmentRow, "id" | "matter_id" | "opened_by"> &
+        Partial<Pick<AssignmentRow, "agent_id" | "reminder_id">>)
+    | null
+    | undefined,
+  events: readonly Pick<SelectedEvent, "name" | "payload">[] = []
+): Promise<AgentPower> => {
+  const known = knownAssignmentPowerOf(db, s);
+  if (known !== undefined) {
+    return Promise.resolve(known);
+  }
+  return s
+    ? readMatterAssignmentPower(db, s, events)
+    : Promise.resolve("reads");
 };
 
 /**

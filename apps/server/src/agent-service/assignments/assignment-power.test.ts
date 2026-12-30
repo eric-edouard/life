@@ -252,7 +252,7 @@ describe("a turn's power", () => {
       if (!a || !row) {
         throw new Error(`missing seeded ${c.label}`);
       }
-      expect(knownAssignmentPowerOf(row, a.role)).toBe("reads");
+      expect(knownAssignmentPowerOf(db, row)).toBe("reads");
       let seenPower: string | undefined;
       const result = await runAgentTurn(agentService, {
         agent: a,
@@ -278,6 +278,6 @@ describe("a turn's power", () => {
     }
 
     const ordinary = assignmentBy(agentService, "owner");
-    expect(knownAssignmentPowerOf(ordinary, null)).toBe("full");
+    expect(knownAssignmentPowerOf(db, ordinary)).toBe("full");
   });
 });

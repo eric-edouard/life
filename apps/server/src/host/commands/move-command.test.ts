@@ -15,6 +15,7 @@ test("a move's list reads the plugins here, and outlives a broken list of them",
     add(
       "weather",
       JSON.stringify({
+        capabilities: ["tools"],
         command: ["bun", "server.mjs"],
         id: "weather",
         name: "Weather",

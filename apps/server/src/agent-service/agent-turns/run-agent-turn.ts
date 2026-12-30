@@ -12,7 +12,7 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import {
   knownAssignmentPowerOf,
-  readAssignmentPower,
+  readMatterAssignmentPower,
 } from "../../agent-service-reads/assignment-power";
 import type { AgentPower } from "../../core/agent-role";
 import { clock } from "../../core/clock";
@@ -527,8 +527,10 @@ export async function runAgentTurn(
     setTurnCredentialPower(
       db,
       turn,
-      knownAssignmentPowerOf(held, options.agent.role) ??
-        (await readAssignmentPower(db, held, handedEventsOf(context)))
+      knownAssignmentPowerOf(db, held, options.agent.role) ??
+        (held
+          ? await readMatterAssignmentPower(db, held, handedEventsOf(context))
+          : "reads")
     );
     if (controller.signal.aborted) {
       rollbackUnstartedTurn(db, turn);

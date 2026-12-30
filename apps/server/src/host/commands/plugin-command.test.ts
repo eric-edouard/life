@@ -14,7 +14,10 @@ import {
   readPluginState,
 } from "../../plugins/plugin-state";
 import { optionRoleOf } from "../../wire/answer-icon";
-import { pluginProactiveCardAskOf, pluginCardSubmitter } from "../cli";
+import {
+  pluginCardSubmitter,
+  pluginProactiveCardAskOf,
+} from "../messaging/plugin-host-reader";
 import { runCommander } from "./cli-output";
 import { pluginApprovalAskOf, buildPluginCommand } from "./plugin-command";
 
@@ -121,7 +124,12 @@ test.each(["install", "enable", "action"])(
     const id = "card-demo";
     writeFileSync(
       join(folder, "plugin.json"),
-      JSON.stringify({ id, name: "Example", command: ["bun", "server.mjs"] })
+      JSON.stringify({
+        id,
+        name: "Example",
+        capabilities: ["actions"],
+        command: ["bun", "server.mjs"],
+      })
     );
     const pending = Promise.withResolvers<{ id: string }>();
     const entered = Promise.withResolvers<void>();
@@ -209,4 +217,36 @@ test("an asker can't dress a card as a plugin's: `plugin` is no field of an ask"
       plugin: { facts: [], id: "x", name: "Life" },
     }).error?.issues.some((issue) => issue.code === "unrecognized_keys")
   ).toBe(true);
+});
+
+test("plugin status shows a plain update sentence when capabilities are missing", async () => {
+  const { LIFE_STATE_DIR } = await import("../../core/paths");
+  const { mkdirSync } = await import("node:fs");
+  const pluginDir = join(LIFE_STATE_DIR, "plugins", "old-no-caps");
+  mkdirSync(pluginDir, { recursive: true });
+  writeFileSync(
+    join(pluginDir, "plugin.json"),
+    JSON.stringify({
+      command: ["bun", "server.mjs"],
+      id: "old-no-caps",
+      name: "Old Plugin",
+    })
+  );
+  const lines: string[] = [];
+  const write = spyOn(process.stdout, "write").mockImplementation((chunk) => {
+    lines.push(String(chunk));
+    return true;
+  });
+  try {
+    expect(await runCommander(buildPluginCommand, ["status"])).toBe(0);
+  } finally {
+    write.mockRestore();
+    rmSync(pluginDir, { force: true, recursive: true });
+  }
+  const output = lines.join("");
+  expect(output).toContain(
+    "old-no-caps  invalid  disabled  error: Update this plugin so it lists what it does."
+  );
+  expect(output).not.toContain("ZodError");
+  expect(output).not.toContain("invalid_type");
 });

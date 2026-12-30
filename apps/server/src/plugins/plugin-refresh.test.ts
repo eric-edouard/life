@@ -59,6 +59,7 @@ function fixture(id = "probe", version = "one", delay = 0) {
     JSON.stringify({
       id,
       name: id,
+      capabilities: ["actions", "events", "payments", "source", "tools"],
       command: ["bun", "server.mjs"],
       settings: fields,
       permissions: { secrets: ["PROBE_TEST_KEY"] },
@@ -128,6 +129,7 @@ test("command only, with day reads and events but no day annotation or unused ca
   const manifest = {
     id: "probe",
     name: "Probe",
+    capabilities: ["events"],
     command: ["bun"],
     events: ["day.closed"],
     permissions: { memoryRead: ["day"] },

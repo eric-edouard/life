@@ -20,7 +20,7 @@ import { pathInside } from "../core/path-inside";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { PluginId } from "../core/plugin-id";
 import { SOURCE_NAMES } from "../core/source-name";
-import { PluginManifest } from "./contract";
+import { PluginManifest, pluginManifestErrorOf } from "./contract";
 import { purgePendingPluginActions } from "./plugin-actions";
 import {
   withPluginLock,
@@ -56,9 +56,6 @@ export interface InstalledPluginInfo {
 const defaultPluginsDir = (): string => join(LIFE_STATE_DIR, "plugins");
 const statePathOf = (dir: string): string => join(dir, "state.json");
 const BUILTIN_IDS = new Set<string>(SOURCE_NAMES);
-
-const reasonOf = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
 
 function assertConfinedTarget(
   realRoot: string,
@@ -312,7 +309,7 @@ function inspectPluginEntry(
     const needsApproval = installId === undefined && pending === undefined;
     return {
       ...(manifest.appearance ? { appearance: manifest.appearance } : {}),
-      ...(manifest.capabilities ? { capabilities: manifest.capabilities } : {}),
+      capabilities: manifest.capabilities,
       ...(manifest.chat ? { chat: manifest.chat } : {}),
       ...(manifest.description !== undefined
         ? { description: manifest.description }
@@ -338,7 +335,7 @@ function inspectPluginEntry(
     return {
       dir: entryName,
       enabled: false,
-      error: reasonOf(error),
+      error: pluginManifestErrorOf(error),
       ...pendingFields,
     };
   }
@@ -456,9 +453,7 @@ export function installPluginFromDir(
       }
       return {
         ...(manifest.appearance ? { appearance: manifest.appearance } : {}),
-        ...(manifest.capabilities
-          ? { capabilities: manifest.capabilities }
-          : {}),
+        capabilities: manifest.capabilities,
         ...(manifest.chat ? { chat: manifest.chat } : {}),
         ...(manifest.description !== undefined
           ? { description: manifest.description }

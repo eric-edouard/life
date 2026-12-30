@@ -46,7 +46,7 @@ function formatPermissions(permissions: PluginManifest["permissions"]): string {
 }
 
 function formatCapabilities(
-  capabilities: PluginManifest["capabilities"]
+  capabilities: InstalledPluginInfo["capabilities"]
 ): string {
   return capabilities && capabilities.length > 0
     ? `  capabilities: [${capabilities.join(", ")}]`
