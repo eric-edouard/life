@@ -2,6 +2,8 @@ import { clock } from "../core/clock";
 import { codeAt } from "../core/git";
 import { hold } from "../core/lock";
 import { log } from "../core/log";
+import { log } from "../core/log";
+import { errorOf } from "../core/log-line";
 import { errorOf } from "../core/log-line";
 import { isOn } from "../core/outputs";
 import { LIFE_CODE_DIR } from "../core/paths";
@@ -86,7 +88,11 @@ export async function gateway(
   // A worker's files saved from a signed-in site live no longer than its browser, which died with the last gateway.
   await forgetSignInFiles();
   // Sweep any abandoned pending or revoking retained browser profiles left by a previous gateway run.
-  await sweepRetainedSessions();
+  try {
+    await sweepRetainedSessions();
+  } catch (error: unknown) {
+    log("run.error", { ...errorOf(error), step: "gateway.sweep-retained" });
+  }
   // The browser profile, cookies included, of a messaging sign-in that a stopped Life left.
   void forgetLeftSignIns();
   await startGateway.perform(onEvent);
