@@ -186,6 +186,7 @@ test("a page of hostile messages is read in no time", () => {
     "’A",
     "Aa-",
   ].map((bit) => `${`1 ${bit.repeat(1000)}`.slice(0, 998)}\n`.repeat(4));
+  hostile.push(`1 ${"a".repeat(991)}http\n`.repeat(4));
   const from = performance.now();
   for (const text of hostile.flatMap((t) =>
     Array.from({ length: 8 }, () => t)

@@ -85,7 +85,7 @@ const PATTERNS = [
 ].map((p) => new RegExp(p, "gu"));
 
 /** Links and mail addresses hold numbers and street words of their own. */
-const LINKS = /https?:\/\/\S+|\S+@\S+/gu;
+const LINKS = /https?:\/\/\S+|(?<!\S)[^\s@]+@\S+/gu;
 const DIGITS = /[0-9٠-٩]/u;
 const TRAILING = /[\s,]+$/u;
 
