@@ -11,6 +11,8 @@ import Observation
 @MainActor @Observable
 public final class ComposerStore<Attachment: Equatable> {
     private var slots: [ChatPageTarget: Slot] = [:]
+    /// The chat each page's composer sends into now, as it resolves it (a merged page has several).
+    public var destinations: [ChatPageTarget: ChatRef] = [:]
 
     @ObservationIgnored private var translations: [ChatPageTarget: Task<MCPError?, Never>] = [:]
 
@@ -178,12 +180,22 @@ public final class ComposerStore<Attachment: Equatable> {
         set { slots[chat] = newValue.isEmpty ? nil : newValue }
     }
 
+    /// Whether what he has here, sent, removes `draft`: his new message takes the place of every other one waiting for
+    /// the chat (the server's `isNewMessageDraft`). An edit of a message he sent, or of a reaction, removes nothing.
+    public func removes(_ draft: RequestForOwner.Draft, in chat: ChatPageTarget) -> Bool {
+        let slot = self[chat]
+        if case .editMessage = slot.target { return false }
+        return draft.isNewMessage && draft.channel != nil && draft.channel == destinations[chat]?.source
+            && (!slot.attachments.isEmpty
+                || slot.bubbles.contains { !$0.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
+    }
+
     /// The chats holding something.
     public var chats: Set<ChatPageTarget> { Set(slots.keys) }
 
     /// Another Life, or none: nothing of the last one's composers stays.
     public func startOver() {
         translations.values.forEach { $0.cancel() }
-        translations = [:]; slots = [:]
+        translations = [:]; slots = [:]; destinations = [:]
     }
 }

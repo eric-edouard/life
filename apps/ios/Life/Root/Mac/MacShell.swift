@@ -16,7 +16,7 @@ extension RootView {
             pairing: life.pairedLife, refresh: life.refreshIntegrations,
             root: { tab(for: $0) },
             detail: { page in
-                lifeEnvironment(DesktopPage(page: page, life: life, bottomBar: { bottomBar(under: $0) }))
+                lifeEnvironment(DesktopPage(page: page, life: life, bottomBar: { bottomBar(under: $0, review: $1) }))
             })
     }
 
@@ -34,7 +34,7 @@ extension Binding where Value == [OutsideThreadDoor.Shown] {
 private struct DesktopPage<BottomBar: View>: View {
     let page: OutsideThreadDoor.Shown
     let life: LifeStore
-    let bottomBar: (OutsideThreadDoor.Shown) -> BottomBar
+    let bottomBar: (OutsideThreadDoor.Shown, Binding<TranslationReview?>) -> BottomBar
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
@@ -42,11 +42,12 @@ private struct DesktopPage<BottomBar: View>: View {
             .id(page.id)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Palette.bg)
-            .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
-                if page.tab == .life, door.isLifeRootCovered, page.what.isFieldPage {
-                    bottomBar(page)
-                }
-            }
+            .modifier(
+                BarWithTranslationReview { review in
+                    if page.tab == .life, door.isLifeRootCovered, page.what.isFieldPage {
+                        bottomBar(page, review)
+                    }
+                })
             .environment(\.pageID, page.id)
             .environment(\.isTopLayer, door.isTopLayer(page.id, in: page.tab))
             .toastsUnderHeader()

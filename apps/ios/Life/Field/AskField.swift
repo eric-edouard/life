@@ -107,6 +107,8 @@ struct AskField: View {
     @Binding var attachments: [AskAttachment]
     /// The chat a chat page's files go into, which says what it can't take before they upload.
     var chat: ChatRef?
+    /// The network his words go on, or the one of the draft he changes: Send's colour, the edit's outline.
+    var look: ChatLook?
     /// Whether this send takes files: not his words into a matter's conversation, which takes words only.
     var canAttach = true
     /// Whether the attach menu offers "Current screen".
@@ -192,7 +194,8 @@ struct AskField: View {
         }
         switch draftEdit?.kind {
         case .byHand: return "Your message"
-        case .byWords: return "What should Life change?"
+        case .byWords:
+            return dynamicTypeSize.isAccessibilitySize ? "What to change?" : "What should Life change?"
         case .toWrite: return "What should it be about?"
         case .answeringCard: return "What should Life know?"
         case nil: break
@@ -233,7 +236,10 @@ struct AskField: View {
     }
 
     var body: some View {
-        ComposerGlass(isOverWords: liveVoiceSession?.isOpen == true) {
+        ComposerGlass(
+            isOverWords: liveVoiceSession?.isOpen == true,
+            outline: draftEdit?.isAnsweringCard == false ? look?.accent : nil
+        ) {
             if let session = liveVoiceSession {
                 let isLiveOpen = session.isOpen
                 LiveVoiceBarReveal(progress: isLiveOpen ? 1 : 0) {
@@ -305,7 +311,7 @@ struct AskField: View {
                 liveVoice: draftEdit == nil ? liveVoice : nil,
                 liveVoiceProblem: draftEdit == nil ? liveVoiceSession?.problem : nil,
                 dismissLiveVoiceProblem: { liveVoiceSession?.dismissProblem() },
-                translation: translation, act: act,
+                translation: translation, act: act, look: draftEdit == nil ? look : nil,
                 resetKey: "\(cards.pairing):\(draftKey ?? ""):\(resetSuffix)",
                 recoveryTarget: draftKey.map { "composer:draft:\($0)" } ?? owner.recoveryTargetKey,
                 textFieldID: draftEdit?.ref ?? "composer",
@@ -319,7 +325,8 @@ struct AskField: View {
                 },
                 startsTalking: startsTalking,
                 heldRun: dictationRun,
-                hasAttachments: !attachments.isEmpty && isAttaching
+                hasAttachments: !attachments.isEmpty && isAttaching,
+                isUnderBar: draftEdit != nil || messageTarget != nil
             )
             .identified(
                 draftEdit.map { edit in !edit.isByHand ? AID.askChange(edit.ref) : AID.askHandEdit(edit.ref) }

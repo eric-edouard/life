@@ -310,6 +310,14 @@ public final class Dictation {
     /// Claims `landed` once so shared composers mounted together (root + pushed page) never insert or send twice.
     public func claimLanded(_ landed: Landed, in destination: String? = nil) -> Bool {
         guard self.landed?.id == landed.id, lastConsumedLandedID != landed.id else { return false }
+        // Words said for a draft edit are never his own message, nor the other way round. Its audio stays recoverable.
+        if let destination, let recordingTarget, destination != recordingTarget, !destination.contains(":answer:"),
+            [destination, recordingTarget].contains(where: { $0.hasPrefix("composer:draft:") })
+        {
+            disarmSend()
+            self.landed = nil
+            return false
+        }
         // Opening an answer can coincide with completion. Without recovery, keep the only copy visible.
         if destination?.contains(":answer:") == true, recordingTarget?.contains(":answer:") != true {
             disarmSend()

@@ -26,6 +26,7 @@ import XCTest
         appears(text("Editing message 1 of 3"), "which message he writes in")
         poll("the first message in the field") { self.chatField.value as? String == "Perfect, see you there" }
         XCTAssertFalse(element(AID.askAnswer(Self.card, "send")).isEnabled, "the draft's Send waits for Done")
+        appears(saying("Table is at 8"), "the draft's last message")
         saying("Table is at 8").tap()
         appears(text("Editing message 3 of 3"), "the message he tapped")
         app.typeText(" Thanks!")
@@ -35,7 +36,8 @@ import XCTest
 
     private func savesHisWords() {
         poll("his words, one answer on the draft's card") {
-            self.answers().filter { ($0["options"] as? [String])?.isEmpty == true && $0["revise"] == nil }.count == 1
+            self.answers().filter { ($0["options"] as? [String])?.isEmpty == true && $0["revise"] as? String == "" }
+                .count == 1
         }
         XCTAssertTrue(sent.isEmpty, "saving sends nothing")
     }

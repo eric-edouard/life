@@ -9,6 +9,8 @@ struct DraftPill: ButtonStyle {
     var filled: ChatLook?
     /// A mark alone, in a circle: all but Send (the owner, 23 Dec 2026).
     var isRound: Bool = false
+    /// What it does is open in the field: filled, off or not.
+    var isOn: Bool = false
     /// A whole screen's answer, its label as wide as its place (`TranslationReviewOverlay`).
     var isLarge: Bool = false
     /// Running in place: keeps its exact size, place and colour with a centred spinner.
@@ -30,13 +32,14 @@ struct DraftPill: ButtonStyle {
                 }
             }
             .foregroundStyle(
-                isDone ? Palette.on : isActive ? filled?.text ?? Palette.fg : Palette.muted
+                isDone ? Palette.on : isOn ? Palette.bg : isActive ? filled?.text ?? Palette.fg : Palette.muted
             )
             .padding(.horizontal, isRound ? Metrics.Spacing.zero : Metrics.Spacing.content)
             .frame(minWidth: Metrics.chip, minHeight: isLarge ? Metrics.askDisc : Metrics.chip)
             .glassEffect(glass.interactive(isEnabled), in: .capsule)
             .glassEffectTransition(.materialize)
             .motion(Motion.standard, value: isEnabled)
+            .motion(Motion.standard, value: isOn)
             .motion(Motion.standard, value: isBusy)
             .motion(Motion.standard, value: isDone)
             // The room a round mark's target keeps around it, so every gap in the row is the same.
@@ -47,6 +50,7 @@ struct DraftPill: ButtonStyle {
 
     private var glass: Glass {
         if isDone { return .regular.tint(Palette.ok) }
+        if isOn { return .regular.tint(Palette.fg) }
         guard isBusy || isEnabled, let filled else { return .bar }
         return .regular.tint(filled.sentTint)
     }

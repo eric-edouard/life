@@ -543,6 +543,16 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   sparkle, then Send, the one word, filled in the network's colour. The trash removes this draft at once, with Undo for a few seconds; the reply stays
   owed and Life drafts there again only when they write or he asks. The pencil means he writes, the sparkle
   that Life does (his ask of 23 Dec 2026).
+  - With a chat draft waiting, in its chat and on its own page, the composer says "Message <name>" and sends his own message
+    (the owner's pick of 30 Dec 2026). While he writes one the draft fades, its Send leaves and its row says "Sending
+    yours removes this draft", at the same height; emptied, the draft is back as it was. A tap on a faded message
+    still opens it to edit, his own words kept. Sent, his message takes the
+    draft's place, and from the draft's page the chat opens on it. A reaction, an edit of a sent message or a draft on
+    another network stays. A mail draft's page keeps Life's field.
+  - Pencil or sparkle turns that composer into the draft's editor: a dashed outline, what is being edited, ✕, and a tick or a
+    sparkle in Send's place. Nothing typed or said there can go to the person. His own words wait and are back once it closes.
+    A draft that changes meanwhile is followed; one sent, removed or replaced ends the edit: "This draft is gone" (or
+    "changed"), "Your edit wasn’t sent.", with Copy.
   - Pencil, or a tap on a message: that one message is in the field, the draft stays where it is and follows his typing,
     the others a little dimmed. "Editing message 2 of 3" says which; a tap on another moves there and keeps what he
     wrote. The key is a tick: Done saves every message he changed to the card and sends nothing, then Send sends the

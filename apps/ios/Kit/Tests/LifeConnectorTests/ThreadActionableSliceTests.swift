@@ -353,7 +353,7 @@ private func parsedItem(_ json: String) throws -> RequestThreadItem {
     #expect(cards.editedWords(of: "dec_1", cardVersion: "v1")?.map(\.text) == ["Updated in thread"])
 
     // A newer revision arriving while editing keeps the owner's in-progress words over the updated cardVersion.
-    cards.draftShown("dec_1", words: ["Server revised"], cardVersion: "v2", isInLifesField: true)
+    cards.draftShown("dec_1", words: ["Server revised"], cardVersion: "v2")
     #expect(cards.draftEdit()?.cardVersion == "v2")
     #expect(cards.editedWords(of: "dec_1", cardVersion: "v2")?.map(\.text) == ["Updated in thread"])
 

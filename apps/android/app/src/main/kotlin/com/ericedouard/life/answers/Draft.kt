@@ -72,6 +72,9 @@ import java.time.Instant
     /** Its words, one per message it sends: the only reader of a draft's words. */
     val bubbleWords: List<String> get() = bubbles ?: listOfNotNull(text)
 
+    /** A new message, not a reaction nor an edit of a sent one: a message of his own into the chat takes its place. */
+    val isNewMessage: Boolean get() = reaction == null && replacesMessage == null
+
     /** Each bubble's translation, by `bubbleWords`' index. */
     val bubbleTranslations: List<String?>
         get() = bubbleWords.indices.map { if (bubbles == null) translation else translations?.getOrNull(it) }

@@ -5,7 +5,7 @@ import XCTest
 
     private var message: XCUIElement {
         app.descendants(matching: .any).matching(
-            NSPredicate(format: "identifier == %@ AND label == 'Message'", AID.chatComposer)
+            NSPredicate(format: "identifier == %@ AND label BEGINSWITH 'Message'", AID.chatComposer)
         ).firstMatch
     }
 
@@ -220,7 +220,7 @@ import XCTest
         Thread.sleep(forTimeInterval: 0.6)
         stop.tap()
         let draftField = app.descendants(matching: .any).matching(
-            NSPredicate(format: "label CONTAINS 'Ask Life to change this draft'")
+            NSPredicate(format: "label BEGINSWITH 'Message '")
         ).firstMatch
         poll("words land in draft request field") { draftField.value as? String == draftWords }
         XCTAssertFalse(app.keyboards.firstMatch.exists)
@@ -364,7 +364,7 @@ import XCTest
             // 3. Tapping the text area itself still opens the keyboard, and Clear / Send neighbours still work.
             if label == "RequestWithDraft" {
                 let reqField = app.descendants(matching: .any).matching(
-                    NSPredicate(format: "label CONTAINS 'Ask Life to change this draft'")
+                    NSPredicate(format: "label BEGINSWITH 'Message '")
                 ).firstMatch
                 appears(reqField, "draft request field")
                 reqField.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5)).tap()
