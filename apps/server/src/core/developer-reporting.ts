@@ -206,7 +206,9 @@ const runFailureOf = (step: unknown): z.infer<typeof Failures> => {
   if (step.startsWith("admin.")) return "admin_failed";
   if (
     step.startsWith("sign-in.") ||
-    step.startsWith("sign-in-browser.") ||
+    step.startsWith("browser-profiles.") ||
+    step.startsWith("kept-sign-ins.") ||
+    step.startsWith("site-browser.") ||
     step.startsWith("site-sign-in.")
   )
     return "sign_in_failed";
