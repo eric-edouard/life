@@ -345,10 +345,12 @@ test("writeVoiceServer has only its known importers", () => {
   ]);
 });
 
-// His yes on whose voice is his: setup's helper command alone, refused to an agent (OWNER_WRITES).
-test("confirmOwnerVoice has only the voice command", () => {
+// His yes on whose voice is his: setup's helper command and his paired phone's "That was me" on a refused wake,
+// refused to an agent (OWNER_WRITES).
+test("confirmOwnerVoice has only the voice command and confirmed-wake", () => {
   expect(importers(["confirmOwnerVoice"], "teach-owner-voice")).toEqual([
     "apps/server/src/host/commands/voice-command.ts",
+    "apps/server/src/host/watcher/spoken-ask/wake/confirmed-wake.ts",
   ]);
 });
 
