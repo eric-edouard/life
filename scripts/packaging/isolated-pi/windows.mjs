@@ -8,6 +8,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  writeFileSync,
 } from "node:fs";
 import { rm } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
@@ -47,6 +48,7 @@ export function launchWindowsPi({ modules, extension, supervisor, signal }) {
     runtime = join(root, "runtime");
   let child;
   try {
+    writeFileSync(join(root, "profile-name"), name, { flag: "wx" });
     mkdirSync(work);
     mkdirSync(runtime);
     execFileSync(
@@ -86,12 +88,16 @@ export function launchWindowsPi({ modules, extension, supervisor, signal }) {
   function stop() {
     if (stopping) return;
     stopping = true;
-    for (const stream of child.stdio.slice(0, 4)) stream?.destroy();
     control?.write("stop\n");
+    // EOF on stdin tells Pi to exit normally. Fence RPC writes immediately,
+    // but leave stdin open until the supervisor has stopped the job.
+    child.stdin?.cork();
+    for (const stream of child.stdio.slice(1, 4)) stream?.destroy();
     deadline = setTimeout(() => child.kill("SIGKILL"), 4000);
   }
   const done = new Promise((resolve, reject) => {
     child.once("error", reject);
+    child.once("exit", () => child.stdin?.destroy());
     control?.on("error", stop);
     control?.on("data", (chunk) => {
       if (record.length <= 100) record += chunk.toString();

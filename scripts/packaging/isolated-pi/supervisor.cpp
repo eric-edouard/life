@@ -1,6 +1,8 @@
 #define _WIN32_WINNT 0x0A00
 #include <windows.h>
 #include <aclapi.h>
+#include <sddl.h>
+#pragma comment(lib, "ole32.lib")
 #include <userenv.h>
 #include <io.h>
 #include <cstdio>
@@ -45,11 +47,22 @@ void report(HANDLE control, std::string line) {
 int wmain(int argc, wchar_t** argv) {
   if (argc != 3) return 1;
   HANDLE control = (HANDLE)_get_osfhandle(4);
+  bool created = false;
   try {
     require(GetFileType(control) == FILE_TYPE_PIPE);
     wstring root(argv[1]), runtime = root + L"\\runtime", work = root + L"\\scratch";
     PSID sid = nullptr;
-    require(SUCCEEDED(DeriveAppContainerSidFromAppContainerName(argv[2], &sid)));
+    require(CreateAppContainerProfile(argv[2], L"Life worker", L"Temporary workspace", nullptr, 0, &sid) == S_OK);
+    created = true;
+    PSID expected;
+    require(SUCCEEDED(DeriveAppContainerSidFromAppContainerName(argv[2], &expected)));
+    require(EqualSid(sid, expected));
+    FreeSid(expected);
+    LPWSTR text, folder;
+    require(ConvertSidToStringSidW(sid, &text));
+    require(SUCCEEDED(GetAppContainerFolderPath(text, &folder)));
+    LocalFree(text);
+    require(GetFileAttributesW(folder) != INVALID_FILE_ATTRIBUTES);
     grant(runtime, sid, GENERIC_READ | GENERIC_EXECUTE);
     grant(work, sid, GENERIC_READ | GENERIC_WRITE | FILE_TRAVERSE | DELETE);
 
@@ -110,11 +123,12 @@ int wmain(int argc, wchar_t** argv) {
     for (auto k : {L"TEMP", L"TMP", L"USERPROFILE"}) set(k, work);
     set(L"windir", windows);
     wstring exe = runtime + L"\\node.exe";
-    wstring command = L"\"" + exe + L"\" \"" + runtime +
+    wstring command = L"\"" + exe + L"\" --preserve-symlinks --preserve-symlinks-main \"" + runtime +
       L"\\node_modules\\@earendil-works\\pi-coding-agent\\dist\\bundle\\cli.js\""
       L" --mode rpc --offline --no-session --no-extensions --no-mcp --no-skills"
       L" --no-prompt-templates --no-themes --no-context-files --no-approve"
       L" --no-builtin-tools --extension \"" + runtime + L"\\extension.mjs\"";
+    require(GetFileAttributesW(exe.c_str()) != INVALID_FILE_ATTRIBUTES);
     PROCESS_INFORMATION process{};
     require(CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, TRUE,
       CREATE_NO_WINDOW | CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT,
@@ -139,24 +153,40 @@ int wmain(int argc, wchar_t** argv) {
     FreeSid(sid);
     if (!stopping(control)) require(ResumeThread(process.hThread) == 1);
     CloseHandle(process.hThread);
+    auto finish = [&](std::string outcome) {
+      CloseHandle(process.hProcess);
+      CloseHandle(job);
+      created = false;
+      HRESULT hr = DeleteAppContainerProfile(argv[2]);
+      if (hr != S_OK || GetFileAttributesW(folder) != INVALID_FILE_ATTRIBUTES ||
+          (GetLastError() != ERROR_FILE_NOT_FOUND && GetLastError() != ERROR_PATH_NOT_FOUND)) {
+        report(control, "cleanup " + std::to_string(hr));
+        return 1;
+      }
+      CoTaskMemFree(folder);
+      report(control, outcome);
+      return 0;
+    };
     for (;;) {
       DWORD state = WaitForSingleObject(process.hProcess, 25);
       if (state == WAIT_OBJECT_0) {
         DWORD code;
         require(GetExitCodeProcess(process.hProcess, &code));
-        report(control, "exited " + std::to_string(code));
-        return 0;
+        return finish("exited " + std::to_string(code));
       }
       require(state == WAIT_TIMEOUT);
       if (stopping(control)) {
         require(TerminateJobObject(job, 1));
         require(WaitForSingleObject(process.hProcess, 2500) == WAIT_OBJECT_0);
-        report(control, "terminated");
-        return 0;
+        return finish("terminated");
       }
     }
   } catch (int stage) {
     auto error = GetLastError();
+    if (created && DeleteAppContainerProfile(argv[2]) != S_OK) {
+      try { report(control, "cleanup failed after setup " + std::to_string(stage)); } catch (...) {}
+      return 1;
+    }
     try { report(control, "error " + std::to_string(stage) + " " + std::to_string(error)); }
     catch (...) {}
     return 1;

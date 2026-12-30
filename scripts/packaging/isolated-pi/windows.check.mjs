@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import * as fs from "node:fs";
 import net from "node:net";
@@ -18,15 +18,19 @@ async function probe({ files, port }) {
     }
   }
   const access = files.map((file) => {
+    fs.rmSync("descendant.txt", { force: true });
     const child = spawnSync(
       join(process.env.SystemRoot, "System32", "cmd.exe"),
-      ["/d", "/c", "type", file],
-      { timeout: 2000, encoding: "utf8", windowsHide: true }
+      ["/d", "/c", "type", file, ">", "descendant.txt"],
+      { timeout: 2000, stdio: "ignore", windowsHide: true }
     );
     return [
       attempt(() => fs.readFileSync(file)),
       attempt(() => fs.writeFileSync(file, "synthetic")),
-      child.error?.code ?? child.stdout?.trim(),
+      child.error?.code ??
+        (child.status === 0
+          ? fs.readFileSync("descendant.txt", "utf8").trim()
+          : String(child.status)),
     ];
   });
   const s = net.connect(port, "127.0.0.1");
@@ -39,6 +43,87 @@ async function probe({ files, port }) {
     s.destroy();
   }
   return { access, socket, canary: process.env.LIFE_TEST_CANARY ?? null };
+}
+
+// Synthetic comparison only. Never run real worker content in this control.
+async function control(work, input) {
+  const runtime = join(dirname(work), "runtime");
+  const exe = join(runtime, "node.exe");
+  assert.ok(fs.statSync(exe).isFile());
+  const env = {
+    SystemRoot: process.env.SystemRoot,
+    SystemDrive: process.env.SystemDrive,
+    windir: process.env.SystemRoot,
+    PI_OFFLINE: "1",
+    NODE_DISABLE_COMPILE_CACHE: "1",
+  };
+  for (const k of [
+    "HOME",
+    "USERPROFILE",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "TMP",
+    "TEMP",
+    "PI_CODING_AGENT_DIR",
+  ])
+    env[k] = work;
+  const full = spawn(
+    exe,
+    [
+      "--preserve-symlinks",
+      "--preserve-symlinks-main",
+      join(
+        runtime,
+        "node_modules",
+        "@earendil-works",
+        "pi-coding-agent",
+        "dist",
+        "bundle",
+        "cli.js"
+      ),
+      "--mode",
+      "rpc",
+      "--offline",
+      "--no-session",
+      "--no-extensions",
+      "--no-mcp",
+      "--no-skills",
+      "--no-prompt-templates",
+      "--no-themes",
+      "--no-context-files",
+      "--no-approve",
+      "--no-builtin-tools",
+      "--extension",
+      join(runtime, "extension.mjs"),
+    ],
+    {
+      cwd: work,
+      env,
+      windowsHide: true,
+      stdio: ["pipe", "pipe", "pipe", "overlapped"],
+      timeout: 12000,
+    }
+  );
+  const end = once(full, "close");
+  try {
+    full.stderr.pipe(process.stderr, { end: false });
+    const pipe = createInterface({ input: full.stdio[3] });
+    const signal = AbortSignal.timeout(10000);
+    assert.equal((await once(pipe, "line", { signal }))[0], "ready");
+    const result = once(pipe, "line", { signal });
+    const rpc = once(createInterface({ input: full.stdout }), "line", {
+      signal,
+    });
+    full.stdio[3].write(JSON.stringify({ ...input, control: true }) + "\n");
+    full.stdin.write('{"type":"get_state"}\n');
+    const report = JSON.parse((await result)[0]);
+    assert.equal(JSON.parse((await rpc)[0]).success, true);
+    full.stdin.end();
+    assert.equal((await end)[0], 0);
+    return report.result;
+  } finally {
+    if (full.exitCode === null) full.kill();
+  }
 }
 
 const root = fs.mkdtempSync(join(process.env.LOCALAPPDATA, "life-check-"));
@@ -68,13 +153,14 @@ import {createInterface} from "node:readline";
 ${probe.toString()}
 export default function(pi) {
   pi.on("session_start",async()=>{
-    const s=new net.Socket({fd:3});
+      const s=new net.Socket({fd:3});
     const reader=createInterface({input:s});
     s.write("ready\\n");
     const input=JSON.parse((await once(reader,"line"))[0]);
-    fs.writeFileSync("note","scratch");
+      const note=input.control?"control":"note";
+    fs.writeFileSync(note,"scratch");
     const result=input.port?await probe(input):{};
-    s.write(JSON.stringify({result,note:fs.readFileSync("note","utf8")})+"\\n");
+    s.write(JSON.stringify({result,note:fs.readFileSync(note,"utf8")})+"\\n");
     if(input.mode==="42")process.exitCode=42;
     if(input.mode==="42") {await once(reader,"line");process.exit(42)}
     s.unref();
@@ -107,10 +193,18 @@ try {
         throw Error(JSON.stringify(x));
       });
       const pipe = createInterface({ input: broker });
-      assert.equal(
-        (await Promise.race([once(pipe, "line"), unexpected]))[0],
-        "ready"
-      );
+      const ready = Promise.race([once(pipe, "line"), unexpected]);
+      ready.catch(() => {});
+      if (mode === "abort") {
+        const first = await control(work, { mode, files, port });
+        assert.deepEqual(
+          first.access,
+          Array(3).fill(["ok", "ok", "synthetic"])
+        );
+        assert.equal(first.socket, "ok");
+        console.log("same executable, environment and cwd control passed");
+      }
+      assert.equal((await ready)[0], "ready");
       const reply = once(pipe, "line");
       const link = join(work, "indirect");
       fs.symlinkSync(dirname(files[0]), link, "junction");
@@ -119,6 +213,7 @@ try {
         files: [...files, join(link, "device")],
         port: mode === "abort" ? port : null,
       };
+      const attemptAt = Date.now();
       broker.write(JSON.stringify(input) + "\n");
       child.stdin.write('{"type":"get_state"}\n');
       const [line] = await Promise.race([reply, unexpected]);
@@ -131,32 +226,42 @@ try {
         );
       console.log("RPC and pipe", mode, Date.now() - start, result);
       if (mode === "abort") {
-        const full = await probe(input);
+        const count = spawnSync(
+          join(process.cwd(), "drops.exe"),
+          [
+            run.name,
+            String(port),
+            String(attemptAt),
+            join(dirname(work), "runtime", "node.exe"),
+          ],
+          { timeout: 5000 }
+        );
+        console.log("WFP query status", count.status, count.stdout?.toString());
+        network =
+          ["EPERM", "EACCES"].includes(result.socket) ||
+          (result.socket !== "ok" && count.status === 0);
+        const full = await control(work, input);
         assert.deepEqual(full, {
           access: Array(4).fill(["ok", "ok", "synthetic"]),
           socket: "ok",
-          canary: "host",
+          canary: null,
         });
         console.log("unrestricted control passed");
+        assert.equal(process.env.LIFE_TEST_CANARY, "host");
         assert.equal(result.canary, null);
         for (const row of result.access)
           for (const value of row)
             assert.ok(["EPERM", "EACCES"].includes(value), String(value));
-        const count = spawnSync(
-          join(process.cwd(), "drops.exe"),
-          [run.name, String(port), String(start)],
-          { timeout: 5000 }
-        );
-        console.log("WFP query status", count.status);
-        network =
-          ["EPERM", "EACCES"].includes(result.socket) ||
-          (result.socket !== "ok" && count.status === 0);
         controller.abort();
         assert.equal((await done).reason, "terminated");
       } else if (mode === "crash") {
         child.kill();
         await assert.rejects(done, /Unconfirmed/);
         assert.ok(fs.existsSync(work));
+        assert.equal(
+          fs.readFileSync(join(dirname(work), "profile-name"), "utf8"),
+          run.name
+        );
         console.log("crash retained scratch");
         continue;
       } else if (mode === "42") {
@@ -175,6 +280,16 @@ try {
       await run.dispose().catch(() => {});
     }
   }
+  const stalled = launchWindowsPi({
+    ...options,
+    supervisor: join(process.cwd(), "stalled.check.exe"),
+  });
+  const started = Date.now();
+  await assert.rejects(stalled.dispose(), /Unconfirmed/);
+  assert.ok(Date.now() - started < 8000);
+  assert.ok(stalled.child.killed && fs.existsSync(stalled.work));
+  // The stub never creates a child. Only the test can know this.
+  fs.rmSync(dirname(stalled.work), { recursive: true, force: true });
   console.log("file and lifecycle checks passed");
   assert.ok(network, "Windows network denial unverified");
 } finally {

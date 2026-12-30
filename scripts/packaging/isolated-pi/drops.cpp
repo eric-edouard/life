@@ -6,11 +6,14 @@
 #include <fwpmu.h>
 #include <cstdio>
 int wmain(int argc, wchar_t** argv) {
-  if (argc != 4) return 1;
+  if (argc != 5) return 1;
   PSID sid;
   HANDLE engine, cursor;
   if (FAILED(DeriveAppContainerSidFromAppContainerName(argv[1], &sid))) return 2;
   if (FwpmEngineOpen0(nullptr, RPC_C_AUTHN_WINNT, nullptr, nullptr, &engine)) return 3;
+  FWP_BYTE_BLOB* app;
+  if (FwpmGetAppIdFromFileName0(argv[4], &app)) return 7;
+  unsigned drops = 0, target = 0;
   FWPM_NET_EVENT_ENUM_TEMPLATE0 query{};
   ULARGE_INTEGER start{};
   start.QuadPart = (_wtoi64(argv[3]) + 11644473600000ULL) * 10000;
@@ -23,13 +26,20 @@ int wmain(int argc, wchar_t** argv) {
     if (FwpmNetEventEnum2(engine, cursor, 128, &rows, &count)) return 5;
     for (UINT32 i = 0; i < count; ++i) {
       auto& h = rows[i]->header;
-      if (rows[i]->type == FWPM_NET_EVENT_TYPE_CLASSIFY_DROP &&
+      if (rows[i]->type != FWPM_NET_EVENT_TYPE_CLASSIFY_DROP) continue;
+      ++drops;
+      if (
           h.ipVersion == FWP_IP_VERSION_V4 && h.ipProtocol == IPPROTO_TCP &&
-          h.remoteAddrV4 == 0x7f000001 && h.remotePort == _wtoi(argv[2]) &&
-          h.packageSid && EqualSid(h.packageSid, sid)) return 0;
+          h.remoteAddrV4 == 0x7f000001 && h.remotePort == _wtoi(argv[2])) {
+        ++target;
+        bool matched = h.packageSid ? EqualSid(h.packageSid, sid) :
+          h.appId.size == app->size && app->size && !memcmp(h.appId.data, app->data, app->size);
+        if (matched) return 0;
+      }
     }
     if (rows) FwpmFreeMemory0((void**)&rows);
     if (count < 128) break;
   }
+  printf("WFP drops=%u target=%u\n", drops, target);
   return 6;
 }
