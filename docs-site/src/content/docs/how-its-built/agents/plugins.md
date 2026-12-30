@@ -58,7 +58,7 @@ Passing `--yes` enables the plugin in `state.json` without a card. A folder plac
 
 ## Capabilities
 
-If `capabilities` is present in `plugin.json`, Life rejects a plugin that registers a capability it did not list. The calls `host.submitCard`, `host.setAnnotation`, `host.deleteAnnotation`, and `host.setPillBlock` always require their matching capability in `plugin.json`.
+Every `plugin.json` must list a non-empty `capabilities` array; Life skips a plugin without it and asks to update it. Life rejects a plugin that registers a capability it did not list. The calls `host.submitCard`, `host.setAnnotation`, `host.deleteAnnotation`, and `host.setPillBlock` always require their matching capability in `plugin.json`.
 
 | Capability | What it connects to |
 | --- | --- |

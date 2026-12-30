@@ -63,6 +63,7 @@ describe("plugin-state lifecycle", () => {
     const markerPath = join(makeTempDir(), "should-not-run.txt");
     const src = makeSourcePlugin(
       {
+        capabilities: ["tools"],
         command: ["bun", "index.mjs"],
         id: "lifecycle-demo",
         name: "Lifecycle Demo",
@@ -84,6 +85,7 @@ export default { id: "lifecycle-demo", name: "Lifecycle Demo" };
     const installed = installPluginFromDir(src, { dir: pluginsDir });
     expect(installed.installId).toBeString();
     expect(installed).toEqual({
+      capabilities: ["tools"],
       dir: "lifecycle-demo",
       enabled: true,
       hasCommand: true,
@@ -110,6 +112,7 @@ export default { id: "lifecycle-demo", name: "Lifecycle Demo" };
     writeFileSync(
       join(src, "plugin.json"),
       JSON.stringify({
+        capabilities: ["tools"],
         command: ["bun", "index.mjs"],
         id: "lifecycle-demo",
         name: "Lifecycle Demo v2",
@@ -125,6 +128,7 @@ export default { id: "lifecycle-demo", name: "Lifecycle Demo" };
     const markerPath = join(makeTempDir(), "loaded.txt");
     const src = makeSourcePlugin(
       {
+        capabilities: ["tools"],
         command: ["bun", "index.mjs"],
         id: "lifecycle-toggle",
         name: "Lifecycle Toggle",
@@ -167,6 +171,7 @@ process.stdin.once("data",()=>console.log(JSON.stringify({id:1,result:{ id: "lif
     const dataRoot = makeTempDir();
     const src = makeSourcePlugin(
       {
+        capabilities: ["payments"],
         command: ["bun", "server.mjs"],
         id: "lifecycle-sub",
         name: "Lifecycle Subprocess",
@@ -207,6 +212,7 @@ process.stdin.once("data",()=>console.log(JSON.stringify({id:1,result:{ id: "lif
     const pluginsDir = makeTempDir();
     const bankSrc = makeSourcePlugin(
       {
+        capabilities: ["payments"],
         command: ["bun", "index.mjs"],
         id: "example-bank",
         name: "Example Bank",
@@ -223,7 +229,12 @@ process.stdin.once("data",()=>console.log(JSON.stringify({id:1,result:{ id: "lif
     expect(installed.id).toBe("example-bank");
 
     const notesSrc = makeSourcePlugin(
-      { command: ["bun", "index.mjs"], id: "notes", name: "Fake Notes" },
+      {
+        capabilities: ["source"],
+        command: ["bun", "index.mjs"],
+        id: "notes",
+        name: "Fake Notes",
+      },
       { "index.mjs": "export default { id: 'notes', name: 'Fake Notes' };" }
     );
     expect(() => installPluginFromDir(notesSrc, { dir: pluginsDir })).toThrow(
@@ -238,6 +249,7 @@ process.stdin.once("data",()=>console.log(JSON.stringify({id:1,result:{ id: "lif
     writeFileSync(evilPath, "export default {};\n");
 
     const traversalSrc = makeSourcePlugin({
+      capabilities: ["tools"],
       command: ["../evil.mjs"],
       id: "evil-traversal",
       name: "Evil Traversal",
@@ -248,6 +260,7 @@ process.stdin.once("data",()=>console.log(JSON.stringify({id:1,result:{ id: "lif
     expect(existsSync(join(pluginsDir, "evil-traversal"))).toBe(false);
 
     const symlinkSrc = makeSourcePlugin({
+      capabilities: ["tools"],
       command: ["./link.mjs"],
       id: "evil-symlink",
       name: "Evil Symlink",
@@ -262,6 +275,7 @@ process.stdin.once("data",()=>console.log(JSON.stringify({id:1,result:{ id: "lif
   test("a failed force copy revokes the existing installation before replacing any files", () => {
     const dir = makeTempDir();
     const src = makeSourcePlugin({
+      capabilities: ["tools"],
       id: "copy-demo",
       name: "Demo",
       command: ["bun", "server.mjs"],
@@ -283,6 +297,7 @@ process.stdin.once("data",()=>console.log(JSON.stringify({id:1,result:{ id: "lif
     const markerPath = join(pluginsDir, "should-not-run.txt");
     const src = makeSourcePlugin(
       {
+        capabilities: ["tools"],
         command: ["bun", "index.mjs"],
         id: "corrupt-state-probe",
         name: "Probe",
@@ -309,6 +324,7 @@ export default { id: "corrupt-state-probe", name: "Probe" };`,
     const markerB = join(makeTempDir(), "ran-b.txt");
     const srcA = makeSourcePlugin(
       {
+        capabilities: ["tools"],
         command: ["bun", "index.mjs"],
         id: "pending-alpha",
         name: "Pending Alpha",
@@ -321,6 +337,7 @@ process.stdin.once("data",()=>console.log(JSON.stringify({id:1,result:{ id: "pen
     );
     const srcB = makeSourcePlugin(
       {
+        capabilities: ["tools"],
         command: ["bun", "index.mjs"],
         id: "pending-beta",
         name: "Pending Beta",
@@ -513,6 +530,7 @@ test("setPluginEnabled refuses symlinked, replaced-symlink, and invalid plugin f
   writeFileSync(
     join(outside, "plugin.json"),
     JSON.stringify({
+      capabilities: ["tools"],
       command: ["bun", "index.mjs"],
       id: "sym-plug",
       name: "Symlink Plugin",
@@ -539,6 +557,7 @@ test("setPluginEnabled refuses symlinked, replaced-symlink, and invalid plugin f
   writeFileSync(
     join(mismatchDir, "plugin.json"),
     JSON.stringify({
+      capabilities: ["tools"],
       command: ["bun", "index.mjs"],
       id: "other-id",
       name: "Mismatch",
@@ -557,6 +576,7 @@ test("setPluginEnabled refuses symlinked, replaced-symlink, and invalid plugin f
   writeFileSync(
     join(swappedDir, "plugin.json"),
     JSON.stringify({
+      capabilities: ["tools"],
       command: ["bun", "index.mjs"],
       id: "swapped-plug",
       name: "Swapped",

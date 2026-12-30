@@ -21,7 +21,18 @@ import {
 } from "../payments/backend";
 import type { PaymentsBackend } from "../payments/contract";
 import { Unit } from "../records/unit";
-import { closePlugins, loadPlugins, registeredPluginTools } from "./loader";
+import {
+  MISSING_CAPABILITIES_MESSAGE,
+  PluginManifest,
+  pluginManifestErrorOf,
+} from "./contract";
+import { dispatchPluginHostCall, parsePillUpdate } from "./host-rpc";
+import {
+  assertDeclaredCapabilities,
+  closePlugins,
+  loadPlugins,
+  registeredPluginTools,
+} from "./loader";
 
 const createdDirs: string[] = [];
 
@@ -109,7 +120,12 @@ describe("LifePlugin v1 & payments registry", () => {
     writePlugin(
       root,
       "acme-bank",
-      { command: ["bun", "index.mjs"], id: "acme-bank", name: "Acme Bank" },
+      {
+        capabilities: ["payments"],
+        command: ["bun", "index.mjs"],
+        id: "acme-bank",
+        name: "Acme Bank",
+      },
       "index.mjs",
       rpcServer(`
 if(req.method==="payments.between"){const {from,to}=req.params;return reply(req.id,[ { account: " Acme Checking DE89370400440532013000 extra-long-suffix-for-clipping-test ", amount: -12.5, category: "coffee", currency: "EUR", date: from, eur: -12.5, id: "acme_1", merchant: "Corner Cafe", note: "latte " + to, paidAt: "2026-10-14T08:15:00+02:00", spending: true, }, ]);}
@@ -152,7 +168,12 @@ return reply(req.id,{
     writePlugin(
       root,
       "bad-rows",
-      { command: ["bun", "index.mjs"], id: "bad-rows", name: "Bad Rows" },
+      {
+        capabilities: ["payments"],
+        command: ["bun", "index.mjs"],
+        id: "bad-rows",
+        name: "Bad Rows",
+      },
       "index.mjs",
       rpcServer(`
 if(req.method==="payments.between"){const {from,to}=req.params;return reply(req.id,[{ id: "broken", amount: "not-a-number" }]);}
@@ -197,6 +218,7 @@ return reply(req.id,{
     writeFileSync(
       join(traversalDir, "plugin.json"),
       JSON.stringify({
+        capabilities: ["tools"],
         command: ["../outside.mjs"],
         id: "path-traversal",
         name: "Traversal",
@@ -210,6 +232,7 @@ return reply(req.id,{
     writeFileSync(
       join(symlinkDir, "plugin.json"),
       JSON.stringify({
+        capabilities: ["tools"],
         command: ["./index.mjs"],
         id: "symlink-escape",
         name: "Symlink Escape",
@@ -222,7 +245,12 @@ return reply(req.id,{
     writePlugin(
       root,
       "spoof-dir",
-      { command: ["bun", "index.mjs"], id: "other-id", name: "Spoof" },
+      {
+        capabilities: ["tools"],
+        command: ["bun", "index.mjs"],
+        id: "other-id",
+        name: "Spoof",
+      },
       "index.mjs",
       `export default { id: "other-id", name: "Spoof" };`
     );
@@ -232,7 +260,12 @@ return reply(req.id,{
     writePlugin(
       root,
       "dup-pay",
-      { command: ["bun", "index.mjs"], id: "dup-pay", name: "Fake Dup Pay" },
+      {
+        capabilities: ["payments"],
+        command: ["bun", "index.mjs"],
+        id: "dup-pay",
+        name: "Fake Dup Pay",
+      },
       "index.mjs",
       rpcServer(`
 if(req.method==="payments.between"){const {from,to}=req.params;return reply(req.id,[]);}
@@ -261,7 +294,12 @@ return reply(req.id,{
     writePlugin(
       root,
       "throws-on-load",
-      { command: ["bun", "index.mjs"], id: "throws-on-load", name: "Throws" },
+      {
+        capabilities: ["tools"],
+        command: ["bun", "index.mjs"],
+        id: "throws-on-load",
+        name: "Throws",
+      },
       "index.mjs",
       `throw new Error("boom during import");`
     );
@@ -271,6 +309,7 @@ return reply(req.id,{
     writeFileSync(
       join(outsidePlugin, "plugin.json"),
       JSON.stringify({
+        capabilities: ["tools"],
         command: ["bun", "index.mjs"],
         id: "symlink-dir",
         name: "Symlink Dir",
@@ -313,7 +352,12 @@ describe("LifePlugin v1 data source SDK", () => {
     writePlugin(
       root,
       "acme-notes",
-      { command: ["bun", "index.mjs"], id: "acme-notes", name: "Acme Notes" },
+      {
+        capabilities: ["source"],
+        command: ["bun", "index.mjs"],
+        id: "acme-notes",
+        name: "Acme Notes",
+      },
       "index.mjs",
       rpcServer(`
 if(req.method==="source.newest")return reply(req.id,{at:"2026-10-14T08:15:00Z"});
@@ -425,6 +469,7 @@ return reply(req.id,{
       root,
       "spoof-source",
       {
+        capabilities: ["source"],
         command: ["bun", "index.mjs"],
         id: "spoof-source",
         name: "Spoof Source",
@@ -462,7 +507,12 @@ return reply(req.id,{
     writePlugin(
       root,
       "bad-events",
-      { command: ["bun", "index.mjs"], id: "bad-events", name: "Bad Events" },
+      {
+        capabilities: ["source"],
+        command: ["bun", "index.mjs"],
+        id: "bad-events",
+        name: "Bad Events",
+      },
       "index.mjs",
       rpcServer(`
 return reply(req.id,{
@@ -486,7 +536,12 @@ return reply(req.id,{
     writePlugin(
       root,
       "notes",
-      { command: ["bun", "index.mjs"], id: "notes", name: "Fake Notes" },
+      {
+        capabilities: ["source"],
+        command: ["bun", "index.mjs"],
+        id: "notes",
+        name: "Fake Notes",
+      },
       "index.mjs",
       rpcServer(`
 return reply(req.id,{
@@ -544,6 +599,7 @@ describe("LifePlugin out-of-process stdio JSON-RPC host", () => {
       root,
       "sub-bank",
       {
+        capabilities: ["payments"],
         command: ["bun", "server.mjs"],
         id: "sub-bank",
         name: "Sub Bank",
@@ -598,7 +654,12 @@ if (req.method === "payments.readSync") reply(req.id, { error: null, okAt: "2026
     writePlugin(
       root,
       "sub-notes",
-      { command: ["bun", "server.mjs"], id: "sub-notes", name: "Sub Notes" },
+      {
+        capabilities: ["source"],
+        command: ["bun", "server.mjs"],
+        id: "sub-notes",
+        name: "Sub Notes",
+      },
       "server.mjs",
       rpcServer(`
 if (req.method === "initialize") {
@@ -625,7 +686,12 @@ if (req.method === "source.newest") reply(req.id, { at: "2026-10-16T09:00:00Z" }
     writePlugin(
       root,
       "sub-spoof",
-      { command: ["bun", "server.mjs"], id: "sub-spoof", name: "Sub Spoof" },
+      {
+        capabilities: ["source"],
+        command: ["bun", "server.mjs"],
+        id: "sub-spoof",
+        name: "Sub Spoof",
+      },
       "server.mjs",
       rpcServer(`
 if (req.method === "initialize") {
@@ -688,6 +754,7 @@ if (req.method === "initialize") {
       root,
       "sub-hung",
       {
+        capabilities: ["tools"],
         command: ["bun", "hang.mjs"],
         id: "sub-hung",
         name: "Sub Hung",
@@ -702,6 +769,7 @@ if (req.method === "initialize") {
     writeFileSync(
       join(traversalDir, "plugin.json"),
       JSON.stringify({
+        capabilities: ["tools"],
         command: ["../outside.sh"],
         id: "sub-traversal",
         name: "Sub Traversal",
@@ -727,6 +795,7 @@ if (req.method === "initialize") {
       root,
       "sub-respawn",
       {
+        capabilities: ["payments"],
         command: ["bun", "server.mjs"],
         id: "sub-respawn",
         name: "Sub Respawn",
@@ -813,6 +882,7 @@ for await (const chunk of Bun.stdin.stream()) {
       root,
       "sub-backoff",
       {
+        capabilities: ["tools"],
         command: ["bun", "server.mjs"],
         id: "sub-backoff",
         name: "Sub Backoff",
@@ -967,6 +1037,7 @@ if (req.method === "tools.call") {
       root,
       "sub-epipe",
       {
+        capabilities: ["payments"],
         command: ["bun", "server.mjs"],
         id: "sub-epipe",
         name: "Sub Epipe",
@@ -1010,5 +1081,190 @@ for await (const line of rl) {
       skipped: [],
     });
     await expect(payments()?.readSync()).rejects.toThrow(/exited unexpectedly/);
+  });
+
+  test("refuses a manifest without capabilities that returns payments without blocking valid plugins", async () => {
+    const root = makeTempDir();
+    writePlugin(
+      root,
+      "no-caps",
+      {
+        command: ["bun", "server.mjs"],
+        id: "no-caps",
+        name: "No Caps",
+      },
+      "server.mjs",
+      rpcServer(`
+if (req.method === "initialize") {
+  return reply(req.id, {
+    id: "no-caps",
+    name: "No Caps",
+    payments: {
+      integration: {
+        privacy: "Local.",
+        requirements: [],
+        value: { ask: "a", answer: "b" },
+      },
+    },
+  });
+}
+`)
+    );
+    writePlugin(
+      root,
+      "good-one",
+      {
+        capabilities: ["tools"],
+        command: ["bun", "server.mjs"],
+        id: "good-one",
+        name: "Good One",
+      },
+      "server.mjs",
+      rpcServer(`
+if (req.method === "initialize") {
+  return reply(req.id, {
+    id: "good-one",
+    name: "Good One",
+    tools: [{ description: "Ping.", name: "ping" }],
+  });
+}
+if (req.method === "tools.call") return reply(req.id, "ok");
+`)
+    );
+
+    const res = await loadPlugins(root);
+    expect(res.loaded).toEqual(["good-one"]);
+    expect(res.skipped).toHaveLength(1);
+    expect(res.skipped[0]?.dir).toBe("no-caps");
+    expect(res.skipped[0]?.reason).toBe(MISSING_CAPABILITIES_MESSAGE);
+    expect(payments()).toBeUndefined();
+  });
+
+  test("allows or refuses every declared capability input class", async () => {
+    const base = {
+      command: ["bun", "server.mjs"],
+      id: "cap-check",
+      name: "Cap Check",
+    };
+
+    // Missing field and empty list are refused with the plain message.
+    for (const bad of [base, { ...base, capabilities: [] }]) {
+      const parsed = PluginManifest.safeParse(bad);
+      expect(parsed.success).toBe(false);
+      expect(pluginManifestErrorOf(parsed.error)).toBe(
+        MISSING_CAPABILITIES_MESSAGE
+      );
+    }
+
+    // In-process assertDeclaredCapabilities allows listed and refuses unlisted.
+    const toolsManifest = PluginManifest.parse({
+      ...base,
+      capabilities: ["tools"],
+    });
+    expect(() =>
+      assertDeclaredCapabilities(toolsManifest, {
+        id: "cap-check",
+        name: "Cap Check",
+        tools: [],
+      })
+    ).not.toThrow();
+    expect(() =>
+      assertDeclaredCapabilities(toolsManifest, {
+        id: "cap-check",
+        name: "Cap Check",
+        payments: stubBackend(),
+      })
+    ).toThrow("undeclared capability: payments");
+
+    // live_voice alone is allowed (and skipped before usual registration); mixed is refused.
+    const liveVoiceRoot = makeTempDir();
+    writePlugin(
+      liveVoiceRoot,
+      "voice-only",
+      { ...base, capabilities: ["live_voice"], id: "voice-only" },
+      "server.mjs",
+      `throw new Error("must not execute");`
+    );
+    expect(await loadPlugins(liveVoiceRoot)).toEqual({
+      loaded: ["voice-only"],
+      skipped: [],
+    });
+    expect(
+      PluginManifest.safeParse({
+        ...base,
+        capabilities: ["live_voice", "tools"],
+      }).success
+    ).toBe(false);
+
+    // chat with its block is allowed; without its block or without the capability is refused.
+    const chatBlock = {
+      model: "example-model",
+      secret: "CHAT_KEY",
+      url: "https://example.com/v1",
+    };
+    expect(
+      PluginManifest.safeParse({
+        capabilities: ["chat"],
+        chat: chatBlock,
+        id: "side-chat",
+        name: "Side chat",
+        permissions: { secrets: ["CHAT_KEY"] },
+      }).success
+    ).toBe(true);
+    expect(
+      PluginManifest.safeParse({
+        capabilities: ["chat"],
+        id: "side-chat",
+        name: "Side chat",
+        permissions: { secrets: ["CHAT_KEY"] },
+      }).success
+    ).toBe(false);
+    expect(
+      PluginManifest.safeParse({
+        ...base,
+        capabilities: ["tools"],
+        chat: chatBlock,
+        permissions: { secrets: ["CHAT_KEY"] },
+      }).success
+    ).toBe(false);
+
+    // annotations and pill host calls require their capabilities (and chat for openChat).
+    const annDataRoot = makeTempDir();
+    await expect(
+      dispatchPluginHostCall(
+        "cap-check",
+        undefined,
+        "host.setAnnotation",
+        { entity: { id: "m1", kind: "matter" }, label: "Note" },
+        ["tools"],
+        annDataRoot
+      )
+    ).rejects.toThrow("annotations capability not declared");
+    expect(
+      await dispatchPluginHostCall(
+        "cap-check",
+        undefined,
+        "host.setAnnotation",
+        { entity: { id: "m1", kind: "matter" }, label: "Note" },
+        ["annotations"],
+        annDataRoot
+      )
+    ).toMatchObject({ ok: true });
+    expect(() =>
+      parsePillUpdate(["tools"], { block: { headline: "Hi" } })
+    ).toThrow("pill capability not declared");
+    expect(parsePillUpdate(["pill"], { block: { headline: "Hi" } })).toEqual({
+      headline: "Hi",
+    });
+    expect(() =>
+      parsePillUpdate(["pill"], {
+        block: { action: "openChat", headline: "Hi" },
+      })
+    ).toThrow("chat capability not declared");
+    expect(
+      parsePillUpdate(["pill", "chat"], {
+        block: { action: "openChat", headline: "Hi" },
+      })
+    ).toEqual({ action: "openChat", headline: "Hi" });
   });
 });

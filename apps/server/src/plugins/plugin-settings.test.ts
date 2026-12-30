@@ -194,6 +194,7 @@ describe("plugin-settings read/write/reset & row projection", () => {
     writeFileSync(
       join(pluginDir, "plugin.json"),
       JSON.stringify({
+        capabilities: ["tools"],
         command: ["bun", "index.mjs"],
         id: "acme",
         name: "Acme",
@@ -207,14 +208,14 @@ describe("plugin-settings read/write/reset & row projection", () => {
     const rows = listPluginSettingRows(pluginsDir, dataRoot);
     expect(rows).toEqual([
       {
-        caption: "Installed plugin.",
+        caption: "tools",
         control: { kind: "switch" },
         default: false,
         info: {
           default: "false",
           effect: "Enables or disables this plugin.",
           title: "Acme",
-          what: "Installed plugin.",
+          what: "tools",
         },
         isChanged: true,
         key: "plugin.acme._enabled",
@@ -534,6 +535,29 @@ describe("plugin-settings read/write/reset & row projection", () => {
     const missingDir = join(pluginsDir, "missing-manifest");
     mkdirSync(missingDir, { recursive: true });
 
+    // 4. Missing or empty capabilities -> plain update sentence, never a raw schema error.
+    const noCapsDir = join(pluginsDir, "no-caps");
+    mkdirSync(noCapsDir, { recursive: true });
+    writeFileSync(
+      join(noCapsDir, "plugin.json"),
+      JSON.stringify({
+        command: ["bun", "index.mjs"],
+        id: "no-caps",
+        name: "No Caps",
+      })
+    );
+    const emptyCapsDir = join(pluginsDir, "empty-caps");
+    mkdirSync(emptyCapsDir, { recursive: true });
+    writeFileSync(
+      join(emptyCapsDir, "plugin.json"),
+      JSON.stringify({
+        capabilities: [],
+        command: ["bun", "index.mjs"],
+        id: "empty-caps",
+        name: "Empty Caps",
+      })
+    );
+
     const summaries = listSettingsPlugins(pluginsDir, secretsDir);
     const byId = new Map(summaries.map((s) => [s.id, s]));
 
@@ -565,5 +589,19 @@ describe("plugin-settings read/write/reset & row projection", () => {
       name: "missing-manifest",
     });
     expect(byId.get("missing-manifest")?.error).not.toContain(pluginsDir);
+    expect(byId.get("no-caps")).toEqual({
+      error: "Update this plugin so it lists what it does.",
+      id: "no-caps",
+      isEnabled: false,
+      isPendingApproval: false,
+      name: "no-caps",
+    });
+    expect(byId.get("empty-caps")).toEqual({
+      error: "Update this plugin so it lists what it does.",
+      id: "empty-caps",
+      isEnabled: false,
+      isPendingApproval: false,
+      name: "empty-caps",
+    });
   });
 });
