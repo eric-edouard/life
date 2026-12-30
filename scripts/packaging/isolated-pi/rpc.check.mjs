@@ -61,7 +61,14 @@ for (const first of ["isolated", "ordinary"])
     );
     const spawns = tracingChannel("child_process.spawn").start;
     const times = new Map();
-    const record = ({ process }) => times.set(process, performance.now());
+    const record = ({ process: child }) => {
+      if (
+        !win ||
+        child.spawnfile !==
+          join(process.env.SystemRoot, "System32", "icacls.exe")
+      )
+        times.set(child, performance.now());
+    };
     spawns.subscribe(record);
     t.after(() => spawns.unsubscribe(record));
     let launches = 0,
@@ -69,11 +76,13 @@ for (const first of ["isolated", "ordinary"])
       worker,
       revoked = false,
       calls = 0;
+    const staging = Promise.withResolvers();
     const isolated = {
-      launch(signal) {
+      async launch(signal) {
         launches++;
+        staging.resolve();
         worker = win
-          ? launchWindowsPi({
+          ? await launchWindowsPi({
               modules: join(assets, "node_modules"),
               supervisor: join(assets, "supervisor.exe"),
               extension: join(assets, "extension.mjs"),
@@ -163,7 +172,7 @@ for (const first of ["isolated", "ordinary"])
         hold: (pid) =>
           Effect.sync(() => {
             held.push(pid);
-            started.resolve();
+            if (!win || first !== "ordinary") started.resolve();
           }),
       });
       const state = yield* conn.request({ type: "get_state" });
@@ -174,6 +183,23 @@ for (const first of ["isolated", "ordinary"])
       yield* turn(conn);
       const cold = performance.now();
       yield* turn(conn);
+      if (win && first === "ordinary" && label === "ordinary") {
+        const baseline = performance.now() - cold;
+        started.resolve();
+        yield* Effect.promise(() => staging.promise);
+        const during = performance.now();
+        yield* turn(conn);
+        assert.equal(
+          worker,
+          undefined,
+          "Full response must arrive during staging"
+        );
+        console.log(
+          "ordinary baseline/during",
+          baseline,
+          performance.now() - during
+        );
+      }
       console.log(
         label,
         "setup/ready/cold/warm",
@@ -224,6 +250,9 @@ test(
     };
     for (const mode of [
       "throw",
+      "reject",
+      "cancel",
+      "late",
       "pid",
       "hold",
       "signal",
@@ -238,6 +267,7 @@ test(
       const held = Promise.withResolvers(),
         pending = Promise.withResolvers(),
         exited = Promise.withResolvers();
+      const staging = Promise.withResolvers();
       const isolated = {
         cleanupFailed() {
           failures++;
@@ -245,6 +275,20 @@ test(
         },
         launch(signal) {
           if (mode === "throw") throw Error("launch failure");
+          if (mode === "reject") return Promise.reject(new Error("setup"));
+          if (mode === "cancel") {
+            held.resolve();
+            return new Promise((_, reject) =>
+              signal.addEventListener(
+                "abort",
+                () => {
+                  aborted = true;
+                  reject(signal.reason);
+                },
+                { once: true }
+              )
+            );
+          }
           const stdin = new PassThrough(),
             stdout = new PassThrough(),
             stderr = new PassThrough();
@@ -255,7 +299,7 @@ test(
             pending.resolve();
             return write(...args);
           };
-          return {
+          const result = {
             child: {
               pid: mode === "pid" ? undefined : 123,
               stdin,
@@ -280,6 +324,17 @@ test(
               return exited.promise;
             },
           };
+          if (mode !== "late") return result;
+          held.resolve();
+          return new Promise((resolve) =>
+            signal.addEventListener(
+              "abort",
+              () => {
+                setImmediate(() => resolve(result));
+              },
+              { once: true }
+            )
+          );
         },
       };
       const connect = makePiRpcConnection({
@@ -293,13 +348,13 @@ test(
       });
       await run(
         Effect.gen(function* () {
-          if (mode === "hold") {
+          if (["hold", "cancel", "late"].includes(mode)) {
             const fiber = yield* Effect.forkChild(Effect.scoped(connect));
             yield* Effect.promise(() => held.promise);
             yield* Fiber.interrupt(fiber);
             return;
           }
-          if (["pid", "throw"].includes(mode)) {
+          if (["pid", "throw", "reject"].includes(mode)) {
             assert.ok(yield* Effect.isFailure(connect));
             return;
           }
@@ -312,8 +367,12 @@ test(
           else assert.ok(yield* Effect.isFailure(c.exited));
         }).pipe(Effect.provideService(Spawner.ChildProcessSpawner, spy))
       );
-      assert.equal(calls, mode === "throw" ? 0 : 1, mode);
-      assert.equal(aborted, mode !== "throw", mode);
+      assert.equal(
+        calls,
+        ["throw", "reject", "cancel"].includes(mode) ? 0 : 1,
+        mode
+      );
+      assert.equal(aborted, !["throw", "reject"].includes(mode), mode);
       assert.equal(eof, false, mode);
       assert.equal(
         failures,

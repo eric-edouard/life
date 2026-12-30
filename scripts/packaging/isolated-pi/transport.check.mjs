@@ -94,7 +94,13 @@ test("Pi provider and tool round trip", { timeout: 100000 }, async (t) => {
   writeFileSync(canary, secret);
   const spawns = tracingChannel("child_process.spawn").start;
   const launches = new Map();
-  const record = ({ process }) => launches.set(process, performance.now());
+  const record = ({ process: child }) => {
+    if (
+      process.platform !== "win32" ||
+      child.spawnfile !== join(process.env.SystemRoot, "System32", "icacls.exe")
+    )
+      launches.set(child, performance.now());
+  };
   spawns.subscribe(record);
   t.after(() => spawns.unsubscribe(record));
   for (const mode of ["success", "continuation", "refuse", "revoke"]) {
@@ -102,7 +108,7 @@ test("Pi provider and tool round trip", { timeout: 100000 }, async (t) => {
     const started = performance.now();
     const run =
       process.platform === "win32"
-        ? launchWindowsPi({
+        ? await launchWindowsPi({
             modules: join(import.meta.dirname, "node_modules"),
             supervisor: join(import.meta.dirname, "supervisor.exe"),
             extension,

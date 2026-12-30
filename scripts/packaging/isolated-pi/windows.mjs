@@ -1,75 +1,85 @@
-import { spawn, execFileSync } from "node:child_process";
+import { spawn, execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
-  copyFileSync,
-  cpSync,
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { rm } from "node:fs/promises";
+  copyFile,
+  cp,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
+import { promisify } from "node:util";
 
 import { selectionOf } from "./selection.mjs";
 
-function regular(path) {
-  if (!isAbsolute(path) || !lstatSync(path).isFile())
-    throw Error("Invalid runtime file");
+async function regular(path) {
+  if (!isAbsolute(path) || !(await lstat(path)).isFile())
+    throw new Error("Invalid runtime file");
   return path;
 }
 
-function stagePackage(modules, target, name) {
+async function stagePackage(modules, target, name, staging) {
   const from = join(modules, name);
   if (
-    !lstatSync(from).isDirectory() ||
-    JSON.parse(readFileSync(regular(join(from, "package.json")), "utf8"))
-      .name !== name
+    !(await lstat(from)).isDirectory() ||
+    JSON.parse(
+      await readFile(await regular(join(from, "package.json")), "utf8")
+    ).name !== name
   )
-    throw Error("Unexpected worker package");
-  cpSync(from, join(target, "node_modules", name), {
+    throw new Error("Unexpected worker package");
+  await cp(from, join(target, "node_modules", name), {
     recursive: true,
-    filter(path) {
-      const stat = lstatSync(path);
+    async filter(path) {
+      staging.throwIfAborted();
+      const stat = await lstat(path);
       if (!stat.isDirectory() && !stat.isFile())
-        throw Error("Unsupported worker asset");
+        throw new Error("Unsupported worker asset");
       return true;
     },
   });
 }
 
-export function launchWindowsPi({
+export async function launchWindowsPi({
   modules,
   extension,
   supervisor,
   model,
   signal,
+  stagingMs = 30000,
 }) {
   signal?.throwIfAborted();
-  if (process.platform !== "win32") throw Error("Windows required");
+  if (process.platform !== "win32") throw new Error("Windows required");
   selectionOf(model);
-  regular(supervisor);
+  const setupDeadline = AbortSignal.timeout(stagingMs);
+  const staging = signal
+    ? AbortSignal.any([signal, setupDeadline])
+    : setupDeadline;
+  await regular(supervisor);
+  staging.throwIfAborted();
   const name = "Life.Worker." + randomUUID();
-  const root = mkdtempSync(join(process.env.LOCALAPPDATA, "life-worker-"));
+  const root = await mkdtemp(join(process.env.LOCALAPPDATA, "life-worker-"));
   const work = join(root, "scratch"),
     runtime = join(root, "runtime");
   let child;
   try {
-    writeFileSync(join(root, "profile-name"), name, { flag: "wx" });
-    mkdirSync(work);
-    mkdirSync(runtime);
-    execFileSync(
+    await writeFile(join(root, "profile-name"), name, { flag: "wx" });
+    await mkdir(work);
+    await mkdir(runtime);
+    await promisify(execFile)(
       join(process.env.SystemRoot, "System32", "icacls.exe"),
       [work, "/setintegritylevel", "(OI)(CI)L"],
-      { timeout: 5000, windowsHide: true }
+      { timeout: 5000, windowsHide: true, signal: staging }
     );
-    copyFileSync(regular(process.execPath), join(runtime, "node.exe"));
-    copyFileSync(regular(extension), join(runtime, "extension.mjs"));
+    staging.throwIfAborted();
+    await copyFile(await regular(process.execPath), join(runtime, "node.exe"));
+    staging.throwIfAborted();
+    await copyFile(await regular(extension), join(runtime, "extension.mjs"));
     for (const pkg of ["@earendil-works/pi-coding-agent", "jiti"])
-      stagePackage(modules, runtime, pkg);
-    regular(
+      await stagePackage(modules, runtime, pkg, staging);
+    await regular(
       join(
         runtime,
         "node_modules",
@@ -79,7 +89,7 @@ export function launchWindowsPi({
         "cli.js"
       )
     );
-    signal?.throwIfAborted();
+    staging.throwIfAborted();
     child = spawn(
       supervisor,
       model === undefined ? [root, name] : [root, name, model],
@@ -91,7 +101,15 @@ export function launchWindowsPi({
       }
     );
   } catch (error) {
-    rmSync(root, { recursive: true, force: true });
+    try {
+      await rm(root, { recursive: true, force: true, maxRetries: 3 });
+    } catch (cause) {
+      const failure = new Error("Unconfirmed Windows staging cleanup", {
+        cause,
+      });
+      failure.name = "WorkerCleanupError";
+      throw failure;
+    }
     throw error;
   }
   const [, , , broker, control] = child.stdio;

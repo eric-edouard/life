@@ -131,7 +131,7 @@
     {
       "file": "0020-isolated-pi-rpc.patch",
       "purpose": "Use a host-owned process and its teardown for isolated Pi RPC. Remove when upstream supports supplying an isolated process.",
-      "sha256": "212706ead2d8870b9f3b1432064b5357706b739a01ae2a168ea5367e2161e619"
+      "sha256": "c2e721bc9e95d8e949a917a3b72fe771dd0c3dbb92bd31a8a814d953f7c78432"
     }
   ],
   "production": {

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { tracingChannel } from "node:diagnostics_channel";
 import { once } from "node:events";
 import * as fs from "node:fs";
 import net from "node:net";
@@ -132,14 +133,49 @@ const options = {
 process.env.LIFE_TEST_CANARY = "host";
 let network = false;
 try {
-  assert.throws(
+  await assert.rejects(
     () => launchWindowsPi({ ...options, signal: AbortSignal.abort() }),
     { name: "AbortError" }
   );
+  const stagingRoot = fs.mkdtempSync(join(root, "staging-"));
+  const home = process.env.LOCALAPPDATA;
+  const controller = new AbortController();
+  const spawns = tracingChannel("child_process.spawn").start;
+  let supervisors = 0;
+  const record = ({ process: child }) => {
+    if (child.spawnfile === options.supervisor) supervisors++;
+  };
+  const watcher = fs.watch(stagingRoot, { recursive: true }, (_, path) => {
+    if (path?.endsWith("runtime\\node.exe")) controller.abort();
+  });
+  spawns.subscribe(record);
+  try {
+    process.env.LOCALAPPDATA = stagingRoot;
+    await assert.rejects(
+      launchWindowsPi({ ...options, stagingMs: 1 }),
+      (error) =>
+        error.name === "TimeoutError" || error.cause?.name === "TimeoutError"
+    );
+    assert.deepEqual(fs.readdirSync(stagingRoot), []);
+    await assert.rejects(
+      launchWindowsPi({ ...options, signal: controller.signal }),
+      { name: "AbortError" }
+    );
+    assert.equal(controller.signal.aborted, true);
+    assert.deepEqual(fs.readdirSync(stagingRoot), []);
+    assert.equal(supervisors, 0);
+  } finally {
+    watcher.close();
+    spawns.unsubscribe(record);
+    process.env.LOCALAPPDATA = home;
+  }
   for (const mode of ["abort", "normal", "42", "crash"]) {
     const controller = new AbortController();
     const start = Date.now();
-    const run = launchWindowsPi({ ...options, signal: controller.signal });
+    const run = await launchWindowsPi({
+      ...options,
+      signal: controller.signal,
+    });
     const { child, broker, done, work } = run;
     console.log("staged", mode, Date.now() - start);
     child.stderr.pipe(process.stderr, { end: false });
@@ -249,7 +285,7 @@ try {
       await run.dispose().catch(() => {});
     }
   }
-  const stalled = launchWindowsPi({
+  const stalled = await launchWindowsPi({
     ...options,
     supervisor: join(process.cwd(), "stalled.check.exe"),
   });
