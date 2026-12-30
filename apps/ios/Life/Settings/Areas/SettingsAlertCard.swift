@@ -63,8 +63,7 @@ extension SettingsAlert {
         case .accessGone:
             Words(title: "Life can’t read your messages", line: "Your computer took back Full Disk Access.")
         case .backupStopped:
-            let backupWords = Self.backupWords(for: backup)
-            return Words(title: backupWords.title, line: backupWords.line, wayOut: "Go without")
+            backupAlertWords(for: backup)
         case .signedOut(_, let name, _):
             Words(
                 title: "\(name) is signed out", line: "Its messages don’t reach Life.", wayOut: "Stop using \(name)")
@@ -73,6 +72,11 @@ extension SettingsAlert {
         case .stepStopped(_, let name, let about):
             Words(title: "\(name) stopped working", line: about ?? "It worked before.")
         }
+    }
+
+    private func backupAlertWords(for step: ListedSetupStep?) -> Words {
+        let backupWords = Self.backupWords(for: step)
+        return Words(title: backupWords.title, line: backupWords.line, wayOut: "Go without")
     }
 }
 
@@ -212,7 +216,6 @@ struct SettingsAlertCard: View {
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(Toasts.self) private var toasts
-    @Environment(CaptureStore.self) private var capture: CaptureStore?
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(ThreadRequests.self) private var requests
     @Environment(\.dynamicTypeSize) private var size
@@ -228,7 +231,7 @@ struct SettingsAlertCard: View {
     var body: some View {
         let window = alert.windowWaiting(in: settings.value)
         let backup = settings.value?.setupSteps?.first { $0.id == "backup" }
-        let pendant = capture?.pairedKind ?? CaptureStore.pairedKind
+        let pendant = CaptureStore.pairedKind
         let words = alert.words(
             lastSeen: requests.readConfirmedAt, window: window, didNotHold: repairs.didNotHold(alert, now: .now),
             backup: backup, pendant: pendant)
