@@ -64,7 +64,7 @@ The picked purchase card, Life's own reading of seller, item and total, and the 
 ### 3. The purchase card (server)
 
 - A `purchase` need and one `pays` option, asked only by a worker, on its own open assignment at full power, while it holds a shopping browser (section 4) at the shop's checkout.
-- The worker gives the item, variant and quantity, each as the exact words the order summary shows, the amount in minor units, its currency, the total exactly as the page writes it, and the pay button's reference. Life reads the rest itself. The seller is the page's host. The item, its chosen variant and its quantity must sit in one line of the order summary, the one the worker names; words found elsewhere on the page do not count. When Life cannot tie them together, it hands over. That total must be visible on the shop's own page and read as exactly that amount and currency; a text Life cannot read one way only is refused. The button must be visible and enabled, and any amount on it must be the total.
+- The worker gives the item, variant and quantity, each as the exact words the order summary shows, the amount in minor units, its currency, the total exactly as the page writes it, and the pay button's reference. Life reads the rest itself. The seller is the page's host. The item, its chosen variant and its quantity must sit in one line of the order summary, the one the worker names; words found elsewhere on the page do not count. When Life cannot tie them together, it hands over. That total must be visible on the shop's own page and read as exactly that amount and currency; a text Life cannot read one way only is refused. The smallest visible element with those exact words is the row, whatever its tag. A second priced sibling must be a known fee, discount, shipping, subtotal or matching total. Every labelled total must agree. A delivery offer outside the summary does not count. Life knows total, fee and confirmation words in English, French, German, Spanish and Italian. Unrecognised evidence means a hand-over before entry and an uncertain result after it. The button must be visible and enabled. Its words are unrestricted, but any amount on it must be the one approved total.
 - Life keeps the address, the total, the button's words, every amount of money the page shows, and its own picture of the checkout with field values hidden. All of it is part of the card's version.
 - The deadline is the browser's own end at the latest.
 - Answered only by `POST /purchase` from his phone's app over the Mac link. Never `answer_request_for_owner`, silence, words, an agent, the main session or a connected app.
@@ -74,7 +74,7 @@ The picked purchase card, Life's own reading of seller, item and total, and the 
 - A shopping browser is Life's own browser with a fresh profile and nobody signed in. The worker finds the item, fills the cart and his delivery details, and reaches checkout there. No account means no saved card, so nothing it presses can charge one.
 - Guest checkout is the normal route: one purchase card, no sign-in card.
 - When the shop needs his account, his login is filled by Life from the Vault, on his Face ID, in that same browser. From that moment the worker never acts or reads in it again: he finishes with his hands (section 7).
-- Code still refuses the worker's click or Enter on a control whose words hold an amount, or while a card field shows: an order "pay later" is a commitment too.
+- A priced link to the same shop may open a product. Enter checks the focused control alone for a price. Code still refuses the worker's click or Enter on a control whose words hold an amount, or while a card field shows: an order "pay later" is a commitment too.
 - Known limits, stated in `SECURITY.md`: an order button with no amount and no card asked is not recognised by code, and the agent's instructions forbid it. Interactive sign-in cards made for other work keep today's powers. An agent with his computer's own browser is outside this guard, as today.
 
 ### 5. Paying (server, `pay-by-his-word.ts`)
@@ -82,20 +82,21 @@ The picked purchase card, Life's own reading of seller, item and total, and the 
 1. One payment at a time on the computer. Take the browser from the worker, for good.
 2. Check again: card version, deadline, assignment, power, address, the item's words, total, button and the page's amounts. Any difference: nothing is filled, the card says why, the worker may ask a new one.
 3. Under the owner requests' cross-process lock, check every earlier attempt, then record his answer and this attempt together (shop, item, amount, currency, time, card's last four digits), flushed to disk. This comes before any card value reaches the browser, since a page may charge as soon as a field is full. If the write fails, nothing is filled.
-4. Fill the card, in the shop's own page or a frame of a payment company on a short list in code. Frame, address and focus are checked before each value and the value's place after it.
-5. Check step 2 again. A difference closes the browser without a click, and the attempt reads `unknown`.
+4. Fill the card, in the shop's own page or a frame of a payment company on a short list in code. Life checks the address before each value. It focuses, verifies and inserts on the named element in one synchronous call in its isolated world. Fill card uses the same insertion. Both check the value’s place afterwards.
+5. Wait half a second after entry and check step 2 again. A difference closes the browser without a click, and the attempt reads `unknown`.
 6. Click pay once. Never again, whatever happens.
 7. Outcomes: `paid` only when the checkout is gone and the shop shows a confirmation; `bankCheck` while his bank app is asked, up to ten minutes; everything else `unknown` ("May have been paid"), a page that says the card was refused included.
 8. An attempt with no outcome, or a bank check cut by a restart or the ten minutes, reads `unknown`.
 
 An unsettled attempt (no result, `bankCheck` or `unknown`) blocks the same amount and currency at that seller across cards and assignments. A hand-over has no verified amount, so it blocks every purchase at that seller and any unsettled attempt there blocks a hand-over. A pending bank check must end first. After an uncertain result only the owner's answer in the phone or Mac app on a card from the same assignment settles the named attempt. Either “I paid” or “Didn't pay” settles it. No words, page, time, dismissal, restart or closed window settle it. A refusal names the blocking browser id and explains how to ask for that answer.
 
-After the first card value, no page text, address or picture leaves the browser. The worker gets a receipt made of fields: seller, item, amount, outcome and the order reference, taken only when it is short, visible, and holds no card value.
+After the first card value, no page text, address or picture leaves the browser. The worker gets a receipt made of fields: seller, item, amount, currency and outcome. The order number comes from the confirmation mail alone.
 
 ### 6. Frames
 
-- Shopping browsers load frames of the listed payment companies from the start, since a checkout that failed to load does not recover. No card value exists in the browser then.
-- Any other site's frame or page, a bank's included, is never opened by code: before the click it goes to his hands (section 7), after it the attempt reads `unknown`.
+- Any HTTPS subframe may load. Automatic entry goes only to the shop’s origin or a listed payment origin, checked on the field’s own frame. Before the click the top page must stay on the shop.
+- After the one click another HTTPS page may open. A top page away from the shop or a newly visible foreign frame means `bankCheck`. Life never reads or acts inside that page or frame. Only confirmation on the original shop origin proves payment. Stop after ten minutes with `unknown`.
+- On a locked Mac the shopping browser uses Chromium’s `--disable-frame-rate-limit` to keep visibility observations running. A hidden, covered, faded or off-screen number field still fails the check.
 - Proven on 31 December 2026 in Life's own browser with a made-up card: typing into a nested frame of another site works over the pipe, with frames in their own process (attached sessions) and in the page's process (isolated worlds).
 
 ### 7. His hands, when checkout is hard
@@ -136,7 +137,7 @@ Not taken, with reasons:
 
 Allowed: his phone over the Mac link, the open card at its version, the asking worker's live checkout, unchanged total.
 
-Refused: an agent, main session, connector or Mac link absent; a card asked by anyone but a worker; a read-only turn; a changed version, address, total or button; a hidden or disabled button; a total that reads as another amount or currency, or as two amounts; a second submit, a second device, a retry after `unknown` on this or another card, assignment or restart; the attempt's write failing; a note, silence, Undo and a generic answer; the Mac app; zero and three decimal currencies and an amount readable two ways; a worker's click or Enter at a checkout; a kept sign-in; another item at the same price; a page that charges as a field fills; a receipt field holding a card value; a page that claims refusal; a hand-over with the computer locked, the screen setting off, the worker still reading, his closing without an answer, and an automatic click after it; a frame of a host not on the list; focus moved to another field; a top page that leaves the shop; a worker's read or act during payment and its act after; a deadline passed; the browser closed.
+Refused: an agent, main session, connector or Mac link absent; a card asked by anyone but a worker; a read-only turn; a changed version, address, total or button; a hidden or disabled button; a total that reads as another amount or currency, or as two amounts; a second submit, a second device, a retry after `unknown` on this or another card, assignment or restart; the attempt's write failing; a note, silence, Undo and a generic answer; the Mac app; zero and three decimal currencies and an amount readable two ways; a worker's click or Enter at a checkout; a kept sign-in; another item at the same price; a page that charges as a field fills; a receipt field holding a card value; a page that claims refusal; a hand-over with the computer locked, the screen setting off, the worker still reading, his closing without an answer, and an automatic click after it; card entry in a frame of a host not on the list; focus moved to another field; a top page that leaves the shop before the click; a worker's read or act during payment and its act after; a deadline passed; the browser closed.
 
 Secrets: a made-up number, code, expiry and name appear in no response, error, log, record or read of the page.
 
@@ -147,6 +148,10 @@ Secrets: a made-up number, code, expiry and name appear in no response, error, l
 - A hand-over end to end on the synthetic shop: a hosted checkout and a bank code, card filled from the phone, screen words empty of it.
 - Pictures of each changed screen in light, dark and large text.
 - One real purchase he approves.
+
+### Browser proof
+
+Set `LIFE_CHECKOUT_BROWSER` to the absolute path of Life’s Chrome for Testing executable. Run `LIFE_OWNER_DATA_DIR=$(mktemp -d) LIFE_STATE_DIR=$(mktemp -d) LIFE_CHECKOUT_MODE=synthetic tools/heavy.sh bun test scripts/e2e/browser/pay.test.ts`. Use `durability` for the real approval and failed write. The explicit online modes load Stripe with its published test key. `stripe` uses the minimised payment form, `single` the card line, `headless` the payment form without a window and `tapped` the split fields after hand-over on an unlocked Mac. Only a local click is counted. No payment intent is created.
 
 ## Files that must follow
 

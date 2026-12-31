@@ -293,7 +293,7 @@ detail, madeBy, at}`); read by nothing since (docs/architecture.md, "Details"). 
 
 ## requests-for-owner.jsonl
 
-An `answered` line can carry `purchase` (browser id, assignment, seller, kind, plus item, minor units, currency and last four digits for automatic attempts) or `purchaseReport` (browser id and the owner's paid or not-paid answer). `purchase-handed` records a direct hand-over before any question, keyed by browser id. `purchase-result` names the request and carries `paid`, `bankCheck` or `unknown` and optionally an order reference. The gateway ends interrupted attempts as unknown on startup. These are additive lines. Existing records need no conversion.
+An `answered` line can carry `purchase` (browser id, assignment, seller, kind, plus item, minor units, currency and last four digits for automatic attempts) or `purchaseReport` (browser id and the owner's paid or not-paid answer). `purchase-handed` records a direct hand-over before any question, keyed by browser id. `purchase-result` names the request and carries `paid`, `bankCheck` or `unknown`. The gateway ends interrupted attempts as unknown on startup. These are additive lines. Existing records need no conversion.
 
 Requests for the owner: a question an agent puts to him (`memory/owner-requests/submitted-requests.ts`; each line's shape in `memory/owner-requests/submitted-request-events.ts`), append-only, one synchronous line each,
 outside the lock, schemaVersion 3, by `kind`:
