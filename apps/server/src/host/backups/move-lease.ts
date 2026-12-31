@@ -75,6 +75,15 @@ export function isPidAlive(pid: number): boolean {
 
 const stagingIn = (machineDir: string) => join(machineDir, "move-staging");
 
+/** One folder Windows still holds open must not keep the others. */
+function forgetOne(folder: string): void {
+  try {
+    rmSync(folder, { force: true, recursive: true });
+  } catch (error) {
+    log("run.error", { ...errorOf(error), step: "move.staging.left" });
+  }
+}
+
 /** Deletes what a move that crashed left unpacked: each folder is named after the process that made it. Never throws. */
 export function forgetMoveStaging(machineDir = MACHINE_DIR): void {
   const root = stagingIn(machineDir);
@@ -82,7 +91,7 @@ export function forgetMoveStaging(machineDir = MACHINE_DIR): void {
     for (const name of existsSync(root) ? readdirSync(root) : []) {
       const pid = Number(name.split("-")[0]);
       if (!(pid > 0 && isPidAlive(pid))) {
-        rmSync(join(root, name), { force: true, recursive: true });
+        forgetOne(join(root, name));
       }
     }
   } catch (error) {

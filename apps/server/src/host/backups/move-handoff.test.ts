@@ -144,10 +144,15 @@ describe("encrypted move-only handoff (relay transfer + OAuth + OpenRouter key)"
     expect(Object.keys(payload.oauth?.refresh ?? {})).toEqual(["hash-claude"]);
 
     // Fake restic round-trip for snapshotMoveHandoff -> unpackMoveHandoffFromRepo.
+    const machineDir = makeTemp("life-handoff-machine-");
+    const inMoveStaging = expect.stringContaining(
+      join(machineDir, "move-staging", String(process.pid))
+    );
     const fakeExec: typeof exec = (cmd) => {
       const op = cmd[1];
       if (op === "backup") {
         const stagingDir = cmd.at(-1) ?? "";
+        expect(stagingDir).toEqual(inMoveStaging);
         cpSync(stagingDir, join(repoStore, "snap-handoff-1"), {
           recursive: true,
         });
@@ -181,6 +186,7 @@ describe("encrypted move-only handoff (relay transfer + OAuth + OpenRouter key)"
       }
       if (op === "restore") {
         const target = cmd[cmd.indexOf("--target") + 1] ?? "";
+        expect(target).toEqual(inMoveStaging);
         cpSync(
           join(repoStore, "snap-handoff-1"),
           join(target, "tmp", "handoff"),
@@ -205,6 +211,7 @@ describe("encrypted move-only handoff (relay transfer + OAuth + OpenRouter key)"
 
     const snapId = await snapshotMoveHandoff({
       env: { RESTIC_PASSWORD: "k", RESTIC_REPOSITORY: repoStore },
+      machineDir,
       payload,
       resticBin: "restic",
       runExec: fakeExec,
@@ -213,6 +220,7 @@ describe("encrypted move-only handoff (relay transfer + OAuth + OpenRouter key)"
 
     const unpacked = await unpackMoveHandoffFromRepo({
       env: { RESTIC_PASSWORD: "k", RESTIC_REPOSITORY: repoStore },
+      machineDir,
       resticBin: "restic",
       runExec: fakeExec,
     });
