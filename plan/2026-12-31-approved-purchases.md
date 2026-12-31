@@ -2,7 +2,7 @@
 
 Created: 2026-12-31
 Updated: 2026-12-31
-Branch: t3/approved-ticket-purchase
+Branch: t3/purchase-card
 Work-Outcome: The owner approves one purchase on his phone and Life pays that seller that total once, with proof back in Life.
 
 ## Goal
@@ -28,21 +28,23 @@ One approval covers one purchase: that seller, that item, up to that total. The 
 
 ## Order of delivery
 
-1. **Hand-over first.** The AI shops signed out, one purchase card, he opens the page on his phone, fills from the Vault, presses Pay himself, and says how it ended. Sections 1 to 4, 7 and the attempt record of section 5. This is an assisted purchase, not yet the goal.
-2. **Life pays after his one approval.** Sections 5 and 6, once the first purchase worked. This is the goal.
+1. **Hand-over first.** The AI shops signed out, one purchase card, he opens the page on his phone, fills from the Vault, presses Pay himself, and says how it ended. Sections 1, 2, 4 and 7. This is an assisted purchase, not yet the goal.
+2. **Life pays after his one approval.** Sections 3, 5 and 6, once the first purchase worked. This is the goal.
 
 ### State, 31 December 2026
 
 - Landed: the shopping browser and its hand-over (#6821, `af20d40c33`). Not tried yet: a real shop, a phone, a second display.
 - His pick on `dec_2846ec8dff54` (31 Dec 2026): A, "One sentence", with every other state drawn there. The words are in section 7.
 - Landed: cards kept on both phones, brought from a password app or typed, in Your Vault (`VaultPage`), and import offered on a sign-in card with no login (#6827, `b6a72a2fdf`). The Mac app keeps none. Nothing reads a whole card yet.
-- Branch `t3/purchase-fill`: "Fill card", his pick A on `dec_64d707d177c4` (One tap): `card-field.ts` finds the page's own card fields, both phones have the key. Shown in Life's browser with no window on 13 made-up checkouts (another site's frame, a frame per field, the shop's own form; nothing into a hidden, faded, off-screen or covered form, nor when two numbers are asked). `bun run e2e:browser-sessions` shows it after a real hand-over: a payment company's frame, a covered field, part by part, and nothing once he left the screen. Not tried: a real shop, a real phone.
+- Landed: "Fill card", his pick A on `dec_64d707d177c4` (One tap) (#6849, `bfbcd48486`): `card-field.ts` finds the page's own card fields, both phones have the key. `bun run e2e:browser-sessions` shows it after a real hand-over: a payment company's frame, a covered field, part by part, and nothing once he left the screen.
+- Tried on real Stripe forms, 31 December 2026: a one-page local shop with Stripe's published sample key and test card, in a shopping browser handed over. The payment form and the single card line fill in one tap, in about half a second, and Stripe calls the card complete. With number, expiry and code each in a frame of their own, one tap fills nothing (Chrome does not call the number's frame fully visible) and the way part by part fills all three. Not tried: a charge, a real shop's whole checkout, a real phone.
+- The first purchase waits for a computer release and a phone build that hold #6849.
 
 ### What the first purchase uses
 
 `life browser` (#6765) already is the signed-out browser of section 4, so the first purchase adds only `start --shop` (a hidden window), `hand` (one way to him) and the agent's instructions. The card is an ordinary "See my computer" card with "I paid" and "Didn't pay", and "Fill card" types his card into the page.
 
-Left for the next pieces: his picked purchase card and Life's own reading of seller, item and total, the durable attempt that code enforces. Until then "never buy it twice" is an instruction, not code. Windows waits: there "Remember the screen" can't tell this browser from his own Chrome.
+The picked purchase card, Life's own reading of seller, item and total, and the attempt that code enforces come with "Life pays" (P07): on a hand-over he reads the total and presses Pay himself, so a second card there would only repeat the page. Until then "never buy it twice" is an instruction, not code. P07 is built meanwhile and lands after the first purchase worked, with what that purchase showed. Windows waits: there "Remember the screen" can't tell this browser from his own Chrome.
 
 ## Approach
 
@@ -105,7 +107,7 @@ One way out for everything Life cannot do surely, instead of a rule per case: a 
 - "Fill card" on that screen, after Face ID, types his card into the fields the page names as a card's (`autocomplete`), or, when it can't tell them, the part he chose into the field he tapped (his pick A, One tap, 31 December 2026). It goes to `POST /computer-screen/card`, his phone's app over the Mac link only and only for the view it has open, and from there through the browser's own pipe, checked right before and after. Never through the screen's keyboard, which types into whatever window is in front. The card's values are in no clipboard.
 - The worker can ask for the hand-over at any time before paying, by its own judgment. Code asks for it when a check in section 5 cannot be settled before the click.
 - While he holds it, https pages of any site may load there, the top page included, since a hosted checkout and a bank page live elsewhere. It ends with his Done, his closing it, or the browser's end.
-- The attempt is recorded before the hand-over. He says how it ended: paid, or not paid. With no answer it reads `unknown`, and blocks as in section 5.
+- From P07 on, the attempt is recorded before the hand-over. He says how it ended: paid, or not paid. With no answer it reads `unknown`, and blocks as in section 5.
 - Never after an automatic click: a page that comes back may offer Pay again. Then only his bank's own app can finish it; anything else reads `unknown`. By hand or automatic is settled before any card value is released.
 - Needs his computer unlocked and `host.screenOnPhone` on. Locked: the card offers the unlock that exists. Off: the card says so.
 - Life's own browser joins the apps "Remember the screen" never reads, before any card is typed there.
@@ -154,7 +156,7 @@ Secrets: a made-up number, code, expiry and name appear in no response, error, l
 - [x] Plan review · P01
 - [x] Screens picked by the owner · P02
 - [x] Cards in the Vault and import when missing · P03
-- [ ] Shopping browser, purchase card, fill and hand-over on the computer · P04
-- [ ] Review and landing · P05
+- [x] Shopping browser, fill and hand-over on the computer · P04
+- [x] Review and landing · P05
 - [ ] First real purchase, by hand-over, approved by him · P06
-- [ ] Life pays after his one approval · P07
+- [ ] The purchase card, and Life pays after his one approval · P07
