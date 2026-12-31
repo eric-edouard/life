@@ -88,7 +88,11 @@ const NOT_CALLED: Record<string, string> = {
     "Google API Services User Data Policy linked from the static privacy policy page (apps/landing/privacy/index.html); opened by a visitor's tap, Life sends nothing to it",
   "download.pytorch.org":
     "the voice identity app's torch index on Linux builds, fetched by uv at install; nothing of his is sent",
+  "downloads.xiph.org":
+    "Opus's source, downloaded by a pinned SHA-256 while building Life.app (scripts/packaging/bundled-tools.ts), never by the installed app",
   "elevenlabs.io": "the source for historical transcription rates",
+  "ffmpeg.org":
+    "ffmpeg's source, downloaded by a pinned SHA-256 while building Life.app (scripts/packaging/bundled-tools.ts), never by the installed app",
   "go.dev":
     "Go for Windows, downloaded by a pinned SHA-256 while building the Windows package (scripts/packaging/windows-bridges.ts), never by the installed app",
   "hostedbyme.app":
