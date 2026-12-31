@@ -466,9 +466,9 @@ export async function bundleFfmpeg(tools: string, cache: string, sign: Sign) {
   const built = join(cache, `ffmpeg-${FFMPEG_VERSION}-${key}`);
   if (!existsSync(built)) {
     const partial = `${built}.partial`;
-    const [opus, src, installed] = ["opus", "src", "installed"].map((d) =>
-      join(partial, d)
-    ) as [string, string, string];
+    const opus = join(partial, "opus");
+    const src = join(partial, "src");
+    const installed = join(partial, "installed");
     await rm(partial, { force: true, recursive: true });
     await Promise.all([opus, src].map((d) => mkdir(d, { recursive: true })));
     const env = { ...process.env, ...MACOS_TARGET };
