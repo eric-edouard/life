@@ -517,6 +517,20 @@ const V0_17_0_EDITOR: z.ZodType = z.lazy(() =>
   ])
 );
 const bounds = { max: z.number().nullish(), min: z.number().nullish() };
+const V0_17_0_PLAIN_KINDS = [
+  "pills",
+  "switch",
+  "text",
+  "date",
+  "list",
+  "page",
+] as const;
+const V0_17_0_KINDS = new Set<string>([
+  ...V0_17_0_PLAIN_KINDS,
+  "multi",
+  "stepper",
+  "number",
+]);
 const V0_17_0_SETTINGS = z.object({
   aiOverview: z.object({
     agents: z.object({ configured: z.string(), effective: z.string() }),
@@ -574,14 +588,17 @@ const V0_17_0_SETTINGS = z.object({
       choices: z
         .array(z.object({ label: z.string(), value: z.unknown() }))
         .nullish(),
-      // The kinds it draws: any other shows no control.
-      control: z.discriminatedUnion("kind", [
+      // The kinds it draws, each as it must be; it reads any other as `unknown`.
+      control: z.union([
+        z.object({
+          kind: z.string().refine((kind) => !V0_17_0_KINDS.has(kind)),
+        }),
         z.object({ kind: z.literal("multi"), options: z.array(z.string()) }),
         z.object({ kind: z.literal("stepper"), ...bounds }),
         z.object({ kind: z.literal("number"), ...bounds }),
         z.object({
           editor: V0_17_0_EDITOR.optional(),
-          kind: z.enum(["pills", "switch", "text", "date", "list", "page"]),
+          kind: z.enum(V0_17_0_PLAIN_KINDS),
         }),
       ]),
       info: z

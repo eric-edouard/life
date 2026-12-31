@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 
+import { notDone } from "../../core/refused";
 import {
   isValidPcmBase64,
   LiveVoiceEndRequest,
@@ -133,7 +134,7 @@ export const liveVoiceRoutes = (
       async (c) => {
         const parsed = LiveVoiceKeyRequest.safeParse(await signInJsonOf(c));
         if (!parsed.success) {
-          return text("Not done: that is not a key.", BAD_REQUEST);
+          return text(notDone("that is not a key.").message, BAD_REQUEST);
         }
         const { key, provider } = parsed.data;
         try {

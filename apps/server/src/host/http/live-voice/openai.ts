@@ -1,6 +1,7 @@
 // Privacy: with a key of his and a live voice conversation he starts (or a voice sample he plays), sends microphone
 // audio, the voice prompt, the last exchanges with Life, what lands in the Life chat meanwhile, the names a name said
 // aloud sounds like and Life's answers to api.openai.com. Off: remove the key or pick another voice in Settings.
+import { LIVE_VOICE_MODELS } from "../../../core/live-voice-providers";
 import type { LiveVoiceChoices } from "../../../core/live-voice-providers";
 import type { LiveVoiceVoice } from "../../../wire/live-voice";
 import type { LiveVoiceSessionParams } from "./contract";
@@ -12,14 +13,12 @@ import {
   stringOrEmpty,
 } from "./session";
 
-const MODEL = "gpt-realtime-2.1";
-const TRANSCRIBE_MODEL = "gpt-4o-mini-transcribe";
 const WS_BASE = "wss://api.openai.com";
 
 /** Asks for the model alone: whether the key is taken. */
 export const OPENAI_KEY_CHECK = (key: string) => ({
   headers: { Authorization: `Bearer ${key}` },
-  url: `https://api.openai.com/v1/models/${MODEL}`,
+  url: `https://api.openai.com/v1/models/${LIVE_VOICE_MODELS.openai}`,
 });
 
 const MAX_CALLS = 32;
@@ -208,7 +207,7 @@ export class OpenAILiveSession extends LiveVoiceSession {
   protected openSocket(): WebSocket {
     const base = (this.timings.wsBase ?? WS_BASE).replace(/\/$/, "");
     return new WebSocket(
-      `${base}/v1/realtime?model=${encodeURIComponent(MODEL)}`,
+      `${base}/v1/realtime?model=${encodeURIComponent(LIVE_VOICE_MODELS.openai)}`,
       // @ts-expect-error Bun WebSocket accepts `{ headers }` as second arg (DOM lib only types protocols).
       { headers: { Authorization: `Bearer ${this.apiKey}` } }
     );
@@ -236,7 +235,7 @@ export class OpenAILiveSession extends LiveVoiceSession {
             format: { rate: 24_000, type: "audio/pcm" },
             // No `prompt`: on near silence the transcriber returns it as his words.
             transcription: {
-              model: TRANSCRIBE_MODEL,
+              model: LIVE_VOICE_MODELS.hearing,
               ...(language === undefined ? {} : { language }),
             },
             turn_detection: {
@@ -254,7 +253,7 @@ export class OpenAILiveSession extends LiveVoiceSession {
           },
         },
         instructions: this.instructions,
-        model: MODEL,
+        model: LIVE_VOICE_MODELS.openai,
         output_modalities: ["audio"],
         tools: [
           tool(
@@ -373,7 +372,7 @@ export class OpenAILiveSession extends LiveVoiceSession {
         return;
       }
       case "conversation.item.input_audio_transcription.completed": {
-        this.tellUsage(TRANSCRIBE_MODEL, message.usage);
+        this.tellUsage(LIVE_VOICE_MODELS.hearing, message.usage);
         const words = stringOrEmpty(message.transcript).trim();
         if (words.length > 0) this.heardWhole(itemId, words);
         return;
@@ -520,7 +519,7 @@ export class OpenAILiveSession extends LiveVoiceSession {
   }
 
   private responseDone(response: Record<string, unknown>): void {
-    this.tellUsage(MODEL, response.usage);
+    this.tellUsage(LIVE_VOICE_MODELS.openai, response.usage);
     const isCompleted = (response.status ?? "completed") === "completed";
     const calls = this.calls.splice(0);
     const spoke = this.isModelSpeaking || this.currentSaid.trim().length > 0;

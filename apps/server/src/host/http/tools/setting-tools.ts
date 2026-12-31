@@ -188,6 +188,13 @@ export const READ_SETTINGS = connectorTool({
             const { caption: omitted, ...row } = s;
             return row;
           }
+          if (
+            q.section === undefined &&
+            /^liveVoice\.\w+\.language$/u.test(s.key)
+          ) {
+            const { choices: omitted, ...row } = s;
+            return row;
+          }
           return s;
         }
       ),

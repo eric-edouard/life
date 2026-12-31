@@ -7,12 +7,16 @@ import { mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { realTime } from "@life/server/src/core/clock";
+import { execOk } from "@life/server/src/core/proc";
+
 import type {
   LiveVoiceReport,
   LiveVoiceSessionParams,
 } from "../../apps/server/src/host/http/live-voice/contract";
 import { GeminiLiveSession } from "../../apps/server/src/host/http/live-voice/gemini";
 import { OpenAILiveSession } from "../../apps/server/src/host/http/live-voice/openai";
+import { parseScriptArgs } from "../shared/script-cli";
 
 type Language = "en" | "fr";
 /** When he says it: with nothing going on, over the voice, or while Life works on his question. */
@@ -230,7 +234,15 @@ async function spoken(text: string, language: Language): Promise<Buffer> {
   );
   if (!existsSync(file)) {
     const voice = language === "fr" ? "Thomas" : "Daniel";
-    await Bun.$`say -v ${voice} -o ${file} --data-format=LEI16@16000 ${text}`.quiet();
+    await execOk([
+      "say",
+      "-v",
+      voice,
+      "-o",
+      file,
+      "--data-format=LEI16@16000",
+      text,
+    ]);
   }
   const wav = Buffer.from(await Bun.file(file).arrayBuffer());
   const data = wav.indexOf("data");
@@ -274,18 +286,18 @@ async function converse(
       case "sound": {
         sounds += 1;
         const ms = Buffer.from(told.pcm, "base64").byteLength / 48;
-        playedUntil = Math.max(Date.now(), playedUntil) + ms;
+        playedUntil = Math.max(realTime(), playedUntil) + ms;
         break;
       }
       case "ended": {
         now.ended = {
-          at: Date.now(),
+          at: realTime(),
           reason: [told.reason, told.message].filter(Boolean).join(": "),
         };
         break;
       }
       case "interrupted": {
-        playedUntil = Date.now();
+        playedUntil = realTime();
         break;
       }
       case "said": {
@@ -328,18 +340,18 @@ async function converse(
 
   let waiting: Buffer = Buffer.alloc(0);
   const microphone = async (): Promise<void> => {
-    const from = Date.now();
+    const from = realTime();
     for (let sent = 1; now.isMicOn && now.ended === undefined; sent += 1) {
       const chunk = Buffer.alloc(CHUNK_BYTES);
       waiting.copy(chunk, 0, 0, CHUNK_BYTES);
       waiting = waiting.subarray(Math.min(CHUNK_BYTES, waiting.length));
       session.hear(chunk.toString("base64"));
-      await Bun.sleep(Math.max(0, from + sent * 100 - Date.now()));
+      await Bun.sleep(Math.max(0, from + sent * 100 - realTime()));
     }
   };
   const until = async (is: () => boolean, ms: number): Promise<boolean> => {
-    const from = Date.now();
-    while (!is() && now.ended === undefined && Date.now() - from < ms) {
+    const from = realTime();
+    while (!is() && now.ended === undefined && realTime() - from < ms) {
       await Bun.sleep(50);
     }
     return is();
@@ -355,7 +367,7 @@ async function converse(
   let isReady: boolean;
   if (phrase.moment === "rest") {
     isReady = await until(
-      () => sounds > 0 && turns > 0 && Date.now() > playedUntil + 800,
+      () => sounds > 0 && turns > 0 && realTime() > playedUntil + 800,
       25_000
     );
   } else if (phrase.moment === "over") {
@@ -367,7 +379,7 @@ async function converse(
   }
   const wasEarly = now.ended !== undefined;
   const words = await spoken(phrase.say, phrase.language);
-  const wordsEndAt = Date.now() + words.length / BYTES_PER_MS;
+  const wordsEndAt = realTime() + words.length / BYTES_PER_MS;
   waiting = words;
   let note = isReady ? undefined : "the conversation never got going";
   if (phrase.back !== undefined) {
@@ -409,7 +421,12 @@ const say = (line: string): void => {
 };
 
 if (import.meta.main) {
-  const [provider = "gemini", times = "1", only = ""] = process.argv.slice(2);
+  const { positionals } = parseScriptArgs({
+    allowPositionals: true,
+    usage:
+      "Usage: bun scripts/evals/live-voice-hang-up.ts <gemini|openai> [times each] [only ids holding this]",
+  });
+  const [provider = "gemini", times = "1", only = ""] = positionals;
   const name = provider === "openai" ? "OPENAI_API_KEY" : "GEMINI_API_KEY";
   const apiKey = process.env[name];
   if (apiKey === undefined || apiKey === "")
