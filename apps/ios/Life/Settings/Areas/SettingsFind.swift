@@ -60,7 +60,10 @@ struct SettingsFind: Identifiable {
             page("Chat filters", .phone, .chatFilters, ["Keep out of my list"]),
             page("Updates", .computer, .updates, ["Computer updates", "iPhone updates", "TestFlight", "Version"]),
             page("Codes and passwords", .security, .codes, ["Gate", "Door", "Wi-Fi", "Recovery phrase"]),
-            page("Saved logins", .security, .vault, ["Vault", "1Password", "Logins", "Passwords"]),
+            page(
+                "Your Vault", .security, .vault,
+                ["Saved logins", "1Password", "Logins", "Passwords"]
+                    + (PhoneServices.keepsPaymentCards ? ["Payment cards", "Credit card"] : [])),
             page("About you", .privacy, .privacy(.aboutYou), ["Profile", "Goals", "Languages", "You"]),
             page(
                 "Connected apps", .security, .privacy(.connectedApps),

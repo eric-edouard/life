@@ -75,7 +75,9 @@ enum OutsideThread {
     case filesPicker(types: [UTType], picked: (Result<[URL], any Error>) -> Void)
     /// Where his passwords are now, and the way in from one of those apps.
     case loginSources, loginSource(LoginSource)
-    /// The logins another app sent, or a file's: looked over, then saved.
+    /// A payment card typed into the Vault.
+    case addCard
+    /// The logins and cards another app sent, or a file's logins: looked over, then saved.
     case loginImport(LoginImportRun)
     /// iOS's photo library picker, several at once.
     case photos(picked: ([AskAttachment]) -> Void)
@@ -173,7 +175,7 @@ extension OutsideThread: TabbedPage {
             .finishAtComputer, .settingsWaiting, .setupStep, .reachComputer, .aiSheet,
             .ownWords, .savedWords, .privacySheet, .phoneSheet, .pendantSheet, .settingsAsk,
             .pendantPair, .pendantReplace, .pendantLightGuide, .confirm, .filesPicker,
-            .loginSources, .loginSource, .loginImport, .photos, .camera, .computerScreen, .messageVersions,
+            .loginSources, .loginSource, .loginImport, .addCard, .photos, .camera, .computerScreen, .messageVersions,
             .pluginAnnotation, .leavePluginChat, .forward, .pairOtherOptions, .gallery:
             false
         }
@@ -518,7 +520,7 @@ extension OutsideThread: TabbedPage {
     func closeLoginPages() {
         let first = modals.firstIndex {
             switch $0.what {
-            case .loginSources, .loginSource, .loginImport: true
+            case .loginSources, .loginSource, .loginImport, .addCard: true
             default: false
             }
         }
@@ -783,10 +785,15 @@ private struct ModalLevel: ViewModifier {
         case .loginSources: LoginSourcesSheet { door.closeModal(from: level) }
         case .loginSource(let source): LoginSourceSheet(source: source) { door.closeModal(from: level) }
         case .loginImport(let run):
-            LoginImportSheet(run: run, savedLogins: life.savedLogins, onSaved: { life.loginImports += 1 }) {
+            LoginImportSheet(
+                run: run, savedLogins: life.savedLogins, savedCards: life.savedCards,
+                onSaved: { life.vaultAdditions += 1 }
+            ) { door.closeModal(from: level) }
+            .id(ObjectIdentifier(run))
+        case .addCard:
+            AddCardSheet(savedCards: life.savedCards, now: life.now, onSaved: { life.vaultAdditions += 1 }) {
                 door.closeModal(from: level)
             }
-            .id(ObjectIdentifier(run))
         case .ask, .matter, .matterHistory, .profile, .chatInfo, .file, .artifact, .archivedChats, .chatPage,
             .pluginChat, .draftLanding, .pendant, .settingsPage, .confirm, .filesPicker, .photos, .project:
             EmptyView()

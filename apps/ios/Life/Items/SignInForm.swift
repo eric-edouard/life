@@ -48,6 +48,7 @@ struct SignInForm: View {
     @Binding var staySignedIn: Bool
     var onRefreshMatches: (() -> Void)? = nil
     @Environment(LifeStore.self) private var life
+    @Environment(OutsideThreadDoor.self) private var door
 
     @State private var flow: SiteSignIn.Flow = SiteSignIn.Flow()
     @State private var account: String?
@@ -161,6 +162,15 @@ struct SignInForm: View {
         .buttonStyle(.pill(manualFill, size: .compact))
         .disabled(!canSignIn)
         .accessibilityIdentifier(AID.signInSubmit(requestForOwner.ref))
+        if picks.isEmpty, !isLoadingMatches {
+            Button("Bring it from your password app") {
+                (password, focus) = ("", nil)
+                door.open(.loginSources, zoom: .system)
+            }
+            .buttonStyle(.pill(.quiet, size: .compact))
+            .disabled(flow.isBusy)
+            .accessibilityIdentifier("signin.bringLogins")
+        }
     }
 
     @ViewBuilder private var codeStep: some View {

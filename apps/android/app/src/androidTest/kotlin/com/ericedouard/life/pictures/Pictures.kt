@@ -200,10 +200,22 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
         device.findObjects(By.clazz("android.widget.EditText")).last().text = words
     }
 
+    /** Into the fields of a dialog, one after the other. */
+    fun writeAll(vararg words: String) {
+        find(By.clazz("android.widget.EditText"), "the fields")
+        words.forEachIndexed { place, typed -> device.findObjects(By.clazz("android.widget.EditText"))[place].text = typed }
+    }
+
     /** Into the last field of a card: the last on screen is the bar he asks Life from. */
     fun writeInCard(words: String) {
         find(By.clazz("android.widget.EditText"), "the field")
         device.findObjects(By.clazz("android.widget.EditText")).dropLast(1).last().text = words
+    }
+
+    /** Clear of the bar at the bottom, for what `scrollTo` found at its edge. */
+    fun scrollDown() {
+        device.run { swipe(displayWidth * 3 / 4, displayHeight * 6 / 10, displayWidth * 3 / 4, displayHeight * 3 / 10, 40) }
+        SystemClock.sleep(500)
     }
 
     fun scrollUp() { device.run { swipe(displayWidth / 2, displayHeight / 3, displayWidth / 2, displayHeight * 2 / 3, 10) } }

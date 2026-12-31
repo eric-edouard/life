@@ -119,11 +119,12 @@ struct SecurityPage: View {
             zooming: { door.openSettings(.codes, zoom: .from($0)) }
         )
         let logins = life.savedLogins.list().count + (life.isMacPasswordKept ? 1 : 0)
+        let cards = life.savedCards.list().count
         SettingsRowButton(
-            title: "Saved logins",
-            detail: logins == 0
-                ? "None yet"
-                : logins == 1 ? "1 on this \(DestinationCopy.device)" : "\(logins) on this \(DestinationCopy.device)",
+            title: "Your Vault",
+            detail: logins + cards == 0
+                ? (PhoneServices.keepsPaymentCards ? "Logins and cards. None yet" : "Logins. None yet")
+                : "\(loginsAndCards(logins, cards)) on this \(DestinationCopy.device)",
             mark: .key, id: AID.vault,
             zooming: { door.openSettings(.vault, zoom: .from($0)) }
         )

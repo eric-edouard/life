@@ -62,6 +62,7 @@ const words = async (
 ): Promise<string> => {
   const answer = await runBrowserUse(use, async (options) => {
     launched = await launchIsolatedBrowser({ executablePath, ...options });
+    noteProfiles();
     return launched;
   });
   assert.ok("text" in answer);
@@ -78,15 +79,23 @@ const refOf = (text: string, name: string): string => {
 const TargetsNow = z.object({
   targetInfos: z.array(z.object({ targetId: z.string(), type: z.string() })),
 });
-/** How many profiles of this run's browsers are still there. */
-const leftProfiles = (): number =>
-  readdirSync(tmpdir()).filter(
-    (name) =>
+/** The folders this run's browsers keep their profiles in, noted while each is open. */
+const profiles = new Set<string>();
+const noteProfiles = (): void => {
+  for (const name of readdirSync(tmpdir())) {
+    const marker = join(tmpdir(), name, "life.pid");
+    if (
       name.startsWith("life-browser-") &&
-      existsSync(join(tmpdir(), name, "life.pid")) &&
-      readFileSync(join(tmpdir(), name, "life.pid"), "utf8") ===
-        String(process.pid)
-  ).length;
+      existsSync(marker) &&
+      readFileSync(marker, "utf8") === String(process.pid)
+    ) {
+      profiles.add(join(tmpdir(), name));
+    }
+  }
+};
+/** How many of them are still on disk, the folder itself and not only its marker. */
+const leftProfiles = (): number =>
+  [...profiles].filter((folder) => existsSync(folder)).length;
 /** Whether Life's browser is the app in front on this Mac. */
 const isBrowserInFront = (): boolean => {
   const front = execFileSync("/usr/bin/lsappinfo", ["front"]).toString().trim();
@@ -231,12 +240,17 @@ try {
   ] as const) {
     await assert.rejects(runBrowserUse(use), /owner has this browser/u);
   }
+  // macOS takes a moment to open a minimised window.
+  const seenBy = clock().getTime() + 5000;
+  let shown = await inTab(filled, "document.visibilityState");
+  while (shown !== "visible" && clock().getTime() < seenBy) {
+    await Bun.sleep(100);
+    shown = await inTab(filled, "document.visibilityState");
+  }
+  assert.equal(shown, "visible");
   assert.equal(
-    await inTab(
-      filled,
-      'document.querySelector("input").value + document.visibilityState'
-    ),
-    "keptvisible"
+    await inTab(filled, 'document.querySelector("input").value'),
+    "kept"
   );
   // His popup asks him to confirm: Life must leave it to him. His yes fails if Life answered first.
   const before = await pagesNow();

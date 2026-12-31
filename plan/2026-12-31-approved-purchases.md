@@ -31,6 +31,13 @@ One approval covers one purchase: that seller, that item, up to that total. The 
 1. **Hand-over first.** The AI shops signed out, one purchase card, he opens the page on his phone, fills from the Vault, presses Pay himself, and says how it ended. Sections 1 to 4, 7 and the attempt record of section 5. This is an assisted purchase, not yet the goal.
 2. **Life pays after his one approval.** Sections 5 and 6, once the first purchase worked. This is the goal.
 
+### State, 31 December 2026
+
+- Landed: the shopping browser and its hand-over (#6821, `af20d40c33`). Not tried yet: a real shop, a phone, a second display.
+- His pick on `dec_2846ec8dff54` (31 Dec 2026): A, "One sentence", with every other state drawn there. The words are in section 7.
+- Branch `t3/vault-cards`: cards kept on both phones, brought from a password app or typed, in Your Vault (`VaultPage`), and import offered on a sign-in card with no login. Nothing reads a whole card yet.
+- "Fill card" on the See my computer screen was not in that drawing: he sees it before it is built.
+
 ### What the first purchase uses
 
 `life browser` (#6765) already is the signed-out browser of section 4, so the first purchase adds only `start --shop` (a hidden window), `hand` (one way to him) and the agent's instructions. The card is an ordinary "See my computer" card with "I paid" and "Didn't pay", and he types or pastes his card on that screen.
@@ -145,7 +152,7 @@ Secrets: a made-up number, code, expiry and name appear in no response, error, l
 ## Milestones
 
 - [x] Plan review · P01
-- [ ] Screens picked by the owner · P02
+- [x] Screens picked by the owner · P02
 - [ ] Cards in the Vault and import when missing · P03
 - [ ] Shopping browser, purchase card, fill and hand-over on the computer · P04
 - [ ] Review and landing · P05

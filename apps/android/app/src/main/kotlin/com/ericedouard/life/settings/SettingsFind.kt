@@ -49,7 +49,7 @@ data class SettingsFind(
             page("Chat filters", SettingsArea.Phone, SettingsPath.ChatFilters, "Keep out of my list"),
             page("Updates", SettingsArea.Computer, SettingsPath.Updates, "Computer updates", "Phone updates", "Version"),
             page("Codes and passwords", SettingsArea.Security, SettingsPath.Codes, "Gate", "Door", "Wi-Fi", "Recovery phrase"),
-            page("Saved logins", SettingsArea.Security, SettingsPath.Vault, "Vault", "1Password", "Logins", "Passwords"),
+            page("Your Vault", SettingsArea.Security, SettingsPath.Vault, "Saved logins", "1Password", "Logins", "Passwords", "Payment cards", "Credit card"),
             page("About you", SettingsArea.Privacy, SettingsPath.Privacy(PrivacyPage.AboutYou), "Profile", "Goals", "Languages", "You"),
             page("Connected Lives", SettingsArea.Privacy, SettingsPath.Privacy(PrivacyPage.ConnectedLives), "Connect with someone", "Invite someone", "Answer directly", "Ask me first"),
             page("Connected apps", SettingsArea.Security, SettingsPath.Privacy(PrivacyPage.ConnectedApps), "Paired apps", "Connect an app", "Pairing code"),

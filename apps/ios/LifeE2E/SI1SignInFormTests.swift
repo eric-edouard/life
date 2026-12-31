@@ -15,6 +15,7 @@ import XCTest
         // Each step's field takes focus by itself.
         poll("the password in focus") { password.value(forKey: "hasKeyboardFocus") as? Bool == true }
         password.typeText("made-up-pass")
+        XCTAssertTrue(element("signin.bringLogins").exists, "nothing saved for this site: his password app is offered")
         keep("the sign-in form")
         tap(AID.signInSubmit(Self.ask))
         let code = app.textFields["Verification code"]

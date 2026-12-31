@@ -27,7 +27,7 @@ import com.ericedouard.life.settings.lives.ConnectedLifeRows
 import com.ericedouard.life.settings.lives.ConnectedLivesRows
 import com.ericedouard.life.settings.lives.LifeInstructionsRows
 import com.ericedouard.life.settings.lives.LivesScene
-import com.ericedouard.life.signin.SavedLoginsPage
+import com.ericedouard.life.signin.VaultPage
 import com.ericedouard.life.update.UpdatesPage
 import com.ericedouard.life.update.summary
 import com.ericedouard.life.settings.privacy.AboutYouRows
@@ -215,7 +215,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.Codes -> PageFrame(app, "Codes and passwords", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Security)) }) { padding ->
         OwnerCodesPage(app.codes, padding) { app.openFromWords(it) }
     }
-    SettingsPath.Vault -> SavedLoginsPage(app)
+    SettingsPath.Vault -> VaultPage(app)
     SettingsPath.Phone(PhonePage.Connection) -> ConnectionContent(app)
     SettingsPath.Phone(PhonePage.Diagnostics) -> DiagnosticsContent(app)
     SettingsPath.Phone(PhonePage.Permissions) -> PermissionsContent(app)

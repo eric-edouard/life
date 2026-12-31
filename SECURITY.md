@@ -639,6 +639,12 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   the network. It can still link or send its visitor to another site, as any web page can. After publishing, Life opens
   the link once from this Mac to check it answers. Off: ask Life to take the page down (its link never works again), or
   turn the connector off (every page).
+- Nothing of a payment card (his "cards in the vault too" of 31 Dec 2026). A card he types, or that his password app sends
+  on his tap, stays on that phone: on iPhone in the Keychain (`SavedCards`: this device only, Face ID or the passcode on
+  every read), on Android sealed under the saved logins' Keystore key (`SavedLogins`). Without his check the app shows its
+  brand, last four digits and expiry alone. Its security code is kept only when he typed it or the app sent it, a PIN
+  never. No code reads a whole card yet, so none reaches his computer, an agent, a model, a log or a backup. Off: Delete
+  in Settings → Security → Your Vault.
 - An admin command (`host/acts/`, the Vault plan's section 4, his yes of 23 Dec 2026). His computer's password goes from
   his phone's app to his computer alone, on his tap, in `POST /admin/run` (`host/http/admin-routes.ts`: the `phone`
   claim and the Mac link, both checked before the body is read; never the web address, an agent, the main session or a
@@ -646,7 +652,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   as administrator. The password is written only to sudo's stdin after sudo printed that run's own random prompt
   (`run-admin-command.ts`), and reaches no worker, model, log, card, event or file on the computer. His phone keeps it in
   its Keychain only once macOS accepted it: this device only, behind the Touch ID or Face ID enrolled then, never synced, deleted
-  when refused, on his Delete in Saved logins, on Unlock's Turn off, and on Forget on that phone or pairing again
+  when refused, on his Delete in Your Vault, on Unlock's Turn off, and on Forget on that phone or pairing again
   (`MacPassword`; removing the phone at the computer does not delete it; Unlock from
   iPhone keeps its typed password in this same item before macOS has checked it). The command and the last of its output
   are kept on the card and reach the asking worker's AI provider. **This is not a sandbox:** code already running as his
@@ -1479,7 +1485,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   Life's backups and exports and of Time Machine. Its cookies are not encrypted with the login Keychain, so any program
   running as him could copy them and use the site as him: the same boundary as Life's other keys. Files read go to
   `LIFE_STATE_DIR/sign-in-files/<profile>/`, deleted after 30 minutes, at a sign-out and at the gateway's start. Off: leave
-  the switch off; sign out in Settings → Security → Saved logins, or undo the card, which wipes the profile. It doesn't
+  the switch off; sign out in Settings → Security → Your Vault, or undo the card, which wipes the profile. It doesn't
   end the session at the website. Disconnecting 1Password doesn't sign out a kept sign-in.
 - Local messaging sign-in (`POST /network/sign-in`) is served only on `LOCAL_PORT` (`127.0.0.1`), gated by `Host`
   validation, no-`Origin` rejection, and `LIFE_STATE_DIR/local.key`, and only signs in a network that is signed out or

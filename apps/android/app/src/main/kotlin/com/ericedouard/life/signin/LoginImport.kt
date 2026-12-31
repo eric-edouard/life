@@ -1,5 +1,6 @@
 package com.ericedouard.life.signin
 
+import java.time.Instant
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -32,6 +33,7 @@ data class ImportParseResult(
     val rejected: Int,
     val duplicates: Int,
     val truncated: Boolean,
+    val cards: List<PaymentCard> = emptyList(),
 )
 
 /** Exact per-item counts returned by [SavedLogins.importBatch]. */
@@ -40,6 +42,8 @@ data class ImportBatchResult(
     val updated: Int,
     val skipped: Int,
     val failed: Int,
+    /** The same counts for the payment cards brought with them; null when none were. */
+    val cards: ImportBatchResult? = null,
 )
 
 /** Reads website logins out of a password app's transfer (Android's Credential Transfer, FIDO's Credential Exchange
@@ -91,9 +95,9 @@ object LoginImport {
         return kept.result(truncated)
     }
 
-    /** What another password app sent: a login for each https site of an item. Passkeys, codes, cards and notes are never
-     * kept; an item that gives no login counts once as left behind. Null for a transfer that can't be read or is too big. */
-    fun parseTransfer(json: String): ImportParseResult? {
+    /** What another password app sent: a login for each https site of an item, and its payment cards. Passkeys, codes, PINs
+     * and notes are never kept; an item that gives neither counts once as left behind. Null for a transfer that can't be read or is too big. */
+    fun parseTransfer(json: String, now: Instant = Instant.now()): ImportParseResult? {
         if (json.length > MAX_TRANSFER_CHARS) return null
         val accounts = try {
             Json.parseToJsonElement(json)["accounts"] as? JsonArray
@@ -107,7 +111,15 @@ object LoginImport {
             val found = item["credentials"].list.filter { it["type"].text == "basic-auth" }.flatMap { basic ->
                 urls.mapNotNull { login(it, basic["username"]["value"].text.orEmpty(), basic["password"]["value"].text.orEmpty(), changedAt) }
             }.distinctBy { it.id } // Two pages of one site are one login, not a duplicate.
-            if (found.isEmpty()) kept.rejected += 1
+            val cards = item["credentials"].list.filter { it["type"].text == "credit-card" }.mapNotNull { sent ->
+                fun field(name: String) = sent[name]["value"].text
+                PaymentCard.of(field("number").orEmpty(), field("fullName").orEmpty(), field("expiryDate").orEmpty(), field("verificationNumber"), now)
+            }
+            if (found.isEmpty() && cards.isEmpty()) kept.rejected += 1
+            for (card in cards) {
+                if (kept.size >= MAX_ROWS) return kept.result(truncated = true)
+                kept.add(card)
+            }
             for (login in found) {
                 if (kept.size >= MAX_ROWS) return kept.result(truncated = true)
                 kept.add(login)
@@ -135,9 +147,14 @@ object LoginImport {
 
     private class Collector {
         private val held = LinkedHashMap<String, ImportCandidate>()
+        private val cards = LinkedHashMap<PaymentCard.Face, PaymentCard>()
         private var duplicates = 0
         var rejected = 0
-        val size get() = held.size
+        val size get() = held.size + cards.size
+
+        fun add(card: PaymentCard) {
+            if (cards.putIfAbsent(card.face, card) != null) duplicates += 1
+        }
 
         fun add(login: ImportCandidate) {
             val before = held[login.id]
@@ -145,7 +162,7 @@ object LoginImport {
             if (before == null || login.isNewerThan(before.changedAt)) held[login.id] = login
         }
 
-        fun result(truncated: Boolean) = ImportParseResult(held.values.toList(), rejected, duplicates, truncated)
+        fun result(truncated: Boolean) = ImportParseResult(held.values.toList(), rejected, duplicates, truncated, cards.values.toList())
     }
 
     private fun parseCsvRows(text: String, maxRows: Int): Pair<List<List<String>>, Boolean> {

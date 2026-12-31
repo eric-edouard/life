@@ -255,7 +255,7 @@ class SettingsMapTest {
         val none = com.ericedouard.life.pendant.ReportedPendant.Place.None
         fun titles(words: String) = SettingsFind.matching(words, view, none).map { it.title }
         assertTrue("New to-dos" in titles("to-dos i mention"))
-        assertTrue("Saved logins" in titles("1password"))
+        assertTrue("Your Vault" in titles("1password"))
         assertTrue("found, and its page is there", SettingsFind.matching("1password", view, none).single().isBuilt)
         assertTrue("Developer settings are found hidden or not", "Hey Life sensitivity" in titles("sensitivity"))
         val all = SettingsFind.all(view, withDeveloper = false, place = none)

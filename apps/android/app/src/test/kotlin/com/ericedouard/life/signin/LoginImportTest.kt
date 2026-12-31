@@ -3,6 +3,7 @@ package com.ericedouard.life.signin
 import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.answers.OwnerCheck.Outcome
 import com.ericedouard.life.answers.passed
+import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -91,6 +92,35 @@ class LoginImportTest {
         assertEquals(7, parsed.rejected)
         assertEquals(1, parsed.duplicates)
         assertFalse(parsed.toString().contains(" p w "))
+    }
+
+    // Payment companies' published test numbers.
+    @Test fun aTransferKeepsItsCardsAndCountsWhatItLeaves() {
+        fun card(number: String, expiry: String?) = """{"credentials":[{"type":"credit-card","number":{"value":"$number"},
+            "fullName":{"value":"Sam"},"pin":{"value":"9999"},"verificationNumber":{"value":"123"}
+            ${expiry?.let { ",\"expiryDate\":{\"value\":\"$it\"}" }.orEmpty()}}]}"""
+        val visa = "4242424242424242"
+        val parsed = transfer(card("4242 4242-4242 4242", "2031-04"), card(visa, "2031-04"), card(visa, "2020-01"), card(visa, null))!!
+        assertEquals(listOf(visa), parsed.cards.map { it.number })
+        assertEquals("123", parsed.cards.single().code)
+        assertEquals(listOf(0, 2, 1), listOf(parsed.candidates.size, parsed.rejected, parsed.duplicates))
+        assertFalse(parsed.toString().contains(visa))
+    }
+
+    @Test fun onlyACardThatCanPayIsACard() {
+        val now = Instant.parse("2026-12-31T12:00:00Z")
+        fun card(number: String = "4242424242424242", expiry: String = "2031-04", code: String? = "123") =
+            PaymentCard.of(number, " Sam Made-Up ", expiry, code, now)
+        assertEquals("Sam Made-Up", card()?.holder)
+        assertEquals(null, card(code = "")!!.code)
+        listOf("4242424242424241", "0000000000000000", "42424242", "٤٢٤٢٤٢٤٢٤٢٤٢٤٢٤٢").forEach { assertEquals(null, card(it)) }
+        listOf("12", "12a").forEach { assertEquals(null, card(code = it)) }
+        listOf("2026-11", "2031-13", "04/31", "").forEach { assertEquals(null, card(expiry = it)) }
+        assertEquals("PaymentCard(Visa 4242)", card(expiry = "2026-12").toString())
+        assertEquals(
+            listOf("Mastercard", "Mastercard", "American Express", "Card"),
+            listOf("5555555555554444", "2223003122003222", "378282246310005", "6011111111111117").map { card(it)?.face?.brand },
+        )
     }
 
     @Test fun aTransferThatIsNotOneIsRefusedAndAHugeOneStops() {

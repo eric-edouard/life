@@ -33,7 +33,8 @@ import SwiftUI
                 .finishAtComputer, .settingsWaiting, .setupStep, .reachComputer, .aiSheet,
                 .ownWords, .savedWords, .privacySheet, .phoneSheet, .pendantSheet, .settingsAsk,
                 .pendantPair, .pendantReplace, .pendantLightGuide, .confirm, .filesPicker,
-                .loginSources, .loginSource, .loginImport, .photos, .camera, .computerScreen, .messageVersions,
+                .loginSources, .loginSource, .loginImport, .addCard, .photos, .camera, .computerScreen,
+                .messageVersions,
                 .pluginAnnotation, .leavePluginChat, .forward, .pairOtherOptions, .gallery:
                 EmptyView()
             }
