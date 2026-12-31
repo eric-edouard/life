@@ -1378,7 +1378,7 @@ struct RootView: View {
             isQuestionShown: life.isPaired && isInterviewShown && door.lifePath.isEmpty && door.modals.isEmpty)
         // Words alone answer the question on the bar; with files, or once it closed, they are a reply like any.
         if about == nil, files.isEmpty, let target = thread.replyTarget, let question = target.question,
-            thread.answerQuestion(question, in: target.entry, with: words, screen: screen, input: input)
+            thread.answerOpenQuestion(question, in: target.entry, with: words, screen: screen, input: input)
         {
             (thread.replyTarget, thread.changedReminder) = (nil, nil)
             text = ""

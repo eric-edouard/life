@@ -105,7 +105,7 @@ import SwiftUI
             return
         }
         let before = Set(life.thread.entries.map(\.id))
-        guard life.thread.answerQuestion(question.id, in: entry, with: words, screen: screen) else { return }
+        guard life.thread.answerOpenQuestion(question.id, in: entry, with: words, screen: screen) else { return }
         sends.asked(life.thread.entries.last { !before.contains($0.id) }?.id, inPlace: true)
     }
 
