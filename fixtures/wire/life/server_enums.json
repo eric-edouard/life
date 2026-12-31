@@ -180,6 +180,7 @@
       "event",
       "link",
       "place",
+      "purchase",
       "qr",
       "signin",
       "text"
