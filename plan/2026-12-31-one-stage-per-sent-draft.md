@@ -1,4 +1,4 @@
-# One stage per sent draft [IMPLEMENTING]
+# One stage per sent draft [DONE]
 
 Created: 2026-12-31
 Updated: 2026-12-31
@@ -63,4 +63,4 @@ bubbles of a typed set that went, the two shifts already on main (`MS17`, `C24`)
 - [x] Plan reviewed · P1
 - [x] iPhone and Mac: one stage · P2
 - [x] Android: one collection · P3
-- [ ] Independent audit clear · P4
+- [x] Independent audit clear · P4
