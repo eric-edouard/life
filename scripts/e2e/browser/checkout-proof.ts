@@ -28,6 +28,8 @@ export async function proveCheckout(
     "bankCheck",
     "unknown",
     "changed",
+    "forbiddenFrame",
+    "otherShop",
     "unfillable",
     "moved",
     "charged",
@@ -38,6 +40,7 @@ export async function proveCheckout(
         : outcome === "bankCheck"
           ? "<h1>Approve payment in your bank app</h1>"
           : "<h1>Card refused</h1>";
+    let forbidden = 0;
     let clicks = 0;
     let charges = 0;
     const shop = Bun.serve({
@@ -45,6 +48,7 @@ export async function proveCheckout(
       hostname: "127.0.0.1",
       fetch(req): Response {
         const path = new URL(req.url).pathname;
+        if (path === "/forbidden") forbidden++;
         if (path === "/click") clicks++;
         if (path === "/charged") charges++;
         const frame = path === "/form";
@@ -116,6 +120,21 @@ export async function proveCheckout(
         await assert.rejects(workerUse("click"));
         await assert.rejects(workerUse("press"));
         await checkCheckout(b, need);
+        if (outcome === "otherShop" || outcome === "forbiddenFrame") {
+          await inShop(
+            b,
+            outcome === "otherShop"
+              ? `setTimeout(()=>location.href="http://127.0.0.1:${shop.port}/forbidden",0);true`
+              : `document.querySelector("iframe").src="http://localhost:${shop.port + 1}/forbidden";true`
+          );
+          const end = Date.now() + 3000;
+          while (!b.shopping.isBlocked() && Date.now() < end)
+            await Bun.sleep(25);
+          assert.equal(b.shopping.isBlocked(), true);
+          await assert.rejects(checkCheckout(b, need, true));
+          assert.equal(forbidden, 0);
+          return;
+        }
         if (outcome === "changed") {
           for (const [change, restore] of [
             [
@@ -181,7 +200,16 @@ export async function proveCheckout(
       await assert.rejects(workerUse("look"));
       assert.equal(
         clicks,
-        ["changed", "unfillable", "moved", "charged"].includes(outcome) ? 0 : 1
+        [
+          "changed",
+          "otherShop",
+          "forbiddenFrame",
+          "unfillable",
+          "moved",
+          "charged",
+        ].includes(outcome)
+          ? 0
+          : 1
       );
     } finally {
       await shop.stop(true);

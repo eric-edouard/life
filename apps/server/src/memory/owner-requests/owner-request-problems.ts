@@ -441,6 +441,7 @@ function purchaseProblemOf(ask: z.infer<typeof Ask>) {
   if (
     ask.multiSelect ||
     ask.onSilence !== null ||
+    ask.needs?.some((n) => n.kind !== "purchase") === true ||
     ask.draft ||
     ask.options.some((o) =>
       optionMarksOf(o).some(

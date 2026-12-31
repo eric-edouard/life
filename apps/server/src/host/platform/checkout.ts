@@ -146,7 +146,6 @@ export async function readCheckout(
         "Page.captureScreenshot",
         {
           captureBeyondViewport: true,
-
           format: "jpeg",
           quality: 70,
         },
@@ -215,7 +214,7 @@ export async function readReceipt(
  ${VISIBLE}
  const words=lines.filter(e=>!e.childElementCount).map(e=>e.innerText.trim());
  if(words.some(t=>/^(?:approve|confirm) (?:this )?payment in your bank app[.!]?$/i.test(t)))return {outcome:"bankCheck"};
- if(document.querySelector('form,iframe,input,button') || !words.some(t=>/^(?:order confirmed|payment successful|thank you for your order)[.!]?$/i.test(t)))return null;
+ if(words.includes(${JSON.stringify(need.total)}) || words.includes(${JSON.stringify(need.orderLine)}) || document.querySelector('form,iframe,input,button') || !words.some(t=>/^(?:order confirmed|payment successful|thank you for your order)[.!]?$/i.test(t)))return null;
  let order=words.map(t=>/^Order #([a-z0-9-]{4,40})$/i.exec(t)?.[1]).find(Boolean);
  const plain=s=>s.toLowerCase().replace(/[^a-z0-9]/g,"");
  if(order && ${JSON.stringify(parts.map((p) => p.value))}.some(v=>plain(order).includes(plain(v))))order=undefined;

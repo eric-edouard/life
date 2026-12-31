@@ -69,7 +69,11 @@ export function requireUnsettledPurchase(id: string, assignment?: string) {
   return prior.attempt;
 }
 
-export function refuseRepeatPurchase(next: PurchaseAttempt) {
+export function refuseRepeatPurchase(
+  next:
+    | Extract<PurchaseAttempt, { kind: "hand" }>
+    | Omit<Extract<PurchaseAttempt, { kind: "automatic" }>, "lastFour">
+) {
   for (const { attempt, outcome } of readPurchases().values()) {
     if (
       attempt.browser === next.browser ||

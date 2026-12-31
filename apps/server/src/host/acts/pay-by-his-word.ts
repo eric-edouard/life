@@ -135,6 +135,7 @@ async function runPurchase(
           )
             return unknown;
           await check();
+          if (!mayGoOn()) return unknown;
           await checkCheckout(b, need, true);
           const receipt = async () =>
             await readReceipt(b, need, parts).catch(() => unknown);

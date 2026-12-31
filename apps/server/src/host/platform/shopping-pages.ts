@@ -43,6 +43,7 @@ export async function guardShoppingPages(
   local = false
 ) {
   const { frameId, sessionId } = await attachToPage(send);
+  const pages = new Set([frameId]);
   let shop = "";
   let his = false;
   let blocked = false;
@@ -60,7 +61,7 @@ export async function guardShoppingPages(
         allowed =
           url.protocol === "https:" ||
           (local && ["localhost", "127.0.0.1"].includes(url.hostname));
-      else if (event.data.frameId === frameId) {
+      else if (pages.has(event.data.frameId)) {
         sellerOf(url.href, local);
         shop ||= url.origin;
         allowed = shop === url.origin;
@@ -111,6 +112,7 @@ export async function guardShoppingPages(
     if (!event.success || !event.data.waitingForDebugger) return;
     const { sessionId: id, targetInfo } = event.data;
     if (targetInfo.type !== "iframe" && targetInfo.type !== "page") return;
+    if (targetInfo.type === "page") pages.add(targetInfo.targetId);
     void guard(id)
       .then(() => send("Runtime.runIfWaitingForDebugger", {}, id))
       .catch(() => {

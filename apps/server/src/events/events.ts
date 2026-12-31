@@ -360,6 +360,7 @@ const OwnerRequestEventPayload = z.object({
     .object({ at: z.iso.datetime(), words: z.string() })
     .optional()
     .describe("His words asking to change its draft, as data"),
+  handOver: z.object({ attempt: z.string(), seller: z.string() }).optional(),
   purchase: z
     .object({
       seller: z.string(),
@@ -421,7 +422,14 @@ const outcomesOf = (
   d: SubmittedRequestForOwner
 ): Pick<
   z.infer<typeof OwnerRequestEventPayload>,
-  "added" | "doneSeen" | "end" | "ran" | "send" | "slip" | "purchase"
+  | "added"
+  | "doneSeen"
+  | "end"
+  | "ran"
+  | "send"
+  | "slip"
+  | "purchase"
+  | "handOver"
 > => ({
   ...(isPaidRequestOf(d) ? { slip: slipRefOf(d.id) } : {}),
   ...(d.added
@@ -441,6 +449,14 @@ const outcomesOf = (
     : {}),
   ...(d.end ? { end: d.end.error ? { error: d.end.error } : {} } : {}),
   ...(d.send ? { send: sentShownOf(d.send) } : {}),
+  ...(d.answer?.purchase?.kind === "hand"
+    ? {
+        handOver: {
+          attempt: d.answer.purchase.browser,
+          seller: d.answer.purchase.seller,
+        },
+      }
+    : {}),
   ...(d.answer?.purchase?.kind === "automatic"
     ? {
         purchase: {

@@ -56,7 +56,10 @@ import {
 } from "../owner-requests/owner-request-problems";
 import { draftVersionOf } from "../owner-requests/owner-request-version";
 import { inOwnerRequestsTurn } from "../owner-requests/owner-requests-lock";
-import { requireUnsettledPurchase } from "../owner-requests/purchase-attempts";
+import {
+  refuseRepeatPurchase,
+  requireUnsettledPurchase,
+} from "../owner-requests/purchase-attempts";
 import {
   Ask,
   draftPartsRefusalOf,
@@ -539,6 +542,16 @@ async function submitRequestForOwner(
       throw notDone(
         "Only a worker on its own full-power assignment can ask a purchase card."
       );
+    if (purchase?.checkout)
+      refuseRepeatPurchase({
+        kind: "automatic",
+        assignment,
+        browser: purchase.browser,
+        seller: purchase.checkout.seller,
+        item: purchase.item,
+        amount: purchase.amount,
+        currency: purchase.currency,
+      });
     if (report) requireUnsettledPurchase(report.attempt, assignment);
   }
   if (ask.answersAsk !== undefined && assignment === undefined) {

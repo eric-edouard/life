@@ -155,7 +155,7 @@ export const OPTION_MARK_RULES: Record<OptionMark, OptionMarkRule> = {
     allowsAutoSend: false,
     allowsHeldAnswer: false,
     forbidsNote: true,
-    iconFree: true,
+    iconFree: false,
     undoPolicy: "never",
   },
   runsAdmin: {

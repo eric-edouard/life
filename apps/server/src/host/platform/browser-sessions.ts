@@ -380,6 +380,7 @@ const handToOwner = async (
     return {
       text: [
         "The owner has this browser now, for 30 minutes. You can only close it.",
+        `Ask how it ended on this assignment with purchaseReport for ${id}.`,
         ...(isOnMain
           ? [
               `computerFocus: ${JSON.stringify({

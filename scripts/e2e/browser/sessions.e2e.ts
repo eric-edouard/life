@@ -16,8 +16,11 @@ import {
 import {
   closeBrowserSessions,
   fillCard,
+  withPaymentBrowser,
   runBrowserUse,
 } from "../../../apps/server/src/host/platform/browser-sessions";
+import { hostPlatform } from "../../../apps/server/src/host/platform/host-platform";
+import { readPurchases } from "../../../apps/server/src/memory/owner-requests/purchase-attempts";
 import { parseScriptArgs } from "../../shared/script-cli";
 // The real isolated browser, launched as Life launches it and driven as an agent drives it, on made-up local pages.
 // Run: bun run e2e:browser-sessions <absolute path of Life's Chrome for Testing>.
@@ -241,9 +244,23 @@ try {
   setSettings({ host: { screenOnPhone: false } });
   await assert.rejects(words({ id: shop, kind: "hand" }), /still yours/u);
   setSettings({ host: { screenOnPhone: true } });
+  const lock = hostPlatform.readIsLocked;
+  try {
+    Object.assign(hostPlatform, { readIsLocked: async () => true });
+    await assert.rejects(words({ id: shop, kind: "hand" }), /Unlock/u);
+    assert.equal(readPurchases().has(shop), false);
+  } finally {
+    Object.assign(hostPlatform, { readIsLocked: lock });
+  }
+  const looking = words({ id: shop, kind: "look" });
+  await assert.rejects(words({ id: shop, kind: "hand" }), /last command/u);
+  await looking;
   assert.match(
     await words({ id: shop, kind: "hand" }),
     /owner has this browser[\s\S]*computerFocus: \{"height":0\.\d+/u
+  );
+  await assert.rejects(
+    withPaymentBrowser(shop, "asg_shop", () => Promise.resolve())
   );
   assert.equal(isBrowserInFront(), true);
   for (const use of [
@@ -383,6 +400,7 @@ try {
   await Bun.sleep(8000);
   assert.equal(leftProfiles(), 1);
   assert.equal(await words({ id: shop, kind: "close" }), "Already closed.");
+  assert.equal(readPurchases().get(shop)?.outcome, "unknown");
   // A page that never answers again can't hold the close, nor the gateway's own stop.
   page = await words({ kind: "start", url: at("/hangs") });
   const hung = /session: (\S+)/u.exec(page)?.[1] ?? "";
