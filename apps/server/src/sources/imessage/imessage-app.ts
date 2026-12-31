@@ -348,10 +348,10 @@ export function messagesApp({
         onHanded = undefined;
       };
       const guid = guidOf(d.chat);
-      if (!(guid || isNewChatHandle(d.chat))) {
+      if (guid === undefined && !isNewChatHandle(d.chat)) {
         throw notSent("Messages holds no chat for this handle");
       }
-      if (guid && d.onMessage && (d.reaction || d.text)) {
+      if (guid !== undefined && d.onMessage && (d.reaction || d.text)) {
         const { target } = targetOf(d.chat, d.onMessage);
         return [
           messageIdOf(
