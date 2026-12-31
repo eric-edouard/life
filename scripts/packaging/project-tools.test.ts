@@ -154,7 +154,7 @@ test.skipIf(process.platform === "win32")(
           mode: 0o755,
         });
         const out = await execOk(["/bin/sh", "-c", `${name} "a b"`], {
-          env: { PATH: `/usr/bin:/bin:${join(t3, "fallback-bin")}` },
+          env: { PATH: join(t3, "fallback-bin") },
         });
         expect(out.trim()).toBe(`life-${name}:a b`);
       }
