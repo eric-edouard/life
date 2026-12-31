@@ -2,7 +2,7 @@
 title: "Encrypted backups and restore"
 description: "Encrypts a daily copy of Life on the computer, stores it in a folder the owner chose, and restores it elsewhere."
 code:
-  - SECURITY.md
+  - docs/SECURITY.md
   - apps/ios/Kit/Sources/Export/Backup.swift
   - apps/ios/Kit/Sources/Export/Restore.swift
   - apps/ios/Kit/Sources/Upload/Uploader+Backup.swift

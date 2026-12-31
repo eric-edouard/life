@@ -315,7 +315,7 @@ The repo around it is a Bun workspace:
 | `docs/` | The docs this table sits in: plans, handoffs, designs, how-tos |
 | `licenses/` | The licence of vendored code; a font's is kept in its app or folder |
 | `derived/` | Generated, gitignored: a checkout's state |
-| root | `package.json` (the workspace and its version catalog), `bun.lock`, `tsconfig.json`, `oxlint.config.ts` and `oxfmt.config.ts` (`bun lint` and `bun fmt`), `.fallowrc.json` (the zones), `sgconfig.yml` (Swift AST rules), `bunfig.toml` (a hoisted install, for Codex's binary), `skills-lock.json` (the skills CLI's lock of the skills in `.claude/skills`), `.work-on-code.json`, `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `README.md`, `SECURITY.md`, `LICENSE`, `NOTICE` |
+| root | `package.json` (the workspace and its version catalog), `bun.lock`, `tsconfig.json`, `oxlint.config.ts` and `oxfmt.config.ts` (`bun lint` and `bun fmt`), `.fallowrc.json` (the zones), `sgconfig.yml` (Swift AST rules), `bunfig.toml` (a hoisted install, for Codex's binary), `skills-lock.json` (the skills CLI's lock of the skills in `.claude/skills`), `.work-on-code.json`, `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `README.md`, `PRIVACYANDSECURITY.md`, `SECURITY.md`, `LICENSE`, `NOTICE` |
 | root dotfiles | `.claude` (rules, skills, agents and settings), `.githooks` (outgoing content and main admission), `.github` (release and synthetic workflows), `.env.example`, `.git-blame-ignore-revs` (the formatting commit `git blame` skips), `.gitattributes`, `.gitignore`, `.swift-format` (the Swift formatter's one config), `.swiftlint.yml` (semantic Swift lint), `.periphery.yml` (build-backed Swift unused-code scan) |
 
 Query-plan fixtures explain disposable-store reads and single-statement writes. Exceptions for existing scans and
@@ -375,7 +375,7 @@ Each row is something a check refuses. Main may be red, but production waits unt
 | An event queued without saying how it wakes an agent | the type check, `apps/server/src/agent-service/wakes/wake-policy.test.ts` | Add its row to `wake-policy.ts` and its answers to the test |
 | A memory file written by anything but its named writer | `scripts/gates/memory-writers.test.ts` | Change `scripts/gates/memory-writers.json`; the table in `.claude/rules/memory.md` is generated from it |
 | A message sent by a new path | `scripts/gates/imports.test.ts`, `scripts/gates/fallow-policy.test.ts` | The owner decides. Start at `.claude/rules/acts-and-sends.md` |
-| Data going to a service `SECURITY.md` does not name | `scripts/gates/what-leaves.test.ts` | The owner decides, then `SECURITY.md` says so in the same change |
+| Data going to a service `docs/SECURITY.md` does not name | `scripts/gates/what-leaves.test.ts` | The owner decides, then `docs/SECURITY.md` says so in the same change |
 | Test data or fakes in code that ships, or one of the relays or the Claude plugin using the server's code | `scripts/gates/imports.test.ts`, `scripts/gates/plugin-boundary.test.ts` | Nothing to change |
 | Whole histories read in a new place | `scripts/gates/whole-reads.test.ts` | Read a range |
 | A rule that names a file or folder that is gone | `scripts/gates/dead-config.test.ts` | Correct the path |

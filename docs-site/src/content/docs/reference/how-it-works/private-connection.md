@@ -2,7 +2,7 @@
 title: "Encrypted phone connection"
 description: "The phone reaches the owner’s computer from any network over an encrypted link that only a paired phone can open."
 code:
-  - SECURITY.md
+  - docs/SECURITY.md
   - apps/android/app/src/main/kotlin/com/ericedouard/life/Pairing.kt
   - apps/android/app/src/main/kotlin/com/ericedouard/life/maclink/MacLinkSecret.kt
   - apps/ios/Kit/Sources/LifeReadState/LifeConnection.swift

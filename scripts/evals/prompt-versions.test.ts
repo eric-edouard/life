@@ -694,6 +694,7 @@ test("the actual case runner's injected replay cannot emit an accepted live rece
   const marker = join(OWNER_DATA_DIR, "fabricated-prompt-cases.json");
   writeFileSync(marker, "{}");
   const receipt = await evaluateStage("ask-access-page", async () => ({
+    check: "screen_recording",
     doneSeenBy: "access",
     granted: false,
     manualDone: false,

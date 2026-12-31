@@ -2,7 +2,7 @@
 title: "Published pages"
 description: "An agent makes a web page, the owner asks to publish it, and the owner's own computer serves it at a stable link."
 code:
-  - SECURITY.md
+  - docs/SECURITY.md
   - apps/ios/Kit/Sources/LifeNavigation/Navigation/ArtifactPreviewWebKit.swift
   - apps/ios/Life/Items/ArtifactPreviewPage.swift
   - apps/ios/LifeWire/Sources/LifeWire/Models/ArtifactPreview.swift
@@ -59,7 +59,7 @@ Publishing needs the computer's web address and the connector to be on. The priv
 
    Ask Life must quote words from the current request, and code compares the quote; a connected assistant can also send that request in the owner's name, and Life cannot tell who typed it. Another agent must name the request handed to it from the conversation. An agent with read-only access, which is what work started by a stranger's message gets at most, cannot publish.
 
-   The limit is stated in SECURITY.md: an agent with full access runs as the owner on the computer and could change the list of public pages without this tool. The check stops strangers' words and honest mistakes, not a hostile program. See [Agent permissions](agent-limits.md).
+   The limit is stated in docs/SECURITY.md: an agent with full access runs as the owner on the computer and could change the list of public pages without this tool. The check stops strangers' words and honest mistakes, not a hostile program. See [Agent permissions](agent-limits.md).
 
 6. **List of public pages** (Stored on your computer): A small file connects each public link to one page and to the exact version it shows.
 

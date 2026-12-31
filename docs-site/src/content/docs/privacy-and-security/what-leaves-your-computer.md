@@ -5,7 +5,7 @@ code:
   - apps/server/src/host/settings/settings-gate.ts
   - apps/server/src/models/llm.ts
   - apps/ios/Kit/Sources/LifeNavigation/Navigation/OpenRouterPicker.swift
-  - SECURITY.md
+  - docs/SECURITY.md
   - apps/server/src/host/processes/voice.ts
   - apps/push-relay/apns-request.ts
   - apps/server/src/core/redact.ts
