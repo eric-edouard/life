@@ -78,7 +78,12 @@ let package = Package(
         .target(name: "LifeReminderKit", path: "Sources/LifeReminderKit", swiftSettings: kSettings),
         // A one-shot command on the main actor; EventKit's and the access prompts' async APIs are awaited in turn.
         .executableTarget(
-            name: "LifeEventKit", dependencies: ["LifeReminderKit"], path: "Sources/LifeEventKit",
+            name: "LifeEventKit", dependencies: ["ContactRules", "LifeReminderKit"], path: "Sources/LifeEventKit",
+            swiftSettings: kSettings),
+        // Which card a handle he gave goes on, saved by the permissions helper.
+        .target(name: "ContactRules", path: "Sources/ContactRules", swiftSettings: kSettings),
+        .testTarget(
+            name: "ContactRulesTests", dependencies: ["ContactRules"], path: "Tests/ContactRulesTests",
             swiftSettings: kSettings),
         // His computer's screen and his hands on it, for his phone: run by Life's server while he watches, and its rules.
         .target(name: "ScreenRules", path: "Sources/ScreenRules", swiftSettings: kSettings),
