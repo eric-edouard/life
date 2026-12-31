@@ -11,6 +11,15 @@
     },
     "kind": "contact"
   },
+  "files": {
+    "body": [
+      {
+        "file": "file_0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+        "name": "Rent 2026.xlsx"
+      }
+    ],
+    "kind": "files"
+  },
   "items": {
     "body": ["life:move:matter_0a1b2c3d4e5f/obs_0a1b2c3d4e5f"],
     "kind": "items"

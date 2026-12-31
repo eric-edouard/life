@@ -1,6 +1,7 @@
 package com.ericedouard.life.blocks
 
 import com.ericedouard.life.answers.wireJson
+import com.ericedouard.life.files.ThreadFile
 import com.ericedouard.life.ui.Markdown
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonArray
@@ -15,6 +16,8 @@ sealed interface LifeBlock {
     data class Contact(val contacts: List<Entry>) : LifeBlock {
         data class Entry(val name: String, val number: String, val isOrganization: Boolean = false, val ref: String? = null)
     }
+    /** Files an agent made or found for him, each opened on its own page. */
+    data class Files(val files: List<ThreadFile>) : LifeBlock
     data class Links(val links: List<Entry>) : LifeBlock {
         data class Entry(val url: String, val title: String? = null, val keyFact: String? = null, val line: String? = null)
     }
@@ -77,7 +80,7 @@ sealed interface LifeBlock {
 
     companion object {
         /** Highest answer-block catalog version this app can draw (server `server_enums.json` `LifeBlock.catalog`). */
-        const val CATALOG = 7
+        const val CATALOG = 8
         private const val MAX_HTML_BYTES = 64_000
         private const val MAX_FALLBACK_BYTES = 1_000
         private const val MAX_TITLE = 120
@@ -89,6 +92,7 @@ sealed interface LifeBlock {
             fun string(key: String) = o[key].words()?.ifEmpty { null }
             return when (kind) {
                 "contact" -> contacts(o)?.let(::Contact)
+                "files" -> files(body)?.let(::Files)
                 "items" -> refs(body)?.ifEmpty { null }?.let(::Items)
                 "links" -> links(o)?.let(::Links)
                 "pictures" -> refs(body)?.ifEmpty { null }?.let(::Pictures)
@@ -155,6 +159,17 @@ sealed interface LifeBlock {
                 items.mapNotNull { (it as? JsonObject)?.let(::entry) }.takeIf { it.size == items.size }
             } ?: listOfNotNull(entry(o))
             return list.takeIf { it.size in 1..8 }
+        }
+
+        /** Whole or not at all: an id names a file on this phone, so nothing else is taken for one. */
+        private fun files(body: JsonElement): List<ThreadFile>? {
+            val items = (body as? JsonArray)?.takeIf { it.size in 1..10 } ?: return null
+            return items.mapNotNull { item ->
+                val o = item as? JsonObject ?: return@mapNotNull null
+                val id = o["file"].words()?.takeIf(ThreadFile.ID::matches) ?: return@mapNotNull null
+                val name = o["name"].words()?.ifEmpty { null } ?: return@mapNotNull null
+                ThreadFile(id, name, o["type"].words() ?: "application/octet-stream", (o["size"] as? JsonPrimitive)?.content?.toLongOrNull())
+            }.takeIf { it.size == items.size }
         }
 
         private fun links(o: JsonObject): List<Links.Entry>? {
@@ -230,6 +245,7 @@ sealed interface AnswerPart {
                 is Block -> when (val block = part.block) {
                     is LifeBlock.Visual -> Markdown.plainText(block.fallback)
                     is LifeBlock.Contact -> block.contacts.joinToString("\n") { "${it.name}: ${it.number}" }
+                    is LifeBlock.Files -> block.files.joinToString("\n") { it.name }
                     is LifeBlock.Links -> block.links.joinToString("\n") { l ->
                         val summary = listOfNotNull(l.title, l.keyFact, l.line).filter { it.isNotBlank() }.joinToString(" · ")
                         if (summary.isNotEmpty()) "$summary: ${l.url}" else l.url

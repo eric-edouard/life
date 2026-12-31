@@ -58,7 +58,7 @@ Use Life's tokens (`Palette`, `Metrics`, `Typography`, `Glyph`, `PillStyle`) and
 - **Cards:** question or verb-first title, what/why/consequence, one full-width primary action, equal secondary pills, ≤3-word sentence-case button labels, never agent, model or system names. A quoted message has a quiet left bar and a muted source row beneath (channel mark, who, channel, day, open mark). Rhythm: 8 pt within a control group, 12 pt from draft to right-aligned chips, 24 pt between sections.
 - **One place to type (28 Dec):** never a text field inside a card or in scrolling content. The composer is where they type; answering something specific shows the reply bar above it, and the placeholder says what they are addressing. Search, sign-in and a sheet made for typing one value keep their own field.
 - **Copy:** direct, literal, zero-fluff across screens, notifications and errors; ban metaphorical/prosaic labels and wordy explanations (`"What life does without you"` KO → `"Proactivity & Autonomy"` OK; `"Life only acts on your voice and couldn't tell this was you"` KO → `"Life didn't recognize your voice"` OK); never an em dash (`—`) or en dash (`–`) on screen; break lines on purpose in centered titles/captions; Life on Mac has a window and a Dock icon, and an L in the menu bar. Show 2–3 useful follow-ups only under latest answer; no rotating empty-field suggestions.
-- Semantic blocks only: `contact`, `items`, `links`, `pictures`, `place`, `question`, `settings`, `visual`.
+- Semantic blocks only: `contact`, `files`, `items`, `links`, `pictures`, `place`, `question`, `settings`, `visual`.
 
 ## Before you call it done
 

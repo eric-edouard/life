@@ -1,16 +1,8 @@
-import { afterEach, expect, spyOn, test } from "bun:test";
+import { expect, test } from "bun:test";
 
 import { SETTING_DEFINITIONS } from "../../wire/settings/setting-definitions";
 import SETTINGS_LINKS from "../../wire/settings/settings-links.json" with { type: "json" };
-import { notConnected } from "./not-connected";
-import * as sources from "./sources";
-
-const spies: { mockRestore: () => void }[] = [];
-afterEach(() => {
-  for (const spy of spies.splice(0)) {
-    spy.mockRestore();
-  }
-});
+import { notConnected, SOURCES } from "./sources";
 
 test("a new user's agent hears each thing not connected, with a page that exists", () => {
   const missing = notConnected({ sources: [] });
@@ -27,19 +19,18 @@ test("a new user's agent hears each thing not connected, with a page that exists
 });
 
 test("what is connected is not listed, and a source that can't be read is not connected", () => {
-  const ready = spyOn(sources, "readySources");
-  spies.push(ready);
-  ready.mockReturnValue(
-    sources.SOURCES.filter((s) => s.name === "telegram" || s.name === "gmail")
+  const linked = SOURCES.filter(
+    (s) => s.name === "telegram" || s.name === "gmail"
   );
-  expect(notConnected({ sources: ["telegram", "gmail"] })).toEqual([
+  expect(
+    notConnected({ sources: ["telegram", "gmail"] }, () => linked)
+  ).toEqual([
     {
       connectAt: "life://open?screen=settings/appointmentsCalendar",
       what: "calendar",
     },
   ]);
-  ready.mockReturnValue([]);
   expect(
-    notConnected({ sources: ["imessage", "mail"] }).map((m) => m.what)
+    notConnected({ sources: ["imessage", "mail"] }, () => []).map((m) => m.what)
   ).toEqual(["messages", "mail", "calendar"]);
 });

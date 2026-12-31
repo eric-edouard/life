@@ -255,7 +255,7 @@ test("the private door lists once and dispatches only declared reads", async () 
   expect(result.status).toBe(200);
   expect(await result.text()).toContain("## Your first turn");
   expect(
-    (await send({ ...call, name: "mcp__agent_service__keep_picture" })).status
+    (await send({ ...call, name: "mcp__agent_service__keep_file" })).status
   ).toBe(403);
   expect((await send(call)).status).toBe(403);
   expect(sends).toHaveLength(0);
