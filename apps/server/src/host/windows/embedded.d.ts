@@ -62,7 +62,7 @@ declare module "*/setup-state.js" {
   export const MAC_ONLY: ReadonlyMap<string, string>;
   export const STEPS: string[];
   export const S: Record<string, unknown>;
-  export const aiCommand: () => string[] | null;
+  export const aiCommand: (defer?: boolean) => string[] | null;
   export const aiIntegration: () => Record<string, unknown> | undefined;
   export const aiPicks: () => {
     fig?: string;

@@ -232,7 +232,7 @@ test("first setup saves the drafting switch together with the agent choice", asy
         { by: "tap" },
         "claude"
       );
-      expect(readSettings().messaging?.agentReplies).toBe(draftReplies);
+      expect(readSettings().messaging.agentReplies).toBe(draftReplies);
     }
   } finally {
     writeSettings(SETTINGS, before);

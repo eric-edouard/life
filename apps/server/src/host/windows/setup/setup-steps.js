@@ -664,8 +664,8 @@ export function createStepsUI(ctx) {
    * where every card stays in sight.
    * @param {boolean} isInAccounts */
   const memoryControls = (isInAccounts) => {
-    const { aiInterrupted, app, flows, keepsAI, needsAI } =
-      /** @type {{ aiInterrupted?: string, app: { started?: boolean } | null, flows: { ai?: Flow }, keepsAI: boolean, needsAI: boolean }} */ (
+    const { aiInterrupted, app, flows, keepsAI, needsAI, settings } =
+      /** @type {{ aiInterrupted?: string, app: { started?: boolean } | null, flows: { ai?: Flow }, keepsAI: boolean, needsAI: boolean, settings?: { aiDeferred?: boolean, engine?: string } }} */ (
         /** @type {unknown} */ (S)
       );
     const running = flows.ai?.running === true;
@@ -679,7 +679,7 @@ export function createStepsUI(ctx) {
     const selected =
       S.confirmingDeepSeek === true
         ? "openrouter"
-        : (S.ai ?? (app?.started === true ? S.settings?.engine : null));
+        : (S.ai ?? (app?.started === true ? settings?.engine : null));
     const readAiIntegration =
       /** @type {(() => { problem?: string, state?: string } | undefined) | undefined} */ (
         /** @type {unknown} */ (aiIntegration)
@@ -764,7 +764,7 @@ export function createStepsUI(ctx) {
         ? `<div class="priv">OpenRouter models keep nothing you send, unless marked. Life caps your key at $20 a month; change it on OpenRouter any time.</div>`
         : "";
     const deferredAccess =
-      app?.started === true && S.settings?.aiDeferred === true
+      app?.started === true && settings?.aiDeferred === true
         ? '<div class="say">Connecting AI can turn on agents with Full Access to your files and apps. It won’t turn on reply drafts. You can change both in Settings.</div>'
         : "";
     return `${deferredAccess}${cards}${changeAccount}${confirmDeepSeek}${interrupted}${flow}${readiness}${later}${codex}${privacy}`;

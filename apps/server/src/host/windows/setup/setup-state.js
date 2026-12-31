@@ -598,7 +598,7 @@ export function picked() {
 /** The command a pick runs, from what the helper says now: `ai` once Life runs, else `init` with his name and email. */
 export function aiCommand(defer = false) {
   const state =
-    /** @type {{ ai: string | null, confirmedDraft: { email: string, name: string, phone: string } | null }} */ (
+    /** @type {{ ai: string | null, draftReplies: boolean, confirmedDraft: { email: string, name: string, phone: string } | null }} */ (
       /** @type {unknown} */ (S)
     );
   if (
@@ -629,7 +629,9 @@ export function aiCommand(defer = false) {
     memoryLanguage(),
     "--never-sleep",
     "false",
-    ...(!defer && S.draftReplies === false ? ["--draft-replies", "false"] : []),
+    ...(!defer && state.draftReplies === false
+      ? ["--draft-replies", "false"]
+      : []),
     ...(email !== "" ? ["--email", email] : []),
     ...(cleaned !== "" && E164.test(cleaned) ? ["--phone", cleaned] : []),
   ];
