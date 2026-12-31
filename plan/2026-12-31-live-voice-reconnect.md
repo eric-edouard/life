@@ -11,15 +11,27 @@ A live voice conversation goes on after the phone's connection to the computer i
 ## What happens today
 
 - The host ends a conversation after 10 s with no input post (`NO_INPUT_MS`), or as soon as its stream aborts.
-- The phones end it when the stream ends or one input post fails twice. A post may wait 15 s, longer than the host waits for the next one, so one stalled post already ends the conversation.
+- The phones end it when the stream ends or one input post fails twice. On iPhone and Mac a post may wait 15 s, longer than the host waits for the next one, so one stalled post already ends the conversation.
 - Neither side can take a conversation up again. On 31 Dec a phone fell silent mid-conversation, the host ended it as `quiet` 10 s later, and about three minutes later the phone reported a failed dial, then a recovered one. Why it fell silent is not proven: its events say it could not reach the host afterwards, not what happened at that second.
 
 ## Approach
 
-1. **One request takes a conversation up again.** The phones open `GET /live-voice/conversation?resume=<id>`, with an empty `resume` the first time. If that conversation is still held for the same paired client, the new stream replaces the old one and `ready` carries the same id. Otherwise the host opens a new conversation the ordinary way (it is told the latest exchanges already) and `ready` carries a new id. `resume` skips the greeting.
-2. **The host holds it for 60 s.** For a conversation opened with `resume`, a lost stream or 10 s with no input detaches the stream and keeps the voice plugin. After 60 s with no input it ends as `quiet`. Sound made while detached is dropped; an ask goes on and its answer is still kept in the chat. Without `resume` (an app not updated yet) nothing changes.
-3. **The phones reconnect by themselves.** When the stream or an input post fails, the phone keeps the microphone, stops playback, says "Reconnecting…" in the bar and opens the stream again, waiting 1, 2, then 4 s between tries, until it is back, the owner ends it, or five minutes pass. Then it says the connection was lost, as today. The same id keeps the input numbers; a new id starts them at 1. Sound waiting to be sent keeps its present cap (newest 6 s on iPhone and Mac, 4 s on Android). Unsent typed words are kept. An input post waits 5 s, not 15.
-4. **End still ends at once.** His End posts `/live-voice/end` as today. If that post is lost too, the 60 s limit ends the conversation.
+1. **One request takes a conversation up again.** The phones open `GET /live-voice/conversation?resume=<id>`, with no `resume` the first time.
+   - Still held for the same paired client: the new stream replaces the old one and `ready` carries the same id. No greeting.
+   - No conversation is open: the host opens a new one the ordinary way (it is told the latest exchanges) and `ready` carries a new id. No greeting.
+   - Another paired client's conversation is open: `ended` with `replaced`. A resume never takes the voice from another device.
+2. **The host holds a conversation for 60 s**, for every client. A lost stream or 10 s with no input detaches the stream and keeps the voice plugin. After 60 s with no input it ends as `quiet`.
+   - Each stream is its own attachment. An abort or a cancel detaches only its own, so the old stream's late abort never touches the new one.
+   - Detached, nothing is written to a stream: sound and lines are dropped and the unread limit does not apply. An ask goes on and its answer is still kept in the chat. Back on the same id, a finished answer that was dropped is not spoken again; the chat has it.
+3. **The phones reconnect by themselves.** When the stream or an input post fails for want of a connection, the phone keeps the microphone, stops playback and its count, and opens the stream again after 1, 2, then every 4 s, until it is back, the owner ends it, or five minutes pass. Then it says the connection was lost, as today.
+   - The bar says "Reconnecting" over any words, its level bars at rest, so an open microphone is always explained.
+   - Input, mute heartbeats and screen posts pause until `ready`.
+   - Kept sound is capped the whole time (newest 6 s on iPhone and Mac, 4 s on Android).
+   - `ended` from the host never reconnects. Neither does a sign-out: `MCPError.notPaired` and `.unknownPhone` on iPhone and Mac, `LifeError.NotPaired` and `.UnknownPhone` on Android.
+4. **The post on its way is kept until answered.** Same id: it goes again with its own number, which the host already ignores if it had it. New id: numbers start at 1, its sound is dropped, and typed words whose answer never came go back to the field rather than being sent twice. Typed words not yet posted are sent.
+5. **End still ends at once.** End posts `/live-voice/end` as today. If that post is lost too, the 60 s limit ends the conversation.
+
+The input post keeps its time limit: with a 60 s hold it no longer ends anything, and cutting it below the link's own 10 s dial would drop the shared connection.
 
 Unchanged: who may open a conversation (paired owner app, Mac link only), one conversation at a time, sign-out and plugin off end it within a second even while detached, five idle minutes end it.
 
@@ -29,13 +41,13 @@ An app the system stops cannot open the microphone again from the background: th
 
 ## Checks
 
-- Host: abort then `resume` gives the same id and the plugin is not restarted; input numbers go on. Another paired client's `resume` never attaches. Detached past the limit ends and frees the slot. Sign-out and plugin off end a detached conversation. Without `resume` an abort still ends at once. End while detached ends.
-- Phones (iPhone and Mac share one session; Android its own): a stream lost mid-conversation reconnects with the microphone still open; a new id restarts the numbers; End while reconnecting stops at once and never reopens; the time limit gives today's notice; `ended` from the host never reconnects; a sign-out never retries.
-- Real link: cut the Mac link for 20 s and for 90 s during a conversation with made-up context. The first keeps its id, the second gets a new one, and both go on without a tap.
+- Host: abort then `resume` gives the same id, the plugin is not restarted and input numbers go on. The first stream's abort after the second attached changes nothing. Sound and lines for longer than the unread limit while detached end nothing. Another client's `resume` with an old id gets `replaced` and the open conversation goes on. Past the limit it ends and frees the slot. Sign-out, plugin off and End while detached end it.
+- Phones (iPhone and Mac share one session; Android its own): a stream lost mid-conversation reconnects with the microphone still open. Typed words on their way: once with the same id, back in the field with a new one. A new id restarts the numbers. Kept sound stays capped while reconnecting. No screen post meanwhile. End while reconnecting stops at once and never reopens. The time limit gives today's notice. `ended` and a sign-out never retry. A slow post that is answered never reconnects.
+- Real link: cut it for 20 s and for 90 s during a conversation with made-up context. The first keeps its id, the second gets a new one, and both go on without a tap.
 
 ## Milestones
 
-- [ ] Plan review · V01
+- [ ] Plan review · V01 (first round: reshape; its six points are taken up above)
 - [ ] Host holds and resumes · V02
 - [ ] iPhone and Mac reconnect · V03
 - [ ] Android reconnects · V04
