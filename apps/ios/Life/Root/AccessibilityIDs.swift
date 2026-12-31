@@ -108,7 +108,10 @@ enum AID {
     static let liveVoiceEnd = "liveVoice.end"
     static let settingsPlugins = "settings.plugins"
     static func settingsPlugin(_ id: String) -> String { "settings.plugin.\(id)" }
-    static func settingsPluginVoice(_ id: String) -> String { "settings.plugin.voice.\(id)" }
+    static func liveVoiceVoice(_ id: String) -> String { "settings.liveVoice.voice.\(id)" }
+    static func liveVoiceKey(_ provider: String) -> String { "settings.liveVoice.key.\(provider)" }
+    static let liveVoiceKeyField = "settings.liveVoice.key.field"
+    static let liveVoiceKeySave = "settings.liveVoice.key.save"
     static let preferenceResetAll = "settings.preferences.resetAll"
     static let preferenceUndo = "settings.preferences.undo"
 

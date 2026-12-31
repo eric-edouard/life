@@ -31,7 +31,6 @@ import { dayNow } from "../../memory/time/zone-store";
 import { sourceByName, SOURCES } from "../../memory/units/sources";
 import { PROVIDERS } from "../../models/llm";
 import { preparePluginSettingChange } from "../../plugins/plugin-settings";
-import { findEnabledLiveVoicePlugin } from "../../plugins/plugin-state";
 import type { OwnerChangeFrom } from "../../records/owner-change";
 import { reportAccountProblemOf } from "../../sources/mail/mail-nightly-report-send";
 import { readRecordingChoice } from "../../voice-server/recording-choice";
@@ -1067,10 +1066,6 @@ async function changePartsOf(
     ...pluginResults,
   ];
 }
-
-/** Whether a `live_voice` plugin is currently enabled (computed from manifest and state without starting it). */
-export const hasLiveVoicePlugin = (): boolean =>
-  findEnabledLiveVoicePlugin() !== undefined;
 
 /** Install the opt-out under the settings lock before the new owner folder becomes visible. */
 export function deferInitialAI() {

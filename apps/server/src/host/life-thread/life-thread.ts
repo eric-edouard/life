@@ -51,6 +51,7 @@ import {
 } from "../../agent-service-reads/thread-reads";
 import { clock, DAY } from "../../core/clock";
 import { readChangeStamp } from "../../core/file-stamp";
+import { hasLiveVoice } from "../../core/live-voice-providers";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { ASK_JOIN_GAP_MS } from "../../core/quiet";
@@ -132,7 +133,6 @@ import {
 } from "../open-requests/open-requests";
 import { withRequestChatFiles } from "../open-requests/owner-request-chat-files";
 import { cardPushLevelsNow } from "../owner-requests/owner-request-push";
-import { hasLiveVoicePlugin } from "../settings/settings-gate";
 import type { ClosedCardReads } from "./life-thread-items";
 import { closedCardOf, endedMoveItemsOf } from "./life-thread-items";
 import { withPeopleLinked } from "./link-people";
@@ -347,7 +347,7 @@ function wireThreadEntryOf(
       ? {}
       : { voiceExchange: { heard: e.heardByVoice } }),
     spoken: isHisPhone === true ? e.spoken : undefined,
-    ...(startsLiveVoiceOfStored(e.acts) && hasLiveVoicePlugin()
+    ...(startsLiveVoiceOfStored(e.acts) && hasLiveVoice()
       ? { startsLiveVoice: true }
       : {}),
     ...(wakeStart !== undefined ? { wakeStart } : {}),

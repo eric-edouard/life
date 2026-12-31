@@ -591,9 +591,7 @@ fun AskField(
                     state = liveVoiceState,
                     onToggleMute = liveVoice::toggleMute,
                     onEnd = { liveVoice.end() },
-                    onOpenSettings = {
-                        liveVoiceState.info?.let { app.openSettings(SettingsOpening(listOf(SettingsPath.Plugin(it.id)))) }
-                    },
+                    onOpenSettings = { app.openSettings(SettingsOpening(listOf(SettingsPath.LiveVoice))) },
                 )
             }
             if (activeEdit != null) {

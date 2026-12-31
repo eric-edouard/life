@@ -675,6 +675,8 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
     public let sections: [Section]
     public let settings: [Setting]
     public let plugins: [PluginSummary]
+    /// The voices he can talk with live; empty from a read of other settings.
+    public let liveVoice: [LiveVoiceProvider]
     public let macSteps: [MacStep]
     public let macStepWords: MacStepWords?
     /// Nil from a narrowed read.
@@ -1076,7 +1078,7 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
             macStepWords,
             pairedApps, connectorAddress, profile, hostComputer, hostPower, hostScreen, hostUnlock, speechModels,
             automation, yesterday, setupSteps, agentScopes, myConversationsNeeds, openPairingExpiresAt,
-            lockedPairingExpiresAt, usedPairingExpiresAt, hiddenInLife, ownSounds, nightlyReport, plugins
+            lockedPairingExpiresAt, usedPairingExpiresAt, hiddenInLife, ownSounds, nightlyReport, plugins, liveVoice
     }
 
     public init(from decoder: any Decoder) throws {
@@ -1097,6 +1099,7 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         nightlyReport = try c.decodeIfPresent(NightlyReport.self, forKey: .nightlyReport)
         sections = try c.decode([Section].self, forKey: .sections)
         plugins = try c.decodeIfPresent([PluginSummary].self, forKey: .plugins) ?? []
+        liveVoice = try c.decodeIfPresent([LiveVoiceProvider].self, forKey: .liveVoice) ?? []
         macSteps = try c.decodeIfPresent([MacStep].self, forKey: .macSteps) ?? []
         setupSteps = try c.decodeIfPresent([ListedSetupStep].self, forKey: .setupSteps)
         macStepWords = try c.decodeIfPresent(MacStepWords.self, forKey: .macStepWords)

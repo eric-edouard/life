@@ -446,7 +446,7 @@ function givenByHand() {
     keychain:
       "every item of the service Life (an older Life kept secrets there; nothing writes one now)",
     secrets:
-      "the secret files (SECRETS and SECRET_DIRS: Life's own sign-in, backup/chat-file/local/Mac-link/push-id keys, the agent service's key, the bridges' account, double-puppet registration and sign-in forms, gog's keyring password, 1Password, voice's secrets, the web address keys, and the sign-in keys: OpenRouter's is made again by `life sign-in openrouter`): apps pair again and the bridges' account logs in again, unless they are copied by hand",
+      "the secret files (SECRETS and SECRET_DIRS: Life's own sign-in, backup/chat-file/local/Mac-link/push-id keys, the agent service's key, the bridges' account, double-puppet registration and sign-in forms, gog's keyring password, 1Password, voice's secrets, the live voice keys, the web address keys, and the sign-in keys: OpenRouter's is made again by `life sign-in openrouter`): apps pair again and the bridges' account logs in again, unless they are copied by hand",
   };
 }
 

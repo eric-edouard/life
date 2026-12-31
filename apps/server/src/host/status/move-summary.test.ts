@@ -16,6 +16,7 @@ const RECEIPT: MoveReceipt = {
 const NOTHING: MoveChecks = {
   address: undefined,
   apps: [],
+  hasLiveVoiceKey: false,
   isAddressWaiting: false,
   onePassword: "refused",
   openRouter: "refused",
@@ -93,11 +94,12 @@ describe("what is left after a move", () => {
     const failed: MoveReceipt = {
       ...RECEIPT,
       address: "ines.hostedbyme.app",
-      failed: ["address", "apps", "openrouter"],
+      failed: ["address", "apps", "liveVoice", "openrouter"],
     };
     expect(statesOf(failed)).toMatchObject({
       address: "failed",
       apps: "failed",
+      liveVoice: "failed",
       openrouter: "failed",
     });
     // Another address chosen here works as well.
@@ -105,11 +107,13 @@ describe("what is left after a move", () => {
       statesOf(failed, [], {
         address: "other.hostedbyme.app",
         apps: ["app"],
+        hasLiveVoiceKey: true,
         openRouter: "works",
       })
     ).toEqual({
       address: "done",
       apps: "done",
+      liveVoice: "done",
       openrouter: "done",
       phone: "todo",
     });

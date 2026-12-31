@@ -17,7 +17,7 @@ const ACCENT = ["#", "8A", "B4", "F8"].join("");
 test("live-voice wire schemas match the phone fixtures", () => {
   const info = LiveVoiceInfo.parse({
     appearance: { accent: ACCENT, symbol: "wave" },
-    id: "gemini-live",
+    id: "gemini",
     name: "Gemini Live",
   });
   expectWire("live_voice", info);

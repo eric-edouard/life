@@ -116,6 +116,18 @@ class SettingsMapTest {
         assertNull(SettingsMap.setupStep("openAtLogin"))
     }
 
+    @Test fun everyLiveVoiceSettingOpensItsOnePage() {
+        val keys = listOf(SettingsMap.LIVE_VOICE_PROVIDER, "liveVoice.openai.voice", "liveVoice.gemini.softTicks")
+        val view = view(*keys.map { it to "pendant" }.toTypedArray())
+        val page = listOf(Area(SettingsArea.Pendant), SettingsPath.LiveVoice)
+        for (key in keys) {
+            assertEquals(Place(page), SettingsMap.place(key, view))
+            assertEquals(SettingsOpening(page), SettingsMap.openingOfFound(key, view))
+        }
+        assertEquals(SettingsOpening(page), SettingsMap.openingOfLink("pendant/live-voice", null))
+        assertTrue(SettingsMap.groups(SettingsArea.Pendant, view).keys().none(SettingsMap::isLiveVoice))
+    }
+
     @Test fun speechAndAiSettingsOpenOnTheirOwnPages() {
         val view = view(
             "voice.transcriber" to "developer",

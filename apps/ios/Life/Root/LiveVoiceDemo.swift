@@ -58,48 +58,24 @@
 
         @ViewBuilder private var demoContent: some View {
             switch state {
-            case "settings-plugin", "settings-pending":
-                PluginPage(pluginID: state == "settings-pending" ? "pending-live" : "gemini-live")
-                    .environment(Self.demoSettingsStore)
-                    .environment(door)
+            case "settings", "settings-off", "settings-none", "settings-chatgpt":
+                LiveVoicePage().environment(Self.settingsStore(for: state)).outsideThreadDoor(door)
+            case "settings-key", "settings-key-kept":
+                if let provider = Self.settingsStore(for: state == "settings-key" ? "settings-none" : "settings")
+                    .value?.liveVoice.last
+                {
+                    LiveVoiceKeySheet(provider: provider, close: {}).environment(door)
+                }
             case "settings-voices":
-                PluginVoicePage(pluginID: "gemini-live", settingKey: "plugin.gemini-live.voice")
-                    .environment(Self.demoSettingsStore)
-                    .environment(door)
+                voicesDemo()
             case "settings-voices-chatgpt":
-                PluginVoicePage(
-                    pluginID: "chatgpt-live",
-                    settingKey: "plugin.chatgpt-live.voice",
-                    demoInitialFilter: LiveVoiceFilter(gender: .male)
-                )
-                .environment(Self.chatGPTSettingsStore)
-                .environment(door)
+                voicesDemo(LiveVoiceFilter(gender: .male))
             case "settings-voices-fr":
-                PluginVoicePage(
-                    pluginID: "gemini-live",
-                    settingKey: "plugin.gemini-live.voice",
-                    demoInitialFilter: LiveVoiceFilter(language: "fr", gender: .female)
-                )
-                .environment(Self.demoSettingsStore)
-                .environment(door)
+                voicesDemo(LiveVoiceFilter(language: "fr", gender: .female))
             case "settings-voices-languages":
-                PluginVoicePage(
-                    pluginID: "gemini-live",
-                    settingKey: "plugin.gemini-live.voice",
-                    demoInitialFilter: LiveVoiceFilter(language: "fr"),
-                    demoOpenLanguages: true
-                )
-                .environment(Self.demoSettingsStore)
-                .outsideThreadDoor(door)
+                voicesDemo(LiveVoiceFilter(language: "fr"), opensLanguages: true)
             case "settings-voices-empty":
-                PluginVoicePage(
-                    pluginID: "gemini-live",
-                    settingKey: "plugin.gemini-live.voice",
-                    demoInitialFilter: LiveVoiceFilter(
-                        language: "fr", gender: .female, pitch: .high, place: "Geneva")
-                )
-                .environment(Self.demoSettingsStore)
-                .environment(door)
+                voicesDemo(LiveVoiceFilter(language: "fr", gender: .female, pitch: .high, place: "Geneva"))
             case "plugin-row":
                 pluginRowDemo(isAnswered: false)
             case "plugin-row-answered":
@@ -118,6 +94,14 @@
             default:
                 composerDemo
             }
+        }
+
+        private func voicesDemo(_ filter: LiveVoiceFilter? = nil, opensLanguages: Bool = false) -> some View {
+            LiveVoiceVoicesPage(demoInitialFilter: filter, demoOpenLanguages: opensLanguages)
+                .environment(
+                    Self.settingsStore(for: state == "settings-voices-chatgpt" ? "settings-chatgpt" : "settings")
+                )
+                .outsideThreadDoor(door)
         }
 
         private func pluginRowDemo(isAnswered: Bool) -> some View {
@@ -278,7 +262,7 @@
         }
 
         private func applyInitialState() {
-            voices.life?.liveVoiceInfo = LiveVoiceInfo(id: "gemini-live", name: "Gemini Live")
+            voices.life?.liveVoiceInfo = LiveVoiceInfo(id: "gemini", name: "Gemini Live")
             if state == "plugin-card" || state == "plugin-row" || state == "plugin-row-answered" {
                 if let item = state == "plugin-row-answered" ? Self.demoPluginAskAnswered : Self.demoPluginAskOpen {
                     _ = cards.hold(item, at: .now)
@@ -487,107 +471,60 @@
             LiveVoiceVoice(id: "echo", name: "Echo", detail: "Smooth and resonant", gender: .male),
         ]
 
-        private static var chatGPTSettingsStore: ReadStore<SettingsView> {
-            settingsStore(
-                demoSettingsJSON.replacingOccurrences(of: "gemini-live", with: "chatgpt-live")
-                    .replacingOccurrences(of: "#8AB4F8", with: "#0285FF")
-                    .replacingOccurrences(of: "aoede", with: "cedar"))
-        }
-
-        private static var demoSettingsStore: ReadStore<SettingsView> { settingsStore(demoSettingsJSON) }
-
-        private static let demoSettingsJSON = #"""
-            {
-              "sections": [{"id":"plugins","title":"Plugins"}],
-              "plugins": [
-                {
-                  "id": "gemini-live",
-                  "name": "Gemini Live",
-                  "description": "Talk with Life out loud.",
-                  "appearance": {"symbol": "wave", "accent": "#8AB4F8"},
-                  "isEnabled": true,
-                  "isPendingApproval": false
-                },
-                {
-                  "id": "pending-live",
-                  "name": "New Voice",
-                  "description": "Waiting for your approval before it can run.",
-                  "appearance": {"symbol": "wave", "accent": "#8AB4F8"},
-                  "isEnabled": false,
-                  "isPendingApproval": true
+        /// `read_settings` as the Live voice pages read it: Gemini on with both keys, unless `state` says otherwise.
+        private static func settingsStore(for state: String) -> ReadStore<SettingsView> {
+            let on: String? =
+                switch state {
+                case "settings-off", "settings-none": nil
+                case "settings-chatgpt": "openai"
+                default: "gemini"
                 }
-              ],
-              "settings": [
-                {
-                  "key": "plugin.gemini-live._enabled",
-                  "section": "plugins",
-                  "label": "Gemini Live",
-                  "control": {"kind": "switch"},
-                  "value": true,
-                  "default": true,
-                  "isChanged": false,
-                  "rules": ["typed"]
-                },
-                {
-                  "key": "plugin.gemini-live.voice",
-                  "section": "plugins",
-                  "label": "Gemini Live: Voice",
-                  "control": {"kind": "voice"},
-                  "value": "aoede",
-                  "default": "aoede",
-                  "isChanged": false,
-                  "rules": ["typed"]
-                },
-                {
-                  "key": "plugin.gemini-live.language",
-                  "section": "plugins",
-                  "label": "Gemini Live: Language",
-                  "control": {"kind": "text"},
-                  "value": "Automatic",
-                  "default": "Automatic",
-                  "isChanged": false,
-                  "rules": ["typed"]
-                },
-                {
-                  "key": "plugin.gemini-live.speed",
-                  "section": "plugins",
-                  "label": "Gemini Live: Speed",
-                  "control": {"kind": "pills"},
-                  "choices": [
-                    {"label": "Slower", "value": "Slower"},
-                    {"label": "Normal", "value": "Normal"},
-                    {"label": "Faster", "value": "Faster"},
-                    {"label": "Fastest", "value": "Fastest"}
-                  ],
-                  "value": "Normal",
-                  "default": "Normal",
-                  "isChanged": false,
-                  "rules": ["typed"]
-                },
-                {
-                  "key": "plugin.gemini-live.softTicks",
-                  "section": "plugins",
-                  "label": "Gemini Live: Soft ticks",
-                  "caption": "Play a quiet short tone while Life is working on an answer.",
-                  "control": {"kind": "switch"},
-                  "value": true,
-                  "default": true,
-                  "isChanged": false,
-                  "rules": ["typed"]
-                }
-              ]
+            let hasKeys = state != "settings-none"
+            func provider(_ id: String, _ name: String, _ company: String, _ accent: String) -> String {
+                """
+                {"id":"\(id)","name":"\(name)","company":"\(company)","accent":"\(accent)","hasKey":\(hasKeys),
+                 "isOn":\(on == id),"keyPage":"https://example.com/keys"}
+                """
             }
-            """#
-
-        private static func settingsStore(_ json: String) -> ReadStore<SettingsView> {
+            func row(_ key: String, _ label: String, _ control: String, _ value: String, _ more: String = "") -> String
+            {
+                """
+                {"key":"liveVoice.\(key)","section":"pendant","label":"\(label)","control":{"kind":"\(control)"},
+                 "value":\(value),"default":\(value),"isChanged":false,"rules":["typed"]\(more)}
+                """
+            }
+            func choices(_ labels: [(String, String)]) -> String {
+                #","choices":["# + labels.map { #"{"label":"\#($0.0)","value":"\#($0.1)"}"# }.joined(separator: ",")
+                    + "]"
+            }
+            let speeds = choices(["Slower", "Normal", "Faster", "Fastest"].map { ($0, $0) })
+            let languages = choices(["Automatic", "English (UK)", "French", "Thai"].map { ($0, $0) })
+            let who = choices([("ChatGPT", "openai"), ("Gemini", "gemini"), ("Off", "off")])
+            let rows =
+                [row("provider", "Who you talk with", "pills", #""\#(on ?? "off")""#, who)]
+                + [("openai", "marin"), ("gemini", "aoede")].flatMap { id, voice in
+                    [
+                        row("\(id).voice", "Voice", "voice", #""\#(voice)""#),
+                        row("\(id).language", "Language", "pills", #""Automatic""#, languages),
+                        row("\(id).speed", "Speed", "pills", #""Normal""#, speeds),
+                        row(
+                            "\(id).softTicks", "Soft ticks", "switch", "true",
+                            #","caption":"A quiet tone while Life works on your question.""#),
+                    ]
+                }
+            let json = """
+                {"sections":[{"id":"pendant","title":"Pendant"}],
+                 "liveVoice":[\(provider("openai", "ChatGPT Live", "OpenAI", "#0285FF")),
+                              \(provider("gemini", "Gemini Live", "Google", "#8AB4F8"))],
+                 "settings":[\(rows.joined(separator: ","))]}
+                """
             let store = ReadStore<SettingsView>(generation: PairingGeneration())
             do {
-                let decoded = try JSONDecoder.wire.decode(SettingsView.self, from: Data(json.utf8))
                 var state = ReadState<SettingsView>()
-                state.apply(.succeeded(decoded, .now))
+                state.apply(.succeeded(try JSONDecoder.wire.decode(SettingsView.self, from: Data(json.utf8)), .now))
                 store.replace(state)
             } catch {
-                // Static demo fixture always decodes.
+                assertionFailure("The made-up settings no longer decode: \(error)")
             }
             return store
         }
@@ -618,11 +555,12 @@
     #Preview("Live voice composer, typed") { LiveVoiceDemo(state: "typed") }
     #Preview("Live voice bar, listening") { LiveVoiceDemo(state: "listening") }
     #Preview("Live voice bar, speaking") { LiveVoiceDemo(state: "speaking") }
-    #Preview("Live voice plugin page") { LiveVoiceDemo(state: "settings-plugin") }
-    #Preview("Live voice pending approval") { LiveVoiceDemo(state: "settings-pending") }
+    #Preview("Live voice page") { LiveVoiceDemo(state: "settings") }
+    #Preview("Live voice page, nothing yet") { LiveVoiceDemo(state: "settings-none") }
+    #Preview("Live voice key") { LiveVoiceDemo(state: "settings-key") }
     #Preview("Voice exchange in thread") { LiveVoiceDemo(state: "voice-exchange") }
 
     #Preview("Plugin approval row") { LiveVoiceDemo(state: "plugin-row") }
     #Preview("Plugin approval card") { LiveVoiceDemo(state: "plugin-card") }
-    #Preview("Plugin voices list") { LiveVoiceDemo(state: "settings-voices") }
+    #Preview("Live voices list") { LiveVoiceDemo(state: "settings-voices") }
 #endif

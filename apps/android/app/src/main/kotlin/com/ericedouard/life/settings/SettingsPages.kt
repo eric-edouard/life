@@ -3,6 +3,7 @@ package com.ericedouard.life.settings
 import android.text.format.DateFormat
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -18,6 +19,8 @@ import com.ericedouard.life.pendant.ReportedPendant
 import com.ericedouard.life.pendant.pendantPlace
 import com.ericedouard.life.pendant.pendantState
 import com.ericedouard.life.people.PartyFace
+import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.livevoice.changeLiveVoiceKey
 import com.ericedouard.life.settings.lives.ConnectLifeSteps
 import com.ericedouard.life.settings.lives.ConnectedLifeHistoryRows
 import com.ericedouard.life.settings.lives.ConnectedLifeRows
@@ -279,52 +282,62 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
                 view = view,
                 pluginId = path.id,
                 model = app.store.settingsModel,
-                api = app.store::api,
-                onOpenVoicePicker = { settingKey ->
-                    app.openSettings(SettingsOpening(listOf(SettingsPath.PluginVoice(path.id, settingKey))))
-                },
                 onOpenSetting = { setting -> app.openSettings(SettingsMap.openingOf(setting)) },
                 onClose = { app.pages.back() },
             )
         }
     }
-    is SettingsPath.PluginVoice -> {
-        PluginVoicePickerPage(
-            app = app,
-            pluginId = path.pluginId,
-            settingKey = path.settingKey,
+    SettingsPath.LiveVoice -> SettingsFrame(app, "Live voice", ask = SettingsAsk.of(SettingsArea.Pendant)) { view ->
+        // The voice bar follows who he talks with.
+        LaunchedEffect(view.liveVoice.firstOrNull { it.isOn }?.id) { app.store.liveVoice.refreshAvailability() }
+        LiveVoiceRows(
+            view, app.store.settingsModel, app.store::api,
+            open = { app.openSettings(SettingsOpening(listOf(it))) },
+            openLanguage = { app.pages.open(SettingDetailPage("Language", listOf(it.key))) },
         )
+    }
+    SettingsPath.LiveVoiceVoices -> LiveVoiceVoicesPage(app)
+    is SettingsPath.LiveVoiceKey -> {
+        val name = app.store.settingsModel.view?.liveVoice?.firstOrNull { it.id == path.provider }?.company
+        SettingsFrame(app, if (name == null) "Live voice" else "$name key", ask = SettingsAsk.of(SettingsArea.Pendant)) { view ->
+            val isOutOfReach by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
+            view.liveVoice.firstOrNull { it.id == path.provider }?.let { provider ->
+                LiveVoiceKeyRows(
+                    provider, isOutOfReach,
+                    change = { key ->
+                        val (sent, _) = app.store.settingsModel.changeTogether { it.changeLiveVoiceKey(provider.id, key) } ?: return@LiveVoiceKeyRows null
+                        app.store.liveVoice.refreshAvailability()
+                        (sent.exceptionOrNull() as LifeError?)?.reason
+                    },
+                    close = { if (app.pages.top.page == SettingsPathPage(path)) app.pages.back() },
+                )
+            }
+        }
     }
     SettingsPath.Developer -> SettingsFrame(app, "Developer", "For building and testing Life") { DeveloperRows(app, it) }
     else -> SettingsFrame(app, "Settings") { Said("This page isn’t on Android yet.", isLarge = true) }
 }
 
-/** Full-page voice picker for `SettingControl.Kind.Voice`: language button, horizontal filter chips, and LazyColumn up to 2,150+ voices. */
+/** The voices of the one he talks with: language, filters, and each with its sample. */
 @Composable
-internal fun PluginVoicePickerPage(
-    app: App,
-    pluginId: String,
-    settingKey: String,
-) {
+private fun LiveVoiceVoicesPage(app: App) {
     val model = app.store.settingsModel
     WhileInFront { model.refresh() }
     val view = model.view
-    val setting = view?.setting(settingKey)
-    val titleText = setting?.label ?: "Voice"
+    val provider = view?.liveVoice?.firstOrNull { it.isOn }
     val talk by app.store.liveVoice.state.collectAsStateWithLifecycle()
 
-    PageFrame(app, titleText, field = { AskForChange(app, SettingsAsk.home) }) { padding ->
-        if (view == null) {
+    PageFrame(app, "Voice", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Pendant)) }) { padding ->
+        if (view == null || provider == null) {
             SettingsColumn(padding) {
-                val problem = model.problem
-                Said(problem ?: "One moment", isProblem = problem != null)
-                if (problem != null) TryAgain(app, "Try again")
+                val problem = if (view == null) model.problem else "Choose who you talk with first."
+                Said(problem ?: "One moment", isProblem = view == null && problem != null)
+                if (view == null && problem != null) TryAgain(app, "Try again")
             }
         } else {
-            PluginVoicePickerBody(
+            LiveVoicePickerBody(
                 view = view,
-                pluginId = pluginId,
-                settingKey = settingKey,
+                providerId = provider.id,
                 model = model,
                 api = app.store::api,
                 contentPadding = padding,
@@ -332,11 +345,11 @@ internal fun PluginVoicePickerPage(
                 onEndTalk = { app.store.liveVoice.end() },
                 onOpenLanguages = { options, currentLanguage ->
                     app.pages.open(
-                        PluginVoiceLanguagePage(
+                        LiveVoiceLanguagePage(
                             options = options,
                             selectedCode = currentLanguage,
                             onPick = { picked ->
-                                PluginVoiceCache.setFilter(pluginId, VoiceFilter(language = picked))
+                                LiveVoiceCache.setFilter(provider.id, VoiceFilter(language = picked))
                                 app.pages.back()
                             },
                         ),
@@ -348,14 +361,14 @@ internal fun PluginVoicePickerPage(
 }
 
 /** Language selection subpage opened from the voice picker's top language button. */
-internal class PluginVoiceLanguagePage(
+internal class LiveVoiceLanguagePage(
     private val options: List<VoiceLanguageOption>,
     private val selectedCode: String?,
     private val onPick: (String?) -> Unit,
 ) : SettingsPlace {
     @Composable
     override fun Content(app: App) {
-        PageFrame(app, "Language") { padding -> PluginVoiceLanguageRows(options, selectedCode, padding, onPick) }
+        PageFrame(app, "Language") { padding -> LiveVoiceLanguageRows(options, selectedCode, padding, onPick) }
     }
 }
 

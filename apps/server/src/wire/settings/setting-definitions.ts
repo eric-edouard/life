@@ -519,8 +519,14 @@ export function changeRulesOf(
  * a `stepper` (whole numbers) or `number` within bounds, `text`, a `date`, a `list` of free values, `multi` (some of
  * `options`, in order, each shown by its choice's label), or its own `page` for a value with parts. Pure.
  */
+/** A live voice, picked by ear from its provider's list. */
+const LIVE_VOICE_KEY = /^liveVoice\.(?:openai|gemini)\.voice$/;
+
 export function controlOf(def: SettingDefinition) {
   const v = def.value;
+  if (LIVE_VOICE_KEY.test(def.key)) {
+    return { kind: "voice" } as const;
+  }
   if (v instanceof z.ZodArray && v.element instanceof z.ZodEnum) {
     return { kind: "multi", options: v.element.options } as const;
   }

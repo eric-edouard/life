@@ -9,6 +9,7 @@ import {
 import { selectionOf } from "../../agent-service-reads/agent-service-read";
 import { clock } from "../../core/clock";
 import { gogJson } from "../../core/gog";
+import { readLiveVoiceProviders } from "../../core/live-voice-providers";
 import { listNotificationSounds } from "../../core/notification-sounds";
 import { isTodoListAvailable } from "../../core/outputs";
 import { readOpenRouterKey } from "../../core/secret";
@@ -751,6 +752,7 @@ async function readSettingsViewBody(
         ?.myConversationsNeeds,
     }),
     ...(includes("profile") && { profile: readProfile() }),
+    ...(includes("pendant") && { liveVoice: readLiveVoiceProviders() }),
     ...(plugins.length > 0 && { plugins }),
     // The sources he hid from memory, as the fact an agent reads (`hiddenSourcesLineOf`).
     ...(includes("sources") &&

@@ -1,8 +1,8 @@
 import LifeUI
 import SwiftUI
 
-/// 13-bar hero waveform for voice plugins: rests as a gentle bell curve and animates while a sample plays.
-struct PluginHeroWave: View {
+/// 13-bar hero waveform of the Live voice page: rests as a gentle bell curve and animates while a sample plays.
+struct LiveVoiceHeroWave: View {
     private static let barCount = 13
     private static let barWidth: CGFloat = 6
     private static let waveHeight: CGFloat = 56

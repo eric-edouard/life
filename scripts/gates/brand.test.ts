@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { join } from "node:path";
 
 import { repoFiles } from "@life/server/src/core/git";
+import { LIVE_VOICE_PROVIDERS } from "@life/server/src/core/live-voice-providers";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { C, RADIUS, SANS } from "@life/server/src/host/outputs/report-mail";
 
@@ -296,6 +297,16 @@ test("the app's type steps are tokens.css's", async (): Promise<void> => {
   }
 });
 
+test("each live voice's colour is tokens.css's", (): void => {
+  for (const [id, { accent }] of Object.entries(LIVE_VOICE_PROVIDERS)) {
+    const token = new RegExp(`--live-voice-${id}:\\s*([^;]+);`).exec(tokens);
+    expect([id, accent.toLowerCase()]).toStrictEqual([
+      id,
+      token?.[1]?.toLowerCase() ?? "",
+    ]);
+  }
+});
+
 test("no colour is written anywhere else: every hex colour is in tokens.css or a checked copy", async (): Promise<void> => {
   const allowed = new Set([
     "apps/mac/Sources/LifeApp/Brand.swift",
@@ -305,6 +316,8 @@ test("no colour is written anywhere else: every hex colour is in tokens.css or a
     // The phone's shell for a card's drawing, copied; `visual-command.test.ts` compares both.
     "apps/server/src/host/commands/visual-shell.ts",
     "apps/server/src/host/outputs/report-mail.ts",
+    // Each live voice's own colour, compared below.
+    "apps/server/src/core/live-voice-providers.ts",
     "apps/ios/Shared/Palette.swift",
   ]);
   const read = repoFiles(

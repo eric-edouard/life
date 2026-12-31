@@ -26,10 +26,6 @@ import {
   IntegrationAppearanceSchema,
   IntegrationTermsSchema,
 } from "../wire/integration";
-import {
-  LIVE_VOICE_MAX_PCM_BASE64_CHARS,
-  LIVE_VOICE_MAX_PCM_BYTES,
-} from "../wire/live-voice";
 import type {
   LifePlugin,
   PluginAction,
@@ -201,25 +197,6 @@ const LIVE_VOICE_NOTIFICATIONS = new Set([
   "liveVoice.said",
   "liveVoice.sound",
 ]);
-
-/** Validates base64-encoded 16-bit mono PCM bounded to `maxBytes` decoded bytes. */
-export function isValidPcmBase64(
-  value: unknown,
-  maxBytes = LIVE_VOICE_MAX_PCM_BYTES
-): value is string {
-  if (
-    typeof value !== "string" ||
-    value.length === 0 ||
-    value.length > LIVE_VOICE_MAX_PCM_BASE64_CHARS
-  ) {
-    return false;
-  }
-  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(value) || value.length % 4 !== 0) {
-    return false;
-  }
-  const bytes = Buffer.from(value, "base64").byteLength;
-  return bytes > 0 && bytes <= maxBytes && bytes % 2 === 0;
-}
 
 export interface LiveVoiceProcessCallbacks {
   onAskLife: (params: unknown) => Promise<unknown>;

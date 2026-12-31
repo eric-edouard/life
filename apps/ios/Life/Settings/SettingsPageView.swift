@@ -107,7 +107,8 @@ struct SettingsPageView: View {
         case .addLanguage: AddLanguageRoute()
         case .plugins: PluginsPage()
         case .plugin(let id): PluginPage(pluginID: id)
-        case .pluginVoice(let pluginID, let settingKey): PluginVoicePage(pluginID: pluginID, settingKey: settingKey)
+        case .liveVoice: LiveVoicePage()
+        case .liveVoiceVoices: LiveVoiceVoicesPage()
         #if DEBUG
             case .captureDump: CaptureDump()
         #endif
@@ -127,7 +128,7 @@ extension SettingsPath {
             .notificationSounds, .notificationSound:
             .interruptions
         case .ownerVoice, .ownerVoiceRecording, .ownerVoicePractice, .voiceRecognition, .lightGuide,
-            .speechToText, .recordingPrivacy, .newVoices:
+            .speechToText, .recordingPrivacy, .newVoices, .liveVoice, .liveVoiceVoices:
             .pendant
         case .phone, .textAndSpacing: .phone
         case .privacy(.connectedApps), .vault, .codes: .security

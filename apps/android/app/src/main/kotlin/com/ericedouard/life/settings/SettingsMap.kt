@@ -8,6 +8,7 @@ import com.ericedouard.life.settings.SettingsPath.Developer
 import com.ericedouard.life.settings.SettingsPath.MessageNotifications
 import com.ericedouard.life.settings.SettingsPath.MessagingNetworks
 import com.ericedouard.life.settings.SettingsPath.More
+import com.ericedouard.life.settings.SettingsPath.LiveVoice
 import com.ericedouard.life.settings.SettingsPath.NewVoices
 import com.ericedouard.life.settings.SettingsPath.NotificationSounds
 import com.ericedouard.life.settings.SettingsPath.Phone
@@ -64,6 +65,7 @@ object SettingsMap {
     const val PENDANT_LIGHT = "phone.pendantLight"
     const val PENDANT_LIGHT_OFF = "phone.pendantLightOff"
     const val CUSTOM_WORDS = "vocabulary"
+    const val LIVE_VOICE_PROVIDER = "liveVoice.provider"
     const val AGENT_AI = "agentService.defaultSelection"
     const val ASK_LIFE_AI = "agentService.roleSelections"
     const val AGENT_ACCESS = "agentAccess"
@@ -237,7 +239,11 @@ object SettingsMap {
         developer.keys.forEach { put(it, Home.Developer) }
     }
 
-    fun home(key: String, section: String): Home = homes[key] ?: homeOfSection(section)
+    fun home(key: String, section: String): Home =
+        homes[key] ?: if (isLiveVoice(key)) Home.Page(SettingsArea.Pendant) else homeOfSection(section)
+
+    /** Whether a setting is one of the Live voice page's. */
+    fun isLiveVoice(key: String): Boolean = key.startsWith("liveVoice.")
 
     private fun homeOfSection(section: String): Home = when (section) {
         "notifications" -> Home.More(SettingsArea.Interruptions)
@@ -308,7 +314,7 @@ object SettingsMap {
     /** Changed on its page alone, never in a sheet of its own. */
     fun isInPlace(key: String): Boolean =
         key == INTERRUPTION_LEVEL || key == MESSAGE_NOTIFICATIONS || key == GROUP_NOTIFICATIONS ||
-            key == NOTIFICATION_SOUNDS || key == HEY_LIFE_CHECK || key == SCREEN_ON_PHONE || key in privacyInPlace
+            key == NOTIFICATION_SOUNDS || key == HEY_LIFE_CHECK || key == SCREEN_ON_PHONE || key in privacyInPlace || isLiveVoice(key)
 
     /** Where a setting, an area or a section is found: its pages, and the setting to open over them. */
     data class Place(val path: List<SettingsPath>, val setting: String? = null)
@@ -343,7 +349,7 @@ object SettingsMap {
                 val under = if (page == AiPage.Limits) listOf(More(SettingsArea.AiUsage)) else emptyList()
                 Place(listOf(Area(SettingsArea.AiUsage)) + under + listOfNotNull(page?.let(::Ai)), key.takeIf { isOver })
             }
-            else -> when (key) {
+            else -> if (isLiveVoice(key)) Place(listOf(Area(SettingsArea.Pendant), LiveVoice)) else when (key) {
                 MESSAGE_NOTIFICATIONS, GROUP_NOTIFICATIONS -> Place(listOf(Area(SettingsArea.Interruptions), MessageNotifications))
                 NOTIFICATION_SOUNDS -> Place(listOf(Area(SettingsArea.Interruptions), NotificationSounds))
                 TRANSCRIBER -> Place(listOf(Area(SettingsArea.Pendant), SpeechToText))
@@ -377,6 +383,7 @@ object SettingsMap {
             key == NOTIFICATION_SOUNDS -> SettingsOpening(listOf(NotificationSounds))
             key in ownSheets -> SettingsOpening(sheet = SettingsSheet.Own(key))
             key in recordingPrivacy -> SettingsOpening(listOf(RecordingPrivacy))
+            isLiveVoice(key) -> SettingsOpening(listOf(LiveVoice))
             page != null && key != MEMORY_EFFORT && key != AGENT_ACCESS -> SettingsOpening(listOf(Ai(page)))
             setting.changesInOneTap -> SettingsOpening(sheet = SettingsSheet.Detail(setting.label, listOf(key)))
             else -> SettingsOpening(listOf(Value(key)))
@@ -399,6 +406,7 @@ object SettingsMap {
         if (raw == "computer/updates") return SettingsOpening(listOf(Area(SettingsArea.Computer), Updates))
         if (raw == "privacy/hidden") return SettingsOpening(listOf(Area(SettingsArea.Privacy), Privacy(PrivacyPage.Hidden)))
         if (raw == "pendant/recording-privacy") return SettingsOpening(listOf(Area(SettingsArea.Pendant), RecordingPrivacy))
+        if (raw == "pendant/live-voice") return SettingsOpening(listOf(Area(SettingsArea.Pendant), LiveVoice))
         if (raw == "pendant/new-voices") return SettingsOpening(listOf(Area(SettingsArea.Pendant), NewVoices))
         if (raw == "interruptions/message-notifications") return SettingsOpening(listOf(Area(SettingsArea.Interruptions), MessageNotifications))
         if (raw == "interruptions/sounds") return SettingsOpening(listOf(Area(SettingsArea.Interruptions), NotificationSounds))

@@ -1,0 +1,293 @@
+import { afterEach, describe, expect, test } from "bun:test";
+
+import type {
+  LiveVoiceReport,
+  LiveVoiceSessionParams,
+  LiveVoiceTimings,
+} from "./contract";
+import { GeminiLiveSession } from "./gemini";
+import { OpenAILiveSession } from "./openai";
+
+const servers: ReturnType<typeof Bun.serve>[] = [];
+
+afterEach(() => {
+  for (const server of servers.splice(0)) void server.stop(true);
+});
+
+type Provider = "gemini" | "openai";
+
+const PROVIDERS: readonly Provider[] = ["gemini", "openai"];
+
+const READY = {
+  gemini: { setupComplete: {} },
+  openai: { type: "session.updated" },
+};
+
+/** A provider that sets up at once, unless `answers` is false, and says what the test makes it say. */
+function opened(
+  provider: Provider,
+  options: {
+    answers?: boolean;
+    report?: (report: LiveVoiceReport) => void;
+    timings?: LiveVoiceTimings;
+  } = {}
+) {
+  const reports: LiveVoiceReport[] = [];
+  const sockets: Bun.ServerWebSocket[] = [];
+  const server = Bun.serve({
+    fetch: (req, srv) =>
+      srv.upgrade(req) ? undefined : new Response("not ws", { status: 400 }),
+    port: 0,
+    websocket: {
+      message(ws, raw) {
+        const text = String(raw);
+        if (options.answers === false) return;
+        if (text.includes('"setup"') || text.includes("session.update")) {
+          ws.send(JSON.stringify(READY[provider]));
+        }
+      },
+      open(ws) {
+        sockets.push(ws);
+        if (provider === "openai") {
+          ws.send(JSON.stringify({ type: "session.created" }));
+        }
+      },
+    },
+  });
+  servers.push(server);
+  const params: LiveVoiceSessionParams = {
+    apiKey: "test-key",
+    choices: {
+      language: "Automatic",
+      softTicks: false,
+      speed: "Normal",
+      voice: "marin",
+    },
+    greets: false,
+    instructions: "You are Life.",
+    io: {
+      askLife: () => Promise.resolve({ text: "Yes." }),
+      lookUpName: () => Promise.resolve({ names: [] }),
+      report: (report) => {
+        reports.push(report);
+        options.report?.(report);
+      },
+    },
+    timings: {
+      askLifeHeardWaitMs: 0,
+      goodbyeHoldMs: 120,
+      goodbyeTailMs: 60,
+      wsBase: `ws://127.0.0.1:${server.port}`,
+      ...options.timings,
+    },
+  };
+  const session =
+    provider === "gemini"
+      ? new GeminiLiveSession(params)
+      : new OpenAILiveSession(params);
+  const says = async (...messages: unknown[]): Promise<void> => {
+    for (const message of messages) {
+      sockets
+        .at(-1)
+        ?.send(typeof message === "string" ? message : JSON.stringify(message));
+    }
+    await Bun.sleep(20);
+  };
+  return {
+    ended: () => reports.filter((r) => r.kind === "ended"),
+    reports,
+    says,
+    session,
+    sockets,
+  };
+}
+
+const SAYS_GOODBYE: Record<Provider, unknown[]> = {
+  gemini: [
+    { serverContent: { inputTranscription: { text: "Okay, goodbye." } } },
+    {
+      toolCall: {
+        functionCalls: [{ args: {}, id: "bye", name: "end_conversation" }],
+      },
+    },
+    {
+      serverContent: {
+        outputTranscription: { text: "Bye!" },
+        turnComplete: true,
+      },
+    },
+  ],
+  openai: [
+    { item_id: "i1", type: "input_audio_buffer.committed" },
+    { type: "response.created" },
+    { delta: "Bye!", type: "response.output_audio_transcript.delta" },
+    {
+      arguments: "{}",
+      call_id: "bye",
+      name: "end_conversation",
+      type: "response.function_call_arguments.done",
+    },
+    { response: { status: "completed" }, type: "response.done" },
+  ],
+};
+
+/** The voice hangs up before it says a word of its goodbye. */
+const HANGS_UP_FIRST: Record<Provider, unknown[]> = {
+  gemini: SAYS_GOODBYE.gemini.slice(0, 2),
+  openai: SAYS_GOODBYE.openai.filter((_, i) => i !== 2),
+};
+
+const STARTS_SPEAKING: Record<Provider, unknown> = {
+  gemini: { voiceActivity: { type: "ACTIVITY_START" } },
+  openai: { type: "input_audio_buffer.speech_started" },
+};
+const STOPS_SPEAKING: Record<Provider, unknown> = {
+  gemini: { voiceActivity: { type: "ACTIVITY_END" } },
+  openai: { type: "input_audio_buffer.speech_stopped" },
+};
+
+/** The rest of the words he said goodbye with. */
+const LATE_GOODBYE: Record<Provider, unknown[]> = {
+  gemini: [{ serverContent: { inputTranscription: { text: " Bye." } } }],
+  openai: [
+    {
+      item_id: "i1",
+      transcript: "Okay, goodbye.",
+      type: "conversation.item.input_audio_transcription.completed",
+    },
+  ],
+};
+
+const SAYS_WAIT: Record<Provider, unknown[]> = {
+  gemini: [{ serverContent: { inputTranscription: { text: "Oh wait." } } }],
+  openai: [
+    { item_id: "i2", type: "input_audio_buffer.committed" },
+    {
+      item_id: "i2",
+      transcript: "Oh wait.",
+      type: "conversation.item.input_audio_transcription.completed",
+    },
+  ],
+};
+
+describe.each(PROVIDERS)("a %s conversation", (provider) => {
+  test("hangs up after its goodbye", async () => {
+    const live = opened(provider);
+    await live.session.start();
+    await live.says(...SAYS_GOODBYE[provider]);
+    expect(live.ended()).toEqual([]);
+    await Bun.sleep(100);
+    expect(live.ended()).toEqual([{ kind: "ended", reason: "goodbye" }]);
+  });
+
+  test("goes on when he speaks again before it hung up", async () => {
+    const live = opened(provider);
+    await live.session.start();
+    await live.says(...SAYS_GOODBYE[provider]);
+    await live.says(STARTS_SPEAKING[provider]);
+    // He speaks far longer than the hang-up would have waited, and his words come only once he stopped.
+    await Bun.sleep(200);
+    await live.says(STOPS_SPEAKING[provider], ...SAYS_WAIT[provider]);
+    await Bun.sleep(200);
+    expect(live.ended()).toEqual([]);
+    // A second goodbye still ends it.
+    await live.says(...SAYS_GOODBYE[provider]);
+    await Bun.sleep(150);
+    expect(live.ended()).toEqual([{ kind: "ended", reason: "goodbye" }]);
+  });
+
+  test("goes on when he speaks again before the voice said its goodbye", async () => {
+    const live = opened(provider, { timings: { goodbyeDrainMs: 100 } });
+    await live.session.start();
+    await live.says(...HANGS_UP_FIRST[provider]);
+    await live.says(STARTS_SPEAKING[provider], STOPS_SPEAKING[provider]);
+    await live.says(...SAYS_WAIT[provider]);
+    await Bun.sleep(200);
+    expect(live.ended()).toEqual([]);
+    expect(live.reports.findLast((r) => r.kind === "heard")).toEqual({
+      kind: "heard",
+      text: "Oh wait.",
+    });
+  });
+
+  test("a goodbye transcribed late still hangs up", async () => {
+    const live = opened(provider, { timings: { goodbyeDrainMs: 100 } });
+    await live.session.start();
+    await live.says(...HANGS_UP_FIRST[provider]);
+    await live.says(...LATE_GOODBYE[provider]);
+    await Bun.sleep(150);
+    expect(live.ended()).toEqual([{ kind: "ended", reason: "goodbye" }]);
+  });
+
+  test("hangs up all the same when the sound was no words", async () => {
+    const live = opened(provider);
+    await live.session.start();
+    await live.says(...SAYS_GOODBYE[provider]);
+    await live.says(STARTS_SPEAKING[provider], STOPS_SPEAKING[provider]);
+    expect(live.ended()).toEqual([]);
+    await Bun.sleep(200);
+    expect(live.ended()).toEqual([{ kind: "ended", reason: "goodbye" }]);
+  });
+
+  test("survives frames that are not what the provider promised", async () => {
+    const live = opened(provider);
+    await live.session.start();
+    await live.says(
+      "not json",
+      "[]",
+      "null",
+      { toolCall: { functionCalls: [null, 3, { name: 4 }] } },
+      { serverContent: { modelTurn: { parts: [null, { inlineData: 1 }] } } },
+      { type: "response.done" },
+      { delta: 5, type: "response.output_audio.delta" }
+    );
+    expect(live.ended()).toEqual([]);
+    live.session.end();
+  });
+
+  test("a failure inside it ends this conversation, and nothing else", async () => {
+    const live = opened(provider, {
+      report: (report) => {
+        if (report.kind === "heard") throw new Error("broken listener");
+      },
+    });
+    await live.session.start();
+    await live.says(...SAYS_WAIT[provider]);
+    expect(live.ended()).toEqual([
+      {
+        kind: "ended",
+        message: "The voice stopped unexpectedly.",
+        reason: "failed",
+      },
+    ]);
+  });
+
+  test("a provider that never answers gives up", async () => {
+    const live = opened(provider, {
+      answers: false,
+      timings: { setupTimeoutMs: 50 },
+    });
+    await expect(live.session.start()).rejects.toThrow("setup timed out");
+    await Bun.sleep(100);
+    expect(live.ended()).toEqual([]);
+  });
+
+  test("a socket that closes ends it once, and one closed while opening never starts", async () => {
+    const live = opened(provider);
+    await live.session.start();
+    live.sockets.at(-1)?.close();
+    await Bun.sleep(30);
+    live.session.end();
+    expect(live.ended()).toEqual([{ kind: "ended", reason: "provider" }]);
+
+    const slow = opened(provider, { answers: false });
+    const starting = slow.session.start().then(
+      () => "started",
+      () => "refused"
+    );
+    await Bun.sleep(30);
+    slow.session.end();
+    expect(await starting).toBe("refused");
+    expect(slow.ended()).toEqual([]);
+  });
+});

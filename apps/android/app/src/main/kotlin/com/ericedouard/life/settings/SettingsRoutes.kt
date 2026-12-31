@@ -85,7 +85,12 @@ import com.ericedouard.life.settings.phone.ComputerSleep
     @Serializable data object VoiceRecognition : SettingsPath
     @Serializable data object Plugins : SettingsPath
     @Serializable data class Plugin(val id: String) : SettingsPath
-    @Serializable data class PluginVoice(val pluginId: String, val settingKey: String) : SettingsPath
+    /** Who he talks with live, how it sounds, and its key. */
+    @Serializable data object LiveVoice : SettingsPath
+    /** The voices of the one he talks with. */
+    @Serializable data object LiveVoiceVoices : SettingsPath
+    /** The key of one of them (`LiveVoiceProvider.id`). */
+    @Serializable data class LiveVoiceKey(val provider: String) : SettingsPath
 }
 
 /** What opens over a Settings page to change a setting. */

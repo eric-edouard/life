@@ -105,8 +105,15 @@ import { dayNow } from "../time/zone-store";
  * Withdraws the pending and held cards a deletion reaches (`dependentsOf`: their step, or the words they rest on, are gone), by Life's
  * word: nothing is asked from what he deleted. Returns the ids withdrawn.
  */
-export function withdrawRequestsForDeletedSources(
+export const withdrawRequestsForDeletedSources = (
   ids: readonly string[],
+  now = clock()
+) => withdrawRequestsByLife(ids, STEP_DELETED, now);
+
+/** Withdraws those of `ids` still open, by Life's word: `why` is what his card and its asker read. Returns the ids withdrawn. */
+export function withdrawRequestsByLife(
+  ids: readonly string[],
+  why: string,
   now = clock()
 ) {
   // Read and withdraw in one turn: a card answered meanwhile is never withdrawn under his answer.
@@ -118,7 +125,7 @@ export function withdrawRequestsForDeletedSources(
     );
     const lines = ids
       .filter((id) => eligible.has(id))
-      .map((id) => withdrawnOf(id, now, STEP_DELETED));
+      .map((id) => withdrawnOf(id, now, why));
     appendWithdrawals(lines, "life");
     return lines.map((l) => l.id);
   });

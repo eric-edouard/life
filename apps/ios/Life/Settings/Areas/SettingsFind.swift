@@ -39,6 +39,7 @@ struct SettingsFind: Identifiable {
             page(
                 "Recording privacy", .pendant, .recordingPrivacy,
                 ["Whose voices are kept?", "What is kept?", "Words only"]),
+            page("Live voice", .pendant, .liveVoice, ["ChatGPT", "Gemini", "Talk out loud", "Conversation"]),
             page(LightGuide.title, .pendant, .lightGuide, ["Pendant light", "LED", "Blinking"]),
             page("Hey Life", .pendant, .ownerVoice, ["Practice", "Instant feedback", "Voice setup"]),
             page("Pair with your computer", .computer, .phone(.pair), ["Pairing code"]),

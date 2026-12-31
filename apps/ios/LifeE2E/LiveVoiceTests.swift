@@ -61,8 +61,8 @@ import XCTest
         XCTAssertLessThan(words.frame.height, 30)
     }
 
-    func testGearOpensTheRunningPluginsPage() {
-        app.launchEnvironment["E2E_LIVE_VOICE"] = "weather"
+    func testGearOpensTheLiveVoicePage() {
+        app.launchEnvironment["E2E_LIVE_VOICE"] = "gemini"
         launch("PLUG1")
         let talk = app.buttons["Talk with Life"].firstMatch
         appears(talk, "voice button")
@@ -70,7 +70,7 @@ import XCTest
         let settings = app.buttons[AID.liveVoiceSettings].firstMatch
         appears(settings, "the voice's settings")
         tapAtRest(settings)
-        appears(text("Chats it sees"), "the plugin's own page")
+        appears(text("Add your OpenAI key"), "the Live voice page")
         // Reading a page ends nothing: the conversation is still there on the way back.
         app.navigationBars.buttons.firstMatch.tap()
         appears(app.buttons[AID.liveVoiceEnd].firstMatch, "the same conversation")
