@@ -8,6 +8,8 @@ import { MainSessionScreen } from "./main-session-wire";
 
 export const LIVE_VOICE_MIN_SPEED = 0.7;
 export const LIVE_VOICE_MAX_SPEED = 1.5;
+/** The rate of every sound in the stream: 16-bit mono PCM. */
+export const LIVE_VOICE_SAMPLE_RATE_HZ = 24_000;
 export const LIVE_VOICE_MAX_PCM_BYTES = 64 * 1024;
 /** Base64 length upper bound for `LIVE_VOICE_MAX_PCM_BYTES` decoded bytes. */
 export const LIVE_VOICE_MAX_PCM_BASE64_CHARS =

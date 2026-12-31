@@ -6,11 +6,13 @@ import { join } from "node:path";
 import type { AuthInfo } from "@modelcontextprotocol/server";
 import { Hono } from "hono";
 
+import * as logs from "../../core/log";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import * as recentSleep from "../../memory/pages/recent-sleep";
 import * as situationReads from "../../memory/pages/situation-reads";
 import { nameable, readPeople } from "../../memory/people/read-people";
 import { dispatchPluginHostCall } from "../../plugins/host-rpc";
+import { isValidPcmBase64 } from "../../plugins/plugin-process";
 import { writePluginSetting } from "../../plugins/plugin-settings";
 import {
   installPluginFromDir,
@@ -1243,9 +1245,20 @@ describe("live-voice routes and conversation manager", () => {
       kind: "ended" as const,
       reason: "goodbye" as const,
     };
-    expect(await readNdjsonEvents(said.res, (e) => e.length === 1)).toEqual([
-      goodbye,
-    ]);
+    // The closing sound is the last thing the phone plays.
+    const [sound, ...rest] = await readNdjsonEvents(
+      said.res,
+      (e) => e.at(-1)?.kind === "ended"
+    );
+    if (sound?.kind !== "sound") throw new Error("expected the closing sound");
+    expect(isValidPcmBase64(sound.pcm)).toBe(true);
+    const samples = new Int16Array(
+      new Uint8Array(Buffer.from(sound.pcm, "base64")).buffer
+    );
+    const peak = Math.max(...samples.map(Math.abs));
+    expect(peak).toBeGreaterThan(1000);
+    expect(peak).toBeLessThan(6000);
+    expect(rest).toEqual([goodbye]);
     expect((await voice.open(`?resume=${said.id}`)).first).toEqual(goodbye);
 
     const cut = await voice.openReady();
@@ -1262,6 +1275,50 @@ describe("live-voice routes and conversation manager", () => {
       kind: "ended",
       reason: "owner",
     });
+  });
+
+  test("the log tells his End from a phone never ready, one no longer paired, and a voice that restarts", async () => {
+    const lines = spyOn(logs, "log");
+    const causeOf = async (id: string) => {
+      await Bun.sleep(100);
+      return lines.mock.calls.find(
+        ([kind, line]) =>
+          kind === "live-voice.ended" && line?.conversation === id
+      )?.[1];
+    };
+    try {
+      const voice = heldVoice({ checkMs: 20, provenMs: 0 });
+      const ended = await voice.openReady();
+      voice.manager.end("phone-1", ended.id);
+      expect(await causeOf(ended.id)).toMatchObject({
+        cause: "end-button",
+        reason: "owner",
+      });
+
+      const lost = await voice.openReady();
+      await voice.say(lost.id, 1, "LOSE_VOICE");
+      expect(await causeOf(lost.id)).toMatchObject({
+        cause: "voice-restarts",
+        reason: "failed",
+      });
+
+      const said = await voice.openReady();
+      await voice.say(said.id, 1, "GOODBYE");
+      expect(await causeOf(said.id)).toEqual({
+        conversation: said.id,
+        reason: "goodbye",
+      });
+
+      const early = voice.manager.open({ clientId: "phone-1" }, false);
+      early.detach();
+      expect(await causeOf(early.id)).toMatchObject({ cause: "never-ready" });
+
+      const unpaired = await voice.openReady();
+      voice.unpair();
+      expect(await causeOf(unpaired.id)).toMatchObject({ cause: "unpaired" });
+    } finally {
+      lines.mockRestore();
+    }
   });
 
   test("a voice lost while its phone is away is replaced, and starting again never restarts the idle limit", async () => {

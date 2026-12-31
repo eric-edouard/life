@@ -21,6 +21,7 @@ import { readPluginSecrets } from "../../plugins/plugin-secrets";
 import { readPluginSettings } from "../../plugins/plugin-settings";
 import { findEnabledLiveVoicePlugin } from "../../plugins/plugin-state";
 import {
+  LIVE_VOICE_SAMPLE_RATE_HZ,
   LIVE_VOICE_MAX_SPEED,
   LIVE_VOICE_MIN_SPEED,
   LiveVoiceExchange,
@@ -41,6 +42,7 @@ import type {
 } from "../../wire/main-session-wire";
 import { isPairedClient } from "../connector/oauth-store";
 import { LIVE_VOICE_LOCK } from "../status/live-voice-running";
+import { closingSoundPcm } from "./live-voice-closing-sound";
 import {
   defaultIsOpenDraftCard,
   liveVoiceNewsReader,
@@ -72,7 +74,6 @@ const MAX_UNREAD_BYTES = 8 * 1024 * 1024;
 const INPUT_WRITE_TIMEOUT_MS = 2_000;
 const SAMPLE_TIMEOUT_MS = 15_000;
 const MAX_SAMPLE_WAV_BYTES = 4 * 1024 * 1024;
-const SAMPLE_RATE_HZ = 24_000;
 
 const StartResultSchema = z
   .object({
@@ -182,7 +183,7 @@ function startFailureMessageOf(error: unknown): string {
 /** Wraps signed 16-bit little-endian mono PCM in a standard 44-byte RIFF/WAVE header. */
 export function encodePcmAsWav(
   pcm: Buffer,
-  sampleRate = SAMPLE_RATE_HZ
+  sampleRate = LIVE_VOICE_SAMPLE_RATE_HZ
 ): Uint8Array {
   const header = Buffer.alloc(44);
   const byteRate = sampleRate * 2;
@@ -213,10 +214,17 @@ interface OpenedLiveVoice {
   id: string;
 }
 
+/** What the end reason alone does not tell, for the log. */
+type EndCause = "end-button" | "never-ready" | "unpaired" | "voice-restarts";
+
 interface ActiveSession {
   attach: (auth: LiveVoiceAuth) => OpenedLiveVoice;
   clientId: string;
-  close: (reason: LiveVoiceEndReason, message?: string) => void;
+  close: (
+    reason: LiveVoiceEndReason,
+    message?: string,
+    cause?: EndCause
+  ) => void;
   id: string;
   takeInput: (
     req: LiveVoiceInputRequest
@@ -371,7 +379,11 @@ export function createLiveVoiceManager(
       }
     };
 
-    const finish = (reason: LiveVoiceEndReason, message?: string) => {
+    const finish = (
+      reason: LiveVoiceEndReason,
+      message?: string,
+      cause?: EndCause
+    ) => {
       if (isEnded) return;
       isEnded = true;
       if (aliveTimer !== undefined) clearInterval(aliveTimer);
@@ -411,7 +423,11 @@ export function createLiveVoiceManager(
           // Already closed.
         }
       }
-      log("live-voice.ended", { conversation: id, reason });
+      log("live-voice.ended", {
+        ...(cause !== undefined ? { cause } : {}),
+        conversation: id,
+        reason,
+      });
     };
 
     /**
@@ -431,7 +447,7 @@ export function createLiveVoiceManager(
       }
       const lost = controller;
       controller = undefined;
-      finish(reason, message);
+      finish(reason, message, "voice-restarts");
       lastEnds.delete(auth.clientId);
       lostActivityAt.set(auth.clientId, lastActivityAt);
       try {
@@ -455,7 +471,7 @@ export function createLiveVoiceManager(
       if (isEnded) return;
       if (readyAt === undefined) {
         // Its client was never told an id to come back with.
-        finish("owner");
+        finish("owner", undefined, "never-ready");
         return;
       }
       controller = undefined;
@@ -573,11 +589,19 @@ export function createLiveVoiceManager(
           : "off";
       };
 
+      const finishRevoked = (revoked: LiveVoiceEndReason): void => {
+        finish(
+          revoked,
+          undefined,
+          revoked === "owner" ? "unpaired" : undefined
+        );
+      };
+
       /** Switching a plugin off stops its process first: that is his act, not a failure. */
       const failOrOff = (message: string): void => {
         const revoked = revokedReason();
         if (revoked === undefined) voiceLost("failed", message);
-        else finish(revoked);
+        else finishRevoked(revoked);
       };
 
       const onAskLife = async (rawParams: unknown): Promise<unknown> => {
@@ -714,8 +738,11 @@ export function createLiveVoiceManager(
             typeof params.message === "string" && params.message.length > 0
               ? params.message.slice(0, 1000)
               : undefined;
-          if (reason === "goodbye") finish(reason, message);
-          else voiceLost(reason, message);
+          if (reason === "goodbye") {
+            // Last in the stream: the apps play what is queued before they close.
+            emit({ kind: "sound", pcm: closingSoundPcm() });
+            finish(reason, message);
+          } else voiceLost(reason, message);
         }
       };
 
@@ -778,7 +805,7 @@ export function createLiveVoiceManager(
         if (hasEnded()) return;
         const revokedAtStart = revokedReason();
         if (revokedAtStart !== undefined) {
-          finish(revokedAtStart);
+          finishRevoked(revokedAtStart);
           return;
         }
         ({ speed } = StartResultSchema.parse(rawStart));
@@ -798,7 +825,7 @@ export function createLiveVoiceManager(
           const nowMs = clock().getTime();
           const revoked = revokedReason();
           if (revoked !== undefined) {
-            finish(revoked);
+            finishRevoked(revoked);
             return;
           }
           if (nowMs - lastInputAt >= noInputMs) {
@@ -885,7 +912,7 @@ export function createLiveVoiceManager(
       active.id === conversation &&
       active.clientId === clientId
     ) {
-      active.close("owner");
+      active.close("owner", undefined, "end-button");
     }
   }
 
@@ -961,7 +988,7 @@ export function createLiveVoiceManager(
         raw.sampleRate >= 8_000 &&
         raw.sampleRate <= 48_000
           ? raw.sampleRate
-          : SAMPLE_RATE_HZ;
+          : LIVE_VOICE_SAMPLE_RATE_HZ;
       return encodePcmAsWav(pcm, rate);
     }
     throw new TypeError("plugin liveVoice.sample returned no audio");
