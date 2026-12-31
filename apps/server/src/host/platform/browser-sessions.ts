@@ -650,17 +650,24 @@ export async function inspectPurchase(
       (async () => {
         const page = await frontPageOf(session.browser);
         const now = await readTree(page);
-        const path = now.xpathMap[need.button];
-        if (
-          path === undefined ||
-          page.pageId !== b.shopping.frameId ||
-          now.document !== session.shown?.document ||
-          lineOf(now.tree, need.button) === undefined ||
-          lineOf(now.tree, need.button) !==
-            lineOf(session.shown.tree, need.button)
-        )
-          throw notDone("Look at this checkout again.");
-        return await readCheckout(b, need, path);
+        const pathOf = (ref: string) => {
+          const path = now.xpathMap[ref];
+          if (
+            path === undefined ||
+            page.pageId !== b.shopping.frameId ||
+            now.document !== session.shown?.document ||
+            lineOf(now.tree, ref) === undefined ||
+            lineOf(now.tree, ref) !== lineOf(session.shown.tree, ref)
+          )
+            throw notDone("Look at this checkout again.");
+          return path;
+        };
+        return await readCheckout(
+          b,
+          need,
+          pathOf(need.button),
+          pathOf(need.row)
+        );
       })(),
       () => closeSession(id),
       15000

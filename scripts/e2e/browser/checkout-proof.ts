@@ -26,6 +26,9 @@ export async function proveCheckout(
   ] as const;
   for (const outcome of [
     "paid",
+    "english",
+    "declined",
+    "retained",
     "bankCheck",
     "unknown",
     "changed",
@@ -36,11 +39,13 @@ export async function proveCheckout(
     "charged",
   ]) {
     const confirmation =
-      outcome === "paid"
-        ? "<h1>Commande confirmée</h1><p>Order #0939</p>"
-        : outcome === "bankCheck"
-          ? "<iframe src=http://127.0.0.1:PORT/bank></iframe>"
-          : "<h1>Card refused</h1><p>Approve payment in your bank app</p>";
+      outcome === "english"
+        ? "<header><input type=search><button>Search</button></header><h1>Your order is confirmed.</h1><p>Order total EUR 12.30</p>"
+        : outcome === "paid"
+          ? "<h1>Commande confirmée</h1><p>Order #0939</p>"
+          : outcome === "bankCheck"
+            ? "<iframe src=http://127.0.0.1:PORT/bank></iframe>"
+            : "<h1>Card refused</h1><p>Approve payment in your bank app</p><p>Order confirmed</p>";
     let forbidden = 0;
     let opened = 0;
     let clicks = 0;
@@ -63,14 +68,18 @@ export async function proveCheckout(
           });
         if (path === "/click") clicks++;
         const action =
-          outcome === "bankPage"
-            ? `location.href='http://127.0.0.1:${shop.port}/bank'`
-            : `document.body.innerHTML='${confirmation.replace("PORT", String(shop.port))}'`;
+          outcome === "declined"
+            ? `document.body.insertAdjacentHTML('beforeend','<p>Payment declined</p>')`
+            : outcome === "retained"
+              ? `document.querySelector('button').remove();document.body.insertAdjacentHTML('beforeend','<h1>Thank you for your order</h1>')`
+              : outcome === "bankPage"
+                ? `location.href='http://127.0.0.1:${shop.port}/bank'`
+                : `document.body.innerHTML='${confirmation.replace("PORT", String(shop.port))}'`;
         if (path === "/charged") charges++;
         const frame = path === "/form";
         const html = frame
           ? `<input ${outcome === "moved" ? "onfocus='this.nextElementSibling.focus()'" : ""} ${outcome === "charged" ? "oninput=\"fetch('/charged');parent.postMessage('charged','*')\"" : ""} autocomplete="${outcome === "unfillable" ? "off" : "cc-number"}"><input autocomplete="cc-exp"><input autocomplete="cc-csc">`
-          : `<script>onmessage=()=>document.querySelector("span").textContent="EUR 17.30"</script><ul><li><strong>Pencil Blue Qty 1</strong></li></ul><p>Total <span>EUR 12.30</span></p><iframe style="border:0" src="http://127.0.0.1:${shop.port}/form"></iframe><button onclick="fetch('/click',{keepalive:true});${action}">Pay EUR 12.30</button>`;
+          : `<script>onmessage=()=>document.querySelector("span").textContent="EUR 17.30"</script><ul><li><strong>Pencil Blue Qty 1</strong></li></ul><p>${outcome === "english" ? "Order total" : "Total"} <span>EUR 12.30</span></p><iframe style="border:0" src="http://127.0.0.1:${shop.port}/form"></iframe><button onclick="fetch('/click',{keepalive:true});${action}">Pay${outcome === "english" ? "" : " EUR 12.30"}</button>`;
         return new Response(html, {
           headers: { "content-type": "text/html; charset=utf-8" },
         });
@@ -146,6 +155,8 @@ export async function proveCheckout(
       );
       assert.ok("text" in start);
       const id = /session: (\S+)/u.exec(start.text)?.[1];
+      const row = /\[(\d+-\d+)\] listitem/u.exec(start.text)?.[1];
+      assert.ok(row !== undefined);
       const button = /\[(\d+-\d+)\] button: Pay/u.exec(start.text)?.[1];
       assert.ok(id !== undefined && button !== undefined);
       const ask = {
@@ -153,7 +164,7 @@ export async function proveCheckout(
         item: "Pencil",
         variant: "Blue",
         quantity: "Qty 1",
-        orderLine: "Pencil Blue Qty 1",
+        row,
         total: "EUR 12.30",
         currency: "EUR",
         amount: 1230,
@@ -209,18 +220,35 @@ export async function proveCheckout(
         }
         if (outcome === "changed") {
           assert.ok(need.checkout);
-          for (const html of [
-            "Order total EUR 90.00",
-            "Paper EUR 12.30",
-            "Pencil Blue Qty 1",
-          ]) {
+          await inShop(
+            b,
+            'document.body.insertAdjacentHTML("beforeend","<div id=conflict style=display:flex><span>Total TTC</span><span>EUR 90.00</span></div>");true'
+          );
+          await assert.rejects(
+            readCheckout(b, ask, need.checkout.path, need.checkout.rowPath)
+          );
+          await inShop(b, 'document.querySelector("#conflict").remove();true');
+          for (const html of ["Paper EUR 12.30", "Pencil Blue Qty 1"]) {
             await inShop(
               b,
               `document.querySelector("ul").insertAdjacentHTML("beforeend","<li id=extra>${html}</li>");true`
             );
-            await assert.rejects(readCheckout(b, ask, need.checkout.path));
+            await assert.rejects(
+              readCheckout(b, ask, need.checkout.path, need.checkout.rowPath)
+            );
             await inShop(b, 'document.querySelector("#extra").remove();true');
           }
+          await inShop(
+            b,
+            'document.querySelector("button").textContent="Pay EUR 90.00";true'
+          );
+          await assert.rejects(
+            readCheckout(b, ask, need.checkout.path, need.checkout.rowPath)
+          );
+          await inShop(
+            b,
+            'document.querySelector("button").textContent="Pay EUR 12.30";true'
+          );
           const outsider = Bun.serve({
             hostname: "127.0.0.1",
             port: 0,
@@ -321,6 +349,11 @@ export async function proveCheckout(
             await assert.rejects(checkCheckout(b, need, true));
             await inShop(b, `${restore};true`);
           }
+          await inShop(
+            b,
+            'const btn=document.querySelector("button");btn.replaceWith(btn.cloneNode(true));true'
+          );
+          await assert.rejects(checkCheckout(b, need, true));
           return;
         }
         const filling = typeCard(b.send, [...parts], alive, {
@@ -343,7 +376,14 @@ export async function proveCheckout(
         await checkCheckout(b, need, true);
         await Bun.sleep(400);
         assert.deepEqual(await readReceipt(b, need), {
-          outcome: outcome === "bankPage" ? "bankCheck" : outcome,
+          outcome:
+            outcome === "bankPage"
+              ? "bankCheck"
+              : outcome === "english"
+                ? "paid"
+                : ["declined", "retained"].includes(outcome)
+                  ? "unknown"
+                  : outcome,
         });
       });
       await assert.rejects(workerUse("look"));

@@ -87,7 +87,7 @@ const NEEDS: Record<(typeof NEED_KINDS)[number], RequestNeed> = {
     button: "0-1",
     item: "Pencil",
     quantity: "Qty 1",
-    orderLine: "Pencil Qty 1",
+    row: "0-2",
     total: "EUR 12.30",
     checkout: {
       seller: "shop.example",
@@ -95,6 +95,8 @@ const NEEDS: Record<(typeof NEED_KINDS)[number], RequestNeed> = {
       amounts: ["EUR 12.30"],
       button: "Pay",
       path: "//button",
+      rowPath: "//li",
+      orderLine: "Pencil Qty 1",
       document: 1,
       picture: "YWJj",
     },

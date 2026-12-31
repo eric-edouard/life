@@ -20,7 +20,7 @@ export const Purchase = z.strictObject({
   item: words,
   variant: words.optional(),
   quantity: words,
-  orderLine: words,
+  row: z.string().regex(/^\d+-\d+$/u),
   total: words,
   button: z.string().regex(/^\d+-\d+$/u),
   checkout: z
@@ -32,6 +32,8 @@ export const Purchase = z.strictObject({
       picture: z.base64().min(1).max(800000),
       document: z.number(),
       path: z.string().min(1),
+      rowPath: z.string().min(1),
+      orderLine: words,
     })
     .optional(),
 });

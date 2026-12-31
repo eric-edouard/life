@@ -22,7 +22,7 @@ test("only the holder's open full-power turn can ask, and only the gateway suppl
     button: "0-1",
     item: "Pencil",
     quantity: "Qty 1",
-    orderLine: "Pencil Qty 1",
+    row: "0-2",
     total: "EUR 12.30",
   };
   const checked = {
@@ -33,6 +33,8 @@ test("only the holder's open full-power turn can ask, and only the gateway suppl
       amounts: ["EUR 12.30"],
       button: "Pay",
       path: "//button",
+      rowPath: "//li",
+      orderLine: "Pencil Qty 1",
       document: 1,
       picture: "YWJj",
     },

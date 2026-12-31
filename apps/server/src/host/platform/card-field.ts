@@ -382,6 +382,28 @@ export const hasCardField = async (send: Send, sessions: string[]) => {
   const worlds = (
     await Promise.all(sessions.map((s) => worldsIn(call, s)))
   ).flat();
+  return await cardIn(call, worlds);
+};
+
+// A navigation can retire Stripe's targets before Chrome reports their detachment.
+export const checkoutHasCard = async (
+  send: Send,
+  origin: string,
+  local: boolean
+) =>
+  await withWorlds(
+    send,
+    () => true,
+    async (call, worlds) => {
+      if (!worlds.some((w) => w.isInPage && w.origin === origin)) return true;
+      return await cardIn(
+        call,
+        worlds.filter((w) => acceptsFrame(origin, w.origin, local))
+      );
+    }
+  );
+
+async function cardIn(call: Send, worlds: World[]) {
   if (!worlds.length) return true;
   const found = await Promise.all(
     worlds.map(
@@ -401,4 +423,4 @@ export const hasCardField = async (send: Send, sessions: string[]) => {
     )
   );
   return found.some((x) => x !== false);
-};
+}

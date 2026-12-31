@@ -142,10 +142,13 @@ async function runPurchase(
           await delay(500);
           await check();
           if (!mayGoOn()) return unknown;
-          await checkCheckout(b, need, true);
+          await checkCheckout(b, need, true, async () => {
+            await current();
+            return mayGoOn();
+          });
           const receipt = async () =>
             await readReceipt(b, need).catch(() => unknown);
-          const end = clock().getTime() + 8000;
+          const end = clock().getTime() + 45000;
           while (alive() && clock().getTime() < end) {
             await delay(250);
             const read = await receipt();

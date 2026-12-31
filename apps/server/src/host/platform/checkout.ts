@@ -3,6 +3,7 @@ import { z } from "zod";
 import { notDone } from "../../core/refused";
 import { Purchase } from "../../memory/asks/needs";
 import type { Send } from "./browser-pipe";
+import { checkoutHasCard } from "./card-field";
 import { sellerOf, type ShoppingPages } from "./shopping-pages";
 
 const ISO = new Set(Intl.supportedValuesOf("currency"));
@@ -63,149 +64,95 @@ export async function inShop(
   ).result.value;
 }
 const VISIBLE = String.raw`
+const shown=e=>e?.checkVisibility({checkOpacity:true,checkVisibilityCSS:true});
 const visible=e=>{
- if(!e?.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))return false;
+ if(!shown(e))return false;
  const {x,y,width,height}=e.getBoundingClientRect();
  return width>1 && height>1 && e.contains(document.elementFromPoint(x+width/2,y+height/2));
 };
-const lines=[...document.querySelectorAll("body *")].filter(e=>e instanceof HTMLElement && visible(e));
+
 `;
-// Exact labels only. Unknown priced siblings need the owner's eyes.
-const labels = {
-  total: [
-    "total",
-    "grand total",
-    "order total",
-    "amount due",
-    "total à payer",
-    "montant total",
-    "total de la commande",
-    "gesamt",
-    "gesamtbetrag",
-    "gesamtsumme",
-    "endbetrag",
-    "total del pedido",
-    "importe total",
-    "total a pagar",
-    "totale",
-    "totale ordine",
-    "totale da pagare",
-  ],
-  fee: [
-    "shipping",
-    "delivery",
-    "tax",
-    "fees",
-    "fee",
-    "subtotal",
-    "discount",
-    "vat",
-    "livraison",
-    "frais de livraison",
-    "frais",
-    "tva",
-    "sous-total",
-    "remise",
-    "réduction",
-    "versand",
-    "versandkosten",
-    "gebühren",
-    "rabatt",
-    "zwischensumme",
-    "mwst",
-    "envío",
-    "gastos de envío",
-    "descuento",
-    "impuestos",
-    "iva",
-    "spedizione",
-    "consegna",
-    "spese",
-    "sconto",
-    "subtotale",
-  ],
-  paid: [
-    "order confirmed",
-    "payment successful",
-    "thank you for your order",
-    "commande confirmée",
-    "paiement réussi",
-    "merci pour votre commande",
-    "bestellung bestätigt",
-    "zahlung erfolgreich",
-    "vielen dank für ihre bestellung",
-    "pedido confirmado",
-    "pago realizado",
-    "gracias por tu pedido",
-    "ordine confermato",
-    "pagamento riuscito",
-    "grazie per il tuo ordine",
-  ],
-};
+const amountsInText =
+  /(?:\b[A-Z]{3}|\p{Sc})\s*\d[\d.,]*|\d[\d.,]*\s*(?:[A-Z]{3}|\p{Sc})/gu;
 const READ = String.raw`
- const button=document.evaluate(path,document,null,XPathResult.FIRST_ORDERED_NODE_TYPE,null).singleNodeValue;
- if(!(button instanceof HTMLButtonElement) || !visible(button) || button.matches(":disabled,[aria-disabled=true]") || button.closest("[inert]"))return false;
- const text=e=>e.innerText.trim();
- const smallest=match=>lines.filter(e=>match(e)&&![...e.children].some(child=>child instanceof HTMLElement&&match(child)));
- const rows=smallest(e=>text(e)===need.orderLine);
- if(rows.length!==1)return false;
+ const at=p=>document.evaluate(p,document,null,XPathResult.FIRST_ORDERED_NODE_TYPE,null).singleNodeValue;
+ const button=at(path),row=at(rowPath);
+ if(!(button instanceof HTMLButtonElement) || !visible(button) || !visible(row) || row.contains(button) || row.querySelector("li,tr,[role=row],[role=listitem]"))return false;
  const price=/\p{Sc}|\d\s*[A-Z]{3}\b|\b[A-Z]{3}\s*\d/u;
- const label=s=>s.trim().replace(/\s*[:]$/,"").toLowerCase();
- const totals=${JSON.stringify(labels.total)},fees=${JSON.stringify(labels.fee)};
+ const clean=s=>s.replace(/\s+/gu," ").trim();
+ const text=e=>clean(e.innerText);
+ const orderLine=text(row);
+ let item=row;
+ while(!item.matches("li,tr,[role=listitem],[role=row]") && item.parentElement && text(item.parentElement)===orderLine)item=item.parentElement;
+ if(!item.parentElement)return false;
+ for(const other of item.parentElement.children){
+   if(other===item || !(other instanceof HTMLElement) || !shown(other))continue;
+   if(text(other)===orderLine || price.test(text(other)))return false;
+ }
+ const total=/^(?:total(?:e)?|grand total|order total|amount due|montant total|gesamt(?:betrag|summe)?|endbetrag|importe total)\b/iu;
+ const expected=clean(need.total);
+ const labelled=e=>e instanceof HTMLElement && shown(e) && total.test(text(e)) && price.test(text(e));
  let found=false;
- const money=/^(.*?)(?:\s*[:\-]?\s*)((?:[A-Z]{3}|\p{Sc})\s*\d[\d.,]*|\d[\d.,]*\s*(?:[A-Z]{3}|\p{Sc}))$/u;
- for(const el of smallest(e=>totals.some(t=>text(e).toLowerCase().startsWith(t))&&price.test(text(e)))){
-   const m=money.exec(text(el));
-   if(!m || !totals.includes(label(m[1])) || m[2]!==need.total)return false;
+ for(const el of document.querySelectorAll("body *")){
+   if(!labelled(el) || [...el.children].some(labelled))continue;
+   const words=text(el);
+   if(!words.endsWith(expected) || /[\d\p{Sc}]/u.test(words.slice(0,-expected.length)))return false;
    found=true;
  }
- if(!found)return false;
- for(const el of lines){
-   if(totals.includes(label(text(el))) && el.nextElementSibling && price.test(text(el.nextElementSibling)) && text(el.nextElementSibling)!==need.total)return false;
- }
- let row=rows[0];
- while(row.parentElement && text(row.parentElement)===need.orderLine)row=row.parentElement;
- if(!row.parentElement)return false;
- for(const other of row.parentElement.children){
-   if(other===row || other===button || other.contains(button) || !(other instanceof HTMLElement) || !other.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))continue;
-   const words=text(other);
-   if(!price.test(words))continue;
-   const m=money.exec(words);
-   if(!m || ![...totals,...fees].includes(label(m[1])))return false;
- }
  const amounts=document.body.innerText.split(/\n/).map(s=>s.trim()).filter(s=>price.test(s));
- return {address:location.href,document:performance.timeOrigin,button:button.innerText.trim(),amounts};
+ return {address:location.href,document:performance.timeOrigin,button:text(button),amounts,orderLine,found};
 `;
 const frames = `const foreign=()=>[...document.querySelectorAll("iframe")].filter(f=>visible(f)&&f.src&&new URL(f.src,location.href).origin!==location.origin);`;
-const evidence = (need: Purchase, path: string, click = false) => `(()=>{
- const path=${JSON.stringify(path)},need=${JSON.stringify({ ...need, checkout: undefined })};
+const evidence = (
+  need: Purchase,
+  path: string,
+  rowPath: string,
+  click = false
+) => `(()=>{
+ const path=${JSON.stringify(path)},rowPath=${JSON.stringify(rowPath)},need=${JSON.stringify({ total: need.total, button: need.button })};
  ${VISIBLE}
  const read=()=>{${READ}};
  const actual=read();
+ if(!actual)return false;
+ const button=document.evaluate(path,document,null,XPathResult.FIRST_ORDERED_NODE_TYPE,null).singleNodeValue;
  ${
    need.checkout
-     ? `const expected=${JSON.stringify([need.checkout.address, need.checkout.document, need.checkout.button, need.checkout.amounts])};
- if(!actual || JSON.stringify([actual.address,actual.document,actual.button,actual.amounts])!==JSON.stringify(expected))return false;
- ${click ? `${frames} globalThis.beforePay=new Map(foreign().map(f=>[f,f.src]));document.evaluate(path,document,null,XPathResult.FIRST_ORDERED_NODE_TYPE,null).singleNodeValue.click();` : ""}
+     ? `const expected=${JSON.stringify([need.checkout.address, need.checkout.document, need.checkout.button, need.checkout.amounts, need.checkout.orderLine])};
+ if(!actual.found && !/[0-9]/.test(actual.button))return false;
+ if(button!==globalThis.buttons?.get(need.button) || JSON.stringify([actual.address,actual.document,actual.button,actual.amounts,actual.orderLine])!==JSON.stringify(expected))return false;
+ ${
+   click
+     ? `if(button.matches(":disabled,[aria-disabled=true]") || button.closest("[inert]"))return "waiting";
+ ${frames} globalThis.payButton=button;globalThis.beforePay=new Map(foreign().map(f=>[f,f.src]));button.click();`
+     : ""
+ }
  return true;`
-     : "return actual;"
+     : `globalThis.buttons??=new Map();if(!globalThis.buttons.has(need.button))globalThis.buttons.set(need.button,button);return actual;`
  }
 })()`;
 
 const Evidence = Purchase.shape.checkout
   .unwrap()
-  .omit({ seller: true, path: true, picture: true });
+  .omit({ seller: true, path: true, rowPath: true, picture: true })
+  .extend({ found: z.boolean() });
 const bad = () =>
   notDone("I couldn’t verify the checkout. Check it on your computer.");
 export async function readCheckout(
   b: CheckoutBrowser,
   need: Purchase,
-  path: string
+  path: string,
+  rowPath: string
 ) {
   if (need.checkout || !matchesPrice(need.total, need)) throw bad();
-  let rest = need.orderLine;
+  const read = Evidence.safeParse(
+    await inShop(b, evidence(need, path, rowPath))
+  );
+  if (!read.success) throw bad();
+  const { found, ...data } = read.data;
+  let rest = data.orderLine;
   for (const word of [need.item, need.variant, need.quantity]) {
     if (word === undefined) continue;
+    if (word === need.quantity) rest = rest.replace(amountsInText, " ");
     const at = rest.indexOf(word);
     if (
       at === -1 ||
@@ -215,14 +162,10 @@ export async function readCheckout(
       throw bad();
     rest = rest.replace(word, " ");
   }
-  const read = Evidence.safeParse(await inShop(b, evidence(need, path)));
-  if (!read.success) throw bad();
-  const { address, button } = read.data;
+  const { address, button } = data;
   const seller = sellerOf(address, b.shopping.local);
   if (/[\d\p{Sc}]/u.test(button)) {
-    const prices = button.match(
-      /(?:[A-Z]{3}|\p{Sc})\s*\d[\d.,]*|\d[\d.,]*\s*(?:[A-Z]{3}|\p{Sc})/gu
-    );
+    const prices = button.match(amountsInText);
     const [one, ...more] = prices ?? [];
     if (
       one === undefined ||
@@ -231,7 +174,7 @@ export async function readCheckout(
       /[\d\p{Sc}]/u.test(button.replace(one, ""))
     )
       throw bad();
-  }
+  } else if (!found) throw bad();
   // Mask entire controls and embedded documents, including their placeholders and cross-origin fields.
   await b.send(
     "Emulation.setFocusEmulationEnabled",
@@ -259,7 +202,7 @@ export async function readCheckout(
     );
     const result = Purchase.parse({
       ...need,
-      checkout: { ...read.data, path, picture, seller },
+      checkout: { ...data, path, rowPath, picture, seller },
     });
     await checkCheckout(b, result);
     return result;
@@ -270,12 +213,24 @@ export async function readCheckout(
 export async function checkCheckout(
   b: CheckoutBrowser,
   need: Purchase,
-  click = false
+  click = false,
+  mayClick: () => Promise<boolean> = async () => true
 ) {
   if (!need.checkout) throw bad();
-  const result = inShop(b, evidence(need, need.checkout.path, click));
-  if (click) b.shopping.afterClick(result);
-  if ((await result) !== true || b.shopping.isBlocked()) throw bad();
+  const until = Date.now() + 4000;
+  for (;;) {
+    if (click && !(await mayClick())) throw bad();
+    const result = inShop(
+      b,
+      evidence(need, need.checkout.path, need.checkout.rowPath, click)
+    );
+    if (click) b.shopping.afterClick(result);
+    const state = await result;
+    if (b.shopping.isBlocked()) throw bad();
+    if (state === true) return;
+    if (state !== "waiting" || Date.now() >= until) throw bad();
+    await Bun.sleep(200);
+  }
 }
 
 export async function readReceipt(
@@ -286,16 +241,27 @@ export async function readReceipt(
   if (b.shopping.atBank()) return { outcome: "bankCheck" };
   const result = await inShop(
     b,
-    `(()=>{
+    String.raw`(()=>{
     if(location.origin!==${JSON.stringify(new URL(need.checkout.address).origin)})return "bankCheck";
     ${VISIBLE}
     ${frames}
     if(foreign().some(f=>globalThis.beforePay?.get(f)!==f.src))return "bankCheck";
-    const words=lines.filter(e=>!e.childElementCount).map(e=>e.innerText.trim());
-    if(words.includes(${JSON.stringify(need.total)}) || words.includes(${JSON.stringify(need.orderLine)}) || document.querySelector("form,input,button") || !words.some(w=>${JSON.stringify(labels.paid)}.includes(w.toLowerCase().replace(/[.!]$/,"").trim())))return "unknown";
-    return "paid";
+    const text=document.body.innerText.replace(/\s+/gu," ");
+    const failed=/(?:fail(?:ed|ure)?|refused|declined|unsuccessful|not confirmed|not successful|not processed|not paid|cancelled|error|refus[ée]|échou|échec|erreur|annul[ée]|pas été|fehlgeschlagen|abgelehnt|nicht bestätigt|rechazad|fallid|no se ha|rifiutat|fallit|non confermat)/iu;
+    if(failed.test(text) || globalThis.payButton?.isConnected || [...document.querySelectorAll("button")].some(b=>b.innerText.trim()===${JSON.stringify(need.checkout.button)}))return "unknown";
+    const paid=/(?:order (?:has been |is )?confirmed|payment (?:was |is )?successful|thank you for your order|commande (?:a (?:bien )?été |est )?(?:confirmée|enregistrée)|paiement réussi|bestellung (?:wurde )?bestätigt|zahlung erfolgreich|pedido confirmado|pago realizado|ordine confermato|pagamento riuscito)/iu;
+    return [...document.querySelectorAll("body *")].some(e=>e instanceof HTMLElement && visible(e) && [...e.childNodes].some(n=>n.nodeType===Node.TEXT_NODE && paid.test(n.textContent)))?"paid":"unknown";
   })()`
   );
+  if (
+    result === "paid" &&
+    (await checkoutHasCard(
+      b.send,
+      new URL(need.checkout.address).origin,
+      b.shopping.local
+    ))
+  )
+    return { outcome: "unknown" };
   return {
     outcome: result === "paid" || result === "bankCheck" ? result : "unknown",
   };

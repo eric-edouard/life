@@ -241,7 +241,7 @@ const KINDS: {
       [n.item, n.variant, n.quantity, n.checkout?.seller, n.total]
         .filter(Boolean)
         .join(" · "),
-    page: 'Only a full-power worker in a signed-out shopping browser. Give kind "purchase", browser (session id), item, optional variant, quantity and orderLine (the whole order line) verbatim, total (exact visible words), amount (positive minor units), currency (ISO), button (Pay reference). Life reads checkout. One pays:true option, label "Pay", onSilence:null. Never enter payment details or approve for the owner. For an uncertain attempt ask how it ended with two options, each with purchaseReport:{attempt:browser,outcome:"paid" or "notPaid"}, labelled "I paid" and "Didn\'t pay" respectively. Never retry a payment.',
+    page: 'Only a full-power worker in a signed-out shopping browser. Give kind "purchase", browser (session id), row (reference of the single item row), item, optional variant and quantity as shown, total (exact visible words), amount (positive minor units), currency (ISO), button (Pay reference). Life reads checkout. One pays:true option, label "Pay", onSilence:null. Never enter payment details or approve for the owner. For an uncertain attempt ask how it ended with two options, each with purchaseReport:{attempt:browser,outcome:"paid" or "notPaid"}, labelled "I paid" and "Didn\'t pay" respectively. Never retry a payment.',
   },
   admin: {
     about: "a sudo command",
