@@ -300,6 +300,8 @@ export function createLiveVoiceManager(
   let active: ActiveSession | null = null;
   // How each client's last conversation ended: its phone may have lost the connection before it heard.
   const lastEnds = new Map<string, { ended: LiveVoiceEvent; id: string }>();
+  // When anyone last spoke with a client's lost voice: starting it again never restarts the idle limit.
+  const lostActivityAt = new Map<string, number>();
 
   function info(): LiveVoiceInfo | null {
     const target = findEnabledLiveVoicePlugin(pluginsDir);
@@ -347,7 +349,10 @@ export function createLiveVoiceManager(
     let askSeq = 0;
     let inFlightAsks = 0;
     let lastInputAt = clock().getTime();
-    let lastActivityAt = clock().getTime();
+    const carriedActivityAt =
+      resume === undefined ? undefined : lostActivityAt.get(auth.clientId);
+    lostActivityAt.delete(auth.clientId);
+    let lastActivityAt = carriedActivityAt ?? clock().getTime();
 
     const emit = (event: LiveVoiceEvent) => {
       if (isEnded || controller === undefined) return;
@@ -409,6 +414,8 @@ export function createLiveVoiceManager(
      * `ended`, which a phone takes for a lost connection: it comes back and gets a new voice.
      */
     const voiceLost = (reason: LiveVoiceEndReason, message?: string): void => {
+      // A real end closes the voice too: its record stays, or its phone coming back would start another.
+      if (isEnded) return;
       const isWorthRetrying =
         readyAt === undefined
           ? resume !== undefined
@@ -421,6 +428,7 @@ export function createLiveVoiceManager(
       controller = undefined;
       finish(reason, message);
       lastEnds.delete(auth.clientId);
+      lostActivityAt.set(auth.clientId, lastActivityAt);
       try {
         lost?.close();
       } catch {
@@ -769,7 +777,7 @@ export function createLiveVoiceManager(
         }
         ({ speed } = StartResultSchema.parse(rawStart));
         lastInputAt = clock().getTime();
-        lastActivityAt = clock().getTime();
+        lastActivityAt = carriedActivityAt ?? clock().getTime();
         readyAt = clock().getTime();
         emit({ conversation: id, kind: "ready", speed });
         for (const buffered of preReadyNotifications) {

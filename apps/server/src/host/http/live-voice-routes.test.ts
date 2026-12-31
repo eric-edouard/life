@@ -1227,6 +1227,60 @@ describe("live-voice routes and conversation manager", () => {
     expect((await broken.open(`?resume=${id}`)).first).toEqual(ended);
   });
 
+  test("a real end stays an end: goodbye after working, and End while a post is on its way", async () => {
+    const voice = heldVoice({ provenMs: 0 });
+    const said = await voice.openReady();
+    await voice.say(said.id, 1, "GOODBYE");
+    const goodbye = { kind: "ended", reason: "goodbye" };
+    expect(await readNdjsonEvents(said.res, (e) => e.length === 1)).toEqual([
+      goodbye,
+    ]);
+    expect((await voice.open(`?resume=${said.id}`)).first).toEqual(goodbye);
+
+    const cut = await voice.openReady();
+    // Two writes to the voice: End closes it between them, so the second fails.
+    const post = voice.manager.input("phone-1", {
+      conversation: cut.id,
+      n: 1,
+      pcm: PCM_ONE_SAMPLE,
+      text: "on its way",
+    });
+    voice.manager.end("phone-1", cut.id);
+    expect(await post).toBe("ended");
+    expect((await voice.open(`?resume=${cut.id}`)).first).toEqual({
+      kind: "ended",
+      reason: "owner",
+    });
+  });
+
+  test("a voice lost while its phone is away is replaced, and starting again never restarts the idle limit", async () => {
+    const dataRoot = makeTempDir();
+    const voice = heldVoice({ dataRoot, idleWordMs: 1500, provenMs: 0 });
+    const setMode = (mode: string) => {
+      writePluginSetting("fake-voice", voice.settings, "mode", mode, dataRoot);
+    };
+    setMode("crash-on-hear");
+    const first = await voice.openReady();
+    first.lose();
+    await Bun.sleep(1200);
+    await voice.manager.input("phone-1", {
+      conversation: first.id,
+      n: 1,
+      pcm: PCM_ONE_SAMPLE,
+    });
+    await Bun.sleep(100);
+    setMode("normal");
+    const second = await voice.openReady(`?resume=${first.id}`);
+    expect(second.id).not.toBe(first.id);
+    // A fresh limit would leave it 1500 ms more; what is left of the first is under 200.
+    await Bun.sleep(700);
+    expect(await voice.say(second.id, 1, "anyone?")).toBe("ended");
+    expect((await voice.open(`?resume=${second.id}`)).first).toEqual({
+      kind: "ended",
+      reason: "quiet",
+    });
+  });
+
   test("End, sign-out and switching the plugin off still end a conversation nobody is connected to", async () => {
     const lostOne = async () => {
       const voice = heldVoice();
