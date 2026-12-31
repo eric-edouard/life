@@ -40,8 +40,8 @@ const HAND_OVER_MS = MIN;
 const CONFIRM_MS = MIN;
 const POLL_MS = 1000;
 const NO_ACCESS = "-1743";
-/** ponytail: many servers refuse more than 25 MB, encoding included; raise it if one is ever refused wrongly. */
-const FILE_MAX = 18_000_000;
+/** The mail servers’ limit, not Life’s. ponytail: many refuse more than 25 MB, encoding included; raise it if one is ever refused wrongly. */
+const MAIL_APP_FILES_MAX = 18_000_000;
 const TAKES: ChatTakes = {
   ...NO_MESSAGE_ACTS,
   file: true,
@@ -232,8 +232,8 @@ export function mailAppSend({
     if (from === "" || to === "" || subject === "") {
       return "a mail needs `from`, `to` and `subject`";
     }
-    if (sizeOf(d) > FILE_MAX) {
-      return `a mail's files are at most ${FILE_MAX / 1e6} MB together`;
+    if (sizeOf(d) > MAIL_APP_FILES_MAX) {
+      return `a mail's files are at most ${MAIL_APP_FILES_MAX / 1e6} MB together`;
     }
     if (!addresses().includes(from.toLowerCase())) {
       return `${from} isn't one of his mail addresses`;
