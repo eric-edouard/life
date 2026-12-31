@@ -126,6 +126,27 @@ Needs the owner's yes on evidence from a copy, because it moves the only live ar
 - An older app cannot open the volume after a restart. Add the unlock code to `rollback-shape.ts`, and convert only when
   the installed app and the copy that rollback would restore both can. Check those binaries, not the release number.
 
+## The switch
+
+The owner's pick, 31 Dec 2026: `docs/design/2026-12-31-encryption/visual.html`, with Life asking once. One **Encryption** row
+under Backup on the Computer page, its sheet, and one request from Life. Same on iPhone, Mac and Android.
+
+- **One status, read and never guessed:** `storageEncryption` from #6876, also in `read_settings`. On a Mac it comes from
+  `volume.json`, the journal and the last failure in the control folder. States: `off` with its reason, `encrypting`, `on`, and `on`
+  with the size of the original still there. Windows keeps its own states and never shows a button: it encrypts by itself.
+- **The tap:** the owner's paired app or Mac window asks the server, over the Mac link only. The server checks that this is a Mac
+  host with a proven recovery key and writes one request into the control folder, as `host-update` decisions are. Life.app picks it up,
+  runs `prepare` while Life still works, then starts itself again, and that launch copies and swaps.
+- **The one approval, where the owner is:** on the iPhone, Face ID and the computer's password through the same checks and `sudo` runner as an
+  administrator card. The server adds Life's fixed `fstab` line and nothing a caller can name. The password stays in memory until
+  that ends. On the Mac, macOS's own dialog. Whichever comes first ends the other.
+- **While it copies** Life answers nothing. The app that asked keeps the last state it read and says "Encrypting", never "Not connected".
+  After an hour without an answer it says so again.
+- **Life asks once:** one request when a Mac could encrypt and has not, never again after any answer. It opens the sheet.
+- **Delete original:** only the owner's tap, and only once Life.app saw a restart since the swap, memory and voice backups made and verified after
+  it, and no update under way. Life.app deletes exactly the renamed original, never a mounted or current folder. It says how much space came back.
+- A refusal shows its one reason in plain words and Try again. Nothing of this is a connector tool: agents can read the status only.
+
 ## Build notes
 
 - The volume key has its own Keychain service. `Keychain.all()` puts everything under `Life` into every helper's environment.
@@ -157,6 +178,7 @@ Needs the owner's yes on evidence from a copy, because it moves the only live ar
 - [x] Mac storage · Create, unlock before any helper, fail closed, fresh install, sealed key copy.
 - [ ] Windows storage · EFS, moved files, truthful status on Home.
 - [ ] Conversion · Whole copy, swap and undo, on a synthetic folder then a copy.
+- [ ] The switch · Status, tap, approval on iPhone or Mac, one request, deletion of the original, on three apps.
 - [ ] Recovery · Backup, restore, Move, update and rollback on both hosts.
 - [ ] Live · Owner's yes, conversion, unattended restart, readings before and after.
 - [ ] Docs · `PRIVACYANDSECURITY.md`, `docs/SECURITY.md` and both plans match what shipped.
