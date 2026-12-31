@@ -288,6 +288,46 @@ const UiFailureEvent = z.strictObject({
 });
 type UiFailureEvent = z.infer<typeof UiFailureEvent>;
 
+// Up to four language codes ("en,fr"): never a region, a keyboard's name or any other text.
+const LanguageCodes = z.string().regex(/^[a-z]{2,3}(?:,[a-z]{2,3}){0,3}$/u);
+// Why a dictation on a phone or Mac app brought no words, on each side, and how a later try went. Never words or audio.
+const DictationFailureEvent = z.strictObject({
+  event: z.literal("dictation_failure"),
+  phone: z.enum([
+    "sure",
+    "doubtful",
+    "no_words",
+    "model_missing",
+    "unsupported",
+    "failed",
+    "unknown",
+  ]),
+  computer: z.enum([
+    "not_asked",
+    "not_paired",
+    "heard",
+    "no_words",
+    "unreachable",
+    "timed_out",
+    "not_ready",
+    "off",
+    "refused",
+    "failed",
+  ]),
+  languages: LanguageCodes.optional(),
+  missing: LanguageCodes.optional(),
+  outcome: z.enum([
+    "failed",
+    "recovered_by_itself",
+    "recovered_by_retry",
+    "retry_failed",
+  ]),
+  platform: Platform.optional(),
+  phoneBuild: PhoneBuild,
+});
+/** Reported under Share error reports, though a phone sends it as an event of its own. */
+const FailureEvent = z.union([UiFailureEvent, DictationFailureEvent]);
+
 const VoiceStage = z.enum([
   "transcribe_job",
   "cutter",
@@ -607,6 +647,7 @@ const ServerAnalyticsEvent = z.union([
 
 const PhoneEvent = z.union([
   UiFailureEvent,
+  DictationFailureEvent,
   PhoneFeatureUsedEvent,
   AppSessionEvent,
   ScreenDwellEvent,
@@ -821,7 +862,7 @@ const captureOf = (
   context?: DiagnosticContext
 ): { event: string; properties: Record<string, unknown> } | undefined => {
   const isFailure = Failures.safeParse(report).success;
-  const uiFailure = UiFailureEvent.safeParse(report);
+  const uiFailure = FailureEvent.safeParse(report);
   const isDiagnostic = isFailure || uiFailure.success;
   const consent = isDiagnostic ? reporting?.diagnostics : reporting?.analytics;
   const phone = !uiFailure.success

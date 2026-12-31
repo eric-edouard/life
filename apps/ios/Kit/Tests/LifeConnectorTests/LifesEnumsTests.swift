@@ -121,7 +121,7 @@ private struct ServerEnums: Decodable {
 
     // Every control kind a setting is drawn with is read by the phone (never `unknown`).
     let controls = try #require(server.enums["SettingControl"])
-    #expect(controls.count == 9)
+    #expect(controls.count == 10)
     for kind in controls {
         let control = try JSONDecoder().decode(
             SettingControl.self, from: Data(#"{"kind":"\#(kind)","options":[]}"#.utf8))

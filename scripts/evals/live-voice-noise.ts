@@ -12,6 +12,7 @@ import { LIVE_VOICE_PROMPT } from "../../apps/server/src/host/http/live-voice-co
 import type { LiveVoiceReport } from "../../apps/server/src/host/http/live-voice/contract";
 import { GeminiLiveSession } from "../../apps/server/src/host/http/live-voice/gemini";
 import { OpenAILiveSession } from "../../apps/server/src/host/http/live-voice/openai";
+import { parseScriptArgs } from "../shared/script-cli";
 import { AUDIO, spoken } from "./live-voice-hang-up";
 
 /** 100 ms of 16 kHz sound, in samples. */
@@ -225,8 +226,12 @@ async function converse(
 }
 
 if (import.meta.main) {
-  const [provider = "openai", times = "2", leaks = "0,0.06"] =
-    process.argv.slice(2);
+  const { positionals } = parseScriptArgs({
+    allowPositionals: true,
+    usage:
+      "Usage: bun scripts/evals/live-voice-noise.ts <gemini|openai> [times] [leaks, 0 to 1: 0,0.06]",
+  });
+  const [provider = "openai", times = "2", leaks = "0,0.06"] = positionals;
   const name = provider === "openai" ? "OPENAI_API_KEY" : "GEMINI_API_KEY";
   const apiKey = process.env[name];
   if (apiKey === undefined || apiKey === "")

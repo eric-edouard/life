@@ -113,6 +113,8 @@ step with its regression case, never a `correct` line, even when he confirms it.
   agents, his words verbatim, through the connector's `change_registered_agent`.
 - Questions about his life: `bun life memory …` (`docs/operations.md`, "Reading the memory"); run
   `bun life memory requests-for-owner` before asking him anything. His word beats the memory.
+- Ask him to confirm a fix only once the device it concerns runs a version with it (`tools/release-main.sh status`).
+  Until then, verify without him and stay silent.
 - A message in his name (any app, mail included) needs his OK on the exact text, and goes only as a card's draft he
   answers (see "Sends" below), never typed into another app.
 - He says something didn't work: audit it (`docs/operations.md`, "Audits"). For a fix, address the shared cause. If it recurs, find why the previous proof missed it and cover that failure.

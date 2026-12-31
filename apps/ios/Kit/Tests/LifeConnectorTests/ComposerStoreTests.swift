@@ -211,3 +211,20 @@ private func says(_ text: String, back: String = "", differs: String? = nil) -> 
         store[mira].ownerComposedMessage(into: chat, isTranslated: true, files: [], newest: nil))
     #expect(card.words == ["เจอกันสิบโมง", "เจอกันสิบโมง"])
 }
+
+/// Regression case `dictated-send-same-message`: Send pressed on a dictation stands for what he saw then. A Send given
+/// back meanwhile, another network, reply or file, and the words wait for his next Send.
+@MainActor @Test func aDictatedSendStandsForWhatHeSawOnly() throws {
+    let (whatsapp, iMessage) = (ChatRef(source: "whatsapp", key: "mira"), ChatRef(source: "imessage", key: "mira"))
+    let slot = Store.Slot()
+    let stake = slot.sendStake(into: whatsapp, files: [])
+    #expect(slot.sendStake(into: whatsapp, files: []) == stake)
+    #expect(slot.sendStake(into: iMessage, files: []) != stake)
+    #expect(slot.sendStake(into: whatsapp, files: ["photo-1"]) != stake)
+    var givenBack = slot
+    givenBack.bubbles = [ComposerBubble(words: "The one before")]
+    #expect(givenBack.sendStake(into: whatsapp, files: []) != stake)
+    var reply = slot
+    reply.target = .reply(try #require(MessageRef("msg:whatsapp|whatsapp:mira/1")))
+    #expect(reply.sendStake(into: whatsapp, files: []) != stake)
+}

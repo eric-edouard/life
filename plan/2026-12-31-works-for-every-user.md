@@ -43,14 +43,59 @@ Settled after plan review (`Plan: reshape`, all blockers folded in):
 Rejected: giving agents Life's Google keyring (a send door outside the card); a new "download attachment" tool (one more thing
 to discover); `file:<ref>` in `draft.files` (attaches, but cannot answer "what does page 6 say" or "save this to my desktop").
 
+## Confirmed gaps, by how often a normal user meets them
+
+Found by four hunters, each checked again in code or on a clean HOME and stock PATH before it is listed here.
+
+1. A mail's file can't be read or sent · Fix 1.
+2. A voice note that isn't Ogg (iMessage, M4A) is never heard, a chat's videos have no picture and Ogg notes don't play on iPhone:
+   `ffmpeg` came from Homebrew. Natural proof: when it left the developer's Mac on 28 Dec 2026, Life logged 105 failures that day · Fix 2.
+3. On Windows a photo is never read (`sips` is macOS only) · Fix 2.
+4. "Make me a PDF", "fill this Word or Excel file", "merge these": a new user's Mac has no such program and `python3` is a stub that
+   opens a dialog. Life ships what does it (`uv`, a browser) and no agent is told · Fix 3.
+5. "Do this every Monday": workers can, but the main session's hand-over text never says so · Fix 3.
+6. Desktop control with no permission yet: the skill never says to ask with an access card · Fix 3.
+7. Workers are told to save a new password in 1Password, which few users have · needs the owner's yes (a prompt version).
+8. An invoice kept on another host than the site signed in to is refused · open: a security boundary, its own design.
+9. A PDF's or Word file's words on Windows · an agent reads them with the `files` skill (Fix 3); memory's own reading is open.
+10. "Show me my latest mails", "find that promo": no tool lists mail · Fix 3.
+11. A first message to a phone number on iMessage is refused when no chat exists; WhatsApp opens one · open.
+12. A new number is saved in Life's directory, never in the phone's contacts · open: a new kind of write, the owner's call.
+13. Mail from an address that is not Google's can be read, not sent · open.
+
+## Fix 2: Life ships ffmpeg
+
+- Mac: built from pinned source beside git and gog (`bundled-tools.ts`), LGPL, with Opus and macOS's own H.264 encoder (software where a virtual Mac has no chip), no network and no
+  library found by chance, after the parallel wave. Windows: a pinned LGPL release. Each build converts made-up sound and video before it is packed.
+- Callers are unchanged: `resolveBinary` already looks in `tools/bin`. The one GPL encoder asked for (libx264) becomes macOS's, or openh264 on Windows, which that release holds.
+- `toJpeg` uses ffmpeg where there is no `sips`.
+- A gate lists every outside program the servers look for or start by a literal name, and says for each: shipped, part of the system, or what is lost without it. A new one
+  fails the check until someone answers, so "works because Homebrew has it" can't come back unseen.
+
+Rejected: macOS's own converters (they can't write Ogg Opus, and leave Windows out).
+
+## Fix 3: agents know what Life ships
+
+- A built-in skill, `files`: read, make and convert documents, sound and video with what Life ships, never the system's `python3`. A PDF is made with the `typst` package:
+  no new command, no browser (tried on an empty home and a stock PATH: French and Thai, 6 s with Python's own download).
+- `uv` and `ffmpeg` last on the agents' PATH on both systems, so the owner's own copy wins.
+- `read_chat_history` with `chat: "mail"` lists his latest mail, newsletters too. No tool did: `search` needs words, leaves newsletters out and
+  finds nothing until its first index is built.
+- The hand-over text names a repeating time. The desktop skill names the access card and its checks.
+
+Settled after plan review (`Plan: reshape`, all four blockers folded in above).
+
 ## Guard
 
-One test file acts out everyday requests on a made-up owner with a clean HOME and stock PATH, through the same tool servers an
-agent gets, and fails when a request needs anything Life does not ship. It runs with the server tests, so before release.
+`everyday-requests.test.ts` acts out requests on a made-up owner with the developer's programs hidden, through the tools an agent gets.
+The outside-programs gate covers the code. Each package proves its own ffmpeg and `uv` before it ships.
+
+A real model run (Claude Sonnet 5.6, in French, Life's tools alone, made-up mail, stock PATH): "send the last three rent receipts I got by
+mail to Ana on Telegram" ended in one open card with the three PDFs and nothing sent, in 17 s.
 
 ## Milestones
 
-- [ ] Attachment reaches a draft on a clean profile · E01
-- [ ] Hunters' findings verified and ranked · E02
+- [x] Attachment reaches a draft on a clean profile · E01
+- [x] Hunters' findings verified and ranked · E02
 - [ ] Confirmed top gaps fixed at the cause · E03
 - [ ] Clean-profile everyday requests in the release checks · E04

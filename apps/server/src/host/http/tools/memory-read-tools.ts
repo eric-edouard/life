@@ -744,14 +744,14 @@ export const MEMORY_READ_TOOLS = [
         .datetime({ offset: true })
         .optional()
         .describe("Page back: only messages before this instant"),
-      chat: z.string().optional().describe("A chat id"),
+      chat: z.string().optional().describe("A chat id, or `mail`"),
       who: z.string().optional().describe("A name, alias or handle"),
       ...range,
     }),
     name: "read_chat_history",
     run: (a, { wordsBudget }) =>
       readChatsPage(a, undefined, undefined, wordsBudget),
-    says: "Read messages in order (WhatsApp, Telegram, LINE, Instagram, iMessage; deleted too). `who` (person, handle or chat title) or `chat` (key): up to 200 latest messages from `from` (default: all of `who`, 7 days of `chat`); `before` pages back. For one person, opens with their communication style: match it and read the thread before drafting a reply. By words: `search`.",
+    says: 'Read messages in order (deleted too), or list mail (`chat: "mail"`, newsletters too; `who` narrows). `who` (person, handle or chat) or `chat` (key): up to 200 latest from `from` (default: all of `who`, 7 days of `chat`); `before` pages back. If style is shown, match it. Read the thread before drafting. By words: `search`.',
     surfaces: ["connector", "reads"],
   }),
   connectorTool({

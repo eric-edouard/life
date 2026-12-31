@@ -57,6 +57,12 @@ class ComposerStore<Attachment> {
         /** Nothing of the owner's: `seenUpTo` alone keeps nothing. */
         val isEmpty: Boolean get() = bubbles.all { it.words.isEmpty() } && attachments.isEmpty() && target == null
 
+        /**
+         * What his Send stands for while his dictation is written: where it goes, what it answers, the words and [files]
+         * beside it. Any of it changed since (a Send given back, another reply), the words wait for his next Send.
+         */
+        fun sendStake(into: ChatRef?, files: List<String>): List<Any?> = listOf(into, target, bubbles.map { it.words }, attachments, files)
+
         private val withWords: List<ComposerBubble> get() = bubbles.filter { it.words.isNotBlank() }
 
         fun withText(newValue: String): Slot<Attachment> {

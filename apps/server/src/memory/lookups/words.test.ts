@@ -572,3 +572,11 @@ test("search finds a note of any age by any of its words, a long one shown by it
   expect(recent).toContain(`la vitre ${89 * 86_400}`);
   expect(recent).not.toContain("80 x 120");
 });
+
+test("a chat whose own key is `mail` is that chat, never his mail", async () => {
+  const text = await readChatsPage(
+    { chat: "mail" },
+    { line: () => [{ ...lineChat("see you there"), chat: "mail" }] }
+  );
+  expect(text).toContain("see you there");
+});

@@ -20,7 +20,7 @@ struct ChatRowsToggle: View {
             .background(alignment: rows == .person ? .leading : .trailing) {
                 Circle().fill(Palette.tint).padding(Metrics.Spacing.optical).frame(width: Metrics.filter)
             }
-            .glassEffect(.regular.interactive(), in: .capsule)
+            .glassEffect(.bar.interactive(), in: .capsule)
             .frame(minHeight: Metrics.tapTarget)
             .contentShape(.rect)
         }

@@ -70,6 +70,7 @@ import {
   scopedChatTargetOf,
 } from "./chat-events";
 import { findTurn, findUnit } from "./find-refs";
+import { MAIL_LIST, mailListPage } from "./mail-list";
 import type { Candidate } from "./open-items";
 import { owed } from "./open-items";
 
@@ -876,16 +877,21 @@ export async function readChatsPage(
     to?: string;
     who?: string;
   },
-  sources: Partial<Tables["CHATS"]> = tables().CHATS,
+  givenSources?: Partial<Tables["CHATS"]>,
   liveSources: readonly Descriptor[] = enabledSources(),
   budget = Number.POSITIVE_INFINITY
 ) {
   if (!(o.who || o.chat)) {
     return null;
   }
+  const people = await readPeople();
+  // A caller that names its sources means a chat of theirs, whatever its key.
+  if (o.chat === MAIL_LIST && givenSources === undefined) {
+    return mailListPage(o, tables().SEARCHED_MAIL, people, budget);
+  }
+  const sources = givenSources ?? tables().CHATS;
   const target = scopedChatTargetOf(o.chat, sources);
   const query = { ...o, chat: target.chat };
-  const people = await readPeople();
   const before = o.before ? new Date(o.before).toISOString() : undefined;
   const known = o.who ? meant(o.who, people).known : undefined;
   const ref = known ? `person:${known}` : `${UNKNOWN}${o.who}`;

@@ -23,6 +23,7 @@ import {
   checkAppMacOSMinimum,
   cloneAtRef,
   packSynapse,
+  OPUS_PKG_CONFIG,
 } from "./bundled-tools";
 
 it("every network's bridge has a pinned ref and a line in the notice", () => {
@@ -391,3 +392,18 @@ describe("macOS minimum of what Life.app carries", () => {
     expect(scan).toBeLessThan(build.indexOf("signWith(appEntitlements, app)"));
   });
 });
+
+it.skipIf(process.platform === "win32")(
+  "the stand-in pkg-config answers what ffmpeg's configure asks, for Opus alone",
+  () => {
+    const ask = (...args: string[]) => {
+      const r = Bun.spawnSync(["sh", "-c", OPUS_PKG_CONFIG, "sh", ...args]);
+      return [r.exitCode, r.stdout.toString().trim()];
+    };
+    // Its first question: refused, configure drops pkg-config and stops with "opus not found" (31 Dec 2026).
+    expect(ask("--version")[0]).toBe(0);
+    expect(ask("--exists", "--print-errors", "opus")).toEqual([0, ""]);
+    expect(ask("--libs", "opus")).toEqual([0, "-lopus -lm"]);
+    expect(ask("--exists", "--print-errors", "zlib")[0]).toBe(1);
+  }
+);
