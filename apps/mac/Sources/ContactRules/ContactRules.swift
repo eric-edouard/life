@@ -34,10 +34,10 @@ public struct ContactCards {
     }
 
     public static func of(_ store: CNContactStore) -> ContactCards {
-        let keys: [CNKeyDescriptor] = [
+        let keys: [any CNKeyDescriptor] = [
             CNContactFormatter.descriptorForRequiredKeys(for: .fullName),
-            CNContactPhoneNumbersKey as CNKeyDescriptor,
-            CNContactEmailAddressesKey as CNKeyDescriptor,
+            CNContactPhoneNumbersKey as any CNKeyDescriptor,
+            CNContactEmailAddressesKey as any CNKeyDescriptor,
         ]
         return ContactCards(
             holding: { handle in
