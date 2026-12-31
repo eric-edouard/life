@@ -566,7 +566,7 @@ export async function hearVerifiedHeyLife(
   early?.abort();
   try {
     await before?.done;
-    if (mine.isReplaced || signal?.aborted) {
+    if (mine.isReplaced || signal?.aborted === true) {
       record(db, "hey_life.verified", {
         dropped: true,
         from,
