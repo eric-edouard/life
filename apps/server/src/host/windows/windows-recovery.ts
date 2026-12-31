@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 
-import { realTime, SECOND } from "../../core/clock";
+import { MIN, realTime, SECOND } from "../../core/clock";
 import { readJson, writeWhole } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import {
@@ -579,6 +579,29 @@ export function resumeRecovery(): void {
   );
 }
 
+/**
+ * How long the safety copy may take before the installer runs: it reads the whole app three times, and a slow disk or a
+ * virus scan can take it past 5 minutes on every try. A script that fails exits by itself, so this only ends one that hangs.
+ */
+export const ARM_LIMIT_MS = 30 * MIN;
+
+/** Whether the recovery script armed, waiting while it lives. */
+export async function untilArmed(
+  isAlive: () => boolean,
+  isArmed: () => boolean,
+  now = realTime,
+  sleep: (ms: number) => Promise<void> = Bun.sleep
+): Promise<boolean> {
+  const until = now() + ARM_LIMIT_MS;
+  while (isAlive() && now() < until) {
+    if (isArmed()) {
+      return true;
+    }
+    await sleep(250);
+  }
+  return false;
+}
+
 export async function armRecovery(
   asset: FeedAsset,
   attemptId: string = crypto.randomUUID()
@@ -606,19 +629,18 @@ export async function armRecovery(
     scriptPath: script,
   }).join(" ");
   const watcherPid = launchWatcher(watcherArgs);
-  const until = realTime() + 300 * SECOND;
-  while (isProcessAlive(watcherPid) && realTime() < until) {
+  const isArmed = () => {
     const t = transaction();
-    if (
+    return (
       t?.phase === "installing" &&
       "id" in t &&
       t.id === id &&
       t.watcher === watcherPid
-    ) {
-      return () =>
-        isProcessAlive(watcherPid) && transaction()?.phase === "installing";
-    }
-    await Bun.sleep(250);
+    );
+  };
+  if (await untilArmed(() => isProcessAlive(watcherPid), isArmed)) {
+    return () =>
+      isProcessAlive(watcherPid) && transaction()?.phase === "installing";
   }
   if (isProcessAlive(watcherPid)) {
     try {
