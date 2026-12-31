@@ -6,7 +6,8 @@ import MacRecovery
 /// How a second launch and the Life that runs talk (`OneLife` decides): the later one asks, the running one comes forward
 /// and answers. Both messages stay on this Mac, and an ask can do no more than a `life-setup://` link.
 @MainActor internal enum RunningLife {
-    private static let lockFile: URL = Helper.support.appending(path: "app.lock")
+    private static let lockFile: URL = LifeStorage.live.lock
+    private static let mustTake: Bool = LifeStorage.live.isEncrypted
     private static let asked: Notification.Name = .init("app.life.mac.second-launch")
     private static let answered: Notification.Name = .init("app.life.mac.second-launch-answered")
     private static let center: DistributedNotificationCenter = .default()
@@ -96,6 +97,11 @@ import MacRecovery
         return OneLife.takeLock(at: lockFile)
     }
 
+    /// Whether this launch may run at once with what `takeLock` gave it.
+    internal static func mayRun(with lock: OneLife.Lock) -> Bool {
+        OneLife.step(lock: lock, isAnswered: false, look: 0, mustTake: mustTake) == .run
+    }
+
     /// Another Life holds the lock: true once this one may run, false when it quits and leaves the other.
     internal static func settle(showsLife: Bool, links: () -> [URL]) async -> Bool {
         let asker: String = "\(getpid())"
@@ -104,7 +110,7 @@ import MacRecovery
         }
         defer { center.removeObserver(observer) }
         let lock: OneLife.Lock? = await OneLife.settle(
-            takeLock: takeLock, isAnswered: { isAnswered },
+            mustTake: mustTake, takeLock: takeLock, isAnswered: { isAnswered },
             ask: { ask(showsLife: showsLife && links().isEmpty) },
             endRunning: { if let holder { LifeProcesses.end(holder.processIdentifier) } },
             rest: { do { try await Task.sleep(for: OneLife.pause) } catch { HelperRead.log(error) } })

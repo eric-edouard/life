@@ -8,10 +8,11 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
-import { homedir } from "node:os";
 import { basename, join } from "node:path";
 
 import { DAY, HOUR, MIN } from "@life/server/src/core/clock";
+import { hostUpdateDirOf } from "@life/server/src/core/host-update-dir";
+import { APP_FOLDERS } from "@life/server/src/core/platform";
 import { execOk } from "@life/server/src/core/proc";
 import { requestHostUpdate } from "@life/server/src/host/updates/host-update-status";
 import { isNewerVersion } from "@life/server/src/host/windows/update";
@@ -33,10 +34,7 @@ import { appcastVersionOf } from "./release-platforms";
 // Prints OFFERED <version> when the feed changed; exits 3 when that version failed three times.
 
 const INSTALLED = "/Applications/Life.app";
-const UPDATE_DIR = join(
-  homedir(),
-  "Library/Application Support/Life/state/host-update"
-);
+const UPDATE_DIR = hostUpdateDirOf(APP_FOLDERS.state);
 const FAILED = 3;
 /** One build at a time. This many failures of one version, to build or to pass its checks, and an agent looks at it. */
 const MAX_FAILURES = 3;

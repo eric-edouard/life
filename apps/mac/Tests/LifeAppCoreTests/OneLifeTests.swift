@@ -142,6 +142,21 @@ import Testing
         #expect(OneLife.holder(of: URL(filePath: "/dev/null/app.lock")) == nil)
     }
 
+    @Test("one-life-encrypted: with Life's folder encrypted, no launch runs without the lock")
+    internal func onlyTheHolderOpensAnEncryptedFolder() {
+        #expect(OneLife.step(lock: .taken(3), isAnswered: false, look: 0, mustTake: true) == .run)
+        for lock: OneLife.Lock in [.held, .unusable] {
+            for look in 0...(OneLife.looksInAll + 5) {
+                #expect(OneLife.step(lock: lock, isAnswered: false, look: look, mustTake: true) != .run)
+            }
+            #expect(OneLife.step(lock: lock, isAnswered: false, look: OneLife.looksInAll, mustTake: true) == .leave)
+        }
+        // A Life that hangs is still ended, so the next one gets the lock.
+        #expect(
+            OneLife.step(lock: .held, isAnswered: false, look: OneLife.looksBeforeEnding, mustTake: true) == .endRunning
+        )
+    }
+
     /// A real process that holds the lock, then `ending`.
     private func otherProcess(_ file: URL, ending: String) async throws -> Process {
         try FileManager.default.createDirectory(

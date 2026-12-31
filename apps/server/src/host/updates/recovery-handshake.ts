@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { realTime, SECOND } from "../../core/clock";
 import { isWindowsRenameBusy, writeWhole } from "../../core/files";
+import { hostUpdateDirOf } from "../../core/host-update-dir";
 import { LIFE_STATE_DIR } from "../../core/paths";
 
 // Shared production migration progress writer and write-boundary acknowledgement handshake.
@@ -12,7 +13,6 @@ import { LIFE_STATE_DIR } from "../../core/paths";
 // and stamp `<host-update>/<attemptId>/write-boundary.ack` with the quoted attempt ID once they have durably
 // transitioned the transaction journal to `migrating` (making rollback permanently impossible).
 
-const HOST_UPDATE_DIR = "host-update";
 // The watcher answers only once the installer has gone quiet; under its own 120 s stall limit.
 const DEFAULT_ACK_TIMEOUT_MS = 90 * SECOND;
 const DEFAULT_HEARTBEAT_MS = 15 * SECOND;
@@ -79,8 +79,6 @@ const ACKNOWLEDGING_PHASES = new Set(["installing", "preflight", "migrating"]);
 
 export const isParkedPhase = (phase: string): boolean =>
   PARKED_PHASES.has(phase);
-
-const hostUpdateDirOf = (stateDir: string) => join(stateDir, HOST_UPDATE_DIR);
 
 /** Retries briefly when Windows holds a file during atomic replacement (`[IO.File]::Replace`). */
 function readUtf8Retried(file: string): string {
