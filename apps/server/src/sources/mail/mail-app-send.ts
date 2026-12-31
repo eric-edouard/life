@@ -57,7 +57,7 @@ const SEND_SHAPE: StoreShape = {
   subjects: ["ROWID", "subject"],
 };
 
-export interface Options {
+interface Options {
   /** The addresses of the accounts Mail has. */
   addresses?: () => readonly string[];
   confirmMs?: number;
