@@ -1,0 +1,61 @@
+<style>
+.enc{font-family:-apple-system,system-ui,sans-serif;color:var(--fg);display:flex;flex-direction:column;gap:16px;font-size:16px;line-height:1.4}
+.enc .steps{display:flex;gap:4px;flex-wrap:wrap}
+.enc .steps label{flex:1 1 auto;min-height:44px;padding:0 12px;border-radius:22px;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:15px;cursor:pointer}
+.enc input{position:absolute;opacity:0;pointer-events:none}
+.enc .s{display:none;flex-direction:column;gap:14px}
+.enc:has(#e1:checked) .s1,.enc:has(#e2:checked) .s2,.enc:has(#e3:checked) .s3,.enc:has(#e4:checked) .s4{display:flex}
+.enc:has(#e1:checked) [for=e1],.enc:has(#e2:checked) [for=e2],.enc:has(#e3:checked) [for=e3],.enc:has(#e4:checked) [for=e4]{background:var(--tint);color:var(--fg)}
+.enc .page{background:var(--tile);border-radius:22px;padding:22px 18px 18px;display:flex;flex-direction:column;gap:12px}
+.enc .pic{display:block;margin:0 auto 4px;width:170px;max-width:60%}
+.enc h3{font:600 26px/1.15 "DM Sans",-apple-system,system-ui,sans-serif;margin:0}
+.enc p{margin:0;color:var(--muted)}
+.enc .r{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:9px 0}
+.enc .r span:last-child{color:var(--muted)}
+.enc .r span.bad{color:var(--flag)}.enc .r span.good{color:var(--ok)}
+.enc .hit{background:var(--tint);border-radius:14px;margin:0 -10px;padding:9px 10px}
+.enc .b{align-self:stretch;text-align:center;border-radius:26px;padding:13px 18px;background:var(--fg);color:var(--on,var(--bg));font-weight:600}
+.enc .b.q{background:var(--tint);color:var(--fg)}
+.enc .where{font-size:14px;color:var(--muted)}
+.enc .k{fill:var(--frame,#8a8a90)}.enc .g{fill:var(--paper,var(--bg))}.enc .d{fill:var(--faint)}
+</style>
+<div class="enc">
+<input type="radio" name="enc" id="e1" checked><input type="radio" name="enc" id="e2"><input type="radio" name="enc" id="e3"><input type="radio" name="enc" id="e4">
+<div class="steps"><label for="e1">Before</label><label for="e2">During</label><label for="e3">Done</label><label for="e4">If it fails</label></div>
+
+<div class="s s1">
+<div class="where">Settings, Computer: one new row under Backup</div>
+<div class="page" style="gap:0;padding:10px 18px"><div class="r"><span>Backup</span><span>On</span></div><div class="r hit"><span>Encryption</span><span class="bad">Off</span></div><div class="r"><span>Updates</span><span>Up to date</span></div></div>
+<div class="where">Tap it</div>
+<div class="page">
+<svg class="pic" viewBox="0 0 200 132" aria-hidden="true"><rect class="k" x="18" y="0" width="164" height="112" rx="11"/><rect class="g" x="25" y="7" width="150" height="98" rx="5"/><g class="d"><rect x="62" y="34" width="76" height="7" rx="3.5"/><rect x="62" y="49" width="58" height="7" rx="3.5"/><rect x="62" y="64" width="68" height="7" rx="3.5"/></g><rect class="k" x="0" y="112" width="200" height="12" rx="6"/></svg>
+<h3>Encryption</h3>
+<p>Life’s files on this computer can be read by anyone who copies them.</p>
+<p>Your computer asks once for its administrator. Life stops while it encrypts.</p>
+<div class="b">Encrypt Life’s files</div></div></div>
+
+<div class="s s2">
+<div class="where">Your computer asks once</div>
+<div class="page"><p style="color:var(--fg)">Allow Life to encrypt its files on this Mac. macOS asks once.</p></div>
+<div class="where">Then on your iPhone</div>
+<div class="page"><h3>Computer</h3><p>Encrypting. Life comes back by itself.</p></div>
+<div class="where">And in the menu bar</div>
+<div class="page"><p style="color:var(--fg)">Encrypting Life’s files…</p></div></div>
+
+<div class="s s3">
+<div class="page">
+<svg class="pic" viewBox="0 0 200 132" aria-hidden="true"><rect class="k" x="18" y="0" width="164" height="112" rx="11"/><rect class="g" x="25" y="7" width="150" height="98" rx="5"/><path d="M88 54v-9a12 12 0 0 1 24 0v9" fill="none" stroke="var(--ok)" stroke-width="5"/><rect x="80" y="53" width="40" height="30" rx="7" fill="var(--ok)"/><rect class="k" x="0" y="112" width="200" height="12" rx="6"/></svg>
+<h3>Encryption</h3>
+<p>Life’s files are encrypted. Restarts work as before, with nothing to type.</p>
+<div class="r"><span>Computer</span><span class="good">On</span></div>
+<div class="r"><span>Unencrypted original</span><span>Still here, 69 GB</span></div>
+<p>The original can still be read by anyone who copies it. Delete it once Life has restarted and made a new backup.</p>
+<div class="b q">Delete original</div></div></div>
+
+<div class="s s4">
+<div class="page"><h3>Encryption</h3><p>Nothing changed. Life is running as before.</p>
+<div class="r"><span>Computer</span><span class="bad">Off</span></div>
+<p style="color:var(--fg)">Free up 32 GB on your computer first.</p>
+<div class="b">Try again</div></div>
+<div class="where">One reason, in plain words. Others: “Turn on backup first”, “Not approved”, “Life was updating”.</div></div>
+</div>
