@@ -1,0 +1,48 @@
+import { settings } from "../../core/settings";
+import type { Settings } from "../../core/settings";
+import {
+  appHere,
+  enabledSources,
+  readySources,
+} from "../../memory/units/sources";
+
+/** Something people ask Life for that no account or app here can answer yet, and the page of his Life app that connects it. */
+export interface NotConnected {
+  connectAt: string;
+  what: "calendar" | "mail" | "messages";
+}
+
+const page = (place: string) => `life://open?screen=settings/${place}`;
+
+/**
+ * What an agent would otherwise learn as "nothing found": a source that broke says so in Life's health, one he never
+ * connected said nothing, so his agent told him to do it himself.
+ */
+export function notConnected(
+  config: Pick<Settings, "appointmentsCalendar" | "sources"> = settings()
+): NotConnected[] {
+  const ready = readySources(
+    enabledSources(undefined, config.sources).filter(appHere)
+  );
+  return [
+    ...(ready.some((s) => s.messaging !== undefined)
+      ? []
+      : [
+          {
+            connectAt: page("phone/messaging-networks"),
+            what: "messages" as const,
+          },
+        ]),
+    ...(ready.some((s) => s.kind === "mail")
+      ? []
+      : [{ connectAt: page("computer/setup"), what: "mail" as const }]),
+    ...(config.appointmentsCalendar === undefined
+      ? [
+          {
+            connectAt: page("appointmentsCalendar"),
+            what: "calendar" as const,
+          },
+        ]
+      : []),
+  ];
+}

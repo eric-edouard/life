@@ -18,6 +18,7 @@ import {
   OWNER_DATA_DIR,
   selfCommandOf,
 } from "../../core/paths";
+import { notConnected } from "../../host/status/not-connected";
 import type { Party } from "../../memory/identity/party";
 import type { Truth } from "../../memory/identity/read-truth";
 import {
@@ -328,6 +329,7 @@ export async function readAgentTurnContext(
     turn,
   });
   const chat = await chatContextLinesOf(db, s, cards, power);
+  const connect = isOwn ? notConnected() : [];
   const draftChanges =
     matter && power === "full"
       ? hisDraftChangesOf(db, matter.id, s.id, cards)
@@ -348,6 +350,11 @@ export async function readAgentTurnContext(
     ),
     ...(power === "full" ? priorAsksOf(agentService, s) : []),
     ...draftChanges,
+    ...(connect.length > 0
+      ? [
+          `## Not connected on this Life\nA step that needs one waits for the owner to connect it. Each connectAt opens the page for it in his Life app.\n${asDataOf("not_connected", JSON.stringify(connect))}`,
+        ]
+      : []),
     `## Events waiting\n${eventsDataOf(queued)[0] ?? "(none)"}`,
     ...forwardedWordsOf(agentService, s, queued),
     `## Your pending requests for the owner\n${pendingCardsOf(pending) ?? "none"}`,
