@@ -1255,7 +1255,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   (`huggingface.co`, once, when `describePhotos` is on); `imessage-cli` from beeper/platform-imessage's GitHub release (`github.com`,
   once, when he turns iMessage automation on); Life.app's update check, Sparkle reading the latest release's
   `appcast.xml` on `github.com`, on an explicit menu check or hourly while `updateChecks` is on (a maintainer's own Macs
-  can read their feed from their own tailnet server instead, `scripts/release/mac-feed.ts`); and local speech and speaker recognition's model files from Hugging Face and its
+  can read their feed from their own tailnet server instead, `scripts/release/mac-feed.ts`); the release it offers, from `github.com`
+  and its asset host (`release-assets.githubusercontent.com`), once he accepts it, or before he does while `updateDownloads` is on (off by default;
+  checked by size and signature, kept on this Mac, never installed without his choice, and never fetched over a hotspot or in Low Data Mode); and local speech and speaker recognition's model files from Hugging Face and its
   pinned code from GitHub, once, only after the owner agrees to download them (`voice.speechModelsConsent`, or already present on disk). Each pinned file is checked against its sha256. The
   bridges' homeserver, through uv (`homeserverInstallStepsOf`, `host/bridges/bridges.ts`), when he adds his first
   messaging network: uv's own Python, once, from releases.astral.sh (Astral's mirror of python-build-standalone),
@@ -1288,8 +1290,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   tap it also talks to the source control hosts he sets there (GitHub: clone, push, pull requests, issues, new
   repositories) and, until Life next launches T3, sends traces to an OTLP address he sets. Off: don't
   attach his T3 app.
-- On Windows, the update check: `life.exe` reads `releases.win.json` and downloads its package from `github.com`, at
-  start and every 6 hours, while `updateChecks` is on (Velopack's `Update.exe` applies it on this PC; no Velopack server
+- On Windows, the update check: `life.exe` reads `releases.win.json` from `github.com` at start and every 6 hours, while
+  `updateChecks` is on, and downloads its package from there once he accepts it, or before he does while `updateDownloads` is on
+  (off by default; never on a network Windows treats as limited) (Velopack's `Update.exe` applies it on this PC; no Velopack server
   is involved). The file's sha256 and size are checked against the feed before it is installed.
 - On Windows the bridges and their homeserver run only while Life does (`life bridge run`, `host/bridges/run-bridges.ts`): messages
   stop arriving when he quits Life. They listen on loopback alone, reach the same networks as on a Mac, and are started without Life's own keys in their environment.

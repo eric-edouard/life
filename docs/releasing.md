@@ -357,8 +357,11 @@ The release page carries the verified tag annotation. The iPhone build reaches i
 approved and its `prepare` job succeeded, in parallel with the desktops; the pilots' external group follows only the
 GitHub publication.
 
-Mac `Life.app` checks `appcast.xml` hourly via Sparkle while `updateChecks` is on, never silently downloads or installs
-updates (`SUAllowsAutomaticUpdates` and `SUAutomaticallyUpdate` are `false`), marks the menu bar icon and the update
+Mac `Life.app` checks `appcast.xml` hourly via Sparkle while `updateChecks` is on and never installs by itself
+(`SUAllowsAutomaticUpdates` and `SUAutomaticallyUpdate` are `false`). With `updateDownloads` on, Life downloads the offered
+file ahead, checks its size and EdDSA signature and keeps it in `host-update/ahead` (`AheadDownload`). Once he accepts, Sparkle
+takes it from an address on this Mac that serves it once (`OneFileServer`) and checks the signature again. Windows keeps the
+checked package in Velopack's `packages`. The Mac also marks the menu bar icon and the update
 row while Sparkle offers the update, and installs only when the user accepts. Remind Me Later clears the mark until the next reminder.
 
 For a local build only, run

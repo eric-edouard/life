@@ -99,6 +99,15 @@ class HostUpdatesTest {
         assertEquals("All good", homeTitle(isReading = false))
     }
 
+    @Test fun anOfferDownloadedAheadSaysSoAndStillWaitsForHisChoice() = runBlocking {
+        updates.hear(status("available"))
+        assertEquals("Your computer downloads it, then Life restarts there.", updates.says().detail)
+        updates.hear(status("available", more = """"downloaded":true"""))
+        assertEquals("Already downloaded. Life restarts on your computer to install it.", updates.says().detail)
+        assertTrue(updates.canAccept)
+        assertTrue(sent.isEmpty())
+    }
+
     @Test fun anUpdateHeStartedIsSentOnceAndStaysUntilTheComputerProvesIt() = runBlocking {
         val offer = status("available")
         updates.hear(offer)

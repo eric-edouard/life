@@ -383,6 +383,7 @@ import Sparkle
             notes: Self.phonePreviewNotes(notes),
             capabilities: eligible ? ["check", "skip"] : ["check"],
             lastCheckedAt: Files.now)
+        if before.target == target { status.downloaded = before.downloaded }
         // The same offer looked up again keeps its id, so a tap made meanwhile counts. No other one ever takes it.
         if eligible, wasRefresh, before.phase == "available", before.target == target, before.notes == status.notes,
             let id = before.offerId

@@ -48,6 +48,8 @@ public struct Info: Decodable, Sendable {
     public let moveUnfinished: Bool?
     /// Whether Sparkle looks for updates (the `updateChecks` setting), applied whenever it changes.
     public let updateChecks: Bool
+    /// Whether the offered update is downloaded before he chooses to install it (the `updateDownloads` setting).
+    public let updateDownloads: Bool?
     /// What setup draws: its pages, lists and words (`SETUP_CATALOG`).
     public let setup: SetupCatalog
     /// Where an assistant (Claude, ChatGPT, any MCP app) adds Life, `<origin>/mcp` (`connectorAddressOf`, the phone's rule);

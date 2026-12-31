@@ -336,7 +336,9 @@ struct UpdatesPage: View {
             if updates.isAcceptedOnComputerOnly {
                 return "This one has to be installed there."
             }
-            return "Life stops for a few minutes while your computer updates."
+            return updates.status?.downloaded == true
+                ? "Already downloaded. Life restarts on your computer to install it."
+                : "Your computer downloads it, then Life restarts there."
         case .checking:
             return "This takes a few seconds."
         case .upToDate:
@@ -539,6 +541,10 @@ struct UpdatesPage: View {
             VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                 if let checks = settings.value?.setting("updateChecks") {
                     SettingsLiveSwitch(setting: checks, title: "Check for Life updates")
+                    if checks.value.isOn, let downloads = settings.value?.setting("updateDownloads") {
+                        SettingsLiveSwitch(
+                            setting: downloads, detail: "Your computer gets them ready. You choose when to install.")
+                    }
                 }
                 if let programs = settings.value?.setting("agentService.autoUpdateProviders") {
                     SettingsLiveSwitch(setting: programs, title: "Update agent programs")
@@ -767,7 +773,11 @@ struct SettingsUpdateCard: View {
     private var detail: String {
         if updates.isInProgress { return "Life restarts there and comes back by itself." }
         if updates.needsRecoveryAttention { return "Open Updates to see what happened." }
-        if updates.canChoose { return "On your computer. Life restarts for a few minutes." }
+        if updates.canChoose {
+            return updates.status?.downloaded == true
+                ? "Already downloaded on your computer. Life restarts to install it."
+                : "On your computer. Life restarts to install it."
+        }
         if updates.needsPhoneUpdate { return "On this \(DestinationCopy.device)." }
         return "On your computer."
     }
@@ -890,7 +900,7 @@ struct HostUpdateThreadRow: View {
                 Text("Life \(target) is ready")
                     .font(.rowTitle)
                     .foregroundStyle(Palette.fg)
-                Text("Life restarts for a few minutes while your computer updates.")
+                Text("Life restarts while your computer updates.")
                     .font(.line)
                     .foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)

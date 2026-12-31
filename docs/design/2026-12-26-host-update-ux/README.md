@@ -112,7 +112,8 @@ The page. During the run the title stays the same and only the line under it cha
 | --- | --- | --- | --- |
 | Up to date | ✓ Life is up to date | Your computer has Life 1.2.0. Checked today at 9:38. | Check for updates |
 | Checking | Checking for updates | This takes a few seconds. | |
-| Ready | Life 1.2.0 is ready | Life stops for a few minutes while your computer updates. | Update, Later |
+| Ready | Life 1.2.0 is ready | Your computer downloads it, then Life restarts there. | Update, Later |
+| Ready, downloaded ahead | Life 1.2.0 is ready | Already downloaded. Life restarts on your computer to install it. | Update, Later |
 | Only at the computer | Life 1.2.0 is ready at your computer | This one has to be installed there. | Later |
 | Downloading | Updating your computer | You can leave this page. Life keeps going. | |
 | Getting ready | Updating your computer | Getting ready. | |

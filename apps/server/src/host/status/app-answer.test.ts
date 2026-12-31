@@ -107,11 +107,15 @@ test("update-checks-off-reaches-life-app: his `updateChecks: false` turns Sparkl
     expect(appAnswer()).toMatchObject({
       openAtLogin: true,
       updateChecks: true,
+      updateDownloads: false,
     });
+    setSettings({ updateDownloads: true });
+    expect(appAnswer()).toMatchObject({ updateDownloads: true });
   } finally {
     setSettings({
       openAtLogin: openAtLogin ?? null,
       updateChecks: updateChecks ?? null,
+      updateDownloads: null,
     });
   }
 });

@@ -8,6 +8,7 @@ code:
   - apps/ios/Kit/Sources/LifeTransport/HostUpdate.swift
   - apps/ios/Kit/Sources/LifeTransport/PhoneVersionFit.swift
   - apps/ios/Life/Settings/UpdatesPage.swift
+  - apps/mac/Sources/LifeApp/AheadDownload.swift
   - apps/mac/Sources/LifeApp/HelperUpdates.swift
   - apps/mac/Sources/LifeApp/MacUpdates.swift
   - apps/mac/Sources/LifeApp/UpdateDriver.swift
@@ -53,7 +54,7 @@ The owner can accept an update on the phone or at the computer. On Windows, an u
 
 1. **Release feed check** (Computer): Reads the public list of releases: every 6 hours on Windows, every hour on the Mac.
 
-   Windows also reads the list when Life starts. The Mac uses Sparkle, a common update program for Mac apps. Neither one downloads an update by itself.
+   Windows also reads the list when Life starts. The Mac uses Sparkle, a common update program for Mac apps. Neither one downloads an update by itself, unless the owner turned on **Download updates ahead**.
 
    The checks are on by default and can be turned off. When they are off, the phone gets no offers either. See [Signed, verifiable releases](releases.md).
 
@@ -63,7 +64,9 @@ The owner can accept an update on the phone or at the computer. On Windows, an u
 
    The phone can accept the offer for a Mac and for a Windows PC. If the computer has too little free space, or the release does not say how it stores data, the phone asks the owner to continue at the computer.
 
-3. **Owner update choice** (You): Chooses Update, Later or Skip. Nothing is downloaded before Update.
+3. **Owner update choice** (You): Chooses Update, Later or Skip. Nothing is installed before Update.
+
+   Nothing is downloaded before it either, unless **Download updates ahead** is on. Then the computer already has the new version, checked, and the phone says so.
 
    The phone sends only the choice and the offer identifier, never a version or a web address. The computer decides what the offer means. The choice is valid for 60 seconds, and only a paired phone may make it.
 
@@ -71,7 +74,7 @@ The owner can accept an update on the phone or at the computer. On Windows, an u
 
 4. **Download verification** (Computer): Checks the downloaded file, then waits for a moment when nothing important is running.
 
-   Windows compares the size and the SHA-256 digest with the list of releases. On the Mac, Sparkle checks the download before it installs it. A file that does not match is not installed.
+   Windows compares the size and the SHA-256 digest with the list of releases. On the Mac, Sparkle checks the download before it installs it. A version downloaded ahead is checked when it arrives and again now. A file that does not match is not installed.
 
    The installation waits while a nightly run or an import is active, and no new nightly run starts meanwhile. The phone shows what the update waits for, and the owner can cancel until the installation starts. On a Mac, an update from the phone that has waited almost an hour ends with a message, and the owner can try again. See [Signed, verifiable releases](releases.md).
 

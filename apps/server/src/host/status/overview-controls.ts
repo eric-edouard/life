@@ -466,6 +466,12 @@ export function computerControlsOf(r: ControlsRead): Control[] {
       key: "updateChecks",
       label: "Check for updates",
     }),
+    switchOf({
+      id: "update-downloads",
+      isOn: now.updateDownloads === true,
+      key: "updateDownloads",
+      label: "Download updates ahead",
+    }),
   ];
 }
 

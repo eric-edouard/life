@@ -501,6 +501,11 @@ export const Settings = z
      */
     updateChecks: z.boolean().optional(),
     /**
+     * Whether the update on offer is downloaded and checked before he chooses to install it: off unless `true`, and only
+     * while `updateChecks` is on. Installing always waits for his choice, on his phone or at the computer.
+     */
+    updateDownloads: z.boolean().optional(),
+    /**
      * Where Photos + local photo descriptions come from: `"local"` (absent, default: this computer's Photos library)
      * or `"satellite"` (pushed from a paired secondary computer; skips local Photos access and local Qwen runs).
      */

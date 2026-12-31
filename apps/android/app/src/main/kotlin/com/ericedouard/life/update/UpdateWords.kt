@@ -63,7 +63,8 @@ fun HostUpdates.words(
             },
             when {
                 isAcceptedThere -> "This one has to be installed there."
-                canAccept -> "Life stops for a few minutes while your computer updates."
+                canAccept && status?.isDownloaded == true -> "Already downloaded. Life restarts on your computer to install it."
+                canAccept -> "Your computer downloads it, then Life restarts there."
                 else -> "Open Life on your computer to update it."
             },
         )

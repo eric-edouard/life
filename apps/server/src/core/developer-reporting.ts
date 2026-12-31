@@ -451,6 +451,7 @@ const SettingToggledEvent = z.strictObject({
     "backup",
     "connector",
     "updateChecks",
+    "updateDownloads",
     "neverSleep",
     "screenOnPhone",
     "unlockFromPhone",

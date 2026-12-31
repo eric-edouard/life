@@ -111,9 +111,10 @@ object SettingsMap {
     /** The two settings of Remember the screen. */
     val rememberedScreen = listOf(REMEMBERS_SCREEN, EXCLUDED_APPS)
     const val UPDATE_CHECKS = "updateChecks"
+    const val UPDATE_DOWNLOADS = "updateDownloads"
     const val UPDATE_AGENT_PROGRAMS = "agentService.autoUpdateProviders"
-    /** The two settings of Updates. */
-    val updates = listOf(UPDATE_CHECKS, UPDATE_AGENT_PROGRAMS)
+    /** The settings of Updates. */
+    val updates = listOf(UPDATE_CHECKS, UPDATE_DOWNLOADS, UPDATE_AGENT_PROGRAMS)
     /** The two settings of Connection. */
     val connection = listOf("connector.origin", "connector")
 
@@ -178,6 +179,7 @@ object SettingsMap {
             SCREEN_ON_PHONE to listOf(computer),
             "backup" to listOf(computer),
             UPDATE_CHECKS to listOf(computer, Updates),
+            UPDATE_DOWNLOADS to listOf(computer, Updates),
             UPDATE_AGENT_PROGRAMS to listOf(computer, Updates),
         )
     }

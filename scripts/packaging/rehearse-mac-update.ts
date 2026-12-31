@@ -43,16 +43,17 @@ import {
 } from "./installed-mac";
 
 // A paired phone updates an installed Mac, on a disposable runner only:
-//   bun scripts/packaging/rehearse-mac-update.ts <feed|plain|busy|stuck|update|before|never|after> <the apps of mac-rehearsal-builds.sh>
+//   bun scripts/packaging/rehearse-mac-update.ts <feed|ahead|plain|busy|stuck|update|before|never|after> <the apps of mac-rehearsal-builds.sh>
 // Voice runs from Life.app throughout. A loopback phone pairs, asks for a check, reads the offer and taps Update; then
 // Sparkle, launchd and the watcher do everything themselves, over https on this machine.
 //   feed:   only that this machine trusts the update feed, before anything is built.
+//   ahead:  plain, with the new version downloaded before the tap: the feed then refuses it, so only that copy can install.
 //   plain:  it stores data the same way and stays: the time he waits, with nothing else going on.
 //   busy:   the same while agents wait on Life's events and a command of Life's outlasts its 20 seconds.
 //   stuck:  a command ignores being asked to end: the update fails saying so, Life goes on, and Try again works.
 //   update: the new version says it stores data differently, passes the write boundary and stays.
 //   before: it fails before its first write, with the watcher killed on the way: the previous version comes back.
-//   never:  it stores data the same way and never stays healthy: the previous version comes back. Then plain, busy and stuck.
+//   never:  it stores data the same way and never stays healthy: the previous version comes back. Then ahead, plain, busy and stuck.
 //   after:  it fails after its first write: never rolled back, and once it starts again the next update is offered.
 // Never print the local key, the pairing link or a token.
 
@@ -64,6 +65,7 @@ const { positionals } = parseScriptArgs({
 const mode = z
   .enum([
     "feed",
+    "ahead",
     "plain",
     "busy",
     "stuck",
@@ -80,7 +82,7 @@ const JOURNAL = join(UPDATE, "transaction.json");
 const FLAG = join(STATE, "rehearse-failure");
 const LOCAL = "http://127.0.0.1:46201";
 const OLD = "1.0.0";
-const isSameShape = ["plain", "busy", "stuck", "never"].includes(mode);
+const isSameShape = ["ahead", "plain", "busy", "stuck", "never"].includes(mode);
 const target = isSameShape ? "1.0.2" : "1.0.1";
 const Journal = z.looseObject({
   id: z.string(),
@@ -211,6 +213,7 @@ const digestBetweenVersions = async (id: string) => {
 
 // The update feed, over https this machine trusts for the length of the run: Life's own rule for a feed.
 let feed = target;
+let isPackageServed = true;
 function serveFeed() {
   const dir = join(process.env.RUNNER_TEMP ?? "/tmp", "feed-certificate");
   mkdirSync(dir, { recursive: true });
@@ -236,7 +239,8 @@ function serveFeed() {
     fetch(request) {
       const name = new URL(request.url).pathname.slice(1);
       const file = Bun.file(join(builds, feed, name));
-      return /^[\w.-]+$/u.test(name)
+      return /^[\w.-]+$/u.test(name) &&
+        (isPackageServed || name === "appcast.xml")
         ? new Response(file)
         : new Response(null, { status: 404 });
     },
@@ -248,6 +252,7 @@ function serveFeed() {
 
 const Status = z.looseObject({
   current: z.string(),
+  downloaded: z.boolean().optional(),
   offerId: z.string().optional(),
   phase: z.string(),
   reason: z.string().optional(),
@@ -411,6 +416,25 @@ async function rehearse() {
   );
   const phone = await pairPhone(link, gateway.addresses);
   say("a phone paired");
+  if (mode === "ahead") {
+    must([
+      HELPER,
+      "settings",
+      "set",
+      "updateDownloads",
+      "true",
+      "--said",
+      "on",
+    ]);
+    await offerOf(phone, target);
+    await until("the phone to read it is downloaded", 300, async () => {
+      const status = await phoneReads(phone);
+      return status?.phase === "available" && status.downloaded === true;
+    });
+    assert(installed() === OLD, "it was installed before the tap");
+    isPackageServed = false;
+    say(`${target} is downloaded ahead, and the feed stops serving it`);
+  }
   const settings = readFileSync(join(STATE, "settings.json"), "utf8");
   const people = readFileSync(join(DATA, "truth/people.yaml"), "utf8");
 
@@ -529,7 +553,7 @@ async function rehearse() {
       existsSync(join(UPDATE, id, name))
     );
 
-  if (mode === "plain" || mode === "busy" || mode === "stuck") {
+  if (["ahead", "plain", "busy", "stuck"].includes(mode)) {
     await settleTimes?.();
     const { id } = await phaseOf(900, "updated");
     say("updated");
@@ -688,9 +712,9 @@ try {
 } finally {
   await server?.stop(true);
 }
-// The same runner then times the three plain updates, each on a Life installed afresh.
+// The same runner then times the four plain updates, each on a Life installed afresh.
 if (mode === "never") {
-  for (const next of ["plain", "busy", "stuck"]) {
+  for (const next of ["ahead", "plain", "busy", "stuck"]) {
     const { exitCode } = Bun.spawnSync(
       [process.execPath, import.meta.path, next, builds],
       { stderr: "inherit", stdout: "inherit" }

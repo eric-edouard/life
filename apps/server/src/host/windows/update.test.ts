@@ -1019,3 +1019,169 @@ test("once the new version serves, the phone hears updated while the watch goes 
   loop.heartbeat();
   expect(published.at(-1)).toMatchObject({ phase: "rolledBack" });
 });
+
+/** A loop with his `updateDownloads` switch, and a package that arrives when the test says. */
+const aheadLoop = () => {
+  const now = { isAheadOn: true, isFree: true, offered: asset() };
+  const seen = {
+    downloads: [] as string[],
+    handedOver: [] as string[],
+    published: [] as object[],
+    removed: [] as string[],
+  };
+  let arrive = Promise.withResolvers<string>();
+  const loop = updateLoopOf(
+    { isIdle: () => true, quit: async (handoff) => await handoff() },
+    {
+      ahead: {
+        enabled: () => now.isAheadOn,
+        isFreeNetwork: () => Promise.resolve(now.isFree),
+        remove: (file) => {
+          seen.removed.push(file);
+          return Promise.resolve();
+        },
+      },
+      check: () => Promise.resolve(now.offered),
+      download: (a, cancelled) => {
+        seen.downloads.push(a.Version);
+        arrive = Promise.withResolvers<string>();
+        cancelled.addEventListener("abort", () =>
+          arrive.reject(new Error("cancelled"))
+        );
+        return arrive.promise;
+      },
+      handoffOf: (file) => () => {
+        seen.handedOver.push(file);
+        return Promise.resolve();
+      },
+      phone: {
+        arm: () => Promise.resolve(() => true),
+        eligible: () => true,
+        enabled: () => true,
+        publish: (status) => {
+          seen.published.push(status);
+        },
+        refused: () => undefined,
+        result: () => undefined,
+        take: () => undefined,
+      },
+    }
+  );
+  return {
+    ...loop,
+    fail: () => arrive.reject(new Error("no connection")),
+    land: (file: string) => arrive.resolve(file),
+    now,
+    seen,
+  };
+};
+
+test("windows-update-ahead: the switch downloads the offer once, says so, and installs only on his choice", async () => {
+  const loop = aheadLoop();
+  loop.now.isAheadOn = false;
+  await loop.look();
+  loop.heartbeat();
+  await Bun.sleep(5);
+  expect(loop.seen.downloads).toEqual([]);
+
+  loop.now.isAheadOn = true;
+  loop.heartbeat();
+  loop.heartbeat();
+  await Bun.sleep(5);
+  expect(loop.seen.downloads).toEqual(["0.2.0"]);
+  expect(loop.trayUpdate()?.state).toBe("available");
+  expect(loop.isActive()).toBe(false);
+  expect(loop.seen.published.at(-1)).not.toHaveProperty("downloaded");
+
+  loop.land("LifeApp-0.2.0-full.nupkg");
+  await Bun.sleep(5);
+  loop.heartbeat();
+  loop.tick();
+  expect(loop.seen.published.at(-1)).toMatchObject({
+    downloaded: true,
+    phase: "available",
+  });
+  expect(loop.seen.handedOver).toEqual([]);
+
+  // The accept goes through the same check of the file, then on to the installer.
+  const accepted = loop.accept("0.2.0");
+  await Bun.sleep(5);
+  expect(loop.seen.downloads).toEqual(["0.2.0", "0.2.0"]);
+  loop.land("LifeApp-0.2.0-full.nupkg");
+  await accepted;
+  await Bun.sleep(5);
+  expect(loop.seen.handedOver).toEqual(["LifeApp-0.2.0-full.nupkg"]);
+});
+
+test("windows-update-ahead: an accept while it still downloads waits for it, and a failure rests an hour", async () => {
+  const loop = aheadLoop();
+  await loop.look();
+  await Bun.sleep(5);
+  const accepted = loop.accept("0.2.0");
+  await Bun.sleep(5);
+  expect(loop.seen.downloads).toEqual(["0.2.0"]);
+  loop.land("one.nupkg");
+  await Bun.sleep(5);
+  expect(loop.seen.downloads).toEqual(["0.2.0", "0.2.0"]);
+  loop.land("one.nupkg");
+  await accepted;
+
+  const failing = aheadLoop();
+  await failing.look();
+  await Bun.sleep(5);
+  failing.fail();
+  await Bun.sleep(5);
+  failing.heartbeat();
+  await Bun.sleep(5);
+  expect(failing.seen.downloads).toEqual(["0.2.0"]);
+  expect(failing.trayUpdate()?.state).toBe("available");
+});
+
+test("windows-update-ahead: a limited network waits, and switching off or a newer release removes the package", async () => {
+  const limited = aheadLoop();
+  limited.now.isFree = false;
+  await limited.look();
+  await Bun.sleep(5);
+  expect(limited.seen.downloads).toEqual([]);
+
+  const loop = aheadLoop();
+  await loop.look();
+  await Bun.sleep(5);
+  loop.land("old.nupkg");
+  await Bun.sleep(5);
+  loop.now.offered = asset({
+    FileName: "LifeApp-0.3.0-full.nupkg",
+    SHA256: "b".repeat(64),
+    Version: "0.3.0",
+  });
+  await loop.look();
+  await Bun.sleep(5);
+  expect(loop.seen.removed).toEqual(["old.nupkg"]);
+  expect(loop.seen.downloads).toEqual(["0.2.0", "0.3.0"]);
+  loop.land("new.nupkg");
+  await Bun.sleep(5);
+  loop.now.isAheadOn = false;
+  loop.heartbeat();
+  expect(loop.seen.removed).toEqual(["old.nupkg", "new.nupkg"]);
+  loop.heartbeat();
+  expect(loop.seen.published.at(-1)).not.toHaveProperty("downloaded");
+});
+
+test("windows-update-ahead: a package already there is checked again, and only the right one saves a download", async () => {
+  const feed = mkdtempSync(join(tmpdir(), "life-update-there-"));
+  const packages = join(feed, "packages");
+  const bytes = "a package, made up";
+  const good = asset({ SHA256: sha256Hex(bytes), Size: bytes.length });
+  try {
+    mkdirSync(packages);
+    // Nothing to copy from the feed: the package there is all there is.
+    writeFileSync(join(packages, good.FileName), bytes);
+    expect(await downloadUpdate(good, feed, packages)).toBe(
+      join(packages, good.FileName)
+    );
+    writeFileSync(join(packages, good.FileName), "b package, made up");
+    await expect(downloadUpdate(good, feed, packages)).rejects.toThrow();
+  } finally {
+    rmSync(feed, { force: true, recursive: true });
+  }
+});

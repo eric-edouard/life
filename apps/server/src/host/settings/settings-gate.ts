@@ -201,6 +201,7 @@ const SETTING_TOGGLE_KEYS: Record<string, SettingToggledKey> = {
   backup: "backup",
   connector: "connector",
   updateChecks: "updateChecks",
+  updateDownloads: "updateDownloads",
   "host.neverSleep": "neverSleep",
   "host.screenOnPhone": "screenOnPhone",
   "host.unlockFromPhone": "unlockFromPhone",

@@ -118,7 +118,10 @@ extension MacUpdates: SPUUserDriver {
                 }
             }
         }
-        defer { session.publish() }
+        defer {
+            downloadAhead()
+            session.publish()
+        }
         // Strict Sparkle session barrier: never admit a new offer or retry until the cancelling session unwinds.
         guard !session.isCancellingSparkleSession else { return }
         // Nothing new starts while the last update can still be put back. A phone's check waits, for its minute.
@@ -190,6 +193,27 @@ extension MacUpdates: SPUUserDriver {
         beginRemote(tx: tx, size: session.size, reply: reply)
     }
 
+    /// Keeps the file of the standing offer ready while his switch is on, and nothing once no offer stands.
+    private func downloadAhead() {
+        guard session.refresh == nil else { return }
+        session.status.downloaded = nil
+        guard automatic, downloadsAhead else {
+            ahead.clear()
+            return
+        }
+        guard !session.isActive else { return }
+        if ["available", "desktop"].contains(session.status.phase), let offered,
+            offered.version == session.status.target
+        {
+            ahead.want(offered)
+            if ahead.ready == offered { session.status.downloaded = true }
+        } else if session.status.phase == "updated"
+            || (session.status.phase == "current" && session.status.lastCheckedAt != nil)
+        {
+            ahead.clear()
+        }
+    }
+
     /// The new version runs all its workers, its connector answers and no conversion is under way.
     private func isServing(_ tx: Transaction) -> Bool {
         guard session.status.current == tx.target, let gateway = servingGateway(),
@@ -244,13 +268,13 @@ extension MacUpdates: SPUUserDriver {
     }
 
     /// A lookup Life started ended and Sparkle offered nothing: it says so nowhere else.
-    func lookupEnded(isGone: Bool) {
+    func lookupEnded(isGone: Bool, reason: String = "download") {
         // Ending Sparkle's old session for a refresh is reported here too: only the lookup's own end counts.
         guard session.refresh?.isChecking != false else { return }
         if session.pendingRetryTarget != nil {
             session.pendingRetryTarget = nil
             session.endRefresh(isGone: false)
-            session.fail(reason: "download")
+            session.fail(reason: reason)
         } else if session.refresh?.isChecking == true {
             session.endRefresh(isGone: isGone)
             session.publish()
@@ -430,6 +454,7 @@ extension MacUpdates: SPUUserDriver {
         }
         session.candidate = allowed ? tx : nil
         session.size = item.contentLength
+        offered = state.stage == .notDownloaded ? Self.package(of: item, for: current) : nil
         let id = session.offer(
             target: target, notes: previewNotes,
             eligible: allowed,
@@ -442,6 +467,10 @@ extension MacUpdates: SPUUserDriver {
             guard let self, let winner = self.session.take(id) else { return }
             self.session.status.phase = choice == .install ? "downloading" : "desktop"
             self.session.status.deferred = choice != .install
+            if choice == .skip {
+                self.offered = nil
+                self.ahead.clear()
+            }
             self.session.publish()
             winner(choice)
         }
@@ -658,7 +687,7 @@ extension MacUpdates: SPUUserDriver {
         LaunchOrigin.forgetUpdate()
         if session.refresh?.isChecking == true, session.remote == nil, !session.isCancellingSparkleSession {
             // Looking again behind the offer failed: what is on screen still stands.
-            lookupEnded(isGone: false)
+            lookupEnded(isGone: false, reason: UpdateSession.failureReason(for: error))
             acknowledgement()
             return
         }
@@ -781,6 +810,25 @@ extension MacUpdates: SPUUserDriver {
 }
 
 extension MacUpdates: SPUUpdaterDelegate {
+    /// The file Sparkle would download over `current`: the change from that version where the feed has one.
+    static func package(of item: SUAppcastItem, for current: String) -> AheadDownload.Package? {
+        let file = item.deltaUpdates?[current] ?? item
+        guard let url = file.fileURL, url.scheme == "https", file.contentLength > 0,
+            let signature = (file.propertiesDictionary["enclosure"] as? [String: Any])?["sparkle:edSignature"]
+                as? String
+        else { return nil }
+        return AheadDownload.Package(
+            version: item.displayVersionString, url: url, size: file.contentLength, signature: signature)
+    }
+
+    /// The last word before Sparkle downloads: a file that is ready comes from this Mac. Anything else goes on as asked.
+    nonisolated func updater(
+        _: SPUUpdater, willDownloadUpdate _: SUAppcastItem, with request: NSMutableURLRequest
+    ) {
+        guard let url = request.url, let local = MainActor.assumeIsolated({ ahead.handOver(url) }) else { return }
+        request.url = local
+    }
+
     nonisolated func updater(
         _: SPUUpdater, didFinishUpdateCycleFor _: SPUUpdateCheck, error: (any Error)?
     ) {

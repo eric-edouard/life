@@ -127,6 +127,7 @@ test("the app's answer and the settings come back as JSON, with the key", async 
     "transcriptionStatus",
     "unlockFromPhone",
     "updateChecks",
+    "updateDownloads",
   ]);
   expect(app.startupRegistration).toBe("checking");
   for (const status of ["failed", "registered", "off"] as const) {

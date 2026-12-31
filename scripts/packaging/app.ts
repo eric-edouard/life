@@ -150,6 +150,7 @@ const PLIST = `<?xml version="1.0" encoding="UTF-8"?>
     <key>CFBundleURLSchemes</key><array><string>life-setup</string></array>
   </dict></array>
   <key>ATSApplicationFontsPath</key><string>life/assets/fonts</string>
+  <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
   <key>SUScheduledCheckInterval</key><integer>3600</integer>
   <key>SUAllowsAutomaticUpdates</key><false/>
   <key>SUAutomaticallyUpdate</key><false/>
