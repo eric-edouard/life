@@ -1035,7 +1035,12 @@ const aheadLoop = () => {
   };
   let arrive = Promise.withResolvers<string>();
   const loop = updateLoopOf(
-    { isIdle: () => true, quit: (handoff) => void handoff() },
+    {
+      isIdle: () => true,
+      quit: (handoff) => {
+        handoff().catch(() => undefined);
+      },
+    },
     {
       ahead: {
         enabled: () => now.isAheadOn,
