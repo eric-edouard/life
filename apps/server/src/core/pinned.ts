@@ -73,6 +73,21 @@ export const GIT_SOURCE: Pin = {
   url: `https://cdn.kernel.org/pub/software/scm/git/git-${GIT_VERSION}.tar.xz`,
 };
 
+/**
+ * ffmpeg's source (LGPL v2.1, with Opus, BSD), which `scripts/packaging/bundled-tools.ts` builds: no Mac or PC has it, and
+ * without it a voice note that isn't Ogg goes unheard and a chat's videos have no picture.
+ */
+export const FFMPEG_VERSION = "9.1";
+export const FFMPEG_SOURCE: Pin = {
+  sha256: "1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433",
+  url: `https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz`,
+};
+export const OPUS_VERSION = "1.6.1";
+export const OPUS_SOURCE: Pin = {
+  sha256: "6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1",
+  url: `https://downloads.xiph.org/releases/opus/opus-${OPUS_VERSION}.tar.gz`,
+};
+
 /** Synapse, the bridges' homeserver (AGPL v3): PyPI has no macOS build of it, so `scripts/packaging/bundled-tools.ts` builds this source's wheel into Life.app, which `homeserverInstallStepsOf` installs. */
 export const SYNAPSE_VERSION = "1.164.1";
 export const SYNAPSE_SOURCE: Pin = {
@@ -146,6 +161,12 @@ export const GOG_WINDOWS: Pin = {
 export const GIT_WINDOWS: Pin = {
   sha256: "d7d89e69855f00e73d957b513c49538a420c465c84b9d212cf1add400eecdf54",
   url: `https://github.com/git-for-windows/git/releases/download/v${GIT_VERSION}.windows.1/Git-${GIT_VERSION}-64-bit.tar.bz2`,
+};
+
+/** ffmpeg for Windows (x64, LGPL), the same release line as the Mac's: a zip holding `bin/ffmpeg.exe` and its DLLs. A month's last build, which its publisher keeps. */
+export const FFMPEG_WINDOWS: Pin = {
+  sha256: "6a8af335105d39a89a4314b03d913e5e2d37a54301ba3c88e9d4a02b04fdced7",
+  url: "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n9.1-7-gb19b76de55-win64-lgpl-shared-9.1.zip",
 };
 
 /** llama.cpp's server for Windows (x64 CPU), from the same release as the Mac's: a zip holding `llama-server.exe` and its DLLs. */

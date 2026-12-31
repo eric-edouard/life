@@ -163,6 +163,9 @@ struct AskField: View {
     var pickQuickEdit: (String) -> Void = { _ in /* no draft, no chips */ }
     /// Shared dictation run for Life's stack; nil on chat pages so each chat keeps its own isolated run.
     var dictationRun: FieldDictationRun?
+    /// What a chat's Send stands for while his dictation is written (`Dictating.sendStake`).
+    var sendStake: (@MainActor () -> String?)?
+    var onDictating: ((Bool) -> Void)?
 
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeStore.self) private var life
@@ -323,7 +326,7 @@ struct AskField: View {
                     keepThreadWarmWhileComposing()
                 },
                 startsTalking: startsTalking,
-                heldRun: dictationRun,
+                heldRun: dictationRun, sendStake: sendStake, onDictating: onDictating,
                 hasAttachments: !attachments.isEmpty && isAttaching,
                 isUnderBar: draftEdit != nil || messageTarget != nil
             )

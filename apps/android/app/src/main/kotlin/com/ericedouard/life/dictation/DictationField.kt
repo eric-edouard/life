@@ -250,7 +250,11 @@ fun DictationStatusBar(
                 modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                BasicText(composerDictationProblemLine(problem), style = small(brand.muted))
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    problem.line.split("\n").forEachIndexed { index, line ->
+                        BasicText(line, style = small(if (index == 0) brand.ink else brand.muted))
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     problem.fixLabel?.let { label ->
                         Pill(label, primary = false) {
@@ -287,17 +291,6 @@ internal fun dictationMicSemantics(phase: Dictation.Phase): DictationMicSemantic
     },
     isDisabled = phase == Dictation.Phase.Writing,
 )
-
-/** Plain, pendant- and server-free error copy for composer dictation failures. */
-internal fun composerDictationProblemLine(problem: Dictation.Problem): String = when (problem) {
-    is Dictation.Problem.NotReached,
-    is Dictation.Problem.HostFailed,
-    is Dictation.Problem.LocalUnavailable,
-    Dictation.Problem.NotWritten,
-    is Dictation.Problem.NotWrittenRetry,
-    -> "Couldn’t turn that into text. Try again."
-    else -> problem.line
-}
 
 /** Focus-driven dictation binding for a single text field. Attach [modifier] to the field's input. */
 internal data class FieldDictation(
@@ -391,14 +384,18 @@ internal fun applyLandedText(
     onApply: (String) -> Unit,
     onAutoSend: () -> Unit = {},
     onInserted: (range: TextRange, text: String) -> Unit = { _, _ -> },
+    /** Whether his Send still stands for what it did; not so, the words wait in the field. */
+    isStillMeant: () -> Boolean = { true },
 ): Boolean {
     if ((landed.recoveryTarget ?: dictation.recoveryTarget) != expectedTarget) return false
     if (!dictation.claimLanded(landed)) return false
+    // Asked before the words go in: they change what the field holds.
+    val sends = dictation.shouldSend(landed, Dictation.Target.Composer) && isStillMeant()
     DictatedText.inserting(landed.words, into = currentText)?.let { inserted ->
         onApply(inserted.text)
         onInserted(TextRange(currentText.length, inserted.caretOffset), inserted.text)
     }
     dictation.confirmLanded(landed.recoveryId)
-    if (dictation.shouldSend(landed, Dictation.Target.Composer)) onAutoSend()
+    if (sends) onAutoSend()
     return true
 }

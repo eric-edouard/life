@@ -388,6 +388,8 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
     "persisted pairing-scoped moving state while the paired computer is being moved",
   "life.reportedPendant.state":
     "cached host-reported pendant state for offline and relaunch continuity",
+  "reporting.heldDictationFailures":
+    "held failed-dictation reports waiting for Life to confirm consent and accept them",
   recordingGlance: "Watch cache of current recording status",
   watchGlanceSequence: "monotonic Watch relay cursor",
   watchSnapshot:

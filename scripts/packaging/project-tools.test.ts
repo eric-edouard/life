@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { execOk } from "@life/server/src/core/proc";
 import { checkProjectTools } from "@life/server/src/host/platform/project-tools";
 
-import { writeLaunchers } from "./project-tools";
+import { writeFallbackLaunchers, writeLaunchers } from "./project-tools";
 
 test("Windows has both Git Bash and cmd launchers, preferring bun.exe with life.exe fallback", async () => {
   const bin = await mkdtemp(join(tmpdir(), "tool wrappers "));
@@ -133,6 +133,40 @@ test.skipIf(process.platform === "win32")(
       expect(await run()).toBe("ok");
     } finally {
       await rm(dir, { recursive: true, force: true });
+    }
+  }
+);
+
+test.skipIf(process.platform === "win32")(
+  "an agent finds Life's uv and ffmpeg by name, arguments kept; Windows gets both shells' launchers",
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), "Life bundle "));
+    const t3 = join(root, "Contents", "Resources", "t3");
+    const helpers = join(root, "Contents", "Helpers");
+    try {
+      await mkdir(join(helpers, "tools", "bin"), { recursive: true });
+      await writeFallbackLaunchers(t3, false);
+      for (const [name, at] of [
+        ["uv", join(helpers, "uv")],
+        ["ffmpeg", join(helpers, "tools", "bin", "ffmpeg")],
+      ] as const) {
+        await writeFile(at, `#!/bin/sh\necho "life-${name}:$1"\n`, {
+          mode: 0o755,
+        });
+        const out = await execOk(["/bin/sh", "-c", `${name} "a b"`], {
+          env: { PATH: join(t3, "fallback-bin") },
+        });
+        expect(out.trim()).toBe(`life-${name}:a b`);
+      }
+      await writeFallbackLaunchers(t3, true);
+      const cmd = (name: string) =>
+        readFile(join(t3, "fallback-bin", `${name}.cmd`), "utf8");
+      expect(await cmd("uv")).toContain('"%~dp0..\\..\\uv.exe" %*');
+      expect(await cmd("ffmpeg")).toContain(
+        '"%~dp0..\\..\\tools\\bin\\ffmpeg.exe" %*'
+      );
+    } finally {
+      await rm(root, { recursive: true, force: true });
     }
   }
 );

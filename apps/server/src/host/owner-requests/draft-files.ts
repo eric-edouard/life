@@ -10,13 +10,15 @@ import {
   statSync,
   utimesSync,
 } from "node:fs";
-import { copyFile } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { copyFile, writeFile } from "node:fs/promises";
+import { basename, extname, join } from "node:path";
 
 import { z } from "zod";
 
 import { askFilePathOf } from "../../agent-service-reads/ask-files";
+import { sliceWellFormedOf } from "../../core/clip-words";
 import { clock, DAY, HOUR } from "../../core/clock";
+import { digest } from "../../core/hash";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { MessageDraft } from "../../memory/asks/draft";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
@@ -25,8 +27,9 @@ import { agentQuestionsNow } from "../../memory/owner-requests/submitted-request
 
 // Draft files: the files his phone uploads (`POST /files`, the agent service's ask-files) that his card's draft names as
 // `{upload, name, type}`. Host copies each to `draft-files/<sha256>/<name>` before the card is asked, so `memory/`
-// gets an absolute path like any draft's and never reads the agent service's store; the sweep removes a copy once no card
-// names it and it is over an hour old.
+// gets an absolute path like any draft's and never reads the agent service's store. A message's file an agent opens is
+// kept the same way (`keepDraftFile`, `message-files-for-agent.ts`), so its draft can name it. The sweep removes a copy
+// once no card names it and it is over an hour old.
 // Privacy: they stay on this Mac, and leave only as a card's draft he sends (SECURITY.md, "What leaves the Mac").
 
 /** Where the copies are: `<sha256>/<name>`. */
@@ -69,29 +72,46 @@ const EXTENSIONS: Record<string, string> = {
 
 const CONTROL = /[\u0000-\u001F]/g;
 const LEADING_DOTS = /^\.+/;
+/** What a Windows file name never holds, and DEL: a mail names its files as it likes, and they go to any computer. */
+const REFUSED = /[<>:"|?*\u007F]/g;
+/** The bytes a disk takes in one name. */
+const NAME_BYTES = 255;
 
-/** A name safe on disk that keeps his file's own: its last part, no control character, no leading dot, an extension from `type` when it has none (the send reads the type from it). */
-function safeNameOf(name: string, type: string) {
-  const base =
-    basename(name).replace(CONTROL, "").replace(LEADING_DOTS, "").trim() ||
-    "file";
-  return base.includes(".")
-    ? base
-    : `${base}.${EXTENSIONS[type] ?? type.split("/")[1]}`;
+/** `name` within `NAME_BYTES`, its extension kept. */
+function shortNameOf(name: string) {
+  const extension = extname(name);
+  let stem = name.slice(0, name.length - extension.length);
+  while (stem.length > 1 && Buffer.byteLength(stem + extension) > NAME_BYTES) {
+    stem = sliceWellFormedOf(stem, stem.length - 1);
+  }
+  return stem + extension;
 }
 
-/** Upload `f` copied to its draft file, now (a clone where the disk can, and never holding the server): its path. Throws `Not asked: …` when its bytes are gone. */
-async function draftFileOf(f: DraftUpload) {
-  const from = askFilePathOf(f.upload);
-  if (!existsSync(from)) {
-    throw new Error(
-      `Not asked: ${f.name} is no longer on the Mac; attach it again.`
-    );
-  }
-  const dir = join(DRAFT_FILES_DIR, f.upload.slice("file_".length));
-  const path = join(dir, safeNameOf(f.name, f.type));
+/** A name safe on disk that keeps his file's own: its last part, no control character, no leading dot, short enough, an extension from `type` when it has none (the send reads the type from it). */
+function safeNameOf(name: string, type: string) {
+  const base =
+    basename(name.replaceAll("\\", "/"))
+      .replace(CONTROL, "")
+      .replace(REFUSED, "_")
+      .replace(LEADING_DOTS, "")
+      .trim() || "file";
+  return shortNameOf(
+    base.includes(".")
+      ? base
+      : `${base}.${EXTENSIONS[type] ?? type.split("/")[1]}`
+  );
+}
+
+/** A draft file named by its bytes' `sha256`, whole or not at all, `write` making it: its path. */
+async function keptAt(
+  sha256: string,
+  { name, type }: { name: string; type: string },
+  write: (part: string) => Promise<void>
+) {
+  const dir = join(DRAFT_FILES_DIR, sha256);
+  const path = join(dir, safeNameOf(name, type));
   mkdirSync(dir, { mode: 0o700, recursive: true });
-  // Its hour starts at the copy, whatever the copy kept of the upload's times.
+  // Its hour starts at the copy, whatever the copy kept of the original's times.
   const touch = (file: string) => {
     const now = clock();
     utimesSync(file, now, now);
@@ -103,13 +123,35 @@ async function draftFileOf(f: DraftUpload) {
   }
   const part = join(dir, `${randomUUID()}.part`);
   try {
-    await copyFile(from, part, constants.COPYFILE_FICLONE);
+    await write(part);
     touch(part);
     renameSync(part, path);
   } finally {
     rmSync(part, { force: true });
   }
   return path;
+}
+
+/** `bytes` kept as a draft file, for a draft to name by its path. */
+export const keepDraftFile = (
+  bytes: Uint8Array,
+  file: { name: string; type: string }
+): Promise<string> =>
+  keptAt(digest("sha256", bytes, 64), file, (part) =>
+    writeFile(part, bytes, { mode: 0o600 })
+  );
+
+/** Upload `f` copied to its draft file, now (a clone where the disk can, and never holding the server): its path. Throws `Not asked: …` when its bytes are gone. */
+async function draftFileOf(f: DraftUpload) {
+  const from = askFilePathOf(f.upload);
+  if (!existsSync(from)) {
+    throw new Error(
+      `Not asked: ${f.name} is no longer on the Mac; attach it again.`
+    );
+  }
+  return await keptAt(f.upload.slice("file_".length), f, (part) =>
+    copyFile(from, part, constants.COPYFILE_FICLONE)
+  );
 }
 
 /**

@@ -38,6 +38,8 @@ struct ChatComposer: View {
     @State private var via: ChatRef?
     /// The chat what he has here was begun for: a message arriving on another network never moves it.
     @State private var begunIn: ChatRef?
+    /// What he says holds its chat from the start, as what he types does.
+    @State private var isDictating = false
     /// The chat his last Send went to: words given back to an empty field go there again.
     @State private var sentInto: ChatRef?
     /// He turned the translation off: his words go as he typed them.
@@ -172,7 +174,10 @@ struct ChatComposer: View {
             // Nothing waits on reach: held Sends go back to the field, never asked later on their own.
             .onChange(of: canSend) { _, can in if !can { sends.stopHolding() } }
             .onChange(of: scenePhase) { _, phase in if phase == .background { typing?.stop() } }
-            .onChange(of: slot.isEmpty, initial: true) { _, isEmpty in begunIn = isEmpty ? nil : into }
+            .onChange(of: slot.isEmpty && !isDictating, initial: true) { _, isFree in
+                // The page not read yet, the network he sees on Send is the list row's.
+                begunIn = isFree ? nil : into ?? messaging.heldRow(target)?.sendVia?.into
+            }
             .onChange(of: into, initial: true) { _, into in composers.destinations[target] = into }
             // He picked Reply or Edit: the keyboard comes with it.
             .onChange(of: slot.target) { _, target in if target != nil, isTopLayer { isFocused = true } }
@@ -342,23 +347,32 @@ struct ChatComposer: View {
                 get: { draftEdit == nil ? slot.rows : [] }, set: { composers[target].rows = $0 }),
             send: { completed, input in
                 guard draftEdit?.composerKey == shown else { return }
-                // A recording can finish with words he hasn't seen. Keep them for review instead
-                // of losing the transcript or sending a different draft from the one on screen.
-                guard text.wrappedValue == completed else {
-                    if input == .dictated { text.wrappedValue = completed }
-                    return
+                if text.wrappedValue != completed {
+                    // Words typed over since are never sent for him. Dictated ones reach the field only here: his Send
+                    // ended the recording, so they go as in Life's thread (the owner, 31 Dec 2026); Stop keeps them.
+                    guard input == .dictated else { return }
+                    text.wrappedValue = completed
                 }
+                // Send is lit all through a recording: what can't go now stays in the field.
+                guard isSendReady else { return }
                 send()
             }, stop: {},
             cancelDraftEdit: cancelDraftEdit,
             messageTarget: messageTarget, cancelMessageTarget: cancelMessageTarget,
-            isSendReady: draftEdit != nil
-                ? isDraftEditReady(reviewed: false)
-                : (canSend && card(isTranslated: false) != nil),
+            isSendReady: isSendReady,
             network: network, sparkle: sparkle, translation: translation, reviewsFirst: goesTranslated,
-            pickQuickEdit: quickEdit
+            pickQuickEdit: quickEdit,
+            sendStake: {
+                slot.sendStake(into: into, files: slot.attachments.map(\.id.uuidString))
+                    + (draftEdit.map { $0.composerKey + text.wrappedValue } ?? "")
+            },
+            onDictating: { isDictating = $0 }
         )
         .accessibilityIdentifier(AID.chatComposer)
+    }
+
+    private var isSendReady: Bool {
+        draftEdit != nil ? isDraftEditReady(reviewed: false) : canSend && card(isTranslated: false) != nil
     }
 
     /// ✕ over the field: the message is as it was. Others he changed are saved, as Done would; while they can't be, he

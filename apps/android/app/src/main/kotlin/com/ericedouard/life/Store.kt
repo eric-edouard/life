@@ -334,6 +334,32 @@ class Store(private val context: Context) {
         }
     }
 
+    private val heldReports = com.ericedouard.life.settings.phone.HeldReports(
+        read = { prefs.getString(HELD_REPORTS_KEY, null) },
+        write = { held -> prefs.edit { if (held == null) remove(HELD_REPORTS_KEY) else putString(HELD_REPORTS_KEY, held) } },
+    )
+
+    /** One failed dictation, or how a later try of it went: held until his computer can be reached. */
+    fun reportDictationFailure(trace: com.ericedouard.life.dictation.DictationTrace, outcome: String) {
+        if (pairing.load() == null) return
+        val report = com.ericedouard.life.settings.phone.PhoneReport.dictationFailure(
+            trace.phone, trace.computer, trace.languages, trace.missing, outcome, phoneBuild,
+        )
+        heldReports.add(listOf(PhoneProgressReporter.bodyOf(report)))
+        sendHeldReports()
+    }
+
+    private fun sendHeldReports() {
+        val period = diagnosticConsent.diagnosticsPeriod ?: return
+        val api = api() ?: return
+        scope.launch {
+            heldReports.send(
+                post = { PhoneProgressReporter.post(api, it) },
+                isAllowed = { period === diagnosticConsent.diagnosticsPeriod },
+            )
+        }
+    }
+
     fun reportProgress(report: com.ericedouard.life.settings.phone.PhoneReport?) {
         val period = diagnosticConsent.usagePeriod ?: return
         val valid = report ?: return
@@ -591,6 +617,7 @@ class Store(private val context: Context) {
                     choice(DiagnosticConsent.USAGE), view.analyticsSince,
                 )
                 if (before !== diagnosticConsent.diagnosticsPeriod) uiFailures.reset()
+                if (diagnosticConsent.isDiagnosticsOn) sendHeldReports() else heldReports.clear()
                 pairing.load()?.let {
                     wording.follow(view, it.endpoint.origin, it.endpoint.clientId)
                     sounds.follow(view, it.endpoint.origin, it.endpoint.clientId)
@@ -601,7 +628,10 @@ class Store(private val context: Context) {
             },
             onReportingPick = { key, on ->
                 diagnosticConsent.choosing(key, on)
-                if (key == DiagnosticConsent.ERRORS && !on) uiFailures.reset()
+                if (key == DiagnosticConsent.ERRORS && !on) {
+                    uiFailures.reset()
+                    heldReports.clear()
+                }
             },
             onReportingAnswer = diagnosticConsent::answered,
             onTranscriptionOff = { liveAudio.liveAudio.transcription(false) },
@@ -701,6 +731,7 @@ class Store(private val context: Context) {
     private fun clearReports() {
         diagnosticConsent.clear()
         uiFailures.reset()
+        heldReports.clear()
         prefs.edit { remove(HEARTBEAT_SCHEDULE_KEY) }
     }
 
@@ -1489,6 +1520,7 @@ class Store(private val context: Context) {
     companion object {
         const val CLIPS_DIR = "clips"
         private const val HEARTBEAT_SCHEDULE_KEY = "heartbeatSchedule"
+        private const val HELD_REPORTS_KEY = "heldDictationFailures"
         private const val HEALTH_FOREGROUND_COOLDOWN_MS = 5L * 60_000L
         @Volatile private var shared: Store? = null
         /** Optional test override so emulator pictures run the real composer with no microphone. */

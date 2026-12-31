@@ -48,6 +48,12 @@ export interface CallerCapabilities {
   actsOnHisTurnOnly: boolean;
   /** His own read: his token on the connector, with no agent: every open request, every card of a matter. */
   isHisRead: boolean;
+  /**
+   * What an opened message gives of its files: a copy's path for a draft (`path`), and to an agent on this computer a
+   * document's words too (`words`); none to a plugin's chat, which drafts nothing. An app paired over the network keeps
+   * to what Life read off a file: whole documents stay here.
+   */
+  messageFiles?: "path" | "words";
   /** Opens a matter from his words in `said` (the main session); any other agent names the `ask` holding them. */
   requiresSaid: boolean;
   /** Whose word it acts on: `his` (his token, or the main session on his turn), else `agent`. */

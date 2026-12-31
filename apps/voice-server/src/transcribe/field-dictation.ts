@@ -17,7 +17,11 @@ import { effectiveTranscriber } from "./config";
 import { hearFirst, hearRouted, textFrom } from "./hear-routed";
 import type { JobWorker } from "./jobs";
 import { isLocalPhrase, phrasesField } from "./route-turns";
-import { transcribeComposer, withDictationPriority } from "./speech-service";
+import {
+  isLocalSpeechService,
+  transcribeComposer,
+  withDictationPriority,
+} from "./speech-service";
 import type { Phrase } from "./speech-service";
 
 // The owner waits at the field: a MAI slot frees when any send ends, and dictation goes first.
@@ -158,7 +162,11 @@ export interface HeardWord {
 export type Said =
   | { text: string; unsure?: true; words?: HeardWord[] }
   | {
-      error: "identity_busy" | "invalid_audio" | "transcription_failed";
+      error:
+        | "identity_busy"
+        | "invalid_audio"
+        | "transcription_failed"
+        | "transcription_off";
       message: string;
     };
 
@@ -278,6 +286,13 @@ export const composerDictation = ({
       const isPreview = options?.isPreview === true;
       if (routedFinal && !isPreview && effectiveTranscriber(config) === "mai") {
         return await routedFinal(bytes, seconds, since, options);
+      }
+      if (!isLocalSpeechService(config)) {
+        // Never "busy": no later try helps until speech is set up on this computer.
+        return {
+          error: "transcription_off",
+          message: "speech isn't set up on this computer",
+        };
       }
       const start = performance.now();
       const result = await transcribeComposer(config, bytes, {

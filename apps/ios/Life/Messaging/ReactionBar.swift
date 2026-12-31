@@ -53,7 +53,7 @@ struct ReactionBar: View {
             }
         }
         .padding(Metrics.Spacing.xs)
-        .glassEffect(.regular, in: .capsule)
+        .glassEffect(.bar, in: .capsule)
         .haptic(.impact(weight: .light), trigger: picked)
         .onAppear { isIn = true }
         .accessibilityElement(children: .contain)
