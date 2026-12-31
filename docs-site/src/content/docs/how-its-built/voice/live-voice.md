@@ -17,7 +17,7 @@ One conversation runs at a time. Opening another replaces the current one.
 
 The voice has three tools:
 
-- **Ask Life.** Up to 3 questions at once go to Life's main session (`input: "live"`). Each carries the transcript as the owner's words, the voice's own `reading` as data, and the screen the app last posted to `POST /live-voice/screen`. The provider never receives that screen.
+- **Ask Life.** Questions go to Life's main session (`input: "live"`). Each carries the transcript as the owner's words, the voice's own `reading` as data, and the screen the app last posted to `POST /live-voice/screen`. The provider never receives that screen.
 - **Look up a name** it is unsure of. Code answers from the names already in memory: at most five that sound like it, never someone the owner hid. The voice never gets a contact list.
 - **End the conversation.**
 
