@@ -34,8 +34,8 @@ Done when, on iPhone, the Mac app and Android, with either provider:
 Checked 31 Dec 2026. The build starts from main with these in it, and the move keeps what they do.
 
 - #6798, merged: the bar says "Connecting" until the voice can hear, on three apps.
-- `t3/live-voice-reconnect`, in review (`plan/2026-12-31-live-voice-reconnect.md`): the host holds a lost conversation for 60 s, the phones show "Reconnecting" and take it up again with `GET /live-voice/conversation?resume=`. It changes the host manager, its routes and both phone sessions, so V01 and V03 start after it lands.
-- #6797, waiting for the owner's yes: prompt `live-voice.v4` (answers at once from what Life already said, goes on after an "OK"). The hang-up prompt is the next version after whichever is on main.
+- #6799, in review (`plan/2026-12-31-live-voice-reconnect.md`): the host holds a lost conversation for 60 s, the phones show "Reconnecting" and take it up again with `GET /live-voice/conversation?resume=`. It changes the host manager, its routes and both phone sessions, so V01 and V03 start after it lands.
+- #6797, merged: prompt `live-voice.v4` (answers at once from what Life already said, goes on after an "OK"). The hang-up prompt is v5.
 
 ## Shape
 
@@ -59,7 +59,7 @@ phone or Mac app  ⇄  host/http/live-voice-*   ⇄  models/live-voice/session  
 
 - The model decides from meaning, in any language. No list of phrases in code. The next `live-voice` prompt version and the tool's description say what the tool is for, that a clear wish to stop needs no question back, one or two words of goodbye, and that talk about ending something else is not that wish.
 - If he speaks again before it has closed, the goodbye is cancelled and the conversation goes on.
-- A goodbye holds through a lost connection: a phone that reconnects after it is told the conversation ended, and never gets a new one with its microphone open.
+- A goodbye holds through a lost connection (#6799 does this, the move keeps it): a phone that reconnects after it is told the conversation ended, and never gets a new one with its microphone open.
 - A short sound says it is closed, on all three apps, so he knows with the phone in his pocket.
 - A question still being answered goes on. Its answer lands in the Life chat and notifies like any other.
 - The log keeps that the tool was called and what ended the conversation: `goodbye`, `end-button`, `phone-closed`, `quiet`. Never words.
