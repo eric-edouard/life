@@ -27,6 +27,7 @@ export const Approval = z.strictObject({
         ["number", "expiry"].every((name) => parts.some((p) => p.part === name))
     ),
 });
+export class CheckoutChanged extends Error {}
 let running = false;
 const unknown = { outcome: "unknown" as const };
 export function payByHisWord(approval: z.infer<typeof Approval>) {
@@ -77,7 +78,11 @@ async function runPurchase(
           if (!alive()) throw notDone("The browser closed.");
           await checkCheckout(b, need);
         };
-        await check();
+        try {
+          await check();
+        } catch {
+          throw new CheckoutChanged();
+        }
         const purchase = {
           assignment,
           kind: "automatic" as const,

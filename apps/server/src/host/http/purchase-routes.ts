@@ -1,6 +1,10 @@
 import { Hono } from "hono";
 
-import { Approval, payByHisWord } from "../acts/pay-by-his-word";
+import {
+  Approval,
+  CheckoutChanged,
+  payByHisWord,
+} from "../acts/pay-by-his-word";
 import { HEADERS, text } from "../connector/connector-http";
 import { requireOwnerRoute, type Admitted } from "./auth";
 import { signInBodyLimit, signInJsonOf } from "./sign-in-routes";
@@ -21,8 +25,13 @@ export const purchaseRoutes = () =>
         return Response.json(await payByHisWord(parsed.data), {
           headers: HEADERS,
         });
-      } catch {
-        return text("Check this purchase in Life before trying again.", 409);
+      } catch (error) {
+        return text(
+          error instanceof CheckoutChanged
+            ? "I couldn’t verify the same checkout. No card details were entered. Ask for a new review."
+            : "Check this purchase in Life before trying again.",
+          409
+        );
       }
     }
   );

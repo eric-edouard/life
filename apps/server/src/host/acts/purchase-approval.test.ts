@@ -221,6 +221,10 @@ test("a purchase requires its worker, current version, full power, phone, link a
     outcome: "paid",
     order: "ORDER77",
   });
+  check.mockRejectedValueOnce(new Error(parts.map((p) => p.value).join(" ")));
+  expect(await post(body)).toBe(409);
+  expect(fill).not.toHaveBeenCalled();
+  expect(attempts.readPurchases().has(browser)).toBe(false);
   const results = await Promise.all([post(body), post(body, phone, "second")]);
   expect(results.sort()).toEqual([200, 409]);
   expect(await post(body)).toBe(409);
