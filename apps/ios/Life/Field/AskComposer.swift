@@ -69,6 +69,10 @@ struct AskComposer<Plus: View>: View {
     var startsTalking: Binding<Bool>?
     /// Shared dictation owner (e.g. Life's root + pushed Matter pages); nil keeps a private per-field run (chats).
     var heldRun: FieldDictationRun?
+    /// What Send stands for here (`Dictating.sendStake`); nil: the field's one destination.
+    var sendStake: (@MainActor () -> String?)?
+    /// A dictation began here, or is over with its words in the field.
+    var onDictating: ((Bool) -> Void)?
     /// True while attachments are present in the tray (even while uploading) so Send stays mounted in place.
     var hasAttachments = false
     /// A `FieldBar` stands over the words: they line up with its own and sit right under it.
@@ -319,7 +323,7 @@ struct AskComposer<Plus: View>: View {
             Dictating(
                 run: run, text: $text, listens: false, focused: focused, resetKey: resetKey,
                 recoveryTarget: recoveryTarget, target: .composer, send: submit,
-                isSharedRun: heldRun != nil)
+                isSharedRun: heldRun != nil, sendStake: sendStake)
         )
         .onChange(of: startsTalking?.wrappedValue == true && scenePhase == .active, initial: true) { _, isAsked in
             guard isAsked else { return }
@@ -332,6 +336,7 @@ struct AskComposer<Plus: View>: View {
             if active { beganComposing?() }
         }
         .onChange(of: dictation.phase != .rest, initial: true) { _, isActive in
+            onDictating?(isActive)
             if isActive {
                 isDictationShown = true
             } else if isDictationShown {

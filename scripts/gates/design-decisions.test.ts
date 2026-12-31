@@ -25,9 +25,11 @@ const CLEAR_BAR_RECIPE = /\.clear\.tint|floatingGlass/u;
 const OPEN_ASK_FROM_ROW =
   /door\?\.open\(\s*(?:screen\.map \{ \.computerScreen\(\$0\) \} \?\? )?\.ask\(/;
 /** The system's glass with nothing in it, where `Glass.bar` belongs (`one-floating-glass`): lit glass names its tint. */
-const BARE_GLASS = /\bglassEffect\(\s*\)|\bGlass\.regular\b(?!\.tint\()/u;
+const BARE_GLASS =
+  /\bglassEffect\(\s*(?:\)|in:)|\bGlass\.regular\b(?!\.tint\()/u;
 /** A strength of the page's colour in the glass: `Glass.bar` alone has one. */
-const PAGE_TINTED_GLASS = /\.tint\(\s*Palette\.bg\b/u;
+const PAGE_TINTED_GLASS =
+  /(?:\bGlass|\.regular|\.clear|\.bar)(?:\s*\.\w+(?:\([^()]*\))?)*?\s*\.tint\(\s*Palette\.bg\b/u;
 const UNTINTED_REGULAR = /\.regular\b(?!\.tint\()/u;
 const GLASS_CALL = /\bglassEffect\(/gu;
 /** Clear glass is for what sits inside a page's content, never over it. */
@@ -280,6 +282,8 @@ const checks: Record<string, () => void> = {
       ".glassEffect((words == nil ? Glass.bar : .regular).interactive(), in: .capsule)",
       ".glassEffect(.regular.tint(Palette.bg.opacity(0.7)), in: .capsule)",
       ".glassEffect(.regular.interactive(), in: .circle)",
+      ".glassEffect(in: .capsule)",
+      "let mine = Glass.regular.interactive().tint(Palette.bg.opacity(0.7))",
       ".glassEffect(.clear, in: .capsule)",
       "extension Glass { static var overWords: Glass { .bar } }",
     ]) {
@@ -290,6 +294,10 @@ const checks: Record<string, () => void> = {
         "Life/New.swift",
         ".glassEffect(isOn ? .regular.tint(Palette.fg).interactive() : .bar.interactive(), in: .circle)"
       )
+    ).toEqual([]);
+    // A tint outside glass is a control's own colour.
+    expect(
+      ownGlassProblemsOf("Life/New.swift", "Toggle(name).tint(Palette.bg)")
     ).toEqual([]);
     // Android has no glass: the one jump pill wears the composer's fill.
     const android = "apps/android/app/src/main/kotlin/com/ericedouard/life/";
@@ -966,7 +974,7 @@ describe("composer", () => {
   });
   test("a dictation is sent only as it landed", () => {
     expect(app("Dictation/DictationField")).toContain(
-      "if dictation.shouldSend(landed, to: target) { send?(completed) }"
+      "if willSend { send?(completed) }"
     );
     expect(phone("Kit/Sources/FieldDictation/Dictation.swift")).toContain(
       "return landed.shouldSend(to: target, currentDestination: liveDestination?())"

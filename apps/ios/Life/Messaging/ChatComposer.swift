@@ -38,6 +38,8 @@ struct ChatComposer: View {
     @State private var via: ChatRef?
     /// The chat what he has here was begun for: a message arriving on another network never moves it.
     @State private var begunIn: ChatRef?
+    /// What he says holds its chat from the start, as what he types does.
+    @State private var isDictating = false
     /// The chat his last Send went to: words given back to an empty field go there again.
     @State private var sentInto: ChatRef?
     /// He turned the translation off: his words go as he typed them.
@@ -172,7 +174,7 @@ struct ChatComposer: View {
             // Nothing waits on reach: held Sends go back to the field, never asked later on their own.
             .onChange(of: canSend) { _, can in if !can { sends.stopHolding() } }
             .onChange(of: scenePhase) { _, phase in if phase == .background { typing?.stop() } }
-            .onChange(of: slot.isEmpty, initial: true) { _, isEmpty in begunIn = isEmpty ? nil : into }
+            .onChange(of: slot.isEmpty && !isDictating, initial: true) { _, isFree in begunIn = isFree ? nil : into }
             .onChange(of: into, initial: true) { _, into in composers.destinations[target] = into }
             // He picked Reply or Edit: the keyboard comes with it.
             .onChange(of: slot.target) { _, target in if target != nil, isTopLayer { isFocused = true } }
@@ -356,7 +358,12 @@ struct ChatComposer: View {
             messageTarget: messageTarget, cancelMessageTarget: cancelMessageTarget,
             isSendReady: isSendReady,
             network: network, sparkle: sparkle, translation: translation, reviewsFirst: goesTranslated,
-            pickQuickEdit: quickEdit
+            pickQuickEdit: quickEdit,
+            sendStake: {
+                slot.sendStake(into: into, files: slot.attachments.map(\.id.uuidString))
+                    + (draftEdit.map { $0.composerKey + text.wrappedValue } ?? "")
+            },
+            onDictating: { isDictating = $0 }
         )
         .accessibilityIdentifier(AID.chatComposer)
     }

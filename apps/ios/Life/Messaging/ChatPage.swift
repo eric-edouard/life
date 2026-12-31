@@ -251,7 +251,7 @@ struct ChatPage: View {
                             last: last, newest: newest, side: side, now: now, today: today, calendar: calendar)
                     }
                 }
-                if page.isReadingLater { reading(true) }
+                if page.isReadingLater || page.isGoingToNewest { reading(true) }
                 // At the foot only while he is there: above, the dots coming and going would move what he reads (the
                 // head says who is typing).
                 let typer = showsTyping ? page.typing.first : nil

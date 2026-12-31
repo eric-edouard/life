@@ -325,10 +325,13 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
     val nowInstant = remember(now) { now }
     val today = remember(now, clock.zone) { now.atZone(clock.zone).toLocalDate() }
     val captionedId = captionedMessageId(model.messages, sends)
-    // Item 0 is the foot: under what he sees are the rows before the first shown, guessed from those on screen.
+    // Item 0 is the foot: under what he sees are the rows before the first shown.
+    val heights = remember(activeTarget) { RowHeights() }
     val isFarUp = rememberIsFarUp(state) {
-        visibleItemsInfo.takeIf { it.isNotEmpty() }?.let { shown ->
-            shown.first().index * (shown.sumOf { it.size } / shown.size) + (viewportStartOffset + beforeContentPadding - shown.first().offset)
+        heights.note(visibleItemsInfo.map { it.key to it.size })
+        visibleItemsInfo.firstOrNull()?.let { first ->
+            heights.below(first.index) { index -> shown.getOrNull(index - underRows)?.message?.id } +
+                viewportStartOffset + beforeContentPadding - first.offset
         } ?: 0
     }
     val isAtFootNow by remember(state) { derivedStateOf { state.isAtFoot } }
@@ -454,6 +457,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                         isAtNewest = true
                         scope.launch {
                             try {
+                                if (model.hasLater) model.goToNewest()
                                 state.animateScrollToItem(0)
                             } finally {
                                 draftReveal = draftReveal.noteScrollIdle()

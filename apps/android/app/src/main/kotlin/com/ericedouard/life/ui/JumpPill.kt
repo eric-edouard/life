@@ -72,6 +72,19 @@ fun newMessagesWords(count: Int): String = if (count == 1) "1 new message" else 
 fun isFarUp(wasFarUp: Boolean, belowPx: Int, screenPx: Int): Boolean =
     screenPx > 0 && belowPx > screenPx * (if (wasFarUp) 0.75f else 1f)
 
+/** The rows of a list as tall as they were drawn, for how much of it is under what he sees. */
+class RowHeights {
+    private val drawn = mutableMapOf<Any, Int>()
+
+    fun note(rows: List<Pair<Any, Int>>) = drawn.putAll(rows)
+
+    /** The height of the [count] rows under him, by [keyAt]; one never drawn counts as the usual row. */
+    fun below(count: Int, keyAt: (Int) -> Any?): Int {
+        val usual = if (drawn.isEmpty()) 0 else drawn.values.sum() / drawn.size
+        return (0 until count).sumOf { index -> keyAt(index)?.let(drawn::get) ?: usual }
+    }
+}
+
 /** [isFarUp] as he scrolls; [below] is how much of the list is under what he sees. */
 @Composable
 fun rememberIsFarUp(list: LazyListState, below: LazyListLayoutInfo.() -> Int): Boolean {

@@ -232,6 +232,35 @@ public final class ChatPageStore {
     public func goToFoot() {
         isAtNewest = true
         footAsks += 1
+        if later != nil, !isGoingToNewest { Task { await goToNewest() } }
+    }
+
+    /// Reading the newest page itself, whatever lies between it and the older message he opened at.
+    public private(set) var isGoingToNewest = false
+
+    /// One read however far up he was. Scrolled away meanwhile, or no answer: the page stays as it is.
+    private func goToNewest() async {
+        guard isOpen, !isOpening else { return }
+        let mine = opening
+        isGoingToNewest = true
+        let includeHidden = list.showsHiddenInLife()
+        let capture = !includeHidden && !showsHidden ? list.vaultCapture : nil
+        let read = await reads.answer(
+            "\(slot) newest",
+            { [api, target, includeHidden] in
+                try await api.readMessagingChatPage(
+                    target, before: nil, after: nil, around: nil, limit: nil, includeHidden: includeHidden)
+            })
+        isGoingToNewest = false
+        guard mine == opening, isOpen, later != nil, isAtNewest else { return }
+        guard let (answer, asked) = read, let page = parsed(answer) else { return await readLater() }
+        if !showsHidden && !list.showsHiddenInLife() { capture?(page) }
+        self.read.apply(.succeeded(page, asked))
+        resume = page.resume
+        hold(page)
+        receive(page.readThrough.theirs, page.readThrough.delivered, in: chats.first)
+        footAsks += 1
+        await advanceIfDue()
     }
 
     /// Someone else's reaction to one of his messages, as it lands on the open page.
@@ -478,6 +507,7 @@ public final class ChatPageStore {
         // The fresh ones join the newest held page, so a close keeps them with it.
         kept[kept.count - 1].messages += page.messages.reversed()
         pages = kept
+        later = page.later
     }
 
     private func replace(with page: ChatPage, isTouching: Bool) {
@@ -519,7 +549,7 @@ public final class ChatPageStore {
 
     /// The page after the newest held (opened around an older message), asked when the bottom comes near.
     public func readLater() async {
-        guard isOpen, !isReadingLater, let cursor = later else { return }
+        guard isOpen, !isReadingLater, !isGoingToNewest, let cursor = later else { return }
         let mine = opening
         isReadingLater = true
         defer { if mine == opening { isReadingLater = false } }
@@ -531,7 +561,7 @@ public final class ChatPageStore {
                 { [api, target, includeHidden] in
                     try await api.readMessagingChatPage(
                         target, before: nil, after: cursor, around: nil, limit: nil, includeHidden: includeHidden)
-                }), mine == opening, later == cursor, let page = parsed(answer)
+                }), mine == opening, later == cursor, !isGoingToNewest, let page = parsed(answer)
         else { return }
         if isOpen && !showsHidden && !list.showsHiddenInLife() { capture?(page) }
         let held = Set(messages.map(\.id))
