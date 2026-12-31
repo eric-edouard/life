@@ -133,8 +133,10 @@ public struct StorageConversion: Sendable {
 
     /// Makes the volume and asks for the one approval. Life's own files are not touched.
     public func refuse(_ id: String?, _ why: Refusal, missing: Int64? = nil) {
-        do { try Files.saveDurably(Failure(id: id, missingBytes: missing, why: why, at: Files.now), failureFile) } catch
-        { HelperRead.log(error) }
+        do {
+            try Files.prepare(storage.control)
+            try Files.saveDurably(Failure(id: id, missingBytes: missing, why: why, at: Files.now), failureFile)
+        } catch { HelperRead.log(error) }
     }
 
     public func cancelReady(_ id: String) {
