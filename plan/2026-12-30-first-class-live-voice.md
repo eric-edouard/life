@@ -111,6 +111,10 @@ Checked on the old and the new with the same script, before the plugins go:
 - **Ending:** button, 60 s without input, 5 min idle, replaced, unpaired, provider failure, each with today's message.
 - **Speed:** time from tap to ready, and from the end of his words to the first sound, no slower than today's median over 10 starts per provider.
 
+Result, 31 Dec 2026, on the merged code. Tests cover it, on the server (`live-voice-routes.test.ts`, `host/http/live-voice/*.test.ts`, `start-live-voice.test.ts`) and on both phones (`LiveVoiceSessionTests.swift`, `LiveVoiceSessionTest.kt`): Talking, Knowing, The chat, Voices, Connection, Ending, and the start by asking. Speed and hanging up were measured with both providers. The phones' microphone, sound and bar code did not change with the move.
+
+Still to see on his own devices once the update is in: a start from "Hey Life" and from the notification, the pendant's words during and after a talk, and the page on his Mac and iPhone Duo.
+
 ## His data and what leaves
 
 A category C step (`.claude/rules/memory.md`), approved by the owner on 31 Dec 2026 with a backup taken and checked first. `host/updates/convert-live-voice-plugins.ts`, run once at the update's write boundary, only on the app's own state (`isAppState`), never from a checkout.
@@ -132,9 +136,10 @@ A category C step (`.claude/rules/memory.md`), approved by the owner on 31 Dec 2
 - [x] Hang-up measured on today's voices · V00 (31 Dec: ChatGPT passes, Gemini does not)
 - [x] Closing sound, and end reasons in the log · V01 (#6811)
 - [ ] Pocket start tried on a real iPhone and Android phone · V02
-- [ ] Core, two adapters, taking a goodbye back, settings, keys, costs, move of his choices · V03
-- [ ] Live voice settings page and gear on iPhone, Mac and Android · V04
-- [ ] Parity list run, plugins and `live_voice` removed, docs and gates · V05
+- [x] Core, two adapters, taking a goodbye back, settings, keys, costs, move of his choices · V03 (#6813)
+- [x] Live voice settings page and gear on iPhone, Mac and Android · V04 (#6813)
+- [x] Plugins and `live_voice` removed, docs and gates · V05 (#6815)
+- [ ] Parity list seen on his own devices: the lines tests can't show · V05
 - [ ] Lock Screen, Dynamic Island and Android notification · V06
 
 V01 lands alone and works with the plugins he has. V02 runs beside it and needs him with his phone. V03 and V04 land as one PR, because the server and the apps change together; the parity list is run on it before it lands. V05 follows at once as its own PR, removals only. V06 comes last, designed first.
