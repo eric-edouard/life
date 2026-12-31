@@ -14,7 +14,10 @@ import {
   MATTER_STATES,
   oneMatter,
 } from "../../../memory/needs-owner/matter-list";
-import { requestsOnMatterOf } from "../../../memory/needs-owner/owner-request-model";
+import {
+  byAsked,
+  requestsOnMatterOf,
+} from "../../../memory/needs-owner/owner-request-model";
 import type { RequestForOwner } from "../../../memory/owner-requests/requests-for-owner";
 import {
   readPeople,
@@ -42,6 +45,7 @@ import {
   answerVersionOf,
   matterRequestsForOwnerOf,
   readOpenRequestsAndKey,
+  readScheduledMatterRequests,
   unchangedOf,
 } from "../../open-requests/open-requests";
 import { readMatterSpending } from "../../status/spending-read";
@@ -268,15 +272,18 @@ export const MATTER_TOOLS = [
         ...(annotations.length > 0 ? { annotations } : {}),
         ...(sources.length > 0 ? { sources } : { sources: undefined }),
         steps: ordered(steps),
-        requestsForOwner: matterRequestsForOwnerOf(
-          // The matter view has no network identities: only this matter's few requests read theirs.
-          await withNetworkIdentities<RequestForOwner>(
-            requestsOnMatterOf(open, matter.id),
-            people
+        requestsForOwner: [
+          ...matterRequestsForOwnerOf(
+            // The matter view has no network identities: only this matter's few requests read theirs.
+            await withNetworkIdentities<RequestForOwner>(
+              requestsOnMatterOf(open, matter.id),
+              people
+            ),
+            matter.id,
+            can.isHisRead
           ),
-          matter.id,
-          can.isHisRead
-        ),
+          ...(await readScheduledMatterRequests(matter.id, people)),
+        ].toSorted(byAsked),
         spending: matter.spending,
       };
     },
