@@ -71,8 +71,9 @@ const FOCUSED = `(() => {
   return (${TAKES_TEXT})(at) ? at : null;
 })()`;
 /**
- * The one field this frame names as `part` of a card; null for none, or for more than one. Of the number, only one in his
- * sight: on the screen, in a frame nothing covers, fades or hides, which the browser alone can tell across sites.
+ * The one field this frame names as `part` of a card; null for none, for more than one, or with something else over it (its
+ * own label may be). The number's is also in his sight: on the screen, in a frame nothing covers, fades or hides, which
+ * the browser alone can tell across sites. The others may be further down the page.
  * shortcut: a month and a year in two fields or lists are not found, he fills them; add when real shops show it matters.
  */
 const NAMED = (part: CardPart["part"]): string => `(async () => {
@@ -82,19 +83,29 @@ const NAMED = (part: CardPart["part"]): string => `(async () => {
   const named = inputs(document).filter((at) => (${TAKES_TEXT})(at) &&
     (at.getAttribute("autocomplete") ?? "").toLowerCase().split(/\\s+/).includes("${TOKENS[part]}"));
   if (named.length !== 1) return null;
-  if (${part !== "number"}) return named[0];
+  const [field] = named;
+  const { height, left, top: y, width } = field.getBoundingClientRect();
+  const at = [left + width / 2, y + height / 2];
+  const under = (root) => {
+    const hit = root.elementFromPoint(...at);
+    const inner = hit?.shadowRoot && hit !== root.host ? under(hit.shadowRoot) : null;
+    return inner ?? hit;
+  };
+  const over = under(document);
+  if (over !== null && over !== field && ![...(field.labels ?? [])].some((label) => label.contains(over))) return null;
+  if (${part !== "number"}) return field;
   const isSeen = (at, wants) => new Promise((resolve) => {
     const watch = new IntersectionObserver(([seen]) => { watch.disconnect(); resolve(seen[wants]); }, { delay: 100, trackVisibility: true });
     watch.observe(at);
     setTimeout(() => { watch.disconnect(); resolve(false); }, 1000);
   });
-  const seen = await Promise.all([isSeen(named[0], "isIntersecting"), top === self || isSeen(document.documentElement, "isVisible")]);
-  return seen.every(Boolean) ? named[0] : null;
+  const seen = await Promise.all([isSeen(field, "isIntersecting"), top === self || isSeen(document.documentElement, "isVisible")]);
+  return seen.every(Boolean) ? field : null;
 })()`;
-/** Still the one with the cursor: what it holds is selected, so typing replaces it. Says whether it wants a long year. */
+/** What it holds is selected, so typing replaces it; still the one with the cursor after. Says whether it wants a long year. */
 const TAKE = `function () {
-  if (!document.hasFocus() || this.getRootNode().activeElement !== this) return "moved";
   this.select();
+  if (!document.hasFocus() || this.getRootNode().activeElement !== this) return "moved";
   return /[ayj]{4}/i.test(this.placeholder) ? "long year" : "ready";
 }`;
 const HOLDS = `function (wanted, isDigits) {
@@ -103,6 +114,24 @@ const HOLDS = `function (wanted, isDigits) {
 }`;
 /** A page may write the value its own way right after. */
 const SETTLE_MS = 150;
+/** A page or frame that hangs costs the others no more than this. */
+const CALL_MS = 2000;
+
+/** `send` while `mayGoOn`, asked before every call: nothing is typed once he left the screen or stopped waiting. */
+const whileHere =
+  (send: Send, mayGoOn: () => boolean): Send =>
+  async (method, params, sessionId) => {
+    if (!mayGoOn()) {
+      throw new Error("he left before the card was in");
+    }
+    return await send(method, params, sessionId, CALL_MS);
+  };
+
+/** What came back; a frame that went away or hung meanwhile has nothing. */
+const kept = async <T>(asked: Promise<T>[]): Promise<T[]> =>
+  (await Promise.allSettled(asked)).flatMap((one) =>
+    one.status === "fulfilled" ? [one.value] : []
+  );
 
 interface CardField {
   /** Whether it is in the page itself rather than in a frame. */
@@ -130,7 +159,7 @@ const worldsIn = async (send: Send, sessionId: string): Promise<World[]> => {
   const { frameTree } = z
     .object({ frameTree: Frame })
     .parse(await send("Page.getFrameTree", {}, sessionId));
-  return await Promise.all(
+  return await kept(
     framesOf(frameTree).map(async (frameId) => {
       const { executionContextId: contextId } = Made.parse(
         await send(
@@ -163,7 +192,7 @@ const fieldsBy = async (
   worlds: World[],
   expression: string
 ): Promise<CardField[]> => {
-  const found = await Promise.all(
+  const found = await kept(
     worlds.map(
       async ({ contextId, ...where }): Promise<CardField[]> => {
         const { result } = Found.parse(
@@ -182,28 +211,33 @@ const fieldsBy = async (
   return found.flat();
 };
 
-/** Calls `run` with every frame of every tab. */
+/** Calls `run` with every frame of every tab, and a `send` that works only while `mayGoOn`. */
 const withWorlds = async <T>(
-  send: Send,
-  run: (worlds: World[]) => Promise<T>
+  bare: Send,
+  mayGoOn: () => boolean,
+  run: (send: Send, worlds: World[]) => Promise<T>
 ): Promise<T> => {
+  const send = whileHere(bare, mayGoOn);
   const { targetInfos } = Targets.parse(await send("Target.getTargets", {}));
-  const sessions: string[] = [];
+  const sessions = await kept(
+    targetInfos
+      .filter(({ type }) => type === "page" || type === "iframe")
+      .map(async ({ targetId }) => {
+        const attached = await send("Target.attachToTarget", {
+          flatten: true,
+          targetId,
+        });
+        return Attached.parse(attached).sessionId;
+      })
+  );
   try {
-    for (const { targetId, type } of targetInfos) {
-      if (type === "page" || type === "iframe") {
-        const { sessionId } = Attached.parse(
-          await send("Target.attachToTarget", { flatten: true, targetId })
-        );
-        sessions.push(sessionId);
-      }
-    }
-    const worlds = await Promise.all(sessions.map((s) => worldsIn(send, s)));
-    return await run(worlds.flat());
+    const worlds = await kept(sessions.map((s) => worldsIn(send, s)));
+    return await run(send, worlds.flat());
   } finally {
-    await Promise.allSettled(
+    // Not waited for: a hung page answers late, and he is waiting.
+    void Promise.allSettled(
       sessions.map((sessionId) =>
-        send("Target.detachFromTarget", { sessionId })
+        bare("Target.detachFromTarget", { sessionId })
       )
     );
   }
@@ -250,10 +284,11 @@ const ORDER = ["number", "expiry", "holder", "code"] as const;
 
 /** Types the parts of his card the page names a field for; which ones it then holds. */
 export const typeCard = async (
-  send: Send,
-  parts: CardPart[]
+  bare: Send,
+  parts: CardPart[],
+  mayGoOn: () => boolean
 ): Promise<CardPart["part"][]> =>
-  await withWorlds(send, async (worlds) => {
+  await withWorlds(bare, mayGoOn, async (send, worlds) => {
     const numbers = await fieldsBy(send, worlds, NAMED("number"));
     const [number] = numbers;
     // An origin "null" is no one's in particular.
@@ -267,28 +302,37 @@ export const typeCard = async (
     // The rest goes only where the number goes; a shop may ask for the name on its own page.
     const near = worlds.filter((w) => w.origin === number.origin);
     const filled: CardPart["part"][] = [];
-    for (const name of ORDER) {
-      const part = parts.find((p) => p.part === name);
-      const fields =
-        name === "number"
-          ? numbers
-          : await fieldsBy(
-              send,
-              name === "holder" ? worlds.filter((w) => w.isInPage || near.includes(w)) : near,
-              NAMED(name)
-            );
-      const [field] = fields;
-      if (part !== undefined && field !== undefined && fields.length === 1) {
-        await send(
-          "DOM.focus",
-          { objectId: field.objectId },
-          field.sessionId
-        );
-        if (await typeCardPart(send, field, part)) {
-          filled.push(name);
-        } else if (name === "number") {
-          return [];
+    try {
+      for (const name of ORDER) {
+        const part = parts.find((p) => p.part === name);
+        const fields =
+          name === "number"
+            ? numbers
+            : await fieldsBy(
+                send,
+                name === "holder"
+                  ? worlds.filter((w) => w.isInPage || near.includes(w))
+                  : near,
+                NAMED(name)
+              );
+        const [field] = fields;
+        if (part !== undefined && field !== undefined && fields.length === 1) {
+          await send(
+            "DOM.focus",
+            { objectId: field.objectId },
+            field.sessionId
+          );
+          if (await typeCardPart(send, field, part)) {
+            filled.push(name);
+          } else if (name === "number") {
+            return [];
+          }
         }
+      }
+    } catch (error) {
+      // What the page already holds is said, so he goes on from there.
+      if (filled.length === 0) {
+        throw error;
       }
     }
     return filled;
@@ -296,10 +340,11 @@ export const typeCard = async (
 
 /** Types his one part into the field he tapped; that part when the field then holds it. */
 export const typeTapped = async (
-  send: Send,
-  parts: CardPart[]
+  bare: Send,
+  parts: CardPart[],
+  mayGoOn: () => boolean
 ): Promise<CardPart["part"][]> =>
-  await withWorlds(send, async (worlds) => {
+  await withWorlds(bare, mayGoOn, async (send, worlds) => {
     const [part, second] = parts;
     const [field, another] = await fieldsBy(send, worlds, FOCUSED);
     return part !== undefined &&

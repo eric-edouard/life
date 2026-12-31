@@ -156,6 +156,8 @@ data class ComputerScreenPage(val launch: ComputerScreenLaunch? = null) : Page {
             view.draw = decoder::draw
             if (originPairingId != null) view.open()
             val observer = LifecycleEventObserver { _, event ->
+                // At once: a page in the background draws nothing, so no effect would drop the card.
+                if (event == Lifecycle.Event.ON_STOP) cardFill.letGo()
                 if (event == Lifecycle.Event.ON_STOP &&
                     (view.phase == ComputerScreenView.Phase.Live || view.phase == ComputerScreenView.Phase.Connecting)
                 ) {
@@ -166,6 +168,7 @@ data class ComputerScreenPage(val launch: ComputerScreenLaunch? = null) : Page {
             lifecycleOwner.lifecycle.addObserver(observer)
             onDispose {
                 lifecycleOwner.lifecycle.removeObserver(observer)
+                cardFill.letGo()
                 hands.isTyping = false
                 app.store.scope.launch { view.close() }
                 decoder.close()

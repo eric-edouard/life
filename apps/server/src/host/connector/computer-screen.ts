@@ -374,6 +374,8 @@ const VIEW_CHECK_MS = 1000;
 const START_MS = 15_000;
 /** How long it has to let go and leave once its input ends, then once asked, before it is killed. */
 const LEAVE_MS = 1500;
+/** His phone waits 8 s for his card to be typed; the last call may take 2 s more than this. */
+const CARD_MS = 5500;
 
 type Helper = Bun.Subprocess<"pipe", "pipe", "inherit">;
 
@@ -621,6 +623,7 @@ export function createComputerScreen(change: Partial<ComputerScreenDeps> = {}) {
   const deps = { ...DEPS, ...change };
   let current: ReturnType<typeof startView> | undefined;
   let stilling: ReturnType<typeof takeStill> | undefined;
+  let isFillingCard = false;
   const hasActiveView = (clientId: string, viewId: string) =>
     current?.id === viewId &&
     current.clientId === clientId &&
@@ -680,6 +683,12 @@ export function createComputerScreen(change: Partial<ComputerScreenDeps> = {}) {
       viewer: Viewer,
       { isTapped, parts, view }: ScreenCard
     ): Promise<CardOutcome> => {
+      // Two at once would type into each other's fields.
+      if (isFillingCard) {
+        return "failed";
+      }
+      isFillingCard = true;
+      const until = deps.now() + CARD_MS;
       try {
         const command = await readShowable(deps);
         if (typeof command === "string") {
@@ -687,7 +696,13 @@ export function createComputerScreen(change: Partial<ComputerScreenDeps> = {}) {
         }
         return (
           activeViewGuardOf(viewer, view) ??
-          (await deps.fillCard(parts, isTapped === true))
+          (await deps.fillCard(
+            parts,
+            isTapped === true,
+            () =>
+              deps.now() < until &&
+              activeViewGuardOf(viewer, view) === undefined
+          ))
         );
       } catch (error) {
         log("run.error", {
@@ -695,6 +710,8 @@ export function createComputerScreen(change: Partial<ComputerScreenDeps> = {}) {
           step: "computer-screen.card",
         });
         return "failed";
+      } finally {
+        isFillingCard = false;
       }
     },
     /** A small picture for Settings > Computer; one is taken at a time, and an open view never hears of it. */

@@ -37,7 +37,7 @@ const PAGES: Record<string, string> = {
     <label>Size <select name="s"><option value="s">Small</option><option value="m">Medium</option></select></label><button>Go</button></form>
     <a href="/late">Late</a> <a href="/popup" target="_blank">Popup</a>
     <button onclick="this.remove()">Vanish</button><button onclick="document.title='said '+confirm('Delete it?')">Ask</button>`,
-  "/card-form": `<title>Payment company</title><input id="number" autocomplete="cc-number"><input id="expiry" autocomplete="cc-exp" placeholder="MM / YY">
+  "/card-form": `<title>Payment company</title><label for="number" style="position:absolute;padding:4px 60px">Card</label><input id="number" autocomplete="cc-number"><input id="expiry" autocomplete="cc-exp" placeholder="MM / YY">
     <input id="long" placeholder="MM/YYYY"><input id="short" maxlength="4"><input id="code" autocomplete="cc-csc" type="password"><input id="off" readonly>
     <script>expiry.oninput=()=>{const d=expiry.value.replace(/\\D/g,"");expiry.value=d.slice(0,2)+" / "+d.slice(2)}</script>`,
   "/checkout": "<title>Checkout</title><label>Card <input></label>",
@@ -284,12 +284,22 @@ try {
   // One tap fills only a form he can see.
   for (const hidden of ["opacity:0", "position:absolute;left:-9999px"]) {
     await styled(hidden);
-    assert.deepEqual(await fillCard([number, expiry, code], false), []);
+    assert.deepEqual(await fillCard([number, expiry, code], false, () => true), []);
     assert.equal(await held(), ",,");
   }
   await styled("");
   await inTab(filled, 'void document.querySelector("iframe").scrollIntoView()');
-  assert.deepEqual(await fillCard([number, expiry, code], false), [
+  // Nor one covered by something else in its own page; its own label may lie over it.
+  await inTab(
+    frame,
+    `void document.body.insertAdjacentHTML("beforeend", '<p id="cover" style="position:fixed;inset:0;margin:0;background:#fff">Sale</p>')`
+  );
+  assert.deepEqual(await fillCard([number, expiry, code], false, () => true), []);
+  await inTab(frame, "cover.remove()");
+  // Nor anything once he left the screen.
+  await assert.rejects(fillCard([number], false, () => false), /he left/u);
+  assert.equal(await held(), ",,");
+  assert.deepEqual(await fillCard([number, expiry, code], false, () => true), [
     "number",
     "expiry",
     "code",
@@ -301,7 +311,7 @@ try {
     card: Parameters<typeof fillCard>[0][number]
   ): Promise<unknown[]> => {
     await inTab(frame, `void document.getElementById("${field}").focus()`);
-    const said = await fillCard([card], true);
+    const said = await fillCard([card], true, () => true);
     return [
       said,
       await inTab(frame, `document.getElementById("${field}").value`),

@@ -359,21 +359,30 @@ export const isBrowserHis = (): boolean =>
 
 /**
  * Types his card into a browser handed to him, never one an agent still has: into the fields the page names for it, or,
- * `isTapped`, its one part into the field he tapped. Which parts the page then holds.
+ * `isTapped`, its one part into the field he tapped. Which parts the page then holds. It stops once `mayGoOn` says no.
  */
 export const fillCard = async (
   parts: CardPart[],
-  isTapped: boolean
+  isTapped: boolean,
+  mayGoOn: () => boolean
 ): Promise<CardPart["part"][]> => {
+  const type = isTapped ? typeTapped : typeCard;
+  const failures: unknown[] = [];
   for (const { browser, isHis } of open.values()) {
     if (isHis) {
-      const filled = isTapped
-        ? await typeTapped(browser.send, parts)
-        : await typeCard(browser.send, parts);
-      if (filled.length > 0) {
-        return filled;
+      try {
+        const filled = await type(browser.send, parts, mayGoOn);
+        if (filled.length > 0) {
+          return filled;
+        }
+      } catch (error) {
+        // One he just closed: the other may be the shop's.
+        failures.push(error);
       }
     }
+  }
+  if (failures.length > 0) {
+    throw failures[0];
   }
   return [];
 };

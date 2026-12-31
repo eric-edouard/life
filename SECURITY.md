@@ -678,9 +678,10 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   never. "Fill card" on See my computer reads one card after that check and sends it over the Mac link to his computer
   (`POST /computer-screen/card`: the `phone` claim, his open view, an unlocked computer), which types it into Life's own
   browser once an agent handed it to him, and nowhere else. The page then sends it to whoever it belongs to: the shop or
-  its payment company. In one tap it goes only to the fields a secure page itself names as a card's, the number in his
-  sight and alone of its kind, the expiry and the code only on the same site as the number, the name also on the shop's
-  own page; else one part at a time, into the field he tapped. No keyboard, clipboard, agent, model, log, record or backup
+  its payment company. In one tap it goes only to the fields a secure page itself names as a card's, with nothing over
+  them: the number in his sight and alone of its kind, the expiry and the code only on the same origin as the number, the
+  name also on the shop's own page (these three may be further down the page); else one part at a time, into the field he
+  tapped. It stops within seconds, and as soon as he closes the screen. No keyboard, clipboard, agent, model, log, record or backup
   holds it, and no answer brings a value back. Life never presses Pay. **What remains:** the page he sees is trusted to be
   the shop's, and its own scripts read what is typed there, as in any browser; a program running as him on this Mac could
   read the browser's memory while it is open. Off: Delete in Settings → Security → Your Vault.

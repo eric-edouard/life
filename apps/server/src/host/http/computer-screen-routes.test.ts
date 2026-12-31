@@ -444,6 +444,9 @@ test("computer-screen-callers: an agent, another paired app, and his phone's own
       .status
   ).toBe(403);
   expect(
+    (await fetch(`${url}/card`, { body: "{}", headers, method: "POST" })).status
+  ).toBe(403);
+  expect(
     (await fetch(`${url}/clipboard`, { body: "{}", headers, method: "POST" }))
       .status
   ).toBe(403);
@@ -854,13 +857,21 @@ test("card: only the open view of an unlocked computer, whole valid parts, and n
   let isLocked = false;
   let isHis = false;
   let isBroken = false;
+  let mayStillType = (): boolean => false;
+  let letGo: (() => void) | undefined;
   const r = rig({
-    fillCard: (parts, isTapped) => {
+    fillCard: async (parts, isTapped, mayGoOn) => {
+      mayStillType = mayGoOn;
+      if (parts[0]?.part === "holder") {
+        await new Promise<void>((resolve) => {
+          letGo = resolve;
+        });
+      }
       if (isBroken) {
-        return Promise.reject(new Error("the page went away"));
+        throw new Error("the page went away");
       }
       typed.push({ isTapped, parts });
-      return Promise.resolve(parts.map((p) => p.part));
+      return parts.map((p) => p.part);
     },
     isBrowserHis: () => isHis,
     isLocked: () => Promise.resolve(isLocked),
@@ -920,8 +931,19 @@ test("card: only the open view of an unlocked computer, whole valid parts, and n
   isLocked = true;
   expect(await fill({ parts: [number], view: id })).toEqual([409, "locked"]);
   expect(typed).toHaveLength(2);
+  // One at a time, and nothing more is typed once he closes the screen.
+  [isBroken, isLocked] = [false, false];
+  const slow = fill({ parts: [{ part: "holder", value: "Ines" }], view: id });
+  while (letGo === undefined) {
+    await Bun.sleep(5);
+  }
+  expect(await fill({ parts: [number], view: id })).toEqual([409, "failed"]);
+  expect(mayStillType()).toBe(true);
   expect(await r.post({ batch: 1, end: true, view: id })).toBe(200);
   expect(await view.why()).toBe("closed");
+  expect(mayStillType()).toBe(false);
+  letGo();
+  expect(await slow).toEqual([200, '{"filled":["holder"]}']);
   await helperGone(r);
 });
 

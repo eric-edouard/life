@@ -316,6 +316,7 @@ struct ComputerScreenPage: View {
 
     /// Tells the computer, given the few seconds iOS leaves an app that goes.
     private func leave() {
+        cardFill.letGo()
         guard view.phase == .live || view.phase == .connecting else { return }
         let awake = Awake()
         awake.id = UIApplication.shared.beginBackgroundTask(withName: "computer screen end") { awake.end() }

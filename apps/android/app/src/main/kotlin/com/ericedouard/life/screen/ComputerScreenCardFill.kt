@@ -215,7 +215,7 @@ private fun ColumnScope.ComputerScreenCardParts(fill: ComputerScreenCardFill, sc
                     Modifier
                         .weight(1f)
                         .heightIn(min = MIN_TOUCH_TARGET_DP.dp)
-                        .clickable(role = Role.Button) { scope.launch { fill.put(kind)?.let(say) } },
+                        .clickable(enabled = fill.step != ComputerScreenCardFill.Step.Filling, role = Role.Button) { scope.launch { fill.put(kind)?.let(say) } },
                     contentAlignment = Alignment.Center,
                 ) {
                     BasicText(kind.label, style = body(brand.ink), maxLines = 1)
