@@ -16,7 +16,7 @@ test("the one offer opens settings only, and encryption settles it", async () =>
   await offerEncryption(off);
   expect(cards()).toHaveLength(1);
   const id = cards()[0]?.id;
-  if (!id) throw new Error("Missing offer");
+  if (id === undefined) throw new Error("Missing offer");
   await expect(answerSubmittedRequest(id, ["open_encryption"])).rejects.toThrow(
     "Open Encryption"
   );

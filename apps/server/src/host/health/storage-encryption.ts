@@ -53,7 +53,6 @@ export function originalMatches(
       original.dev === lstatSync(join(folder, ".."), { bigint: true }).dev &&
       Number.isSafeInteger(saved.swappedAt) &&
       saved.swappedAt > 0 &&
-      saved.opened !== undefined &&
       saved.boot !== saved.opened
     );
   } catch {
