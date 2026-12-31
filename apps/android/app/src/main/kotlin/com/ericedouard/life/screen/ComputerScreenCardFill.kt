@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -39,6 +39,7 @@ import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.MIN_TOUCH_TARGET_DP
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
+import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.small
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
@@ -208,7 +209,7 @@ private fun ColumnScope.ComputerScreenCardParts(fill: ComputerScreenCardFill, sc
             Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             style = small(brand.ink),
         )
-        Row(Modifier.fillMaxWidth()) {
+        FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = if (isLargeText) 2 else fill.byHand.size) {
             fill.byHand.forEach { kind ->
                 Box(
                     Modifier
