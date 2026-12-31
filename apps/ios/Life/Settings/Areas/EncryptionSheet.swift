@@ -1,3 +1,4 @@
+import LifeNavigation
 import LifeReadState
 import LifeTransport
 import LifeUI
@@ -50,7 +51,7 @@ struct EncryptionSheet: View {
     @Environment(\.scenePhase) private var phase
     @State private var password = ""
     @State private var target: PairedLife?
-    @State private var confirming: Int64?
+    @Environment(OutsideThreadDoor.self) private var door
     @State private var busy = false
     @State private var note: String?
 
@@ -73,7 +74,7 @@ struct EncryptionSheet: View {
                             "The original can still be read by anyone who copies it. Delete it once Life has restarted and made a new backup."
                         )
                         if let swap = state.swappedAt {
-                            Button("Delete original") { confirming = swap }.buttonStyle(.pill(.quiet))
+                            Button("Delete original") { confirm(swap) }.buttonStyle(.pill(.quiet))
                         }
                     }
                 } else if state.state == "encrypting" {
@@ -119,13 +120,16 @@ struct EncryptionSheet: View {
         .onAppear { target = life.pairedLife }
         .onChange(of: phase) { if phase == .background { password = "" } }
         .onDisappear { password = "" }
-        .confirmationDialog(
-            "Delete original? This can’t be undone.",
-            isPresented: Binding(
-                get: { confirming != nil }, set: { if !$0 { confirming = nil } }), titleVisibility: .visible,
-            presenting: confirming
-        ) { swap in Button("Delete original", role: .destructive) { submit(swap) } }
         .task(id: busy) { await followMove() }
+    }
+
+    private func confirm(_ swap: Int64) {
+        door.open(
+            .confirm(
+                .init(
+                    title: "Delete original?", message: "This can’t be undone.",
+                    action: "Delete original", isDestructive: true
+                ) { submit(swap) }), zoom: .system)
     }
 
     private func refresh() { Task { await life.refreshSettings() } }

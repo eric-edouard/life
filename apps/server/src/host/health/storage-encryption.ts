@@ -1,15 +1,15 @@
 import { existsSync, lstatSync } from "node:fs";
 import { join } from "node:path";
 
-import { realTime } from "../../core/clock";
+import { DAY, realTime } from "../../core/clock";
 import { readJson } from "../../core/files";
 import { STORAGE_CONTROL_DIR } from "../../core/host-update-dir";
 import { MACHINE_DIR } from "../../core/platform";
-import { canUseMacStorage, currentBoot } from "../platform/mac-storage";
 import {
   readStorageEncryptionStatus,
   storageEncryptionEligibilityOf,
-} from "../platform/storage-encryption-windows";
+} from "../platform/host-platform";
+import { canUseMacStorage, currentBoot } from "../platform/mac-storage";
 import { readStorageEncryptionEligibility } from "./storage-encryption-gate";
 
 export const controlRecord = <T>(name: string) =>
@@ -93,7 +93,7 @@ export function readEncryption() {
     };
   }
   const gate = storageEncryptionEligibilityOf(
-    readStorageEncryptionEligibility({ after: realTime() - 86_400_000 })
+    readStorageEncryptionEligibility({ after: realTime() - DAY })
   );
   return {
     mac,

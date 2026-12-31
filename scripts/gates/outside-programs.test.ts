@@ -14,6 +14,11 @@ const PROGRAMS: Record<
   { from: "Life ships it" | "macOS" | "optional" | "the system"; lost?: string }
 > = {
   afconvert: { from: "macOS", lost: "nothing: ffmpeg comes first" },
+  diskutil: { from: "macOS", lost: "approval of Mac folder encryption" },
+  sysctl: {
+    from: "macOS",
+    lost: "proof of a restart before deleting the original",
+  },
   ffmpeg: { from: "Life ships it" },
   git: { from: "Life ships it" },
   "llama-server": { from: "Life ships it" },

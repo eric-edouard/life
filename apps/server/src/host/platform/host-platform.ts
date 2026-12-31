@@ -20,4 +20,5 @@ export {
   encryptPathsIfWindowsEncrypted,
   readStorageEncryptionStatus,
   runWindowsStorageEncryption,
+  storageEncryptionEligibilityOf,
 } from "./storage-encryption-windows";

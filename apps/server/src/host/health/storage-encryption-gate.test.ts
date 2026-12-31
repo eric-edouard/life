@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { writeJson } from "../../core/files";
 import { readOrCreateHostId } from "../../core/host-lease";
 import { readSettings, setSettings } from "../../core/settings";
-import { storageEncryptionEligibilityOf } from "../platform/storage-encryption-windows";
+import { storageEncryptionEligibilityOf } from "../platform/host-platform";
 import { BACKUP_STATUS } from "./backup-status";
 import {
   hasLocalVoiceRecordings,

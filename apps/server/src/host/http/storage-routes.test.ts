@@ -3,7 +3,10 @@ import { expect, spyOn, test } from "bun:test";
 import { Hono } from "hono";
 
 import { withAdminLock } from "../acts/admin-by-his-word";
-import { approvalVolumeOf, lineOf } from "../acts/encrypt-by-his-word";
+import {
+  approvalVolumeOf,
+  storageMountLineOf,
+} from "../acts/encrypt-by-his-word";
 import * as macLink from "../connector/mac-link";
 import type { Failure } from "../health/storage-encryption";
 import type { Admitted } from "./auth";
@@ -68,8 +71,10 @@ test("only owner apps on the Mac link can ask; approval follows the token", asyn
 
 test("only a UUID can enter the fixed line, and a failure releases the shared admin lock", async () => {
   const uuid = crypto.randomUUID();
-  expect(lineOf(uuid)).toBe(`UUID=${uuid} none apfs rw,noauto,nobrowse`);
-  expect(lineOf(`${uuid}'`)).toBeUndefined();
+  expect(storageMountLineOf(uuid)).toBe(
+    `UUID=${uuid} none apfs rw,noauto,nobrowse`
+  );
+  expect(storageMountLineOf(`${uuid}'`)).toBeUndefined();
   await expect(
     withAdminLock(() => withAdminLock(() => Promise.resolve(false)))
   ).rejects.toThrow();

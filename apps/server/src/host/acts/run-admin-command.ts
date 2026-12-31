@@ -151,18 +151,17 @@ export const checkAdminPassword = async (
 export const runAdminCommand = async (
   command: readonly string[],
   password: string,
-  options: SudoOptions = {}
+  options: SudoOptions & { commandTimeoutMs?: number } = {}
 ): Promise<{
   exitCode?: number;
   lastLine: string;
   output: string;
   result: "done" | "failed";
 }> => {
-  const { exitCode, output } = await callSudo(
-    ["--", ...command],
-    password,
-    options
-  );
+  const { exitCode, output } = await callSudo(["--", ...command], password, {
+    ...options,
+    giveUpMs: options.commandTimeoutMs,
+  });
   return {
     ...(exitCode === null ? {} : { exitCode }),
     lastLine: output.trimEnd().split("\n").at(-1)?.trim() ?? "",

@@ -41,7 +41,7 @@ function publish(
   }
 }
 
-export function lineOf(uuid: string) {
+export function storageMountLineOf(uuid: string) {
   if (!z.guid().safeParse(uuid).success) return undefined;
   return `UUID=${uuid} none apfs rw,noauto,nobrowse`;
 }
@@ -58,7 +58,7 @@ export function approvalVolumeOf(id: string, record: unknown) {
 }
 
 async function approve(id: string, uuid: string, password: string) {
-  const line = lineOf(uuid);
+  const line = storageMountLineOf(uuid);
   if (line === undefined) return false;
   const disk = Bun.spawn(["/usr/sbin/diskutil", "info", "-plist", uuid], {
     stdout: "pipe",
@@ -81,7 +81,7 @@ echo '${line}' >> /etc/fstab`;
   return (
     (
       await runAdminCommand(["/bin/sh", "-c", script], password, {
-        giveUpMs: 20_000,
+        commandTimeoutMs: 20_000,
       })
     ).result === "done"
   );
