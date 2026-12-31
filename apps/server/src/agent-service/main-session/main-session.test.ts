@@ -34,7 +34,7 @@ import {
 } from "../../memory/owner-requests/owner-request-pages";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { LEDGER } from "../../memory/store/memory-paths";
-import * as connections from "../../memory/units/not-connected";
+import * as connections from "../../memory/units/sources";
 import { readToldLife } from "../../memory/units/told-life";
 import { readOwnerName } from "../../models/prompt-parts";
 import type { AgentChange } from "../../records/registered-agent";

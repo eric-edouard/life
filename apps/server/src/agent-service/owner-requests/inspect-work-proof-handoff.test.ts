@@ -75,7 +75,7 @@ import { submitAgentRequest } from "./owner-request-asks";
 import { resolveReviewFilesForTurn } from "./owner-request-review-files";
 
 // Synthetic end-to-end coverage for "Inspect the work before deciding" (plan/2026-12-24-conversation-requests.md):
-// - Amended two-sided design (keep_picture + direct path + revision + worker finish + storage cleanup)
+// - Amended two-sided design (keep_file + direct path + revision + worker finish + storage cleanup)
 // - Revised multi-page PDF agreement (direct PDF + revision + worker finish + storage cleanup)
 // - Cross-device stale actions, tampered/deleted proof bytes, offline retry/restore, correction notes
 // - Unauthorized files, pasted hashes, arbitrary paths, reads-only turns, paired agents, unheld-picture refusal
@@ -152,7 +152,7 @@ const fetchAskFile = async (id: string, authorization?: string) =>
 
 const keepPictureByWorker = async (workerId: string, path: string) => {
   const raw = Answer.parse(
-    resultOf(await callAgentToolOf(t, workerId, "keep_picture", { path }))
+    resultOf(await callAgentToolOf(t, workerId, "keep_file", { path }))
   );
   expect(raw.isError).toBe(false);
   const text = raw.content[0]?.text ?? "";
@@ -215,7 +215,7 @@ afterEach(() => {
   rmSync(folder, { force: true, recursive: true });
 });
 
-test("amended two-sided design: keep_picture + direct attachment, atomic revision, survives worker finish and storage cleanup, never infers consent", async () => {
+test("amended two-sided design: keep_file + direct attachment, atomic revision, survives worker finish and storage cleanup, never infers consent", async () => {
   const matter = matterView("matter_flyer_01", ["obs_flyer_01"]);
   await withMatters([matter], async () => {
     const { assignment, workerId } = setupOpenWorker(
@@ -229,7 +229,7 @@ test("amended two-sided design: keep_picture + direct attachment, atomic revisio
     const backV1Path = writeAsset("back-v1.png", backV1Bytes);
     const backV2Path = writeAsset("back-v2.png", backV2Bytes);
 
-    // 1. Worker keeps front via keep_picture, attaches front by kept id and back v1 by local path.
+    // 1. Worker keeps front via keep_file, attaches front by kept id and back v1 by local path.
     //    Linking life:file:<frontId> in context is refused because GET /files/:id 404s review-only files.
     const frontId = await keepPictureByWorker(workerId, frontPath);
     await expect(

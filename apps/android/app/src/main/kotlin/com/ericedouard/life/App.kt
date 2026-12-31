@@ -1420,14 +1420,17 @@ class App(application: Application) : AndroidViewModel(application) {
     }
 }
 
-/** File IDs shown in `entries`: both sent attachments and A086 made pictures referenced in `LifeBlock.Pictures`. */
+/** File IDs shown in `entries`: sent attachments, and the files and pictures its answers show. */
 internal fun keptFileIds(entries: List<ThreadEntry>): Set<String> = buildSet {
     for (entry in entries) {
         for (file in entry.files) add(file.id)
         val answer = entry.answer ?: continue
         for (part in AnswerPart.of(answer)) {
-            val pics = (part as? AnswerPart.Block)?.block as? LifeBlock.Pictures ?: continue
-            for (ref in pics.refs) ThreadFile.madePicture(ref)?.id?.let(::add)
+            when (val block = (part as? AnswerPart.Block)?.block) {
+                is LifeBlock.Files -> for (file in block.files) add(file.id)
+                is LifeBlock.Pictures -> for (ref in block.refs) ThreadFile.madePicture(ref)?.id?.let(::add)
+                else -> Unit
+            }
         }
     }
 }

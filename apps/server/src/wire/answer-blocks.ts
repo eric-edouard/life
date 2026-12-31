@@ -9,7 +9,7 @@ import { SETTING_DEFINITIONS } from "./settings/setting-definitions";
 // grammar (`parseRef`). No style, and nothing in a block acts but Life's own items.
 
 /** The catalog's version: the phone says which it draws (`MainSessionAsk.catalog`); a kind newer than that is dropped. */
-const CATALOG = 7;
+const CATALOG = 8;
 
 /** A phone number's allowed characters; dialable when it holds 7 to 15 digits. */
 const PHONE_NUMBER = /^\+?[\d\s().-]+$/;
@@ -22,6 +22,14 @@ const hasDialableDigits = (number: string) => {
 export const VISUAL_HTML_MAX_BYTES = 64_000;
 export const VISUAL_FALLBACK_MAX_BYTES = 1_000;
 const VISUAL_REFS_MAX = 20;
+
+/** A file's name as his phone saves it: no folder in it. */
+const FileName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(255)
+  .regex(/^[^/\\\p{Cc}]+$/u);
 
 const LIFE = "life:";
 /** A ref written `life:<ref>`; one written bare, as `read_pending_owner_requests` gives an ask's `ref`, is taken as the same ref. */
@@ -217,6 +225,26 @@ export const BLOCKS = {
     guide:
       'one or several phone contacts to call instead of Markdown `tel:` links: `{name, number, kind?, ref?}` or `{contacts: [...]}` (1 to 8), `kind` `"person"` (default) or `"organization"`, optional `ref` (`life:person:…`) when resolved in Life; the phone dials only on an explicit tap',
     since: 6,
+  },
+  /** Files an agent made or found for him, each opened and shared from its own page. */
+  files: {
+    body: z
+      .array(
+        z
+          .object({
+            file: z.string().regex(/^file_[0-9a-f]{64}$/),
+            name: FileName,
+            size: z.int().min(0).optional(),
+            type: z.string().max(200).optional(),
+          })
+          .strict()
+      )
+      .min(1)
+      .max(10),
+    example: [{ file: `file_${"0a".repeat(32)}`, name: "Rent 2026.xlsx" }],
+    guide:
+      "a document, spreadsheet or any file but an image, made or found for him, that he opens and shares on his phone: 1 to 10 of `{file, name}`, exactly as `keep_file` gives them; a path on this computer opens nothing there",
+    since: 8,
   },
   /** Things that wait: asks, matters, their steps, his reminders, drawn live in their states. */
   items: {
@@ -459,6 +487,25 @@ export type VisualBody = z.infer<(typeof BLOCKS)["visual"]["body"]>;
 export const visualOf = (b: AnswerBlock): VisualBody | undefined =>
   b.kind === "visual" ? BLOCKS.visual.body.safeParse(b.body).data : undefined;
 
+/** A files block's body as checked. */
+export type FilesBody = z.infer<(typeof BLOCKS)["files"]["body"]>;
+
+/** A checked block's files, if it is a files block. */
+export const filesOf = (b: AnswerBlock): FilesBody | undefined =>
+  b.kind === "files" ? BLOCKS.files.body.safeParse(b.body).data : undefined;
+
+/** The names in a `files` fence his app can't draw, so he still learns what was made. */
+export function fileNamesOf({ json }: FencedBlock): string {
+  try {
+    const { data } = z
+      .array(z.object({ name: FileName }))
+      .safeParse(JSON.parse(json));
+    return (data ?? []).map((f) => `- ${f.name}`).join("\n");
+  } catch {
+    return "";
+  }
+}
+
 /** A question block's body as checked. */
 export type QuestionBody = z.infer<(typeof BLOCKS)["question"]["body"]>;
 
@@ -525,6 +572,9 @@ export function blockRefsOf(b: AnswerBlock): string[] {
   }
   if (b.kind === "visual") {
     return (visualOf(b)?.refs ?? []).map((r) => r.slice(LIFE.length));
+  }
+  if (b.kind === "files") {
+    return (filesOf(b) ?? []).map((f) => `file:${f.file}`);
   }
   if (b.kind === "contact") {
     return (contactOf(b)?.contacts ?? []).flatMap((c) =>
