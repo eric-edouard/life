@@ -28,11 +28,11 @@ data class GoogleAccount(
     val removal: String,
 )
 
-/** The computer may ask Google whether each account still works. */
+/** Both go over the Mac link alone (`isSecret`). The computer may ask Google whether each account still works. */
 private const val GOOGLE_SECONDS = 60L
 
-suspend fun LifeAPI.readGoogleAccounts(): GoogleAccounts = readable(phoneOnly("/google-accounts", null, GOOGLE_SECONDS))
+suspend fun LifeAPI.readGoogleAccounts(): GoogleAccounts = readable(phoneOnly("/google-accounts", null, GOOGLE_SECONDS, isSecret = true))
 
 suspend fun LifeAPI.removeGoogleAccount(address: String) {
-    phoneOnly("/google-accounts/remove", buildJsonObject { put("address", address) }, GOOGLE_SECONDS)
+    phoneOnly("/google-accounts/remove", buildJsonObject { put("address", address) }, GOOGLE_SECONDS, isSecret = true)
 }

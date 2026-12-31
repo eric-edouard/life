@@ -144,6 +144,8 @@ struct GoogleAccountPage: View {
             // Unread, the page stays as the list showed it.
             do {
                 latest = try await settingsActions.readGoogleAccounts().accounts.first { $0.address == account.address }
+                // Gone from the list: it was removed elsewhere.
+                isRemoved = latest == nil
             } catch { return }
         }
     }
@@ -163,6 +165,7 @@ struct GoogleAccountPage: View {
     }
 
     private func remove() {
+        guard !isRemoving else { return }
         (isRemoving, failure) = (true, nil)
         Task {
             do {

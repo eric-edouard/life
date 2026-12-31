@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 
-import type { GoogleAccount } from "../../core/gog";
+import {
+  type GoogleAccount,
+  recordGoogleConsentRevision,
+} from "../../core/gog";
 import { setSettings, settings } from "../../core/settings";
 import {
   googleAccountShownOf,
@@ -162,4 +165,22 @@ test("google-accounts-remove-again: a removal that stopped halfway finishes", as
   await removeGoogleAccount(NORA, run);
   expect(removed).toEqual([]);
   expect(settings().todoList).toBeUndefined();
+});
+
+test("google-accounts-try-again: a failed read asks once and is said; the next one asks again", async () => {
+  recordGoogleConsentRevision();
+  const failing = gog([NORA], "list");
+  let calls = 0;
+  await expect(
+    readGoogleAccountsShown((cmd) => {
+      calls += 1;
+      return failing.run(cmd);
+    })
+  ).rejects.toThrow("couldn’t check");
+  expect(calls).toBe(1);
+  // Within the minutes the failed answer is kept, and with no account at all.
+  expect((await readGoogleAccountsShown(gog([NORA]).run)).summary).toBe(
+    "1 account"
+  );
+  expect((await readGoogleAccountsShown(gog([]).run)).summary).toBe("None yet");
 });

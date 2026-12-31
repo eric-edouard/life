@@ -153,12 +153,12 @@ const summaryOf = (accounts: readonly GoogleAccountShown[]) => {
 export async function readGoogleAccountsShown(
   run?: GogRunner
 ): Promise<GoogleAccountsShown> {
-  const last = await readGoogleAccounts(run);
-  // A failed read stays cached for minutes: his "Try again" asks again.
-  const held = wasLastAccountsReadFailed()
+  // A failed read stays cached for minutes: his "Try again" asks again, once.
+  const hadFailed = wasLastAccountsReadFailed();
+  const held = hadFailed
     ? await readGoogleAccountsAfresh(run)
-    : last;
-  if (held === undefined) {
+    : await readGoogleAccounts(run);
+  if (held === undefined || (!hadFailed && wasLastAccountsReadFailed())) {
     throw new Error(UNREAD);
   }
   const short =

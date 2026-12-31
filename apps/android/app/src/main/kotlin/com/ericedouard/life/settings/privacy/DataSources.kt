@@ -359,10 +359,14 @@ data class GoogleAccountPage(val account: GoogleAccount) : SettingsPlace {
         var isRemoving by remember { mutableStateOf(false) }
         var isRemoved by remember { mutableStateOf(false) }
         var failure by remember { mutableStateOf<String?>(null) }
-        // Read again after a sign-in from here; unread, the page stays as the list showed it.
-        val now = google.shown?.accounts?.firstOrNull { it.address == account.address } ?: account
+        // Unread, the page stays as the list showed it. Gone from the list, it was removed elsewhere.
+        WhileInFront { if (!isRemoved && !isRemoving) google.read() }
+        val latest = google.shown?.accounts?.firstOrNull { it.address == account.address }
+        val now = latest ?: account
+        val isGone = isRemoved || (google.shown != null && latest == null)
 
         fun remove() {
+            if (isRemoving) return
             isRemoving = true
             failure = null
             scope.launch {
@@ -381,7 +385,7 @@ data class GoogleAccountPage(val account: GoogleAccount) : SettingsPlace {
 
         PageFrame(app, "Google account", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Privacy)) }) { padding ->
             SettingsColumn(padding) {
-                if (isRemoved) {
+                if (isGone) {
                     Said("${account.address} is removed", isLarge = true)
                     Said("What Life already remembers stays.")
                 } else {
