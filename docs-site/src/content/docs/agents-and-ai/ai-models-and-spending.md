@@ -28,7 +28,7 @@ Pick your main AI in **Settings**, **AI usage**, or fine-tune roles in **Setting
 | **AI by project** | Which AI account and model a life area or project starts on, and which accounts may be handed its work |
 | **Backup AI** | Account Ask Life can continue on when its usual account reaches its usage limit; chosen on the computer |
 
-With OpenRouter, you can also pick another model for the memory from the list of models that fit. Automatic recommendations use only verified zero-retention hosts; if those hosts are unavailable, automatic selection waits without counting a backfill failure.
+With OpenRouter, you can also pick another model for the memory from the list of models that fit. Automatic recommendations use only hosts that OpenRouter lists for zero retention. If those hosts are unavailable, automatic selection waits without counting a backfill failure.
 
 You can also change Ask Life's AI provider, model and thinking effort inline from the pill at the top of the **Life** tab.
 
@@ -47,7 +47,7 @@ Spending limits apply to pay-per-use accounts such as OpenRouter. Claude and Cha
 
 - Reads: Redacted text from your sources, memory, questions and files agents open.
 - Stored: Daily spending totals and API keys stay on your computer unencrypted. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
-- Leaves your computer: Text and files go to your chosen AI provider. On OpenRouter, Life asks for hosts that keep nothing. If you accept a model marked **May keep a copy** or **Couldn’t check**, its host may keep your data. See [What leaves your computer](../privacy-and-security/what-leaves-your-computer.md).
+- Leaves your computer: Text and files go to your chosen AI provider. On OpenRouter, Life asks for hosts that report no routine storage. If you accept a model marked **May keep a copy** or **Couldn’t check**, its host may keep your data. See [What leaves your computer](../privacy-and-security/what-leaves-your-computer.md).
 - Who approves: You choose providers, set limits and approve continuing past a task stop on a card.
 - Turn it off: Switch providers, lower **Spending limit**, or switch off **Automatic work** in **Settings**, **Automation**, **Agents and apps**.
 - Limits: Redaction strips payment card numbers, IBANs and labelled secrets, not general private text, images, PDFs or files an agent opens. Subscriptions do not count toward **Spending limit**.

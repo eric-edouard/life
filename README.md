@@ -141,7 +141,8 @@ and PDF pages, location and health information. You don’t have to ask a questi
 - **Claude or ChatGPT** receives that content under the terms of your account.
 - **OpenRouter** also receives the content and forwards it to the selected model host. Life prefers hosts
   that report zero retention and suggests alternatives when a model may keep a copy. Using such a model
-  requires your approval. Zero retention limits storage after processing. The provider still sees the request.
+  requires your approval. [Zero retention](https://openrouter.ai/docs/guides/features/zdr) means no routine storage after processing.
+OpenRouter and the host still see the request. OpenRouter may keep flagged content for review or legal reasons. See [AI privacy](SECURITY.md#what-leaves-the-mac).
 - **Choosing AI during first setup** enables agents with Full Access. **Draft my replies** is on
   by default. Switch it off before choosing a provider to skip automatic drafts.
   Your agent’s provider can process the chat and related records before you see a draft. Sending that

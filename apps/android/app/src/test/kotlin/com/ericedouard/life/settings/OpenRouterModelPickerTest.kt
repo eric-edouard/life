@@ -200,8 +200,8 @@ class OpenRouterModelPickerTest {
     }
 
     @Test fun copyTalkBackAndAcceptsRetentionFollowContract() {
-        assertEquals("Keeps nothing" to "Your words are gone once it answers.", retentionCopy(OpenRouterRetention.Nothing))
-        assertEquals("May keep a copy" to "Its safety checks can keep messages they flag.", retentionCopy(OpenRouterRetention.Flagged))
+        assertEquals("Not normally stored" to "Prompts and replies aren’t normally stored after processing. Content flagged as possible child sexual abuse material may be kept for review, reporting or legal obligations.", retentionCopy(OpenRouterRetention.Nothing))
+        assertEquals("May keep a copy" to "The company running it may keep any message to check for abuse.", retentionCopy(OpenRouterRetention.Flagged))
         assertEquals("May keep a copy" to "The company running it can hold on to what Life sends.", retentionCopy(OpenRouterRetention.NoPromise))
         assertEquals("Couldn’t check", retentionCopy(OpenRouterRetention.Unknown).first)
 
@@ -242,7 +242,7 @@ class OpenRouterModelPickerTest {
             """{"key":"engine","label":"Memory AI","section":"ai","control":{"kind":"pills"},"default":"openrouter","value":"openrouter","isChanged":false,
                 "choices":[{"label":"OpenRouter","value":"openrouter"},{"label":"Claude","value":"claude"}]}""",
         )
-        assertEquals("Recommended. Keeps nothing. Pay as you go.", memoryChoices(setting, OpenRouterRetention.Nothing, isRecommendedModel = true).first().terms)
+        assertEquals("Recommended. Not normally stored. Pay as you go.", memoryChoices(setting, OpenRouterRetention.Nothing, isRecommendedModel = true).first().terms)
         assertEquals("May keep a copy. Pay as you go.", memoryChoices(setting, OpenRouterRetention.NoPromise, isRecommendedModel = false).first().terms)
         assertEquals("Couldn’t check what it keeps. Pay as you go.", memoryChoices(setting, OpenRouterRetention.Unknown, isRecommendedModel = false).first().terms)
         assertEquals("Depends on the model. Pay as you go.", memoryChoices(setting, null).first().terms)
@@ -275,7 +275,7 @@ class OpenRouterModelPickerTest {
         val openRouterRecipient = DataRecipient.all(view, null) { it.value }.recipients.first { it.id == "memory" }
         assertEquals("May keep a copy", DataRecipient.dataKept(openRouterRecipient, view) { it.value })
         assertEquals("Depends on the model", AiCatalog.dataKeptOf("openrouter"))
-        assertEquals("None", AiCatalog.dataKeptOf("openrouter", OpenRouterRetention.Nothing))
+        assertEquals("Not normally stored", AiCatalog.dataKeptOf("openrouter", OpenRouterRetention.Nothing))
     }
 
     private val life = FakeLife()
@@ -325,7 +325,7 @@ class OpenRouterModelPickerTest {
         assertEquals("anthropic/opus", useArgs["acceptsRetention"]?.jsonPrimitive?.content)
         assertEquals("openrouter.model", useArgs["changes"]!!.jsonArray.single().jsonObject["key"]!!.jsonPrimitive.content)
 
-        // Switching to a keeps-nothing model sends no acceptsRetention.
+        // Switching to a zero-retention model sends no acceptsRetention.
         model.change(model.view!!.setting("openrouter.model")!!, JsonPrimitive("deepseek/flash"), isConfirmed = false, acceptsRetention = null)
         coroutineContext.job.children.forEach { it.join() }
 

@@ -128,12 +128,12 @@ internal fun agentOpenRouterOptions(
     AgentOpenRouterOption(modelId = option.modelId, catalog = model)
 }
 
-/** Models that keep nothing come first in each group, preserving order within each half. */
+/** Models that report no routine storage come first in each group, preserving order within each half. */
 internal fun orderNoRetentionFirst(models: List<OpenRouterCatalogModel>): List<OpenRouterCatalogModel> =
     models.filter { it.retention == OpenRouterRetention.Nothing } +
         models.filter { it.retention != OpenRouterRetention.Nothing }
 
-/** One gentle alternative for a marked model: same tier, keeps nothing, same maker first, then nearest price. */
+/** One gentle alternative for a marked model: same tier, reports no routine storage, same maker first, then nearest price. */
 internal fun suggestedAlternative(
     model: OpenRouterCatalogModel,
     models: List<OpenRouterCatalogModel>,
@@ -154,21 +154,21 @@ internal fun suggestedAlternative(
 
 /** Retention statement on a model's detail page. */
 internal fun retentionCopy(retention: OpenRouterRetention): Pair<String, String> = when (retention) {
-    OpenRouterRetention.Nothing -> "Keeps nothing" to "Your words are gone once it answers."
-    OpenRouterRetention.Flagged -> "May keep a copy" to "Its safety checks can keep messages they flag."
+    OpenRouterRetention.Nothing -> "Not normally stored" to "Prompts and replies aren’t normally stored after processing. Content flagged as possible child sexual abuse material may be kept for review, reporting or legal obligations."
+    OpenRouterRetention.Flagged -> "May keep a copy" to "The company running it may keep any message to check for abuse."
     OpenRouterRetention.NoPromise -> "May keep a copy" to "The company running it can hold on to what Life sends."
     OpenRouterRetention.Unknown -> "Couldn’t check" to "Life couldn’t check whether this model keeps a copy."
 }
 
 /** One plain TalkBack sentence for the retention picture; null when retention is unknown (no picture shown). */
 internal fun retentionPictureSpoken(retention: OpenRouterRetention): String? = when (retention) {
-    OpenRouterRetention.Nothing -> "While it works, your words are there. After it answers, they are gone."
+    OpenRouterRetention.Nothing -> "While it works, your words are there. After it answers, they aren’t normally stored."
     OpenRouterRetention.Flagged, OpenRouterRetention.NoPromise ->
         "While it works, your words are there. After it answers, a copy may stay."
     OpenRouterRetention.Unknown -> null
 }
 
-/** Row mark under a model's price; null for models that keep nothing. */
+/** Row mark under a model's price; null for models that report no routine storage. */
 internal fun rowMark(retention: OpenRouterRetention): String? = when (retention) {
     OpenRouterRetention.Nothing -> null
     OpenRouterRetention.Flagged, OpenRouterRetention.NoPromise -> "May keep a copy"
@@ -301,7 +301,7 @@ internal fun OpenRouterModelPickerDialog(
                     RoundIconButton(R.drawable.ic_close, "Close", onDismiss)
                 }
                 BasicText(
-                    "Models keep nothing you send, unless marked.",
+                    "What you send isn’t normally stored. Some models are marked “May keep a copy”.",
                     Modifier.padding(start = 4.dp, top = 4.dp, bottom = 14.dp),
                     style = small(brand.muted).copy(fontSize = 15.sp),
                 )
@@ -516,7 +516,7 @@ private fun OpenRouterModelDetail(
             if (alternative != null) {
                 Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     BasicText(
-                        "Also strong, keeps nothing",
+                        "Also strong, not normally stored",
                         Modifier.padding(start = 4.dp).semantics { heading() },
                         style = small(brand.muted).copy(fontWeight = FontWeight.SemiBold),
                     )

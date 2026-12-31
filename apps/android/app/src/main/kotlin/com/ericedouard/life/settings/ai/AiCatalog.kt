@@ -47,13 +47,13 @@ object AiCatalog {
     }
 
     fun termsKeptOf(retention: OpenRouterRetention): String = when (retention) {
-        OpenRouterRetention.Nothing -> "Keeps nothing"
+        OpenRouterRetention.Nothing -> "Not normally stored"
         OpenRouterRetention.Flagged, OpenRouterRetention.NoPromise -> "May keep a copy"
         OpenRouterRetention.Unknown -> "Couldn’t check what it keeps"
     }
 
     fun dataKeptOf(retention: OpenRouterRetention): String = when (retention) {
-        OpenRouterRetention.Nothing -> "None"
+        OpenRouterRetention.Nothing -> "Not normally stored"
         OpenRouterRetention.Flagged, OpenRouterRetention.NoPromise -> "May keep a copy"
         OpenRouterRetention.Unknown -> "Couldn’t check"
     }

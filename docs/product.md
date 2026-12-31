@@ -835,8 +835,8 @@ Turning Agent service, Backup or Connector off pauses the service and keeps its 
 
 Automation's Agents lists who works for him, those at work first, each on the mark of the AI it runs on, ringed while it is not stopped, with what it is on now. One opens over the page: its AI, model and thinking effort, and Stop, which asks first, or Start again.
 
-In Memory AI and Agent AI, OpenRouter models marked “May keep a copy” explain whether safety checks may keep
-flagged messages or the host makes no promise. Choosing the model accepts this for memory and agents. If the
+In Memory AI and Agent AI, OpenRouter models marked “May keep a copy” explain whether the host may keep
+any message to check for abuse or the host makes no promise. Choosing the model accepts this for memory and agents. If the
 promise changes, Life stops using it and offers “Keep using it” or “Choose another”. When Life cannot check, it
 tries again. Ask Life keeps interrupted questions for Continue.
 

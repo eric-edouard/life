@@ -157,7 +157,7 @@ test("the OpenRouter setup card describes full coverage and the model mark", () 
   expect(openrouter?.name).toBe("OpenRouter");
   expect(openrouter?.line).toContain("Runs everything, no plan needed");
   expect(openrouter?.line).toContain(
-    "Models keep nothing you send, unless marked."
+    "What you send isn’t normally stored. Some models are marked “May keep a copy”."
   );
 });
 

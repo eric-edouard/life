@@ -129,7 +129,7 @@ struct MemoryAIPage: View {
                     facts: [("Data kept", terms.dataKept), ("Price", terms.price)])
             }
             if shown.text == "openrouter", retention == .nothing {
-                SettingsNoteLine(text: "Your words are gone once it answers.")
+                SettingsNoteLine(text: "Your words aren’t normally stored after it answers.")
             }
         }
     }

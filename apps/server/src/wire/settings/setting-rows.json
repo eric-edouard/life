@@ -1419,7 +1419,7 @@
       "what": "Which OpenRouter model builds your memory and summarizes recordings.",
       "effect": "Changes the model used for background memory steps and voice summaries. Evaluation baselines stay pinned to DeepSeek Flash.",
       "default": "DeepSeek V4.1 Flash (tested with Life, best value).",
-      "note": "Models keep nothing you send, unless marked. Choosing a marked model allows it to keep a copy for memory and agents."
+      "note": "What you send isn’t normally stored. Some models are marked “May keep a copy”. Choosing a marked model allows it to keep a copy for memory and agents."
     },
     "default": null
   },
@@ -1447,7 +1447,7 @@
       "what": "How Life picks who runs your OpenRouter model.",
       "effect": "Balanced weighs accuracy and price. Cheapest puts price first. Fastest puts speed first.",
       "default": "Balanced.",
-      "note": "Life always prefers a host that keeps nothing."
+      "note": "Life prefers hosts that report no routine storage."
     },
     "default": "balanced"
   },

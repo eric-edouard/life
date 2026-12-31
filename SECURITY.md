@@ -77,8 +77,7 @@ separate controls. See [What leaves the Mac](#what-leaves-the-mac).
 
 With OpenRouter, the model picker suggests a zero-retention alternative when available. Life checks
 the model host’s reported policy and any required acceptance again before sending. If the policy changes,
-Life can pause the model and ask again. OpenRouter and the host process the request even with zero
-retention. Life cannot verify what a provider stores internally. [Isolated](#agents) limits computer access.
+Life can pause the model and ask again. Under [OpenRouter’s zero data retention policy](https://openrouter.ai/docs/guides/features/zdr), OpenRouter and the model host process your request. Prompts and replies aren’t normally stored afterward. OpenRouter may keep content flagged as possible child sexual abuse material for review, reporting or legal preservation. Life cannot verify what a provider stores internally. [Isolated](#agents) limits computer access.
 
 Model calls that read his data run with no tools and no instruction files, and return JSON checked by schemas, with
 every quote checked against its source. The text goes to the provider the owner chose (his subscriptions, or
@@ -622,8 +621,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 - OpenRouter memory and agents use the model he chooses. Life pins the hosts, disables fallback and denies data
   collection on every request. It uses only hosts explicitly marked `safety_retention: false` when listed, with
   `zdr: true`. If those hosts are down, automatic selection waits without counting a backfill failure.
-  Otherwise a host may keep flagged messages for safety
-  checks or make no promise at all. Only his tap accepting that model permits this, across memory and agents.
+  Other hosts may keep even unflagged messages to check for abuse or make no retention promise at all. Only his tap accepting that model permits this, across memory and agents.
   Without it Life pauses before sending his words. A changed promise triggers the same check. A refusal or credit
   error never forwards the request to another provider. If a saved provider is unavailable, the affected
   memory or history work waits for a replacement in Settings without spending tries. Past calendar sync,

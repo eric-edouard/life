@@ -9,7 +9,7 @@ PRs: #6213 (reused as the first change)
 
 The owner's decision (28 Dec 2026): the person chooses any OpenRouter model, whether or not its hosts promise zero
 retention. Life makes the difference clear in the model selector and suggests an alternative. It never blocks or warns twice.
-This replaces the rule "OpenRouter only on hosts it lists as keeping no data" (8 Nov 2026) and the block on Anthropic and OpenAI hosts.
+This replaces the rule limiting OpenRouter to hosts listed for zero retention (8 Nov 2026) and the block on Anthropic and OpenAI hosts.
 
 Done when: Claude Opus 5.6 can be picked for memory and for agents on iPhone and Android, shows "May keep a copy", and answers;
 an unmarked model never reaches a host without an explicit no-retention promise found in the catalog.
@@ -17,7 +17,7 @@ an unmarked model never reaches a host without an explicit no-retention promise 
 ## Facts checked (28 Dec 2026, live)
 
 - `GET /api/v1/endpoints/zdr` (public, no key) lists model and host with `safety_retention`. No row: no promise. `/models/<id>/endpoints` carries no retention field.
-- 189 listed models fit Life's needs once `~` aliases, `:batch` and `:free` are left out: 110 have a host that keeps nothing, 25 only hosts with `safety_retention: true`, 54 no row.
+- 189 listed models fit Life's needs once `~` aliases, `:batch` and `:free` are left out: 110 have a host that reports no routine storage, 25 only hosts with `safety_retention: true`, 54 no row.
 - `zdr: true` alone still reached Google for a model whose only hosts are `safety_retention: true`. Host pinning is needed.
 - `data_collection: "deny"` answered on Claude Opus 5.6, Qwen4 Max, Kimi K3.2 Flash and Gemini 3.5 Flash Lite. It stays on every request.
 - The store step `retired-openrouter-models` rewrites every OpenRouter agent model but Flash back to Flash at start.
@@ -58,12 +58,12 @@ an unmarked model never reaches a host without an explicit no-retention promise 
      (`presentPrePromptRefusal`, `isInterrupted`). A worker's claim already rolls back, so its wake stays due.
 6. **Agent choices offer only what Pi can run.** `agentChoicesOf` joins each T3 model of the `pi` instance with its `retention`, tier, price and maker from the
    catalog. The phones stop inventing slugs. A selected model missing from either list stays shown by its name with "Couldn't check", never as Flash.
-7. **Selector (design shown to the owner on 28 Dec, then "full send"):** one line, "Models keep nothing you send, unless marked."; the mark is a copy glyph and
-   "May keep a copy" on the row; models that keep nothing come first in each group. A model's page draws the same two made-up lines "While it works" and
-   "After it answers": they fade when nothing is kept, they stay otherwise. Marked: one row "Also strong, keeps nothing", picked on the phone from the list it
-   already has (same maker, then nearest price, same tier). `flagged` says "Its safety checks can keep messages they flag."; `noPromise` says "The company running it
+7. **Selector (28 Dec design, wording updated 31 Dec to reflect OpenRouter’s exception):** one line, "What you send isn’t normally stored. Some models are marked “May keep a copy”."; the mark is a copy glyph and
+   "May keep a copy" on the row; models that report no routine storage come first in each group. A model's page draws the same two made-up lines "While it works" and
+   "After it answers": they fade for the usual zero-retention case, they stay otherwise. Marked: one row "Also strong, not normally stored", picked on the phone from the list it
+   already has (same maker, then nearest price, same tier). `flagged` says "The company running it may keep any message to check for abuse."; `noPromise` says "The company running it
    can hold on to what Life sends." No retention time, since the API gives none. Tapping "Use <model>" is the acceptance. No second warning.
-8. **Claims:** "Keeps no data" for OpenRouter follows the chosen model in Memory AI, Data sharing, provider words and status words. `SECURITY.md`,
+8. **Claims:** "Not normally stored" for OpenRouter follows the chosen model in Memory AI, Data sharing, provider words and status words. `SECURITY.md`,
    `.claude/rules/models-and-prompts.md`, `docs/operations.md`, `docs/product.md`, `docs/glossary.md` and the setting's own info change in the same PR.
 
 Unchanged: Flash stays the default, evaluation's judge stays on its pinned model, cloud speech stays on zero retention, the development replay stays on Flash.

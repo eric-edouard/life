@@ -346,7 +346,7 @@ const forAnother = (failure: string, message: string) =>
 /**
  * One host's streamed reply, put together. Throws `forAnother` on a stall, a network error, a 429 or a 5xx, anything
  * else (no key, another status, a bad chunk, the deadline) as final. It sends the route's
- * provider rules (`data_collection: "deny"`, and `zdr` when the model keeps nothing).
+ * provider rules (`data_collection: "deny"`, and `zdr` when the model has a host listed for zero retention).
  */
 async function askHost(
   { host, model, router }: Route,

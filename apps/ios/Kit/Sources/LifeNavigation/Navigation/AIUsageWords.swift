@@ -212,7 +212,7 @@ public struct AccountTerms: Sendable, Equatable {
 
     private static func words(for retention: OpenRouterRetention?) -> String {
         switch retention {
-        case .nothing: "None"
+        case .nothing: "Not normally stored"
         case .flagged, .noPromise: "May keep a copy"
         case .unknown, nil: "Unknown"
         }

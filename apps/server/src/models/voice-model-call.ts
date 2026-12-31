@@ -2,7 +2,7 @@
 // program on the owner's subscription, or through OpenRouter on the memory's model:
 // the one entry of `models/` the voice server may import. The recorded words are data: the program runs in an
 // empty folder with no tools, settings or MCP servers, and OpenRouter calls run tool-free with
-// `data_collection: "deny"`, and `zdr: true` when the model keeps nothing.
+// `data_collection: "deny"`, and `zdr: true` when the model has a host listed for zero retention.
 // It gives back the raw output; the voice server reads it.
 // Privacy: the recording's words and the names in it go to the owner's chosen provider (Anthropic, OpenAI, or
 // approved OpenRouter hosts). Off: the voice server's AI switch.
