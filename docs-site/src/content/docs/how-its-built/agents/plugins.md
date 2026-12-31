@@ -3,6 +3,7 @@ title: Plugin system
 description: How Life loads local plugins, connects their capabilities, asks before actions, and limits memory reads and failures.
 code:
   - apps/server/src/plugins/**
+  - apps/server/src/host/http/live-voice-context.ts
   - apps/server/src/host/http/live-voice-conversation.ts
   - apps/server/src/host/http/live-voice-routes.ts
   - apps/server/src/agent-service/main-session/plugin-chat*.ts

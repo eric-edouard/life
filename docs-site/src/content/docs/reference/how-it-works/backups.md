@@ -11,6 +11,7 @@ code:
   - apps/mac/Sources/LifeApp/SetupSteps/BackupStep.swift
   - apps/mac/Sources/LifeApp/SetupSteps/MoveStep.swift
   - apps/server/src/core/host-lease.ts
+  - apps/server/src/core/restic-locks.ts
   - apps/server/src/host/backups/backup.ts
   - apps/server/src/host/backups/export.ts
   - apps/server/src/host/backups/import-data.ts
@@ -68,7 +69,7 @@ The same backup moves Life to another computer. “Move to another computer…�
 
 4. **Excluded files** (Computer): Leaves out sign-in keys, the backup key and anything that can be built again. Lists what is missing.
 
-   The sign-ins of messaging networks, AI providers and paired devices are not saved. Neither are search indexes, caches, the embedded agent server's folder or the copies made before an update.
+   The sign-ins of messaging networks, kept website sign-ins, AI providers and paired devices are not saved. Neither are search indexes, caches, the embedded agent server's folder or the copies made before an update.
 
    The records of what Life already read are included, so that a restored computer does not read or report the same things again.
 

@@ -17,7 +17,11 @@ code:
   - apps/ios/Life/Settings/Areas/MessageNotificationsPage.swift
   - apps/android/app/src/main/kotlin/com/ericedouard/life/settings/networks/MessageNotificationsPage.kt
   - apps/ios/NotificationService/NotificationService.swift
+  - apps/ios/Shared/AppGroup+NotificationSounds.swift
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/push/NotificationSounds.kt
+  - apps/server/src/core/notification-sound.ts
   - apps/server/src/core/notification-sounds.ts
+  - apps/server/src/host/http/notification-sound-routes.ts
 ---
 
 Life decides when to push a notification from your interruption level, deadlines, quiet rules and whether you are busy. Regular pushes send an opaque ID through Apple or Google; your phone fetches the text directly from your computer over an encrypted link.
@@ -41,7 +45,7 @@ Life can notify you directly about new messages and reactions from your connecte
 - Turn notifications on per messaging app in **Settings**, **Interruptions**, **Message notifications**.
 - Choose a default for **Group chats**: **All**, **Quiet** (no sound) or **Off** (silent unless turned on for a specific group).
 - Life skips hidden, archived, filtered and muted chats, and respects standing quiet and interrupt instructions without calling an AI model. Follow-up messages in the same chat within 3 seconds coalesce into one notification.
-- Notifications carry only an opaque chat ID through Apple or Google; your phone fetches the sender, message text and recent messages over the encrypted link, and lets you reply, mark as read or mute from the notification. Reading, muting or archiving the chat clears the notification on your other devices.
+- Notifications carry only an opaque chat ID through Apple or Google; your phone fetches the sender, message text, recent messages and chat picture over the encrypted link, and lets you reply, mark as read or mute from the notification. On iPhone and Mac, chat notifications show the person's or group's picture in front without donating anything to Siri. Reading, muting or archiving the chat clears the notification on your other devices.
 
 ## Timing, holds and wording
 
