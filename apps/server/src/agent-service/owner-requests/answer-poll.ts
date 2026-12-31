@@ -253,6 +253,13 @@ export async function pollAnswers(agentService: AgentService) {
         name,
         read.events.flatMap((e) => {
           const card = cards.get(e.data.id);
+          // A worker's own standing send returned its outcome synchronously in that turn: don't wake it again (and keep his Undo open).
+          if (
+            name === OWNER_REQUEST_ANSWERED &&
+            card?.answer?.via === "standing"
+          ) {
+            return [];
+          }
           const deliveryId =
             name === OWNER_REQUEST_ANSWERED && card
               ? requestAnswerEventIdOf(card)

@@ -95,12 +95,17 @@ function actProblemOf(
 ) {
   const own =
     "only on his own answer, through `answer_request_for_owner` in his app.";
+  const isStanding = via === "standing";
   const refusals: Record<Act, string | false> = {
-    add: !can.canAdd && `an event is added ${own}`,
-    end: !can.canEnd && `a step is closed ${own}`,
-    look: !can.canLook && `Life looks for a step done ${own}`,
-    run: !can.canRun && `an admin command runs ${own}`,
-    send: via !== "connector" && via !== "ask" && `a draft is sent ${own}`,
+    add: (!can.canAdd || isStanding) && `an event is added ${own}`,
+    end: (!can.canEnd || isStanding) && `a step is closed ${own}`,
+    look: (!can.canLook || isStanding) && `Life looks for a step done ${own}`,
+    run: (!can.canRun || isStanding) && `an admin command runs ${own}`,
+    send:
+      via !== "connector" &&
+      via !== "ask" &&
+      via !== "standing" &&
+      `a draft is sent ${own}`,
   };
   const refused = OWNER_ANSWER_ACTS.find(
     (act) => acts.includes(act) && refusals[act] !== false
@@ -195,6 +200,7 @@ function answerProblemOf(
     canEnd,
     canLook,
     canRun = false,
+    grant,
     isAdminApproved = false,
     isOwnerVerified = false,
     isSignedIn = false,
@@ -204,6 +210,8 @@ function answerProblemOf(
     canAdd: boolean;
     canEnd: boolean;
     canLook: boolean;
+    /** The `send-on-schedule` instruction id authorizing `via: "standing"`. */
+    grant?: string;
     /** His phone's `POST /admin/run`, the password already accepted by macOS: its `runsAdmin` option is his answer. */
     isAdminApproved?: boolean;
     canRun?: boolean;
@@ -250,6 +258,19 @@ function answerProblemOf(
       (d.reviewFiles?.length ?? 0) > 0 &&
       via !== "connector" &&
       "A proof-bound draft needs his approval on the card after inspecting its review files.") ||
+    (via === "standing" &&
+      (grant === undefined ||
+        options.length !== 1 ||
+        Boolean(note) ||
+        acts.length !== 1 ||
+        acts[0] !== "send" ||
+        hasOptionMarkWhere(picked, (rule) => !rule.allowsAutoSend) ||
+        (d.draft?.files?.length ?? 0) > 0 ||
+        d.draft?.cc !== undefined ||
+        d.draft?.reaction !== undefined ||
+        d.draft?.forwards !== undefined ||
+        (d.draft?.mentions?.length ?? 0) > 0) &&
+      "a standing scheduled send may only pick the one plain new text outgoing option with a live grant.") ||
     actProblemOf(acts, via, { canAdd, canEnd, canLook, canRun }) ||
     (wordless && `${wordless.id} takes his words: give them as \`note\`.`)
   );
@@ -477,6 +498,7 @@ export async function answerSubmittedRequest(
     deliver = sendDraft,
     end,
     freshen,
+    grant,
     heldNow,
     isAdminApproved,
     isOwnerVerified,
@@ -494,6 +516,7 @@ export async function answerSubmittedRequest(
     deliver?: typeof sendDraft;
     end?: EndByHisWord;
     freshen?: Freshen;
+    grant?: string;
     heldNow?: HeldNow;
     /** Only from his phone's `POST /admin/run`, once macOS accepted the password, with `run`. */
     isAdminApproved?: true;
@@ -568,6 +591,7 @@ export async function answerSubmittedRequest(
       canEnd: Boolean(end),
       canLook: Boolean(look),
       canRun: Boolean(run),
+      grant,
       isAdminApproved: isAdminApproved === true,
       isOwnerVerified: isOwnerVerified === true,
       isSignedIn: isSignedIn === true,
@@ -606,6 +630,7 @@ export async function answerSubmittedRequest(
       ...(card.draft === undefined
         ? {}
         : { draftVersion: draftVersionOf(card.draft) }),
+      ...(grant !== undefined ? { grant } : {}),
       id,
       kind: "answered",
       ...(note ? { note } : {}),
@@ -658,6 +683,7 @@ async function actOnAnswer(
     deliver: typeof sendDraft;
     end?: EndByHisWord;
     freshen?: Freshen;
+    grant?: string;
     heldNow?: HeldNow;
     look?: LookForDone;
     onStep?: OnStep;

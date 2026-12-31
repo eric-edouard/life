@@ -86,16 +86,22 @@ export const Answered = z
       .string()
       .regex(/^[0-9a-f]{16}$/)
       .optional(),
+    /** The `send-on-schedule` instruction id (`ins_…`) that authorized a `via: "standing"` answer. */
+    grant: InstructionId.optional(),
     id: SubmittedRequestId,
     kind: z.literal("answered"),
     note: optionalNonemptyText,
     /** The option ids he picked; none when he answered in words. */
     options: z.array(z.string()),
     schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
-    /** His app through the connector; the main session sending its own card at once on his explicit ask (`ask`, `sendOnHisAsk`, his ruling of 21 Dec 2026); or a session's `bun life` command, which never sends. */
-    via: z.enum(["ask", "connector", "session"]),
+    /** His app through the connector; the main session sending its own card at once on his explicit ask (`ask`, `sendOnHisAsk`, his ruling of 21 Dec 2026); a worker sending on a scheduled wake under his `send-on-schedule` grant (`standing`, with `grant`); or a session's `bun life` command, which never sends. */
+    via: z.enum(["ask", "connector", "session", "standing"]),
   })
-  .strict();
+  .strict()
+  .refine(
+    (a) => (a.via === "standing") === (a.grant !== undefined),
+    '`grant` is required when `via` is `"standing"` and forbidden otherwise'
+  );
 export const Withdrawn = z
   .object({
     /** When he wrote in the draft's chat himself, Life withdrew it (`withdrawDraftsAnsweredInChat`): his message's instant, never its words. The asker's own withdrawal has none. */

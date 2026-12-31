@@ -877,11 +877,6 @@
       "count": 2
     }
   },
-  "apps/server/src/agent-service/registered-agent-tools/agent-tool-caller.ts": {
-    "typescript/strict-boolean-expressions": {
-      "count": 1
-    }
-  },
   "apps/server/src/agent-service/registered-agent-tools/agent-tool-mcp.ts": {
     "typescript/no-unnecessary-condition": {
       "count": 2

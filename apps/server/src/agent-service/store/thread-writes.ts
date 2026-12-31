@@ -311,7 +311,7 @@ export const insertNoticeEntry = (
   e: {
     answer: string;
     at: string;
-    refs: [] | [message: string, matter: string];
+    refs: readonly string[];
   }
 ) =>
   Number(

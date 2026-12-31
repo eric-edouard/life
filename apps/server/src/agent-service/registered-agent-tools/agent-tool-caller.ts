@@ -8,10 +8,14 @@ import type {
 import {
   agentInRole,
   agentOf,
+  turnOf,
 } from "../../agent-service-reads/agent-service-read";
+import { readAssignmentPower } from "../../agent-service-reads/assignment-power";
 import { shortNameOf } from "../../agent-service-reads/move-read";
 import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID, OWNER_ASKER } from "../../core/life-names";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { notDone } from "../../core/refused";
 import type { Caller } from "../../host/connector/tool-call";
 import type { WriteCaller } from "../../host/http/tools/shared-write";
@@ -19,14 +23,18 @@ import { requestSubmitterOf } from "../../host/http/tools/submit-request-for-own
 import { FACE_ID_INLINE_GRACE_MS } from "../../host/owner-requests/face-id-check";
 import {
   sendCardOnHisAsk,
+  sendCardOnStandingGrant,
   withAskedOutcomeOf,
 } from "../../host/owner-requests/send-on-his-ask";
+import { shownRecipientOf } from "../../memory/asks/draft";
+import { readMergedInto } from "../../memory/matters/matter-index-reads";
 import { agentQuestionVersionOf } from "../../memory/needs-owner/owner-request-model";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import type { OwnerRequestSubmission } from "../../memory/owner-requests/request-submission";
 import { askedOrRecentMailWarningOf } from "../../memory/owner-requests/requests-for-owner";
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
 import { locate } from "../../memory/units/quote-check";
+import { activeTurnOf } from "../agent-turns/active-turns";
 import {
   askCardInTurn,
   askLifeRefOf,
@@ -41,9 +49,12 @@ import {
   sendHoldOf,
   toldAskRefOf,
 } from "../main-session/main-session-turn-state";
+import { startThreadPushRetries } from "../main-session/thread-pushes";
 import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import { resolveReviewFilesForTurn } from "../owner-requests/owner-request-review-files";
+import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
+import { runAgentServiceTransaction } from "../store/agent-service-writes";
 import {
   askIdsReceivedBy,
   forwardedOwnerAskOrNone,
@@ -51,6 +62,8 @@ import {
   isPressEntry,
   isTappedEntry,
 } from "../store/forwarded-ask-reads";
+import { oweThreadPush } from "../store/thread-push-queue";
+import { insertNoticeEntry } from "../store/thread-writes";
 import { agentToolCapabilitiesOf } from "./registered-agent-tool";
 
 /**
@@ -173,7 +186,10 @@ export function agentToolCallerOf(
     ...call,
     acted,
     agentNameOf: (agent) => {
-      const named = agent ? agentOf(agentService.db, agent) : null;
+      const named =
+        agent !== null && agent !== undefined && agent !== ""
+          ? agentOf(agentService.db, agent)
+          : null;
       return named ? shortNameOf(named) : "A new agent";
     },
     ownsFaceIdRequest: (d) =>
@@ -261,10 +277,12 @@ export function agentToolCallerOf(
         });
       },
     }),
-    // The main session alone, on his words of this very turn: its card, asked silently (he is in the conversation),
-    // then answered at once on its outgoing option (`sendCardOnHisAsk`) unless code says it waits for his Send.
+    // The main session alone on his words of this very turn, OR a full-power worker on a clean scheduled deadline wake
+    // with a live `send-on-schedule` grant on its assignment's matter and that exact chat.
     ...(word === "his"
       ? {
+          hisWordsOfThisTurn: (said: string | undefined) =>
+            hisWordsOfThisTurn(agentService, turn?.id, said),
           sendOnHisAsk: (card, said): Promise<Record<string, unknown>> =>
             askCardInTurn(agentService, turn?.id, async (cards) => {
               hisWordsOfThisTurn(agentService, turn?.id, said);
@@ -304,7 +322,121 @@ export function agentToolCallerOf(
               };
             }),
         }
-      : {}),
+      : a?.role === null && power === "full"
+        ? {
+            sendOnHisAsk: async (card): Promise<Record<string, unknown>> => {
+              const { keep, withdraw, typed, ...ask } = card;
+              if (keep !== undefined || withdraw !== undefined || typed) {
+                throw notDone(
+                  "`sendNow` asks one new card: no `keep`, `withdraw` or `typed`."
+                );
+              }
+              const submitted = await askedOrRecentMailWarningOf(
+                submitAgentRequest(agentService, s, ask, undefined, { power })
+              );
+              if (!("id" in submitted) || typeof submitted.id !== "string") {
+                return submitted;
+              }
+              const livePower = await readAssignmentPower(
+                agentService.db,
+                s,
+                []
+              );
+              const matterId =
+                s.matter_id !== null && s.matter_id !== ""
+                  ? readMergedInto()(s.matter_id)
+                  : undefined;
+              const turnProblemNow = (): string | undefined => {
+                if (turn === undefined) {
+                  return "no active scheduled wake turn.";
+                }
+                const liveTurn = turnOf(agentService.db, turn.id);
+                if (!liveTurn || liveTurn.ended_at !== null) {
+                  return "the turn is no longer running.";
+                }
+                if (liveTurn.cause !== "deadline") {
+                  return `only a scheduled deadline wake may send without asking (this wake's cause is ${liveTurn.cause}).`;
+                }
+                const cred = activeTurnCredentialOf(agentService.db, turn.id);
+                if (
+                  livePower !== "full" ||
+                  (cred !== undefined && cred.power !== "full")
+                ) {
+                  return "standing scheduled sends require full power.";
+                }
+                const eventInputs =
+                  agentService.db
+                    .query<{ n: number }, [number]>(
+                      "select count(*) as n from turn_input where turn_id = ? and source = 'event'"
+                    )
+                    .get(turn.id)?.n ?? 0;
+                if (eventInputs > 0) {
+                  return "another event arrived for this wake, so the card waits for his Send.";
+                }
+                if (
+                  (activeTurnOf(agentService.db, turn.id)?.steeredFacts?.size ??
+                    0) > 0
+                ) {
+                  return "another assignment's wake was steered into this turn, so the card waits for his Send.";
+                }
+                return undefined;
+              };
+              const onSent = (
+                d: Parameters<
+                  NonNullable<Parameters<typeof sendCardOnStandingGrant>[4]>
+                >[0]
+              ) => {
+                try {
+                  const now = clock();
+                  const to = d.draft ? shownRecipientOf(d.draft) : d.title;
+                  const entryId = runAgentServiceTransaction(
+                    agentService.db,
+                    () => {
+                      const id = insertNoticeEntry(agentService.db, {
+                        answer: `Sent to ${to} on schedule.`,
+                        at: now.toISOString(),
+                        refs: [
+                          d.id,
+                          ...(matterId !== undefined && matterId !== ""
+                            ? [matterId]
+                            : []),
+                        ],
+                      });
+                      oweThreadPush(
+                        agentService.db,
+                        "thread.answered",
+                        id,
+                        now,
+                        undefined,
+                        { isSoundless: true }
+                      );
+                      return id;
+                    }
+                  );
+                  startThreadPushRetries(agentService.db, entryId);
+                } catch (error) {
+                  log("run.error", {
+                    ...errorOf(error),
+                    id: d.id,
+                    step: "standing-send.notify",
+                  });
+                }
+              };
+              const sent = await sendCardOnStandingGrant(
+                { id: submitted.id },
+                {
+                  matterId,
+                  turnProblemNow,
+                  turnStartedAt: turn?.started_at,
+                },
+                call,
+                undefined,
+                onSent
+              );
+              return { ...submitted, ...sent };
+            },
+          }
+        : {}),
     askedVia: {
       via: "session",
       why:

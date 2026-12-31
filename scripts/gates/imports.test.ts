@@ -175,9 +175,14 @@ test("only his answer to a decision sends: answerSubmittedRequest alone calls se
   expect(entryCallers[0]?.[1]).toMatch(
     /version: \{\s*closures: await readVersionClosuresOfCard\(ref\),\s*named: a\.cardVersion,\s*shown: check\.cardVersion,\s*\}/
   );
-  // Send on his ask (21 Dec 2026): the one other answer of a draft's outgoing option, the main session's own card on his
-  // words of the turn, handed out by its caller alone.
-  expect(importers(["sendCardOnHisAsk"], "send-on-his-ask")).toEqual([
+  // Send on his ask (21 Dec 2026) and standing scheduled send (31 Dec 2026): the only other answers of a draft's
+  // outgoing option, handed out by agent-tool-caller.ts alone and routed through answerWithResult in send-on-his-ask.ts alone.
+  expect(
+    importers(
+      ["sendCardOnHisAsk", "sendCardOnStandingGrant"],
+      "send-on-his-ask"
+    )
+  ).toEqual([
     "apps/server/src/agent-service/registered-agent-tools/agent-tool-caller.ts",
   ]);
   expect(
@@ -185,7 +190,7 @@ test("only his answer to a decision sends: answerSubmittedRequest alone calls se
       .filter(
         ([f, t]) =>
           !f.endsWith(".test.ts") &&
-          /"ask"\s*\)/.test(t) &&
+          /"(?:ask|standing)"\s*\)/.test(t) &&
           t.includes("answerWithResult(")
       )
       .map(([f]) => f)

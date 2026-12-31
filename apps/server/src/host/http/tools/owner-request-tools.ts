@@ -96,7 +96,7 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
       .literal(true)
       .optional()
       .describe(
-        "Main session only, on {{owner}}'s explicit ask in this turn to send this message (`said` quoting {{owner}}'s ask): sends at once unless code holds it (Always ask before sending there, an unclear recipient, a mail with `cc`, a Hey Life request {{owner}} turned away from; then the card waits for {{owner}}'s Send with `why`). A draft this turn already asked is that same card, sent now. Use when {{owner}} expects it to go."
+        "Main session on {{owner}}'s explicit ask in this turn (`said` quoting {{owner}}'s ask), or a full-power worker on a clean scheduled deadline wake (`until`/`schedule`, zero other events or sibling wakes) when a live `send-on-schedule` permission covers its matter and that exact chat: sends one plain new text message at once (no files, `cc`, edit, reaction, forward or mention; at most one per wake) unless code holds it (Always ask before sending, unclear recipient, someone wrote since, expired/undone grant, or a Hey Life request {{owner}} turned away from; then the card waits for {{owner}}'s Send with `why`). Main session: a draft this turn already asked is that same card, sent now."
       ),
     typed: TypedPart.optional(),
   }),
@@ -119,7 +119,7 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
       }
       if (!caller.sendOnHisAsk) {
         throw notDone(
-          "only the main session sends at once, on his ask: ask the card and let him Send."
+          "only the main session on his ask, or a full-power worker on a scheduled wake with a live send-on-schedule permission, may use sendNow: ask the card and let him Send."
         );
       }
       return await caller.sendOnHisAsk(request, said);

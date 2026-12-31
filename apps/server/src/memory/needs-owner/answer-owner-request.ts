@@ -608,6 +608,7 @@ type AgentQuestionOptions = {
   answerKey?: string;
   end?: EndByHisWord;
   freshen?: Freshen;
+  grant?: string;
   heldNow?: HeldNow;
   /** Only from his phone's `POST /admin/run`, once macOS accepted the password, with `run`. */
   isAdminApproved?: true;
@@ -632,6 +633,7 @@ async function answerAgentQuestion(
     answerKey,
     end,
     freshen,
+    grant,
     heldNow,
     isAdminApproved,
     isOwnerVerified,
@@ -652,6 +654,7 @@ async function answerAgentQuestion(
       answerKey,
       end,
       freshen,
+      grant,
       heldNow,
       ...(isAdminApproved === true ? { isAdminApproved, run } : {}),
       ...(isOwnerVerified === true ? { isOwnerVerified } : {}),
@@ -691,6 +694,7 @@ export async function answerRequestForOwner(
     endEnding,
     endYourMove,
     freshen,
+    grant,
     heldNow,
     isAdminApproved,
     isOwnerVerified,
@@ -738,6 +742,7 @@ export async function answerRequestForOwner(
       answerKey,
       end,
       freshen,
+      grant,
       heldNow,
       isAdminApproved,
       isOwnerVerified,

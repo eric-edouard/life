@@ -223,7 +223,7 @@ test("send-on-his-ask: `sendNow` is the main session's alone, on his words of th
       { ...card, said: "Tell Kit I'm on my way" },
       await callerForRole("worker", "Tell Kit I'm on my way")
     )
-  ).rejects.toThrow("only the main session sends at once");
+  ).rejects.toThrow("may use sendNow");
   // The main session's route checks his words of a turn first: none open here, so nothing is asked.
   await expect(
     SUBMIT_REQUEST_FOR_OWNER.run(
