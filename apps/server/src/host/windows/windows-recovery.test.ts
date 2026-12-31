@@ -1317,8 +1317,9 @@ test("a safety copy slower than 5 minutes still arms; a script that died or hang
       () => at < diesAt,
       () => at >= armsAt,
       () => at,
-      async (ms) => {
+      (ms) => {
         at += ms;
+        return Promise.resolve();
       }
     );
     return { at, isArmed };
