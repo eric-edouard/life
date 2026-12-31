@@ -97,6 +97,23 @@ export const endedTurnsCount = (db: Database): number =>
     )
     .get()?.n ?? 0;
 
+/** Whether any turn is still open (the e2e script's wait). */
+export const hasOpenTurn = (db: Database): boolean =>
+  db.query("select 1 from turn where ended_at is null").get() !== null;
+
+/** Whether any reminder exists (the e2e script's check). */
+export const hasReminder = (db: Database): boolean =>
+  db.query("select 1 from reminder").get() !== null;
+
+/** Answers recorded for a thread entry and its follow-ups (the e2e script's check). */
+export const answersForEntry = (db: Database, entry: number): string[] =>
+  db
+    .query<{ answer: string | null }, [number, number]>(
+      "select answer from thread_entry where id = ? or follows = ? order by id"
+    )
+    .all(entry, entry)
+    .map((r) => r.answer ?? "");
+
 /** The ended turns of each agent's current session, with the session's start: what its read shows it has spent. */
 export function sessionTurnsOf(db: Database, agentIds: string[]) {
   if (agentIds.length === 0) {
