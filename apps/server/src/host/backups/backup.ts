@@ -222,7 +222,7 @@ async function isBackupReady(runExec: typeof exec = exec): Promise<boolean> {
     return false;
   }
   // Setup polls this read-only check even while another process owns the repository.
-  return canOpenBackup(target, runExec, [
+  return await canOpenBackup(target, runExec, [
     "restic",
     "cat",
     "config",
