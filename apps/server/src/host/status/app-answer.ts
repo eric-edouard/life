@@ -22,6 +22,7 @@ import {
 } from "../connector/connector-http";
 import { localKey } from "../connector/local-key";
 import { hasPairedPhone } from "../connector/oauth-store";
+import { readBackup } from "../health/backup-status";
 import { isUpdateChecksAllowed } from "../health/update-checks-policy";
 import { runningImport } from "../integrations/unfinished-imports";
 import { isBackupKeyUnsaved } from "../platform/backup-target";
@@ -29,6 +30,7 @@ import { setupLanguageNamesOf } from "../platform/computer";
 import { speechModeOf } from "../platform/computer-facts";
 import { hostPlatform } from "../platform/host-platform";
 import { readFullDiskAccessBootstrap } from "../platform/mac-access";
+import { readStorageEncryptionStatus } from "../platform/storage-encryption-windows";
 import {
   isEmbedderModelDisabled,
   readEmbedderModelStatus,
@@ -181,6 +183,11 @@ export function appAnswer() {
     showTeachVoice: false,
     started: isSetUp(),
     status: { key: localKey(), url: `http://127.0.0.1:${LOCAL_PORT}/` },
+    storageEncryption: readStorageEncryptionStatus({
+      backupOn: isOn("backup") && Boolean(current.backup?.repository),
+      hasVerifiedBackup: Boolean(readBackup()?.verifiedAt),
+      isKeyUnsaved: isBackupKeyUnsaved(),
+    }),
     supervised: moveSuppressed
       ? []
       : supervisedOf({
