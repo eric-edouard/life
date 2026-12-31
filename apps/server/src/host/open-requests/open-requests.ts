@@ -42,7 +42,7 @@ import type {
 } from "../../memory/owner-requests/requests-for-owner";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
-import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
+import { readOpenSubmittedRequestsWithClosure } from "../../memory/owner-requests/submitted-requests";
 import {
   readPeople,
   withNetworkIdentity,
@@ -367,7 +367,7 @@ export async function readScheduledMatterRequests(
   now = clock()
 ) {
   const isShown = readDraftShown("readMatter", now);
-  const scheduled = agentQuestionsNow(now).filter(
+  const scheduled = readOpenSubmittedRequestsWithClosure(now).all.filter(
     (d) => d.state === "scheduled" && d.matter === id && isShown(d)
   );
   if (scheduled.length === 0) {
