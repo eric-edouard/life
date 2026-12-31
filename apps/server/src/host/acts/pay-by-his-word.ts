@@ -6,11 +6,15 @@ import { readOpenAssignmentWork } from "../../agent-service-reads/assignment-pow
 import { clock, MIN } from "../../core/clock";
 import { notDone } from "../../core/refused";
 import { answerRequestForOwner } from "../../memory/needs-owner/answer-owner-request";
+import { withdrawChangedCheckout } from "../../memory/needs-owner/submit-owner-request";
 import { recordPurchaseResult } from "../../memory/owner-requests/owner-request-after-answer";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { SubmittedRequestId } from "../../memory/refs/refs";
 import { readOpenRequestForOwner } from "../open-requests/open-requests";
-import { withPaymentBrowser } from "../platform/browser-sessions";
+import {
+  CheckoutChanged,
+  withPaymentBrowser,
+} from "../platform/browser-sessions";
 import { CardPart, typeCard } from "../platform/card-field";
 import { checkCheckout, readReceipt } from "../platform/checkout";
 
@@ -27,7 +31,7 @@ export const Approval = z.strictObject({
         ["number", "expiry"].every((name) => parts.some((p) => p.part === name))
     ),
 });
-export class CheckoutChanged extends Error {}
+export { CheckoutChanged } from "../platform/browser-sessions";
 let running = false;
 const unknown = { outcome: "unknown" as const };
 export function payByHisWord(approval: z.infer<typeof Approval>) {
@@ -76,13 +80,10 @@ async function runPurchase(
         const check = async () => {
           await current();
           if (!alive()) throw notDone("The browser closed.");
-          await checkCheckout(b, need);
+          await checkCheckout(b, need).catch(() => {
+            throw new CheckoutChanged(need.total);
+          });
         };
-        try {
-          await check();
-        } catch {
-          throw new CheckoutChanged();
-        }
         const purchase = {
           assignment,
           kind: "automatic" as const,
@@ -163,7 +164,14 @@ async function runPurchase(
           }
           return unknown;
         };
-        const final = await result().catch(() => unknown);
+        const final = await result().catch(async (error: unknown) => {
+          if (!attempt.recorded && error instanceof CheckoutChanged) {
+            await current();
+            await withdrawChangedCheckout(ref, cardVersion);
+            throw error;
+          }
+          return unknown;
+        });
         if (!attempt.recorded) throw notDone("The payment could not start.");
         await recordPurchaseResult(
           ref,

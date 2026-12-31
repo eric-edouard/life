@@ -68,8 +68,8 @@ export interface IsolatedBrowserSession {
   readonly shopping?: ShoppingPages;
   readonly stagehand: Stagehand;
   close: () => Promise<void>;
-  /** From now on a dialog of the page is the owner's: he sees it and answers it, and Life reads none. */
-  leaveDialogs: () => void;
+  /** Leave dialogs to the owner. Resume only if the untouched checkout returns to its worker. */
+  leaveDialogs: (leave?: boolean) => void;
   /** The words of the dialogs the page showed since the last call. */
   takeDialogs: () => string[];
 }
@@ -247,8 +247,8 @@ export async function launchIsolatedBrowser(
     return {
       browser,
       close,
-      leaveDialogs: () => {
-        answersDialogs = false;
+      leaveDialogs: (leave = true) => {
+        answersDialogs = !leave;
         dialogs.length = 0;
       },
       send,

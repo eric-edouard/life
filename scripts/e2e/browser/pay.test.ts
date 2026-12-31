@@ -54,6 +54,7 @@ if (
   ["stripe", "headless", "single", "tapped", "durability"].includes(mode)
 ) {
   const cases = [
+    "price",
     "covered",
     "hidden",
     "item",
@@ -269,29 +270,31 @@ if (
           ),
           true
         );
-        const { id: ref } = await submitOwnerRequest(
-          "planner",
-          {
-            ask: "Buy one pencil",
-            context: "Delivery included.",
-            deadline,
-            onSilence: null,
-            question: "Buy one pencil?",
-            title: "One pencil",
-            needs: [need],
-            options: [
-              { id: "pay", label: "Pay", pays: true },
-              { id: "no", label: "No" },
-            ],
-          },
-          undefined,
-          undefined,
-          {
-            assignment,
-            purchaseWorker: true,
-            claim: (_s, _m, _r, _merge, write) => write({ assignment }),
-          }
-        );
+        const ask = (purchase: typeof need) =>
+          submitOwnerRequest(
+            "planner",
+            {
+              ask: "Buy one pencil",
+              context: "Delivery included.",
+              deadline,
+              onSilence: null,
+              question: "Buy one pencil?",
+              title: "One pencil",
+              needs: [purchase],
+              options: [
+                { id: "pay", label: "Pay", pays: true },
+                { id: "no", label: "No" },
+              ],
+            },
+            undefined,
+            undefined,
+            {
+              assignment,
+              purchaseWorker: true,
+              claim: (_s, _m, _r, _merge, write) => write({ assignment }),
+            }
+          );
+        const { id: ref } = await ask(need);
         const { cardVersion } = await readOpenRequestForOwner(ref);
         assert.ok(cardVersion);
         using power = spyOn(work, "readOpenAssignmentWork").mockResolvedValue({
@@ -300,7 +303,39 @@ if (
         });
         const approve = () =>
           payByHisWord({ cardVersion, ref, parts: [...parts] });
-        if (scenario === "hidden") {
+        const look = () =>
+          runBrowserUse({ id, kind: "look" }, undefined, undefined, assignment);
+        if (scenario === "price") {
+          const next = "20,00 €";
+          await page.evaluate(
+            `(()=>{const nodes=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);while(nodes.nextNode()){const node=nodes.currentNode;node.data=node.data.replaceAll("${total}","${next}")}})()`
+          );
+          await assert.rejects(approve(), CheckoutChanged);
+          await assert.rejects(approve());
+          assert.equal(inserts + clicks, 0);
+          await look();
+          const renewed = await inspectPurchase(
+            { ...need, checkout: undefined, total: next, amount: 2000 },
+            assignment,
+            deadline
+          );
+          assert.equal(renewed.checkout?.earlierTotal, total);
+          assert.equal(renewed.total, next);
+          const fresh = await ask(renewed);
+          const card = await readOpenRequestForOwner(fresh.id);
+          assert.ok(card.cardVersion);
+          assert.equal(inserts + clicks, 0);
+          assert.deepEqual(
+            await payByHisWord({
+              cardVersion: card.cardVersion,
+              ref: fresh.id,
+              parts: [...parts],
+            }),
+            { outcome: "paid" }
+          );
+          assert.equal(clicks, 1);
+          await assert.rejects(look());
+        } else if (scenario === "hidden") {
           await page.evaluate("item.hidden=true");
           await assert.rejects(approve(), CheckoutChanged);
           assert.equal(inserts + clicks, 0);
@@ -329,6 +364,7 @@ if (
           if (!real) assert.equal(entered, 1);
           assert.equal(inserts, 3);
           assert.equal(replaced, scenario === "replaced");
+          await assert.rejects(look());
         }
         expect(power).toHaveBeenCalled();
       } finally {

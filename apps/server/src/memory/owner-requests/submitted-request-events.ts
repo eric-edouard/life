@@ -161,6 +161,7 @@ export const Withdrawn = z
     byOwner: z.literal(true).optional(),
     id: SubmittedRequestId,
     kind: z.literal("withdrawn"),
+    checkoutChanged: z.literal(true).optional(),
     /** The card that took its place: the newer card his Send sent (Life's withdrawal), or, worked out, the holder's combined card (`merges`). */
     replacedBy: SubmittedRequestId.optional(),
     schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
@@ -169,6 +170,7 @@ export const Withdrawn = z
   .strict();
 /** The holder's keep of its card against the waiting card `id` (`keepDraft`): `id` waits until the held card settles. */
 export const Kept = Withdrawn.omit({
+  checkoutChanged: true,
   answeredInChatAt: true,
   byOwner: true,
   kind: true,

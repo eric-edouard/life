@@ -60,6 +60,7 @@ import {
 import { draftVersionOf } from "../owner-requests/owner-request-version";
 import { inOwnerRequestsTurn } from "../owner-requests/owner-requests-lock";
 import {
+  flushPurchase,
   refuseRepeatPurchase,
   requireUnsettledPurchase,
 } from "../owner-requests/purchase-attempts";
@@ -104,6 +105,7 @@ import {
   readOpenSubmittedRequest,
 } from "../owner-requests/submitted-requests";
 import { dayNow } from "../time/zone-store";
+import { agentQuestionVersionOf } from "./submitted-request-summary";
 
 // A card's writes: his asker's new card (`submitOwnerRequest`: checked, its draft's chat resolved, its contest found, then
 // written), its keep and withdrawal, and Life's withdrawal of the cards a deletion reaches. Reads are `submitted-requests.ts`.
@@ -135,6 +137,33 @@ export function withdrawRequestsByLife(
       .map((id) => withdrawnOf(id, now, why));
     appendWithdrawals(lines, "life");
     return lines.map((l) => l.id);
+  });
+}
+
+/** Close only the reviewed version. Its withdrawal wakes the owning worker without a payment attempt. */
+export function withdrawChangedCheckout(id: string, version: string) {
+  return inOwnerRequestsTurn(() => {
+    const now = clock();
+    const card = readOpenSubmittedRequest(id, now);
+    if (
+      card.needs?.some((n) => n.kind === "purchase") !== true ||
+      agentQuestionVersionOf(card) !== version
+    )
+      throw notDone("Open the current purchase on your phone.");
+    appendWithdrawals(
+      [
+        {
+          ...withdrawnOf(
+            id,
+            now,
+            "The checkout changed. Nothing was paid. Look again and ask a new purchase card or hand over the browser."
+          ),
+          checkoutChanged: true,
+        },
+      ],
+      "life"
+    );
+    flushPurchase();
   });
 }
 

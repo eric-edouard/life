@@ -10,14 +10,18 @@ import * as checkout from "../../host/acts/checkout-call";
 import { LOCAL_PORT } from "../../host/connector/connector-http";
 import { keyRefusal, localKey } from "../../host/connector/local-key";
 import { createStatusReads } from "../../host/http/status-reads";
+import { withdrawChangedCheckout } from "../../memory/needs-owner/submit-owner-request";
+import { agentQuestionVersionOf } from "../../memory/needs-owner/submitted-request-summary";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { register } from "../assignments/assignment-writes";
+import { pollAnswers } from "../owner-requests/answer-poll";
 import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import {
   setupWorker,
   on,
   seeding,
   ahead,
+  advance,
 } from "../test-support/test-agent-service";
 
 test("only the holder's open full-power turn can ask, and only the gateway supplies the evidence", async () => {
@@ -83,6 +87,34 @@ test("only the holder's open full-power turn can ask, and only the gateway suppl
   const { id } = await ask("full");
   expect(readAll().get(id)?.needs).toEqual([checked]);
   expect(verify).toHaveBeenCalledTimes(1);
+  const forged = {
+    ...checked,
+    checkout: { ...checked.checkout, earlierTotal: "EUR 3.00" },
+  };
+  await expect(ask("full", forged)).rejects.toThrow();
+  expect(verify).toHaveBeenCalledTimes(1);
+  const stored = readAll().get(id);
+  if (!stored) throw new Error("Missing purchase");
+  const version = agentQuestionVersionOf(stored);
+  const changed = agentQuestionVersionOf({ ...stored, needs: [forged] });
+  expect(changed).not.toBe(version);
+  await pollAnswers(agentService);
+  await expect(withdrawChangedCheckout(id, changed)).rejects.toThrow();
+  await withdrawChangedCheckout(id, version);
+  await expect(withdrawChangedCheckout(id, version)).rejects.toThrow();
+  advance(5);
+  await pollAnswers(agentService);
+  await pollAnswers(agentService);
+  const events = agentService.db
+    .query<{ assignment_id: string; payload: string }, []>(
+      "select assignment_id,payload from event where name='requestForOwner.withdrawn'"
+    )
+    .all();
+  expect(events).toHaveLength(1);
+  expect(events[0]?.assignment_id).toBe(assignment.id);
+  expect(events[0]?.payload).toContain(
+    "The checkout changed. Nothing was paid."
+  );
 });
 
 test("the local browser route passes only the full worker's current turn assignment", async () => {

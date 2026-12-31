@@ -60,6 +60,7 @@ interface PageTree {
 interface OpenBrowser {
   assignment?: string;
   paying?: boolean;
+  earlierTotal?: string;
   browser: KeptBrowser;
   idle: ReturnType<typeof setTimeout>;
   isBusy: boolean;
@@ -669,12 +670,15 @@ export async function inspectPurchase(
             throw notDone("Look at this checkout again.");
           return path;
         };
-        return await readCheckout(
+        const checked = await readCheckout(
           b,
           need,
           pathOf(need.button),
           pathOf(need.row)
         );
+        if (checked.checkout && session.earlierTotal !== undefined)
+          checked.checkout.earlierTotal = session.earlierTotal;
+        return checked;
       })(),
       () => closeSession(id),
       15000
@@ -685,7 +689,14 @@ export async function inspectPurchase(
   }
 }
 
-/** Exclusive, one-way transfer. Only an untouched form may pass to the owner's hands. */
+/** Raised only after the unchanged card version was withdrawn, before any attempt. */
+export class CheckoutChanged extends Error {
+  constructor(readonly earlierTotal: string) {
+    super("Checkout changed");
+  }
+}
+
+/** Exclusive transfer. Only an untouched form may pass to the owner's hands. */
 export async function withPaymentBrowser<T>(
   id: string,
   assignment: string,
@@ -719,7 +730,16 @@ export async function withPaymentBrowser<T>(
       () => closeSession(id),
       11 * MIN
     );
+  } catch (error) {
+    if (error instanceof CheckoutChanged && alive()) {
+      session.browser.leaveDialogs(false);
+      session.earlierTotal = error.earlierTotal;
+      session.shown = undefined;
+      session.paying = false;
+      session.idle = idleTimerOf(id);
+    }
+    throw error;
   } finally {
-    if (!session.isHis) await closeSession(id);
+    if (!session.isHis && session.paying) await closeSession(id);
   }
 }

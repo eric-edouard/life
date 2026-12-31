@@ -80,8 +80,8 @@ The picked purchase card, Life's own reading of seller, item and total, and the 
 
 ### 5. Paying (server, `pay-by-his-word.ts`)
 
-1. One payment at a time on the computer. Take the browser from the worker, for good.
-2. Check again: card version, deadline, assignment, power, address, the item's words, total, button and the page's amounts. Any difference: nothing is filled, the card says why, the worker may ask a new one.
+1. One payment at a time on the computer. Take exclusive control of the browser.
+2. Check again: card version, deadline, assignment, power, address, the item's words, total, button and the page's amounts. If the checkout changes before an attempt, Life withdraws that card, wakes its assignment once and returns the untouched browser to that worker. `POST /purchase` returns 412 with a plain message. Other approval conflicts stay 409. Nothing was paid. The worker looks again and asks a fresh card or hands over. Life alone adds the previous approved total as `checkout.earlierTotal` to the version of a new card on that browser and assignment.
 3. First find one fillable number, expiry and, when needed, code field. Otherwise hand over untouched. Under the owner requests' cross-process lock, check every earlier attempt, then record his answer and this attempt together (shop, item, amount, currency, time, card's last four digits), flushed to disk. This comes before any card value reaches the browser, since a page may charge as soon as a field is full. If the write fails, nothing is filled.
 4. Fill the card, in the shop's own page or a frame of a payment company on a short list in code. Life checks the address before each value. It focuses, verifies and inserts on the named element in one synchronous call in its isolated world. Fill card uses the same insertion. Both check the value’s place afterwards. Clear emulated focus after inspection and entry and before handing over. Only a session Chrome has already discarded counts as cleared without a reset. Refuse hand-over if a reset fails.
 5. Wait half a second after entry and check step 2 again. A difference closes the browser without a click, and the attempt reads `unknown`.

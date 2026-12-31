@@ -246,8 +246,18 @@ test("a purchase requires its worker, current version, full power, phone, link a
   onTestFinished(() => {
     receipt.mockRestore();
   });
+  const changed = await submit({
+    ...ask,
+    title: "A different review",
+    question: "Buy this pencil?",
+    needs: [{ ...need, browser: "web_3333333333333333" }],
+  });
+  const old = await readOpenRequestForOwner(changed.id);
+  const review = { ...body, ref: changed.id, cardVersion: old.cardVersion };
   check.mockRejectedValueOnce(new Error(parts.map((p) => p.value).join(" ")));
-  expect(await post(body)).toBe(409);
+  expect(await post(review)).toBe(412);
+  expect(await post(review)).toBe(409);
+  expect(attempts.readPurchases().has("web_3333333333333333")).toBe(false);
   expect(fill).not.toHaveBeenCalled();
   expect(attempts.readPurchases().has(browser)).toBe(false);
   const results = await Promise.all([post(body), post(body, phone, "second")]);

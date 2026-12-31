@@ -96,6 +96,7 @@ const NEEDS: Record<(typeof NEED_KINDS)[number], RequestNeed> = {
       button: "Pay",
       path: "//button",
       rowPath: "//li",
+      earlierTotal: "EUR 11.00",
       orderLine: "Pencil Qty 1",
       document: 1,
       picture: "YWJj",

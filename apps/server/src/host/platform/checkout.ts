@@ -141,7 +141,13 @@ const evidence = (
 
 const Evidence = Purchase.shape.checkout
   .unwrap()
-  .omit({ seller: true, path: true, rowPath: true, picture: true })
+  .omit({
+    earlierTotal: true,
+    seller: true,
+    path: true,
+    rowPath: true,
+    picture: true,
+  })
   .extend({ found: z.boolean() });
 const bad = () =>
   notDone("I couldn’t verify the checkout. Check it on your computer.");

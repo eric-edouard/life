@@ -293,6 +293,8 @@ detail, madeBy, at}`); read by nothing since (docs/architecture.md, "Details"). 
 
 ## requests-for-owner.jsonl
 
+After a checkout changes before entry, Life alone adds the prior approved total as optional `checkout.earlierTotal` on a new purchase need for that browser and assignment. It participates in the card version.
+
 An `answered` line can carry `purchase` (browser id, assignment, seller, kind, plus item, minor units, currency and last four digits for automatic attempts) or `purchaseReport` (browser id and the owner's paid or not-paid answer). `purchase-handed` records a direct hand-over before any question, keyed by browser id. `purchase-result` names the request and carries `paid`, `bankCheck` or `unknown`. The gateway ends interrupted attempts as unknown on startup. These are additive lines. Existing records need no conversion.
 
 Requests for the owner: a question an agent puts to him (`memory/owner-requests/submitted-requests.ts`; each line's shape in `memory/owner-requests/submitted-request-events.ts`), append-only, one synchronous line each,
@@ -392,6 +394,7 @@ outside the lock, schemaVersion 3, by `kind`:
   himself, or mailed its recipients, since it was asked): `id`, `at`, `why`, and Life's `answeredInChatAt` (his message's instant, never its words;
   the asker's own has none, and lines before it lack it), and `replacedBy` (`answerSubmittedRequest`, by Life: the newer card
   his Send sent, which `replaces` it), and `byOwner` (true when his word withdrew another asker's card, so that asker hears it).
+  Life sets `checkoutChanged: true` only when withdrawing an approved checkout before an attempt. Its reason wakes the asking assignment.
 - `kept` (`submitOwnerRequest`, the holder's keep): `id` (the waiting card), `at`, `why`.
 - `revision-stopped` (`stopRevision`, since 23 Dec 2026): `id`, `at`. His Stop of the change he asked (`revision-asked`):
   the draft stays as it is, his Send is back, a later `revises` is refused.

@@ -30,7 +30,7 @@ export const purchaseRoutes = () =>
           error instanceof CheckoutChanged
             ? "I couldn’t verify the same checkout. No card details were entered. Ask for a new review."
             : "Check this purchase in Life before trying again.",
-          409
+          error instanceof CheckoutChanged ? 412 : 409
         );
       }
     }

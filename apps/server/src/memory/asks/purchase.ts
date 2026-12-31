@@ -25,6 +25,7 @@ export const Purchase = z.strictObject({
   button: z.string().regex(/^\d+-\d+$/u),
   checkout: z
     .strictObject({
+      earlierTotal: words.optional(),
       seller: words,
       address: z.url(),
       amounts: z.array(words),
