@@ -1,0 +1,177 @@
+import LifeReadState
+import LifeTransport
+import LifeUI
+import LifeWire
+import MacLink
+import SwiftUI
+
+extension SettingsView.StorageEncryption {
+    var words: String {
+        switch state {
+        case "on": "On"
+        case "off": "Off"
+        case "encrypting": "Encrypting"
+        case "partial": "Partly encrypted"
+        default: "Unknown"
+        }
+    }
+
+    var problem: String? {
+        switch reason {
+        case "space": "Free up \(sizeOf(missingBytes ?? 0)) on your computer first."
+        case "key_not_saved": "Save your recovery key first."
+        case "no_backup", "no_voice_backup", "key", "key_unreadable": "Turn on backup first."
+        case "busy": "Life was updating."
+        case "approval": "Not approved"
+        case "unsupported_os", "unsupported_filesystem": "Encryption isn’t available on this computer."
+        case "pending_restart": "Restart your computer first."
+        case nil: nil
+        default: "Life couldn’t copy its files."
+        }
+    }
+}
+
+private func sizeOf(_ bytes: Int64) -> String {
+    ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+}
+
+struct EncryptionSheet: View {
+    let close: () -> Void
+    @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(\.scenePhase) private var phase
+    @State private var password = ""
+    @State private var target: PairedLife?
+    @State private var confirming: Int64?
+    @State private var busy = false
+    @State private var note: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let state = settings.value?.storageEncryption {
+                if state.state == "on" || (state.state == "off" && state.problem == nil) {
+                    StoragePicture(locked: state.state == "on")
+                }
+                Text("Encryption").font(.settingsFigure).foregroundStyle(Palette.fg)
+                if state.state == "on" {
+                    Text("Life’s files are encrypted. Restarts work as before, with nothing to type.")
+                    LabeledContent("Computer", value: "On")
+                    if let bytes = state.originalBytes {
+                        LabeledContent("Unencrypted original", value: "Still here, \(sizeOf(bytes))")
+                        Text(
+                            "The original can still be read by anyone who copies it. Delete it once Life has restarted and made a new backup."
+                        )
+                        if let swap = state.swappedAt {
+                            Button("Delete original") { confirming = swap }.buttonStyle(.pill(.quiet))
+                        }
+                    }
+                } else if state.state == "encrypting" {
+                    LabeledContent("Computer", value: "Encrypting. Life comes back by itself.")
+                } else {
+                    if let problem = state.problem {
+                        if state.mac == true { Text("Nothing changed. Life is running as before.") }
+                        LabeledContent("Computer", value: state.words)
+                        Text(problem)
+                    } else if state.state == "off", state.mac == true {
+                        Text("Life’s files on this computer can be read by anyone who copies them.")
+                        Text("Your computer asks once for its administrator. Life stops while it encrypts.")
+                    } else {
+                        LabeledContent("Computer", value: state.words)
+                    }
+                    if state.canEncrypt == true {
+                        if PhoneServices.canUnlockComputer, !life.isMacPasswordKept {
+                            SignInField(
+                                prompt: "Computer password", text: $password, content: .password, isSecret: true)
+                        }
+                        Button(state.problem == nil && note == nil ? "Encrypt Life’s files" : "Try again") {
+                            submit(nil)
+                        }
+                        .buttonStyle(.pill(.filled))
+                        .disabled(PhoneServices.canUnlockComputer && !life.isMacPasswordKept && password.isEmpty)
+                    } else if state.mac == true {
+                        Button("Try again") { Task { await life.refreshSettings() } }.buttonStyle(.pill(.filled))
+                    }
+                }
+                if busy { Spinner(size: .small) }
+                if let note { Text(note) }
+            } else {
+                Text("Unknown")
+            }
+        }
+        .font(.titleLight).foregroundStyle(Palette.muted).disabled(busy)
+        .sheetScroll { SheetHeader(close: close) }
+        .fittedSheet()
+        .onAppear { target = life.pairedLife }
+        .onChange(of: phase) { if phase == .background { password = "" } }
+        .onDisappear { password = "" }
+        .confirmationDialog(
+            "Delete original? This can’t be undone.",
+            isPresented: Binding(
+                get: { confirming != nil }, set: { if !$0 { confirming = nil } }), titleVisibility: .visible,
+            presenting: confirming
+        ) { swap in Button("Delete original", role: .destructive) { submit(swap) } }
+        .task {
+            repeat {
+                await life.refreshSettings()
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            } while settings.value?.storageEncryption?.state == "encrypting"
+        }
+    }
+
+    private func submit(_ swap: Int64?) {
+        guard !busy, let target, target.generation == life.pairedLife?.generation else { return }
+        busy = true
+        note = nil
+        let typed = password.isEmpty ? nil : password
+        password = ""
+        Task {
+            defer { busy = false }
+            do {
+                if swap == nil, PhoneServices.canUnlockComputer {
+                    guard let link = life.pairedComputer else { throw MCPError.notPaired }
+                    let answer = try await life.macPassword.approve(
+                        typed: typed, link: link, reason: "Encrypt Life’s files"
+                    ) { secret in
+                        let result = try await life.api.changeEncryption(
+                            password: secret, deleteOriginal: nil, for: target.target)
+                        return result.outcome == "accepted" ? .accepted : .notAsked
+                    }
+                    if answer != .sent(.accepted) { note = "Not approved" }
+                } else {
+                    let result = try await life.api.changeEncryption(
+                        password: nil, deleteOriginal: swap, for: target.target)
+                    if let bytes = result.freedBytes {
+                        note = "Freed \(sizeOf(bytes))"
+                    } else if result.outcome != "accepted" {
+                        note = "Not approved"
+                    }
+                }
+            } catch { note = MCPError.of(error).reason }
+            await life.refreshSettings()
+        }
+    }
+}
+
+private struct StoragePicture: View {
+    let locked: Bool
+    var body: some View {
+        Canvas { context, _ in
+            func box(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ r: CGFloat, _ color: Color) {
+                context.fill(
+                    Path(roundedRect: CGRect(x: x, y: y, width: w, height: h), cornerRadius: r), with: .color(color))
+            }
+            box(18, 0, 164, 112, 11, Palette.faint)
+            box(25, 7, 150, 98, 5, Palette.bg)
+            box(0, 112, 200, 12, 6, Palette.faint)
+            if locked {
+                box(86, 31, 28, 38, 14, Palette.ok)
+                box(91, 36, 18, 32, 9, Palette.bg)
+                box(80, 53, 40, 30, 7, Palette.ok)
+            } else {
+                for (i, width) in [76, 58, 68].enumerated() {
+                    box(62, CGFloat(34 + i * 15), CGFloat(width), 7, 3.5, Palette.faint)
+                }
+            }
+        }.frame(width: 200, height: 132).scaleEffect(0.85).frame(maxWidth: .infinity).accessibilityHidden(true)
+    }
+}

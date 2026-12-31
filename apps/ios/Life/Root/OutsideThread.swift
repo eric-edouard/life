@@ -34,7 +34,7 @@ enum OutsideThread {
     case voiceLanguages(VoiceLanguages)
     /// Over Computer: putting it to sleep, `slept` once it went; its backup; its updates; Unlock from iPhone.
     case computerSleepNow(slept: () -> Void)
-    case computerBackup, computerUnlock, computerSpeechModels
+    case computerBackup, computerEncryption, computerUnlock, computerSpeechModels
     /// What only the computer can finish, its window opening there at once (`FinishAtComputer`).
     case finishAtComputer(FinishStep)
     /// Over Settings' first screen: everything that waits for him, one step of setup.
@@ -173,7 +173,7 @@ extension OutsideThread: TabbedPage {
             true
         case .settings(.some),
             .ownerVoiceClips, .voiceNamePicker, .settingInfo, .settingDetail, .voiceLanguages,
-            .computerSleepNow, .computerBackup, .computerUnlock, .computerSpeechModels,
+            .computerSleepNow, .computerBackup, .computerEncryption, .computerUnlock, .computerSpeechModels,
             .finishAtComputer, .settingsWaiting, .setupStep, .reachComputer, .aiSheet,
             .ownWords, .savedWords, .privacySheet, .phoneSheet, .pendantSheet, .settingsAsk,
             .pendantPair, .pendantReplace, .pendantLightGuide, .confirm, .filesPicker,
@@ -188,7 +188,8 @@ extension OutsideThread: TabbedPage {
     var isFieldPage: Bool {
         switch self {
         case .file, .artifact, .pendant, .settings, .settingsPage, .settingDetail, .aiSheet, .ownWords, .savedWords,
-            .settingsAsk, .privacySheet, .computerSleepNow, .computerBackup, .computerUnlock, .computerSpeechModels,
+            .settingsAsk, .privacySheet, .computerSleepNow, .computerBackup, .computerEncryption, .computerUnlock,
+            .computerSpeechModels,
             .finishAtComputer, .settingsWaiting, .setupStep, .reachComputer, .phoneSheet, .pendantSheet,
             .voiceNamePicker, .voiceLanguages, .chatPage, .chatInfo, .matterHistory, .pluginAnnotation, .pluginChat:
             false
@@ -726,6 +727,7 @@ private struct ModalLevel: ViewModifier {
             VoiceLanguageSheet(languages: languages) { door.closeModal(from: level) }
         case .settingDetail(let detail): SettingDetailSheet(detail: detail) { door.closeModal(from: level) }
         case .computerSleepNow(let slept): ComputerSleepSheet(slept: slept) { door.closeModal(from: level) }
+        case .computerEncryption: EncryptionSheet { door.closeModal(from: level) }
         case .computerBackup: BackupSheet { door.closeModal(from: level) }
         case .computerUnlock: UnlockSheet { door.closeModal(from: level) }
         case .computerSpeechModels: SpeechModelsSheet { door.closeModal(from: level) }

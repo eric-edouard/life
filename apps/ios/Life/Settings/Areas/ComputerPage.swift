@@ -49,6 +49,7 @@ struct ComputerPage: View {
     static func cover(of key: String) -> OutsideThread? {
         switch key {
         case "backup": .computerBackup
+        case "encryption": .computerEncryption
         case SettingsMap.unlockFromPhone: .computerUnlock
         default: nil
         }
@@ -57,7 +58,7 @@ struct ComputerPage: View {
     var body: some View {
         PicturePage(
             title: SettingsArea.computer.title,
-            subtitle: isLost ? (hostUpdates.isUpdatingComputer ? "Updating" : "Not connected") : state.words,
+            subtitle: isLost ? disconnected : state.words,
             isWide: true, place: .computer
         ) {
             // Asleep by his own tap, nothing is wrong.
@@ -144,6 +145,15 @@ struct ComputerPage: View {
     }
 
     /// Asleep by his own tap, it answers nothing either: that is not a lost link.
+    private var disconnected: String {
+        if settings.value?.storageEncryption?.state == "encrypting",
+            let read = settings.confirmedAt(), Date.now.timeIntervalSince(read) < 3600
+        {
+            return "Encrypting. Life comes back by itself."
+        }
+        return hostUpdates.isUpdatingComputer ? "Updating" : "Not connected"
+    }
+
     private var isLost: Bool { life.isOutOfReach && !isAsleep }
 
     private var state: ComputerState {
@@ -329,6 +339,11 @@ struct ComputerRows: View {
         SettingsRowButton(
             title: "Backup", detail: backup.words, isFlagged: backup.needsHim, id: AID.settingsRow("backup"),
             zooming: { door.open(.computerBackup, zoom: .from($0)) }
+        )
+        SettingsRowButton(
+            title: "Encryption", detail: view?.storageEncryption?.words ?? "Unknown",
+            isFlagged: view?.storageEncryption?.state == "off", id: AID.settingsRow("encryption"),
+            zooming: { door.open(.computerEncryption, zoom: .from($0)) }
         )
         SettingsRowButton(
             title: "Updates", detail: hostUpdates.trailingSettingsSummary,

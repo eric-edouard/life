@@ -693,6 +693,16 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
     public let usedPairingExpiresAt: Date?
     public let profile: ProfileSummary?
     /// What this computer looks like on the phone (`host/platform/computer-mac.ts`); nil outside Your Mac.
+    public struct StorageEncryption: Decodable, Equatable, Sendable {
+        public let state: String
+        public let reason: String?
+        public let mac: Bool?
+        public let canEncrypt: Bool?
+        public let swappedAt: Int64?
+        public let originalBytes: Int64?
+        public let missingBytes: Int64?
+    }
+    public let storageEncryption: StorageEncryption?
     public let hostComputer: HostComputer?
 
     /// `read_settings`' `hostComputer`.
@@ -1076,7 +1086,8 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         case analyticsSince, diagnosticsSince
         case version, reportingUnanswered, aiOverview, openRouterModels, openRouterPauses, sections, settings, macSteps,
             macStepWords,
-            pairedApps, connectorAddress, profile, hostComputer, hostPower, hostScreen, hostUnlock, speechModels,
+            pairedApps, connectorAddress, profile, storageEncryption, hostComputer, hostPower, hostScreen, hostUnlock,
+            speechModels,
             automation, yesterday, setupSteps, agentScopes, myConversationsNeeds, openPairingExpiresAt,
             lockedPairingExpiresAt, usedPairingExpiresAt, hiddenInLife, ownSounds, nightlyReport, plugins, liveVoice
     }
@@ -1109,6 +1120,7 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         lockedPairingExpiresAt = try c.decodeIfPresent(Date.self, forKey: .lockedPairingExpiresAt)
         usedPairingExpiresAt = try c.decodeIfPresent(Date.self, forKey: .usedPairingExpiresAt)
         profile = try c.decodeIfPresent(ProfileSummary.self, forKey: .profile)
+        storageEncryption = try c.decodeIfPresent(StorageEncryption.self, forKey: .storageEncryption)
         hostComputer = try c.decodeIfPresent(HostComputer.self, forKey: .hostComputer)
         hostPower = try c.decodeIfPresent(HostPower.self, forKey: .hostPower)
         hostScreen = try c.decodeIfPresent(HostScreen.self, forKey: .hostScreen)

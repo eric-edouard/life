@@ -1,0 +1,192 @@
+package com.ericedouard.life.settings
+
+import android.text.format.Formatter
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SecureTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import com.ericedouard.life.App
+import com.ericedouard.life.connector.phoneOnly
+import com.ericedouard.life.connector.readable
+import com.ericedouard.life.signin.MacPassword
+import com.ericedouard.life.signin.OutOfPasswordManager
+import com.ericedouard.life.signin.OutOfRecents
+import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.Pill
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+@Serializable
+data class StorageEncryption(
+    val state: String,
+    val mac: Boolean = false,
+    val reason: String? = null,
+    val missingBytes: Long? = null,
+    val originalBytes: Long? = null,
+    val swappedAt: Long? = null,
+    val canEncrypt: Boolean = false,
+) {
+    val words get() = when (state) {
+        "on" -> "On"
+        "off" -> "Off"
+        "partial" -> "Partly encrypted"
+        "encrypting" -> "Encrypting"
+        else -> "Unknown"
+    }
+}
+
+@Serializable private data class ResultOfTap(val outcome: String, val freedBytes: Long? = null)
+
+data object EncryptionPage : SettingsPlace {
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable override fun Content(app: App) = SettingsFrame(app, "Encryption", ask = SettingsAsk.of(SettingsArea.Computer)) { view ->
+        val status = view.storageEncryption
+        if (status == null) {
+            PlainRow("Computer", "Unknown")
+            return@SettingsFrame
+        }
+        val context = LocalContext.current
+        fun size(bytes: Long) = Formatter.formatShortFileSize(context, bytes)
+        val scope = rememberCoroutineScope()
+        val target = remember { app.store.pairing.load() }
+        val runs = app.store.adminRuns
+        var password by remember { mutableStateOf(TextFieldState()) }
+        var busy by remember { mutableStateOf(false) }
+        var note by remember { mutableStateOf<String?>(null) }
+        var confirming by remember { mutableStateOf<Long?>(null) }
+        LifecycleEventEffect(Lifecycle.Event.ON_STOP) { password = TextFieldState() }
+        LaunchedEffect(status.state) {
+            while (status.state == "encrypting") {
+                delay(2000)
+                app.store.settingsModel.refresh()
+            }
+        }
+
+        fun submit(swap: Long?) {
+            if (busy || target == null || target.pairingId != view.readFrom) return
+            val link = target.endpoint.macLink?.mac ?: return
+            val typed = password.text.toString().ifEmpty { null }
+            password = TextFieldState()
+            note = null
+            busy = true
+            scope.launch {
+                try {
+                    suspend fun send(secret: String?): ResultOfTap {
+                        val api = app.store.api()?.takeIf { it.pairingId == target.pairingId } ?: error("Pairing changed")
+                        return readable(api.phoneOnly("/storage/encryption", buildJsonObject {
+                            if (swap != null) put("deleteOriginal", swap)
+                            if (secret != null) put("password", secret)
+                        }, 125L, isSecret = true))
+                    }
+                    if (swap == null) {
+                        val answer = runs.passwords.approve(typed, link, "Encrypt Life’s files") {
+                            if (send(it).outcome == "accepted") MacPassword.Verdict.Accepted else MacPassword.Verdict.NotAsked
+                        }
+                        if (answer != MacPassword.Approval.Sent(MacPassword.Verdict.Accepted)) note = "Not approved"
+                    } else {
+                        note = send(null).freedBytes?.let { "Freed ${size(it)}" } ?: "Not approved"
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    note = "Not approved"
+                } finally {
+                    busy = false
+                    app.refreshSettings()
+                }
+            }
+        }
+        when (status.state) {
+            "on" -> {
+                StoragePicture(true)
+                Said("Life’s files are encrypted. Restarts work as before, with nothing to type.", isLarge = true)
+                PlainRow("Computer", "On")
+                status.originalBytes?.let {
+                    PlainRow("Unencrypted original", "Still here, ${size(it)}", isFlagged = true)
+                    Said("The original can still be read by anyone who copies it. Delete it once Life has restarted and made a new backup.")
+                    if (status.swappedAt != null && !busy) Pill("Delete original", false, Modifier.fillMaxWidth()) { confirming = status.swappedAt }
+                }
+            }
+            "encrypting" -> PlainRow("Computer", "Encrypting. Life comes back by itself.")
+            else -> {
+                if (status.reason == null && status.mac && status.state == "off") {
+                    StoragePicture(false)
+                    Said("Life’s files on this computer can be read by anyone who copies them.", isLarge = true)
+                    Said("Your computer asks once for its administrator. Life stops while it encrypts.")
+                } else {
+                    if (status.mac) Said("Nothing changed. Life is running as before.")
+                    PlainRow("Computer", status.words)
+                    status.reason?.let { reason ->
+                        Said(when (reason) {
+                            "space" -> "Free up ${size(status.missingBytes ?: 0)} on your computer first."
+                            "key_not_saved" -> "Save your recovery key first."
+                            "no_backup", "no_voice_backup", "key", "key_unreadable" -> "Turn on backup first."
+                            "busy" -> "Life was updating."
+                            "approval" -> "Not approved"
+                            "unsupported_os", "unsupported_filesystem" -> "Encryption isn’t available on this computer."
+                            "pending_restart" -> "Restart your computer first."
+                            else -> "Life couldn’t copy its files."
+                        })
+                    }
+                }
+                if (status.mac && !busy) {
+                    if (status.canEncrypt && !runs.isPasswordKept()) {
+                        OutOfRecents()
+                        OutOfPasswordManager(listOf(password))
+                        SecureTextField(state = password, label = { Text("Computer password") }, modifier = Modifier.fillMaxWidth())
+                    }
+                    Pill(if (status.reason == null && note == null) "Encrypt Life’s files" else "Try again", true, Modifier.fillMaxWidth()) {
+                        if (!status.canEncrypt) app.refreshSettings()
+                        else if (runs.isPasswordKept() || password.text.isNotEmpty()) submit(null)
+                    }
+                }
+            }
+        }
+        if (busy) Said("Confirming…")
+        note?.let { Said(it) }
+        confirming?.let { swap ->
+            AlertDialog(onDismissRequest = { confirming = null }, title = { Text("Delete original? This can’t be undone.") },
+                confirmButton = { TextButton({ confirming = null; submit(swap) }) { Text("Delete original") } },
+                dismissButton = { TextButton({ confirming = null }) { Text("Cancel") } })
+        }
+    }
+}
+
+@Composable private fun StoragePicture(locked: Boolean) {
+    val brand = Brand.current
+    Canvas(Modifier.fillMaxWidth().height(112.dp)) {
+        val scale = size.height / 132f
+        withTransform({ translate((size.width - 200 * scale) / 2, 0f); scale(scale, scale, Offset.Zero) }) {
+            fun box(x: Int, y: Int, w: Int, h: Int, r: Float, color: Color) =
+                drawRoundRect(color, Offset(x.toFloat(), y.toFloat()), Size(w.toFloat(), h.toFloat()), CornerRadius(r))
+            box(18, 0, 164, 112, 11f, brand.muted)
+            box(25, 7, 150, 98, 5f, brand.page)
+            box(0, 112, 200, 12, 6f, brand.muted)
+            if (locked) {
+                box(86, 31, 28, 38, 14f, brand.ok)
+                box(91, 36, 18, 32, 9f, brand.page)
+                box(80, 53, 40, 30, 7f, brand.ok)
+            } else listOf(76, 58, 68).forEachIndexed { index, width -> box(62, 34 + index * 15, width, 7, 3.5f, brand.muted) }
+        }
+    }
+}
