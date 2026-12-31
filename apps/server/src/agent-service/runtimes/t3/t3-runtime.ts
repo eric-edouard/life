@@ -189,9 +189,9 @@ const SKILL_GUIDE = [
   ...LIFE_SKILLS.map(([name, task]) => `${task}: \`${lifeSkillFileOf(name)}\``),
 ].join("\n");
 
-/** How an image file reaches the owner: said up front, as an agent that found no way put one on a provider's page (23 Dec 2026). */
-const MADE_PICTURES =
-  "An image file you made or found for the owner shows in Life's thread itself: `keep_picture`, then the `pictures` block it returns, in your final answer, or the work result the owner asked for. `life:visual` is for what you draw in code.";
+/** How a file reaches the owner: said up front, as an agent that found no way put one on a provider's page (23 Dec 2026) or gave a path his phone can't open. */
+const MADE_FILES =
+  "A file you made or found for the owner (a document, a spreadsheet, an image) opens in Life's thread itself: `keep_file`, then the block it returns, in your final answer, or the work result the owner asked for. A path on this computer opens nothing on the owner's phone. `life:visual` is for what you draw in code.";
 
 /**
  * Where a page or anything shared through a link goes, on every provider (the owner's rulings of 23 Dec 2026). The
@@ -226,7 +226,7 @@ export const instructionsOf = (
           agent.isMainSession === true ? undefined : DELEGATED_TASKS,
           SKILL_GUIDE,
           LIFE_WEB_PAGES,
-          isOwn ? MADE_PICTURES : undefined,
+          isOwn ? MADE_FILES : undefined,
         ]
           .filter(Boolean)
           .join("\n"),

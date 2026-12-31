@@ -81,6 +81,7 @@ struct NotificationAnswerView: View {
                 // Four answers leave Reply… no button.
                 inLife("In Life: your own words")
             }
+        case .files(let files): inLife(files.count == 1 ? "\(files[0].name) in Life" : "\(files.count) files in Life")
         case .items(let refs): inLife(refs.count == 1 ? "See it in Life" : "See all \(refs.count) in Life")
         case .pictures(let refs): inLife(refs.count == 1 ? "1 picture in Life" : "\(refs.count) pictures in Life")
         case .settings: inLife("Settings in Life")

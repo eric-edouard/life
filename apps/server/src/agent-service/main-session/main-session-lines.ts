@@ -1,5 +1,6 @@
 import {
   isAskFileId,
+  keptFileSizeOf,
   keptPictureTypeOf,
   readKeptPictureSize,
 } from "../../agent-service-reads/ask-files";
@@ -17,6 +18,7 @@ import type {
   AnswerBlock,
   ContactBody,
   FencedBlock,
+  FilesBody,
   VisualBody,
 } from "../../wire/answer-blocks";
 import {
@@ -24,6 +26,8 @@ import {
   blockRefsOf,
   blockSplitter,
   contactOf,
+  fileNamesOf,
+  filesOf,
   parseBlock,
   questionWordsOf,
   unsizedRefOf,
@@ -106,9 +110,14 @@ export const checkedBlockOf = (
     why: `check: ${errorOf(e).error}`,
   }));
 
-/** What stands in the answer for block `f` that can't be drawn: a question's words; nothing for the others. */
+/** What stands in the answer for block `f` that can't be drawn: a question's words, the files' names; nothing for the others. */
 const wordsInsteadOf = (f: FencedBlock): string => {
-  const words = f.kind === "question" ? questionWordsOf(f) : "";
+  let words = "";
+  if (f.kind === "question") {
+    words = questionWordsOf(f);
+  } else if (f.kind === "files") {
+    words = fileNamesOf(f);
+  }
   return words && `\n${words}\n\n`;
 };
 
@@ -160,6 +169,24 @@ async function readSizedRef(written: string) {
   return size ? `${ref}#${size.width}x${size.height}` : ref;
 }
 
+/** A `files` block with the files still kept here, each with its true size and type, and the refs of the others. */
+function keptFilesCheckOf(files: FilesBody): BlockCheck {
+  const body = files.flatMap(({ file, name }) => {
+    const size = keptFileSizeOf(file);
+    return size === undefined
+      ? []
+      : [{ file, name, size, type: Bun.file(name).type }];
+  });
+  if (body.length === 0) {
+    return { why: "refs" };
+  }
+  const kept = new Set(body.map((f) => f.file));
+  return {
+    block: { body, kind: "files" },
+    dropped: files.flatMap((f) => (kept.has(f.file) ? [] : [`file:${f.file}`])),
+  };
+}
+
 async function readBlockCheck(
   db: AgentService["db"],
   f: FencedBlock,
@@ -173,6 +200,10 @@ async function readBlockCheck(
   }
   if (b.kind === "visual" && !visualOf(b)) {
     return { why: "shape" };
+  }
+  const files = filesOf(b);
+  if (files) {
+    return keptFilesCheckOf(files);
   }
   const all = blockRefsOf(b);
   // An `items` ref is a request his phone draws (`readVisibleRequestsForOwner`), by the ref `read_pending_owner_requests` gives it, or a matter (never
@@ -249,7 +280,7 @@ async function readBlockCheck(
 
 /** Only categories cross this boundary. Even a name, path or query may contain private text. */
 const ACTIVITIES = new Map<string, [string, string]>([
-  ["keep_picture", ["Preparing", "your picture"]],
+  ["keep_file", ["Preparing", "your file"]],
   ["remove_or_restore_life_appointment", ["Updating", "your calendar"]],
   ["answer_follow_up", ["Answering", "your other question"]],
   ["deliver_part", ["Sending", "part of your answer"]],
@@ -551,7 +582,7 @@ export function hearAnswer(
         const b = c.block;
         parts.push(`\`\`\`life:${b.kind}\n${JSON.stringify(b.body)}\n\`\`\`\n`);
         refs.push(...blockRefsOf(b));
-        if (b.kind === "pictures") {
+        if (b.kind === "pictures" || b.kind === "files") {
           holdThreadEntryRefs(agentService.db, entry, blockRefsOf(b));
         }
         say({ block: b.body, kind: "block", type: b.kind });

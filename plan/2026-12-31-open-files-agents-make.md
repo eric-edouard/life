@@ -1,4 +1,4 @@
-# A file an agent makes opens on the phone [DRAFTING]
+# A file an agent makes opens on the phone [IMPLEMENTING]
 
 Created: 2026-12-31
 Updated: 2026-12-31
@@ -21,13 +21,20 @@ names them, gone with it), and a file page on each phone that shows PDFs and Off
 
 ## Change
 
-- One tool, `keep_file`, replaces `keep_picture`: any file the agent can read, up to the ask files' size. An image gives back the
-  `pictures` block as today; anything else a new `files` block. Same rules: full turns only, his own Life only, ownership recorded.
-- `life:files`: 1 to 10 of `{file: "file_…", name}`. Life adds the size and type when it sends the answer, and drops one
-  that is not kept or not this agent's to show. An app that doesn't know the block gets the name in words.
-- An entry's `refs` holds each file, so serving, deletion and the hourly sweep work as for a made picture.
-- Drawn with the draft's file chip each app has, one row per file; a tap opens the existing file page.
-- The main prompt already forbids Mac paths; the tool's own help says when to use it. No prompt version changes.
+- One tool, `keep_file`, replaces `keep_picture` everywhere: any regular file the agent can read (never a folder or a pipe), with no
+  size limit beyond the disk's, as today. An image gives back the `pictures` block as today; anything else a new `files` block. Same
+  rules: full turns only, his own Life only, ownership recorded for cards.
+- `life:files` (catalog 8): 1 to 10 of `{file: "file_…", name}`. Life adds the size and type when it sends the answer, and drops a
+  file whose bytes are gone. An app that can't draw the block, or a block with no file left, gives the names in words.
+- An entry's `refs` holds each file, so serving while it streams, deletion and the hourly sweep work as for a made picture. The
+  phones keep a downloaded copy only while an answer shows it, so both read the new block there too.
+- Drawn with the chip his own attached files already have (`SentFiles` on iPhone, Mac and Android), one row per file; a tap opens
+  the existing file page.
+- The tool's own help and the standing words on made files say when to use it. No prompt version changes.
+
+Plan review (31 Dec 2026, reshape) taken: names in words, serving any type, regular files only, the phones' holds, the catalog
+bump. Not taken: an ownership check on the block. A made picture has none, the id is the hash of the bytes, and only his own app
+is ever served.
 
 Rejected: publishing a page for each file (leaves the Mac); making path links open (any path in any text would become readable);
 mailing it (needs an account).

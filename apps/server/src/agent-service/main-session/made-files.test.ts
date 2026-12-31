@@ -51,7 +51,7 @@ import {
 import { checkedTextOf, hearAnswer } from "./main-session-lines";
 import { openEntry } from "./thread-entries";
 
-// A picture an agent made: kept by `keep_picture`, shown by a `pictures` block, served to his app alone. Made-up images.
+// A file an agent made: kept by `keep_file`, shown by the block it returns, served to his app alone. Made-up files.
 
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpEvgAAAABJRU5ErkJggg==",
@@ -101,9 +101,7 @@ const Answer = z.object({
   isError: z.boolean(),
 });
 const keep = async (id: string, path: string) =>
-  Answer.parse(
-    resultOf(await callAgentToolOf(t, id, "keep_picture", { path }))
-  );
+  Answer.parse(resultOf(await callAgentToolOf(t, id, "keep_file", { path })));
 const idIn = (text: string) => /file_[0-9a-f]{64}/.exec(text)?.[0] ?? "";
 const blockOf = (...ids: string[]) =>
   `\`\`\`life:pictures\n${JSON.stringify(ids.map((id) => `life:file:${id}`))}\n\`\`\`\n`;
@@ -144,7 +142,7 @@ async function keptId() {
   return id;
 }
 
-test("keep_picture keeps an image and gives its block; anything else is refused", async () => {
+test("keep_file keeps an image and gives its block; what is no file is refused", async () => {
   const answers: Record<string, boolean> = {};
   let kept = "";
   await askedOf(t, "Make me a kite", async () => {
@@ -152,7 +150,6 @@ test("keep_picture keeps an image and gives its block; anything else is refused"
     kept = ok.content[0]?.text ?? "";
     mkdirSync(join(folder, "folder.png"));
     const paths = {
-      fake: picture("fake.png", Buffer.from("made-up words, not a picture")),
       folder: join(folder, "folder.png"),
       missing: join(folder, "nothing.png"),
       relative: "kite.png",
@@ -173,7 +170,7 @@ test("keep_picture keeps an image and gives its block; anything else is refused"
   expect(Object.values(answers)).not.toContain(false);
 });
 
-test("keep_picture is the main session's and a full worker turn's: never a reader's or a second Life's", async () => {
+test("keep_file is the main session's and a full worker turn's: never a reader's or a second Life's", async () => {
   const worker = register(t.agentService, {
     brief: "Test brief: a made-up bakery",
     folder,
@@ -181,10 +178,10 @@ test("keep_picture is the main session's and a full worker turn's: never a reade
   });
   const names = async (power: "full" | "reads") =>
     (await listAgentTools(t.agentService, worker, power)).map((x) => x.name);
-  expect(await names("full")).toContain("keep_picture");
-  expect(await names("reads")).not.toContain("keep_picture");
+  expect(await names("full")).toContain("keep_file");
+  expect(await names("reads")).not.toContain("keep_file");
   own.mockReturnValue(false);
-  expect(await names("full")).not.toContain("keep_picture");
+  expect(await names("full")).not.toContain("keep_file");
 });
 
 test("a made picture is served to his app while its answer streams and once settled, gone after deletion and sweep", async () => {
@@ -217,6 +214,65 @@ test("a made picture is served to his app while its answer streams and once sett
   expect(await statusOf(id)).toBe(404);
   sweepAskFiles(t.agentService.db);
   expect(existsSync(askFilePathOf(id))).toBe(false);
+});
+
+test("a document opens on his phone under its own name; one gone or an older app leaves its name in words", async () => {
+  const bytes = Buffer.from("month,rent\nJanuary,900\n");
+  let said = "";
+  await askedOf(t, "Make me my rent as a file", async () => {
+    const path = picture("Rent 2026.csv", bytes);
+    said = (await keep(main(), path)).content[0]?.text ?? "";
+  });
+  const id = idIn(said);
+  const block = said.slice(said.indexOf("```life:files"));
+  const heardWith = async (catalog?: number) => {
+    const lines: MainSessionLine[] = [];
+    const entry = openEntry(t.agentService.db, { words: "My rent" });
+    const heard = hearAnswer(
+      t.agentService,
+      entry,
+      catalog,
+      (l) => {
+        lines.push(l);
+      },
+      () => undefined
+    );
+    heard.hear({ kind: "words", text: `${block}\n` });
+    await heard.text();
+    return { entry, lines };
+  };
+
+  const older = await heardWith(7);
+  expect(older.lines).toEqual([
+    { kind: "words", text: "\n- Rent 2026.csv\n\n" },
+  ]);
+  expect(await statusOf(id)).toBe(404);
+
+  const { entry, lines } = await heardWith();
+  expect(lines).toContainEqual({
+    block: [
+      {
+        file: id,
+        name: "Rent 2026.csv",
+        size: bytes.byteLength,
+        type: "text/csv",
+      },
+    ],
+    kind: "block",
+    type: "files",
+  });
+  expect(refsOf(entry)).toBe(JSON.stringify([`file:${id}`]));
+  const got = await download(id, await his());
+  expect(got.status).toBe(200);
+  expect(got.headers.get("content-disposition")).toContain("attachment");
+  expect(Buffer.from(await got.arrayBuffer())).toEqual(bytes);
+
+  const invented = block.replace(id, `file_${"0".repeat(64)}`);
+  const gone = await checkedTextOf(t.agentService.db, invented);
+  expect(gone).toEqual({ refs: [], text: "- Rent 2026.csv" });
+
+  blankThreadEntries(t.agentService.db, [entry], [], clock().toISOString());
+  expect(await statusOf(id)).toBe(404);
 });
 
 test("an invented picture ref is dropped, the made one kept", async () => {

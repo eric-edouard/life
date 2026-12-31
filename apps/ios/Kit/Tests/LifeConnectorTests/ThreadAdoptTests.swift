@@ -462,6 +462,20 @@ internal func anEndedAskStaysEndedWhenAnOlderReadLandsAfterIt(_ ended: ThreadEnt
     #expect(Set(life.askedKeys.withLock { $0 }) == [key])
 }
 
+/// A document an answer shows is held under its own name: one the thread doesn't hold is thrown away once downloaded.
+@MainActor @Test func madeDocumentIsHeldByItsAnswer() throws {
+    let id = "file_" + String(repeating: "0a", count: 32)
+    let thread = LifeThread(
+        api: FakeLife(),
+        cache: ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "adopt-\(UUID())")))
+    thread.adopt([
+        try record(
+            7, words: "My rent", answer: "```life:files\n[{\"file\":\"\(id)\",\"name\":\"Rent 2026.xlsx\"}]\n```")
+    ])
+    #expect(thread.holdsFile(ThreadFile(id: id, name: "Rent 2026.xlsx", type: "application/octet-stream")))
+    #expect(thread.shownFileIDs == [id])
+}
+
 /// A picture an agent made is a file of its entry while it streams and once settled, and his deletion drops its copy.
 @MainActor @Test func madePictureIsHeldWhileItStreamsAndDroppedOnDeletion() async throws {
     let ref = "life:file:file_" + String(repeating: "a", count: 64) + "#1536x1024"
