@@ -384,14 +384,18 @@ internal fun applyLandedText(
     onApply: (String) -> Unit,
     onAutoSend: () -> Unit = {},
     onInserted: (range: TextRange, text: String) -> Unit = { _, _ -> },
+    /** Whether his Send still stands for what it did; not so, the words wait in the field. */
+    isStillMeant: () -> Boolean = { true },
 ): Boolean {
     if ((landed.recoveryTarget ?: dictation.recoveryTarget) != expectedTarget) return false
     if (!dictation.claimLanded(landed)) return false
+    // Asked before the words go in: they change what the field holds.
+    val sends = dictation.shouldSend(landed, Dictation.Target.Composer) && isStillMeant()
     DictatedText.inserting(landed.words, into = currentText)?.let { inserted ->
         onApply(inserted.text)
         onInserted(TextRange(currentText.length, inserted.caretOffset), inserted.text)
     }
     dictation.confirmLanded(landed.recoveryId)
-    if (dictation.shouldSend(landed, Dictation.Target.Composer)) onAutoSend()
+    if (sends) onAutoSend()
     return true
 }

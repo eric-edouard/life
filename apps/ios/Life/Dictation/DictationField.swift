@@ -207,7 +207,7 @@ struct DictationField: View {
             unsureText = completed
             dictation.markUnsure()
         }
-        if dictation.shouldSend(landed, to: target) { send?(completed) }
+        if willSend { send?(completed) }
         return true
     }
 

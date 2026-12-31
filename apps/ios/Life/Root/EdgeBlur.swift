@@ -16,6 +16,9 @@ enum PhoneLayout {
         case (true, true): self = .openSideways
         }
     }
+
+    /// From Life's own tabs to the screen's bottom edge.
+    var tabEdge: CGFloat { self == .openUpright ? Metrics.CompactTab.edgeOpen : Metrics.CompactTab.edge }
 }
 
 /// What softens where content runs under a bar, by screen and by how the phone is held. A screen reads its value here
@@ -70,7 +73,7 @@ enum EdgeBlur {
         case .phone, .openUpright:
             .both(
                 drawnHeight: Metrics.CompactTab.gap - Metrics.Spacing.s + Metrics.CompactTab.pillHeight
-                    + Metrics.CompactTab.edge + Metrics.Chat.rowFace + Metrics.Spacing.xl)
+                    + layout.tabEdge + Metrics.Chat.rowFace + Metrics.Spacing.xl)
         // The tabs are on the rail or in the desktop sidebar.
         case .foldedDuo, .openSideways, .desktop:
             .systemBlurAndFade

@@ -33,6 +33,8 @@ struct Dictating: ViewModifier {
     /// True when `run` is shared across pushed pages (e.g. Life thread and Matter), so one page appearing or
     /// disappearing never suspends an in-flight dictation owned by the stack.
     var isSharedRun = false
+    /// What Send stands for in this field now: changed by the time the words are here, they wait in the field.
+    var sendStake: (@MainActor () -> String?)?
 
     @Environment(\.isTopLayer) private var isTopLayer
     @Environment(\.scenePhase) private var scenePhase
@@ -149,6 +151,7 @@ struct Dictating: ViewModifier {
     }
 
     private func configure(suspending: Bool = true) {
+        if let sendStake { run.dictation.liveDestination = sendStake }
         #if DEBUG && targetEnvironment(simulator)
             if let replay = E2EComposer.replay {
                 run.dictation.configure(for: target, begin: replay.begin, words: replay.words, suspending: suspending)

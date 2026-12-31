@@ -1,6 +1,7 @@
 package com.ericedouard.life.messaging
 
 import com.ericedouard.life.answers.HisClock
+import com.ericedouard.life.ui.newMessagesWords
 import com.ericedouard.life.ui.withoutTail
 import java.time.Instant
 import java.time.LocalDate
@@ -131,6 +132,11 @@ internal fun captionedMessageId(messages: List<ChatMessage>, sends: ChatSends): 
     return last.id.takeUnless { isStopped }
 }
 
+/** Others' messages newer than the one he scrolled up from, newest first: his own, sent from another device, are not new
+ * to him. None once that one is no longer drawn. */
+internal fun newCount(messages: List<ChatMessage>, leftAt: String?): Int =
+    messages.take(messages.indexOfFirst { it.id == leftAt }.coerceAtLeast(0)).count { !it.fromMe }
+
 /** What waits out of sight at a chat's foot (`NewMessagesPill.swift` / `ChatDraftReveal.waitingPill`). */
 sealed interface WaitingPill {
     data class Messages(val count: Int) : WaitingPill
@@ -140,7 +146,7 @@ sealed interface WaitingPill {
 
     val label: String?
         get() = when (this) {
-            is Messages -> if (count == 1) "1 new message" else "$count new messages"
+            is Messages -> newMessagesWords(count)
             is Reaction -> "$key to your message"
             Draft -> "Draft ready"
             Nothing -> null

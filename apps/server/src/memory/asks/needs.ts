@@ -225,7 +225,7 @@ const KINDS: {
   access: {
     about: "Mac steps to grant",
     line: (n) => accessLineOf(n.steps),
-    page: briefText("ask-access-page.v3", [], { owner: "{{owner}}" }),
+    page: briefText("ask-access-page.v4", [], { owner: "{{owner}}" }),
   },
   account: {
     about: "a bank account",

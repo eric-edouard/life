@@ -398,6 +398,20 @@ class ChatPageModelTest {
         assertEquals("nothing held yet: the newest", numbers(71..100), opened.messages.map { it.text })
     }
 
+    @Test fun theArrowGoesToTheNewestInOneRead() = runBlocking {
+        paged()
+        chat.open(around = id(10))
+        assertTrue(chat.hasLater)
+        life.mcp = { exchange, _ -> exchange.answer(502) }
+        val before = texts
+        chat.goToNewest()
+        assertTrue("not read: the page stays", chat.hasLater && texts == before)
+        life.mcp = null
+        chat.goToNewest()
+        assertFalse(chat.hasLater)
+        assertEquals(numbers(71..100), texts)
+    }
+
     @Test fun aNewerPageThatFailedWaitsForHisTryAgain() = runBlocking {
         paged()
         chat.open(around = id(50))

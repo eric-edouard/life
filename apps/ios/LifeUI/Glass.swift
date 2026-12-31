@@ -6,11 +6,9 @@ import SwiftUI
 extension Glass {
     /// The bars and the composer (the field, the top bar and what sits on them): one light glass, a
     /// touch lighter than the page with a thin edge, what passes under it blurred out of reading, as Claude's composer
-    /// (owner, 18 Dec 2026: "clear but slight glass composer").
+    /// (owner, 18 Dec 2026: "clear but slight glass composer"). Every pill, menu and round button over a page wears it,
+    /// words on it or not (owner, 31 Dec 2026); `scripts/gates/design-decisions.test.ts` refuses another.
     public static var bar: Glass { .regular.tint(Palette.bg.opacity(Metrics.Opacity.barTint)) }
-    /// `bar` where its own words are read over the chat's (the unread pill): what passes under it is a
-    /// colour, never letters.
-    public static var overWords: Glass { .regular.tint(Palette.bg.opacity(Metrics.Opacity.overWordsTint)) }
     /// A control that sits on a flat page with nothing passing under it (Settings' selector and its ask pill): a little
     /// ink in the glass, or it would vanish.
     public static var control: Glass { .regular.tint(Palette.tint) }
