@@ -1691,9 +1691,10 @@ test("windows-open-life-window: launches native life-window.exe for /overview an
   expect(fellBack).toEqual([overviewUrl, setupUrl, overviewUrl]);
 });
 
-test("prepareStorage runs once before any child starts, and a failure never blocks startup", async () => {
+test("prepareStorage child runs once before any helper starts, stops cleanly on quit, and failures never block startup", async () => {
   const order: string[] = [];
   const f = fakeMachine(answerOf({ supervised: [["gateway"], ["archive"]] }));
+  const storageChild = fakeChild(99);
   const sup = supervisorOf({
     ...f.machine,
     admit: () => {
@@ -1703,13 +1704,19 @@ test("prepareStorage runs once before any child starts, and a failure never bloc
     prepareStorage: () => {
       order.push("prepareStorage");
       expect(f.started).toEqual([]);
+      return storageChild;
     },
     start: (name, args) => {
       order.push(`start:${name}`);
       return f.machine.start(name, args);
     },
   });
-  await sup.reconcile();
+  const pending = sup.reconcile();
+  await later();
+  // While the storage child is running, no helper (not even gateway) has started yet.
+  expect(f.started).toEqual([]);
+  storageChild.ended(0);
+  await pending;
   await sup.reconcile();
   expect(order.slice(0, 3)).toEqual([
     "prepareStorage",
@@ -1719,6 +1726,24 @@ test("prepareStorage runs once before any child starts, and a failure never bloc
   expect(order.filter((e) => e === "prepareStorage")).toHaveLength(1);
   expect(f.started).toEqual([["gateway"], ["archive"]]);
 
+  // Quit while prepareStorage is running stops the storage child cleanly and starts no helpers.
+  const fQuit = fakeMachine(
+    answerOf({ supervised: [["gateway"], ["archive"]] })
+  );
+  const inflight = fakeChild(101);
+  const supQuit = supervisorOf({
+    ...fQuit.machine,
+    prepareStorage: () => inflight,
+  });
+  const pendingQuit = supQuit.reconcile();
+  await later();
+  await supQuit.stop();
+  expect(fQuit.stopped).toContain(101);
+  inflight.ended(1);
+  await pendingQuit;
+  expect(fQuit.started).toEqual([]);
+
+  // A throwing prepareStorage never blocks startup.
   const f2 = fakeMachine(answerOf({ supervised: [["gateway"], ["archive"]] }));
   const sup2 = supervisorOf({
     ...f2.machine,

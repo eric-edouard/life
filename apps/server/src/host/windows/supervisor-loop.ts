@@ -34,8 +34,8 @@ export interface SupervisorAnswer {
 
 /** What the supervisor does to this computer, and what it starts: a test gives its own, with its own clock. */
 export interface SupervisorMachine {
-  /** Optional storage preparation (e.g. Windows EFS pass) run once before any child starts; failures are logged and never block startup. */
-  prepareStorage?: () => Promise<void> | void;
+  /** Optional storage preparation child (e.g. Windows EFS pass) run once before any child starts; stopped on Quit/Update, failures never block startup. */
+  prepareStorage?: () => Child | undefined;
   /** Optional exclusive startup admission barrier run before any `app()` read or non-gateway worker launch. */
   admit?: () => Promise<void>;
   /** `life app`'s answer, read in process (`appAnswer`). */
@@ -129,6 +129,7 @@ export function supervisorOf(machine: SupervisorMachine) {
     supervised: [],
   };
   let nightly: Child | null = null;
+  let storageChild: Child | null = null;
   let minutes = 0;
   let queue: Promise<unknown> = Promise.resolve();
   /** Quit began: no read of `life app` starts anything again. */
@@ -245,14 +246,39 @@ export function supervisorOf(machine: SupervisorMachine) {
     }
   }
 
-  async function readAndApply(): Promise<SupervisorAnswer> {
-    if (machine.prepareStorage && !storagePrepared) {
-      storagePrepared = true;
-      try {
-        await machine.prepareStorage();
-      } catch (error) {
-        log("run.error", { ...errorOf(error), step: "supervisor.storage" });
+  async function runStoragePreparation(): Promise<void> {
+    if (!machine.prepareStorage || storagePrepared) {
+      return;
+    }
+    storagePrepared = true;
+    let child: Child | undefined;
+    try {
+      child = machine.prepareStorage();
+    } catch (error) {
+      log("run.error", { ...errorOf(error), step: "supervisor.storage" });
+      return;
+    }
+    if (!child) {
+      return;
+    }
+    storageChild = child;
+    try {
+      await child.exited;
+    } catch (error) {
+      log("run.error", { ...errorOf(error), step: "supervisor.storage" });
+    } finally {
+      if (storageChild === child) {
+        storageChild = null;
       }
+    }
+  }
+
+  const hasQuit = () => isQuitting;
+
+  async function readAndApply(): Promise<SupervisorAnswer> {
+    await runStoragePreparation();
+    if (hasQuit()) {
+      return answer;
     }
     if (machine.admit && !admitted) {
       // Keep authenticated minimal gateway alive throughout preflight, migration, and diagnostic failure recovery.
@@ -535,6 +561,14 @@ export function supervisorOf(machine: SupervisorMachine) {
   async function stop() {
     isQuitting = true;
     let stopError: { value: unknown } | undefined;
+    if (storageChild !== null) {
+      try {
+        machine.stop(storageChild);
+      } catch (error) {
+        stopError ??= { value: error };
+      }
+      storageChild = null;
+    }
     for (const [name, child] of [...children]) {
       try {
         stopNamed(name, child);

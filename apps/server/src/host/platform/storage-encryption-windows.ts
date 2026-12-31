@@ -2,15 +2,16 @@ import { dlopen, FFIType } from "bun:ffi";
 import { existsSync, lstatSync, readdirSync, type Dirent } from "node:fs";
 import { join, win32 } from "node:path";
 
-import { clock } from "../../core/clock";
+import { clock, MIN } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { MACHINE_DIR, WINDOWS } from "../../core/platform";
 
 // Windows EFS storage encryption on Life's machine folder (`MACHINE_DIR`, `%LOCALAPPDATA%\Life`).
-// Runs at Windows supervisor startup before any child opens SQLite or Git stores, and only once backups are on,
-// at least one backup has been verified, and the owner has saved the recovery key.
+// Runs in a bounded, resumable child process (`life encrypt-storage`) at Windows supervisor startup before any child
+// opens SQLite or Git stores, and only once backups are on, at least one backup has been verified, and the recovery key
+// is saved.
 
 export type StorageEncryptionOffReason =
   | "failed"
@@ -27,12 +28,11 @@ export type StorageEncryptionStatus =
 
 export interface StoredStorageEncryption {
   at: string;
-  budgetExhausted?: boolean;
-  durationMs?: number;
-  encryptedBytes?: number;
-  encryptedFiles?: number;
+  durationMs: number;
+  encryptedBytes: number;
+  encryptedFiles: number;
   status: StorageEncryptionStatus;
-  totalFiles?: number;
+  totalFiles: number;
 }
 
 export interface StorageEncryptionEligibilityInput {
@@ -41,9 +41,14 @@ export interface StorageEncryptionEligibilityInput {
   isKeyUnsaved: boolean;
 }
 
+export interface EncryptCallResult {
+  errorCode?: number;
+  ok: boolean;
+}
+
 export interface WinEfsOps {
-  /** Calls `EncryptFileW` on a file or directory; returns true on success. */
-  encrypt: (path: string) => boolean;
+  /** Calls `EncryptFileW` on a file or directory; returns `{ ok: false, errorCode }` from `GetLastError()` on failure. */
+  encrypt: (path: string) => EncryptCallResult;
   /** Calls `GetFileAttributesW`; returns null on `INVALID_FILE_ATTRIBUTES`. */
   getAttributes: (path: string) => number | null;
   /** Calls `SetFileAttributesW`; returns true on success. */
@@ -54,7 +59,6 @@ export interface WinEfsOps {
 
 export interface WindowsStorageEncryptionResult {
   alreadyEncryptedFiles: number;
-  budgetExhausted: boolean;
   durationMs: number;
   encryptedBytes: number;
   encryptedFiles: number;
@@ -70,7 +74,6 @@ export interface WindowsStorageEncryptionOptions {
   machineDir?: string;
   /** Optional cap on files encrypted in a single pass (tests use this to simulate a mid-pass crash). */
   maxFiles?: number;
-  now?: () => number;
   ops?: WinEfsOps;
   statusFile?: string;
   /** Optional volume root override for unit tests on non-Windows hosts. */
@@ -79,9 +82,28 @@ export interface WindowsStorageEncryptionOptions {
 
 export const FILE_ATTRIBUTE_READONLY = 0x0001;
 export const FILE_ATTRIBUTE_SYSTEM = 0x0004;
-export const FILE_ATTRIBUTE_DIRECTORY = 0x0010;
 export const FILE_ATTRIBUTE_REPARSE_POINT = 0x0400;
 export const FILE_ATTRIBUTE_ENCRYPTED = 0x4000;
+
+/** Win32 error codes indicating EFS is unsupported or disabled on this Windows edition/policy. */
+export const ERROR_ACCESS_DENIED = 5;
+export const ERROR_NOT_SUPPORTED = 50;
+const ERROR_DIR_EFS_DISALLOWED = 6010;
+const ERROR_NO_EFS = 6014;
+const ERROR_EFS_DISABLED = 6015;
+
+const UNSUPPORTED_EFS_ERRORS = new Set([
+  ERROR_NOT_SUPPORTED,
+  ERROR_DIR_EFS_DISALLOWED,
+  ERROR_NO_EFS,
+  ERROR_EFS_DISABLED,
+]);
+
+const INVALID_FILE_ATTRIBUTES = 0xffff_ffff;
+const FILE_SUPPORTS_ENCRYPTION = 0x0002_0000;
+
+/** Full-pass bound (30 min) so a large first pass finishes in one go while never hanging forever. */
+export const DEFAULT_ENCRYPTION_BUDGET_MS = 30 * MIN;
 
 /** Single-bit flag helpers without bitwise operators (exact for power-of-two Win32 attribute masks). */
 export const hasWinFlag = (bits: number, flag: number): boolean =>
@@ -93,11 +115,8 @@ export const addWinFlag = (bits: number, flag: number): number =>
 export const clearWinFlag = (bits: number, flag: number): number =>
   hasWinFlag(bits, flag) ? bits - flag : bits;
 
-const INVALID_FILE_ATTRIBUTES = 0xffff_ffff;
-const FILE_SUPPORTS_ENCRYPTION = 0x0002_0000;
-
-/** Default time budget per supervisor start so encryption never stalls startup indefinitely. */
-export const DEFAULT_ENCRYPTION_BUDGET_MS = 15_000;
+const isUnsupportedEfsError = (code?: number): boolean =>
+  code !== undefined && UNSUPPORTED_EFS_ERRORS.has(code);
 
 /** Persisted status file inside `MACHINE_DIR` so status reads (`appAnswer`) stay O(1). */
 export const storageEncryptionStatusFileOf = (machineDir = MACHINE_DIR) =>
@@ -149,6 +168,10 @@ export function windowsEfsOps(): WinEfsOps {
       args: [FFIType.ptr],
       returns: FFIType.u32,
     },
+    GetLastError: {
+      args: [],
+      returns: FFIType.u32,
+    },
     GetVolumeInformationW: {
       args: [
         FFIType.ptr,
@@ -173,8 +196,14 @@ export function windowsEfsOps(): WinEfsOps {
       returns: FFIType.i32,
     },
   });
+  const readLastWinError = kernel32.symbols.GetLastError;
   cachedOps = {
-    encrypt: (path) => advapi32.symbols.EncryptFileW(toWidePath(path)) !== 0,
+    encrypt: (path) => {
+      if (advapi32.symbols.EncryptFileW(toWidePath(path)) !== 0) {
+        return { ok: true };
+      }
+      return { errorCode: readLastWinError(), ok: false };
+    },
     getAttributes: (path) => {
       const attrs = kernel32.symbols.GetFileAttributesW(toWidePath(path));
       return attrs === INVALID_FILE_ATTRIBUTES ? null : attrs;
@@ -201,30 +230,38 @@ export function windowsEfsOps(): WinEfsOps {
   return cachedOps;
 }
 
-/** Encrypts a single file in place, temporarily clearing `FILE_ATTRIBUTE_READONLY` (e.g. Git objects) if needed. */
+/**
+ * Encrypts a single file in place, temporarily clearing `FILE_ATTRIBUTE_READONLY` (e.g. Git objects) if needed.
+ * A crash between clearing and restoring leaves that file writable, which is harmless for Git and Life.
+ */
 export function encryptSingleFile(
   path: string,
   ops: WinEfsOps
-): "already_encrypted" | "encrypted" | "failed" | "skipped" {
+):
+  | { kind: "already_encrypted" | "encrypted" | "skipped" }
+  | { errorCode?: number; kind: "failed" } {
   const attrs = ops.getAttributes(path);
   if (attrs === null) {
-    return "failed";
+    return { kind: "failed" };
   }
   if (
     hasWinFlag(attrs, FILE_ATTRIBUTE_REPARSE_POINT) ||
     hasWinFlag(attrs, FILE_ATTRIBUTE_SYSTEM)
   ) {
-    return "skipped";
+    return { kind: "skipped" };
   }
   if (hasWinFlag(attrs, FILE_ATTRIBUTE_ENCRYPTED)) {
-    return "already_encrypted";
+    return { kind: "already_encrypted" };
   }
   const isReadOnly = hasWinFlag(attrs, FILE_ATTRIBUTE_READONLY);
   if (isReadOnly) {
     ops.setAttributes(path, clearWinFlag(attrs, FILE_ATTRIBUTE_READONLY));
   }
   try {
-    return ops.encrypt(path) ? "encrypted" : "failed";
+    const res = ops.encrypt(path);
+    return res.ok
+      ? { kind: "encrypted" }
+      : { errorCode: res.errorCode, kind: "failed" };
   } finally {
     if (isReadOnly) {
       const after = ops.getAttributes(path);
@@ -235,19 +272,172 @@ export function encryptSingleFile(
   }
 }
 
-/** Marks a directory with EFS so newly created files inherit encryption; returns false if marking fails. */
-function markDirectoryEncrypted(path: string, ops: WinEfsOps): boolean {
+/** Marks a directory with EFS so newly created files inherit encryption. */
+function markDirectoryEncrypted(
+  path: string,
+  ops: WinEfsOps
+): EncryptCallResult {
   const attrs = ops.getAttributes(path);
   if (attrs === null) {
-    return false;
+    return { ok: false };
   }
-  if (hasWinFlag(attrs, FILE_ATTRIBUTE_REPARSE_POINT)) {
-    return true;
-  }
-  if (hasWinFlag(attrs, FILE_ATTRIBUTE_ENCRYPTED)) {
-    return true;
+  if (
+    hasWinFlag(attrs, FILE_ATTRIBUTE_REPARSE_POINT) ||
+    hasWinFlag(attrs, FILE_ATTRIBUTE_ENCRYPTED)
+  ) {
+    return { ok: true };
   }
   return ops.encrypt(path);
+}
+
+/**
+ * Fast (<1 ms) root-folder EFS mark called by the Windows supervisor before creating `tray/`, `Logs/`, or `setup.url`
+ * so files the supervisor itself creates or holds open are born encrypted. Safe no-op when ineligible; never throws.
+ */
+export function markWindowsStorageRootIfEligible(
+  eligibility: StorageEncryptionEligibilityInput,
+  options: { machineDir?: string; ops?: WinEfsOps } = {}
+): void {
+  if (!WINDOWS && options.ops === undefined) {
+    return;
+  }
+  if (!storageEncryptionEligibilityOf(eligibility).eligible) {
+    return;
+  }
+  const machineDir = options.machineDir ?? MACHINE_DIR;
+  if (!existsSync(machineDir)) {
+    return;
+  }
+  try {
+    markDirectoryEncrypted(machineDir, options.ops ?? windowsEfsOps());
+  } catch {
+    // Full pass records and logs any persistent failure.
+  }
+}
+
+function readEntriesSafe(dir: string): Dirent[] {
+  try {
+    return readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+}
+
+function isReparseDir(path: string, ops: WinEfsOps): boolean {
+  const attrs = ops.getAttributes(path);
+  return attrs !== null && hasWinFlag(attrs, FILE_ATTRIBUTE_REPARSE_POINT);
+}
+
+/** Walks `machineDir` iteratively, marking every non-reparse subdirectory first so new files inherit EFS immediately. */
+function collectAndMarkDirectories(
+  machineDir: string,
+  ops: WinEfsOps
+): string[] {
+  const dirs: string[] = [machineDir];
+  const files: string[] = [];
+  while (dirs.length > 0) {
+    const dir = dirs.pop();
+    if (dir === undefined) {
+      continue;
+    }
+    for (const entry of readEntriesSafe(dir)) {
+      if (entry.isSymbolicLink()) {
+        continue;
+      }
+      const full = join(dir, entry.name);
+      if (entry.isDirectory() && !isReparseDir(full, ops)) {
+        markDirectoryEncrypted(full, ops);
+        dirs.push(full);
+      } else if (entry.isFile()) {
+        files.push(full);
+      }
+    }
+  }
+  return files;
+}
+
+interface FileSweepCounts {
+  alreadyEncryptedFiles: number;
+  budgetExhausted: boolean;
+  encryptedBytes: number;
+  encryptedFiles: number;
+  failedFiles: number;
+  plainFiles: number;
+  sawUnsupportedError: boolean;
+}
+
+function sweepFiles(
+  files: readonly string[],
+  ops: WinEfsOps,
+  started: number,
+  budgetMs: number,
+  maxFiles?: number
+): FileSweepCounts {
+  const c: FileSweepCounts = {
+    alreadyEncryptedFiles: 0,
+    budgetExhausted: false,
+    encryptedBytes: 0,
+    encryptedFiles: 0,
+    failedFiles: 0,
+    plainFiles: 0,
+    sawUnsupportedError: false,
+  };
+  for (const file of files) {
+    const attrs = ops.getAttributes(file);
+    if (attrs === null) {
+      c.failedFiles += 1;
+      c.plainFiles += 1;
+      continue;
+    }
+    if (
+      hasWinFlag(attrs, FILE_ATTRIBUTE_REPARSE_POINT) ||
+      hasWinFlag(attrs, FILE_ATTRIBUTE_SYSTEM)
+    ) {
+      continue;
+    }
+    if (hasWinFlag(attrs, FILE_ATTRIBUTE_ENCRYPTED)) {
+      c.alreadyEncryptedFiles += 1;
+      continue;
+    }
+    const hitCap = maxFiles !== undefined && c.encryptedFiles >= maxFiles;
+    if (hitCap || performance.now() - started >= budgetMs) {
+      c.budgetExhausted = true;
+      c.plainFiles += 1;
+      continue;
+    }
+    const outcome = encryptSingleFile(file, ops);
+    if (outcome.kind === "encrypted") {
+      c.encryptedFiles += 1;
+      c.encryptedBytes += lstatSync(file, { throwIfNoEntry: false })?.size ?? 0;
+    } else if (outcome.kind === "already_encrypted") {
+      c.alreadyEncryptedFiles += 1;
+    } else if (outcome.kind === "failed") {
+      c.failedFiles += 1;
+      c.plainFiles += 1;
+      if (isUnsupportedEfsError(outcome.errorCode)) {
+        c.sawUnsupportedError = true;
+      }
+    }
+  }
+  return c;
+}
+
+function classifySweepStatus(c: FileSweepCounts): StorageEncryptionStatus {
+  if (c.plainFiles === 0 && c.failedFiles === 0) {
+    return { state: "on" };
+  }
+  if (
+    c.encryptedFiles === 0 &&
+    c.alreadyEncryptedFiles === 0 &&
+    c.failedFiles > 0 &&
+    !c.budgetExhausted
+  ) {
+    return {
+      reason: c.sawUnsupportedError ? "unsupported_os" : "failed",
+      state: "off",
+    };
+  }
+  return { plainFiles: c.plainFiles, state: "partial" };
 }
 
 function persistStatus(
@@ -257,15 +447,16 @@ function persistStatus(
   try {
     writeJson(statusFile, record);
   } catch (error) {
-    log("windows.storage-encryption.status-write-failed", {
+    log("run.error", {
       ...errorOf(error),
       path: statusFile,
+      step: "windows.storage-encryption",
     });
   }
 }
 
 /**
- * Resumable, time-bounded EFS encryption pass over `machineDir`.
+ * Resumable, bounded EFS encryption pass over `machineDir`.
  * - Does nothing before backups are on, verified, and the recovery key is saved.
  * - Marks `machineDir` and every subdirectory first so new files inherit EFS immediately.
  * - Skips already-encrypted files, symlinks/junctions, and system files; handles read-only files (Git objects).
@@ -274,31 +465,20 @@ function persistStatus(
 export function runWindowsStorageEncryption(
   options: WindowsStorageEncryptionOptions
 ): WindowsStorageEncryptionResult {
-  const now = options.now ?? (() => performance.now());
-  const started = now();
+  const started = performance.now();
   const machineDir = options.machineDir ?? MACHINE_DIR;
   const statusFile =
     options.statusFile ?? storageEncryptionStatusFileOf(machineDir);
   const budgetMs = options.budgetMs ?? DEFAULT_ENCRYPTION_BUDGET_MS;
-  const maxFiles = options.maxFiles;
 
   const finish = (
     status: StorageEncryptionStatus,
-    counts: {
-      alreadyEncryptedFiles?: number;
-      budgetExhausted?: boolean;
-      encryptedBytes?: number;
-      encryptedFiles?: number;
-      failedFiles?: number;
-      plainFiles?: number;
-      totalFiles?: number;
-    } = {},
+    counts: Partial<FileSweepCounts> & { totalFiles?: number } = {},
     write = true
   ): WindowsStorageEncryptionResult => {
-    const durationMs = Math.max(0, Math.round(now() - started));
+    const durationMs = Math.max(0, Math.round(performance.now() - started));
     const result: WindowsStorageEncryptionResult = {
       alreadyEncryptedFiles: counts.alreadyEncryptedFiles ?? 0,
-      budgetExhausted: counts.budgetExhausted ?? false,
       durationMs,
       encryptedBytes: counts.encryptedBytes ?? 0,
       encryptedFiles: counts.encryptedFiles ?? 0,
@@ -310,7 +490,6 @@ export function runWindowsStorageEncryption(
     if (write) {
       persistStatus(statusFile, {
         at: clock().toISOString(),
-        budgetExhausted: result.budgetExhausted,
         durationMs: result.durationMs,
         encryptedBytes: result.encryptedBytes,
         encryptedFiles: result.encryptedFiles,
@@ -318,15 +497,15 @@ export function runWindowsStorageEncryption(
         totalFiles: result.totalFiles,
       });
     }
-    log("windows.storage-encryption", {
+    log("run.end", {
       alreadyEncryptedFiles: result.alreadyEncryptedFiles,
-      budgetExhausted: result.budgetExhausted,
-      durationMs: result.durationMs,
       encryptedBytes: result.encryptedBytes,
       encryptedFiles: result.encryptedFiles,
       failedFiles: result.failedFiles,
+      ms: result.durationMs,
       plainFiles: result.plainFiles,
       state: result.status.state,
+      step: "windows.storage-encryption",
       ...(result.status.state === "off"
         ? { reason: result.status.reason }
         : {}),
@@ -337,13 +516,10 @@ export function runWindowsStorageEncryption(
   if (!WINDOWS && options.ops === undefined) {
     return finish({ reason: "unsupported_os", state: "off" }, {}, false);
   }
-
   const gate = storageEncryptionEligibilityOf(options.eligibility);
   if (!gate.eligible) {
-    // Before backups are verified and the recovery key is saved, touch nothing on disk.
     return finish({ reason: gate.reason, state: "off" }, {}, false);
   }
-
   if (!existsSync(machineDir)) {
     return finish({ reason: "failed", state: "off" }, {}, false);
   }
@@ -353,124 +529,26 @@ export function runWindowsStorageEncryption(
     ops = options.ops ?? windowsEfsOps();
   } catch (error) {
     log("run.error", { ...errorOf(error), step: "windows.storage-encryption" });
-    return finish({ reason: "unsupported_os", state: "off" });
+    return finish({ reason: "failed", state: "off" });
   }
 
   const root = options.volumeRoot ?? volumeRootOf(machineDir);
-  if (root !== undefined) {
-    try {
-      if (ops.supportsEncryption(root) === false) {
-        return finish({ reason: "unsupported_filesystem", state: "off" });
-      }
-    } catch {
-      // Fall through to EncryptFileW probe.
-    }
+  if (root !== undefined && ops.supportsEncryption(root) === false) {
+    return finish({ reason: "unsupported_filesystem", state: "off" });
   }
 
-  if (!markDirectoryEncrypted(machineDir, ops)) {
-    return finish({ reason: "unsupported_os", state: "off" });
+  const rootMark = markDirectoryEncrypted(machineDir, ops);
+  if (!rootMark.ok) {
+    const reason = isUnsupportedEfsError(rootMark.errorCode)
+      ? "unsupported_os"
+      : "failed";
+    return finish({ reason, state: "off" });
   }
 
-  // Iterative traversal: mark every subdirectory first so new files inherit EFS even if file encryption stops on budget.
-  const dirs: string[] = [machineDir];
-  const files: string[] = [];
-  while (dirs.length > 0) {
-    const dir = dirs.pop();
-    if (dir === undefined) {
-      continue;
-    }
-    let entries: Dirent[];
-    try {
-      entries = readdirSync(dir, { withFileTypes: true });
-    } catch {
-      continue;
-    }
-    for (const entry of entries) {
-      if (entry.isSymbolicLink()) {
-        continue;
-      }
-      const full = join(dir, entry.name);
-      if (entry.isDirectory()) {
-        const dirAttrs = ops.getAttributes(full);
-        if (
-          dirAttrs !== null &&
-          hasWinFlag(dirAttrs, FILE_ATTRIBUTE_REPARSE_POINT)
-        ) {
-          continue;
-        }
-        markDirectoryEncrypted(full, ops);
-        dirs.push(full);
-      } else if (entry.isFile()) {
-        files.push(full);
-      }
-    }
-  }
-
-  let alreadyEncryptedFiles = 0;
-  let encryptedFiles = 0;
-  let encryptedBytes = 0;
-  let failedFiles = 0;
-  let plainFiles = 0;
-  let budgetExhausted = false;
-
-  for (const file of files) {
-    const attrs = ops.getAttributes(file);
-    if (attrs === null) {
-      failedFiles += 1;
-      plainFiles += 1;
-      continue;
-    }
-    if (
-      hasWinFlag(attrs, FILE_ATTRIBUTE_REPARSE_POINT) ||
-      hasWinFlag(attrs, FILE_ATTRIBUTE_SYSTEM)
-    ) {
-      continue;
-    }
-    if (hasWinFlag(attrs, FILE_ATTRIBUTE_ENCRYPTED)) {
-      alreadyEncryptedFiles += 1;
-      continue;
-    }
-    const hitCap = maxFiles !== undefined && encryptedFiles >= maxFiles;
-    const hitTime = !hitCap && now() - started >= budgetMs;
-    if (hitCap || hitTime) {
-      budgetExhausted = true;
-      plainFiles += 1;
-      continue;
-    }
-    const outcome = encryptSingleFile(file, ops);
-    if (outcome === "encrypted") {
-      encryptedFiles += 1;
-      const size = lstatSync(file, { throwIfNoEntry: false })?.size ?? 0;
-      encryptedBytes += size;
-    } else if (outcome === "already_encrypted") {
-      alreadyEncryptedFiles += 1;
-    } else if (outcome === "failed") {
-      failedFiles += 1;
-      plainFiles += 1;
-    }
-  }
-
-  let status: StorageEncryptionStatus;
-  if (plainFiles === 0 && failedFiles === 0) {
-    status = { state: "on" };
-  } else if (
-    encryptedFiles === 0 &&
-    alreadyEncryptedFiles === 0 &&
-    failedFiles > 0 &&
-    !budgetExhausted
-  ) {
-    status = { reason: "unsupported_os", state: "off" };
-  } else {
-    status = { plainFiles, state: "partial" };
-  }
-
-  return finish(status, {
-    alreadyEncryptedFiles,
-    budgetExhausted,
-    encryptedBytes,
-    encryptedFiles,
-    failedFiles,
-    plainFiles,
+  const files = collectAndMarkDirectories(machineDir, ops);
+  const counts = sweepFiles(files, ops, started, budgetMs, options.maxFiles);
+  return finish(classifySweepStatus(counts), {
+    ...counts,
     totalFiles: files.length,
   });
 }
@@ -481,57 +559,43 @@ export function runWindowsStorageEncryption(
  */
 export function encryptPathsIfWindowsEncrypted(
   paths: readonly string[],
-  options: {
-    machineDir?: string;
-    ops?: WinEfsOps;
-  } = {}
+  options: { machineDir?: string; ops?: WinEfsOps } = {}
 ): void {
   if (!WINDOWS && options.ops === undefined) {
     return;
   }
-  const machineDir = options.machineDir ?? MACHINE_DIR;
   let ops: WinEfsOps;
   try {
     ops = options.ops ?? windowsEfsOps();
   } catch {
     return;
   }
-  const rootAttrs = ops.getAttributes(machineDir);
+  const rootAttrs = ops.getAttributes(options.machineDir ?? MACHINE_DIR);
   if (rootAttrs === null || !hasWinFlag(rootAttrs, FILE_ATTRIBUTE_ENCRYPTED)) {
     return;
   }
   const stack = [...paths];
   while (stack.length > 0) {
     const target = stack.pop();
-    if (target === undefined || !existsSync(target)) {
+    if (target === undefined) {
       continue;
     }
     const info = lstatSync(target, { throwIfNoEntry: false });
     if (!info || info.isSymbolicLink()) {
       continue;
     }
-    if (info.isDirectory()) {
-      const dirAttrs = ops.getAttributes(target);
-      if (
-        dirAttrs !== null &&
-        hasWinFlag(dirAttrs, FILE_ATTRIBUTE_REPARSE_POINT)
-      ) {
-        continue;
-      }
-      markDirectoryEncrypted(target, ops);
-      let entries: Dirent[];
-      try {
-        entries = readdirSync(target, { withFileTypes: true });
-      } catch {
-        continue;
-      }
-      for (const entry of entries) {
-        if (!entry.isSymbolicLink()) {
-          stack.push(join(target, entry.name));
-        }
-      }
-    } else if (info.isFile()) {
+    if (info.isFile()) {
       encryptSingleFile(target, ops);
+      continue;
+    }
+    if (!info.isDirectory() || isReparseDir(target, ops)) {
+      continue;
+    }
+    markDirectoryEncrypted(target, ops);
+    for (const entry of readEntriesSafe(target)) {
+      if (!entry.isSymbolicLink()) {
+        stack.push(join(target, entry.name));
+      }
     }
   }
 }
@@ -565,14 +629,8 @@ export function readStorageEncryptionStatus(
   if (!gate.eligible) {
     return { reason: gate.reason, state: "off" };
   }
-
   if (!isWin) {
     return { reason: "unsupported_os", state: "off" };
   }
-
-  if (stored?.status !== undefined) {
-    return stored.status;
-  }
-
-  return { reason: "pending_restart", state: "off" };
+  return stored?.status ?? { reason: "pending_restart", state: "off" };
 }
