@@ -372,7 +372,7 @@ test("the contract: the local worker checks host access; a second Life's has its
   const own = await readAgentTurnContext(service, on(service, id), true);
   const second = await readAgentTurnContext(service, on(service, id), false);
   expect(own).toContain("current host named by the runtime");
-  expect(own).toContain("1Password");
+  expect(own).toContain("password manager");
   expect(own).toContain("if the quote is missing");
   expect(own).toContain("Reaching Test");
   // Regression case quote-autonomy-parity-2026-12-09: full local autonomy is the default on his own Life only.
@@ -380,7 +380,7 @@ test("the contract: the local worker checks host access; a second Life's has its
   for (const text of [second]) {
     expect(text).toContain("You have your registered agent tools only.");
     expect(text).not.toContain("current host named by the runtime");
-    expect(text).not.toContain("1Password");
+    expect(text).not.toContain("password manager");
     expect(text).not.toContain("Reaching Test");
     expect(text).not.toContain("never the chore");
   }

@@ -8,6 +8,7 @@ import type { MoveEnded } from "../../memory/matters/matter-direct";
 import { shownMoveEndsOf } from "../../memory/matters/matter-direct";
 import { agentQuestionCheckOf } from "../../memory/needs-owner/owner-request-model";
 import type { rateOffersOf } from "../../memory/owner-requests/owner-request-after-answer";
+import { readSentRefsOf } from "../../memory/owner-requests/owner-request-after-answer";
 import { LIFE_OWNER_REQUESTS } from "../../memory/owner-requests/requests-for-owner";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
@@ -21,7 +22,6 @@ import {
 import { readSubmittedRequestsByIds } from "../../memory/owner-requests/submitted-requests";
 import { withNetworkIdentity } from "../../memory/people/read-people";
 import type { readPeople } from "../../memory/people/read-people";
-import { readSentRefsOf } from "../../memory/reads/learned-skills";
 import { shownCardOf } from "../../memory/refs/refs";
 import { readEventZone } from "../../memory/time/zone-store";
 import type { Correction } from "../../records/correction";
