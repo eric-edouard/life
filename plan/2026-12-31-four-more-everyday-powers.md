@@ -67,6 +67,8 @@ The danger: an agent, or words on the page, choosing an address that carries his
 
 - `save` also takes an address elsewhere only when it is, character for character, a link of the last page Life read there (kept by Life, not the page; cleared by the next open, act or
   close), or where a file address of the site itself redirects. The browser's guard already pauses every request, a redirect's included (`redirectedRequestId`), so it names that address. With a kept sign-in there is no page read before, so only the redirect.
+- Built tighter than planned: the worker gets a name for each such link (`file-…-1`) and its host, never the address, so it can't give one at all. A kept sign-in's
+  pages list them too, since "Stay signed in" always reads that way.
 - Only links he could see count: not transparent, zero-sized or off the page. They are given with their host, apart from the site's own, 40 at most.
 - Life fetches it itself, outside the browser: no cookie, no referrer, no sign-in, GET, https on 443, no user or password in the address. One lookup per hop; every address
   it gives must be public, and the connection goes to that same address with the certificate checked for the name, so a second lookup can't move it. Five hops, 60 s, 10 MiB counted on what is received, nothing decompressed (`accept-encoding: identity`, an encoded answer refused).
@@ -94,7 +96,7 @@ Changed from its proposal: text before files for a new chat (not needed, whichev
 
 ## Milestones
 
-- [ ] A number he gives also goes into Contacts · P01
-- [ ] A first iMessage to a new number · P02
+- [x] A number he gives also goes into Contacts · P01
+- [x] A first iMessage to a new number · P02
 - [ ] Mail from an account that is not Google's · P03
-- [ ] A file kept on another address · P04
+- [x] A file kept on another address · P04
