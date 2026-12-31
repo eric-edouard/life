@@ -3,7 +3,7 @@
 Created: 2026-12-30
 Updated: 2026-12-31
 Branch: t3/notification-sounds-heard
-PRs: #6788, #6796, #6801
+PRs: #6788, #6796, #6801, #6817
 
 ## Goal
 
@@ -65,7 +65,7 @@ The owner asked for customizable notification sounds, "properly unhobbled" (30 D
     The page also lists messaging apps, which the drawing lacks (he asked for them after it). A pick plays the sound; "New sound" opens an ask. `read_settings` gives his apps `ownSounds`.
     [Design](../docs/design/2026-12-30-notification-sounds/visual.html). Option A.
 
-Left out until asked: trimming or volume controls, a sound per group member or per device, one chosen for a single answer of Life's, removing made sounds, new Hey Life cues.
+Left out until asked: trimming or volume controls, a sound per group member or per device, removing made sounds, new Hey Life cues.
 
 **From the code review (30 Dec 2026):** a sound waits 4 s at most before ready words go out without it (a chat picture's own limit); `afconvert` runs only
 without `ffmpeg`, and its output is stopped at a few MB.
@@ -89,6 +89,8 @@ without `ffmpeg`, and its output is stopped at a few MB.
 - [x] Screens, after his pick · N4
 - [x] On production, heard on his iPhone, docs (a public release is his decision; the Mac banner is not yet heard) · N5
 
+- [x] A sound for one answer of Life's, on his "add it" of 31 Dec 2026: no setting, no rule saying when · N6 (#6817)
+
 Proof so far (31 Dec 2026):
 
 - Android 16, hosted emulator, a throwaway test: the system's own player opened the chosen file and still played its 8 s tone 5 s in, twice. Not heard on a real phone.
@@ -96,3 +98,4 @@ Proof so far (31 Dec 2026):
   An outside assistant tried its file three times: the refusal now sends it to `ask_life`, and it went there at once.
 - iPhone: heard. A second card with Marimba, sent at his request, played on his phone: he described "a quick two tone" unprompted, and the file is two notes (523 then 784 Hz, 0.13 s apart).
 - Mac: a banner with a chosen sound is not yet heard.
+- One answer's sound: a real agent on made-up data, through the real tools. A plain sum got none; "something cheerful if it is prime" and "like a cuckoo clock" each got a sound made for that reply alone. Not yet heard on a real phone; a Mac shows no banner for answers.
