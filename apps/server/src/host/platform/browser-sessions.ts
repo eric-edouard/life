@@ -232,7 +232,7 @@ const act = async (
         return !/\\p{Sc}|\\b[A-Z]{3}\\s*\\d|\\d\\s*[A-Z]{3}\\b/u.test(words);
       })()`
       )) !== true ||
-      (await hasCardField(browser.send))
+      (await hasCardField(browser.send, shopping.sessions()))
     ) {
       throw notDone("Use a purchase card or hand this checkout to the owner.");
     }

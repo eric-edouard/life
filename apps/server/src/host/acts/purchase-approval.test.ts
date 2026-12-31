@@ -105,6 +105,7 @@ const openBrowser = (hand = () => Promise.resolve("")) =>
             sessionId: "s",
             local: true,
             isBlocked: () => false,
+            sessions: () => ["s"],
             afterClick: () => {},
             atBank: () => false,
             hand: () => {},

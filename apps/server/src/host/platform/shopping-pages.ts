@@ -102,6 +102,10 @@ export async function guardShoppingPages(
     .object({ sessionId: z.string() })
     .parse(await send("Target.attachToBrowserTarget", {})).sessionId;
   const guarded = new Set([sessionId, root]);
+  listen("Target.detachedFromTarget", (raw) => {
+    const detached = z.object({ sessionId: z.string() }).safeParse(raw);
+    if (detached.success) guarded.delete(detached.data.sessionId);
+  });
   const attach = (type: string) => ({
     autoAttach: true,
     waitForDebuggerOnStart: true,
@@ -142,6 +146,7 @@ export async function guardShoppingPages(
     sessionId,
     local,
     isBlocked: () => blocked,
+    sessions: () => [...guarded].filter((id) => id !== root),
     afterClick: (result: Promise<unknown>) => {
       clicked = result.then(
         (value) => value === true,

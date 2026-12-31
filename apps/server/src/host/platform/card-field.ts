@@ -377,29 +377,28 @@ export const typeTapped = async (
   });
 
 /** Fail closed if a page or frame cannot be inspected. */
-export const hasCardField = async (send: Send) =>
-  await withWorlds(
-    send,
-    () => true,
-    async (call, worlds) => {
-      if (!worlds.length) return true;
-      const found = await Promise.all(
-        worlds.map(
-          async (w) =>
-            Said.parse(
-              await call(
-                "Runtime.evaluate",
-                {
-                  contextId: w.contextId,
-                  expression:
-                    '!!document.querySelector("input[autocomplete*=cc-]")',
-                  returnByValue: true,
-                },
-                w.sessionId
-              )
-            ).result.value
-        )
-      );
-      return found.some((x) => x !== false);
-    }
+export const hasCardField = async (send: Send, sessions: string[]) => {
+  const call = whileHere(send, () => true);
+  const worlds = (
+    await Promise.all(sessions.map((s) => worldsIn(call, s)))
+  ).flat();
+  if (!worlds.length) return true;
+  const found = await Promise.all(
+    worlds.map(
+      async (w) =>
+        Said.parse(
+          await call(
+            "Runtime.evaluate",
+            {
+              contextId: w.contextId,
+              expression:
+                '!!document.querySelector("input[autocomplete*=cc-]")',
+              returnByValue: true,
+            },
+            w.sessionId
+          )
+        ).result.value
+    )
   );
+  return found.some((x) => x !== false);
+};

@@ -42,6 +42,7 @@ export async function proveCheckout(
           ? "<iframe src=http://127.0.0.1:PORT/bank></iframe>"
           : "<h1>Card refused</h1><p>Approve payment in your bank app</p>";
     let forbidden = 0;
+    let opened = 0;
     let clicks = 0;
     let charges = 0;
     const shop = Bun.serve({
@@ -49,6 +50,12 @@ export async function proveCheckout(
       hostname: "127.0.0.1",
       fetch(req): Response {
         const path = new URL(req.url).pathname;
+        if (path === "/product") opened++;
+        if (path === "/catalog")
+          return new Response(
+            '<input autofocus><a href="/product">Pencil EUR 12.30</a><button>Buy EUR 12.30</button>',
+            { headers: { "content-type": "text/html" } }
+          );
         if (path === "/forbidden") forbidden++;
         if (path === "/bank")
           return new Response("<h1>Order confirmed</h1>", {
@@ -70,6 +77,59 @@ export async function proveCheckout(
       },
     });
     try {
+      if (outcome === "paid") {
+        const page = await runBrowserUse(
+          {
+            kind: "start",
+            isShopping: true,
+            url: shop.url.href.replace("127.0.0.1", "localhost") + "catalog",
+          },
+          (opts) =>
+            launchIsolatedBrowser({ ...opts, executablePath, localShop: true }),
+          undefined,
+          assignment
+        );
+        assert.ok("text" in page);
+        const id = /session: (\S+)/u.exec(page.text)?.[1];
+        const ref = /\[(\d+-\d+)\] link: Pencil/u.exec(page.text)?.[1];
+        const buy = /\[(\d+-\d+)\] button: Buy/u.exec(page.text)?.[1];
+        const box = /\[(\d+-\d+)\] textbox/u.exec(page.text)?.[1];
+        assert.ok(box !== undefined);
+        assert.ok(id !== undefined && ref !== undefined && buy !== undefined);
+        await runBrowserUse(
+          { kind: "type", id, ref: box, text: "pencil" },
+          undefined,
+          undefined,
+          assignment
+        );
+        await runBrowserUse(
+          { kind: "press", id, key: "Enter" },
+          undefined,
+          undefined,
+          assignment
+        );
+        await assert.rejects(
+          runBrowserUse(
+            { kind: "click", id, ref: buy },
+            undefined,
+            undefined,
+            assignment
+          )
+        );
+        await runBrowserUse(
+          { kind: "click", id, ref },
+          undefined,
+          undefined,
+          assignment
+        );
+        assert.equal(opened, 1);
+        await runBrowserUse(
+          { kind: "close", id },
+          undefined,
+          undefined,
+          assignment
+        );
+      }
       const start = await runBrowserUse(
         {
           kind: "start",
@@ -157,6 +217,37 @@ export async function proveCheckout(
             );
             await assert.rejects(readCheckout(b, ask, need.checkout.path));
             await inShop(b, 'document.querySelector("#extra").remove();true');
+          }
+          const outsider = Bun.serve({
+            hostname: "127.0.0.1",
+            port: 0,
+            fetch: () =>
+              new Response('<input autocomplete="cc-number">', {
+                headers: { "content-type": "text/html" },
+              }),
+          });
+          try {
+            await inShop(
+              b,
+              `document.querySelector("iframe").src="http://localhost:${outsider.port}/";true`
+            );
+            await Bun.sleep(500);
+            assert.equal(b.shopping.isBlocked(), false);
+            assert.deepEqual(
+              await typeCard(b.send, [...parts], alive, {
+                origin: new URL(need.checkout.address).origin,
+                local: true,
+                beforeValue: () => Promise.reject(new Error("Wrong origin")),
+              }),
+              []
+            );
+            await inShop(
+              b,
+              `document.querySelector("iframe").src="http://127.0.0.1:${shop.port}/form";true`
+            );
+            await Bun.sleep(500);
+          } finally {
+            await outsider.stop(true);
           }
           for (const style of [
             "opacity:0",

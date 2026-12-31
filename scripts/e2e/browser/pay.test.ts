@@ -40,7 +40,7 @@ window.complete=()=>Object.values(state).every(Boolean);
 if (exe !== undefined && mode === "synthetic")
   test("checkout guards and bank navigation", async () => {
     try {
-      await expect(proveCheckout(exe, () => false)).resolves.toBeUndefined();
+      expect(await proveCheckout(exe, () => false)).toBeUndefined();
     } finally {
       await closeBrowserSessions();
     }
