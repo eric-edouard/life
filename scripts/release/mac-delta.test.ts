@@ -53,6 +53,10 @@ it("without one, the release keeps the feed it had", async () => {
       await Bun.write(join(cmd.at(-1) ?? "", "appcast.xml"), "no changes made");
       return "Could not create delta update";
     },
+    async (cmd: string[]) => {
+      await Bun.write(join(cmd.at(-1) ?? "", "Life1.9.0-1.8.0.delta"), "alone");
+      return "";
+    },
   ];
   for (const run of failures) {
     expect(await addMacDelta(feed, run)).toBeUndefined();

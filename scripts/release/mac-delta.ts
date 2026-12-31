@@ -1,4 +1,4 @@
-import { copyFile, readdir } from "node:fs/promises";
+import { copyFile, readdir, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 
 import { MIN } from "@life/server/src/core/clock";
@@ -38,7 +38,7 @@ export async function addMacDelta(
           ...["--ed-key-file", "-"],
           dir,
         ],
-        { stdin: feed.signingKey, timeout: TIME_LIMIT }
+        { group: true, stdin: feed.signingKey, timeout: TIME_LIMIT }
       );
       const files = await readdir(dir);
       const delta = files.find((name) => name.endsWith(".delta"));
@@ -54,8 +54,13 @@ export async function addMacDelta(
       return delta;
     });
   } catch (error) {
-    console.log(
-      `no small download, the whole package alone: ${error instanceof Error ? error.message : String(error)}`
+    for (const name of await readdir(feed.updates)) {
+      if (name.endsWith(".delta")) {
+        await rm(join(feed.updates, name));
+      }
+    }
+    process.stdout.write(
+      `no small download, the whole package alone: ${error instanceof Error ? error.message : String(error)}\n`
     );
     return undefined;
   }
