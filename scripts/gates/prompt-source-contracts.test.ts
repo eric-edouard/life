@@ -278,7 +278,7 @@ const pageVersions = new Map([
   ["owner-request-self-check", "owner-request-self-check.v2"],
   ["event-revision-asked", "event-revision-asked.v3"],
   ["ask-pages", "ask-pages.v13"],
-  ["ask-access-page", "ask-access-page.v3"],
+  ["ask-access-page", "ask-access-page.v4"],
 ]);
 
 const named = (text: string): string =>
@@ -406,6 +406,15 @@ const beforeClarifications = (stage: string, text: string): string => {
           "## payment\nA payment {{owner}} makes (a transfer, a bill paid online): "
         )
     );
+  }
+  if (stage === "ask-access-page") {
+    // v4, the owner's yes of 31 Dec 2026: the page names the two checks Life already had.
+    return text
+      .replace("`reminders` (Apple Reminders), ", "")
+      .replace(
+        "`screen_recording` (Life seeing or controlling the screen), ",
+        ""
+      );
   }
   return text;
 };
