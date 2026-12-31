@@ -131,16 +131,14 @@ public enum LaterWords {
 
 /// When a message goes, in his words and on his phone's clock ("Send at 09:00", "Goes tomorrow at 09:00").
 public enum ScheduleWords {
-    /// "today", "tomorrow", else the day: "Fri 12 Jun".
-    private static func day(_ at: Date, now: Date) -> String {
-        let day = at.relativeDay(now: now)
-        return ["Today", "Tomorrow"].contains(day) ? day.lowercased() : day
-    }
     /// Send's own word before he approves it.
     public static func send(_ label: String, at: Date) -> String { "\(label) at \(at.clock)" }
     /// The day over the draft's answers, which its button leaves out; its room is where `goes` then stands.
-    public static func dayBefore(_ at: Date, now: Date) -> String { at.relativeDay(now: now) }
+    public static func dayBefore(_ at: Date, now: Date) -> String {
+        let day = at.relativeDay(now: now)
+        return day.prefix(1).uppercased() + day.dropFirst()
+    }
     /// Its time came and Life has not said it went: the computer may have been asleep.
     public static let isDue = "Goes as soon as your computer is ready"
-    public static func goes(_ at: Date, now: Date) -> String { "Goes \(day(at, now: now)) at \(at.clock)" }
+    public static func goes(_ at: Date, now: Date) -> String { "Goes \(at.relativeDay(now: now)) at \(at.clock)" }
 }
