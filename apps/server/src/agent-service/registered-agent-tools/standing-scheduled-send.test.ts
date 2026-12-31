@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -230,7 +230,7 @@ const askWorkerCard = (
     () => Promise.resolve(resolvedDraft(opts.draftOverrides)),
     {
       prefer: opts.matter ?? MATTER_ID,
-      standingHeldUntil: new Date(clock().getTime() + MIN).toISOString(),
+      isStandingSend: () => true,
       ...(opts.reviewFiles
         ? { resolveReviewFiles: () => Promise.resolve(opts.reviewFiles ?? []) }
         : {}),
@@ -465,10 +465,6 @@ describe("standing scheduled send (2a–2f)", () => {
         ]);
       });
       activeTurnOf(agentService.db, turnId)?.steeredFacts?.clear();
-      // Held from its own append: no look of the gate can push it while it goes.
-      for (const d of readAll().values()) {
-        expect(d.delivered?.rules).toStrictEqual([STANDING_SEND]);
-      }
       return SendNowResult.parse(result);
     };
 
@@ -596,6 +592,8 @@ describe("standing scheduled send (2a–2f)", () => {
       });
       expect(byEvent.answered).toBe(false);
       expect(byEvent.why).toContain("deadline");
+      // Not one he let go by itself: his level and his quiet decide its push, as for any card of a worker's.
+      expect(readAll().get(byEvent.id ?? "")?.delivered).toBeUndefined();
 
       // 3. Stranger's message 10s before deadline riding along in turn_input -> refused
       rmSync(OWNER_REQUESTS, { force: true });
@@ -630,7 +628,10 @@ describe("standing scheduled send (2a–2f)", () => {
       });
       expect(clean.answered).toBe(true);
       expect(sends).toHaveBeenCalledTimes(1);
-      expect(readAll().get(clean.id ?? "")?.push).toBe("now");
+      // Held from its own append: no look of the gate can push it while it goes.
+      expect(readAll().get(clean.id ?? "")?.delivered?.rules).toStrictEqual([
+        STANDING_SEND,
+      ]);
       // Told by the poll, from the stored outcome: a restart between the send and this tick loses nothing.
       expect(pushes).not.toHaveBeenCalled();
       setNow(new Date(clock().getTime() + SECOND));
@@ -663,6 +664,19 @@ describe("standing scheduled send (2a–2f)", () => {
       expect(parsedPush.pushId).toMatch(PUSH_ID);
       expect(JSON.stringify(pushPayload)).not.toContain(CHAT_NAME);
       expect(JSON.stringify(pushPayload)).not.toContain("Weekly summary");
+
+      // 5b. The same clean wake with no permission for that chat: an ordinary card, no hold
+      rmSync(OWNER_REQUESTS, { force: true });
+      const permissions = readFileSync(INSTRUCTIONS, "utf-8");
+      rmSync(INSTRUCTIONS, { force: true });
+      const uncovered = await runWorkerSendNow({
+        cause: "deadline",
+        power: "full",
+      });
+      expect(uncovered.answered).toBe(false);
+      expect(uncovered.why).toContain("no live send-on-schedule permission");
+      expect(readAll().get(uncovered.id ?? "")?.delivered).toBeUndefined();
+      writeFileSync(INSTRUCTIONS, permissions);
 
       // 6. One the network never confirmed is never told as sent
       rmSync(OWNER_REQUESTS, { force: true });

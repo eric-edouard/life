@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { clock } from "../../core/clock";
+import { clock, iso, MIN } from "../../core/clock";
 import { reportToDeveloper } from "../../core/developer-reporting";
 import { newId } from "../../core/hash";
 import { appendJsonl } from "../../core/jsonl";
@@ -323,8 +323,8 @@ interface Held {
   verifiesOwner: true;
   /** With `verifiesOwner`, asked while his phone's Ask Life shows it inline: held (no push, not in his thread) until this instant. */
   faceIdHeldUntil: string;
-  /** A worker's card Life sends at once under his standing permission: its push held until this instant, in the same append, so no look of the gate comes between. */
-  standingHeldUntil: string;
+  /** Whether this draft of a worker's is one Life sends at once under his standing permission: its push is then held a minute, in the same append, so no look of the gate comes between. */
+  isStandingSend: (draft: StoredDraft) => boolean;
 }
 
 /** Whose a card is (the agent service's claim): handed the subject Life will store, the matter it files the card under, the card's id, the asker's own card a merge withdraws and the card's write, which it runs at once inside its own writes (whose card it is, its matter's sources' stamp), or refuses by throwing. */
@@ -514,6 +514,7 @@ async function submitRequestForOwner(
     claim = (_subject, _matter, _id, _replacing, write) => write({}),
     checkAgent = async (): Promise<AgentChecks> => ({}),
     faceIdHeldUntil,
+    isStandingSend,
     mainSession,
     plugin,
     prefer,
@@ -522,7 +523,6 @@ async function submitRequestForOwner(
     seen = cardsSeenNow(),
     seenUpTo,
     silent,
-    standingHeldUntil,
     typed,
     verifiesOwner,
   }: Partial<Held> = {}
@@ -748,9 +748,9 @@ async function submitRequestForOwner(
           ? [silentDeliveryOf(id, at)]
           : verifiesOwner && !isAgentsUnderOnlyAsked
             ? [faceIdDeliveryOf(id, at, faceIdHeldUntil)]
-            : standingHeldUntil === undefined
-              ? revisionDeliveryOf(revised, { agent: ask.agent, id }, now)
-              : [holdOf(id, at, STANDING_SEND, standingHeldUntil)]),
+            : draft && isStandingSend?.(draft) === true
+              ? [holdOf(id, at, STANDING_SEND, iso(clock().getTime() + MIN))]
+              : revisionDeliveryOf(revised, { agent: ask.agent, id }, now)),
       ]);
     claim(subject, matter?.id, id, claims, write);
     if (version !== undefined) {

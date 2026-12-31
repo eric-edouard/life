@@ -389,9 +389,9 @@ export async function submitAgentRequest(
   isRecentMailAcknowledged?: boolean,
   /** Internal options: `verifiesOwner` for `request_owner_face_id`, `power` from the live turn credential. */
   options?: {
+    isStandingSend?: (draft: StoredDraft) => boolean;
     power?: "full" | "reads";
     requestId?: string;
-    standingHeldUntil?: string;
     verifiesOwner?: true;
   }
 ) {
@@ -562,9 +562,9 @@ export async function submitAgentRequest(
         ),
       seen,
       requestId: options?.requestId,
-      ...(options?.standingHeldUntil === undefined
+      ...(options?.isStandingSend === undefined
         ? {}
-        : { standingHeldUntil: options.standingHeldUntil }),
+        : { isStandingSend: options.isStandingSend }),
       ...(options?.verifiesOwner ? { verifiesOwner: true as const } : {}),
     }
   );

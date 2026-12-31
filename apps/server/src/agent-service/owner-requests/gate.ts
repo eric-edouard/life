@@ -357,6 +357,16 @@ async function gateCard(
   if (await didSendBackInvalidPaymentCard(d, now)) {
     return;
   }
+  // A message he let go by itself that did not: he hears it at any level, as a scheduled one's failure. Before any read
+  // that may fail: a retry's line would lose the rule.
+  if (isStandingSendHold(d.delivered)) {
+    await recordDeliveredIfPending(
+      d.id,
+      { rules: [STANDING_SEND], verdict: "deliver" },
+      now
+    );
+    return;
+  }
   const instructions = requestInstructionsOf(
     withDraftPerson(await readPeople(), {
       draft: d.draft,
@@ -378,35 +388,29 @@ async function gateCard(
   const hisAsk = asked.readHisAsk();
   const isHisAsk =
     hisAsk === "owed" || (hisAsk === undefined && asked.isStandingAsk());
-  // A message he let go by itself that did not: he hears it at any level, as a scheduled one's failure.
   // An inline Face ID check he left: its asker waits in the turn, so it pushes as one asked outside Ask Life does.
   const v: GateVerdict = isFaceIdInlineHold(d.delivered)
     ? { rules: ["face id"], verdict: "deliver" }
-    : isStandingSendHold(d.delivered)
-      ? { rules: [STANDING_SEND], verdict: "deliver" }
-      : gateVerdictOf({
-          askedAt: askedAt.getTime(),
-          ...(d.badMomentSince === undefined
-            ? {}
-            : { badSince: Date.parse(d.badMomentSince) }),
-          ...(moment.badUntil === undefined
-            ? {}
-            : { badUntil: moment.badUntil }),
-          deadline: d.deadline,
-          isFollowUp: asked.isFollowUp,
-          isAlreadyTold: hisAsk === "told",
-          isHisAsk,
-          isNotUseful:
-            d.matter !== undefined &&
-            readMatterById(readMergedInto()(d.matter))?.feedback ===
-              "not_useful",
-          level: preferences.minInterruptImpact,
-          marginHours: preferences.cardDeadlineMarginHours,
-          now: clock(),
-          ...(d.push === undefined ? {} : { push: d.push }),
-          ...(replyAt === undefined ? {} : { replyAt }),
-          ...effects,
-        });
+    : gateVerdictOf({
+        askedAt: askedAt.getTime(),
+        ...(d.badMomentSince === undefined
+          ? {}
+          : { badSince: Date.parse(d.badMomentSince) }),
+        ...(moment.badUntil === undefined ? {} : { badUntil: moment.badUntil }),
+        deadline: d.deadline,
+        isFollowUp: asked.isFollowUp,
+        isAlreadyTold: hisAsk === "told",
+        isHisAsk,
+        isNotUseful:
+          d.matter !== undefined &&
+          readMatterById(readMergedInto()(d.matter))?.feedback === "not_useful",
+        level: preferences.minInterruptImpact,
+        marginHours: preferences.cardDeadlineMarginHours,
+        now: clock(),
+        ...(d.push === undefined ? {} : { push: d.push }),
+        ...(replyAt === undefined ? {} : { replyAt }),
+        ...effects,
+      });
   if (isSameHold(d, v, now)) {
     return;
   }

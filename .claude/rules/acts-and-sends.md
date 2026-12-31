@@ -201,8 +201,8 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   that grant in that turn (read from stored lines); a plain new text message (no file, `cc`, edit, reaction, forward or
   mention); no `ask-before-send` in force on that person, chat, channel, matter or everything (evaluated on its own pair,
   independently of the grant); and everything `sendNowProblemOf` refuses (including someone writing since). Otherwise the
-  card stays open for his Send with the reason. Its push is held a minute from its own append while it goes
-  (`STANDING_SEND`), so one left open or `not sent:` reaches him by the gate, at Only what I ask and under his `quiet` too. Each sent one stays in his thread with Undo and is told once, a line and
+  card stays open for his Send with the reason. One such a grant covers has its push held a minute from its own append while it goes
+  (`STANDING_SEND`; any other is asked like every worker's card), so one left open or `not sent:` reaches him by the gate, at Only what I ask and under his `quiet` too. Each sent one stays in his thread with Undo and is told once, a line and
   one quiet opaque `thread.answered` push, by the answers' poll from its stored outcome (`tellStandingSend`; `may have gone:` says so).
   Words that would hold a `sendNow` (`sendHoldOf`: unconfirmed, live voice, turned away, deleted since) set no permission. Readers, paired apps and the connector have no `sendNow`. Words he only tapped
   (a question's answer, an offer, a face) are Life's own: they carry no `sendNow`, no `delete_from_memory`, no published

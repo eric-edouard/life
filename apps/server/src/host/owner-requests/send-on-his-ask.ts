@@ -230,6 +230,20 @@ function standingDraftProblemOf(
   return undefined;
 }
 
+/** His live permission to send on schedule into `draft`'s exact chat for `matterId`'s work; none: undefined. */
+export const standingGrantOf = (
+  draft: NonNullable<SubmittedRequestForOwner["draft"]>,
+  matterId: string,
+  now = clock()
+) =>
+  instructionsNow(now).find(
+    (i) =>
+      i.effect?.kind === "send-on-schedule" &&
+      i.effect.about === `matter:${matterId}` &&
+      i.effect.into?.channel === draft.channel &&
+      i.effect.into?.chat === (draft.chat ?? draft.to)
+  );
+
 /** Whether any stored card (other than `excludeCardId`) already sent under `grantId` in the turn starting at `turnStartedAt`. */
 function hasSentUnderGrantInTurn(
   grantId: string,
@@ -306,14 +320,7 @@ export function standingSendProblemOf(
       why: "the card's matter does not match this assignment's matter.",
     };
   }
-  const targetChat = draft.chat ?? draft.to;
-  const grant = instructionsNow(now).find(
-    (i) =>
-      i.effect?.kind === "send-on-schedule" &&
-      i.effect.about === `matter:${ctx.matterId}` &&
-      i.effect.into?.channel === draft.channel &&
-      i.effect.into?.chat === targetChat
-  );
+  const grant = standingGrantOf(draft, ctx.matterId, now);
   if (grant === undefined) {
     return {
       why: "no live send-on-schedule permission covers this matter and chat.",

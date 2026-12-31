@@ -13,7 +13,7 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { readAssignmentPower } from "../../agent-service-reads/assignment-power";
 import { shortNameOf } from "../../agent-service-reads/move-read";
-import { clock, iso, MIN } from "../../core/clock";
+import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID, OWNER_ASKER } from "../../core/life-names";
 import { notDone } from "../../core/refused";
 import type { Caller } from "../../host/connector/tool-call";
@@ -23,6 +23,7 @@ import { FACE_ID_INLINE_GRACE_MS } from "../../host/owner-requests/face-id-check
 import {
   sendCardOnHisAsk,
   sendCardOnStandingGrant,
+  standingGrantOf,
   withAskedOutcomeOf,
 } from "../../host/owner-requests/send-on-his-ask";
 import { readMergedInto } from "../../memory/matters/matter-index-reads";
@@ -341,22 +342,6 @@ export function agentToolCallerOf(
                 s,
                 []
               );
-              // Its push is held while it goes; one that did not go reaches him once the hold ends (`gateCard`).
-              const submitted = await askedOrRecentMailWarningOf(
-                submitAgentRequest(
-                  agentService,
-                  s,
-                  { ...ask, push: "now" },
-                  undefined,
-                  {
-                    power,
-                    standingHeldUntil: iso(clock().getTime() + MIN),
-                  }
-                )
-              );
-              if (!("id" in submitted) || typeof submitted.id !== "string") {
-                return submitted;
-              }
               const matterId =
                 s.matter_id !== null && s.matter_id !== ""
                   ? readMergedInto()(s.matter_id)
@@ -390,6 +375,21 @@ export function agentToolCallerOf(
                 }
                 return undefined;
               };
+              // Its push is held while it goes; one that did not go reaches him once the hold ends (`gateCard`).
+              const submitted = await askedOrRecentMailWarningOf(
+                submitAgentRequest(agentService, s, ask, undefined, {
+                  power,
+                  // Only one he let go by itself: any other is asked like every card of a worker's.
+                  isStandingSend: (draft) =>
+                    ask.sendAt === undefined &&
+                    matterId !== undefined &&
+                    turnProblemNow() === undefined &&
+                    standingGrantOf(draft, matterId) !== undefined,
+                })
+              );
+              if (!("id" in submitted) || typeof submitted.id !== "string") {
+                return submitted;
+              }
               const sent = await sendCardOnStandingGrant(
                 { id: submitted.id },
                 {

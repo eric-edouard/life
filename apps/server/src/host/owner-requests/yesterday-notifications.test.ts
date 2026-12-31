@@ -193,6 +193,19 @@ describe("yesterday's notifications", () => {
     expect(rowOf(inline)?.result).toBe("held");
   });
 
+  test("a message that went by itself never waited on him; one that did not is told", () => {
+    const going = [
+      line("2026-12-21T17:00:00.000Z", {
+        rules: ["standing_send"],
+        until: "2026-12-21T17:01:00.000Z",
+        verdict: "hold",
+      }),
+    ];
+    const answer = { at: "2026-12-21T17:00:10.000Z" };
+    expect(notificationOf({ ...card, answer }, going, [], DAY)).toBeUndefined();
+    expect(rowOf(going)?.result).toBe("held");
+  });
+
   test("held the evening before and still waiting that morning counts; anything over before the day does not", () => {
     const evening = (until: string) =>
       line("2026-12-20T20:00:00.000Z", {
