@@ -70,7 +70,7 @@ export async function proveCheckout(
         const frame = path === "/form";
         const html = frame
           ? `<input ${outcome === "moved" ? "onfocus='this.nextElementSibling.focus()'" : ""} ${outcome === "charged" ? "oninput=\"fetch('/charged');parent.postMessage('charged','*')\"" : ""} autocomplete="${outcome === "unfillable" ? "off" : "cc-number"}"><input autocomplete="cc-exp"><input autocomplete="cc-csc">`
-          : `<script>onmessage=()=>document.querySelector("span").textContent="EUR 17.30"</script><ul><li>Pencil Blue Qty 1</li></ul><p>Total <span>EUR 12.30</span></p><iframe style="border:0" src="http://127.0.0.1:${shop.port}/form"></iframe><button onclick="fetch('/click',{keepalive:true});${action}">Pay EUR 12.30</button>`;
+          : `<script>onmessage=()=>document.querySelector("span").textContent="EUR 17.30"</script><ul><li><strong>Pencil Blue Qty 1</strong></li></ul><p>Total <span>EUR 12.30</span></p><iframe style="border:0" src="http://127.0.0.1:${shop.port}/form"></iframe><button onclick="fetch('/click',{keepalive:true});${action}">Pay EUR 12.30</button>`;
         return new Response(html, {
           headers: { "content-type": "text/html; charset=utf-8" },
         });
@@ -254,6 +254,7 @@ export async function proveCheckout(
           }
           for (const style of [
             "opacity:0",
+            "opacity:0.5",
             "position:absolute;left:-9999px",
             "visibility:hidden",
             "covered",

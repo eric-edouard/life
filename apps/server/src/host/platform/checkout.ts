@@ -163,8 +163,11 @@ const READ = String.raw`
  for(const el of lines){
    if(totals.includes(label(text(el))) && el.nextElementSibling && price.test(text(el.nextElementSibling)) && text(el.nextElementSibling)!==need.total)return false;
  }
- for(const other of rows[0].parentElement.children){
-   if(other===rows[0] || other===button || other.contains(button) || !(other instanceof HTMLElement) || !other.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))continue;
+ let row=rows[0];
+ while(row.parentElement && text(row.parentElement)===need.orderLine)row=row.parentElement;
+ if(!row.parentElement)return false;
+ for(const other of row.parentElement.children){
+   if(other===row || other===button || other.contains(button) || !(other instanceof HTMLElement) || !other.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))continue;
    const words=text(other);
    if(!price.test(words))continue;
    const m=money.exec(words);
