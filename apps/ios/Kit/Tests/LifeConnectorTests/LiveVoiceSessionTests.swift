@@ -687,7 +687,7 @@ struct LiveVoiceSessionTests {
     @Test("decodes all server-generated live voice wire fixtures")
     func decodesServerWireFixtures() throws {
         let info = try JSONDecoder().decode(LiveVoiceInfo.self, from: Data(wireText("life/live_voice.json").utf8))
-        #expect(info.id == "gemini-live")
+        #expect(info.id == "gemini")
         #expect(info.appearance?.symbol == "wave")
 
         let events = try JSONDecoder().decode(

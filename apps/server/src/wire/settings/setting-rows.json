@@ -745,7 +745,8 @@
       "what": "A quiet tone while Life works on your question.",
       "effect": "When on, you know Life is still working. When off, it works in silence.",
       "default": "On."
-    }
+    },
+    "caption": "A quiet tone while Life works on your question."
   },
   {
     "key": "liveVoice.gemini.voice",
@@ -893,7 +894,8 @@
       "what": "A quiet tone while Life works on your question.",
       "effect": "When on, you know Life is still working. When off, it works in silence.",
       "default": "On."
-    }
+    },
+    "caption": "A quiet tone while Life works on your question."
   },
   {
     "key": "voice.keptVoices",

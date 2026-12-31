@@ -17,7 +17,7 @@ struct LiveVoiceBar: View {
     let level: Float
     let isMuted: Bool
     var isOpen = true
-    /// Opens the page of the plugin he talks through.
+    /// Opens Settings, Live voice.
     var openSettings: (() -> Void)?
     let toggleMute: () -> Void
     let end: () -> Void

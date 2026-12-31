@@ -12,7 +12,6 @@ struct PluginPage: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(LifeSettingsActions.self) private var actions
     @Environment(LifeReachability.self) private var reachability
-    @Environment(LiveVoiceVoices.self) private var voices
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
     @State private var failure: String?
@@ -33,10 +32,6 @@ struct PluginPage: View {
 
     private var fieldSettings: [Setting] {
         rows.filter { $0.key != enabledKey }
-    }
-
-    private var hasVoiceField: Bool {
-        fieldSettings.contains { $0.control == .voice }
     }
 
     private var accent: Color {
@@ -62,15 +57,11 @@ struct PluginPage: View {
             ZStack {
                 RoundedRectangle(cornerRadius: Metrics.Settings.tileRadius)
                     .fill((isBroken ? Palette.flag : accent).opacity(Metrics.Opacity.well))
-                if hasVoiceField && !isBroken {
-                    PluginHeroWave(accent: accent, isAnimating: false)
-                } else {
-                    ProductMark(
-                        product: nil, name: name, size: Metrics.tapTarget, isOn: isOn, appearance: plugin?.appearance)
-                }
+                ProductMark(
+                    product: nil, name: name, size: Metrics.tapTarget, isOn: isOn, appearance: plugin?.appearance)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: PluginHeroWave.heroHeight)
+            .frame(height: LiveVoiceHeroWave.heroHeight)
             .accessibilityHidden(true)
         } choices: {
             VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
@@ -130,14 +121,6 @@ struct PluginPage: View {
                 }
             }
             .disabled(reachability.isOutOfReach && !isBroken)
-        }
-        .task(id: "\(pluginID):\(isOn):\(hasVoiceField)") {
-            guard hasVoiceField, isOn else { return }
-            do {
-                try await voices.refresh()
-            } catch {
-                // Quietly keep the row without a value until voices load.
-            }
         }
     }
 
@@ -211,63 +194,11 @@ struct PluginPage: View {
     }
 
     @ViewBuilder
-    private func fieldCaption(_ caption: String?) -> some View {
-        if let caption, !caption.isEmpty {
-            Text(caption)
-                .font(.line)
-                .foregroundStyle(Palette.muted)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    @ViewBuilder
     private func pluginFieldRow(_ setting: Setting, pluginName: String) -> some View {
         let label = shortLabel(for: setting, pluginName: pluginName)
         switch setting.control {
-        case .pills:
-            let choices = setting.choices ?? []
-            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                Text(label)
-                    .font(.rowTitle)
-                    .foregroundStyle(Palette.fg)
-                ChoicePills(
-                    choices: choices.map(\.label),
-                    selection: Binding(
-                        get: { setting.words(setting.value) ?? "" },
-                        set: { picked in
-                            if let choice = choices.first(where: { $0.label == picked }) {
-                                save(setting, to: choice.value)
-                            }
-                        }
-                    )
-                )
-                fieldCaption(setting.caption)
-            }
-        case .switch:
-            HStack(spacing: Metrics.Spacing.m) {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                    Text(label)
-                        .font(.rowTitle)
-                        .foregroundStyle(Palette.fg)
-                    fieldCaption(setting.caption)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                RowSwitch(title: label, isOn: setting.value.isOn) { next in
-                    save(setting, to: .bool(next))
-                }
-            }
-            .frame(minHeight: Metrics.Settings.row)
-        case .voice:
-            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-                SettingsRowButton(
-                    title: label,
-                    detail: voices.name(for: setting.value.text),
-                    id: AID.settingsRow(setting.key)
-                ) {
-                    door.openSettings(.pluginVoice(pluginID: pluginID, settingKey: setting.key), zoom: .system)
-                }
-                fieldCaption(setting.caption)
-            }
+        case .pills, .switch:
+            SettingField(setting: setting, label: label, change: { save(setting, to: $0) })
         case .stepper:
             SettingRow(
                 setting: setting,
@@ -285,7 +216,7 @@ struct PluginPage: View {
                 ) {
                     door.openSetting(setting, zoom: .system)
                 }
-                fieldCaption(setting.caption)
+                SettingFieldCaption(text: setting.caption)
             }
         }
     }

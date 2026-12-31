@@ -149,7 +149,7 @@ extension MCPLifeAPI {
         return pairing
     }
 
-    /// `GET /live-voice`: 204 when no live voice plugin is enabled, else `{ id, name, appearance }`.
+    /// `GET /live-voice`: 204 when no live voice is ready, else `{ id, name, appearance }`.
     public func liveVoice(for target: PairingTarget) async throws -> LiveVoiceInfo? {
         let pairing = try await liveVoicePairing(for: target)
         let data: Data = try await client.files(
@@ -324,7 +324,35 @@ extension MCPLifeAPI {
         }
     }
 
-    /// `GET /live-voice/voices`: available voices for the enabled live voice plugin.
+    /// `POST /live-voice/key`: 204 once kept or removed (nil); refused with the provider's reason. Never sent again.
+    public func changeLiveVoiceKey(_ key: String?, of provider: String, for target: PairingTarget) async throws {
+        struct Change: Encodable {
+            let key: String?
+            let provider: String
+
+            enum CodingKeys: String, CodingKey { case key, provider }
+
+            func encode(to encoder: any Encoder) throws {
+                var c = encoder.container(keyedBy: CodingKeys.self)
+                // A key left out is not a key removed: null says it.
+                try c.encode(key, forKey: .key)
+                try c.encode(provider, forKey: .provider)
+            }
+        }
+        let pairing = try await liveVoicePairing(for: target)
+        let body = try JSONEncoder().encode(Change(key: key, provider: provider))
+        let _: Data = try await client.files(
+            method: "POST", path: "live-voice/key", type: "application/json", timeout: 20, of: pairing,
+            words: { String(bytes: $0, encoding: .utf8) ?? "" }
+        ) { request in
+            var request = request
+            request.httpBody = body
+            request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
+            return try await client.http.data(for: request, followingRedirects: false)
+        }
+    }
+
+    /// `GET /live-voice/voices`: the voices of the live voice he talks with.
     public func liveVoiceVoices(for target: PairingTarget) async throws -> [LiveVoiceVoice] {
         let pairing = try await liveVoicePairing(for: target)
         let data: Data = try await client.files(

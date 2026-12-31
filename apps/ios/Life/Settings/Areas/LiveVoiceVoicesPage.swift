@@ -4,13 +4,11 @@ import LifeUI
 import LifeWire
 import SwiftUI
 
-/// Voice picker opened by a `voice` control row: language picker on top when its voices name languages, the filter chips
+/// The voices of the live voice he talks with: language picker on top when its voices name languages, the filter chips
 /// that find something (gender, pitch, accent place), and a lazy list of up to 2,150 voices with one-at-a-time preview playback.
-struct PluginVoicePage: View {
+struct LiveVoiceVoicesPage: View {
     private static let noVoices = "Could not load voices."
 
-    let pluginID: String
-    let settingKey: String
     #if DEBUG
         var demoInitialFilter: LiveVoiceFilter? = nil
         var demoOpenLanguages = false
@@ -40,12 +38,10 @@ struct PluginVoicePage: View {
     @State private var pitches: [LiveVoiceVoice.Pitch] = []
     @State private var availablePlaces: [String] = []
 
-    private var plugin: SettingsView.PluginSummary? {
-        settings.value?.plugins.first { $0.id == pluginID }
-    }
+    private var provider: LiveVoiceProvider? { settings.value?.liveVoice.first(where: \.isOn) }
 
     private var setting: Setting? {
-        settings.value?.setting(settingKey)
+        provider.flatMap { settings.value?.setting($0.settingKey("voice")) }
     }
 
     private var selectedVoiceID: String? {
@@ -53,7 +49,7 @@ struct PluginVoicePage: View {
     }
 
     private var accent: Color {
-        ProductTile.accentColor(plugin?.appearance?.accent) ?? Palette.ai
+        ProductTile.accentColor(provider?.accent) ?? Palette.ai
     }
 
     var body: some View {
@@ -410,12 +406,12 @@ private struct VoicePickerRow: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityIdentifier(AID.settingsPluginVoice(voice.id))
+            .accessibilityIdentifier(AID.liveVoiceVoice(voice.id))
         }
     }
 }
 
-/// The languages a plugin's voices speak, and the pick (`.voiceLanguages`).
+/// The languages these voices speak, and the pick (`.voiceLanguages`).
 struct VoiceLanguages {
     let groups: [LiveVoiceCatalog.LanguageGroup]
     let selectedCode: String?
@@ -423,7 +419,7 @@ struct VoiceLanguages {
     let pick: (String?) -> Void
 }
 
-/// `PluginVoicePage`'s languages: "Any language" first, then the phone's own, then the rest by name.
+/// `LiveVoiceVoicesPage`'s languages: "Any language" first, then the phone's own, then the rest by name.
 struct VoiceLanguageSheet: View {
     let languages: VoiceLanguages
     let close: () -> Void

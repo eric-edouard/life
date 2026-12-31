@@ -460,7 +460,7 @@ class Store(private val context: Context) {
                 }
             },
             onBeforeStart = {
-                com.ericedouard.life.settings.PluginVoiceCache.stopActiveSample()
+                com.ericedouard.life.settings.LiveVoiceCache.stopActiveSample()
                 onBeforeLiveVoiceStart?.invoke()
             },
             readScreenInFront = { readScreenInFront?.invoke() },

@@ -3,7 +3,7 @@ import LifeTransport
 import LifeWire
 import Observation
 
-/// The voices of the live voice plugin that is on, for its Settings pages: their list, names and samples.
+/// The voices of the live voice he talks with, for its Settings pages: their list, names and samples.
 /// Owned by `LifeStore` and injected beside it (`View.stores(in:)`).
 @MainActor @Observable
 internal final class LiveVoiceVoices {

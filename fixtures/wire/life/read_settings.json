@@ -279,6 +279,26 @@
     "languages": [],
     "mayKeep": null
   },
+  "liveVoice": [
+    {
+      "accent": "#0285FF",
+      "company": "OpenAI",
+      "hasKey": false,
+      "id": "openai",
+      "isOn": false,
+      "keyPage": "https://platform.openai.com/api-keys",
+      "name": "ChatGPT Live"
+    },
+    {
+      "accent": "#8AB4F8",
+      "company": "Google",
+      "hasKey": false,
+      "id": "gemini",
+      "isOn": false,
+      "keyPage": "https://aistudio.google.com/apikey",
+      "name": "Gemini Live"
+    }
+  ],
   "hostPower": {
     "battery": 80,
     "isHeld": true,
@@ -1697,6 +1717,376 @@
       "label": "When I press the button",
       "section": "pendant",
       "value": "Get on it: answer or act on what was just heard."
+    },
+    {
+      "choices": [
+        {
+          "label": "ChatGPT",
+          "value": "openai"
+        },
+        {
+          "label": "Gemini",
+          "value": "gemini"
+        },
+        {
+          "label": "Off",
+          "value": "off"
+        }
+      ],
+      "control": {
+        "kind": "pills"
+      },
+      "default": null,
+      "info": {
+        "default": "The first one you added a key for.",
+        "effect": "Choose ChatGPT or Gemini once you have added its key, or Off to hide the voice button. A change applies to your next conversation.",
+        "note": "What you say in a live conversation goes to OpenAI or Google, billed to your key.",
+        "title": "Who you talk with",
+        "what": "The voice that answers when you talk with Life live."
+      },
+      "isChanged": false,
+      "key": "liveVoice.provider",
+      "label": "Who you talk with",
+      "section": "pendant",
+      "value": null
+    },
+    {
+      "control": {
+        "kind": "voice"
+      },
+      "default": "marin",
+      "info": {
+        "default": "Marin.",
+        "effect": "You can listen to each voice before you choose. You hear the new one the next time you talk.",
+        "title": "ChatGPT voice",
+        "what": "The voice you hear when you talk with ChatGPT."
+      },
+      "isChanged": false,
+      "key": "liveVoice.openai.voice",
+      "label": "ChatGPT voice",
+      "section": "pendant",
+      "value": "marin"
+    },
+    {
+      "choices": [
+        {
+          "label": "Automatic",
+          "value": "Automatic"
+        },
+        {
+          "label": "English (US)",
+          "value": "English (US)"
+        },
+        {
+          "label": "English (UK)",
+          "value": "English (UK)"
+        },
+        {
+          "label": "French",
+          "value": "French"
+        },
+        {
+          "label": "Spanish",
+          "value": "Spanish"
+        },
+        {
+          "label": "German",
+          "value": "German"
+        },
+        {
+          "label": "Italian",
+          "value": "Italian"
+        },
+        {
+          "label": "Portuguese (Brazil)",
+          "value": "Portuguese (Brazil)"
+        },
+        {
+          "label": "Dutch",
+          "value": "Dutch"
+        },
+        {
+          "label": "Japanese",
+          "value": "Japanese"
+        },
+        {
+          "label": "Korean",
+          "value": "Korean"
+        },
+        {
+          "label": "Mandarin Chinese",
+          "value": "Mandarin Chinese"
+        },
+        {
+          "label": "Hindi",
+          "value": "Hindi"
+        },
+        {
+          "label": "Arabic",
+          "value": "Arabic"
+        },
+        {
+          "label": "Russian",
+          "value": "Russian"
+        },
+        {
+          "label": "Turkish",
+          "value": "Turkish"
+        },
+        {
+          "label": "Polish",
+          "value": "Polish"
+        },
+        {
+          "label": "Swedish",
+          "value": "Swedish"
+        },
+        {
+          "label": "Thai",
+          "value": "Thai"
+        },
+        {
+          "label": "Vietnamese",
+          "value": "Vietnamese"
+        }
+      ],
+      "control": {
+        "kind": "pills"
+      },
+      "default": "Automatic",
+      "info": {
+        "default": "Automatic.",
+        "effect": "Automatic answers in the language you speak. Choose one to keep to it.",
+        "title": "ChatGPT language",
+        "what": "The language ChatGPT speaks with you."
+      },
+      "isChanged": false,
+      "key": "liveVoice.openai.language",
+      "label": "ChatGPT language",
+      "section": "pendant",
+      "value": "Automatic"
+    },
+    {
+      "choices": [
+        {
+          "label": "Slower",
+          "value": "Slower"
+        },
+        {
+          "label": "Normal",
+          "value": "Normal"
+        },
+        {
+          "label": "Faster",
+          "value": "Faster"
+        },
+        {
+          "label": "Fastest",
+          "value": "Fastest"
+        }
+      ],
+      "control": {
+        "kind": "pills"
+      },
+      "default": "Normal",
+      "info": {
+        "default": "Normal.",
+        "effect": "Slower is easier to follow, Faster gets to the point sooner. It applies the next time you talk.",
+        "title": "ChatGPT speed",
+        "what": "How fast ChatGPT speaks."
+      },
+      "isChanged": false,
+      "key": "liveVoice.openai.speed",
+      "label": "ChatGPT speed",
+      "section": "pendant",
+      "value": "Normal"
+    },
+    {
+      "caption": "A quiet tone while Life works on your question.",
+      "control": {
+        "kind": "switch"
+      },
+      "default": true,
+      "info": {
+        "default": "On.",
+        "effect": "When on, you know Life is still working. When off, it works in silence.",
+        "title": "ChatGPT soft ticks",
+        "what": "A quiet tone while Life works on your question."
+      },
+      "isChanged": false,
+      "key": "liveVoice.openai.softTicks",
+      "label": "ChatGPT soft ticks",
+      "section": "pendant",
+      "value": true
+    },
+    {
+      "control": {
+        "kind": "voice"
+      },
+      "default": "aoede",
+      "info": {
+        "default": "Aoede.",
+        "effect": "You can listen to each voice before you choose. You hear the new one the next time you talk.",
+        "title": "Gemini voice",
+        "what": "The voice you hear when you talk with Gemini."
+      },
+      "isChanged": false,
+      "key": "liveVoice.gemini.voice",
+      "label": "Gemini voice",
+      "section": "pendant",
+      "value": "aoede"
+    },
+    {
+      "choices": [
+        {
+          "label": "Automatic",
+          "value": "Automatic"
+        },
+        {
+          "label": "English (US)",
+          "value": "English (US)"
+        },
+        {
+          "label": "English (UK)",
+          "value": "English (UK)"
+        },
+        {
+          "label": "French",
+          "value": "French"
+        },
+        {
+          "label": "Spanish",
+          "value": "Spanish"
+        },
+        {
+          "label": "German",
+          "value": "German"
+        },
+        {
+          "label": "Italian",
+          "value": "Italian"
+        },
+        {
+          "label": "Portuguese (Brazil)",
+          "value": "Portuguese (Brazil)"
+        },
+        {
+          "label": "Dutch",
+          "value": "Dutch"
+        },
+        {
+          "label": "Japanese",
+          "value": "Japanese"
+        },
+        {
+          "label": "Korean",
+          "value": "Korean"
+        },
+        {
+          "label": "Mandarin Chinese",
+          "value": "Mandarin Chinese"
+        },
+        {
+          "label": "Hindi",
+          "value": "Hindi"
+        },
+        {
+          "label": "Arabic",
+          "value": "Arabic"
+        },
+        {
+          "label": "Russian",
+          "value": "Russian"
+        },
+        {
+          "label": "Turkish",
+          "value": "Turkish"
+        },
+        {
+          "label": "Polish",
+          "value": "Polish"
+        },
+        {
+          "label": "Swedish",
+          "value": "Swedish"
+        },
+        {
+          "label": "Thai",
+          "value": "Thai"
+        },
+        {
+          "label": "Vietnamese",
+          "value": "Vietnamese"
+        }
+      ],
+      "control": {
+        "kind": "pills"
+      },
+      "default": "Automatic",
+      "info": {
+        "default": "Automatic.",
+        "effect": "Automatic answers in the language you speak. Choose one to keep to it.",
+        "title": "Gemini language",
+        "what": "The language Gemini speaks with you."
+      },
+      "isChanged": false,
+      "key": "liveVoice.gemini.language",
+      "label": "Gemini language",
+      "section": "pendant",
+      "value": "Automatic"
+    },
+    {
+      "choices": [
+        {
+          "label": "Slower",
+          "value": "Slower"
+        },
+        {
+          "label": "Normal",
+          "value": "Normal"
+        },
+        {
+          "label": "Faster",
+          "value": "Faster"
+        },
+        {
+          "label": "Fastest",
+          "value": "Fastest"
+        }
+      ],
+      "control": {
+        "kind": "pills"
+      },
+      "default": "Normal",
+      "info": {
+        "default": "Normal.",
+        "effect": "Slower is easier to follow, Faster gets to the point sooner. It applies the next time you talk.",
+        "title": "Gemini speed",
+        "what": "How fast Gemini speaks."
+      },
+      "isChanged": false,
+      "key": "liveVoice.gemini.speed",
+      "label": "Gemini speed",
+      "section": "pendant",
+      "value": "Normal"
+    },
+    {
+      "caption": "A quiet tone while Life works on your question.",
+      "control": {
+        "kind": "switch"
+      },
+      "default": true,
+      "info": {
+        "default": "On.",
+        "effect": "When on, you know Life is still working. When off, it works in silence.",
+        "title": "Gemini soft ticks",
+        "what": "A quiet tone while Life works on your question."
+      },
+      "isChanged": false,
+      "key": "liveVoice.gemini.softTicks",
+      "label": "Gemini soft ticks",
+      "section": "pendant",
+      "value": true
     },
     {
       "choices": [

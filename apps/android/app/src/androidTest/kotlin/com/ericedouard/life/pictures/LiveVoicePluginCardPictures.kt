@@ -3,17 +3,13 @@ package com.ericedouard.life.pictures
 import com.ericedouard.life.pictures.Look.Dark
 import com.ericedouard.life.pictures.Look.LargeText
 import com.ericedouard.life.pictures.Look.Light
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
-import mockwebserver3.MockResponse
 import org.junit.Test
 
 /**
@@ -72,7 +68,7 @@ class LiveVoicePluginCardPictures : Pictures() {
         "plugin-voices-any",
         "Voice list on Any language",
         "Language button showing Any language and count, horizontal filter chips, play buttons, named voices with subtitles, tick on Aoede.",
-        place = "plugins/gemini-live",
+        place = "pendant/live-voice",
         Light,
         Dark,
         LargeText,
@@ -90,7 +86,7 @@ class LiveVoicePluginCardPictures : Pictures() {
         "plugin-voices-french-filtered",
         "Voice list on French with a filter on",
         "French selected with Women chip active, showing filtered French voices with age and place subtitles.",
-        place = "plugins/gemini-live",
+        place = "pendant/live-voice",
         Light,
         Dark,
         LargeText,
@@ -112,7 +108,7 @@ class LiveVoicePluginCardPictures : Pictures() {
         "plugin-voices-languages",
         "Voice picker Language page",
         "Language page with Any language first and Best if you switch languages, then languages with counts.",
-        place = "plugins/gemini-live",
+        place = "pendant/live-voice",
         Light,
         Dark,
         LargeText,
@@ -132,7 +128,7 @@ class LiveVoicePluginCardPictures : Pictures() {
         "plugin-voices-empty",
         "Voice list empty result",
         "Empty state in French saying No voice like that in French with Clear filters button.",
-        place = "plugins/gemini-live",
+        place = "pendant/live-voice",
         Light,
         Dark,
         LargeText,
@@ -247,78 +243,9 @@ class LiveVoicePluginCardPictures : Pictures() {
         return MadeUpLife(says = mapOf("read_life_conversation" to thread))
     }
 
-    private fun withManyVoices(): MadeUpLife {
-        val baseSettings = MadeUpLife.fixture("read_settings") ?: """{"sections":[],"settings":[]}"""
-        val obj = Json.parseToJsonElement(baseSettings).jsonObject
-        val existingSettings = obj["settings"]?.jsonArray.orEmpty()
-        val extraSettings = Json.parseToJsonElement(PLUGIN_SETTINGS_JSON).jsonArray
-        val plugins = Json.parseToJsonElement(PLUGINS_JSON).jsonArray
-        val merged = JsonObject(
-            obj +
-                ("settings" to JsonArray(existingSettings + extraSettings)) +
-                ("plugins" to plugins),
-        ).toString()
-
-        return MadeUpLife(
-            says = mapOf(
-                "read_life_conversation" to MadeUpDay.thread,
-                "read_settings" to merged,
-            ),
-            liveVoice = { request ->
-                when (request.url.encodedPath) {
-                    "/live-voice" -> MockResponse.Builder()
-                        .code(200)
-                        .addHeader("content-type", "application/json")
-                        .body("""{"id":"gemini-live","name":"Gemini Live","appearance":{"symbol":"wave","accent":"#8AB4F8"}}""")
-                        .build()
-                    "/live-voice/voices" -> MockResponse.Builder()
-                        .code(200)
-                        .addHeader("content-type", "application/json")
-                        .body(VOICES_JSON)
-                        .build()
-                    else -> MockResponse(code = 204)
-                }
-            },
-        )
-    }
+    private fun withManyVoices() = lifeWithVoices(on = "gemini", keys = setOf("gemini"), VOICES_JSON)
 
     private companion object {
-        val PLUGINS_JSON = """
-            [
-              {
-                "id": "gemini-live",
-                "name": "Gemini Live",
-                "description": "Talk with Life out loud.",
-                "appearance": {"symbol": "wave", "accent": "#8AB4F8"},
-                "isEnabled": true,
-                "isPendingApproval": false
-              }
-            ]
-        """.trimIndent()
-
-        val PLUGIN_SETTINGS_JSON = """
-            [
-              {
-                "key": "plugin.gemini-live._enabled",
-                "label": "On",
-                "section": "plugins",
-                "control": {"kind": "switch"},
-                "value": true,
-                "default": false,
-                "isChanged": true
-              },
-              {
-                "key": "plugin.gemini-live.voice",
-                "label": "Voice",
-                "section": "plugins",
-                "control": {"kind": "voice"},
-                "value": "aoede",
-                "default": "aoede",
-                "isChanged": false
-              }
-            ]
-        """.trimIndent()
-
         val VOICES_JSON = """
             {
               "voices": [

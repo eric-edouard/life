@@ -9,11 +9,7 @@ import {
   LiveVoiceScreenRequest,
 } from "../../wire/live-voice";
 import { HEADERS, liftIdleLimit, text } from "../connector/connector-http";
-import {
-  addLiveVoiceKey,
-  hasLiveVoice,
-  removeLiveVoiceKey,
-} from "../live-voice/setup";
+import { addLiveVoiceKey, removeLiveVoiceKey } from "../live-voice/setup";
 import { changeSetting } from "../settings/settings-gate";
 import type { Admitted } from "./auth";
 import { requireOwnerRoute } from "./auth";
@@ -143,9 +139,9 @@ export const liveVoiceRoutes = (
         try {
           if (key === null) removeLiveVoiceKey(provider);
           else {
-            await addLiveVoiceKey(provider, key);
-            // The key he just added is the one he wants to talk with, when nothing else could answer.
-            if (!hasLiveVoice()) {
+            const { isFirst } = await addLiveVoiceKey(provider, key);
+            // He adds a key to talk with that voice. One he replaces changes nothing else.
+            if (isFirst) {
               await changeSetting(
                 [{ key: "liveVoice.provider", value: provider }],
                 "added its key",

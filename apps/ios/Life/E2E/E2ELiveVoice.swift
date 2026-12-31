@@ -90,11 +90,11 @@
             return list
         }()
 
-        /// `E2E_LIVE_VOICE`: the id of the plugin he talks through, one of the scenario's.
+        /// `E2E_LIVE_VOICE`: the voice he talks with, `openai` or `gemini`.
         static func configureIfRequested(_ life: LifeStore) {
-            guard let plugin = ProcessInfo.processInfo.environment["E2E_LIVE_VOICE"] else { return }
+            guard let provider = ProcessInfo.processInfo.environment["E2E_LIVE_VOICE"] else { return }
             life.liveVoiceInfo = LiveVoiceInfo(
-                id: plugin, name: "Live voice",
+                id: provider, name: "Live voice",
                 appearance: IntegrationAppearance(accent: .solid("#8AB4F8"), symbol: "wave"))
             life.liveVoiceDemoDriver = (ScriptedLiveVoiceNetwork(), ScriptedLiveVoiceAudio())
             life.liveVoiceVoices.demo = demoVoicesLarge

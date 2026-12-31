@@ -321,7 +321,7 @@ describe("live-voice routes and conversation manager", () => {
     });
   });
 
-  test("a key he adds is kept and switches its voice on when none could answer; a refused one is never repeated", async () => {
+  test("a key he adds is kept and picks its voice; a refused one is never repeated", async () => {
     const { app } = makeApp({}, PHONE);
     const send = (body: unknown) =>
       app.request("/live-voice/key", {
@@ -355,10 +355,12 @@ describe("live-voice routes and conversation manager", () => {
         apiKey: "made-up-key",
         provider: "gemini",
       });
-      // The second key leaves the voice he talks with alone.
+      // Adding another picks it, replacing one leaves his pick alone.
       await send({ key: "made-up-other", provider: "openai" });
-      expect(readLiveVoiceNow()?.provider).toBe("gemini");
-      expect((await send({ key: null, provider: "gemini" })).status).toBe(204);
+      expect(readLiveVoiceNow()?.provider).toBe("openai");
+      await send({ key: "made-up-newer", provider: "gemini" });
+      expect(readLiveVoiceNow()?.provider).toBe("openai");
+      expect((await send({ key: null, provider: "openai" })).status).toBe(204);
       expect(readLiveVoiceNow()).toBeUndefined();
     } finally {
       asked.mockRestore();

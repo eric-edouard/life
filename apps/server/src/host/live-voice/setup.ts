@@ -20,6 +20,7 @@ export const LIVE_VOICE_PROVIDERS = {
     checkKey: GEMINI_KEY_CHECK,
     company: "Google",
     defaultVoice: "aoede",
+    keyPage: "https://aistudio.google.com/apikey",
     name: "Gemini Live",
   },
   openai: {
@@ -27,6 +28,7 @@ export const LIVE_VOICE_PROVIDERS = {
     checkKey: OPENAI_KEY_CHECK,
     company: "OpenAI",
     defaultVoice: "marin",
+    keyPage: "https://platform.openai.com/api-keys",
     name: "ChatGPT Live",
   },
 } as const;
@@ -135,21 +137,23 @@ export const readLiveVoiceProviders = (): LiveVoiceProviderView[] => {
   const on = chosenProviderOf(settings(), keys);
   return LIVE_VOICE_PROVIDER_IDS.map((id) => ({
     accent: LIVE_VOICE_PROVIDERS[id].accent,
+    company: LIVE_VOICE_PROVIDERS[id].company,
     hasKey: keys[id] !== undefined,
     id,
     isOn: id === on,
+    keyPage: LIVE_VOICE_PROVIDERS[id].keyPage,
     name: LIVE_VOICE_PROVIDERS[id].name,
   }));
 };
 
 const KEY_CHECK_TIMEOUT_MS = 10_000;
 
-/** Keeps `key` once its provider takes it. */
+/** Keeps `key` once its provider takes it, and says whether it is that provider's first. */
 export async function addLiveVoiceKey(
   provider: LiveVoiceProvider,
   key: string,
   ask: typeof fetch = fetch
-): Promise<void> {
+): Promise<{ isFirst: boolean }> {
   const { checkKey, company } = LIVE_VOICE_PROVIDERS[provider];
   const { headers, url } = checkKey(key);
   let answer: Response;
@@ -168,7 +172,9 @@ export async function addLiveVoiceKey(
   if (answer.status >= 500) {
     throw notDone(`${company} did not answer. Try again in a moment.`);
   }
-  writeLiveVoiceKeys({ ...readLiveVoiceKeys(), [provider]: key });
+  const held = readLiveVoiceKeys();
+  writeLiveVoiceKeys({ ...held, [provider]: key });
+  return { isFirst: held[provider] === undefined };
 }
 
 export function removeLiveVoiceKey(provider: LiveVoiceProvider): void {

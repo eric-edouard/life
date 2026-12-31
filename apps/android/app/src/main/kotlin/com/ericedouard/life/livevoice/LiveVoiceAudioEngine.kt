@@ -388,13 +388,18 @@ class LiveVoiceAudioEngine(
 
     override suspend fun awaitPlaybackDrain(maxWaitMs: Long) {
         val deadline = SystemClock.elapsedRealtime() + maxWaitMs
+        // Seen twice: a chunk just taken from the queue is for an instant neither in it nor being written.
+        var wasDrained = false
         while (running.get() && SystemClock.elapsedRealtime() < deadline) {
+            var isDrained = false
             if (playbackQueue.isEmpty() && !isWritingPlayback.get()) {
                 val currentTrack = synchronized(audioLock) { track }
                 if (currentTrack == null) break
                 val headFrames = runCatching { currentTrack.playbackHeadPosition.toUInt().toLong() }.getOrDefault(Long.MAX_VALUE)
-                if (isPlaybackHeadDrained(headFrames, framesWrittenSinceFlush.get())) break
+                isDrained = isPlaybackHeadDrained(headFrames, framesWrittenSinceFlush.get())
             }
+            if (isDrained && wasDrained) break
+            wasDrained = isDrained
             delay(50L)
         }
     }

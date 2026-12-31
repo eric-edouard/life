@@ -252,9 +252,7 @@ struct AskField: View {
                             level: isLiveOpen ? session.level : 0,
                             isMuted: isLiveOpen ? session.isMuted : frozenLiveBar.isMuted,
                             isOpen: isLiveOpen,
-                            openSettings: life.liveVoiceInfo.map { info in
-                                { door.openSettings(.plugin(info.id), zoom: .system) }
-                            },
+                            openSettings: { door.openSettings(.liveVoice, zoom: .system) },
                             toggleMute: { session.toggleMute() },
                             end: { session.end() }
                         )

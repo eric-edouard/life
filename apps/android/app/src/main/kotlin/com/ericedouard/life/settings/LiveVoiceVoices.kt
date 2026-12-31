@@ -6,7 +6,7 @@ import com.ericedouard.life.livevoice.VoicePitch
 import java.text.Collator
 import java.util.Locale
 
-/** Active filter on the plugin voice picker. `language == null` means "Any language". */
+/** Active filter on the voice picker. `language == null` means "Any language". */
 data class VoiceFilter(
     val language: String? = null,
     val gender: VoiceGender? = null,

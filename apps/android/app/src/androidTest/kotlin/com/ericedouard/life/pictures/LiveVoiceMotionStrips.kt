@@ -186,7 +186,7 @@ class LiveVoiceMotionStrips {
         rule.mainClock.autoAdvance = false
         var barState by mutableStateOf(
             LiveVoiceState(
-                info = LiveVoiceInfo("gemini-live", "Gemini Live"),
+                info = LiveVoiceInfo("gemini", "Gemini Live"),
                 phase = LiveVoiceState.Phase.Active,
                 speaker = LiveVoiceState.Speaker.Life,
                 speaking = LiveVoiceState.Speaker.Life,
@@ -229,7 +229,7 @@ class LiveVoiceMotionStrips {
         val answer = "The pass is open until six, so nine is a good time. ".repeat(40).trim()
         var barState by mutableStateOf(
             LiveVoiceState(
-                info = LiveVoiceInfo("gemini-live", "Gemini Live"),
+                info = LiveVoiceInfo("gemini", "Gemini Live"),
                 phase = LiveVoiceState.Phase.Active,
                 speaker = LiveVoiceState.Speaker.Owner,
                 words = mine.take(52),
@@ -271,7 +271,7 @@ class LiveVoiceMotionStrips {
                     "/live-voice" -> MockResponse.Builder()
                         .code(200)
                         .addHeader("content-type", "application/json")
-                        .body("""{"id":"gemini-live","name":"Gemini Live","appearance":{"symbol":"wave","accent":"#8AB4F8"}}""")
+                        .body("""{"id":"gemini","name":"Gemini Live","appearance":{"symbol":"wave","accent":"#8AB4F8"}}""")
                         .build()
                     "/live-voice/conversation" -> {
                         val payload = events.joinToString("\n", postfix = "\n")

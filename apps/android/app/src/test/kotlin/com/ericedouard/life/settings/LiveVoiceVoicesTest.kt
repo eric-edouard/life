@@ -10,7 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
 
-class PluginVoicesTest {
+class LiveVoiceVoicesTest {
     private val sampleVoices = listOf(
         LiveVoiceVoice("aoede", "Aoede", detail = "Soft, calm, and soothing", gender = VoiceGender.FEMALE, pitch = VoicePitch.MEDIUM),
         LiveVoiceVoice("charon", "Charon", detail = "Informative and steady", gender = VoiceGender.MALE, pitch = VoicePitch.LOW),

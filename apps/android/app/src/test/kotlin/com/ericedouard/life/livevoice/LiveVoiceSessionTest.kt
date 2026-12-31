@@ -4,7 +4,7 @@ import androidx.compose.ui.graphics.Color
 import com.ericedouard.life.ui.NewWords
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.settings.PluginVoiceCache
+import com.ericedouard.life.settings.LiveVoiceCache
 import com.ericedouard.life.settings.SettingControl
 import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.settings.voiceDisplayName
@@ -106,7 +106,7 @@ class LiveVoiceSessionTest {
     private data class PostedScreen(val conversation: String, val screen: AskedFrom)
 
     private class ScriptedTransport : LiveVoiceTransport {
-        var available: LiveVoiceInfo? = LiveVoiceInfo("gemini-live", "Gemini Live")
+        var available: LiveVoiceInfo? = LiveVoiceInfo("gemini", "Gemini Live")
         var checkError: Throwable? = null
         val posted = CopyOnWriteArrayList<PostedInput>()
         val postedScreens = CopyOnWriteArrayList<PostedScreen>()
@@ -195,40 +195,17 @@ class LiveVoiceSessionTest {
         assertTrue(entry.startsLiveVoice)
     }
 
-    @Test fun parsesSettingsPluginsAndVoiceControl() {
-        val obj = LifeAPI.json.parseToJsonElement(
-            """
-            {
-              "sections": [{"id": "plugins", "title": "Plugins"}],
-              "settings": [
-                {
-                  "key": "plugin.gemini-live.voice",
-                  "label": "Voice",
-                  "section": "plugins",
-                  "control": {"kind": "voice"},
-                  "value": "aoede",
-                  "default": "aoede",
-                  "isChanged": false
-                }
-              ],
-              "plugins": [
-                {
-                  "id": "gemini-live",
-                  "name": "Gemini Live",
-                  "description": "Talk with Life out loud using Google Gemini.",
-                  "appearance": {"symbol": "wave", "accent": "#8AB4F8"},
-                  "isEnabled": true,
-                  "isPendingApproval": false
-                }
-              ]
-            }
-            """.trimIndent(),
-        ).jsonObject
-        val view = SettingsView.of(obj)
-        assertEquals(1, view.plugins.size)
-        assertEquals("gemini-live", view.plugins.first().id)
-        assertEquals("wave", view.plugins.first().appearance?.symbol)
-        assertEquals(SettingControl.Kind.Voice, view.setting("plugin.gemini-live.voice")?.control?.kind)
+    /** The shared fixture: what his computer really sends. */
+    @Test fun settingsNameTheVoicesHeCanTalkWith() {
+        val settings = java.io.File("../../../fixtures/wire/life/read_settings.json").readText()
+        val view = SettingsView.of(LifeAPI.json.parseToJsonElement(settings).jsonObject)
+        assertEquals(listOf("openai", "gemini"), view.liveVoice.map { it.id })
+        val gemini = view.liveVoice.last()
+        assertEquals("Google", gemini.company)
+        assertFalse(gemini.hasKey)
+        assertEquals("https://aistudio.google.com/apikey", gemini.keyPage)
+        assertEquals(SettingControl.Kind.Voice, view.setting(gemini.settingKey("voice"))?.control?.kind)
+        assertTrue(listOf("language", "speed", "softTicks").all { view.setting(gemini.settingKey(it)) != null })
     }
 
     @Test fun fullScriptWithBargeInMuteLateSoundLostPostAndSilence() = runBlocking {
@@ -641,35 +618,6 @@ class LiveVoiceSessionTest {
         }
     }
 
-    @Test fun pluginSettingsPreserveServerManifestOrder() {
-        val obj = LifeAPI.json.parseToJsonElement(
-            """
-            {
-              "sections": [{"id": "plugins", "title": "Plugins"}],
-              "settings": [
-                {"key":"plugin.gemini-live._enabled","label":"On","section":"plugins","control":{"kind":"switch"},"value":true,"default":false,"isChanged":true},
-                {"key":"plugin.gemini-live.voice","label":"Voice","section":"plugins","control":{"kind":"voice"},"value":"aoede","default":"aoede","isChanged":false},
-                {"key":"plugin.gemini-live.language","label":"Language","section":"plugins","control":{"kind":"text"},"value":"Automatic","default":"Automatic","isChanged":false},
-                {"key":"plugin.gemini-live.speed","label":"Speed","section":"plugins","control":{"kind":"pills"},"value":"normal","default":"normal","isChanged":false},
-                {"key":"plugin.gemini-live.ticks","label":"Soft ticks","section":"plugins","control":{"kind":"switch"},"value":true,"default":true,"isChanged":false}
-              ],
-              "plugins": [{"id":"gemini-live","name":"Gemini Live","isEnabled":true,"isPendingApproval":false}]
-            }
-            """.trimIndent(),
-        ).jsonObject
-        val view = SettingsView.of(obj)
-        assertEquals(
-            listOf(
-                "plugin.gemini-live._enabled",
-                "plugin.gemini-live.voice",
-                "plugin.gemini-live.language",
-                "plugin.gemini-live.speed",
-                "plugin.gemini-live.ticks",
-            ),
-            view.pluginSettings("gemini-live").map { it.key },
-        )
-    }
-
     @Test fun endOrUnpairWhileMicIsStillOpeningClosesMicImmediately() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
@@ -1068,7 +1016,7 @@ class LiveVoiceSessionTest {
             val order = mutableListOf<String>()
             var sampleStopped = 0
             val stopper: () -> Unit = { sampleStopped++ }
-            PluginVoiceCache.registerSampleStopper(stopper)
+            LiveVoiceCache.registerSampleStopper(stopper)
             val audio = object : LiveVoiceAudio {
                 override fun start(onPcm: (ByteArray, Float) -> Unit, onSystemEnd: () -> Unit): AudioStartResult {
                     order += "audio.start"
@@ -1087,7 +1035,7 @@ class LiveVoiceSessionTest {
                 audio = audio,
                 onBeforeStart = {
                     order += "beforeStart"
-                    PluginVoiceCache.stopActiveSample()
+                    LiveVoiceCache.stopActiveSample()
                 },
                 ioDispatcher = Dispatchers.Unconfined,
             )
@@ -1101,11 +1049,11 @@ class LiveVoiceSessionTest {
             assertEquals(2, sampleStopped)
 
             // Clearing with a different stopper does not drop the registered one; clearing with the same one does.
-            PluginVoiceCache.clearSampleStopper {}
-            PluginVoiceCache.stopActiveSample()
+            LiveVoiceCache.clearSampleStopper {}
+            LiveVoiceCache.stopActiveSample()
             assertEquals(3, sampleStopped)
-            PluginVoiceCache.clearSampleStopper(stopper)
-            PluginVoiceCache.stopActiveSample()
+            LiveVoiceCache.clearSampleStopper(stopper)
+            LiveVoiceCache.stopActiveSample()
             assertEquals(3, sampleStopped)
         } finally {
             scope.cancel()

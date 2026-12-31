@@ -169,9 +169,13 @@ export type LiveVoiceVoicesResponse = z.infer<typeof LiveVoiceVoicesResponse>;
 /** One provider in `read_settings.liveVoice`: never its key. */
 export const LiveVoiceProviderView = z.strictObject({
   accent: z.string().regex(/^#[0-9A-F]{6}$/),
+  /** Who hears him and bills his key, as he knows it. */
+  company: z.string().min(1).max(40),
   hasKey: z.boolean(),
   id: z.enum(["openai", "gemini"]),
   isOn: z.boolean(),
+  /** Where he makes a key. */
+  keyPage: z.url(),
   name: z.string().min(1).max(120),
 });
 export type LiveVoiceProviderView = z.infer<typeof LiveVoiceProviderView>;

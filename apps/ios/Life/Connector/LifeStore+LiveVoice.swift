@@ -18,6 +18,15 @@ extension LifeStore {
         }
     }
 
+    /// Keeps `key` on his computer once its provider takes it, or removes it (nil), then reads what that changed.
+    func changeLiveVoiceKey(_ key: String?, of provider: String) async throws {
+        if let why = whyOutOfReach { throw MCPError.failed(why) }
+        guard let target = pairedTarget, let connector = api as? MCPLifeAPI else { throw URLError(.cancelled) }
+        try await connector.changeLiveVoiceKey(key, of: provider, for: target)
+        await refreshSettings()
+        await refreshLiveVoice()
+    }
+
     /// Loads the remembered `GET /live-voice` presence for the active pairing target on launch or pairing change.
     func restoreRememberedLiveVoice(for target: PairingTarget) {
         liveVoiceVoices.clear()
