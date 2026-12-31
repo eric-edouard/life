@@ -22,6 +22,7 @@ import type { FeedAsset } from "./feed-asset";
 import { supervisorOf } from "./supervisor-loop";
 import { updateLoopOf } from "./update";
 import {
+  ARM_LIMIT_MS,
   isRecoverableFullAsset,
   markRefused,
   mayOffer,
@@ -32,6 +33,7 @@ import {
   recoveryWatcherArgsOf,
   takeCancelDecision,
   takeDecision,
+  untilArmed,
   windowsVersion,
 } from "./windows-recovery";
 
@@ -1306,4 +1308,29 @@ test("the new version serves only with every helper up, its own connector answer
   } finally {
     rmSync(dir, { force: true, recursive: true });
   }
+});
+
+test("a safety copy slower than 5 minutes still arms; a script that died or hangs doesn't", async () => {
+  const armedAfter = async (armsAt: number, diesAt = Infinity) => {
+    let at = 0;
+    const isArmed = await untilArmed(
+      () => at < diesAt,
+      () => at >= armsAt,
+      () => at,
+      (ms) => {
+        at += ms;
+        return Promise.resolve();
+      }
+    );
+    return { at, isArmed };
+  };
+  expect((await armedAfter(12 * 60_000)).isArmed).toBe(true);
+  expect(await armedAfter(Infinity, 1000)).toEqual({
+    at: 1000,
+    isArmed: false,
+  });
+  expect(await armedAfter(Infinity)).toEqual({
+    at: ARM_LIMIT_MS,
+    isArmed: false,
+  });
 });
