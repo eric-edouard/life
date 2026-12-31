@@ -138,7 +138,7 @@ export async function changeEncryption(
       if (controlRecord<Failure>("conversion-failed")?.id === id)
         return refused;
       const uuid = approvalVolumeOf(id, controlRecord("conversion"));
-      if (uuid) {
+      if (uuid !== undefined) {
         if (approval === "mac") return accepted;
         return password !== undefined && (await approve(id, uuid, password))
           ? accepted

@@ -82,12 +82,9 @@ test("only a UUID can enter the fixed line, and a failure releases the shared ad
 });
 
 test("approval reads the Mac journal only while making this tap’s volume", async () => {
-  const {
-    journal,
-    failure,
-  }: { journal: Record<string, unknown>; failure: Failure } = await Bun.file(
+  const { journal, failure } = (await Bun.file(
     new URL("../../../../../fixtures/storage-conversion.json", import.meta.url)
-  ).json();
+  ).json()) as { journal: Record<string, unknown>; failure: Failure };
   const id = "42bfdd56-e481-4a46-8546-eaeebcd3fd20";
   expect(approvalVolumeOf(id, journal)).toBe(
     "5F1C0E1A-0000-4000-8000-000000000002"
