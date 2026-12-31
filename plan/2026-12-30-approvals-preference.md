@@ -1,4 +1,4 @@
-# Approvals are a preference agents judge by [REVIEWING]
+# Approvals are a preference agents judge by [DONE]
 
 Created: 2026-12-30
 Branch: `t3/investigate-chief-staff-access`
@@ -98,4 +98,10 @@ read fresh each turn, now says the preference holds over such a line, so no stor
 - [x] Plan review · A1
 - [x] Server, prompts and cases · A2
 - [x] Apps and docs · A3
-- [ ] Review and landing · A4
+- [x] Review and landing · A4
+
+## Outcome
+
+Landed in #6771 on 30 Dec 2026, first released in v1.8.5. On 31 Dec a host on v1.8.7 served the shipped default through
+`read_instructions`, and an independent check passed the default, the owner's own wording, its delivery to agents and the
+handoff rule. Not checked: the Approvals row on a screen of any app.
