@@ -74,10 +74,15 @@ struct NotificationReadRetryTests {
 
     @Test func hungAttemptOrRefreshIsCutOffAtHardDeadlineAndRetriesCleanly() async throws {
         let attempts = Mutex(0)
+        let sleeps = Mutex<[Duration]>([])
         let result: String = try await NotificationReadRetry.run(
             totalBudget: 6.0,
             firstAttempt: 0.2,
-            retryDelay: .milliseconds(10)
+            retryDelay: .milliseconds(10),
+            sleep: { duration in
+                sleeps.withLock { $0.append(duration) }
+                try await Task.sleep(for: duration)
+            }
         ) { _ in
             let attempt = attempts.withLock { value -> Int in
                 value += 1
@@ -91,6 +96,11 @@ struct NotificationReadRetryTests {
         }
         #expect(result == "recovered")
         #expect(attempts.withLock { $0 } == 2)
+        // Verify exact deadline and retry backoff durations passed to `sleep` (catches oversized deadlines even when budget has CI headroom).
+        let recordedSleeps = sleeps.withLock { $0 }
+        #expect(recordedSleeps.count >= 2)
+        #expect(recordedSleeps[0] == .seconds(0.2))
+        #expect(recordedSleeps[1] == .milliseconds(10))
     }
 
     @Test func realMCPClientNestedConnectionDropSharesSingleElapsedDeadline() async throws {
@@ -160,12 +170,14 @@ struct NotificationReadRetryTests {
         let target = PairingTarget(expired.endpoint)
 
         let deadlineFired = Mutex<ContinuousClock.Instant?>(nil)
+        let sleeps = Mutex<[Duration]>([])
         await #expect(throws: MCPError.unreachable) {
             let _: String = try await NotificationReadRetry.run(
                 totalBudget: 0.25,
                 firstAttempt: 0.1,
                 retryDelay: .milliseconds(10),
                 sleep: { duration in
+                    sleeps.withLock { $0.append(duration) }
                     try await Task.sleep(for: duration)
                     deadlineFired.withLock { if $0 == nil { $0 = ContinuousClock.now } }
                 }
@@ -173,6 +185,7 @@ struct NotificationReadRetryTests {
                 try await api.readPendingOwnerRequests(pushId: "push-1", for: target, timeout: timeout)
             }
         }
+        #expect(sleeps.withLock { $0 } == [.seconds(0.1)])
         let fired = try #require(deadlineFired.withLock { $0 })
         let elapsedAfterDeadline = fired.duration(to: ContinuousClock.now)
         // Must abort right after the 0.1 s deadline fires (remaining < 0.5 s skips retry), nowhere near the 30 s lock wait.
