@@ -4,7 +4,7 @@ description: "Where the owner's data is stored, every kind of path out of the co
 code:
   - apps/ios/Kit/Sources/Glance/ActivityKeys.swift
   - .github/workflows/release.yml
-  - SECURITY.md
+  - docs/SECURITY.md
   - apps/ios/Kit/Sources/MacLink/Keychain.swift
   - apps/ios/Kit/Sources/MacLink/MacLinkSecret.swift
   - apps/ios/Kit/Sources/MacLink/MacLinkURLProtocol.swift
@@ -58,7 +58,7 @@ Some data has to leave: a model must read text, a phone must receive a notificat
 
 The limits are stated in public. The chosen AI provider reads the text it receives. An agent working at full power has the owner's access to the computer; the tool check only protects Life itself and does not block an agent from sending with its own tools. The computer encrypts Live Activity text for each iPhone. The phone can show it on the Lock Screen. Life does not encrypt its working files itself, so anyone who can use the owner's computer account can read them.
 
-[Privacy and security](https://github.com/eric-edouard/life/blob/main/SECURITY.md) lists what leaves, who receives it and how to turn it off. It also shows how to verify downloads and inspect the relay code.
+[Privacy and security](https://github.com/eric-edouard/life/blob/main/docs/SECURITY.md) lists what leaves, who receives it and how to turn it off. It also shows how to verify downloads and inspect the relay code.
 
 ## Steps
 
@@ -152,7 +152,7 @@ The limits are stated in public. The chosen AI provider reads the text it receiv
 
    The code accepts only names and values from fixed lists. No message, name, account or error text is included. The reporting company in the EU sees the internet address and the time of each request. A build without a project token sends nothing.
 
-15. **Public list of what leaves** (GitHub): Names each host in SECURITY.md. A test fails when the code names a host that is missing.
+15. **Public list of what leaves** (GitHub): Names each host in docs/SECURITY.md. A test fails when the code names a host that is missing.
 
    For each path, the list says what leaves, who receives it and how to turn it off. The test searches the program's code, scripts and configuration for host names and compares them with the list. Names that receive nothing are in a separate list with a reason.
 

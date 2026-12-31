@@ -2,7 +2,7 @@
 
 Start with the [current brief](../../.claude/skills/life-ui-ux-design/SKILL.md). Everything else is a lookup, not a reading list.
 
-1. [Product](../product.md), [privacy](../../SECURITY.md), [acts and sends](../../.claude/rules/acts-and-sends.md) — constraints on every design.
+1. [Product](../product.md), [privacy](../SECURITY.md), [acts and sends](../../.claude/rules/acts-and-sends.md) — constraints on every design.
 2. [Picked scenes](README.md) — picked scenes by scope; newest explicit pick wins, even before implementation.
 3. [Shared library](system/index.js), [shown kinds](shown-kinds.json), [legacy view backlog](not-designed-yet.json) — actual component anatomy, data and coverage.
 4. [Brand tokens](../../assets/brand/tokens.css), [brand semantics](../brand.md), [glossary](../glossary.md) — values and names.

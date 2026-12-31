@@ -141,6 +141,7 @@ describe("active naming guidance", (): void => {
           ":(glob)docs/*.md",
           "docs/use",
           "scripts/e2e",
+          "PRIVACYANDSECURITY.md",
           "SECURITY.md",
           "openspec/specs",
           "apps",
