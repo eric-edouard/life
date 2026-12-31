@@ -28,14 +28,30 @@ night_running() {
 [[ -s "$PARKED" ]] && { echo SWAP_PARKED; exit 1; }
 # Before the build, so a long night costs no build every 15 min; again before the swap, for one that began meanwhile.
 night_running && { echo NIGHT_BUSY; exit 1; }
-# Build from a standing worktree at the exact commit, so pulls in the shared checkout can't change it mid-build (#4727).
-TREE="$REPO/derived/mac-build"
+# Build from a standing worktree outside Life's folder (and without spaces) at the exact commit, so pulls in the shared checkout can't change it mid-build (#4727).
+TREE="$HOME/Library/Caches/life-build/mac-build"
+OLD_TREE="$REPO/derived/mac-build"
 git worktree prune
 if [[ -e "$TREE/.git" ]]; then
   git -C "$TREE" checkout --quiet --force --detach "$EXPECTED" || { echo BUILD_BAD; exit 1; }
 else
   mkdir -p "${TREE:h}"
   git worktree add --detach --quiet "$TREE" "$EXPECTED" || { echo BUILD_BAD; exit 1; }
+fi
+if [[ -e "$OLD_TREE" ]]; then
+  old_real=${OLD_TREE:A}
+  old_wt=""
+  while IFS= read -r line; do
+    [[ $line == "worktree "* ]] || continue
+    wt=${line#worktree }
+    if [[ ${wt:A} == "$old_real" ]]; then
+      old_wt=$wt
+      break
+    fi
+  done < <(git worktree list --porcelain)
+  if [[ -n "$old_wt" ]]; then
+    git worktree remove --force "$old_wt" 2>/dev/null || print -u2 -- "build-and-swap: could not remove old worktree $OLD_TREE; continuing"
+  fi
 fi
 cd "$TREE" || exit 1
 mkdir -p "$S"

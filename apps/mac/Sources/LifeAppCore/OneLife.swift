@@ -9,12 +9,12 @@ public enum OneLife {
         case held
         /// Held by this process until it ends: never closed, and no helper inherits it.
         case taken(Int32)
-        /// No lock can be had here (a full or odd disk): Life starts anyway.
+        /// No lock can be had here (a full or odd disk): Life starts anyway, unless its folder is encrypted.
         case unusable
     }
 
     public enum Step: Equatable, Sendable {
-        case ask, endRunning, leave, run
+        case ask, endRunning, leave, run, wait
     }
 
     /// Between two looks at the lock. Looks are counted, not timed: a Mac that slept meanwhile ends no healthy Life.
@@ -24,8 +24,14 @@ public enum OneLife {
     /// 5 s more for the kernel to free the lock of a Life that was ended.
     internal static let looksInAll: Int = 50
 
-    /// What a launch does at its `look`th look at the lock, the first being 0.
-    public static func step(lock: Lock, isAnswered: Bool, look: Int) -> Step {
+    /// What a launch does at its `look`th look at the lock, the first being 0. `mustTake`: Life's folder is encrypted,
+    /// and only the one with the lock may open it.
+    public static func step(lock: Lock, isAnswered: Bool, look: Int, mustTake: Bool = false) -> Step {
+        if case .taken = lock { return .run }
+        if mustTake {
+            if isAnswered || look >= looksInAll { return .leave }
+            if lock == .unusable { return .wait }
+        }
         guard lock == .held else { return .run }
         if isAnswered { return .leave }
         if look == looksBeforeEnding { return .endRunning }
@@ -56,7 +62,7 @@ public enum OneLife {
     /// A launch that found the lock held: the lock to run with, nil to quit.
     @MainActor
     public static func settle(
-        takeLock: () -> Lock, isAnswered: () -> Bool, ask: () -> Void, endRunning: () -> Void,
+        mustTake: Bool = false, takeLock: () -> Lock, isAnswered: () -> Bool, ask: () -> Void, endRunning: () -> Void,
         rest: () async -> Void
     ) async -> Lock? {
         var look: Int = 0
@@ -64,11 +70,12 @@ public enum OneLife {
             // First: a link this launch was opened with has arrived by the time it asks.
             await rest()
             let lock: Lock = takeLock()
-            switch step(lock: lock, isAnswered: isAnswered(), look: look) {
+            switch step(lock: lock, isAnswered: isAnswered(), look: look, mustTake: mustTake) {
             case .run: return lock
             case .leave: return nil
             case .ask: ask()
             case .endRunning: endRunning()
+            case .wait: break
             }
             look += 1
         }

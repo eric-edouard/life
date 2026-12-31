@@ -9,6 +9,7 @@ import { clock } from "../../core/clock";
 import { sha256Hasher } from "../../core/hash";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { LOGS } from "../../core/platform";
 import {
   detectFriendlyComputerName,
   parseSatellitePairKey,
@@ -267,6 +268,8 @@ async function installLaunchAgent(binaryPath?: string): Promise<number> {
   hostPlatform.launchd.refuseJobChange();
   const paths = satellitePaths();
   mkdirSync(paths.logDir, { mode: 0o700, recursive: true });
+  mkdirSync(LOGS, { recursive: true });
+  // Both paths below: launchd starts nothing while Life's encrypted folder is locked, and writes nothing into it.
   const plistDir = join(homedir(), "Library", "LaunchAgents");
   mkdirSync(plistDir, { recursive: true });
   const plistPath = join(plistDir, `${LAUNCH_AGENT_LABEL}.plist`);
@@ -293,10 +296,11 @@ async function installLaunchAgent(binaryPath?: string): Promise<number> {
     <string>satellite</string>
     <string>run</string>
   </array>
-${envBlock}  <key>RunAtLoad</key><true/>
+${envBlock}  <key>WorkingDirectory</key><string>${paths.root}</string>
+  <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
-  <key>StandardOutPath</key><string>${join(paths.logDir, "launchd.out.log")}</string>
-  <key>StandardErrorPath</key><string>${join(paths.logDir, "launchd.err.log")}</string>
+  <key>StandardOutPath</key><string>${join(LOGS, `${LAUNCH_AGENT_LABEL}.log`)}</string>
+  <key>StandardErrorPath</key><string>${join(LOGS, `${LAUNCH_AGENT_LABEL}.log`)}</string>
 </dict>
 </plist>
 `;

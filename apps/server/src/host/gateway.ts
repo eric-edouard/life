@@ -6,6 +6,7 @@ import { errorOf } from "../core/log-line";
 import { isOn } from "../core/outputs";
 import { LIFE_CODE_DIR } from "../core/paths";
 import { checks } from "../todo-list/backend";
+import { forgetMoveStaging } from "./backups/move-lease";
 import { supervisedJob } from "./health/job-status";
 import { serve } from "./http/server";
 import type { ServeOptions, ServedGateway } from "./http/server";
@@ -93,6 +94,8 @@ export async function gateway(
   }
   // The browser profiles, cookies included, that a stopped Life left.
   void forgetLeftProfiles();
+  // What a move that crashed left unpacked: memory, recordings, sign-ins.
+  forgetMoveStaging();
   await startGateway.perform(onEvent);
   await untilNewCodeOrSources(code, LIFE_CODE_DIR);
   await Promise.all([closeBrowserSessions(), closeSiteBrowsers()]);

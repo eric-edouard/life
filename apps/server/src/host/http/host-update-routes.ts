@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { MIN, realTime, SECOND } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
-import { LIFE_STATE_DIR } from "../../core/paths";
+import { hostUpdateDirOf } from "../../core/host-update-dir";
 import { readParkedState } from "../backups/move-lease";
 import { HEADERS, text } from "../connector/connector-http";
 import { isPairedOwnersApp, readPairedApps } from "../connector/oauth-store";
@@ -34,7 +34,7 @@ import {
   signInJsonOf,
 } from "./sign-in-routes";
 
-const DIR = join(LIFE_STATE_DIR, "host-update");
+const DIR = hostUpdateDirOf();
 const REFRESH = 10 * SECOND;
 const OfferDecision = z.strictObject({
   action: z.enum(["update", "later", "skip"]),

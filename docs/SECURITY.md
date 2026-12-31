@@ -1243,6 +1243,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   the staged contents after the snapshot attempt under the backup lock. The local manifest remains for hash reuse
   and can reveal paths, timestamps, counts and hashes. An interruption or a cleanup failure can leave plaintext
   until the next run resets staging. This cleanup does not erase snapshots, exports or filesystem history.
+- A move unpacks memory, recordings and its handoff, sign-ins included, under `MACHINE_DIR/move-staging`, private to the
+  user, and deletes them when it ends. After a crash they stay until the gateway's next start or the next move.
 - The backup, only when he picked a cloud folder at setup (off otherwise): one restic repository, encrypted on the Mac
   with the password in `LIFE_STATE_DIR/backup.key` (mode 600), written into that folder; his cloud provider holds only
   ciphertext. Regular daily snapshots exclude designated secret files; only an explicit `move prepare` writes an encrypted `move-handoff`

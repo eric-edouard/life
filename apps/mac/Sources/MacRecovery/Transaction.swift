@@ -5,8 +5,7 @@ import Security
 public enum RecoveryError: Error { case unsafe, watcher }
 
 public enum Files {
-    public static let root = FileManager.default.homeDirectoryForCurrentUser
-        .appending(path: "Library/Application Support/Life/state/host-update", directoryHint: .isDirectory)
+    public static let root = LifeStorage.live.updates
     public static let app = URL(filePath: "/Applications/Life.app", directoryHint: .isDirectory)
     public static var now: Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
 

@@ -177,4 +177,33 @@ public enum LifeProcesses {
         }
         return .command
     }
+
+    /// Runs a command with optional stdin, killed after `timeout` seconds so a hung tool cannot hold Life's start.
+    public static func run(
+        _ executable: URL, arguments: [String], input: String?, timeout: TimeInterval = 30
+    ) -> (code: Int32, out: Data) {
+        let process = Process()
+        process.executableURL = executable
+        process.arguments = arguments
+        let out = Pipe()
+        let stdin = Pipe()
+        process.standardOutput = out
+        process.standardError = FileHandle.nullDevice
+        process.standardInput = stdin
+        do { try process.run() } catch {
+            HelperRead.log(error)
+            return (-1, Data())
+        }
+        let limit = DispatchWorkItem { kill(process.processIdentifier, SIGKILL) }
+        DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: limit)
+        defer { limit.cancel() }
+        _ = fcntl(stdin.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+        do {
+            if let input { try stdin.fileHandleForWriting.write(contentsOf: Data(input.utf8)) }
+            try stdin.fileHandleForWriting.close()
+        } catch { HelperRead.log(error) }
+        let bytes = out.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return (process.terminationStatus, bytes)
+    }
 }
