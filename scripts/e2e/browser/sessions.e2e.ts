@@ -213,6 +213,9 @@ try {
   });
   clearInterval(watch);
   assert.equal(cameInFront, false, "shopping came in front of him");
+  const looking = words({ id: shop, kind: "look" });
+  await assert.rejects(words({ id: shop, kind: "hand" }), /last command/u);
+  await looking;
   // Another tab at the same address, not the one in front: he must get the one the agent filled.
   assert.ok(launched !== undefined);
   const { send } = launched;
@@ -252,9 +255,6 @@ try {
   } finally {
     Object.assign(hostPlatform, { readIsLocked: lock });
   }
-  const looking = words({ id: shop, kind: "look" });
-  await assert.rejects(words({ id: shop, kind: "hand" }), /last command/u);
-  await looking;
   assert.match(
     await words({ id: shop, kind: "hand" }),
     /owner has this browser[\s\S]*computerFocus: \{"height":0\.\d+/u
@@ -333,14 +333,26 @@ try {
     []
   );
   await inTab(frame, "cover.remove()");
-  // Let Chrome publish the changed intersection to the separate frame process.
-  await Bun.sleep(350);
+
   // Nor anything once he left the screen.
   await assert.rejects(
     fillCard([number], false, () => false),
     /he left/u
   );
   assert.equal(await held(), ",,");
+  // His tap returns focus to the checkout after another app has come forward.
+  if (!isBrowserInFront())
+    await send("Target.activateTarget", { targetId: filled });
+  assert.equal(
+    isBrowserInFront(),
+    true,
+    "manual fill requires the checkout in front"
+  );
+  assert.equal(
+    await inTab(filled, "document.hasFocus()"),
+    true,
+    "manual checkout lost focus"
+  );
   assert.deepEqual(await fillCard([number, expiry, code], false, () => true), [
     "number",
     "expiry",
