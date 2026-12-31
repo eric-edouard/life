@@ -691,8 +691,10 @@ export async function inspectPurchase(
 
 /** Raised only after the unchanged card version was withdrawn, before any attempt. */
 export class CheckoutChanged extends Error {
-  constructor(readonly earlierTotal: string) {
+  readonly earlierTotal: string;
+  constructor(earlierTotal: string) {
     super("Checkout changed");
+    this.earlierTotal = earlierTotal;
   }
 }
 
