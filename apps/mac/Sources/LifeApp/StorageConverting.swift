@@ -15,11 +15,79 @@ internal enum StorageConverting {
             pause: LifeProcesses.pause, resume: LifeProcesses.resume, isUpdating: LifeProcesses.isUpdating,
             isInUse: LifeProcesses.isInUse, takeLock: takeLock))
 
-    /// Set once by who asks for the conversion; the next launch does it, before anything of Life runs.
-    private static let asked: String = "EncryptLife"
+    internal static var isDue: Bool { live.isUnfinished }
 
-    internal static var isDue: Bool {
-        live.isUnfinished || (UserDefaults.standard.bool(forKey: asked) && !LifeStorage.live.isEncrypted)
+    struct Request: Decodable, Sendable {
+        enum Approval: String, Decodable { case mac, phone }
+        let id: String
+        let at: Int64
+        let approval: Approval
+        let swappedAt: Int64?
+        let hasVoice: Bool?
+    }
+
+    private struct Deleted: Encodable {
+        let id: String
+        let freedBytes: Int64
+    }
+
+    private static let file = LifeStorage.live.control.appending(path: "request.json")
+    private static var request: Request? { Files.read(Request.self, file) }
+
+    @MainActor static func listen(_ updates: MacUpdates?) async {
+        while !Task.isCancelled {
+            if let tap = request {
+                let busy = updates?.storageBusy == true || MacRole.at(Helper.support) != .host
+                StorageState.shared.isPreparing = true
+                let ready = await handle(tap, busy: busy)
+                if ready {
+                    let started = await RunningLife.requestRelaunch {
+                        let config = NSWorkspace.OpenConfiguration()
+                        config.createsNewApplicationInstance = true
+                        do {
+                            let child = try await NSWorkspace.shared.openApplication(
+                                at: Bundle.main.bundleURL, configuration: config)
+                            return await RunningLife.waitForReplacement(child)
+                        } catch { return false }
+                    }
+                    if started == true {
+                        Files.remove(file)
+                        NSApp.terminate(nil)
+                        return
+                    }
+                    await cancel(tap.id)
+                }
+                Files.remove(file)
+                StorageState.shared.isPreparing = false
+            }
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+        }
+    }
+
+    @concurrent nonisolated private static func cancel(_ id: String) async { live.cancelReady(id) }
+
+    @concurrent nonisolated private static func handle(_ tap: Request, busy: Bool) async -> Bool {
+        guard !busy, UUID(uuidString: tap.id) != nil, (0...15_000).contains(Files.now - tap.at) else {
+            live.refuse(tap.id, .busy)
+            return false
+        }
+        if let swap = tap.swappedAt {
+            guard let voice = tap.hasVoice, let bytes = live.deleteOriginal(swappedAt: swap, hasVoice: voice) else {
+                live.refuse(tap.id, .changed)
+                return false
+            }
+            do {
+                try Files.saveDurably(
+                    Deleted(id: tap.id, freedBytes: bytes), LifeStorage.live.control.appending(path: "deleted.json"))
+            } catch { HelperRead.log(error) }
+            return false
+        }
+        guard let key = live.provenRecoveryKey() else {
+            live.refuse(tap.id, .key)
+            return false
+        }
+        guard case .success = live.prepare(recoveryKey: key, id: tap.id) else { return false }
+        return true
     }
 
     /// Converts when asked, and ends what an earlier launch began. False only when he quits instead: with a conversion
@@ -28,13 +96,6 @@ internal enum StorageConverting {
         guard isDue else { return true }
         StorageState.shared.isConverting = true
         defer { StorageState.shared.isConverting = false }
-        if !live.isUnfinished {
-            // Once: a refusal must not ask again at every start.
-            UserDefaults.standard.removeObject(forKey: asked)
-            guard MacRole.at(Helper.support) == .host, let recoveryKey = live.provenRecoveryKey(),
-                await prepare(recoveryKey)
-            else { return true }
-        }
         var failures = 0
         while !(await finishOnce()) {
             // Life's own folder is the volume by now, and only its key is missing.
@@ -49,11 +110,6 @@ internal enum StorageConverting {
                 do { try await Task.sleep(for: .seconds(30)) } catch { return false }
             }
         }
-        return true
-    }
-
-    @concurrent nonisolated private static func prepare(_ recoveryKey: String) async -> Bool {
-        guard case .success = live.prepare(recoveryKey: recoveryKey) else { return false }
         return true
     }
 
@@ -74,6 +130,15 @@ internal enum StorageConverting {
     /// macOS's own administrator dialog adds the line. An approval that arrives another way, such as an administrator
     /// command approved on the phone, ends the dialog.
     private static func approve(_ line: String) -> Bool {
+        guard let tap = request, live.journal?.id == tap.id, !Task.isCancelled else { return false }
+        if tap.approval == .phone {
+            let until = ContinuousClock.now + .seconds(120)
+            while !Task.isCancelled, ContinuousClock.now < until, request?.id == tap.id {
+                if isApproved(line) { return true }
+                Thread.sleep(forTimeInterval: 0.25)
+            }
+            return false
+        }
         if isApproved(line) { return true }
         // The line is made of a volume's UUID and fixed words, so it needs no escaping.
         let add =
@@ -90,8 +155,8 @@ internal enum StorageConverting {
             return false
         }
         let until = Date(timeIntervalSinceNow: approvalTime)
-        while ask.isRunning, !isApproved(line), Date() < until { Thread.sleep(forTimeInterval: 0.5) }
+        while !Task.isCancelled, ask.isRunning, !isApproved(line), Date() < until { Thread.sleep(forTimeInterval: 0.5) }
         if ask.isRunning { ask.terminate() }
-        return isApproved(line)
+        return !Task.isCancelled && isApproved(line)
     }
 }

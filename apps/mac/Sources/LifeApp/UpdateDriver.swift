@@ -7,7 +7,7 @@ import Sparkle
 
 extension MacUpdates: SPUUserDriver {
     func tick(checkRequested: (() -> Bool)? = nil) {
-        guard session.canPublish else { return }
+        guard !StorageState.shared.isPreparing, session.canPublish else { return }
         do { try Files.prepare(session.root) } catch { return }
         session.clearParked()
         if session.remote != nil, session.takeCancel(now: Files.now) {
@@ -416,6 +416,7 @@ extension MacUpdates: SPUUserDriver {
     func showUpdateFound(
         with item: SUAppcastItem, state: SPUUserUpdateState, reply: @escaping (SPUUserUpdateChoice) -> Void
     ) {
+        guard !StorageState.shared.isPreparing else { reply(.dismiss); return }
         let target = item.displayVersionString
         let current = session.status.current
         if isWatched, !state.userInitiated {

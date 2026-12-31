@@ -51,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return code == 0
             },
             follow: { [weak self] in await self?.helperUpdates.follow($0) }))
+    private var storageLoop: Task<Void, Never>?
     private var helperLoop: Task<Void, Never>?
     private(set) lazy var quitting = Quitting(
         stop: { [supervisor] in
@@ -155,6 +156,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 observeHelperSleep()
             })
         if Bundle.main.bundleURL.path == Files.app.path {
+            storageLoop = Task { [updates] in await StorageConverting.listen(updates) }
             helperLoop = Task { [weak self] in
                 while !Task.isCancelled {
                     await self?.helperMac.tick()
@@ -477,6 +479,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         UsageReporter.shared.endSession()
         for observer in workspaceObservers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
         workspaceObservers = []
+        storageLoop?.cancel()
         helperLoop?.cancel()
         if isRunning {
             launcher.quit(NSWorkspace.shared.runningApplications, location: \.bundleURL) { _ = $0.terminate() }

@@ -10,6 +10,8 @@ public struct StorageConversionJournal: Codable, Equatable, Sendable {
         /// Life may write to the volume: never back to the original.
         case inPlace
     }
+    public let id: String?
+    public var bytes: Int64?
     public let name: String
     public var uuid: String
     public var step: Step
@@ -18,7 +20,9 @@ public struct StorageConversionJournal: Codable, Equatable, Sendable {
     /// The original as it was when the copy matched it: written to since, it is the one to keep.
     public var seen: String?
 
-    public init(name: String, uuid: String, step: Step, jobs: [String], seen: String? = nil) {
+    public init(id: String? = nil, bytes: Int64? = nil, name: String, uuid: String, step: Step, jobs: [String], seen: String? = nil) {
+        self.id = id
+        self.bytes = bytes
         self.name = name
         self.uuid = uuid
         self.step = step
@@ -33,10 +37,14 @@ public enum StorageConversionRefusal: String, Codable, Error, Sendable {
 
 /// Why the last try ended with nothing changed, for the screen.
 public struct StorageConversionFailure: Codable, Equatable, Sendable {
+    public let id: String?
+    public let missingBytes: Int64?
     public let why: StorageConversionRefusal
     public let at: Int64
 
-    public init(why: StorageConversionRefusal, at: Int64) {
+    public init(id: String? = nil, missingBytes: Int64? = nil, why: StorageConversionRefusal, at: Int64) {
+        self.id = id
+        self.missingBytes = missingBytes
         self.why = why
         self.at = at
     }

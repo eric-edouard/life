@@ -130,7 +130,12 @@ import SwiftUI
         return !updater.sessionInProgress
     }
 
+    var storageBusy: Bool {
+        session.isActive || session.isAsking || session.refresh != nil || updater.sessionInProgress
+    }
+
     func check() {
+        guard !StorageState.shared.isPreparing else { return }
         if let helper {
             helper.check()
             return
@@ -145,6 +150,7 @@ import SwiftUI
     /// Background check for phone-triggered check and retry: never activates Life or pops a Mac window.
     @discardableResult
     func checkSilently() -> Bool {
+        guard !StorageState.shared.isPreparing else { return false }
         if !started { apply(automatic: false) }
         guard updater.canCheckForUpdates else { return false }
         updater.checkForUpdatesInBackground()

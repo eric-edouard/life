@@ -21,6 +21,8 @@ internal struct StorageConversionTests {
             var resumed: [String] = []
             var asked: [[String]] = []
             // What this Mac refuses.
+            var updating = false
+            var originalMounted = false
             var isApproved = true
             var isInUse = false
             var mountsAtLife = true
@@ -64,6 +66,14 @@ internal struct StorageConversionTests {
         var asked: [[String]] {
             get { state.withLock { $0.asked } }
             set { state.withLock { $0.asked = newValue } }
+        }
+        var updating: Bool {
+            get { state.withLock { $0.updating } }
+            set { state.withLock { $0.updating = newValue } }
+        }
+        var originalMounted: Bool {
+            get { state.withLock { $0.originalMounted } }
+            set { state.withLock { $0.originalMounted = newValue } }
         }
         var isApproved: Bool {
             get { state.withLock { $0.isApproved } }
@@ -181,7 +191,7 @@ internal struct StorageConversionTests {
                         self.paused = $0
                         return true
                     }, resume: { self.resumed = $0 },
-                    isUpdating: { false },
+                    isUpdating: { self.updating },
                     isInUse: { folder in
                         if let lateWrite = self.lateWrite, self.place != nil,
                             FileManager.default.fileExists(atPath: folder.appending(path: "archive").path),
@@ -192,7 +202,10 @@ internal struct StorageConversionTests {
                         }
                         return self.isInUse
                     }, takeLock: { true }, free: { _ in self.free },
-                    mounted: { folder in self.place?.path == folder.path ? self.uuid : nil },
+                    mounted: { folder in
+                        (self.place?.path == folder.path || (self.originalMounted && folder.path == self.original.path))
+                            ? self.uuid : nil
+                    },
                     rest: { self.rested += 1 }))
         }
     }
@@ -387,5 +400,68 @@ internal struct StorageConversionTests {
         try Data("{".utf8).write(to: mac.control.appending(path: "conversion.json"))
         #expect(!mac.conversion.finish())
         #expect(try FolderCopy.read(mac.folder) == before)
+    }
+
+    @Test("Only the recorded directory after a new boot and new local backups can go")
+    internal func deleting() throws {
+        let (mac, _) = try prepared()
+        defer { try? FileManager.default.removeItem(at: mac.home) }
+        let move = mac.conversion
+        #expect(move.finish())
+        let file = mac.control.appending(path: "original.json")
+        let saved = try JSONDecoder().decode(StorageConversion.Original.self, from: Data(contentsOf: file))
+        let boot = UUID().uuidString
+        func remove() -> Int64? { move.deleteOriginal(swappedAt: saved.swappedAt, hasVoice: true, boot: boot) }
+        try Data("here".utf8).write(to: mac.folder.appending(path: "host-id"))
+        let voice = mac.folder.appending(path: "voice")
+        try FileManager.default.createDirectory(at: voice, withIntermediateDirectories: true)
+        let backup = mac.folder.appending(path: "state/backup.json")
+        let sound = voice.appending(path: "voice-backup.json")
+        func verify(_ url: URL, host: String = "here", failed: Bool = false, date: Date = .now) throws {
+            var values = [
+                "verifiedHostId": host, "verifiedAt": date.formatted(.iso8601.time(includingFractionalSeconds: true)),
+            ]
+            if failed { values["verifyError"] = "failed" }
+            try JSONEncoder().encode(values).write(to: url)
+        }
+        try verify(backup)
+        try verify(sound)
+        #expect(remove() == nil)
+        move.recordOpening(boot: boot)
+        #expect(move.deleteOriginal(swappedAt: saved.swappedAt, hasVoice: true, boot: saved.boot) == nil)
+        #expect(move.deleteOriginal(swappedAt: 0, hasVoice: true, boot: boot) == nil)
+        for url in [backup, sound] {
+            try verify(url, host: "elsewhere")
+            #expect(remove() == nil)
+            try verify(url, failed: true)
+            #expect(remove() == nil)
+            try verify(url, date: .distantPast)
+            #expect(remove() == nil)
+            try verify(url)
+        }
+        mac.updating = true
+        #expect(remove() == nil)
+        mac.updating = false
+        mac.originalMounted = true
+        #expect(remove() == nil)
+        mac.originalMounted = false
+        mac.place = nil
+        #expect(remove() == nil)
+        mac.place = mac.folder
+        let journal = mac.control.appending(path: "conversion.json")
+        try Data().write(to: journal)
+        #expect(remove() == nil)
+        try FileManager.default.removeItem(at: journal)
+        let moved = mac.home.appending(path: "other")
+        #expect(rename(mac.original.path, moved.path) == 0)
+        #expect(symlink(moved.path, mac.original.path) == 0)
+        #expect(remove() == nil)
+        #expect(unlink(mac.original.path) == 0)
+        #expect(mkdir(mac.original.path, 0o700) == 0)
+        #expect(remove() == nil)
+        #expect(rmdir(mac.original.path) == 0)
+        #expect(rename(moved.path, mac.original.path) == 0)
+        #expect(remove() != nil)
+        #expect(access(mac.original.path, F_OK) != 0)
     }
 }

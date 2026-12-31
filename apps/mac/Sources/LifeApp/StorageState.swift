@@ -7,5 +7,6 @@ import Observation
     /// Whether anything of Life may be shown or started: only once this is the one Life, and its folder is open.
     internal var isOpen: Bool = false
     /// Whether its files are being moved to an encrypted volume.
+    internal var isPreparing = false
     internal var isConverting: Bool = false
 }
