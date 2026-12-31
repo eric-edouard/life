@@ -262,4 +262,26 @@ describe("agent tool port admission", () => {
     // Past the body cap (reaches pluginChatFetch validation, never 413).
     expect(sendRes.status).not.toBe(413);
   });
+
+  it("his ask to the main session has its idle limit lifted on the request Bun handed over", async () => {
+    // Bun ignores a limit set on any other Request, and the body cap makes a new one: the ask then ends after 10 silent seconds.
+    const limits: [Request, number][] = [];
+    const req = new Request(
+      `http://127.0.0.1:${LOCAL_PORT}${MAIN_SESSION_PATH}`,
+      {
+        body: JSON.stringify({ key: "live:lv_test:1", words: "Hello" }),
+        headers: { authorization: key() },
+        method: "POST",
+      }
+    );
+    const res = await agentToolPortHandler(agentService)(req, {
+      timeout: (on, seconds) => {
+        limits.push([on, seconds]);
+      },
+    });
+    await res.body?.cancel();
+    expect(limits.map(([on, seconds]) => [on === req, seconds])).toEqual([
+      [true, 0],
+    ]);
+  });
 });

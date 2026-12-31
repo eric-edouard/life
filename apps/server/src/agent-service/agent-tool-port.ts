@@ -148,9 +148,13 @@ export function agentToolPortHandler(agentService: AgentService) {
     }
     const checked = await limitRequestBody(req, AGENT_TOOL_PORT_BODY);
     if (checked instanceof Response) return checked;
+    // Bun ignores a limit set on `checked`, a copy, and cuts the answer after 10 silent seconds.
+    const connection = server && {
+      timeout: (_: Request, seconds: number) => server.timeout(req, seconds),
+    };
     return await (route
-      ? route(agentService, checked, server)
-      : agentTools(checked, server));
+      ? route(agentService, checked, connection)
+      : agentTools(checked, connection));
   };
 }
 
