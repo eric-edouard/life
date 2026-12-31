@@ -35,11 +35,7 @@ import {
   swapServerFiles,
 } from "./ota-server-folder";
 import type { OtaTargetSpec } from "./ota-signing";
-import {
-  ensureAdHocSigning,
-  SIGNING_CERT,
-  VOICE_SUPPORT_DIR,
-} from "./ota-signing";
+import { ensureAdHocSigning, SIGNING_CERT } from "./ota-signing";
 import type { MakingStep, PastNotes } from "./ota-view";
 import type { PhoneArchive } from "./phone-archive";
 import { archivePhone, inTreeAt } from "./phone-archive";
@@ -56,6 +52,11 @@ import {
   verifyExportedEntitlements,
 } from "./phone-ci-archive";
 import { LaunchCheckUnavailable } from "./phone-launch-check";
+import {
+  releaseOutputDir,
+  releaseOutputPath,
+  removeLegacyOtaLink,
+} from "./release-output";
 import { latestMergedVersionTagOf } from "./release-version";
 
 //   bun run install:phone --delivery ota [--notes "what changed"] [--port 8445] [--debug] [--refresh-profile] [--no-serve]
@@ -83,7 +84,6 @@ const APP = {
   derivedDirName: "phone-ota",
   ipaPrefix: "Life",
   localPort: 46_245,
-  otaDirName: "ota",
   scheme: "Life",
   title: "Life",
 };
@@ -452,6 +452,9 @@ async function ensureLocalOtaServer(opts: {
     (await Bun.file(launchPlist).text()) !== expectedPlist;
 
   if (!(scriptChanged || plistChanged) && (await isHealthy())) {
+    if (opts.otaDir === releaseOutputPath("ota")) {
+      removeLegacyOtaLink();
+    }
     return;
   }
 
@@ -492,6 +495,9 @@ async function ensureLocalOtaServer(opts: {
       stop: () => stopJob(opts.launchLabel),
     }
   );
+  if (opts.otaDir === releaseOutputPath("ota")) {
+    removeLegacyOtaLink();
+  }
 }
 
 export function parseCliArgs(argv: string[]) {
@@ -648,7 +654,7 @@ async function main() {
   // The release this commit is past, as TestFlight's builds are named. It does not make iOS take this build over a
   // TestFlight copy: nothing does (`testFlightViewOf` in ota-view.ts).
   const marketingVersion = latestMergedVersionTagOf(ROOT);
-  const otaDir = join(VOICE_SUPPORT_DIR, APP.otaDirName);
+  const otaDir = releaseOutputDir("ota");
   const publicDir = join(otaDir, "public");
 
   const profiles = await timedStep("adhoc signing", () =>

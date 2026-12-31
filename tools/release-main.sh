@@ -188,7 +188,7 @@ esac
 # spiking crash or hang on the iPhone build main delivers (scripts/release/crash-watch.ts) starts a repair builder and
 # mails him, at most once per signature per 6 h. Only signatures, counts, ids and builds go out.
 crash_watch() {
-  local voice="$HOME/Library/Application Support/Life/voice" line lines key mark sig build reason count ids kind what started agent
+  local voice="$HOME/Library/Application Support/Life/voice" release="$HOME/Library/Application Support/Life Release" line lines key mark sig build reason count ids kind what started agent
   [[ -f $voice/archive.sqlite ]] && (( $(date +%s) - $(cat $ST/crash-watch.at 2>/dev/null || print 0) >= 300 )) || return 0
   date +%s >$ST/crash-watch.at
   lines=(${(f)"$(child check timeout -k 10 120 bun $REPO/scripts/release/crash-watch.ts 2>>$ST/agent.log)"})
@@ -204,7 +204,7 @@ crash_watch() {
 Signature: $sig
 Diagnostic ids, newest first: $ids
 
-Symbolicate one from the live checkout (the device token is its .env.device-token; dSYMs are in $voice/dsyms):
+Symbolicate one from the live checkout (the device token is its .env.device-token; dSYMs are in $release/dsyms):
   cd $REPO && VOICE_SERVER_URL=http://127.0.0.1:47613 bun run symbolicate <id>
 Every signature, its builds and first and last seen (read-only on the archive):
   cd $REPO/apps/voice-server && DATABASE_PATH=\"$voice/archive.sqlite\" bun run diagnostics:recent 3
