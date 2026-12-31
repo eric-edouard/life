@@ -98,6 +98,12 @@ public enum OneLife {
         return .taken(lock)
     }
 
+    /// Whether this process has the lock, from before or from now.
+    public static func holds(_ file: URL) -> Bool {
+        if case .taken = takeLock(at: file) { return true }
+        return holder(of: file) == getpid()
+    }
+
     /// The process that last took the lock.
     public static func holder(of file: URL) -> Int32? {
         guard let text = FileManager.default.contents(atPath: file.path) else { return nil }

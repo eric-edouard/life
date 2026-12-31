@@ -6,8 +6,9 @@ import MacRecovery
 /// How a second launch and the Life that runs talk (`OneLife` decides): the later one asks, the running one comes forward
 /// and answers. Both messages stay on this Mac, and an ask can do no more than a `life-setup://` link.
 @MainActor internal enum RunningLife {
-    private static let lockFile: URL = LifeStorage.live.lock
-    private static let mustTake: Bool = LifeStorage.live.isEncrypted
+    /// Both follow Life's folder when it is encrypted, or put back, while this Life runs.
+    private static var lockFile: URL { LifeStorage.live.lock }
+    private static var mustTake: Bool { LifeStorage.live.isEncrypted }
     private static let asked: Notification.Name = .init("app.life.mac.second-launch")
     private static let answered: Notification.Name = .init("app.life.mac.second-launch-answered")
     private static let center: DistributedNotificationCenter = .default()
@@ -96,6 +97,9 @@ import MacRecovery
         _ = launchedFrom
         return OneLife.takeLock(at: lockFile)
     }
+
+    /// After a conversion Life's lock is another file. False when another Life has that one.
+    internal static func keepsLock() -> Bool { OneLife.holds(lockFile) || takeLock() == .unusable && !mustTake }
 
     /// Whether this launch may run at once with what `takeLock` gave it.
     internal static func mayRun(with lock: OneLife.Lock) -> Bool {

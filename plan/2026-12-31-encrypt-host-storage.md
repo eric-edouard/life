@@ -153,8 +153,8 @@ Needs the owner's yes on evidence from a copy, because it moves the only live ar
 - [x] Platform trials · Full disk, internal-disk privileges, login-job unlock, EFS against another account.
 - [x] Restart trial · Opens by itself. Needs one `fstab` line to stop macOS asking for a password.
 - [x] Plan review · Passed on 31 Dec after two reshapes. Its notes are under Build notes.
-- [ ] Control folder · `app.lock` and `host-update` outside Life's folder, satellite job, release output moved out.
-- [ ] Mac storage · Create, unlock before any helper, fail closed, fresh install, sealed key copy.
+- [x] Control folder · `app.lock` and `host-update` outside Life's folder, satellite job, release output moved out.
+- [x] Mac storage · Create, unlock before any helper, fail closed, fresh install, sealed key copy.
 - [ ] Windows storage · EFS, moved files, truthful status on Home.
 - [ ] Conversion · Whole copy, swap and undo, on a synthetic folder then a copy.
 - [ ] Recovery · Backup, restore, Move, update and rollback on both hosts.
