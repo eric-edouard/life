@@ -160,7 +160,8 @@ fun parseLiveVoiceEventLine(raw: String): LiveVoiceEvent? {
 internal const val LIVE_VOICE_MIN_SPEED = 0.7
 internal const val LIVE_VOICE_MAX_SPEED = 1.5
 internal const val LIVE_VOICE_MAX_PCM_BYTES = 64 * 1024
-internal const val LIVE_VOICE_STREAM_IDLE_SECONDS = 20L
+/** The computer says it is alive every 5 s: silent for two of those, the connection is lost. */
+internal const val LIVE_VOICE_STREAM_IDLE_SECONDS = 10L
 private const val LIVE_VOICE_INPUT_TIMEOUT_SECONDS = 8L
 private const val LIVE_VOICE_VOICES_MAX_BYTES = 2L * 1024L * 1024L
 private const val LIVE_VOICE_SAMPLE_MAX_BYTES = 4L * 1024L * 1024L

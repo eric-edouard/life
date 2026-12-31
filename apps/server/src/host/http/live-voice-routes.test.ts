@@ -1024,12 +1024,15 @@ describe("live-voice routes and conversation manager", () => {
     );
     expect(unpairedEvents).toEqual([{ kind: "ended", reason: "owner" }]);
 
-    const { app } = makeApp({ dataRoot, pluginsDir });
+    // It says it is alive while the voice starts, so a slow start never reads as a lost connection.
+    const { app } = makeApp({ aliveMs: 50, dataRoot, pluginsDir });
     const res = await app.request("/live-voice/conversation");
+    const starting = await readNdjsonEvents(res, (e) => e.length > 0);
+    expect(starting[0]).toEqual({ kind: "alive" });
     await setPluginEnabled("fake-voice", false, pluginsDir);
     const events = await readNdjsonEvents(res, hasEnded);
-    expect(events).toHaveLength(1);
-    expect(events[0]).toMatchObject({ kind: "ended", reason: "off" });
+    expect(events.some((e) => e.kind === "ready")).toBe(false);
+    expect(events.at(-1)).toMatchObject({ kind: "ended", reason: "off" });
   });
 
   /** One manager behind several paired clients, each with its own requests. */
@@ -1175,11 +1178,11 @@ describe("live-voice routes and conversation manager", () => {
   test("a stream left before the voice is ready ends it: its phone has no id to come back with", () => {
     const { manager } = heldVoice();
     const opened = manager.open({ clientId: "phone-1" }, false);
-    const isOpen = () =>
+    const isHeld = () =>
       manager.screen("phone-1", { conversation: opened.id, screen: {} });
-    expect(isOpen()).toBe(true);
+    expect(isHeld()).toBe(true);
     opened.detach();
-    expect(isOpen()).toBe(false);
+    expect(isHeld()).toBe(false);
   });
 
   test("a phone that stops reading ends the conversation instead of filling memory", async () => {

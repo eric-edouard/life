@@ -489,6 +489,11 @@ export function createLiveVoiceManager(
     active = session;
 
     const opened = attach();
+    // From before `ready`: a phone that hears nothing for two of these takes the connection for lost.
+    aliveTimer = setInterval(() => {
+      emit({ kind: "alive" });
+    }, aliveMs);
+    aliveTimer.unref();
     void runConversation();
 
     async function runConversation(): Promise<void> {
@@ -735,11 +740,6 @@ export function createLiveVoiceManager(
         preReadyNotifications.length = 0;
         // A buffered line may have ended it: `isEnded` changes inside the calls above.
         if (hasEnded()) return;
-
-        aliveTimer = setInterval(() => {
-          emit({ kind: "alive" });
-        }, aliveMs);
-        aliveTimer.unref();
 
         checkTimer = setInterval(() => {
           if (isEnded) return;

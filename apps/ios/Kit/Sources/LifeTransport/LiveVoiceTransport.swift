@@ -139,7 +139,8 @@ public struct LiveVoiceNDJSONParser: Sendable {
 }
 
 extension MCPLifeAPI {
-    private static let liveVoiceStreamIdle = Duration.seconds(20)
+    /// The computer says it is alive every 5 s: silent for two of those, the connection is lost.
+    private static let liveVoiceStreamIdle = Duration.seconds(10)
 
     /// All live-voice calls require the paired Mac link; refuse before anything is sent when absent.
     private func liveVoicePairing(for target: PairingTarget) async throws -> LifeEndpoint {
@@ -163,7 +164,7 @@ extension MCPLifeAPI {
     }
 
     /// `GET /live-voice/conversation?greets=0|1&resume=`: NDJSON stream directly over `MacLinkDialer.shared.exchange`
-    /// with a 20 s idle limit so ending resets only this stream and never drops the shared link.
+    /// with an idle limit so ending resets only this stream and never drops the shared link.
     /// Keeps the 401 bearer refresh; never re-issues the GET after a dropped connection.
     @preconcurrency public func streamLiveVoice(
         greets: Bool,

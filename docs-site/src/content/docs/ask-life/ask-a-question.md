@@ -22,7 +22,7 @@ You talk to Life in one running conversation on your iPhone, Android phone or Ma
 - Questions about your messages, emails, notes, recordings, recent Phone and FaceTime calls, photos, people and plans.
 - Actions: draft a reply, save a fact to memory, add a to-do, set a reminder, change a setting or start an agent.
 - Direct sends: tell Ask Life to send a message, and it can send without a second approval when the recipient is certain. See [Approve and send a message](../messaging/approve-and-send-a-message.md).
-- Live voice: when a live-voice plugin (such as `gemini-live` or `chatgpt-live`) is enabled, you can start a live spoken conversation inside the Life chat.
+- Live voice: when a live-voice plugin (such as `gemini-live` or `chatgpt-live`) is enabled, you can start a live spoken conversation inside the Life chat. If the connection to your computer is lost, the bar says "Reconnecting" and the conversation goes on when it is back.
 - Private codes: when an answer references a message containing a code you kept in **Codes and passwords**, Life shows a locked reveal row that opens only on your device with biometrics or your passcode; the code itself is not sent to the AI provider.
 - Top pill: tap the pill at the top of the **Life** tab to switch Ask Life's AI provider, model and thinking effort inline, view running agents, or see status blocks from enabled plugins.
 

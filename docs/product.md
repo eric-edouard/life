@@ -329,7 +329,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   dictating, editing a draft, or outside Life's thread). Starting a conversation shows a live voice bar with the words
   as they are said, audio level, the plugin's settings (a gear), mute, and end. The words rest on their last line: new
   ones fade in after those that stand, which never move back, the first lines fade away at the top, and his words give
-  way to Life's. In it, typed words go into the conversation, and files go as an ordinary
+  way to Life's. The bar says "Connecting" until the voice can hear him, and "Reconnecting" once the connection to his
+  computer is lost: the microphone stays open and the conversation goes on by itself when it is back, for five minutes at
+  most. In it, typed words go into the conversation, and files go as an ordinary
   message. It is one conversation with the Life chat: a question carries the screen in front of him, what lands in the
   chat meanwhile can be asked about aloud, and what the voice answers without asking Life shows as his words, its
   answer and one quiet line, "Answered by the voice" (`voiceExchange`). Asking Life to switch to voice starts it (`start_live_voice`, `startsLiveVoice: true` on the answer and its

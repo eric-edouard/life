@@ -371,7 +371,11 @@ const WORD_OF_KIND: Record<LogKind, Word> = {
       : quietly("Looked for photos to describe"),
   "live-voice.context-read-error": upkeep("Could not read live voice context"),
   "live-voice.end-notify-error": upkeep("Could not notify live voice end"),
+  "live-voice.detached": upkeep(
+    "Lost the connection of a live voice conversation"
+  ),
   "live-voice.ended": upkeep("Ended a live voice conversation"),
+  "live-voice.resumed": upkeep("Took a live voice conversation up again"),
   "live-voice.exchange-not-kept": upkeep(
     "Could not keep what a voice answered"
   ),

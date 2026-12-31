@@ -27,6 +27,7 @@ A live voice conversation goes on after the phone's connection to the computer i
    - The bar says "Reconnecting" over any words, its level bars at rest, so an open microphone is always explained.
    - Input, mute heartbeats and screen posts pause until `ready`.
    - Kept sound is capped the whole time (newest 6 s on iPhone and Mac, 4 s on Android).
+   - The host says it is alive every 5 s from the start, and the phones take 10 s of silence for a lost connection (20 s before: over a real link the bar stood still that long).
    - `ended` from the host never reconnects. Neither does a sign-out: `MCPError.notPaired` and `.unknownPhone` on iPhone and Mac, `LifeError.NotPaired` and `.UnknownPhone` on Android.
 4. **The post on its way is kept until answered.** Same id: it goes again with its own number, which the host already ignores if it had it. New id: numbers start at 1, its sound is dropped, and typed words whose answer never came go back to the field rather than being sent twice. Typed words not yet posted are sent.
 5. **End still ends at once.** End posts `/live-voice/end` as today. If that post is lost too, the 60 s limit ends the conversation.
@@ -48,7 +49,7 @@ An app the system stops cannot open the microphone again from the background: th
 ## Milestones
 
 - [x] Plan review · V01 (second round passes at 8374e862)
-- [ ] Host holds and resumes · V02
-- [ ] iPhone and Mac reconnect · V03
-- [ ] Android reconnects · V04
-- [ ] Real link cut for 20 s and 90 s · V05
+- [x] Host holds and resumes · V02
+- [x] iPhone and Mac reconnect · V03
+- [x] Android reconnects · V04
+- [x] Real link cut for 20 s and 90 s · V05 (the shared iPhone and Mac session over a real link; Android by its unit tests)
