@@ -47,8 +47,9 @@ class PluginCardAndVoicesPictures : Pictures() {
         see("Shows the tides near you.")
         see("Gives Life new tools")
         see("Runs on your computer")
+        // Below the fold at 200% text.
+        scrollTo("Don’t add")
         see("Add plugin")
-        see("Don’t add")
     }
 
     @Test fun answeredRow() = picture(
