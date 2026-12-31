@@ -77,22 +77,23 @@ import XCTest
     }
 
     /// The way his chats open: the newest messages were read ahead, then the page's own read lands over them, with
-    /// messages in another language among them. Nothing on screen may move, on any frame.
+    /// messages in another language among them, one his computer gave no translation for (his phone makes it, or can't).
+    /// Nothing on screen may move, on any frame.
     internal func testNothingMovesWhenTheWholePageLandsOverTheReadAhead() throws {
-        launch("MS17Foreign")
+        launch("MS17Foreign", extraArguments: ["-e2eKeepAnimations", "YES"])
         tap(AID.messagingTab)
         appears(element(AID.chatRow), "the chat list")
-        poll("read ahead", within: 40) {
-            !self.calls().filter { $0["tool"] as? String == "read_messaging_chat_page" }.isEmpty
-        }
+        poll("read ahead", within: 40) { self.pageReads == 1 }
         Thread.sleep(forTimeInterval: 5)
-        tap(AID.chatRow)
-        appears(text("In English: "), "a translation, there with its message")
+        // The page's own read takes 4 s more.
+        let newest = "bubble: On arrive vers midi, le temps de charger la voiture et de passer prendre le pain."
+        try nothingMoves(during: 11, once: newest) { tap(AID.chatRow) }
+        XCTAssertGreaterThan(pageReads, 1, "the whole page was read while it was watched")
         XCTAssertTrue(isInView(newestTranslation), "over the composer, not behind it")
-        // The page is open by then; its own read takes 2 s more.
-        Thread.sleep(forTimeInterval: 1)
-        try nothingMoves(during: 9) { /* the read lands by itself */ }
+        appears(text("Download translation"), "no translation of this one: its words' room stays")
     }
+
+    private var pageReads: Int { calls().count { $0["tool"] as? String == "read_messaging_chat_page" } }
 
     /// Animated, so a film shows how a message and a reaction land.
     internal func testAMessageAndAReactionLandUnderHisEyes() {

@@ -55,13 +55,14 @@ extension View {
         }
     }
 
-    /// Writes one line per display frame on which a mark changed: `{"t": seconds, "m": {"name": [[x, y, w, h, opacity]]}}`.
+    /// Writes one line per display frame on which a mark changed, and one a second while none does: `{"t": seconds, "m": {"name": [[x, y, w, h, opacity]]}}`.
     @MainActor public final class StillnessRecorder: NSObject {
         public private(set) static var shared: StillnessRecorder?
         public private(set) static var isOn = false
         fileprivate let marks = NSHashTable<StandingView>.weakObjects()
         private let file: FileHandle
         private var last: [String: [[Double]]] = [:]
+        private var written: CFTimeInterval = 0
         private var link: CADisplayLink?
 
         /// Before the first screen draws: records every mark into `file` until the app ends.
@@ -89,8 +90,8 @@ extension View {
                         (Double($0) * 100).rounded() / 100
                     })
             }
-            guard now != last else { return }
-            last = now
+            guard now != last || link.timestamp - written >= 1 else { return }
+            (last, written) = (now, link.timestamp)
             do {
                 try file.write(
                     contentsOf: JSONSerialization.data(withJSONObject: ["t": link.timestamp, "m": now]) + [0x0A])
