@@ -1,6 +1,14 @@
 package com.ericedouard.life.answers
 
+import com.ericedouard.life.cards.CardLoadPhase
+import com.ericedouard.life.cards.cardLoadPhase
 import com.ericedouard.life.cards.oneTapOptions
+import com.ericedouard.life.cards.pay
+import com.ericedouard.life.connector.FakeLife
+import com.ericedouard.life.connector.FakeLife.Companion.answer
+import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.connector.MCPClient
+import kotlinx.serialization.json.*
 import com.ericedouard.life.home.HomeGlance
 import com.ericedouard.life.signin.PaymentCard
 import com.ericedouard.life.watch.WatchSnapshotBuilder
@@ -19,6 +27,18 @@ class PurchaseTest {
     private val need = decoded<List<Need>>(fixture("ask_needs.json")).single { it.kind == Need.Kind.PURCHASE }
     private val request = card(option).copy(needs = listOf(need), deadline = now.plusSeconds(60))
 
+    @Test fun completeServerCardsUseTheExplicitDropAndBothReports() {
+        val cards = decoded<List<RequestForOwner>>(fixture("ask_request_parts.json"))
+        val asking = cards.single { it.isPurchase }
+        assertTrue(asking.canPay(asking.deadline!!.minusSeconds(1)))
+        assertEquals("drop", asking.purchaseDecline?.id)
+        val report = cards.single { c -> c.options.any { it.purchaseReport != null } }
+        assertEquals(setOf("paid", "notPaid"), report.options.mapNotNull { it.purchaseReport?.outcome }.toSet())
+        for (pick in report.options.filter { it.purchaseReport != null }) {
+            assertEquals(AnswerRequest(report.ref, listOf(pick.id), report.cardVersion), report.answer(pick))
+        }
+    }
+
     @Test fun onlyThePhoneAndOnlyWhileCurrent() {
         assertTrue(request.canPay(now))
         assertFalse(request.canPay(now.plusSeconds(60)))
@@ -35,6 +55,32 @@ class PurchaseTest {
             assertTrue(WatchSnapshotBuilder.isSensitiveCard(c))
             assertFalse(WatchSnapshotBuilder.canSendOnWatch(c))
             assertEquals("life://open?ref=dec_1", HomeGlance.cardOf(c, null, null).link)
+        }
+    }
+
+    @Test fun onlyMacLinkAndOnePostWithTheApprovedParts() = runBlocking {
+        FakeLife().use { life ->
+            val paired = life.pair()
+            val store = FakeLife.Memory(paired)
+            val hits = mutableListOf<String>()
+            var rightParts = false
+            life.route("/purchase") { ex ->
+                hits += ex.requestMethod
+                val body = wireJson.parseToJsonElement(ex.requestBody.readBytes().decodeToString()).jsonObject
+                val parts = body.getValue("parts").jsonArray.associate {
+                    it.jsonObject.getValue("part").jsonPrimitive.content to it.jsonObject.getValue("value").jsonPrimitive.content
+                }
+                rightParts = body.getValue("ref").jsonPrimitive.content == request.ref &&
+                    body.getValue("cardVersion").jsonPrimitive.content == request.cardVersion &&
+                    parts == mapOf("number" to value.number, "expiry" to "08/29", "code" to value.code)
+                ex.answer(200, """{"outcome":"paid"}""")
+            }
+            fun api(trusted: Boolean) = LifeAPI(MCPClient(store, trustsLoopback = trusted), paired.pairingId)
+            assertEquals(PurchaseStep.Refused, api(false).pay(request, value))
+            assertTrue(hits.isEmpty())
+            assertEquals(PurchaseStep.Paid, api(true).pay(request, value))
+            assertEquals(listOf("POST"), hits)
+            assertTrue(rightParts)
         }
     }
 
@@ -62,7 +108,7 @@ class PurchaseTest {
 
     @Test fun noCardOrVersionChangedDuringBiometrics() = runBlocking {
         val payments = Purchases(MemoryRecords())
-        assertNull(payments.approve("key", { true }, { null }) { error("no card") })
+        assertNull(payments.approve<PaymentCard>("key", { true }, { null }) { error("no card") })
         var current = true
         assertEquals(PurchaseStep.Closed, payments.approve("key", { current }, { current = false; value }) { error("stale") })
         assertEquals(PurchaseStep.Closed, payments.status("key").value?.step)
@@ -80,15 +126,9 @@ class PurchaseTest {
         assertEquals(PurchaseStep.Changed, purchaseReply(412, "", "browser"))
         assertEquals(PurchaseStep.Unknown, purchaseReply(500, "", "browser"))
         val closed = decoded<RequestThreadItem.Closed>("""{"purchaseResult":{"outcome":"paid","at":"$now"}}""")
+        val item = RequestThreadItem(request.ref, state = RequestThreadItem.State.SETTLED, isOpen = false, asked = request, closed = closed)
+        assertEquals(CardLoadPhase.Ask(request.ref), cardLoadPhase(item, false, false, true))
         assertEquals(PurchaseStep.Paid, purchaseStep(closed.purchaseResult, PurchaseStep.Bank))
         assertEquals(PurchaseStep.Unknown, purchaseStep(PurchaseResult("unknown", now), PurchaseStep.Bank))
-    }
-
-    @Test fun reportsAreOrdinaryVersionedAnswers() {
-        for (word in listOf("paid", "notPaid")) {
-            val report = card("""[{"id":"done","label":"Report","purchaseReport":{"attempt":"browser","outcome":"$word"}}]""")
-            assertEquals(word, report.option("done").purchaseReport?.outcome)
-            assertEquals(AnswerRequest(report.ref, listOf("done"), report.cardVersion), report.answer(report.option("done")))
-        }
     }
 }

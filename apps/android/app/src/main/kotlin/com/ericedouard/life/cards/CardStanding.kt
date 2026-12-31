@@ -32,6 +32,7 @@ import com.ericedouard.life.answers.isSend
 import com.ericedouard.life.answers.isSentInPart
 import com.ericedouard.life.answers.mayHaveGone
 import com.ericedouard.life.answers.optionsInOrder
+import com.ericedouard.life.answers.isPurchase
 import com.ericedouard.life.answers.overflowMenuOptions
 import com.ericedouard.life.answers.picked
 import com.ericedouard.life.answers.sendOutcome
@@ -61,6 +62,7 @@ fun cardLoadPhase(
     failureReason: String? = null,
 ): CardLoadPhase = when {
     ask != null && isDiscarded -> CardLoadPhase.DraftDiscarded
+    ask != null && (ask.closed?.purchaseResult != null || ask.asked?.isPurchase == true) -> CardLoadPhase.Ask(ask.ref)
     ask != null && !ask.isAnswerable && (ask.state == State.SETTLED || ask.state == State.OUTDATED) && !ask.isSendUnconfirmed ->
         CardLoadPhase.AlreadyHandled
     ask != null -> CardLoadPhase.Ask(ask.ref)

@@ -28,6 +28,9 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import com.ericedouard.life.answers.*
 import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.screen.ComputerScreen
+import com.ericedouard.life.screen.parts
 import com.ericedouard.life.signin.*
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
@@ -37,8 +40,24 @@ import com.ericedouard.life.ui.small
 import com.ericedouard.life.ui.title
 import java.time.Duration
 import java.time.Instant
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+
+@Serializable private class Approval(val ref: String, val cardVersion: String, val parts: List<ComputerScreen.CardPart>)
+
+internal suspend fun LifeAPI.pay(card: RequestForOwner, value: PaymentCard): PurchaseStep {
+    val body = wireJson.encodeToString(Approval(card.ref, card.cardVersion, value.parts))
+    val reply = try {
+        exchange("/purchase", body, 100, isSecret = true)
+    } catch (e: LifeError.Failed) {
+        if (!e.hasGone) return PurchaseStep.Refused
+        throw e
+    }
+    return purchaseReply(reply.code, reply.text, card.needs.single().purchase!!.browser)
+}
 
 @Composable
 internal fun PurchaseCard(
@@ -49,7 +68,7 @@ internal fun PurchaseCard(
     val window = LocalActivity.current?.window
     DisposableEffect(window) { onDispose(SecureWindow.hold(window)) }
     OutOfRecents()
-    val pairing = api()?.pairingId
+    val pairing = answers.pairingId
     val key = remember(pairing, ask.ref) { "purchase/" + sha256("$pairing/${ask.ref}") }
     val attempts = answers.purchases
     val status by attempts.status(key).collectAsState()
@@ -67,6 +86,11 @@ internal fun PurchaseCard(
         now = Instant.now()
     }
     val step = outcome ?: PurchaseStep.Closed.takeUnless { ask.isAnswerable && card.canPay(now) }
+    val isLater = ask.state == RequestThreadItem.State.LATER && outcome == null
+    if (isLater) {
+        BasicText("Later · ${purchase.description}", modifier, style = body(Brand.current.muted))
+        return
+    }
     val scope = rememberCoroutineScope()
     var cards by remember { mutableStateOf<List<SavedCard>?>(null) }
     var selected by remember { mutableStateOf<SavedCard?>(null) }
@@ -89,7 +113,7 @@ internal fun PurchaseCard(
     }
     val clock = hisClock()
     val at = result?.at ?: status?.at
-    val receipt = listOfNotNull("Paid", at?.let { "at ${clock.time(it)}" }, status?.face?.let { "with ${it.name}" }).joinToString(" ")
+    val receipt = listOfNotNull("Paid", at?.let { "at ${clock.time(it)}" }, status?.cardName?.let { "with $it" }).joinToString(" ")
     val shown = selected
     fun current() = pairing != null && api()?.pairingId == pairing && cardNow()?.let {
         it.ref == card.ref && it.cardVersion == card.cardVersion && it.canPay(Instant.now())
@@ -108,7 +132,8 @@ internal fun PurchaseCard(
                         val end = attempts.approve(key, ::current, {
                             saved.card(shown, "Pay ${purchase.total} to ${purchase.checkout.seller} with ${shown.name}")
                                 ?.takeIf { shown.isFor(it.face) && shown in saved.cards() }
-                        }) { connection.pay(card, it) }
+                        }, shown.name) { connection.pay(card, it) }
+                        currentCoroutineContext().ensureActive()
                         if (end == null) note = "Payment wasn’t started."
                         if (end == PurchaseStep.Hand && api()?.pairingId == pairing) openComputer()
                         refresh()
@@ -116,12 +141,12 @@ internal fun PurchaseCard(
                 },
                 later = { if (current() && status == null) answers.tell(AnswerRequest.later(card.ref), queueIfOutOfReach = false) },
                 drop = {
-                    val decline = card.options.singleOrNull { !it.pays && !it.isPutOff }
+                    val decline = card.purchaseDecline
                     if (current() && status == null && decline != null) card.answer(decline)?.let {
                         answers.answer(it, card, emptySet(), cardNow, queueIfOutOfReach = false)
                     }
                 },
-                check = { refresh(); note = "Checking with your computer. Look in your bank's app too." },
+                check = { refresh(); note = "${purchase.description} · ${purchase.total} to ${purchase.checkout.seller}" },
                 openComputer = openComputer,
             )
             DropdownMenu(expanded = picking, onDismissRequest = { picking = false }) {
@@ -134,7 +159,7 @@ internal fun PurchaseCard(
                 DropdownMenuItem(text = { Text("Add a card") }, onClick = { picking = false; adding = true })
             }
         }
-        val message = if (step == null && (offline || pairing == null)) "Paying needs your computer." else note
+        val message = if (step == null && (offline || pairing == null)) "Paying needs your computer." else note.takeIf { step == null || step == PurchaseStep.Unknown }
         message?.let { BasicText(it, style = small(Brand.current.muted)) }
     }
 }

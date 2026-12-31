@@ -99,7 +99,7 @@ fun RequestForOwner.canSend(
     failedReviewFileIDs: Set<String> = emptySet(),
     loadedReviewFileIDs: Set<String>? = null,
 ): Boolean =
-    !isRecipientGuessed && !isRedoing &&
+    !isPurchase && !isRecipientGuessed && !isRedoing &&
         options.none { it.outgoing && isProofBlocked(it, failedReviewFileIDs, loadedReviewFileIDs) } &&
         draft?.isShownWhole(drawn) != false
 

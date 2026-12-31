@@ -80,7 +80,7 @@ object CardNotification {
 
     /** Whether `card` is a plain chat draft ready notification (no mail, reaction, quote, edit or files). */
     fun isDraftReady(card: RequestForOwner): Boolean =
-        card.draft != null && card.reviewFiles.isEmpty() && DraftReadyNotification.wordsOf(card.draft).isNotEmpty()
+        !card.isPurchase && card.draft != null && card.reviewFiles.isEmpty() && DraftReadyNotification.wordsOf(card.draft).isNotEmpty()
 
     /** The digest kept on disk for a draft-ready card; null for any other card. */
     fun draftReadyKept(card: RequestForOwner): DraftReadyNotification.Kept? {

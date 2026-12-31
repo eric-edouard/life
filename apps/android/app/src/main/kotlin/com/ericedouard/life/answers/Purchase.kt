@@ -1,12 +1,10 @@
 package com.ericedouard.life.answers
 
-import com.ericedouard.life.connector.LifeAPI
-import com.ericedouard.life.screen.ComputerScreen
-import com.ericedouard.life.screen.parts
-import com.ericedouard.life.signin.PaymentCard
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
 @Serializable data class Purchase(
@@ -25,20 +23,19 @@ import kotlinx.serialization.Serializable
 
 val RequestForOwner.isPurchase get() = needs.any { it.kind == Need.Kind.PURCHASE } || options.any { it.pays }
 
+internal val RequestForOwner.purchaseDecline: RequestForOwner.Option?
+    get() {
+        val choices = options.filter { !it.pays && !it.isPutOff && it.takes == null && !it.outgoing && !it.showsComputer }
+        return choices.singleOrNull { isDrop(it) } ?: choices.singleOrNull()
+    }
+
 internal fun RequestForOwner.canPay(now: Instant): Boolean {
     val purchase = needs.singleOrNull()?.purchase ?: return false
     return deadline?.isAfter(now) == true && onSilence == null && !multiSelect && draft == null &&
         options.count { it.pays } == 1 && options.none { it.purchaseReport != null } &&
+        purchaseDecline != null &&
         purchase.checkout.seller.isNotBlank() && purchase.item.isNotBlank() && purchase.quantity.isNotBlank() &&
         purchase.total.isNotBlank() && purchase.amount > 0 && purchase.browser.isNotBlank()
-}
-
-@Serializable private class Approval(val ref: String, val cardVersion: String, val parts: List<ComputerScreen.CardPart>)
-
-internal suspend fun LifeAPI.pay(card: RequestForOwner, value: PaymentCard): PurchaseStep {
-    val body = wireJson.encodeToString(Approval(card.ref, card.cardVersion, value.parts))
-    val reply = exchange("/purchase", body, 100, isSecret = true)
-    return purchaseReply(reply.code, reply.text, card.needs.single().purchase!!.browser)
 }
 
 internal enum class PurchaseStep { Checking, Paying, Paid, Bank, Unknown, Hand, Changed, Refused, Closed }
@@ -61,7 +58,7 @@ internal fun purchaseReply(code: Int, text: String, browser: String): PurchaseSt
 /** Shared by every rendering of the same request. Persist only a spent marker before releasing a single value.
  * A killed process or disconnected phone can read the result, never repeat the approval. */
 internal class Purchases(private val records: AnswerRecords) {
-    data class Status(val step: PurchaseStep, val face: PaymentCard.Face? = null, val at: Instant? = null)
+    data class Status(val step: PurchaseStep, val cardName: String? = null, val at: Instant? = null)
 
     private val attempts = mutableMapOf<String, MutableStateFlow<Status?>>()
 
@@ -69,8 +66,8 @@ internal class Purchases(private val records: AnswerRecords) {
         MutableStateFlow(if (records.read(key) == null) null else Status(PurchaseStep.Unknown))
     }
 
-    suspend fun approve(
-        key: String, current: () -> Boolean, read: suspend () -> PaymentCard?, post: suspend (PaymentCard) -> PurchaseStep,
+    suspend fun <T : Any> approve(
+        key: String, current: () -> Boolean, read: suspend () -> T?, cardName: String? = null, post: suspend (T) -> PurchaseStep,
     ): PurchaseStep? {
         val state = status(key)
         if (!current() || !state.compareAndSet(null, Status(PurchaseStep.Checking))) return null
@@ -81,16 +78,18 @@ internal class Purchases(private val records: AnswerRecords) {
                 return PurchaseStep.Closed
             }
             state.value = Status(PurchaseStep.Paying)
-            val face = value.face
-            val result = try {
-                post(value)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                PurchaseStep.Unknown
+            // The thread may replace the asking card as soon as the server records the attempt.
+            return withContext(NonCancellable) {
+                val result = try {
+                    post(value)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    PurchaseStep.Unknown
+                }
+                state.value = Status(result, cardName, Instant.now())
+                result
             }
-            state.value = Status(result, face, Instant.now())
-            return result
         } finally {
             when (state.value?.step) {
                 PurchaseStep.Checking -> state.value = null
