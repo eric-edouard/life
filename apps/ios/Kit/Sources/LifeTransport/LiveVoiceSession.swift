@@ -69,11 +69,17 @@ public final class LiveVoiceSession {
     /// Who owns the words currently shown in the bar (`heard` -> `.you`, `said` -> `.ai`).
     public private(set) var speaker: Speaker = .idle
     /// Who is acoustically speaking right now (for the level bars): `.ai` while sound is actually playing,
-    /// `.you` while unmuted mic RMS is above `micNoiseFloor`, otherwise `.idle`.
+    /// `.you` while unmuted mic RMS is above `micNoiseFloor`, otherwise `.idle`. Always `.idle` before `ready`.
     public var speaking: Speaker {
+        if phase == .starting { return .idle }
         if pendingPlaybackCount > 0 { return .ai }
         if !isMuted, isMicAboveNoiseFloor { return .you }
         return .idle
+    }
+    /// What the bar says while nobody has said a word: it listens only once the voice is there to hear him.
+    public var restingWords: String {
+        if phase == .starting { return "Connecting" }
+        return isMuted ? "Muted" : "Listening"
     }
     public private(set) var words: String = ""
     public private(set) var level: Float = 0

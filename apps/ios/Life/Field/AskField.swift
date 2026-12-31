@@ -248,6 +248,7 @@ struct AskField: View {
                             speaker: isLiveOpen ? session.speaker : frozenLiveBar.speaker,
                             speaking: isLiveOpen ? session.speaking : .idle,
                             words: isLiveOpen ? session.words : frozenLiveBar.words,
+                            restingWords: isLiveOpen ? session.restingWords : frozenLiveBar.restingWords,
                             level: isLiveOpen ? session.level : 0,
                             isMuted: isLiveOpen ? session.isMuted : frozenLiveBar.isMuted,
                             isOpen: isLiveOpen,
@@ -362,12 +363,15 @@ struct AskField: View {
     private struct FrozenLiveBar: Equatable {
         var speaker: LiveVoiceSession.Speaker = .idle
         var words: String = ""
+        var restingWords: String = ""
         var isMuted: Bool = false
     }
 
     private var liveVoiceSnapshot: FrozenLiveBar? {
         guard let session = liveVoiceSession, session.isOpen else { return nil }
-        return FrozenLiveBar(speaker: session.speaker, words: session.words, isMuted: session.isMuted)
+        return FrozenLiveBar(
+            speaker: session.speaker, words: session.words, restingWords: session.restingWords, isMuted: session.isMuted
+        )
     }
 
     private func bindLiveVoiceRestore() {

@@ -300,6 +300,9 @@
                 }
             case "typed":
                 text = "Did Nora answer about dinner?"
+            case "connecting":
+                session.start(
+                    greets: false, network: ScriptedLiveVoiceNetwork(events: []), audio: ScriptedLiveVoiceAudio())
             case "listening":
                 session.start(
                     greets: false,

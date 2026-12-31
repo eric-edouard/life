@@ -326,7 +326,8 @@ class LiveVoiceSession(
         }
         val aboveFloor = rms >= MIC_NOISE_FLOOR
         _state.update { st ->
-            if (!st.isLive || st.isMuted) st
+            // The bars rest until the voice is there to hear him; his words are kept for it meanwhile.
+            if (st.phase != LiveVoiceState.Phase.Active || st.isMuted) st
             // While Life's sound is playing, echo in the mic must not steal the bars; `interrupted` or playback silence hands them over.
             else if (st.speaking == LiveVoiceState.Speaker.Life) st
             else if (aboveFloor) {
