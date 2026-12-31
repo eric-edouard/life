@@ -63,11 +63,12 @@ public struct SavedCard: Identifiable, Hashable, Sendable {
 
     /// One card whole, after Face ID or the passcode; nil if he cancels or it has expired since.
     public func card(_ saved: SavedCard, reason: String, now: Date) async -> PaymentCard? {
-        guard let data = await Self.read(items, ref: saved.ref, reason: reason),
-            let secret = try? JSONDecoder().decode(Secret.self, from: data)
-        else { return nil }
-        return PaymentCard(
-            number: secret.number, holder: secret.holder, expiry: saved.face.expiry, code: secret.code, now: now)
+        guard let data = await Self.read(items, ref: saved.ref, reason: reason) else { return nil }
+        do {
+            let secret = try JSONDecoder().decode(Secret.self, from: data)
+            return PaymentCard(
+                number: secret.number, holder: secret.holder, expiry: saved.face.expiry, code: secret.code, now: now)
+        } catch { return nil }
     }
 
     /// Off the main thread: the read waits on Face ID.
@@ -105,9 +106,11 @@ public struct SavedCard: Identifiable, Hashable, Sendable {
 
     /// Nil when the access control can't be made: never an item without it.
     nonisolated private static func newItem(_ card: PaymentCard) -> [String: Any]? {
-        guard let access = SavedLogins.accessControl(),
-            let secret = try? JSONEncoder().encode(Secret(number: card.number, holder: card.holder, code: card.code))
-        else { return nil }
+        guard let access = SavedLogins.accessControl() else { return nil }
+        let secret: Data
+        do {
+            secret = try JSONEncoder().encode(Secret(number: card.number, holder: card.holder, code: card.code))
+        } catch { return nil }
         return [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
