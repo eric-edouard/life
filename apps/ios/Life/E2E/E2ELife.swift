@@ -67,6 +67,12 @@ import SwiftUI
             return MacPassword(items: face, hasBiometry: { true }, authenticate: { _ in face.ask() })
         }
 
+        /// The same made-up Keychain for one payment card.
+        internal static func savedCards() -> SavedCards? {
+            guard let dir, defaults.bool(forKey: "e2eFaceID") else { return nil }
+            return SavedCards(items: E2EFaceID(dir: dir), hasPasscode: { true })
+        }
+
         /// Before any store opens: the protocol, a clean start, the seeded pairing. Animations off.
         /// Fails closed whenever any E2E argument is set: network isolation is installed first, and missing or
         /// malformed scenario configuration clears saved credentials rather than falling back to live pairing.
@@ -261,7 +267,7 @@ import SwiftUI
         internal var isInterrupted: Bool?
     }
 
-    /// The fake computer password item and the Face ID in front of it: each ask is logged, and cancelled while the
+    /// The fake computer password item (or payment card) and the Face ID in front of it: each ask is logged, and cancelled while the
     /// test's `faceid` file says `cancel`.
     nonisolated final class E2EFaceID: SavedLoginItems {
         private let dir: URL
@@ -292,7 +298,15 @@ import SwiftUI
         func copyMatching(_ query: [String: Any]) -> (OSStatus, AnyObject?) {
             guard let item = kept.withLock({ $0 }) else { return (errSecItemNotFound, nil) }
             guard query[kSecReturnData as String] != nil else {
-                return (errSecSuccess, [[kSecAttrAccount as String: item.link]] as AnyObject)
+                return (
+                    errSecSuccess,
+                    [
+                        [
+                            kSecAttrAccount as String: item.link,
+                            kSecValuePersistentRef as String: Data(item.link.utf8),
+                        ]
+                    ] as AnyObject
+                )
             }
             return ask() ? (errSecSuccess, item.password as AnyObject) : (errSecUserCanceled, nil)
         }

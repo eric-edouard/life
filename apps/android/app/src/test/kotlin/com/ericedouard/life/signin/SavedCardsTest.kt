@@ -79,4 +79,19 @@ class SavedCardsTest {
         assertTrue(vault.wereLost)
         assertEquals(1, vault.importBatch(emptyList(), listOf(visa)).cards?.failed)
     }
+
+    @Test fun anExpiryIsReadAsItIsTyped() {
+        val august = java.time.YearMonth.of(2029, 8)
+        for (typed in listOf("08/29", "8/29", "08/2029", " 08 / 29 ", "0829", "082029")) assertEquals(typed, august, typedExpiry(typed))
+        for (typed in listOf("", "08", "829", "13/29", "00/29", "08/9", "aa/29")) assertEquals(typed, null, typedExpiry(typed))
+    }
+
+    @Test fun anImportSaysWhatItKept() {
+        val none = ImportBatchResult(0, 0, 0, 0)
+        assertEquals("1 login saved on this phone", loginImportSummary(ImportBatchResult(1, 0, 0, 0), isFile = false).first)
+        assertEquals("2 logins and 1 card saved on this phone", loginImportSummary(ImportBatchResult(1, 1, 0, 0, ImportBatchResult(1, 0, 0, 0)), isFile = false).first)
+        assertEquals("3 cards saved on this phone", loginImportSummary(none.copy(cards = ImportBatchResult(3, 0, 0, 0)), isFile = false).first)
+        assertEquals("Life already has this card", loginImportSummary(none.copy(cards = ImportBatchResult(0, 0, 1, 0)), isFile = false).first)
+        assertTrue("1 couldn’t be saved" in loginImportSummary(ImportBatchResult(1, 0, 0, 0, ImportBatchResult(0, 0, 0, 1)), isFile = false).second)
+    }
 }

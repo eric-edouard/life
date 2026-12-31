@@ -5,8 +5,8 @@ import XCTest
 @MainActor final class LI1LoginImportTests: FlowTest {
     func testEveryAppHasItsGuideAndAFileComesLast() {
         launch("PR1", open: "life://open?screen=settings/privacy/saved-logins")
-        let start = app.buttons["Import logins"]
-        appears(start, "Import logins")
+        let start = element("vault.bringLogins")
+        appears(start, "Bring logins")
         start.tap()
         for source in ["apple", "onePassword", "chrome", "other"] {
             appears(element("logins.source.\(source)"), source)
@@ -19,6 +19,39 @@ import XCTest
         app.buttons["Use a file instead"].tap()
         appears(app.buttons["Choose file"], "the last resort")
         keep("file")
+    }
+
+    func testACardTypedOnceShowsItsLastDigitsAlone() {
+        launch(
+            "PR1", open: "life://open?screen=settings/privacy/saved-logins", extraArguments: ["-e2eFaceID", "YES"])
+        appears(element("vault.addCard"), "Add a card")
+        keep("vault-empty")
+        element("vault.addCard").tap()
+        type("4242424242424243", in: app.textFields["Card number"])
+        type("Sam Made-Up", in: app.textFields["Name on the card"])
+        type("0829", in: app.textFields["Expires MM/YY"])
+        type("123", in: app.secureTextFields["Security code"])
+        element("vault.card.save").tap()
+        appears(element("vault.card.problem"), "a mistyped number is refused")
+        keep("card-problem")
+        app.textFields["Card number"].tap()
+        app.textFields["Card number"].typeText(XCUIKeyboardKey.delete.rawValue + "2")
+        element("vault.card.save").tap()
+        appears(app.staticTexts["Visa ending 4242"], "the card in the Vault")
+        XCTAssertTrue(app.staticTexts["Expires 08/29"].exists)
+        keep("vault-card")
+        XCUIDevice.shared.appearance = .light
+        keep("vault-card-light")
+        XCUIDevice.shared.appearance = .dark
+        app.buttons["Delete Visa ending 4242"].tap()
+        app.buttons["Delete"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Visa ending 4242"].waitForNonExistence(timeout: 10), "the deleted card is gone")
+    }
+
+    private func type(_ words: String, in field: XCUIElement) {
+        appears(field, "a field of the card")
+        field.tap()
+        field.typeText(words)
     }
 
     private func keep(_ name: String) {

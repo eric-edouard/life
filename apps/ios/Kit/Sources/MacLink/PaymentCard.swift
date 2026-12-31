@@ -29,6 +29,25 @@ public struct PaymentCard: Sendable, CustomStringConvertible {
             self.init(year: year, month: month)
         }
 
+        /// `08/29` or `08/2029`, as it is typed and as AutoFill writes it.
+        public init?(typed: String) {
+            let parts = typed.split(separator: "/", omittingEmptySubsequences: false)
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+            guard parts.count == 2, (1...2).contains(parts[0].count), parts[1].count == 2 || parts[1].count == 4,
+                parts.allSatisfy(PaymentCard.isDigits), let month = Int(parts[0]), let year = Int(parts[1])
+            else { return nil }
+            self.init(year: year < 100 ? 2000 + year : year, month: month)
+        }
+
+        /// The number pad has no slash: it comes by itself after the month.
+        public static func whileTyping(_ text: String) -> String {
+            guard text.count > 2, PaymentCard.isDigits(text) else { return text }
+            return "\(text.prefix(2))/\(text.dropFirst(2))"
+        }
+
+        /// `08/29`, as a card shows it.
+        public var typed: String { "\(month < 10 ? "0" : "")\(month)/\(String(year).suffix(2))" }
+
         var text: String { "\(year)-\(month < 10 ? "0" : "")\(month)" }
 
         /// Good through the whole of its month, wherever he is: a day of grace past UTC's.

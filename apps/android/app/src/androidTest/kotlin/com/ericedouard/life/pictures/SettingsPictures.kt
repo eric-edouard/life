@@ -21,13 +21,13 @@ import kotlinx.serialization.json.putJsonObject
 import org.junit.Test
 
 class SettingsPictures : Pictures() {
-    @Test fun codeAccess() = at("settings-code-access", "Security", "Codes and passwords stays separate from saved logins.", "security", Light, Wide) {
+    @Test fun codeAccess() = at("settings-code-access", "Security", "Codes and passwords stays separate from Your Vault.", "security", Light, Wide) {
         scrollTo("Codes and passwords")
         tap("Codes and passwords")
         see("Show codes and passwords")
         see("Keep them ready")
         back()
-        see("Saved logins")
+        see("Your Vault")
     }
 
     @Test fun home() = at("settings", "Settings", "All good, then the seven areas.", "", Light, life = { withSetup("backup" to "done") }) { see("All good") }

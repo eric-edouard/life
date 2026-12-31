@@ -200,6 +200,12 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
         device.findObjects(By.clazz("android.widget.EditText")).last().text = words
     }
 
+    /** Into the fields of a dialog, one after the other. */
+    fun writeAll(vararg words: String) {
+        find(By.clazz("android.widget.EditText"), "the fields")
+        words.forEachIndexed { place, typed -> device.findObjects(By.clazz("android.widget.EditText"))[place].text = typed }
+    }
+
     /** Into the last field of a card: the last on screen is the bar he asks Life from. */
     fun writeInCard(words: String) {
         find(By.clazz("android.widget.EditText"), "the field")

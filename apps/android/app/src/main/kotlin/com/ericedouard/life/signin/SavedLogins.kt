@@ -356,7 +356,7 @@ class SavedLogins(
     }
 
     companion object {
-        const val LOST = "Your saved logins are gone: they go when this phone’s screen lock is removed."
+        const val LOST = "Your saved logins and cards are gone: they go when this phone’s screen lock is removed."
         private const val LOGINS = "savedLogins"
         private const val CARDS = "savedCards"
         private const val WERE_LOST = "savedLoginsLost"

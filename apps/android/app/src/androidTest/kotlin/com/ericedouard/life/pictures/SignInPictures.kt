@@ -15,7 +15,7 @@ import org.junit.Test
 class SignInPictures : Pictures() {
     @Before fun noSavedLogin() {
         InstrumentationRegistry.getInstrumentation().targetContext.getSharedPreferences("life", Context.MODE_PRIVATE)
-            .edit().remove("savedLogins").remove("savedLoginsLost").commit()
+            .edit().remove("savedLogins").remove("savedCards").remove("savedLoginsLost").commit()
     }
 
     @Test fun form() = picture("sign-in-form", "A sign-in card", "The site, his account filled in, a hidden password, then Sign in.", Light, Dark, LargeText, life = ::life) {
@@ -74,52 +74,68 @@ class SignInPictures : Pictures() {
                 see("Sign in to accounts.example.com")
             }
         }
-        at("saved-logins-gone", "Settings, Saved logins", "The screen lock was removed: the saved logins are gone, and why.", "security", life = {
+        at("saved-logins-gone", "Settings, Your Vault", "The screen lock was removed: the saved logins are gone, and why.", "security", life = {
             vault(NO_VAULT)
         }) {
-            scrollTo("Saved logins")
-        tap("Saved logins")
-            see("Your saved logins are gone")
+            scrollTo("Your Vault")
+        tap("Your Vault")
+            see("Your saved logins and cards are gone")
         }
     }
 
-    @Test fun savedLoginsShown() = picture("saved-logins-on-phone", "Settings, Saved logins", "After the PIN: the site and account of the login saved on this phone, and Delete.", life = ::signedIn) {
+    @Test fun savedLoginsShown() = picture("saved-logins-on-phone", "Settings, Your Vault", "After the PIN: the site and account of the login saved on this phone, and Delete.", life = ::signedIn) {
         withScreenLock {
             save()
             tapIcon("Back")
             tapIcon("Settings")
             scrollTo("Security")
             tap("Security")
-            scrollTo("Saved logins")
-        tap("Saved logins")
+            scrollTo("Your Vault")
+        tap("Your Vault")
             tap("Show logins")
             enterPin()
             see("ines@example.com")
         }
     }
 
-    @Test fun onePasswordConnected() = at("saved-logins", "Settings, Saved logins", "1Password connected to one vault, and Disconnect.", "security", Light, Dark, life = {
+    @Test fun aCardInTheVault() = picture("vault-card", "Settings, Your Vault", "A made-up card typed once, after the PIN: its brand, last four digits and expiry, and Delete.", Light, Dark, life = { vault(NO_VAULT) }) {
+        withScreenLock {
+            tapIcon("Settings")
+            scrollTo("Security")
+            tap("Security")
+            scrollTo("Your Vault")
+            tap("Your Vault")
+            tap("Add a card")
+            writeAll("4242424242424242", "Ines Made-Up", "08/39", "123")
+            tap("Save card")
+            enterPin()
+            see("Visa ending 4242")
+            see("Expires 08/39")
+        }
+    }
+
+    @Test fun onePasswordConnected() = at("saved-logins", "Settings, Your Vault", "1Password connected to one vault, and Disconnect.", "security", Light, Dark, life = {
         vault("""{"connected":true,"opFound":true,"opSupported":true,"opVersion":"2.30.0","vaultName":"For Life"}""")
     }) {
-        scrollTo("Saved logins")
-        tap("Saved logins")
+        scrollTo("Your Vault")
+        tap("Your Vault")
         see("Disconnecting deletes")
     }
 
-    @Test fun onePasswordConnecting() = at("saved-logins-connect", "Settings, Saved logins", "Connect tapped: the three steps and the field for the token.", "security", Light, LargeText, life = {
+    @Test fun onePasswordConnecting() = at("saved-logins-connect", "Settings, Your Vault", "Connect tapped: the three steps and the field for the token.", "security", Light, LargeText, life = {
         vault("""{"connected":false,"opFound":true,"opSupported":true,"opVersion":"2.30.0"}""")
     }) {
-        scrollTo("Saved logins")
-        tap("Saved logins")
+        scrollTo("Your Vault")
+        tap("Your Vault")
         tap("Connect")
         see("Put the logins")
     }
 
-    @Test fun onePasswordWithoutItsTool() = at("saved-logins-no-tool", "Settings, Saved logins", "1Password’s tool is missing on the computer: what to install.", "security", life = {
+    @Test fun onePasswordWithoutItsTool() = at("saved-logins-no-tool", "Settings, Your Vault", "1Password’s tool is missing on the computer: what to install.", "security", life = {
         vault("""{"connected":false,"opFound":false,"opSupported":false}""")
     }) {
-        scrollTo("Saved logins")
-        tap("Saved logins")
+        scrollTo("Your Vault")
+        tap("Your Vault")
         see("Install 1Password")
     }
 

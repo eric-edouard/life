@@ -106,3 +106,16 @@ private func card(_ number: String = visa, _ year: Int = 2031, _ month: Int = 4,
     #expect(parsed.cards.first?.code == nil)
     #expect(parsed.candidates.isEmpty && parsed.rejected == 2 && parsed.duplicates == 1)
 }
+
+@Test func anExpiryIsReadAsItIsTyped() throws {
+    let august = try #require(PaymentCard.Expiry(year: 2029, month: 8))
+    #expect(["08/29", "8/29", "08/2029", " 08 / 29 "].allSatisfy { PaymentCard.Expiry(typed: $0) == august })
+    #expect(
+        ["", "08", "0829", "13/29", "00/29", "08/9", "08/029", "aa/29"].allSatisfy {
+            PaymentCard.Expiry(typed: $0) == nil
+        })
+    #expect(august.typed == "08/29")
+    #expect(["0", "08", "08/", "08/2"].allSatisfy { PaymentCard.Expiry.whileTyping($0) == $0 })
+    #expect(PaymentCard.Expiry.whileTyping("082") == "08/2")
+    #expect(PaymentCard.Expiry.whileTyping("0829") == "08/29")
+}

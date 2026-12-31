@@ -74,7 +74,7 @@ struct SettingsPageView: View {
         case .learnedSkill(let id): LearnedSkillPage(id: id)
         case .preference(let key): PreferenceDetailPage(key: key)
         case .codes: OwnerCodesPage()
-        case .vault: SavedLoginsPage()
+        case .vault: VaultPage()
         case .updates: UpdatesPage()
         case .ownerVoice: HeyLifePage()
         case .ownerVoiceRecording: HeyLifePage(begins: .voice)
