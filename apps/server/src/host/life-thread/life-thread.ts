@@ -135,7 +135,11 @@ import {
 import { withRequestChatFiles } from "../open-requests/owner-request-chat-files";
 import { cardPushLevelsNow } from "../owner-requests/owner-request-push";
 import type { ClosedCardReads } from "./life-thread-items";
-import { closedCardOf, endedMoveItemsOf } from "./life-thread-items";
+import {
+  closedCardOf,
+  endedMoveItemsOf,
+  readOwnMessagesOf,
+} from "./life-thread-items";
 import { withPeopleLinked } from "./link-people";
 import type { ReplyAboutReads } from "./reply-about";
 import { replyOf, replyRefOnScreenOf, titleOnScreenOf } from "./reply-about";
@@ -1149,7 +1153,16 @@ export async function readLifeConversation(
   lap("cards", cards.length);
   const closed = cards.filter((d) => !open.has(d.id));
   const closedReads =
-    closed.length > 0 ? { access: readAccessStatuses(), offers, people } : null;
+    closed.length > 0
+      ? {
+          access: readAccessStatuses(),
+          offers,
+          ownMessages: isOwnersApp(o)
+            ? readOwnMessagesOf(closed, { gone, now })
+            : new Map(),
+          people,
+        }
+      : null;
   const laterUntil = readLaterUntil(now);
   // Keep direct questions from the owner (`words` present) visible privately without unhiding; suppress unsolicited
   // notices/recaps (`words` absent) that cite hidden subjects.

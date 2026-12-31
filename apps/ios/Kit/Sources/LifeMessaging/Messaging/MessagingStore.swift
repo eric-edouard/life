@@ -80,6 +80,9 @@ public final class MessagingStore {
     public static let maxClosedChats = 8
     @ObservationIgnored private var pages: [ChatPageTarget: ChatPageStore] = [:]
     @ObservationIgnored private var chatSends: [ChatPageTarget: ChatSends] = [:]
+    /// The drafts a message of his took the place of (`ChatSends.takesPlace(of:)`), over every chat: the chat list's row and
+    /// the request's row in the thread read it with no chat opened.
+    public private(set) var replacedDrafts: Set<String> = []
     /// What each chat filter keeps out, by its id, as its Settings page asked.
     @ObservationIgnored private var filtered: [String: ChatListStore] = [:]
     @ObservationIgnored private var poll: Task<Void, Never>?
@@ -224,6 +227,7 @@ public final class MessagingStore {
             target: target, list: list, archived: archived, api: api, reads: reads, calendar: calendar, sleep: sleep
         ) { [weak self] in self?.front.visibility == .active && self?.front.tab == .messaging }
         page.reconcileSends = { [weak self] in self?.chatSends[target]?.shown(messages: $0) }
+        page.draftsRead = { [weak self] in self?.chatSends[target]?.readPage(asked: $0) }
         page.isRising = { [weak self] in self?.chatSends[target]?.standsIn(for: $0) == true }
         pages[target] = page
         return page
@@ -238,8 +242,14 @@ public final class MessagingStore {
             await self?.answerSend(answer, in: target, channel: channel, asked: asked) ?? .outOfReach
         }
         sends.rose = { [weak self] in self?.pages[target]?.rebuildDisplay() }
+        sends.replacedChanged = { [weak self] in self?.readReplacedDrafts() }
         chatSends[target] = sends
         return sends
+    }
+
+    private func readReplacedDrafts() {
+        let now = chatSends.values.reduce(into: Set<String>()) { $0.formUnion($1.replaced) }
+        if now != replacedDrafts { replacedDrafts = now }
     }
 
     /// This phone is not paired to send from Messaging (spec 5.1): every send and chat act waits for pairing again.
@@ -334,9 +344,8 @@ public final class MessagingStore {
         guard isReachable() else { return .outOfReach }
         let outcome: ActionState<ActionProof> = await self.answer(request, paired)
         if case .typed = answer, let target {
-            if DraftDelivery(outcome) == .sent {
-                Task { [weak page = pages[target]] in await page?.refreshDraftState() }
-            }
+            // The drafts it withdrew go from the page and from the chat list.
+            Task { await refreshDraft(in: target) }
         } else {
             await refreshDraft(in: target)
         }
@@ -458,8 +467,10 @@ public final class MessagingStore {
         let closed = recentChats.filter { pages[$0]?.isOpen != true && chatSends[$0]?.hasUnfinishedWork != true }
         for target in closed.dropLast(Self.maxClosedChats) {
             pages.removeValue(forKey: target)
-            chatSends.removeValue(forKey: target)
+            let sends = chatSends.removeValue(forKey: target)
             recentChats.removeAll { $0 == target }
+            // After this pass: a view's body may have opened the chat that pushed this one out.
+            if sends?.replaced.isEmpty == false { Task { [weak self] in self?.readReplacedDrafts() } }
         }
     }
 
@@ -577,6 +588,7 @@ public final class MessagingStore {
         filtered = [:]
         recentChats = []
         chatSends = [:]
+        replacedDrafts = []
         follow(front.visibility, tab: front.tab)
     }
 

@@ -18,7 +18,8 @@ class FlowTest: XCTestCase {
     /// Flows that keep animations on: with them off the system never ends a swipe back, nor does a jump travel.
     private static let animatedFlows: Set<String> = [
         "AR2AnswerRoomTests", "C24LongAnswerAfterRelaunchTests", "DS1DraftSettlesInThreadTests",
-        "MS19DraftSuggestionsOnChatTests", "MS21TranslatedDraftSendsStillTests", "NP1SwipeBackTests",
+        "MS19DraftSuggestionsOnChatTests", "MS21TranslatedDraftSendsStillTests",
+        "MS23OwnMessageTakesTheDraftsPlaceTests", "NP1SwipeBackTests",
         "PH1PhoneHeaderTests",
         "SF1SpeaksFirstTests",
     ]

@@ -121,6 +121,8 @@ The owner can accept an update on the phone or at the computer. On Windows, an u
 
    The recovery program watches the new version after its start. The gateway and the other helpers must stay healthy without a break for 90 seconds. Only then is the update recorded as finished.
 
+   The phone does not wait for the end of this watch. It shows the update as done once the new version runs all its helpers, answers and has no conversion left. If the new version fails later in the watch, the phone shows that the previous one is back.
+
    A new version that opens and then crashes therefore does not count as a success.
 
 12. **Update summary message** (Computer): Writes one message in the conversation about what is new, with one notification.
