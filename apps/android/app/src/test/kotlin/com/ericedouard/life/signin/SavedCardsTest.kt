@@ -23,8 +23,10 @@ class SavedCardsTest {
     private var outcome: Outcome = passed()
     private val asked = mutableListOf<String>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var whileAsked: suspend () -> Unit = {}
     private val vault = SavedLogins(prefs, key, { hasLock }, scope) { reason, _ ->
         asked += reason
+        whileAsked()
         outcome
     }
     private val now = Instant.parse("2026-12-31T12:00:00Z")
@@ -59,6 +61,16 @@ class SavedCardsTest {
         assertEquals(null, vault.card(vault.cards().single(), "Pay", now))
         val other = PaymentCard.of("5555555555554444", "Sam", "2031-04", null, now)!!
         assertEquals(1, vault.importBatch(emptyList(), listOf(other)).cards?.failed)
+        assertEquals(1, vault.cards().size)
+    }
+
+    @Test fun aCardSavedWhileAnotherImportAsksIsKeptOnce() = runBlocking {
+        whileAsked = {
+            whileAsked = {}
+            vault.importBatch(emptyList(), listOf(visa))
+        }
+        val later = vault.importBatch(emptyList(), listOf(visa)).cards
+        assertEquals(listOf(0, 1, 0), listOf(later?.saved, later?.skipped, later?.failed))
         assertEquals(1, vault.cards().size)
     }
 

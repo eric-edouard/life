@@ -62,7 +62,8 @@ struct SettingsFind: Identifiable {
             page("Codes and passwords", .security, .codes, ["Gate", "Door", "Wi-Fi", "Recovery phrase"]),
             page(
                 "Your Vault", .security, .vault,
-                ["Saved logins", "1Password", "Logins", "Passwords", "Payment cards", "Credit card"]),
+                ["Saved logins", "1Password", "Logins", "Passwords"]
+                    + (PhoneServices.keepsPaymentCards ? ["Payment cards", "Credit card"] : [])),
             page("About you", .privacy, .privacy(.aboutYou), ["Profile", "Goals", "Languages", "You"]),
             page(
                 "Connected apps", .security, .privacy(.connectedApps),

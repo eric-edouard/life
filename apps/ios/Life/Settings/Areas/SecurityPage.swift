@@ -123,7 +123,7 @@ struct SecurityPage: View {
         SettingsRowButton(
             title: "Your Vault",
             detail: logins + cards == 0
-                ? "Logins and cards. None yet"
+                ? (PhoneServices.keepsPaymentCards ? "Logins and cards. None yet" : "Logins. None yet")
                 : "\(loginsAndCards(logins, cards)) on this \(DestinationCopy.device)",
             mark: .key, id: AID.vault,
             zooming: { door.openSettings(.vault, zoom: .from($0)) }

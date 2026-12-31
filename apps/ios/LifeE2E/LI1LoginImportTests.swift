@@ -47,6 +47,16 @@ import XCTest
         XCTAssertTrue(app.staticTexts["Visa ending 4242"].waitForNonExistence(timeout: 10), "the deleted card is gone")
     }
 
+    func testGoingToThePasswordAppLeavesNoTypedCard() {
+        launch("PR1", open: "life://open?screen=settings/privacy/saved-logins")
+        appears(element("vault.addCard"), "Add a card")
+        element("vault.addCard").tap()
+        type("4242424242424242", in: app.textFields["Card number"])
+        app.buttons["Bring it from your password app"].tap()
+        appears(element("logins.source.apple"), "the password apps")
+        XCTAssertTrue(app.textFields["Card number"].waitForNonExistence(timeout: 10), "the typed card is gone")
+    }
+
     private func type(_ words: String, in field: XCUIElement) {
         appears(field, "a field of the card")
         field.tap()

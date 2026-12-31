@@ -95,7 +95,11 @@ func loginsAndCards(_ logins: Int, _ cards: Int) -> String {
         let savedLogins = await logins.importBatch(
             parsed.candidates.filter { selected.contains($0.id) },
             reason: "Save imported logins on this \(DestinationCopy.device)")
-        let savedCards = cards.add(parsed.cards.filter { selectedCards.contains($0.face) })
+        let picked = parsed.cards.filter { selectedCards.contains($0.face) }
+        // Adding a card asks no Face ID of its own: his Cancel on the logins' stops the cards too.
+        let savedCards =
+            savedLogins.failed == 0
+            ? cards.add(picked) : ImportBatchResult(saved: 0, updated: 0, skipped: 0, failed: picked.count)
         isSaving = false
         stage = .done(logins: savedLogins, cards: savedCards)
     }

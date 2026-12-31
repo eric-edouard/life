@@ -163,10 +163,13 @@ struct SignInForm: View {
         .disabled(!canSignIn)
         .accessibilityIdentifier(AID.signInSubmit(requestForOwner.ref))
         if picks.isEmpty, !isLoadingMatches {
-            Button("Bring it from your password app") { door.open(.loginSources, zoom: .system) }
-                .buttonStyle(.pill(.quiet, size: .compact))
-                .disabled(flow.isBusy)
-                .accessibilityIdentifier("signin.bringLogins")
+            Button("Bring it from your password app") {
+                (password, focus) = ("", nil)
+                door.open(.loginSources, zoom: .system)
+            }
+            .buttonStyle(.pill(.quiet, size: .compact))
+            .disabled(flow.isBusy)
+            .accessibilityIdentifier("signin.bringLogins")
         }
     }
 

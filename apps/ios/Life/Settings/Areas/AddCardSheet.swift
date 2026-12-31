@@ -10,6 +10,7 @@ struct AddCardSheet: View {
     let onSaved: () -> Void
     let close: () -> Void
     @Environment(OutsideThreadDoor.self) private var door
+    @Environment(\.scenePhase) private var scenePhase
     @State private var number = ""
     @State private var holder = ""
     @State private var expiry = ""
@@ -39,13 +40,15 @@ struct AddCardSheet: View {
                 .disabled(number.isEmpty || expiry.isEmpty)
                 .padding(.top, Metrics.Spacing.s)
                 .accessibilityIdentifier("vault.card.save")
-            // A file holds no cards, so only an app that sends them is worth offering.
-            if LoginSource.anySends {
-                Button("Bring it from your password app") { door.open(.loginSources, zoom: .system) }
-                    .buttonStyle(.pill(.quiet))
-                    .frame(maxWidth: .infinity)
+            Button("Bring it from your password app") {
+                close()
+                door.open(.loginSources, zoom: .system)
             }
+            .buttonStyle(.pill(.quiet))
+            .frame(maxWidth: .infinity)
         }
+        // Out of the picture iOS keeps for the app switcher.
+        .opacity(scenePhase == .background ? 0 : 1)
         .onChange(of: expiry) { expiry = PaymentCard.Expiry.whileTyping(expiry) }
         .onChange(of: [number, holder, expiry, code]) { problem = nil }
         .onDisappear { (number, holder, expiry, code) = ("", "", "", "") }
@@ -72,11 +75,6 @@ struct AddCardSheet: View {
             problem = "It couldn’t be saved. Check that a passcode is set on this \(DestinationCopy.device)."
         }
     }
-}
-
-extension LoginSource {
-    /// Whether any password app can send what it holds here, with no file.
-    static var anySends: Bool { allCases.contains(where: \.sendsLogins) }
 }
 
 extension PaymentCard.Face {

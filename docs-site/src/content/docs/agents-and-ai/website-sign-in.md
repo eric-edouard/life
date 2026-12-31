@@ -36,7 +36,7 @@ The kept session lasts until the site ends it, you undo the card, or you sign ou
 Manage logins and payment cards in **Settings**, **Security**, **Your Vault**:
 
 - Saved logins stay on your phone (iPhone Keychain or Android Keystore) and require biometrics or your screen lock.
-- Payment cards are kept the same way. Tap **Add a card** to type one or bring it from your password app. The page shows only its brand, last four digits and expiry. Life does not pay with a saved card yet.
+- Payment cards are kept the same way. Tap **Add a card** to type one or bring it from your password app. The page shows only its brand, last four digits and expiry. Life does not pay with a saved card yet. The Mac app keeps no payment cards.
 - Bring logins from another password app during setup or with **Bring logins**. See [Bring your logins](#bring-your-logins).
 - To use 1Password, connect a read-only service account token for one vault. This needs the 1Password CLI (version 2.18 or newer) on your computer. Disconnecting deletes the token and closes active 1Password sign-in sessions. A session you chose to keep stays until you sign out of it.
 

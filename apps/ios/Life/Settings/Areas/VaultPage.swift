@@ -28,14 +28,15 @@ struct VaultPage: View {
             title: "Your Vault", question: "On this \(DestinationCopy.device), behind \(behind). You approve each use.",
             ask: .security
         ) {
-            SettingsGroupTitle(title: "Cards")
-            ForEach(cards, content: cardRow)
-            SettingsRowButton(
-                title: "Add a card",
-                detail: LoginSource.anySends ? "From your password app, or type it" : "Type it",
-                mark: .plus, id: "vault.addCard",
-                zooming: { door.open(.addCard, zoom: .from($0)) }
-            )
+            if PhoneServices.keepsPaymentCards {
+                SettingsGroupTitle(title: "Cards")
+                ForEach(cards, content: cardRow)
+                SettingsRowButton(
+                    title: "Add a card", detail: "From your password app, or type it",
+                    mark: .plus, id: "vault.addCard",
+                    zooming: { door.open(.addCard, zoom: .from($0)) }
+                )
+            }
             SettingsGroupTitle(title: "Logins")
             if isPasswordKept { passwordRow }
             // "None yet" would deny the password shown right above it.

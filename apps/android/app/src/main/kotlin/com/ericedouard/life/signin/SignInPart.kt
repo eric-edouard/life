@@ -46,12 +46,12 @@ fun SignInPart(
     var imports by remember { mutableIntStateOf(0) }
     var importSaid by remember(card.ref) { mutableStateOf<String?>(null) }
     val bringLogins = rememberLoginImport(signIns.saved, onProblem = { importSaid = it }) { outcome, isFile ->
-        importSaid = loginImportSummary(outcome, isFile).toList().joinToString(". ")
+        importSaid = loginImportSummary(outcome, isFile).toList().filter { it.isNotEmpty() }.joinToString(". ")
         imports++
     }
     LaunchedEffect(card.ref, card.cardVersion, isChoosing, flow?.said, imports) { if (isChoosing) kept = signIns.saved.matching(need.url) }
     val picks = found.matches.size + kept.size
-    // A login he taps ends the one he was typing.
+    // A login he taps, or goes to bring, ends the one he was typing.
     var taps by remember(card.ref) { mutableIntStateOf(0) }
     var staySignedIn by remember(card.ref) { mutableStateOf(false) }
     if (isChoosing) {
@@ -99,7 +99,10 @@ fun SignInPart(
             onStaySignedInChange = { staySignedIn = it },
         )
         // Nothing saved for this site: his password app may have it. What he brings is offered above at once.
-        if (isChoosing && hasLooked && picks == 0) Pill("Bring it from your password app", primary = false, Modifier.fillMaxWidth(), bringLogins)
+        if (isChoosing && hasLooked && picks == 0) Pill("Bring it from your password app", primary = false, Modifier.fillMaxWidth()) {
+            taps++
+            bringLogins()
+        }
         importSaid?.let { BasicText(it, style = small(Brand.current.muted)) }
     }
     else if (!isOutOfReach) {

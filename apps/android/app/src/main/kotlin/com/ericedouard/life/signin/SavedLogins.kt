@@ -192,7 +192,7 @@ class SavedLogins(
             lose()
             emptyList()
         } else {
-            kept.sortedWith(compareBy({ it.brand }, { it.lastFour }))
+            kept.sortedWith(compareBy({ it.brand }, { it.lastFour }, { it.expiry }))
         }
     }
 
@@ -287,6 +287,7 @@ class SavedLogins(
                 }
                 var saved = 0
                 var updated = 0
+                var cardsAdded = 0
                 val committed = changeBoth { kept, keptCards ->
                     val current = kept.toMutableList()
                     for (entry in sealedEntries) {
@@ -299,9 +300,12 @@ class SavedLogins(
                             saved += 1
                         }
                     }
-                    current to keptCards + sealedCards
+                    // One saved while he was asked stays, as any card already here.
+                    val added = newCards.zip(sealedCards).filter { (card, _) -> keptCards.none { it.isFor(card.face) } }.map { it.second }
+                    cardsAdded = added.size
+                    current to keptCards + added
                 }
-                if (committed) ImportBatchResult(saved, updated, preSkipped, 0, counts(newCards.size, cardsSkipped, 0)) else failed
+                if (committed) ImportBatchResult(saved, updated, preSkipped, 0, counts(cardsAdded, cards.size - cardsAdded, 0)) else failed
             }
         } catch (e: CancellationException) {
             throw e

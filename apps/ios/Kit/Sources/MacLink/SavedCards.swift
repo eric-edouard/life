@@ -43,7 +43,7 @@ public struct SavedCard: Identifiable, Hashable, Sendable {
             else { return nil }
             return SavedCard(face: face, ref: ref)
         }
-        .sorted { ($0.face.brand, $0.face.lastFour) < ($1.face.brand, $1.face.lastFour) }
+        .sorted { Self.account($0.face) < Self.account($1.face) }
     }
 
     /// Saves `cards`; one already here stays as it is. Adding asks for no Face ID, as with logins.
