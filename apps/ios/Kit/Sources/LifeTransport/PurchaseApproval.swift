@@ -52,7 +52,7 @@ extension MCPClient {
 }
 
 /// Shared across open pages and rotations. Only a nonsecret attempt marker survives process death.
-@MainActor @Observable public final class PurchaseAttempts {
+@preconcurrency @MainActor @Observable public final class PurchaseAttempts {
     public enum Step: Equatable { case ready, reading, paying, finished(PurchaseApproval.Outcome) }
     public static let shared = PurchaseAttempts()
     private var steps: [String: Step] = [:]

@@ -129,20 +129,24 @@ struct PurchaseCard: View {
         guard isPhone, step == .ready, let selected, let paired, paired.clientID != nil, let door else { return }
         let attempt = key
         notice = nil
+        let submit: (PurchaseApproval) async throws -> PurchaseApproval.Outcome = { approval in
+            try await post(approval, order.browser, paired.target)
+        }
         Task {
-            await PurchaseAttempts.shared.pay(card, key: attempt, now: vault.now) {
-                guard isOpen, self.selected == selected, pairing() == paired, canPay(),
-                    !cards.isQueued(card.ref), cards.latestRef(from: card.ref) == card.ref,
-                    let live = cards.askOnAMatter(card.ref), live.isAnswerable,
-                    live.requestForOwner?.cardVersion == card.cardVersion
-                else { return false }
-                return vault.saved.list().contains(selected)
-            } read: {
-                await vault.saved.card(
-                    selected, reason: "Pay \(order.total) to \(order.checkout.seller)", now: vault.now())
-            } post: { approval in
-                try await post(approval, order.browser, paired.target)
-            }
+            await PurchaseAttempts.shared.pay(
+                card, key: attempt, now: vault.now,
+                isCurrent: {
+                    guard isOpen, self.selected == selected, pairing() == paired, canPay(),
+                        !cards.isQueued(card.ref), cards.latestRef(from: card.ref) == card.ref,
+                        let live = cards.askOnAMatter(card.ref), live.isAnswerable,
+                        live.requestForOwner?.cardVersion == card.cardVersion
+                    else { return false }
+                    return vault.saved.list().contains(selected)
+                },
+                read: {
+                    await vault.saved.card(
+                        selected, reason: "Pay \(order.total) to \(order.checkout.seller)", now: vault.now())
+                }, post: submit)
             guard pairing() == paired else { return }
             switch PurchaseAttempts.shared.step(attempt) {
             case .finished(let outcome):
