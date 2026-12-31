@@ -71,9 +71,9 @@ import XCTest
         let settings: XCUIElement =
             app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Chat settings")).firstMatch
         appears(settings, "their page, with the chat's settings")
-        clearOfTheTabs(settings)
-        // At its place: `tap()` on the row itself may scroll first, and leave it under the tabs.
-        settings.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        vanishes(element(AID.messagingTab), "the tabs: they would stand over its last row")
+        dragIntoView(settings)
+        settings.tap()
         appears(text("Show hidden messages"), "the chat's info")
     }
 

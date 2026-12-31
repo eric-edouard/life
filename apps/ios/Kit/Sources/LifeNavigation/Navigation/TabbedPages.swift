@@ -66,10 +66,27 @@ public final class TabbedPages<Page: TabbedPage> {
         public func hash(into hasher: inout Hasher) { hasher.combine(id) }
     }
 
-    public private(set) var shown: [Shown] = []
+    public private(set) var shown: [Shown] {
+        get { told; return heldPages }
+        set { heldPages = newValue; changes &+= 1 }
+    }
     public var settingsPath: [SettingsStep] = []
     public var forwardPath: [ChatRef] = []
-    public var selectedTab = AppTab.life
+    public var selectedTab: AppTab {
+        get { told; return heldTab }
+        set {
+            guard newValue != heldTab else { return }
+            heldTab = newValue
+            changes &+= 1
+        }
+    }
+    private var heldPages: [Shown] = []
+    private var heldTab = AppTab.life
+    /// Counts what changed above, once it has. SwiftUI hears of a change just before it is made; with another update
+    /// waiting, it draws right then, from the old value, and is told no more: a page would open with the tabs still over
+    /// it. The count is the second notice, which that drawing gets.
+    private var changes = 0
+    private var told: Void { _ = changes }
     /// How long away still comes back on the last tab (`launchTab`).
     public var awayLimit = launchTabAwayLimit
     /// Since when the app is in the background; nil while it is in front.
