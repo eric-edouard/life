@@ -426,16 +426,17 @@ export interface NotConnected {
   what: "calendar" | "mail" | "messages";
 }
 
-const connectPage = (place: string) => `life://open?screen=settings/${place}`;
+const settingsPage = (place: string) => `life://open?screen=settings/${place}`;
 
 /**
  * What an agent would otherwise learn as "nothing found": a source that broke says so in Life's health, one he never
  * connected said nothing, so his agent told him to do it himself.
  */
 export function notConnected(
-  config: Pick<Settings, "appointmentsCalendar" | "sources"> = settings()
+  config: Pick<Settings, "appointmentsCalendar" | "sources"> = settings(),
+  readyOf: (sources: Descriptor[]) => Descriptor[] = readySources
 ): NotConnected[] {
-  const ready = readySources(
+  const ready = readyOf(
     enabledSources(undefined, config.sources).filter(
       (s) => (s.messaging !== undefined || s.kind === "mail") && appHere(s)
     )
@@ -445,17 +446,17 @@ export function notConnected(
       ? []
       : [
           {
-            connectAt: connectPage("phone/messaging-networks"),
+            connectAt: settingsPage("phone/messaging-networks"),
             what: "messages" as const,
           },
         ]),
     ...(ready.some((s) => s.kind === "mail")
       ? []
-      : [{ connectAt: connectPage("computer/setup"), what: "mail" as const }]),
+      : [{ connectAt: settingsPage("computer/setup"), what: "mail" as const }]),
     ...(config.appointmentsCalendar === undefined
       ? [
           {
-            connectAt: connectPage("appointmentsCalendar"),
+            connectAt: settingsPage("appointmentsCalendar"),
             what: "calendar" as const,
           },
         ]

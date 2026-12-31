@@ -116,7 +116,7 @@ class SettingsMapTest {
         assertNull(SettingsMap.setupStep("openAtLogin"))
     }
 
-    // The pages Life's agents link to when an account isn't connected (`not-connected.ts`).
+    // The pages Life's agents link to when an account isn't connected (`notConnected`).
     @Test fun aLinkOpensWhereAnAccountIsConnected() {
         assertEquals(
             SettingsOpening(listOf(Area(SettingsArea.Computer), SettingsPath.ComputerSetup)),

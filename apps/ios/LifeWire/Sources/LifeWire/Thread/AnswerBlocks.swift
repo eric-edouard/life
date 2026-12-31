@@ -1,6 +1,6 @@
 import Foundation
 
-// Mirror of `apps/server/src/wire/answer-blocks.ts` (catalog 7), the source of truth: change that file first, then this.
+// Mirror of `apps/server/src/wire/answer-blocks.ts` (catalog 8), the source of truth: change that file first, then this.
 
 /// One of Life's components in an answer: a fenced block, ```` ```life:<kind> ````, around its JSON
 /// (`wire/answer-blocks.ts`, the one catalog). The server requests every block before the phone sees it; this reads the
@@ -183,6 +183,7 @@ public enum LifeBlock: Equatable, Sendable {
         }
     }
     case contact([Contact])
+    case files([ThreadFile])
     case items([String])
     case links([WebLink])
     case pictures([String])
@@ -192,7 +193,7 @@ public enum LifeBlock: Equatable, Sendable {
     case visual(Visual)
 
     /// The version of Life's blocks this phone draws, sent with every ask.
-    public static let catalog = 7
+    public static let catalog = 8
 
     public init?(kind: String, json: Data) {
         guard let body = try? JSONSerialization.jsonObject(with: json, options: .fragmentsAllowed) else { return nil }
@@ -207,6 +208,9 @@ public enum LifeBlock: Equatable, Sendable {
         case "contact":
             guard let contacts = Self.contacts(o) else { return nil }
             self = .contact(contacts)
+        case "files":
+            guard let files = Self.files(body) else { return nil }
+            self = .files(files)
         case "items": self = .items(refs(body))
         case "links":
             guard let links = Self.links(o) else { return nil }
@@ -242,6 +246,20 @@ public enum LifeBlock: Equatable, Sendable {
         }
         if case .items(let refs) = self, refs.isEmpty { return nil }
         if case .pictures(let refs) = self, refs.isEmpty { return nil }
+    }
+
+    /// A `files` body's files (1 to 10), whole or not at all: an id names a folder on this phone, so nothing else is one.
+    private static func files(_ body: Any) -> [ThreadFile]? {
+        guard let items = body as? [[String: Any]], (1...10).contains(items.count) else { return nil }
+        let files = items.compactMap { item -> ThreadFile? in
+            guard let id = item["file"] as? String, id.wholeMatch(of: /file_[0-9a-f]{64}/) != nil,
+                let name = item["name"] as? String, !name.isEmpty
+            else { return nil }
+            return ThreadFile(
+                id: id, name: name, type: item["type"] as? String ?? "application/octet-stream",
+                size: item["size"] as? Int)
+        }
+        return files.count == items.count ? files : nil
     }
 
     /// A `contact` body's contacts (1 to 8): accepts either `{contacts: [...]}` or a single `{name, number, ...}`.
@@ -359,7 +377,7 @@ public enum LifeBlock: Equatable, Sendable {
 }
 
 extension ThreadFile {
-    /// The file a `pictures` ref names when it is a picture an agent made (`keep_picture`), under the one name it has on
+    /// The file a `pictures` ref names when it is a picture an agent made (`keep_file`), under the one name it has on
     /// Life's computer and here; nil for any other ref.
     public static func madePicture(_ ref: String) -> ThreadFile? {
         guard let match = ref.wholeMatch(of: /(?:life:)?file:(file_[0-9a-f]{64})(?:#.*)?/) else { return nil }

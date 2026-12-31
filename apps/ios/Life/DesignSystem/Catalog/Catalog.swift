@@ -447,6 +447,14 @@ struct CatalogView: View {
                     ),
                 ])
             },
+            Sample("FilesBlock", model: .files) {
+                SentFiles(files: [
+                    ThreadFile(
+                        id: "file_" + String(repeating: "0a", count: 32), name: "Rent 2026.xlsx",
+                        type: "application/octet-stream", size: 8421)
+                ])
+                .allowsHitTesting(false)
+            },
             Sample("LinksBlock", model: .links) {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                     if let pr = URL(string: "https://github.com/example/repo/pull/42") {

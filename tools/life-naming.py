@@ -711,7 +711,7 @@ def main():
         "set_reply_sound",
         "drop_own_matter",
         "end_matter_steps",
-        "keep_picture",
+        "keep_file",
         "list_peers",
         "manage_connected_life",
         "mint_pairing_code",
