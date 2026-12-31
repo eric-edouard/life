@@ -147,6 +147,13 @@ struct AskActionsSection: View {
                             inProgress.savedLogins = life.savedLogins.matching(need.signInURL)
                             await loadSignInMatches(for: requestForOwner, refresh: false)
                         }
+                        // He brought it from his password app: it is offered on this card at once.
+                        .onChange(of: life.vaultAdditions) {
+                            guard ask.isAnswerable,
+                                let need = requestForOwner.needs?.first(where: { $0.kind == .signin })
+                            else { return }
+                            inProgress.savedLogins = life.savedLogins.matching(need.signInURL)
+                        }
                 }
             }
 

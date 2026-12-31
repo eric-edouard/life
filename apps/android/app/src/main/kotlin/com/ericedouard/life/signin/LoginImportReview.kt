@@ -58,19 +58,21 @@ internal fun maskImportAccount(account: String): String {
 
 /** What an import did, in words. */
 internal fun loginImportSummary(outcome: ImportBatchResult, isFile: Boolean): Pair<String, String> {
-    val written = outcome.saved + outcome.updated
+    val cards = outcome.cards ?: ImportBatchResult(0, 0, 0, 0)
+    val written = outcome.saved + outcome.updated + cards.saved
+    val skipped = outcome.skipped + cards.skipped
+    val failed = outcome.failed + cards.failed
     val title = when {
-        written == 0 && outcome.failed == 0 -> if (outcome.skipped == 1) "Life already has this login" else "Life already has them"
+        written == 0 && failed == 0 -> if (skipped == 1) "Life already has this ${if (cards.skipped == 1) "card" else "login"}" else "Life already has them"
         written == 0 -> "Nothing was saved"
-        written == 1 -> "1 login saved on this phone"
-        else -> "$written logins saved on this phone"
+        else -> "${loginsAndCards(outcome.saved + outcome.updated, cards.saved)} saved on this phone"
     }
     val detail = buildList {
-        if (written > 0) add("Life hasn’t signed in anywhere. It asks you first.")
+        if (written > 0) add(if (cards.saved == 0) "Life hasn’t signed in anywhere. It asks you first." else "Life hasn’t used any of it. It asks you first.")
         if (outcome.updated > 0) add("${outcome.updated} had a newer password.")
-        if (outcome.skipped > 0 && written > 0) add(if (outcome.skipped == 1) "1 was already here." else "${outcome.skipped} were already here.")
-        if (outcome.failed > 0) {
-            add("${outcome.failed} couldn’t be saved." + if (written == 0) " Check that a screen lock is set on this phone." else "")
+        if (skipped > 0 && written > 0) add(if (skipped == 1) "1 was already here." else "$skipped were already here.")
+        if (failed > 0) {
+            add("$failed couldn’t be saved." + if (written == 0) " Check that a screen lock is set on this phone." else "")
         }
         if (isFile) add("Delete the file now: anyone who opens it can read your passwords.")
     }.joinToString(" ")
@@ -99,7 +101,7 @@ internal suspend fun readAndParseImportCsv(context: Context, uri: Uri): ImportPa
     }
 }
 
-/** Shared review dialog for onboarding and Settings -> Security -> Saved logins. */
+/** Shared review dialog for onboarding and Settings -> Security -> Your Vault. */
 @Composable
 internal fun LoginImportReviewDialog(
     savedLogins: SavedLogins,
@@ -114,8 +116,10 @@ internal fun LoginImportReviewDialog(
     var query by remember { mutableStateOf("") }
     // He picked them in the other app a moment ago; a file holds whatever it holds.
     var selectedIds by remember { mutableStateOf(if (isFile) emptySet() else parsed.candidates.map { it.id }.toSet()) }
+    var selectedCards by remember { mutableStateOf(parsed.cards.map { it.face }.toSet()) }
     var isSaving by remember { mutableStateOf(false) }
 
+    val filteredCards = parsed.cards.map { it.face }.filter { it.name.contains(query.trim(), ignoreCase = true) }
     val filtered = remember(parsed, query) {
         val q = query.trim().lowercase()
         if (q.isEmpty()) parsed.candidates else parsed.candidates.filter {
@@ -125,24 +129,25 @@ internal fun LoginImportReviewDialog(
     val selectedCandidates = remember(parsed, selectedIds) {
         parsed.candidates.filter { it.id in selectedIds }
     }
-    val allFilteredSelected = filtered.isNotEmpty() && filtered.all { it.id in selectedIds }
+    val hasFound = filtered.isNotEmpty() || filteredCards.isNotEmpty()
+    val allFilteredSelected = hasFound && filtered.all { it.id in selectedIds } && selectedCards.containsAll(filteredCards)
 
     AlertDialog(
         onDismissRequest = { if (!isSaving) onDismiss() },
-        title = { Text(if (parsed.candidates.size == 1) "1 login arrived" else "${parsed.candidates.size} logins arrived") },
+        title = { Text("${loginsAndCards(parsed.candidates.size, parsed.cards.size)} arrived") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val note = buildList {
                     add(if (isFile) "Tap the ones Life should keep." else "Tap any you want to leave out.")
-                    if (parsed.rejected == 1) add("1 other item stays behind: Life takes website logins only.")
-                    if (parsed.rejected > 1) add("${parsed.rejected} other items stay behind: Life takes website logins only.")
+                    if (parsed.rejected == 1) add("1 other item stays behind: Life takes website logins and valid cards only.")
+                    if (parsed.rejected > 1) add("${parsed.rejected} other items stay behind: Life takes website logins and valid cards only.")
                     if (parsed.truncated) add("Only the first ${LoginImport.MAX_ROWS} fit in one go.")
                 }.joinToString(" ")
                 Text(note, style = small(brand.muted))
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("Search sites") },
+                    placeholder = { Text("Search") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -151,10 +156,11 @@ internal fun LoginImportReviewDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("${selectedIds.size} selected", style = small(brand.muted))
+                    Text("${selectedIds.size + selectedCards.size} selected", style = small(brand.muted))
                     TextButton(
-                        enabled = !isSaving && filtered.isNotEmpty(),
+                        enabled = !isSaving && hasFound,
                         onClick = {
+                            selectedCards = if (allFilteredSelected) selectedCards - filteredCards.toSet() else selectedCards + filteredCards
                             selectedIds = if (allFilteredSelected) {
                                 selectedIds - filtered.map { it.id }.toSet()
                             } else {
@@ -166,46 +172,27 @@ internal fun LoginImportReviewDialog(
                     }
                 }
                 LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp)) {
+                    items(filteredCards, key = { it.toString() }) { card ->
+                        Choice(card.name, card.expires, card in selectedCards, isEnabled = !isSaving) { isChecked ->
+                            selectedCards = if (isChecked) selectedCards + card else selectedCards - card
+                        }
+                    }
                     items(filtered, key = { it.id }) { candidate: ImportCandidate ->
-                        val checked = candidate.id in selectedIds
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(enabled = !isSaving) {
-                                    selectedIds = if (checked) selectedIds - candidate.id else selectedIds + candidate.id
-                                }
-                                .padding(vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Checkbox(
-                                checked = checked,
-                                enabled = !isSaving,
-                                onCheckedChange = { isChecked ->
-                                    selectedIds = if (isChecked) selectedIds + candidate.id else selectedIds - candidate.id
-                                },
-                            )
-                            Column(modifier = Modifier.padding(start = 8.dp)) {
-                                Text(candidate.site, style = body(brand.ink))
-                                Text(maskImportAccount(candidate.account), style = small(brand.muted))
-                            }
+                        Choice(candidate.site, maskImportAccount(candidate.account), candidate.id in selectedIds, isEnabled = !isSaving) { isChecked ->
+                            selectedIds = if (isChecked) selectedIds + candidate.id else selectedIds - candidate.id
                         }
                     }
                 }
             }
         },
         confirmButton = {
-            val count = selectedCandidates.size
-            val label = when {
-                isSaving -> "Saving…"
-                count == 1 -> "Save 1 login"
-                else -> "Save $count logins"
-            }
+            val label = if (isSaving) "Saving…" else "Save ${loginsAndCards(selectedCandidates.size, selectedCards.size)}"
             TextButton(
-                enabled = !isSaving && selectedCandidates.isNotEmpty(),
+                enabled = !isSaving && (selectedCandidates.isNotEmpty() || selectedCards.isNotEmpty()),
                 onClick = {
                     isSaving = true
                     scope.launch {
-                        val outcome = savedLogins.importBatch(selectedCandidates)
+                        val outcome = savedLogins.importBatch(selectedCandidates, parsed.cards.filter { it.face in selectedCards })
                         isSaving = false
                         onComplete(outcome)
                     }
@@ -222,7 +209,23 @@ internal fun LoginImportReviewDialog(
     )
 }
 
-/** The way in for logins, the same in setup and Settings: Android's own list of password apps, then what arrived to look
+/** One thing that arrived, kept or left out by a tap anywhere on it. */
+@Composable
+private fun Choice(title: String, detail: String, isChecked: Boolean, isEnabled: Boolean, set: (Boolean) -> Unit) {
+    val brand = Brand.current
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(enabled = isEnabled) { set(!isChecked) }.padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = isChecked, enabled = isEnabled, onCheckedChange = set)
+        Column(modifier = Modifier.padding(start = 8.dp)) {
+            Text(title, style = body(brand.ink))
+            Text(detail, style = small(brand.muted))
+        }
+    }
+}
+
+/** The way in for logins and cards, the same in setup and Settings: Android's own list of password apps, then what arrived to look
  * over. With no app to send them, or when he asks, a file with how to get it. Returns what starts it. */
 @Composable
 internal fun rememberLoginImport(savedLogins: SavedLogins, onProblem: (String?) -> Unit, onDone: (ImportBatchResult, isFile: Boolean) -> Unit): () -> Unit {
@@ -233,10 +236,10 @@ internal fun rememberLoginImport(savedLogins: SavedLogins, onProblem: (String?) 
     var isAsking by remember { mutableStateOf(false) }
 
     fun receive(parsed: ImportParseResult?, isFile: Boolean) = when {
-        parsed == null -> onProblem(if (isFile) "Life couldn’t read that file." else "The logins didn’t arrive. Try again.")
-        parsed.candidates.isEmpty() -> onProblem(
+        parsed == null -> onProblem(if (isFile) "Life couldn’t read that file." else "Nothing arrived. Try again.")
+        parsed.candidates.isEmpty() && parsed.cards.isEmpty() -> onProblem(
             when {
-                !isFile -> "None of what arrived was a website login."
+                !isFile -> "None of what arrived was a website login or a valid card."
                 parsed.truncated -> "That file is too large to import."
                 else -> "No website logins were found in that file."
             },
@@ -277,7 +280,9 @@ internal fun rememberLoginImport(savedLogins: SavedLogins, onProblem: (String?) 
                 try {
                     val json = ProviderEventsManager.create(context).importCredentials(
                         context,
-                        ImportCredentialsRequest(setOf(CredentialTypes.CREDENTIAL_TYPE_BASIC_AUTH), emptySet()),
+                        ImportCredentialsRequest(
+                            setOf(CredentialTypes.CREDENTIAL_TYPE_BASIC_AUTH, CredentialTypes.CREDENTIAL_TYPE_CREDIT_CARD), emptySet(),
+                        ),
                     ).response.responseJson
                     receive(withContext(Dispatchers.Default) { LoginImport.parseTransfer(json) }, isFile = false)
                 } catch (_: ImportCredentialsCancellationException) {

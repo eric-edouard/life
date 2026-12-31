@@ -18,6 +18,7 @@ import com.ericedouard.life.pendant.PendantState
 import com.ericedouard.life.pendant.pendantState
 import com.ericedouard.life.settings.privacy.connectedAppsLine
 import com.ericedouard.life.signin.PhoneBiometry
+import com.ericedouard.life.signin.loginsAndCards
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.unlock.UnlockPage
@@ -238,17 +239,12 @@ internal fun SecurityArea(app: App) {
         val biometry = PhoneBiometry.current(LocalContext.current)
         val unlockState = app.store.unlockStore.state(view)
         val unlockDetail = if (unlockState.isReady) "On, with ${biometry.name}" else unlockState.summary(biometry)
-        var savedLoginsCount by remember { mutableStateOf<Int?>(null) }
+        var vaultDetail by remember { mutableStateOf<String?>(null) }
         WhileInFront {
             val logins = app.store.savedLogins.list().size
             val mac = if (app.store.macPassword.isKept(app.store.pairedMacLink())) 1 else 0
-            savedLoginsCount = logins + mac
-        }
-        val savedLoginsDetail = when (val count = savedLoginsCount) {
-            null -> null
-            0 -> "None yet"
-            1 -> "1 on this phone"
-            else -> "$count on this phone"
+            val cards = app.store.savedLogins.cards().size
+            vaultDetail = if (logins + mac + cards == 0) "Logins and cards. None yet" else "${loginsAndCards(logins + mac, cards)} on this phone"
         }
         val place = com.ericedouard.life.pendant.pendantPlace(app)
         if (pendantState(app) == PendantState.Paired) {
@@ -258,7 +254,7 @@ internal fun SecurityArea(app: App) {
         }
         SettingsRow("Unlock from phone", unlockDetail) { app.pages.open(UnlockPage) }
         SettingsRow(app, SettingsPath.Codes, "Codes and passwords", "From your messages")
-        SettingsRow(app, SettingsPath.Vault, "Saved logins", savedLoginsDetail)
+        SettingsRow(app, SettingsPath.Vault, "Your Vault", vaultDetail)
         SettingsRow(app, SettingsPath.Privacy(PrivacyPage.ConnectedApps), "Connected apps", connectedAppsLine(view.pairedApps))
         val plugins = view.plugins
         val pendingPlugins = plugins.count { it.needsApproval == true || it.isPendingApproval }

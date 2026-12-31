@@ -35,7 +35,7 @@ import Testing
     dictation.pause()
     while dictation.phase != .rest { try await Task.sleep(for: .milliseconds(1)) }
 
-    #expect(dictation.problem == .notWrittenRetry(pcm))
+    #expect(dictation.problem == .nothingHeard(pcm))
     #expect(store.latestPending(forTarget: "field:Note") != nil)
 
     dictation.fix(openSettings: {})
@@ -107,14 +107,14 @@ import Testing
     while dictation.phase != .listening { try await Task.sleep(for: .milliseconds(1)) }
     dictation.pause()
     while dictation.phase != .rest { try await Task.sleep(for: .milliseconds(1)) }
-    #expect(dictation.problem == .notWrittenRetry(pcm))
+    #expect(dictation.problem == .nothingHeard(pcm))
     #expect(calls.withLock { $0 } == 1)
 
     // Retry on day 6 fails again; original timestamp must NOT reset to day 6.
     clock.withLock { $0 = baseTime.addingTimeInterval(6 * 86_400) }
     dictation.fix(openSettings: {})
     while dictation.phase != .rest { try await Task.sleep(for: .milliseconds(1)) }
-    #expect(dictation.problem == .notWrittenRetry(pcm))
+    #expect(dictation.problem == .nothingHeard(pcm))
     #expect(calls.withLock { $0 } == 2)
 
     // Advance past day 7 from original recording: Retry must prune and never transcribe.

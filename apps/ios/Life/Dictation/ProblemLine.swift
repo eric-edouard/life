@@ -20,14 +20,13 @@ struct ProblemLine: View {
                     Text(first)
                         .font(.threadCaption)
                         .foregroundStyle(Palette.fg)
-                        .accessibleLineLimit()
-                        .minimumScaleFactor(0.9)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if parts.count > 1 {
                     Text(parts[1])
                         .font(.threadCaption)
                         .foregroundStyle(Palette.muted)
-                        .accessibleLineLimit()
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: Metrics.Spacing.xs)

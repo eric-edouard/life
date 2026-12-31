@@ -151,6 +151,15 @@ public final class ComposerStore<Attachment: Equatable> {
                 files: files, replyTo: replyTo, seenUpTo: seenUpTo ?? newest)
         }
 
+        /// What his Send stands for while his dictation is written: where it goes, what it answers, the words and `files`
+        /// beside it. Any of it changed since (a Send given back, another reply), the words wait for his next Send.
+        public func sendStake(into chat: ChatRef?, files: [String]) -> String {
+            String(reflecting: [
+                chat?.description ?? "", String(describing: target), String(reflecting: bubbles.map(\.words)),
+                String(reflecting: files),
+            ])
+        }
+
         /// Edit his `message` in `chat`: its `words` alone in the field, what he had here kept until the edit ends.
         public mutating func edit(_ message: MessageRef, in chat: ChatRef, words: String) {
             let before = beforeEdit.first ?? self

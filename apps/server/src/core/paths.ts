@@ -16,6 +16,7 @@ export const LIFE_CODE_DIR =
 /** One inventory for full turns and the installed host's readiness check. */
 export const LIFE_SKILLS = [
   ["desktop-use", "using desktop apps"],
+  ["files", "reading, making or converting a document, sound or video"],
   ["frontend-design", "writing a web page's html"],
   ["project-work", "starting, building or testing a project"],
   ["web-automation", "browsing or using a website"],

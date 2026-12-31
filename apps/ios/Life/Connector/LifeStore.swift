@@ -198,8 +198,14 @@ final class LifeStore {
     @ObservationIgnored let toasts = Toasts()
     /// Logins saved in this phone's Keychain (Vault 3b), and the one typed login waiting on his Save.
     @ObservationIgnored let savedLogins = SavedLogins()
-    /// Imports that saved something since launch: a page that lists or counts logins reads them again.
-    var loginImports = 0
+    /// Payment cards in the same Keychain, behind the same Face ID.
+    #if DEBUG
+        @ObservationIgnored let savedCards = E2E.savedCards() ?? SavedCards()
+    #else
+        @ObservationIgnored let savedCards = SavedCards()
+    #endif
+    /// Imports, or a typed card, that saved something since launch: a page that lists or counts them reads them again.
+    var vaultAdditions = 0
     /// The paired computer's password, kept for "Run once" behind Face ID.
     #if DEBUG
         @ObservationIgnored let macPassword = E2E.macPassword() ?? MacPassword()
@@ -832,6 +838,7 @@ final class LifeStore {
                 start: view.diagnosticsSince)
             if usageBeforeRead != usagePeriod.since { PhoneReport.UsageTracker.reset() }
             if errorsBeforeRead != errorPeriod.since { PhoneReport.FailureTracker.reset() }
+            sendHeldReports()
             await messaging.codes.updateHidden(hiddenInLife.chatRefs.union(hiddenInLife.personRefs))
         }
         // A source, someone or a matter hidden, here or on his computer: what was found and searched goes.
@@ -1140,6 +1147,7 @@ final class LifeStore {
         errorPeriod.reset()
         PhoneReport.UsageTracker.reset()
         PhoneReport.FailureTracker.reset()
+        HeldReports().clear()
         settingsStore.startOver()
         computerLoadStore.startOver()
         screenTodayStore.startOver()
