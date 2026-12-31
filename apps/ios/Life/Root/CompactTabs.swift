@@ -5,6 +5,7 @@ import SwiftUI
 struct CompactTabs: View {
     @Environment(\.areCompactTabsShown) private var isShown
     @Environment(\.homeIndicatorRoom) private var homeIndicatorRoom
+    @Environment(\.phoneLayout) private var phoneLayout
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(MessagingStore.self) private var messaging
 
@@ -15,7 +16,7 @@ struct CompactTabs: View {
             ) {
                 door.selectOrReselect(door.selectedTab)
             }
-            .padding(.bottom, Metrics.CompactTab.edge - homeIndicatorRoom)
+            .padding(.bottom, phoneLayout.tabEdge - homeIndicatorRoom)
             .ignoresSafeArea(.keyboard)
             .appears(.asymmetric(insertion: .opacity, removal: .opacity.animation(Motion.yields)))
         }

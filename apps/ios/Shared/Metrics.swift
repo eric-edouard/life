@@ -530,6 +530,8 @@ public enum Metrics {
         public static let gap: CGFloat = 16
         /// From the pill to the screen's edge.
         public static let edge: CGFloat = 26
+        /// The same on the Duo open upright: as far as the field stands from the sides (the owner, 31 Dec 2026).
+        public static let edgeOpen: CGFloat = 16
     }
 
     /// Onboarding-only sizes from the pairing flow mockups.
