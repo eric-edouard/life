@@ -159,19 +159,24 @@ struct NotificationReadRetryTests {
         let api = MCPLifeAPI(client: mcp)
         let target = PairingTarget(expired.endpoint)
 
-        let started = ContinuousClock.now
+        let deadlineFired = Mutex<ContinuousClock.Instant?>(nil)
         await #expect(throws: MCPError.unreachable) {
             let _: String = try await NotificationReadRetry.run(
                 totalBudget: 0.25,
                 firstAttempt: 0.1,
-                retryDelay: .milliseconds(10)
+                retryDelay: .milliseconds(10),
+                sleep: { duration in
+                    try await Task.sleep(for: duration)
+                    deadlineFired.withLock { if $0 == nil { $0 = ContinuousClock.now } }
+                }
             ) { timeout in
                 try await api.readPendingOwnerRequests(pushId: "push-1", for: target, timeout: timeout)
             }
         }
-        let elapsed = started.duration(to: ContinuousClock.now)
-        // Must abort near the 0.1 s deadline (remaining < 0.5 s skips retry), nowhere near the 30 s lock wait.
-        #expect(elapsed < .seconds(5))
+        let fired = try #require(deadlineFired.withLock { $0 })
+        let elapsedAfterDeadline = fired.duration(to: ContinuousClock.now)
+        // Must abort right after the 0.1 s deadline fires (remaining < 0.5 s skips retry), nowhere near the 30 s lock wait.
+        #expect(elapsedAfterDeadline < .seconds(1))
     }
 
     @Test func exhaustedDeadlineSkipsSecondAttemptAndNonTransientNeverRetries() async {
