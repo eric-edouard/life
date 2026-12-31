@@ -198,7 +198,12 @@ private struct StoragePicture: View {
                     box(62, CGFloat(34 + i * 15), CGFloat(width), 7, 3.5, Palette.faint)
                 }
             }
-        }.aspectRatio(200.0 / 132, contentMode: .fit).frame(maxWidth: 200).scaleEffect(0.85).frame(maxWidth: .infinity)
-            .accessibilityHidden(true)
+        }
+        .aspectRatio(200.0 / 132, contentMode: .fit)
+        // The desktop sheet opens at 400 points tall. Leave the action in view.
+        .frame(maxWidth: RootView.showsDetailBesideRoot ? 96 : 200)
+        .scaleEffect(0.85)
+        .frame(maxWidth: .infinity)
+        .accessibilityHidden(true)
     }
 }
