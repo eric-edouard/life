@@ -185,8 +185,10 @@ struct ChatPageSends: View {
                 ? words.count
                 : Self.confirmedCount(of: life.state(of: .answer(ref: one.ref ?? "")), total: words.count)
             bubbles(one, look: look, joins: joins) { $0 >= max(confirmed, sends.arrived(one.ref)) }
+                .transition(.identity)
         case .ended(let failure):
-            ended(one, words: words, look: look, failure: failure)
+            // In the place of the bubbles that were going, at once: they never blink.
+            ended(one, words: words, look: look, failure: failure).transition(.identity)
         }
     }
 
