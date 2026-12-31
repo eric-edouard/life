@@ -18,7 +18,6 @@ export const PluginCapability = z.enum([
   "annotations",
   "chat",
   "events",
-  "live_voice",
   "payments",
   "pill",
   "source",
@@ -113,7 +112,7 @@ export const PluginSettingFieldSchema = z
       .regex(/^[a-z][a-zA-Z0-9_]{0,39}$/)
       .refine((k) => !FORBIDDEN_KEYS.has(k), "reserved setting key"),
     label: z.string().min(1).max(80),
-    type: z.enum(["boolean", "choice", "number", "string", "voice"]),
+    type: z.enum(["boolean", "choice", "number", "string"]),
   })
   .strict()
   .refine(
@@ -127,8 +126,7 @@ export const PluginSettingFieldSchema = z
     }
     if (f.type === "boolean") return typeof f.default === "boolean";
     if (f.type === "number") return typeof f.default === "number";
-    if (f.type === "string" || f.type === "voice")
-      return typeof f.default === "string";
+    if (f.type === "string") return typeof f.default === "string";
     return (
       typeof f.default === "string" && (f.choices?.includes(f.default) ?? false)
     );
@@ -226,23 +224,6 @@ export const PluginManifest = z
   .refine(
     (m) => m.capabilities.includes("chat") === !!m.chat,
     "Declare chat together with its capability."
-  )
-  .refine(
-    (m) =>
-      !m.capabilities.includes("live_voice") ||
-      (m.command !== undefined &&
-        m.chat === undefined &&
-        m.capabilities.every((c) => c === "live_voice") &&
-        (m.events === undefined || m.events.length === 0) &&
-        (m.permissions?.memoryRead === undefined ||
-          m.permissions.memoryRead.length === 0)),
-    "A live_voice plugin must have a command and declare no other capability, event or memory read."
-  )
-  .refine(
-    (m) =>
-      m.settings?.some((f) => f.type === "voice") !== true ||
-      m.capabilities.includes("live_voice"),
-    'A "voice" setting is allowed only on a live_voice plugin.'
   );
 
 export type PluginManifest = z.infer<typeof PluginManifest>;

@@ -343,7 +343,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   and soft ticks of the one he chose, and its keys: adding one checks it with its company first, and the first of a company
   picks its voice. A key is typed there and never shown again. The voice picker, with samples, holds every voice of the provider:
   the language first ("Any language" for those that speak them all), then women or men, pitch and place, each row titled
-  by how the voice sounds. A plugin's approval card shows its own tile, "Add Gemini Live?", its one line and what it
+  by how the voice sounds. A plugin's approval card shows its own tile, "Add Tide times?", its one line and what it
   receives, does and reaches in plain rows; in the chat it is one row, "New plugin". Settings includes a **Plugins** area
   listing each installed plugin with its icon and a manifest-driven page (switch and custom fields). With no key, or with Off
   chosen, no voice key, bar or tool appears.

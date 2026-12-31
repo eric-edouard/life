@@ -44,13 +44,6 @@ function isValidFieldValue(
   if (field.type === "string") {
     return typeof value === "string";
   }
-  if (field.type === "voice") {
-    return (
-      typeof value === "string" &&
-      value.trim().length > 0 &&
-      value.length <= 120
-    );
-  }
   return typeof value === "string" && (field.choices?.includes(value) ?? false);
 }
 
@@ -159,8 +152,7 @@ export interface PluginSettingRow {
     | { kind: "number" }
     | { kind: "pills" }
     | { kind: "switch" }
-    | { kind: "text" }
-    | { kind: "voice" };
+    | { kind: "text" };
   default: boolean | number | string | null;
   info: {
     default: string;
@@ -182,7 +174,6 @@ function controlForField(
   if (type === "boolean") return { kind: "switch" };
   if (type === "number") return { kind: "number" };
   if (type === "choice") return { kind: "pills" };
-  if (type === "voice") return { kind: "voice" };
   return { kind: "text" };
 }
 

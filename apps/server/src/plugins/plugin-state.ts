@@ -122,10 +122,6 @@ function changeEnabled(state: PluginState, id: string, enabled: boolean) {
 const locked = <T>(dir: string, run: () => T) =>
   withSyncLock(join(dir, "state.lock"), run);
 
-const isLiveVoicePlugin = (
-  plugin?: Pick<InstalledPluginInfo, "capabilities">
-) => plugin?.capabilities?.includes("live_voice") === true;
-
 function checkExclusiveSlots(
   dir: string,
   id: string,
@@ -139,30 +135,6 @@ function checkExclusiveSlots(
   ) {
     throw new Error("Turn off the other chat plugin first.");
   }
-  if (
-    isLiveVoicePlugin(current) &&
-    installed.some((p) => p.id !== id && p.enabled && isLiveVoicePlugin(p))
-  ) {
-    throw new Error("Turn off the other live voice plugin first.");
-  }
-}
-
-/** Returns the enabled `live_voice` plugin without starting it, or `undefined`. */
-export function findEnabledLiveVoicePlugin(
-  dir = defaultPluginsDir()
-): (InstalledPluginInfo & { id: string; name: string }) | undefined {
-  for (const p of listInstalledPlugins(dir)) {
-    if (
-      p.error === undefined &&
-      p.id !== undefined &&
-      p.name !== undefined &&
-      p.enabled &&
-      isLiveVoicePlugin(p)
-    ) {
-      return { ...p, id: p.id, name: p.name };
-    }
-  }
-  return undefined;
 }
 
 export function setPluginEnabled(

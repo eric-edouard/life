@@ -7,7 +7,6 @@ export const PLUGIN_FACT_ICONS = [
   "chat",
   "computer",
   "memory",
-  "microphone",
   "money",
   "network",
   "tool",

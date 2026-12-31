@@ -1176,26 +1176,6 @@ if (req.method === "tools.call") return reply(req.id, "ok");
       })
     ).toThrow("undeclared capability: payments");
 
-    // live_voice alone is allowed (and skipped before usual registration); mixed is refused.
-    const liveVoiceRoot = makeTempDir();
-    writePlugin(
-      liveVoiceRoot,
-      "voice-only",
-      { ...base, capabilities: ["live_voice"], id: "voice-only" },
-      "server.mjs",
-      `throw new Error("must not execute");`
-    );
-    expect(await loadPlugins(liveVoiceRoot)).toEqual({
-      loaded: ["voice-only"],
-      skipped: [],
-    });
-    expect(
-      PluginManifest.safeParse({
-        ...base,
-        capabilities: ["live_voice", "tools"],
-      }).success
-    ).toBe(false);
-
     // chat with its block is allowed; without its block or without the capability is refused.
     const chatBlock = {
       model: "example-model",

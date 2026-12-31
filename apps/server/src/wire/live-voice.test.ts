@@ -79,11 +79,11 @@ test("live-voice wire schemas match the phone fixtures", () => {
 
   const plugin = SettingsPlugin.parse({
     appearance: { accent: ACCENT, symbol: "wave" },
-    description: "Talk with Life out loud using Google Gemini.",
-    id: "gemini-live",
+    description: "Shows the tides near you.",
+    id: "tide-times",
     isEnabled: true,
     isPendingApproval: false,
-    name: "Gemini Live",
+    name: "Tide times",
   });
   expectWire("settings_plugin", plugin);
 });

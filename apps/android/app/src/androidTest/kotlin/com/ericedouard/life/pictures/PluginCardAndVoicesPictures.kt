@@ -16,18 +16,18 @@ import org.junit.Test
  * Plugin approval card (chat row, full screen, answered row) and filterable voice list
  * (Any language, French with a filter, Language page, empty result) in light, dark, and large text.
  */
-class LiveVoicePluginCardPictures : Pictures() {
+class PluginCardAndVoicesPictures : Pictures() {
 
     @Test fun chatRow() = picture(
         "plugin-card-chat-row",
         "Plugin approval card in the Life chat",
-        "Plugin tile with wave symbol and accent, Gemini Live, New plugin, Review verb pill, no raw context.",
+        "Plugin tile with wave symbol and accent, Tide times, New plugin, Review verb pill, no raw context.",
         Light,
         Dark,
         LargeText,
         life = { withPluginCard(settled = false) },
     ) {
-        see("Gemini Live")
+        see("Tide times")
         see("New plugin")
         see("Review")
     }
@@ -35,17 +35,17 @@ class LiveVoicePluginCardPictures : Pictures() {
     @Test fun fullCard() = picture(
         "plugin-card-full",
         "Plugin approval card full screen",
-        "Large wave tile, Add Gemini Live? headline, description, four plain fact rows including Runs on your computer, Add plugin and Don't add.",
+        "Large wave tile, Add Tide times? headline, description, four plain fact rows including Runs on your computer, Add plugin and Don't add.",
         Light,
         Dark,
         LargeText,
         life = { withPluginCard(settled = false) },
     ) {
-        see("Gemini Live")
+        see("Tide times")
         tap("Review")
-        see("Add Gemini Live?")
-        see("Talk with Life out loud.")
-        see("Hears you")
+        see("Add Tide times?")
+        see("Shows the tides near you.")
+        see("Gives Life new tools")
         see("Runs on your computer")
         see("Add plugin")
         see("Don’t add")
@@ -54,18 +54,18 @@ class LiveVoicePluginCardPictures : Pictures() {
     @Test fun answeredRow() = picture(
         "plugin-card-answered-row",
         "Settled plugin approval row in the Life chat",
-        "Plugin tile, Gemini Live, calm tick and Added in the row.",
+        "Plugin tile, Tide times, calm tick and Added in the row.",
         Light,
         Dark,
         LargeText,
         life = { withPluginCard(settled = true) },
     ) {
-        see("Gemini Live")
+        see("Tide times")
         see("Added")
     }
 
     @Test fun voiceListAnyLanguage() = at(
-        "plugin-voices-any",
+        "live-voice-voices-any",
         "Voice list on Any language",
         "Language button showing Any language and count, horizontal filter chips, play buttons, named voices with subtitles, tick on Aoede.",
         place = "pendant/live-voice",
@@ -83,7 +83,7 @@ class LiveVoicePluginCardPictures : Pictures() {
     }
 
     @Test fun voiceListFrenchFiltered() = at(
-        "plugin-voices-french-filtered",
+        "live-voice-voices-french-filtered",
         "Voice list on French with a filter on",
         "French selected with Women chip active, showing filtered French voices with age and place subtitles.",
         place = "pendant/live-voice",
@@ -105,7 +105,7 @@ class LiveVoicePluginCardPictures : Pictures() {
     }
 
     @Test fun languagePage() = at(
-        "plugin-voices-languages",
+        "live-voice-voices-languages",
         "Voice picker Language page",
         "Language page with Any language first and Best if you switch languages, then languages with counts.",
         place = "pendant/live-voice",
@@ -125,7 +125,7 @@ class LiveVoicePluginCardPictures : Pictures() {
     }
 
     @Test fun emptyResult() = at(
-        "plugin-voices-empty",
+        "live-voice-voices-empty",
         "Voice list empty result",
         "Empty state in French saying No voice like that in French with Clear filters button.",
         place = "pendant/live-voice",
@@ -147,10 +147,10 @@ class LiveVoicePluginCardPictures : Pictures() {
 
     private fun withPluginCard(settled: Boolean): MadeUpLife {
         val pluginJson = buildJsonObject {
-            put("id", "gemini-live")
-            put("name", "Gemini Live")
+            put("id", "tide-times")
+            put("name", "Tide times")
             put("asks", "add")
-            put("description", "Talk with Life out loud.")
+            put("description", "Shows the tides near you.")
             put(
                 "appearance",
                 buildJsonObject {
@@ -163,23 +163,21 @@ class LiveVoicePluginCardPictures : Pictures() {
                 buildJsonArray {
                     add(
                         buildJsonObject {
-                            put("icon", "microphone")
-                            put("title", "Hears you")
-                            put("detail", "Only while you talk with it")
+                            put("icon", "tool")
+                            put("title", "Gives Life new tools")
                         },
                     )
                     add(
                         buildJsonObject {
                             put("icon", "chat")
-                            put("title", "Sees your Life chat")
-                            put("detail", "Recent messages, and names close to one you say")
+                            put("title", "Adds a chat")
+                            put("detail", "Your messages, and the context you choose")
                         },
                     )
                     add(
                         buildJsonObject {
                             put("icon", "network")
-                            put("title", "Sends this to Google")
-                            put("detail", "With your own key")
+                            put("title", "Connects to tides.example.com")
                         },
                     )
                     add(
@@ -204,11 +202,11 @@ class LiveVoicePluginCardPictures : Pictures() {
         )
 
         val baseCard = MadeUpDay.card(
-            ref = "dec_plugin_gemini",
+            ref = "dec_plugin_tides",
             at = "09:35",
-            title = "Add Gemini Live",
-            question = "Add Gemini Live?",
-            context = "plugin:gemini-live permissions:live_voice,network:generativelanguage.googleapis.com",
+            title = "Add Tide times",
+            question = "Add Tide times?",
+            context = "plugin:tide-times permissions:tools,network:tides.example.com",
             options = options,
             recommended = "allow",
             more = buildJsonObject { put("plugin", pluginJson) },
@@ -236,7 +234,7 @@ class LiveVoicePluginCardPictures : Pictures() {
 
         val thread = MadeUpDay.thread(
             listOf(
-                MadeUpDay.turn(1, "09:34", "Install the Gemini Live plugin", null),
+                MadeUpDay.turn(1, "09:34", "Install the Tide times plugin", null),
                 cardItem,
             ),
         )

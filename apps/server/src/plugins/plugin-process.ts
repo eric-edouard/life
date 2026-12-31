@@ -185,38 +185,8 @@ function formatRpcError(error: unknown): string {
 
 const MAX_STDOUT_BUFFER = 16 * 1024 * 1024;
 const MAX_CONCURRENT_HOST_CALLS = 4;
-const MAX_CONCURRENT_ASK_LIFE = 3;
 const DEFAULT_BACKOFF_BASE_MS = 500;
 const MAX_BACKOFF_MS = 30_000;
-
-const LIVE_VOICE_NOTIFICATIONS = new Set([
-  "liveVoice.ended",
-  "liveVoice.exchanged",
-  "liveVoice.heard",
-  "liveVoice.interrupted",
-  "liveVoice.said",
-  "liveVoice.sound",
-]);
-
-export interface LiveVoiceProcessCallbacks {
-  onAskLife: (params: unknown) => Promise<unknown>;
-  onExit: (reason: string) => void;
-  onLookUpName: (params: unknown) => Promise<unknown>;
-  onNotification: (method: string, params: unknown) => void;
-}
-
-export interface LiveVoiceProcessHandle extends SubprocessHandle {
-  call: (
-    method: string,
-    params?: unknown,
-    timeoutMs?: number
-  ) => Promise<unknown>;
-  notify: (
-    method: string,
-    params?: unknown,
-    timeoutMs?: number
-  ) => Promise<void>;
-}
 
 class PluginProcess implements SubprocessHandle {
   private backoffUntilMs = 0;
@@ -229,14 +199,11 @@ class PluginProcess implements SubprocessHandle {
   private readonly env: Record<string, string | undefined>;
   private readonly id: string;
   private readonly installId?: string;
-  private inFlightAskLife = 0;
   pillBlock: PluginPillBlock | null = null;
   private inFlightHostCalls = 0;
   private readonly initParams: unknown;
   private initPromise: Promise<unknown> | null = null;
   private closed = false;
-  private exitNotified = false;
-  private readonly liveVoice: LiveVoiceProcessCallbacks | undefined;
   private nextId = 1;
   private readonly pending = new Map<number, PendingCall>();
   private readonly permissions: PluginPermissions | undefined;
@@ -257,8 +224,7 @@ class PluginProcess implements SubprocessHandle {
     capabilities: readonly PluginCapability[] | undefined,
     dataRoot: string,
     installId?: string,
-    runDir?: string,
-    liveVoice?: LiveVoiceProcessCallbacks
+    runDir?: string
   ) {
     this.id = id;
     this.installId = installId;
@@ -272,7 +238,6 @@ class PluginProcess implements SubprocessHandle {
     this.capabilities = capabilities;
     this.dataRoot = dataRoot;
     this.runDir = runDir;
-    this.liveVoice = liveVoice;
   }
 
   private recordCrash(): void {
@@ -341,7 +306,6 @@ class PluginProcess implements SubprocessHandle {
     groupedChildren.set(proc.pid, undefined);
     parentPort?.postMessage({ groupedChild: proc.pid, started: true }, []);
     this.proc = proc;
-    this.inFlightAskLife = 0;
     this.inFlightHostCalls = 0;
     void proc.exited.then(() => {
       if (this.proc === proc)
@@ -398,38 +362,6 @@ class PluginProcess implements SubprocessHandle {
     if (this.proc !== proc || this.closed) {
       return;
     }
-    if (method === "host.askLife" && this.liveVoice !== undefined) {
-      if (this.inFlightAskLife >= MAX_CONCURRENT_ASK_LIFE) {
-        reply({
-          error: {
-            code: -32_000,
-            message: "too many concurrent askLife requests",
-          },
-        });
-        return;
-      }
-      this.inFlightAskLife += 1;
-      try {
-        const result = await this.liveVoice.onAskLife(params);
-        reply({ result });
-      } catch (error) {
-        if (error instanceof PluginHostRpcError) {
-          reply({ error: { code: error.code, message: error.message } });
-        } else {
-          reply({
-            error: {
-              code: -32_603,
-              message: error instanceof Error ? error.message : String(error),
-            },
-          });
-        }
-      } finally {
-        if (this.proc === proc) {
-          this.inFlightAskLife = Math.max(0, this.inFlightAskLife - 1);
-        }
-      }
-      return;
-    }
     if (this.inFlightHostCalls >= MAX_CONCURRENT_HOST_CALLS) {
       reply({
         error: {
@@ -444,10 +376,6 @@ class PluginProcess implements SubprocessHandle {
       if (method === "host.setPillBlock") {
         this.pillBlock = parsePillUpdate(this.capabilities, params);
         reply({ result: { ok: true } });
-        return;
-      }
-      if (method === "host.lookUpName" && this.liveVoice !== undefined) {
-        reply({ result: await this.liveVoice.onLookUpName(params) });
         return;
       }
       const result = await dispatchPluginHostCall(
@@ -508,15 +436,6 @@ class PluginProcess implements SubprocessHandle {
         parsed.method,
         parsed.params
       );
-      return;
-    }
-    if (
-      typeof parsed.method === "string" &&
-      parsed.id === undefined &&
-      this.liveVoice !== undefined &&
-      LIVE_VOICE_NOTIFICATIONS.has(parsed.method)
-    ) {
-      this.liveVoice.onNotification(parsed.method, parsed.params);
       return;
     }
     if (typeof parsed.id !== "number") {
@@ -598,52 +517,6 @@ class PluginProcess implements SubprocessHandle {
     if (proc !== null) {
       if (groupedChildren.has(proc.pid))
         stopGroupedChild(proc, () => forgetChild(proc.pid));
-    }
-    if (this.liveVoice !== undefined && !this.exitNotified) {
-      this.exitNotified = true;
-      this.liveVoice.onExit(reason);
-    }
-  }
-
-  async notify(
-    method: string,
-    params?: unknown,
-    timeoutMs?: number
-  ): Promise<void> {
-    let proc: Bun.Subprocess<"pipe", "pipe", "ignore">;
-    if (this.liveVoice !== undefined) {
-      this.checkAuthority();
-      if (this.proc === null || this.proc.exitCode !== null) {
-        throw new Error(`plugin "${this.id}" is not running`);
-      }
-      proc = this.proc;
-    } else {
-      proc = this.ensureStarted();
-    }
-    const payload = `${JSON.stringify({
-      jsonrpc: "2.0",
-      method,
-      ...(params === undefined ? {} : { params }),
-    })}\n`;
-    const writePromise = this.writeLine(proc, payload);
-    if (timeoutMs === undefined) {
-      await writePromise;
-      return;
-    }
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      await Promise.race([
-        writePromise,
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(() => {
-            const reason = `plugin "${this.id}" stdin stalled for ${timeoutMs}ms on "${method}"`;
-            this.killCurrent(reason);
-            reject(new Error(reason));
-          }, timeoutMs);
-        }),
-      ]);
-    } finally {
-      if (timer !== undefined) clearTimeout(timer);
     }
   }
 
@@ -852,112 +725,6 @@ function prepareRunDir(
       ? [join(runDir, rel), ...rest]
       : [...resolvedCmd];
   return { cmd, cwd: runDir, runDir };
-}
-
-/**
- * Spawns one isolated subprocess for a live voice conversation, runs `initialize`,
- * and returns a handle supporting notifications, `host.askLife` and `host.lookUpName`.
- */
-export async function startLiveVoiceProcess(
-  manifest: PluginManifest,
-  realPluginDir: string,
-  dataDir: string,
-  settings: Record<string, unknown>,
-  installId: string | undefined,
-  secrets: Record<string, string>,
-  callbacks: LiveVoiceProcessCallbacks,
-  timeoutMs?: number
-): Promise<LiveVoiceProcessHandle> {
-  if (!manifest.command) throw new Error("This plugin has no command.");
-  const resolvedCmd = resolveCommand(manifest.command, realPluginDir);
-  const { cmd, cwd, runDir } = prepareRunDir(
-    manifest.id,
-    realPluginDir,
-    resolvedCmd
-  );
-  const env = buildPluginEnv(manifest, dataDir, secrets);
-  const proc = new PluginProcess(
-    manifest.id,
-    cmd,
-    cwd,
-    dirname(realPluginDir),
-    env,
-    manifest.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-    {
-      dataDir: manifest.permissions?.dataDir === false ? null : dataDir,
-      id: manifest.id,
-      settings,
-    },
-    manifest.permissions,
-    manifest.capabilities,
-    dirname(dataDir),
-    installId,
-    runDir,
-    callbacks
-  );
-  try {
-    const init = await proc.initialize(timeoutMs);
-    if (!isObject(init) || init.id !== manifest.id) {
-      throw new Error(
-        `plugin initialize id does not match manifest id "${manifest.id}"`
-      );
-    }
-    return proc;
-  } catch (error) {
-    proc.close();
-    throw error;
-  }
-}
-
-/** Spawns a short-lived process for one `liveVoice.voices` or `liveVoice.sample` call and always closes it. */
-export async function runLiveVoiceShortCall(
-  manifest: PluginManifest,
-  realPluginDir: string,
-  dataDir: string,
-  settings: Record<string, unknown>,
-  installId: string | undefined,
-  secrets: Record<string, string>,
-  method: "liveVoice.voices" | "liveVoice.sample",
-  params: Record<string, unknown>,
-  timeoutMs = 15_000
-): Promise<unknown> {
-  if (!manifest.command) throw new Error("This plugin has no command.");
-  const resolvedCmd = resolveCommand(manifest.command, realPluginDir);
-  const { cmd, cwd, runDir } = prepareRunDir(
-    manifest.id,
-    realPluginDir,
-    resolvedCmd
-  );
-  const env = buildPluginEnv(manifest, dataDir, secrets);
-  const proc = new PluginProcess(
-    manifest.id,
-    cmd,
-    cwd,
-    dirname(realPluginDir),
-    env,
-    timeoutMs,
-    {
-      dataDir: manifest.permissions?.dataDir === false ? null : dataDir,
-      id: manifest.id,
-      settings,
-    },
-    manifest.permissions,
-    manifest.capabilities,
-    dirname(dataDir),
-    installId,
-    runDir
-  );
-  try {
-    const init = await proc.initialize(timeoutMs);
-    if (!isObject(init) || init.id !== manifest.id) {
-      throw new Error(
-        `plugin initialize id does not match manifest id "${manifest.id}"`
-      );
-    }
-    return await proc.call(method, params, timeoutMs);
-  } finally {
-    proc.close();
-  }
 }
 
 /**

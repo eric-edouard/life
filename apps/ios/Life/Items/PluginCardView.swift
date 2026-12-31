@@ -7,7 +7,6 @@ extension RequestForOwner.PluginCard.FactIcon {
     /// Life glyph for each plugin card fact icon; unknown icons fall back to a neutral info glyph.
     var glyphMark: Glyph.Mark {
         switch self {
-        case .microphone: .mic
         case .chat: .chat
         case .memory: .doc
         case .money: .card

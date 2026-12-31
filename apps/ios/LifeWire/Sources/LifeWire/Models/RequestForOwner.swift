@@ -698,7 +698,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
     /// Plain facts and appearance stamped by Life for a plugin approval card (`wire/plugin-card.ts`).
     public struct PluginCard: Decodable, Sendable, Equatable {
         public enum FactIcon: String, UnknownTolerant, Sendable, Equatable {
-            case chat, computer, memory, microphone, money, network, tool
+            case chat, computer, memory, money, network, tool
             case unknown
         }
 

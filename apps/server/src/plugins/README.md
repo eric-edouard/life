@@ -10,7 +10,6 @@ Each plugin lives in its own immediate subdirectory named after its `PluginId`:
 
 - `plugin.json` — manifest validated by `PluginManifest` (`contract.ts`): `{ id, name, capabilities }` (non-empty list of what the plugin does), optional `description` and `appearance`, and at least one of `command` or `chat`.
   - `chat` supplies the model host for one separate conversation. A chat alone starts no subprocess.
-  - `live_voice` supplies two-way spoken conversations with Life (`capabilities: ["live_voice"]` alone, no `events` or `memoryRead`, one enabled at a time). The loader never starts a `live_voice` plugin; the HTTP gateway spawns one subprocess per conversation and stops it at the end.
   - `command` — out-of-process stdio JSON-RPC 2.0 command argv (e.g. `["bun", "server.mjs"]`), with optional `permissions` (`dataDir`, informational `network` metadata such as `["api.example.com"]` — not OS-enforced, `secrets`) and `timeoutMs` (500–60,000 ms, default 10,000 ms).
 
 ## Status in the open top pill
@@ -58,8 +57,6 @@ Owner-only lifecycle commands (`plugin` write verbs are in `OWNER_WRITES`, refus
 ## Reference examples
 
 - [examples/plugins/github/README.md](../../../../examples/plugins/github/README.md) — zero-dependency subprocess plugin implementing `source`, `tools`, `actions`, and declarative `settings`.
-- [examples/plugins/gemini-live/README.md](../../../../examples/plugins/gemini-live/README.md) — zero-dependency Bun `live_voice` plugin using Google Gemini Live (`gemini-live-1`).
-- [examples/plugins/chatgpt-live/README.md](../../../../examples/plugins/chatgpt-live/README.md) — zero-dependency Bun `live_voice` plugin using OpenAI Realtime (`gpt-realtime-2.1`).
 
 ## Chat manifest
 

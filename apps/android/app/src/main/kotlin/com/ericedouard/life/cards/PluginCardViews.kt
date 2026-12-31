@@ -56,7 +56,6 @@ import com.ericedouard.life.ui.springPress
 
 /** Maps a plugin fact icon to a bundled drawable; unknown icons give a neutral glyph, never a failed card. */
 fun pluginFactIconDrawable(icon: PluginCard.Fact.Icon): Int = when (icon) {
-    PluginCard.Fact.Icon.MICROPHONE -> R.drawable.ic_mic
     PluginCard.Fact.Icon.CHAT -> R.drawable.ic_chat
     PluginCard.Fact.Icon.MEMORY -> R.drawable.ic_archive
     PluginCard.Fact.Icon.MONEY -> R.drawable.ic_doc
