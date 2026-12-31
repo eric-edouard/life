@@ -1,9 +1,8 @@
 import type { Database } from "bun:sqlite";
-import { join } from "node:path";
 
 import { MIN, realTime } from "../../core/clock";
 import { hostUpdateDirOf } from "../../core/host-update-dir";
-import { CHAT_CHANGES, LIFE_STATE_DIR } from "../../core/paths";
+import { CHAT_CHANGES } from "../../core/paths";
 import { settings } from "../../core/settings";
 import type { Settings } from "../../core/settings";
 import { readNetworkReachIssues } from "../../host/messaging/chat-changes";

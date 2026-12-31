@@ -112,12 +112,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Life's folder first: which role this Mac has, and all of Life's state, is inside it.
     private func openThenRun(_ origin: LaunchOrigin, reopens: Bool) {
+        // A later launch ends a Life that doesn't answer, and opening the folder may take longer than it waits.
+        RunningLife.listen(isQuitting: { [quitting] in quitting.isQuitting }) { [weak self] ask in
+            guard let self, ask.showsLife else { return }
+            if isRunning { showLife() } else { NSApp.activate() }
+        }
         guard !LifeStorage.live.isReady else {
             run(origin, reopens: reopens)
             return
         }
         Task {
-            guard await StorageOpening.open() else {
+            guard await StorageOpening.shared.open() else {
                 NSApp.terminate(nil)
                 return
             }
@@ -130,9 +135,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         isRunning = true
         syncActivationPolicy(showsNativeWindow: false)
         NSApp.disableRelaunchOnLogin()
-        RunningLife.listen(isQuitting: { [quitting] in quitting.isQuitting }) { [weak self] ask in
-            if ask.showsLife { self?.showLife() }
-        }
+        StorageOpening.shared.isOpen = true
         SetupWindow.openAfterSetup = { [weak self] in await self?.openOrFocusApp() == true }
         supervisor.onBecomingHost = { [weak self] in self?.activateHostWiring() }
         role.start(
@@ -297,6 +300,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func showLife() {
+        guard isRunning else { return }
         if SetupWindow.focus() || SetupWindow.showUnsavedKey(supervisor: supervisor) { return }
         isGuessing = role == .host && supervisor.info == nil
         if role == .host, needsSetup { showSetup() } else { openClientOrWindow() }

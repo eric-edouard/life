@@ -6,7 +6,6 @@ import { z } from "zod";
 import { DAY, MIN, realTime, SECOND } from "../../core/clock";
 import { readJson, whileBusy, writeJson } from "../../core/files";
 import { hostUpdateDirOf } from "../../core/host-update-dir";
-import { LIFE_STATE_DIR } from "../../core/paths";
 import { isUpdateChecksAllowed } from "../health/update-checks-policy";
 
 const MAX_STATUS_BYTES = 16 * 1024;

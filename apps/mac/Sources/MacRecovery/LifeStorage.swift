@@ -45,8 +45,7 @@ public struct LifeStorage: Sendable {
     }
 
     public var volume: Volume? {
-        guard let volume = Files.read(Volume.self, volumeFile), UUID(uuidString: volume.uuid) != nil else { return nil }
-        return volume
+        Files.read(Volume.self, volumeFile).flatMap { UUID(uuidString: $0.uuid) }.map { Volume(uuid: $0.uuidString) }
     }
 
     /// Where the app, the recovery watcher and the server (`hostUpdateDirOf`) meet for an update.
@@ -77,7 +76,7 @@ public struct LifeStorage: Sendable {
 
     /// Opens the volume at Life's folder. Nothing may read or write there before this returns.
     public func open(
-        key: () -> String?, disks: Disks = Self.diskutil, mounted: (() -> String?)? = nil, tries: Int = 5
+        key: () -> String?, disks: Disks = Self.diskutil, mounted: (() -> String?)? = nil, tries: Int = 1
     ) -> Result<Void, Problem> {
         guard isEncrypted else { return .success(()) }
         guard let uuid = volume?.uuid else { return .failure(.unreadable) }
@@ -108,7 +107,7 @@ public struct LifeStorage: Sendable {
         }
     }
 
-    /// Ended after two minutes: a disk that never answers must not hold Life's start for good.
+    /// Ended after 30 seconds, where an open takes about two: a disk that never answers must not hold Life's start.
     public static let diskutil: Disks = { arguments, input in
         let process = Process()
         process.executableURL = URL(filePath: "/usr/sbin/diskutil")
@@ -122,8 +121,8 @@ public struct LifeStorage: Sendable {
             HelperRead.log(error)
             return (-1, Data())
         }
-        let limit = DispatchWorkItem { process.terminate() }
-        DispatchQueue.global().asyncAfter(deadline: .now() + 120, execute: limit)
+        let limit = DispatchWorkItem { kill(process.processIdentifier, SIGKILL) }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 30, execute: limit)
         defer { limit.cancel() }
         _ = fcntl(stdin.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
         do {
@@ -156,6 +155,8 @@ extension LifeStorage {
         guard Self.unseal(next, with: recoveryKey) == key, rename(next.path, sealedKey.path) == 0
         else { throw RecoveryError.unsafe }
     }
+
+    public var hasSealedKey: Bool { access(sealedKey.path, F_OK) == 0 }
 
     /// The volume's key, or nil when this isn't the recovery key it was sealed with.
     public func key(recoveredWith recoveryKey: String) -> String? { Self.unseal(sealedKey, with: recoveryKey) }

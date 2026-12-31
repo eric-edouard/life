@@ -7,7 +7,6 @@ import { z } from "zod";
 import { MIN, realTime, SECOND } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { hostUpdateDirOf } from "../../core/host-update-dir";
-import { LIFE_STATE_DIR } from "../../core/paths";
 import { readParkedState } from "../backups/move-lease";
 import { HEADERS, text } from "../connector/connector-http";
 import { isPairedOwnersApp, readPairedApps } from "../connector/oauth-store";
