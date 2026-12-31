@@ -476,10 +476,14 @@ const fetchOnSite = async (
 ): Promise<FetchedFile> => {
   await readNow(p, false);
   const redirectedTo = p.watchRedirect(url);
-  const answer = FetchedResult.safeParse(
-    await evaluate(p, fetchInPage(url, p.origin), true)
-  );
-  const elsewhere = redirectedTo();
+  let elsewhere: string | undefined;
+  let raw: unknown;
+  try {
+    raw = await evaluate(p, fetchInPage(url, p.origin), true);
+  } finally {
+    elsewhere = redirectedTo();
+  }
+  const answer = FetchedResult.safeParse(raw);
   if (elsewhere !== undefined) {
     return await fetchElsewhere(elsewhere);
   }
