@@ -1,10 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
 
 import { currentAssignmentOf } from "../../agent-service-reads/agent-service-read";
-import { LIFE_STATE_DIR } from "../../core/paths";
+import { setSettings } from "../../core/settings";
+import { writeLiveVoiceKeys } from "../../host/live-voice/setup";
 import { startsLiveVoiceOfStored } from "../../wire/main-session-wire";
 import { register } from "../assignments/assignment-writes";
 import { turnsIn } from "../main-session/main-session-turn-state";
@@ -16,39 +15,13 @@ import {
   setup,
 } from "../test-support/test-agent-service";
 
-const PLUGIN_ID = "test-live-voice-tool";
-const pluginsDir = join(LIFE_STATE_DIR, "plugins");
-const pluginDir = join(pluginsDir, PLUGIN_ID);
-const statePath = join(pluginsDir, "state.json");
-
-function writeVoicePluginState(enabled: boolean): void {
-  mkdirSync(pluginDir, { recursive: true });
-  writeFileSync(
-    join(pluginDir, "plugin.json"),
-    JSON.stringify({
-      capabilities: ["live_voice"],
-      command: ["bun", "index.mjs"],
-      id: PLUGIN_ID,
-      name: "Test Live Voice",
-    })
-  );
-  writeFileSync(join(pluginDir, "index.mjs"), "export default {};\n");
-  writeFileSync(
-    statePath,
-    JSON.stringify({
-      disabled: enabled ? [] : [PLUGIN_ID],
-      installs: { [PLUGIN_ID]: "inst-1" },
-    })
-  );
-}
-
 afterEach(() => {
-  rmSync(pluginDir, { force: true, recursive: true });
-  rmSync(statePath, { force: true });
+  writeLiveVoiceKeys({});
+  setSettings({ liveVoice: null });
 });
 
 describe("start_live_voice main session tool", () => {
-  test("isOffered tracks enabled live_voice plugin through the MCP tool list, requires his words of this turn, and records liveVoice act", async () => {
+  test("is offered while a voice is ready, also as keys and his choice change under a running session, requires his words of this turn, and records liveVoice act", async () => {
     const { agentService } = setup();
     const mainId = register(agentService, {
       brief: "Main session test",
@@ -59,15 +32,17 @@ describe("start_live_voice main session tool", () => {
     const listNames = async () =>
       (await listAgentTools(agentService, mainId)).map((t) => t.name);
 
-    // Not offered when no live_voice plugin is installed.
     expect(await listNames()).not.toContain("start_live_voice");
-
-    // Offered when enabled, hidden again when disabled.
-    writeVoicePluginState(true);
+    writeLiveVoiceKeys({ gemini: "made-up-gemini" });
     expect(await listNames()).toContain("start_live_voice");
-    writeVoicePluginState(false);
+    setSettings({ liveVoice: { provider: "off" } });
     expect(await listNames()).not.toContain("start_live_voice");
-    writeVoicePluginState(true);
+    setSettings({ liveVoice: { provider: "gemini" } });
+    expect(await listNames()).toContain("start_live_voice");
+    writeLiveVoiceKeys({});
+    expect(await listNames()).not.toContain("start_live_voice");
+    writeLiveVoiceKeys({ openai: "made-up-openai" });
+    setSettings({ liveVoice: { provider: "openai" } });
     expect(await listNames()).toContain("start_live_voice");
 
     const callStartLiveVoice = (said: string) =>
