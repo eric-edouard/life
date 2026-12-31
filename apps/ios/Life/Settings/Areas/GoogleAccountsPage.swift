@@ -89,7 +89,7 @@ private struct GoogleAccountsLook: View {
                 }
                 .buttonStyle(SpringPressStyle(pressedScale: 0.98))
                 Button("Sign in") { signIn(account.address, source) }
-                    .buttonStyle(.pill(.filled, size: .compact))
+                    .buttonStyle(.pill(.filled, size: .compact)).fixedSize()
                     .accessibilityLabel("Sign in to \(account.address)")
             }
             .padding(.vertical, Metrics.Spacing.s)
