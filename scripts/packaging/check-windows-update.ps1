@@ -683,7 +683,12 @@ if ($version -ne $expected) { throw "life.exe reports $version, not $expected" }
 Write-Host "N+1 runs and reports $version"
 
 if ($isRecovery) {
-  Wait-Until { (Read-Update).phase -eq 'updated' -and (Read-Update).current -eq $offeredVersion } 620 '90 seconds of stable replacement health'
+  # The phone reads `updated` once N+1 works. The watch and its way back go on until the journal says so too.
+  $backAt = Get-Date
+  Wait-Until { (Read-Update).phase -eq 'updated' -and (Read-Update).current -eq $offeredVersion } 620 'the phone to read updated'
+  Write-Host "The phone read updated $([int]((Get-Date) - $backAt).TotalSeconds) s after N+1 answered"
+  Wait-Until { (Read-Update 'transaction').phase -eq 'updated' } 620 '90 seconds of stable replacement health'
+  Write-Host "The health watch ended $([int]((Get-Date) - $backAt).TotalSeconds) s after N+1 answered"
   if (@(Get-ChildItem -Path "$updateDir/*/previous" -Directory).Count -ne 1) { throw 'Old copies of the app were left behind' }
 }
 # What N had survives: the paired app's grant, the settings and the data.
