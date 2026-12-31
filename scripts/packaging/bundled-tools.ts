@@ -29,7 +29,7 @@ import {
   SYNAPSE_SOURCE,
   SYNAPSE_VERSION,
 } from "@life/server/src/core/pinned";
-import { H264_ENCODER } from "@life/server/src/core/platform";
+import { H264_ENCODER, LOCAL_FILES_ONLY } from "@life/server/src/core/platform";
 import { allowlistEnv, exec, execOk } from "@life/server/src/core/proc";
 import { NETWORKS } from "@life/server/src/sources/shared/networks";
 
@@ -450,8 +450,13 @@ const FFMPEG_CONFIGURE = [
   ...["--enable-libopus", "--enable-videotoolbox", "--enable-zlib"],
 ];
 
-/** ffmpeg, from its pinned source, into `tools/bin`. Built once per source, configuration, macOS target, chip, C compiler and SDK. */
-export async function bundleFfmpeg(tools: string, cache: string, sign: Sign) {
+/** ffmpeg, from its pinned source, into `tools/bin`, and its licence with Opus's at `license`. Built once per source, configuration, macOS target, chip, C compiler and SDK. */
+export async function bundleFfmpeg(
+  tools: string,
+  license: string,
+  cache: string,
+  sign: Sign
+) {
   const key = digest(
     "sha256",
     JSON.stringify([
@@ -491,7 +496,7 @@ export async function bundleFfmpeg(tools: string, cache: string, sign: Sign) {
     const pkgConfig = join(partial, "pkg-config");
     await writeFile(
       pkgConfig,
-      '#!/bin/sh\n[ "$1" != --libs ] || echo "-lopus -lm"\n',
+      '#!/bin/sh\ncase "$*" in *opus*) ;; *) exit 1 ;; esac\n[ "$1" != --libs ] || echo "-lopus -lm"\n',
       { mode: 0o755 }
     );
     await make(
@@ -507,11 +512,15 @@ export async function bundleFfmpeg(tools: string, cache: string, sign: Sign) {
     const program = join(src, "ffmpeg");
     await checkMacOSMinimum(program);
     await checkConverts(program);
+    const licenses = [join(src, "COPYING.LGPLv2.1"), join(opus, "COPYING")];
+    const texts = await Promise.all(licenses.map((f) => readFile(f, "utf8")));
+    await writeFile(`${built}-LICENSE`, texts.join("\n\n"));
     await rename(program, built);
     await rm(partial, { force: true, recursive: true });
   }
   await mkdir(join(tools, "bin"), { recursive: true });
   await copyFile(built, join(tools, "bin", "ffmpeg"));
+  await copyFile(`${built}-LICENSE`, license);
   await sign(join(tools, "bin", "ffmpeg"));
 }
 
@@ -526,7 +535,15 @@ export async function checkConverts(ffmpeg: string) {
       "a.m4a"
     );
     await make(
-      ["-i", join(dir, "a.m4a"), "-c:a", "libopus", "-b:a", "32k"],
+      [
+        ...LOCAL_FILES_ONLY,
+        "-i",
+        join(dir, "a.m4a"),
+        "-c:a",
+        "libopus",
+        "-b:a",
+        "32k",
+      ],
       "a.ogg"
     );
     await make(
@@ -537,7 +554,15 @@ export async function checkConverts(ffmpeg: string) {
       "v.mp4"
     );
     await make(
-      ["-i", join(dir, "v.mp4"), "-frames:v", "1", "-c:v", "mjpeg"],
+      [
+        ...LOCAL_FILES_ONLY,
+        "-i",
+        join(dir, "v.mp4"),
+        "-frames:v",
+        "1",
+        "-c:v",
+        "mjpeg",
+      ],
       "v.jpg"
     );
   } finally {

@@ -503,7 +503,9 @@ await timedStep("browser loads a page", () =>
   })
 );
 
-await timedStep("ffmpeg", () => bundleFfmpeg(tools, BUILD_CACHE, sign));
+await timedStep("ffmpeg", () =>
+  bundleFfmpeg(tools, join(resources, "ffmpeg-LICENSE"), BUILD_CACHE, sign)
+);
 
 await timedStep("bridges", () =>
   bundleBridges(join(helpers, "bridges"), BUILD_CACHE, { sign })

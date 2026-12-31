@@ -324,6 +324,7 @@ export async function stageWindowsFfmpeg(
   const staging = join(app, ".ffmpeg-staging");
   const dest = join(app, "tools", "bin");
   const licenses = join(app, "licenses");
+  await rm(staging, { force: true, recursive: true });
   try {
     await unpack(FFMPEG_WINDOWS, staging);
     const [root] = await readdir(staging);

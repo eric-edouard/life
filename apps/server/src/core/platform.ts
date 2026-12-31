@@ -282,6 +282,9 @@ export const bundledBridge = (network: string) => {
 export const embeddedT3Dir = () =>
   process.env.LIFE_EMBEDDED_T3_DIR || undefined;
 
+/** ffmpeg's options before `-i`: a received file that names an address (a playlist) never makes it open one. */
+export const LOCAL_FILES_ONLY = ["-protocol_whitelist", "file"];
+
 /**
  * ffmpeg's H.264 encoder and its options here: one the ffmpeg Life ships has, which has no GPL part (libx264). On a Mac, macOS's
  * own, by software where there is no chip for it (a virtual Mac). Linux has no package and uses its distribution's.

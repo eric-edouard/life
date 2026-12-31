@@ -213,13 +213,14 @@ export async function toJpeg(
 ) {
   if (sips === null) {
     const made = await firstFrameInto(src, out, px, MIN);
-    if (made.code !== 0) {
+    const ok = made.code === 0 && !made.killed;
+    if (!ok) {
       log("file.read", {
         cmd: "ffmpeg",
         error: made.stderr.trim().slice(-200),
       });
     }
-    return made.code === 0;
+    return ok;
   }
   const made = await run([
     ...[sips, "-s", "format", "jpeg", "-Z", String(px), src],
