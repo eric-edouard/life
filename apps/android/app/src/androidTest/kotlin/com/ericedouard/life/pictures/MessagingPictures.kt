@@ -251,8 +251,8 @@ class MessagingPictures : Pictures() {
         see("Sending yours removes this draft")
     }
 
-    @Test fun ownMessageGoing() = overDraft("going", "His own message on its way on a slow connection: it stands in the draft's place, the draft and its row gone.", slowBy = 5_000) {
-        seeNo("I'll bring the wine")
+    @Test fun ownMessageGoing() = overDraft("going", "His own message on its way on a slow connection: it stands in the draft's place, the draft and its row gone.", slowBy = 8_000) {
+        seeGone("I'll bring the wine")
     }
 
     @Test fun ownMessageGoingInTheList() = overDraft("going-list", "Back in Messaging while his own message is on its way: no draft on the chat's row.", slowBy = 8_000) {
