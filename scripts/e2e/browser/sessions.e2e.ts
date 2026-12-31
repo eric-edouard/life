@@ -259,7 +259,7 @@ try {
   // Fill card, in the frame of another site inside the shop's page.
   await inTab(
     filled,
-    `void document.body.insertAdjacentHTML("beforeend", '<iframe src="${at("/card-form").replace("127.0.0.1", "localhost")}"></iframe>')`
+    `void document.body.insertAdjacentHTML("beforeend", '<iframe src="${at("/card-form").replace("localhost", "127.0.0.1")}"></iframe>')`
   );
   await Bun.sleep(1000);
   const Frames = z.object({
