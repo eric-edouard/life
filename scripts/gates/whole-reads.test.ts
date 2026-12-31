@@ -180,6 +180,9 @@ const BASELINE: Record<string, Record<string, number>> = {
   "apps/server/src/host/night:readLedger": {
     "apps/server/src/host/night/nightly.ts": 1,
   },
+  "apps/server/src/host/open-requests:agentQuestionsNow": {
+    "apps/server/src/host/open-requests/open-requests.ts": 1,
+  },
   "apps/server/src/host/settings:readLedger": {
     "apps/server/src/host/settings/setting-values.ts": 1,
   },

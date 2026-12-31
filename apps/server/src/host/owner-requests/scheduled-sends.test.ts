@@ -64,7 +64,8 @@ import {
   unscheduleWithResult,
 } from "./answer-result";
 import { DRAFT_FILES_DIR, sweepDraftFiles } from "./draft-files";
-import { pushFailedScheduledSend, SEEN } from "./owner-request-push";
+import { SEEN } from "./owner-request-push";
+import { pushFailedScheduledSend } from "./scheduled-sends";
 import {
   fireDueScheduledSends,
   MISSED_SCHEDULED_SEND,

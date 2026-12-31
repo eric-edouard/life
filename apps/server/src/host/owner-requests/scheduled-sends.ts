@@ -26,7 +26,7 @@ import type { People } from "../../memory/people/read-people";
 import { readPeople } from "../../memory/people/read-people";
 import type { notifyPhone } from "../../phone-push/voice-server-push";
 import { answerWithResult } from "./answer-result";
-import { pushFailedScheduledSend } from "./owner-request-push";
+import { pushFailedScheduledCard } from "./owner-request-push";
 
 // Scheduled sends (plan/2026-12-31-scheduled-sends.md, section A): code-only firing of approved cards whose `sendAt`
 // arrived, with no model running. Fires once per card within its 2 h window; past the window appends one durable
@@ -41,6 +41,21 @@ export const MISSED_SCHEDULED_SEND =
 
 /** When each failure's push may be tried again: what is owed is on the card (`firedSchedule`), so a restart loses none. */
 const nextPushAt = new Map<string, number>();
+
+/**
+ * Pushes a failed scheduled send once (`requestForOwner.new`, opaque `pushId` only), including owner-composed cards.
+ * Delegates the SEEN bookkeeping and phone push to `owner-request-push.ts` so the regular push path never reads typed cards.
+ */
+export async function pushFailedScheduledSend(
+  id: string,
+  now = clock(),
+  notify?: typeof notifyPhone
+): Promise<"not_accepted" | "not_owed" | "pushed"> {
+  const card = readSubmittedRequestById(id, now, {
+    includeOwnerComposedMessages: true,
+  });
+  return await pushFailedScheduledCard(card, id, now, notify);
+}
 
 /** Tells him scheduled card `id` did not go, once; tried again each minute until his phone's push is accepted. */
 async function pushFailure(id: string, now: Date, notify?: typeof notifyPhone) {

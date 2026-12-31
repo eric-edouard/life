@@ -147,6 +147,7 @@ test("only changeTodoItem writes his to-do list: it alone imports the backend, o
   expect(running(GOG_AUTH).sort()).toEqual([
     "apps/server/src/core/gog.ts",
     "apps/server/src/host/setup/connect-google.ts",
+    "apps/server/src/host/setup/google-accounts.ts",
   ]);
   // Google Contacts: read in one file.
   expect(running(GOG_CONTACTS)).toEqual([
@@ -435,6 +436,7 @@ test("his settings have one writer: setSettings is imported by the gate and the 
     "apps/server/src/host/owner-requests/answer-result.ts",
     "apps/server/src/host/settings/satellite-disconnect.ts",
     "apps/server/src/host/setup/connect-google.ts",
+    "apps/server/src/host/setup/google-accounts.ts",
     "apps/server/src/host/setup/setup-languages.ts",
     "apps/server/src/host/status/overview-controls.ts",
     "apps/server/src/host/windows/connect-whatsapp.ts",

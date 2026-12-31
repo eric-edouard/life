@@ -18,14 +18,14 @@ import {
   instructionsNow,
   isLiveOf,
   isPreferenceScope,
-  MAX_STANDING_SEND_DAYS,
+  onMattersNow,
   OwnerInstruction,
   predecessorsOf,
   readInstructions,
-  readOnMattersNow,
   standingRestraintsOf,
   withInstructionLock,
 } from "./instructions";
+import { readMergedInto } from "./matter-index-reads";
 import { applyRuleToOpenMatters } from "./rule-matches";
 
 // The one way an instruction of his comes in, whatever the door (the connector's and the main session's
@@ -33,6 +33,8 @@ import { applyRuleToOpenMatters } from "./rule-matches";
 // `instructions.ts` importing the rule's readers would close an import cycle. What it does to matters is passed in
 // (`matterOpsOf`): matters sit above the ledger.
 
+/** Most days ahead a `send-on-schedule` standing grant may run. */
+const MAX_STANDING_SEND_DAYS = 365;
 type Request = z.output<typeof InstructionRequest>;
 const STALE =
   "This preference changed. Refresh Preferences and check the current wording.";
@@ -68,7 +70,7 @@ const restoredSourceOf: (
   ) {
     throw notDone(STALE);
   }
-  const source = readOnMattersNow(saved, d);
+  const source = onMattersNow(saved, readMergedInto(d));
   if (
     source.text !== request.text ||
     source.scope !== request.scope ||

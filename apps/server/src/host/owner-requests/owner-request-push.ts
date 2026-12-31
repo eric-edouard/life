@@ -662,14 +662,12 @@ export const OWNER_REQUESTS_TRIGGER = {
  * `SEEN` so neither a repeat call nor a regular `pushNew` pass pushes it a second time. `not_accepted`: still owed (the
  * network is often not back yet when a computer wakes); owed for a day at most.
  */
-export async function pushFailedScheduledSend(
+export async function pushFailedScheduledCard(
+  card: ReturnType<typeof readSubmittedRequestById>,
   id: string,
   now = clock(),
   notify = notifyPhone
 ): Promise<"not_accepted" | "not_owed" | "pushed"> {
-  const card = readSubmittedRequestById(id, now, {
-    includeOwnerComposedMessages: true,
-  });
   if (
     !card ||
     card.state !== "open" ||

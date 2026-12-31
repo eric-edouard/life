@@ -84,7 +84,7 @@ const SEND_CONTROLS: ReadonlySet<unknown> = new Set<Effect>([
 ]);
 
 /** Most days ahead a `send-on-schedule` standing grant may run. */
-export const MAX_STANDING_SEND_DAYS = 365;
+const MAX_STANDING_SEND_DAYS = 365;
 
 /** Refuses a worker's write that sets, or touches in lines `ids`, what holds agents back: a send control, or his Approvals preference (`scope`). Those change through the main session or his own app. */
 export function refuseSendControl(
@@ -148,7 +148,7 @@ const ClockTimes = z
   .max(12);
 
 /** One chat (by channel and canonical key) that a `send-on-schedule` grant covers, with its resolved real name. */
-export const SendOnScheduleTarget = z
+const SendOnScheduleTarget = z
   .object({
     channel: z.string().min(1),
     chat: z.string().min(1),
@@ -412,7 +412,7 @@ export const instructionHistoryOf: (
 };
 
 /** `i` on the matters it names as they are now, after the deletions `d` (`onMattersNow` with `readMergedInto`). */
-export const readOnMattersNow = (
+const readOnMattersNow = (
   i: OwnerInstruction,
   d: Deletions
 ): OwnerInstruction => onMattersNow(i, readMergedInto(d));

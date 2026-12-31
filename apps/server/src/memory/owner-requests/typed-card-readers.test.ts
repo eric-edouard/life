@@ -15,6 +15,8 @@ const KEEPERS: Record<string, string> = {
     "his answer's proof, and an open typed card's check",
   "host/owner-requests/answer-undo.ts": "his Undo of a sent typed card",
   "host/owner-requests/draft-files.ts": "the sweep keeps a typed card's files",
+  "host/owner-requests/scheduled-sends.ts":
+    "fires due scheduled sends and pushes failures (his typed cards too)",
   "host/life-thread/life-thread-items.ts":
     "his own message in place of the draft it withdrew, on his own apps' thread alone",
   "host/messaging/chat-changes.ts": "the chat page's draft (his own Not sent)",
