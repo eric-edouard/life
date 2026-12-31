@@ -75,7 +75,10 @@ test("an agent on this computer brings a file, kept once under its name", async 
 });
 
 test("an app or a connected assistant names a sound, never a file", async () => {
-  expect(await refusalOf(wav("mine.wav", 1), AWAY)).toContain("no sound");
+  // An assistant elsewhere learns who can add one, and never tries the file again.
+  expect(await refusalOf(wav("mine.wav", 1), AWAY)).toMatch(
+    /no sound ".*mine\.wav"\. Sounds: default, .*Marimba.*ask_life/
+  );
   expect(await refusalOf("Trumpet")).toMatch(
     /no sound "Trumpet"\. Sounds: default, .*Marimba.*absolute path/
   );
