@@ -409,6 +409,17 @@ test("non-production-diff-runs-gate-tests: gate code runs lint, types and its te
   expect(
     Object.keys(nonProduction([".github/ISSUE_TEMPLATE/help.md"])).sort()
   ).toStrictEqual(["scrub"]);
+  for (const file of [
+    "SECURITY.md",
+    "PRIVACYANDSECURITY.md",
+    "docs/SECURITY.md",
+  ]) {
+    const checks = nonProduction([file]);
+    expect(checks["what leaves"]).toStrictEqual(["what leaves"]);
+    expect(checks["tool tests"]).toContain(
+      "./scripts/gates/instructions-paths.test.ts"
+    );
+  }
   const gate = nonProduction([
     "scripts/e2e/x.ts",
     "scripts/e2e/gone.ts",
