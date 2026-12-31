@@ -418,6 +418,23 @@ class ChatSendsTest {
         chats.forget()
     }
 
+    @Test fun aChatLetGoOfHidesNoDraft() = runBlocking {
+        val door = FakeDoor()
+        val chats = Chats(api = { null }, sendDoor = door, keptByPerson = { false })
+        val target = ChatTarget(chat = ben.description)
+        chats.page(target).close()
+        val sending = async { chats.sends(target).send(card("On my way"), over = setOf("dec_draft")) }
+        while (door.calls.isEmpty()) yield()
+        door.endNext(ChatAnswerEnd.Answered("dec_1", sent()))
+        sending.await()
+        assertEquals("until a read of the page", setOf("dec_draft"), chats.replacedDrafts)
+
+        for (i in 1..12) chats.page(ChatTarget(chat = "chat:whatsapp|idle-$i")).close()
+        assertFalse(chats.isHeldInMemory(target))
+        assertEquals("nothing is left to show it again", emptySet<String>(), chats.replacedDrafts)
+        chats.forget()
+    }
+
     @Test fun humanizeRefusalMapsSchemaJargonAndClearsCleanly() = runBlocking {
         val seen = ChatSends.humanizeRefusal("Not asked: no `seenUpTo`: a new message names the newest one his phone showed.", "Ben")
         assertEquals("Couldn’t send to Ben", seen.title)

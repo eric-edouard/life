@@ -391,6 +391,12 @@ test("own-message-over-draft: a draft his own message took the place of says so 
   });
   await expectOwn({ words: null });
   gone.mockRestore();
+  // It landed after all and he deleted it: Life never had its id, so any deletion since hides the words.
+  const since = spyOn(corrections, "hasDeletedSince").mockReturnValue(true);
+  await expectOwn({ isSent: false, words: null });
+  since.mockReturnValue(false);
+  await expectOwn({ isSent: false, words });
+  since.mockRestore();
 
   // Written in the network's own app: Life knows when, and has no words to show here.
   rmSync(OWNER_REQUESTS, { force: true });

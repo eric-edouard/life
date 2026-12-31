@@ -322,6 +322,7 @@ class Chats(
                 pages -= it.target
                 chatSends -= it.target
             }
+        readReplacedDrafts()
         return page
     }
 
@@ -363,8 +364,12 @@ class Chats(
             isLifeReachable = { !isOutOfReach() },
             sameSecond = { ref -> ChatComposerRules.sameSecondOf(ref, heldPage(target)?.messages.orEmpty()) },
         ).also { sends ->
-            sends.onReplaced = { replacedDrafts = chatSends.values.flatMapTo(mutableSetOf()) { it.replaced } }
+            sends.onReplaced = ::readReplacedDrafts
         }
+    }
+
+    private fun readReplacedDrafts() {
+        replacedDrafts = chatSends.values.flatMapTo(mutableSetOf()) { it.replaced }
     }
 
     internal fun isHeldInMemory(target: ChatTarget): Boolean = target in pages

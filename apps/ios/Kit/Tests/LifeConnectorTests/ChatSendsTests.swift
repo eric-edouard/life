@@ -162,11 +162,13 @@ private typealias Flag = Box<Bool>
 }
 
 /// The same: some of it went, or may have, so Life withdrew the draft and its Send never comes back.
-@Test(arguments: [true, false]) @MainActor func aDraftStaysOutWhenHisOwnMessageMayHaveGone(isPartly: Bool) async throws {
+@Test(arguments: [true, false]) @MainActor func aDraftStaysOutWhenHisOwnMessageMayHaveGone(isPartly: Bool) async throws
+{
     let entry = Entry()
     let sends = sends(entry)
     let going = Task { await sends.send(card("On my way", "Five minutes"), over: ["dec_draft"]) }
-    var failure = ActionFailure(reason: "It wasn’t confirmed", retry: isPartly ? .allowed : .no, mayHaveHappened: !isPartly)
+    var failure = ActionFailure(
+        reason: "It wasn’t confirmed", retry: isPartly ? .allowed : .no, mayHaveHappened: !isPartly)
     if isPartly { failure.stopped = try result("answer_request_for_owner_stopped").stopped }
     let end: ActionState<ActionProof> = .failed(failure, steps: [])
     await entry.end(.answered(ref: "dec_1", end))
@@ -658,6 +660,24 @@ private func agentDraft(
     }
     #expect(await store.answerSend(.typed(card("Hi")), in: page) == .outOfReach)
     #expect(answers.value == 0)
+}
+
+/// Regression case `own-message-over-draft`: a chat let go of before its page was read again hides its draft no longer.
+@Test @MainActor func aChatLetGoOfHidesNoDraft() async throws {
+    let life = FakeLife()
+    life.typedAnswer = { _ in try wireText("life/submit_request_for_owner_typed.json") }
+    let store = await messaging(life, outOfReach: Flag(false))
+    let end = try sent()
+    store.answer = { _, _ in end }
+    await store.sends(page).send(card("On my way"), over: ["dec_draft"])
+    #expect(store.replacedDrafts == ["dec_draft"])
+    store.closePages(notIn: [])
+    for n in 0...MessagingStore.maxClosedChats {
+        let other = try #require(ChatRef("chat:whatsapp|idle-\(n)"))
+        _ = store.page(.chat(other))
+    }
+    for _ in 0..<1000 where !store.replacedDrafts.isEmpty { await Task.yield() }
+    #expect(store.replacedDrafts.isEmpty, "nothing is left to show it again")
 }
 
 /// Pick P6: the chat's network down mutes only what touches it. "Don't send" and "Later" still answer while Life is in

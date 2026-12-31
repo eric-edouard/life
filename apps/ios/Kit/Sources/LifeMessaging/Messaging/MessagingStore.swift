@@ -467,8 +467,10 @@ public final class MessagingStore {
         let closed = recentChats.filter { pages[$0]?.isOpen != true && chatSends[$0]?.hasUnfinishedWork != true }
         for target in closed.dropLast(Self.maxClosedChats) {
             pages.removeValue(forKey: target)
-            chatSends.removeValue(forKey: target)
+            let sends = chatSends.removeValue(forKey: target)
             recentChats.removeAll { $0 == target }
+            // After this pass: a view's body may have opened the chat that pushed this one out.
+            if sends?.replaced.isEmpty == false { Task { [weak self] in self?.readReplacedDrafts() } }
         }
     }
 

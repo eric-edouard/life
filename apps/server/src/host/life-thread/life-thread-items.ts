@@ -88,14 +88,16 @@ export function readOwnMessagesOf(
     const own = typed.get(withdrawn?.replacedBy ?? "");
     if (own?.send && own.draft) {
       const { isTraced, refs } = readSentRefsOf(own);
+      const isSent = own.send.kind === "sent";
+      // One that may have gone names no message, or only its first ones: what landed since can't be told.
       const isGone =
         isHiddenByDeletion(gone, own) ||
         refs.some((r) => gone.has(r)) ||
-        (!isTraced && hasDeletedSince(new Date(own.send.at)));
+        (!(isTraced && isSent) && hasDeletedSince(new Date(own.send.at)));
       const words = bubblesOf(own.draft).filter((b) => b.trim() !== "");
       found.set(id, {
         at: own.send.at,
-        isSent: own.send.kind === "sent",
+        isSent,
         words: isGone || words.length === 0 ? null : words,
       });
     } else if (withdrawn?.answeredInChatAt !== undefined) {
