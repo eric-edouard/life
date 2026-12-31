@@ -13,6 +13,7 @@ His rulings, 31 December 2026:
 
 - "we have life vault already which should be the main entry point and if not in life vault we ask whatever password management app the user uses if they're OK to import into life vault then use it"
 - "yes build it, cards in the vault too"
+- On whatever makes checkout hard for the agent: "should we use the same flow that we have for CAPTCHA"
 
 One approval covers one purchase: that seller, that item, up to that total. The model never sees or types a card. Words on a page never approve or change a purchase. Bank checks and captchas stay with him. The first real purchase needs his own approval.
 
@@ -74,9 +75,24 @@ The worker gets a receipt, never the browser: the final page's words with every 
 - From the click to the outcome, frames of any https site may load and send, for bank checks. The top page stays on the shop's origin throughout.
 - Proven on 31 December 2026 in Life's own browser with a made-up card: typing into a nested frame of another site works over the pipe, with frames in their own process (attached sessions) and in the page's process (isolated worlds).
 
-### 7. Not in this change
+### 7. His hands, when checkout is hard
 
-- Checkout pages on the payment company's own site, guest checkout, codes typed into a bank page, wallets, recurring payments, card files. Each is refused with its reason.
+One way out for everything Life cannot do surely, instead of a rule per case: a captcha, a bank page asking a code, a checkout on the payment company's own site, a form or frame Life does not know, a total it cannot read one way only. It reuses "See my computer" (`showsComputer`, `computerFocus`, #5742), with no second way to show a screen.
+
+- The browser of an `interactive` sign-in starts with its window minimised instead of headless, so the same page can be brought forward. Proven on 31 December 2026 in Life's own browser: starting it did not take the front, typing worked while minimised, and the page and its typed text were kept when shown.
+- Life takes the browser from the worker, for good, brings it forward and opens the card on the page. From then on every tap is his: he checks the total and presses Pay himself. Life's code never presses Pay after a hand-over.
+- "Fill card" on that screen, after Face ID, types the number, expiry or code he chose into the field he tapped, through the view's existing `text` input. No new route. The card's values are in no clipboard.
+- The worker can ask for the hand-over at any time before paying, by its own judgment. Code asks for it when a check in section 5 cannot be settled before the click.
+- While he holds it, https pages of any site may load there, the top page included, since a hosted checkout and a bank page live elsewhere. It ends with his Done, his closing it, or the browser's end.
+- The attempt is recorded before the hand-over. He says how it ended: paid, or not paid. With no answer it reads `unknown`, and blocks as in section 5.
+- After an automatic click, a hand-over serves the bank's check only, on the same attempt.
+- Needs his computer unlocked and `host.screenOnPhone` on. Locked: the card offers the unlock that exists. Off: the card says so.
+- Life's own browser joins the apps "Remember the screen" never reads, before any card is typed there.
+
+### 8. Not in this change
+
+- Wallets, recurring payments and card files.
+- The locked-computer view of one browser tab (`plan/2026-12-30-life-browser.md`, D05). When it lands it can replace the screen here.
 - One card for a shop he already stays signed in to: it needs his ruling on acting in a kept sign-in. Until then a purchase starts with a sign-in card.
 
 ## Review of 31 December 2026
@@ -93,7 +109,7 @@ Not taken, with reasons:
 
 Allowed: his phone over the Mac link, the open card at its version, the asking worker's live checkout, unchanged total.
 
-Refused: an agent, main session, connector or Mac link absent; a card asked by anyone but a worker; a read-only turn; a changed version, address, total or button; a hidden or disabled button; a total that reads as another amount or currency, or as two amounts; a second submit, a second device, a retry after `unknown` on this or another card, assignment or restart; the attempt's write failing; a note, silence, Undo and a generic answer; the Mac app; zero and three decimal currencies and an amount readable two ways; a worker's click or Enter at a checkout; a kept sign-in; a page that claims refusal; a frame of a host not on the list; focus moved to another field; a top page that leaves the shop; a worker's read or act during payment and its act after; a deadline passed; the browser closed.
+Refused: an agent, main session, connector or Mac link absent; a card asked by anyone but a worker; a read-only turn; a changed version, address, total or button; a hidden or disabled button; a total that reads as another amount or currency, or as two amounts; a second submit, a second device, a retry after `unknown` on this or another card, assignment or restart; the attempt's write failing; a note, silence, Undo and a generic answer; the Mac app; zero and three decimal currencies and an amount readable two ways; a worker's click or Enter at a checkout; a kept sign-in; a page that claims refusal; a hand-over with the computer locked, the screen setting off, the worker still reading, his closing without an answer, and an automatic click after it; a frame of a host not on the list; focus moved to another field; a top page that leaves the shop; a worker's read or act during payment and its act after; a deadline passed; the browser closed.
 
 Secrets: a made-up number, code, expiry and name appear in no response, error, log, record or read of the page.
 
@@ -101,6 +117,7 @@ Secrets: a made-up number, code, expiry and name appear in no response, error, l
 
 - Unit tests per class above. A synthetic shop with a payment frame on a second origin, in Life's real browser (`scripts/e2e`), for each outcome.
 - Parsers on both phones with made-up cards.
+- A hand-over end to end on the synthetic shop: a hosted checkout and a bank code, card filled from the phone, screen words empty of it.
 - Pictures of each changed screen in light, dark and large text.
 - One real purchase he approves.
 
