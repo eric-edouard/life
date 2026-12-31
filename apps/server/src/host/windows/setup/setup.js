@@ -798,7 +798,7 @@ function syncContact() {
   const isLost = S.lost === true;
   /** @type {NodeListOf<HTMLButtonElement | HTMLInputElement>} */
   const controls = document.querySelectorAll(
-    "#body button, #body [data-setup-report]"
+    "#body button, #body [data-setup-report], #body [data-draft-replies]"
   );
   for (const el of controls) {
     if (isLost && !el.disabled && !el.matches(WORKS_ALONE)) {

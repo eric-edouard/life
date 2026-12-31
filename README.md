@@ -142,6 +142,10 @@ and PDF pages, location and health information. You don’t have to ask a questi
 - **OpenRouter** also receives the content and forwards it to the selected model host. Life prefers hosts
   that report zero retention and suggests alternatives when a model may keep a copy. Using such a model
   requires your approval. Zero retention limits storage after processing. The provider still sees the request.
+- **Choosing AI during first setup** enables agents with Full Access. **Draft my replies** is on
+  by default. Switch it off before choosing a provider to skip automatic drafts.
+  Your agent’s provider can process the chat and related records before you see a draft. Sending that
+  draft requires your approval. Look for **Draft replies** in phone settings.
 - **Agent access** defaults to Full Access. [Isolated](SECURITY.md#agents) restricts new supported work
   to a private workspace and approved Life lookups. The selected model still receives what the agent reads
   into the conversation. Full Access agents and plugins can contact other services.

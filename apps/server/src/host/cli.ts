@@ -559,12 +559,14 @@ export function buildProgram(
     .option("--engine <engine>", "AI provider or later", collect, [])
     .option("--language <language>")
     .option("--never-sleep <bool>")
+    .option("--draft-replies <bool>")
     .option("--email <email>", "", collect, [])
     .option("--phone <phone>", "", collect, [])
     .action(
       setExit(
         slot,
         async (v: {
+          draftReplies?: string;
           email: string[];
           engine: string[];
           language?: string;
@@ -586,11 +588,14 @@ export function buildProgram(
               typeof v.name === "string" &&
               v.name.length > 0 &&
               choice &&
-              validNeverSleep
+              validNeverSleep &&
+              (v.draftReplies === undefined ||
+                v.draftReplies === "true" ||
+                v.draftReplies === "false")
             )
           ) {
             console.error(
-              `usage: bun life init --name <name> --engine ${ENGINE_CHOICES.join("|")}|later [--language English] [--never-sleep true|false] [--email a]… [--phone +33…]…`
+              `usage: bun life init --name <name> --engine ${ENGINE_CHOICES.join("|")}|later [--language English] [--never-sleep true|false] [--draft-replies true|false] [--email a]… [--phone +33…]…`
             );
             return 2;
           }
@@ -622,6 +627,7 @@ export function buildProgram(
             v.language,
             neverSleep,
             {
+              draftReplies: v.draftReplies !== "false",
               capableLocalVoice:
                 !hostPlatform.speech && hostPlatform.isCapableHere(),
             }

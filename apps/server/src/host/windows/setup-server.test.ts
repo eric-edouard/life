@@ -204,6 +204,7 @@ test("setup runs these commands and no others", () => {
       "true",
     ],
     ["init", "--name", "Sam", "--engine", "claude", "--never-sleep", "false"],
+    ["init", "--name", "Sam", "--engine", "claude", "--draft-replies", "false"],
     [
       "init",
       "--name",
@@ -302,6 +303,7 @@ test("setup runs these commands and no others", () => {
     ["config", "set"],
     ["init", "--name", "Sam", "--engine", "claude", "--unknown", "value"],
     ["init", "--name", "Sam", "--engine", "claude", "--never-sleep", "yes"],
+    ["init", "--name", "Sam", "--engine", "claude", "--draft-replies", "no"],
     ["init", "--name", "Sam", "--engine", "claude", "--never-sleep", "1"],
   ]) {
     expect([args, isSetupCommand(args)]).toEqual([args, false]);

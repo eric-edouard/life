@@ -137,6 +137,22 @@ test("each engine choice is its own changes: memory on Claude, on OpenRouter, or
     { key: "memoryLanguage", value: "French" },
     { key: "sources", value: [...DEFAULT_SOURCES] },
   ]);
+  const optedOut = initialChangesOf(
+    "claude",
+    { sources: [] },
+    undefined,
+    undefined,
+    { draftReplies: false }
+  );
+  expect(optedOut).toContainEqual(agentService);
+  expect(optedOut.filter((c) => c.key === "messaging.agentReplies")).toEqual([
+    { key: "messaging.agentReplies", value: false },
+  ]);
+  expect(
+    initialChangesOf("later", { sources: [] }, undefined, undefined, {
+      draftReplies: true,
+    }).map((c) => c.key)
+  ).toEqual(["sources"]);
   // An install that already chose about agents, on or off, keeps its automation as it is; so does choosing AI again.
   for (const kept of [{}, { off: true }]) {
     expect(
@@ -197,6 +213,27 @@ test("ai-preserves-configured-agent-service: choosing an engine again keeps paus
         value: providerOf("openrouter").defaultMonthlyBudgetUsd,
       },
     ]);
+  } finally {
+    writeSettings(SETTINGS, before);
+  }
+});
+
+test("first setup saves the drafting switch together with the agent choice", async () => {
+  const before = readSettings();
+  try {
+    for (const draftReplies of [false, true]) {
+      setSettings({ agentService: null });
+      await changeSetting(
+        initialChangesOf("claude", readSettings(), undefined, undefined, {
+          draftReplies,
+        }),
+        "setup AI",
+        "setup",
+        { by: "tap" },
+        "claude"
+      );
+      expect(readSettings().messaging.agentReplies).toBe(draftReplies);
+    }
   } finally {
     writeSettings(SETTINGS, before);
   }

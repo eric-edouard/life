@@ -3286,13 +3286,13 @@
   },
   {
     "after": [
-      "[\"--email\",\"--engine\",\"--language\",\"--name\",\"--never-sleep\",\"--phone\"]"
+      "[\"--draft-replies\",\"--email\",\"--engine\",\"--language\",\"--name\",\"--never-sleep\",\"--phone\"]"
     ],
     "before": [
       "[\"--email\",\"--engine\",\"--language\",\"--name\",\"--phone\"]"
     ],
     "key": "const:INIT_FLAGS",
-    "ruling": "Owner requested configurable, preselected always-on power at onboarding on 21 Dec 2026. Windows setup passes that choice to init with --never-sleep true or false (#4437)."
+    "ruling": "Owner requested configurable, preselected always-on power at onboarding on 21 Dec 2026. Windows setup passes that choice to init with --never-sleep true or false (#4437). Owner requested a first-run Draft my replies choice on 31 Dec 2026. Setup can pass --draft-replies true or false."
   },
   {
     "after": null,

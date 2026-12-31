@@ -1529,6 +1529,9 @@ internal func wp1IdentityConfirmationAndSuggestedEmail() async throws {
     setup.ai = .claude
     let cmd: [String] = try #require(setup.aiCommand)
     #expect(!cmd.contains("--email"))
+    #expect(!cmd.contains("--draft-replies"))
+    setup.draftReplies = false
+    #expect(setup.aiCommand?.suffix(2) == ["--draft-replies", "false"])
     // Editing email or power invalidates the frozen confirmation and refuses init until re-confirmed.
     setup.editIdentity()
     #expect(!setup.hasMatchingIdentityConfirmation)

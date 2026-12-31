@@ -482,8 +482,23 @@ const claudeFlow = (
 };
 
 describe("windows-setup-claude", (): void => {
+  it("explains access when connecting after deferral without changing drafts", () => {
+    const saved = { app: S.app, settings: S.settings };
+    try {
+      S.app = { started: true };
+      S.settings = { aiDeferred: true };
+      const html = createStepsUI(claudeContext).ai();
+      expect(html).toContain("Full Access");
+      expect(html).toContain("won’t turn on reply drafts");
+      expect(html).not.toContain("data-draft-replies");
+    } finally {
+      Object.assign(S, saved);
+    }
+  });
+
   it("shows refreshed AI descriptions without platform overrides", () => {
     const saved = S.app;
+    const savedDrafts = S.draftReplies;
     try {
       const picks = aiPicks().map((pick) => ({
         ...pick,
@@ -491,7 +506,20 @@ describe("windows-setup-claude", (): void => {
       }));
       S.app = { setup: { aiPicks: picks }, started: false };
       expect(aiPicks()).toEqual(picks);
+      const html = createStepsUI(claudeContext).ai();
+      expect(html).toContain("Full Access");
+      expect(html).toMatch(/data-draft-replies[^>]* checked/);
+      S.draftReplies = false;
+      expect(createStepsUI(claudeContext).ai()).not.toMatch(
+        /data-draft-replies[^>]* checked/
+      );
+      expect(html).toContain("Draft my replies");
+      expect(html).toContain("Life sends it only after you approve");
+      expect(html.indexOf("Draft my replies")).toBeLessThan(
+        html.indexOf('data-ai="claude"')
+      );
     } finally {
+      S.draftReplies = savedDrafts;
       S.app = saved;
     }
   });
@@ -506,6 +534,7 @@ describe("windows-setup-claude", (): void => {
     expect(html).not.toContain("In use");
     expect(html).not.toContain('role="radio"');
     expect(html).not.toContain("Edit details");
+    expect(html).not.toContain("Draft my replies");
     expect(html).toContain("Claude Pro or Max");
     expect(html).toContain("ChatGPT");
     expect(html).toContain("OpenRouter");
@@ -518,9 +547,7 @@ describe("windows-setup-claude", (): void => {
       html.indexOf("More options")
     );
     expect(html).toContain("runs your memory, voice, Ask Life and agents");
-    expect(html).toContain(
-      "OpenRouter models keep nothing you send, unless marked"
-    );
+    expect(html).toContain("Models keep nothing you send, unless marked");
     S.ai = "codex";
     expect(aiCommand()).toStrictEqual(["ai", "codex"]);
     expect(ui.ai()).toContain('data-ai="codex"');
@@ -1245,6 +1272,11 @@ describe("D3 identity confirmation", () => {
       "false",
     ]);
 
+    S.draftReplies = false;
+    expect(aiCommand()).toContain("--draft-replies");
+    S.ai = null;
+    expect(aiCommand(true)).not.toContain("--draft-replies");
+    S.ai = "claude";
     const hasYouStep = (ui: unknown): ui is { identity: () => string } =>
       typeof ui === "object" &&
       ui !== null &&

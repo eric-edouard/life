@@ -232,6 +232,7 @@ interface SetupServer {
 
 /** The arguments `init` takes, with their values: setup's one command with flags. */
 const INIT_FLAGS = new Set([
+  "--draft-replies",
   "--email",
   "--engine",
   "--language",
@@ -278,7 +279,9 @@ function isInit(rest: readonly string[]): boolean {
     (_, i) => [rest[i * 2] ?? "", rest[i * 2 + 1] ?? ""]
   );
   const engine = pairs.filter(([flag]) => flag === "--engine");
-  const neverSleep = pairs.filter(([flag]) => flag === "--never-sleep");
+  const booleans = pairs.filter(
+    ([flag]) => flag === "--never-sleep" || flag === "--draft-replies"
+  );
   return (
     pairs.every(
       ([flag, value]) =>
@@ -287,7 +290,7 @@ function isInit(rest: readonly string[]): boolean {
     pairs.some(([flag]) => flag === "--name") &&
     engine.length === 1 &&
     engine.every(([, value]) => value === "later" || ENGINES.includes(value)) &&
-    neverSleep.every(([, value]) => value === "true" || value === "false")
+    booleans.every(([, value]) => value === "true" || value === "false")
   );
 }
 

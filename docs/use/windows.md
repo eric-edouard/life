@@ -8,7 +8,9 @@ or 11 on an x64 PC and the link the person who gave you Life sent you.
 3. Open the installer. Life appears as an **L** in the notification area and opens setup in your browser. Answer it
    starting with **Start**. Welcome shows whether Life can save setup files and whether Windows registered Life to start
    at sign-in. If Life finds a backup, choose whether to move it here or start fresh. Confirm your name. Email and phone are optional.
-   Choose your AI or **Set up later**. Memory and Ask Life wait for an AI account. Scan the code or choose **Pair later**.
+   Choosing AI now turns on agents with Full Access. Leave **Draft my replies** on to have replies ready for review,
+   or switch it off before choosing AI. Your AI provider can read chats and related records to prepare drafts.
+   Life sends a draft only after you approve. Choose **Set up later** to skip both. Memory and Ask Life wait for an AI account. Scan the code or choose **Pair later**.
    Your PC keeps its usual sleep settings. To change them later, open **Computer sleep** in Life.
    Connect accounts and set up an encrypted backup after this. Open **More settings** and choose **Screen and remote control** for optional screen features.
 
@@ -46,13 +48,13 @@ needed and opens your browser. Finish sign-in on this PC. Choose **Open it again
 If sign-in stalls, choose **Cancel** and **Try again**. After a failed attempt you can choose
 **Set up Claude later** (or the account you picked) and pair your phone. Return to **Set up Life…** to finish signing in before using memory.
 
-ChatGPT and Claude also set the default for Ask Life unless you already chose one. DeepSeek alone covers memory only.
+ChatGPT and Claude also set the default for Ask Life unless you already chose one. OpenRouter alone runs both memory and agents.
 If Ask Life needs another sign-in, open **AI accounts…** from the **L** menu or **AI accounts** on the last setup page.
 Find Claude and choose **Sign in** if needed. If the browser gives you a code, copy it, return to that same
 Life tab and paste it into the field under Claude. Choose **Continue**. Wait for **Signed in**, then try
 your question again. Leave other accounts alone. Never share a sign-in code.
 
-For DeepSeek memory with Claude agents, open **More options** and choose **Claude and DeepSeek**.
+For OpenRouter memory with Claude agents, open **More options** and choose **Claude and OpenRouter**.
 After setup, change the memory AI under **Memory and summaries** on the accounts page.
 
 ## Pair your phone

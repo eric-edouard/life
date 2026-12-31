@@ -27,6 +27,11 @@ internal struct AIMemoryControls: View {
         let isProblemFirst: Bool = setup.flows["ai"] == nil && readiness?.isProblem == true
         VStack(alignment: .leading, spacing: Brand.Spacing.content) {
             if isProblemFirst, let readiness { readinessTile(readiness) }
+            if setup.supervisor.info?.started == true, setup.aiDeferred == true {
+                Sentence(
+                    "Connecting AI can turn on agents with Full Access to your files and apps. It won’t turn on reply drafts. You can change both in Settings."
+                )
+            }
             cards
             if setup.confirmingDeepSeek { deepSeekDisclosureTile }
             if let flow = setup.flows["ai"] { flowTile(flow) }
