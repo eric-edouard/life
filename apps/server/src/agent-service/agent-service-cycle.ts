@@ -9,6 +9,7 @@ import { errorOf } from "../core/log-line";
 import { isOn } from "../core/outputs";
 import { measureLaps, recordSpan } from "../core/trace";
 import { TICK_STEP } from "../host/health/crash-card";
+import { fireDueScheduledSends } from "../host/owner-requests/scheduled-sends";
 import { INSTRUCTIONS } from "../memory/matters/instructions";
 import { OWNER_REQUESTS } from "../memory/owner-requests/submitted-request-events";
 import {
@@ -341,6 +342,14 @@ export const TICK_PHASES: readonly TickPhase[] = [
     isGuard: true,
     name: "withdrawn",
     run: (agentService) => stopWithdrawn(agentService),
+  },
+  // By code alone, un-awaited: never holds or fails the tick.
+  {
+    after: ["agent_changes", "withdrawn"],
+    name: "scheduled_sends",
+    run: (): void => {
+      fireDueScheduledSends();
+    },
   },
   {
     after: ["withdrawn"],
