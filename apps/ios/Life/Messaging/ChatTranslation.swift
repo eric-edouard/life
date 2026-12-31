@@ -3,8 +3,7 @@ import LifeWire
 import SwiftUI
 
 /// A message in his language as his computer made it, in its bubble, falling back to on-device translation when his
-/// computer gave none (away/offline). While it is coming it keeps about its room (as many lines as the words
-/// themselves), so the chat barely moves when it lands.
+/// computer gave none (away/offline). While it is coming it keeps about its room (`TranslationComing`).
 struct ChatTranslation: View {
     let translation: ChatMessage.Translation?
     /// The message's own words: what the room is measured on (and translated on-device when `translation == nil`).
@@ -19,8 +18,7 @@ struct ChatTranslation: View {
                         Text(text).multilineTextAlignment(.leading)
                             .accessibilityLabel("\(PhoneCopy.translation): \(text)").transition(.opacity)
                     } else {
-                        Text(original).multilineTextAlignment(.leading).hidden()
-                        ShimmerText(text: Text("Translating…")).transition(.opacity)
+                        TranslationComing(original).transition(.opacity)
                     }
                 }
             }

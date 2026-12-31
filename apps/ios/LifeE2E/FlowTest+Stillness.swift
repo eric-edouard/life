@@ -20,12 +20,23 @@ extension FlowTest {
 
     /// Runs `action`, watches `seconds` of what follows, and fails on the first thing on screen before it that moved,
     /// changed size, went, dimmed or was drawn twice on any frame. `mayGo`: what the action itself takes away (its buttons), which may
-    /// fade where it stands but never move.
-    internal func nothingMoves(during seconds: Double, mayGo: [String] = [], _ action: () -> Void) throws {
-        let start = CACurrentMediaTime()
+    /// fade where it stands but never move. `once`: what the action opens; watched from the first frame it stands
+    /// where it stays across the page, so the page coming in is no move and all that loads after it is.
+    internal func nothingMoves(
+        during seconds: Double, mayGo: [String] = [], once opened: String? = nil, _ action: () -> Void
+    ) throws {
+        var start = CACurrentMediaTime()
         action()
         Thread.sleep(forTimeInterval: max(0, seconds - (CACurrentMediaTime() - start)))
         let frames = try drawnFrames()
+        if let opened {
+            let stays = try XCTUnwrap(frames.last?.m[opened]?.first, "\(opened) never came")
+            start = try XCTUnwrap(
+                frames.first { frame in
+                    guard frame.t > start, let now = frame.m[opened]?.first else { return false }
+                    return abs(now[0] - stays[0]) < 0.5 && abs(now[2] - stays[2]) < 0.5 && now[4] > 0.95
+                }?.t, "\(opened) never stood still")
+        }
         let before = try XCTUnwrap(frames.last { $0.t <= start }, "no frame drawn before it")
         XCTAssertFalse(before.m.isEmpty, "nothing on screen has a name (`stands(as:)`)")
         let after = frames.filter { $0.t > start }

@@ -348,8 +348,12 @@ import XCTest
         XCTAssertTrue(confirm.exists && confirm.isEnabled, "Button must stay enabled after cancelled check")
         XCTAssertFalse(saying("Done").exists, "Nothing should have been sent on cancelled check")
 
-        // Second tap: Face ID passes -> sends and settles to green Done.
+        // Second tap: Face ID passes -> sends and settles to green Done. Life's reads say it is answered by the time the
+        // answer lands, as after a real one: a read that still had it open drops the answer, and its Done with it.
+        holdSlowAnswers()
         confirm.tap()
+        step(1)
+        letSlowAnswersLand()
         appears(saying("Done"), "Green Done after retry", within: 8)
     }
 

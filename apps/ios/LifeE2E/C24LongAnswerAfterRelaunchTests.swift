@@ -83,8 +83,9 @@ import XCTest
         XCTAssertEqual(calls().filter { $0["tool"] as? String == "ask_life" }.count, 1, "asked once")
     }
 
-    /// The same, but he scrolled up and back down before the read.
-    internal func testTheAnswerReadAfterHeScrolledBackDownIsOnTheScreen() {
+    /// The same, but he scrolled up and back down before the read: the answer grows below his question, which stays where
+    /// it is (`#6`).
+    internal func testTheAnswerReadAfterHeScrolledBackDownMovesNothing() {
         relaunchWhileLifeAnswers(holdingTheRead: true)
         let question = text("Plan my week")
         comesToRest(question)
@@ -98,7 +99,11 @@ import XCTest
         XCTAssertEqual(question.frame.minY, bottom, accuracy: 1, "back at the bottom")
         XCTAssertFalse(answerEnd.exists, "before the read")
         letSlowAnswersLand()
-        theAnswerEndsAboveTheComposer()
+        poll("the read") { self.answerEnd.exists }
+        Thread.sleep(forTimeInterval: 3)
+        XCTAssertEqual(question.frame.minY, bottom, accuracy: 1, "his question stays where it is")
+        XCTAssertTrue(isInView(text("Here is your whole week")), "the answer starts under it")
+        keep("The answer under his question")
     }
 
     /// The thread draws its newest turns first: scrolling up brings every turn it kept, and the arrow brings him back.
@@ -226,7 +231,8 @@ import XCTest
         step(1)
         if holdingTheRead { holdSlowAnswers() }
         launch("LongAnswer", reset: false)
-        appears(text("Waiting for a connection"), "his question, kept, before the read")
+        appears(text("Plan my week"), "his question, kept, before the read")
+        XCTAssertFalse(answerEnd.exists, "before the read")
     }
 
     /// Untouched, and still so later: the empty chat lasted as long as nobody scrolled.
@@ -235,7 +241,8 @@ import XCTest
         Thread.sleep(forTimeInterval: 3)
         XCTAssertTrue(isInView(answerEnd), "still there")
         let room = field.frame.minY - answerEnd.frame.maxY
-        XCTAssertTrue((0..<130).contains(room), "right above the composer, not \(room) pt over it")
+        // Its actions stand under it, and the pill clear of them.
+        XCTAssertTrue((0..<150).contains(room), "right above the composer, not \(room) pt over it")
         keep("The end of the answer")
     }
 

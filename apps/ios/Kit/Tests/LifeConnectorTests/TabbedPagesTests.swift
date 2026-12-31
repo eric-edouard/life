@@ -533,3 +533,29 @@ func onlyTheSelectedRootCanStandBesideItsLastPage(besideRoot: Bool) {
         #expect(pages.pages(in: tab) == saved)
     }
 }
+
+/// Draws as SwiftUI does with another update waiting: at once on the notice, which comes before the change is made.
+@MainActor private final class EagerScreen {
+    let pages = TabbedPages<FakePage>()
+    private(set) var drawn = TabsShown.system
+
+    func draw() {
+        drawn = withObservationTracking {
+            pages.tabsShown(isTabBarAtBottom: true, isKeyboardUp: false, isFieldFocused: false)
+        } onChange: { [weak self] in
+            MainActor.assumeIsolated { self?.draw() }
+        }
+    }
+}
+
+/// Regression case: a person's page opened from a chat with the tabs still over its last row.
+@MainActor @Test func aScreenDrawnWhileAPageOpensStillHidesTheTabs() {
+    let screen = EagerScreen()
+    screen.draw()
+    #expect(screen.drawn == .compact)
+    screen.pages.open(.file)
+    #expect(screen.drawn == .hidden)
+    // Another tab, with no page over it.
+    screen.pages.selectedTab = .messaging
+    #expect(screen.drawn == .compact)
+}

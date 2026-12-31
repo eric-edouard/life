@@ -28,6 +28,21 @@ public struct TranslationInset<Content: View>: View {
     }
 }
 
+/// What a translation says while it is made: the room of the words it translates (`original`), so nothing around it moves
+/// when it lands. Every bubble that waits for one draws this, whoever makes it.
+public struct TranslationComing: View {
+    let original: String
+
+    public init(_ original: String) { self.original = original }
+
+    public var body: some View {
+        ZStack(alignment: .topLeading) {
+            Text(original).multilineTextAlignment(.leading).hidden()
+            ShimmerText(text: Text("Translating…"))
+        }
+    }
+}
+
 /// What a card quotes, translated on the phone by the owner's language rule; nothing where it needs none. A chat's own
 /// messages come translated from his computer instead (`ChatTranslation`).
 public struct MessageTranslation: View {
@@ -48,18 +63,23 @@ public struct MessageTranslation: View {
     public var body: some View {
         ZStack(alignment: .leading) {
             if let pair {
-                if let words = translated ?? MessageTranslations.kept(pair) {
-                    TranslationInset(ink: ink) {
-                        Text(words).multilineTextAlignment(.leading).accessibilityLabel(
-                            "\(PhoneCopy.translation): \(words)")
-                    }.transition(.opacity)
-                } else if isMissing {
-                    TranslationInset(ink: ink) {
-                        Button("Download translation") {
-                            download = .init(
-                                source: .init(identifier: pair.source), target: .init(identifier: pair.target))
-                        }.buttonStyle(.plain)
-                    }.transition(.opacity)
+                TranslationInset(ink: ink) {
+                    ZStack(alignment: .topLeading) {
+                        if let words = translated ?? MessageTranslations.kept(pair) {
+                            Text(words).multilineTextAlignment(.leading).accessibilityLabel(
+                                "\(PhoneCopy.translation): \(words)"
+                            ).transition(.opacity)
+                        } else if isMissing {
+                            // In the room it held: the rows around it stay where they are.
+                            Text(text).multilineTextAlignment(.leading).hidden()
+                            Button("Download translation") {
+                                download = .init(
+                                    source: .init(identifier: pair.source), target: .init(identifier: pair.target))
+                            }.buttonStyle(.plain).transition(.opacity)
+                        } else {
+                            TranslationComing(text).transition(.opacity)
+                        }
+                    }
                 }
             }
         }
