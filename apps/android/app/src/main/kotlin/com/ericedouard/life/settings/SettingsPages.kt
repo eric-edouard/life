@@ -439,7 +439,7 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
             SettingsRow("Backup", com.ericedouard.life.settings.privacy.ComputerBackup.of(view).words) {
                 app.pages.open(com.ericedouard.life.settings.privacy.BackupPage)
             }
-            SettingsRow("Encryption", view.storageEncryption?.words ?: "Unknown") { app.pages.open(EncryptionPage) }
+            SettingsRow("Encryption", view.storageEncryption?.words ?: "Unknown", detailColor = view.storageEncryption?.color) { app.pages.open(EncryptionPage) }
             WhileInFront { app.hostUpdates.refresh() }
             SettingsRow(app, SettingsPath.Updates, "Updates", app.hostUpdates.summary, isFlagged = app.hostUpdates.hasFailed)
             RememberedScreenRow(

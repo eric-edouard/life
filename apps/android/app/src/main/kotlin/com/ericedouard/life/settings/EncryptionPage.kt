@@ -7,7 +7,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.SecureTextField
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import com.ericedouard.life.signin.ComputerPasswordField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -47,6 +50,11 @@ data class StorageEncryption(
     val swappedAt: Long? = null,
     val canEncrypt: Boolean = false,
 ) {
+    val color: Color? @Composable get() = when (state) {
+        "on" -> Brand.current.ok
+        "off" -> Brand.current.flag
+        else -> null
+    }
     val words get() = when (state) {
         "on" -> "On"
         "off" -> "Off"
@@ -124,11 +132,11 @@ data class StorageEncryption(
             "on" -> {
                 StoragePicture(true)
                 Said("Life’s files are encrypted. Restarts work as before, with nothing to type.", isLarge = true)
-                PlainRow("Computer", "On")
+                PlainRow("Computer", "On", detailColor = status.color)
                 status.originalBytes?.let {
                     PlainRow("Unencrypted original", "Still here, ${size(it)}", isFlagged = true)
                     Said("The original can still be read by anyone who copies it. Delete it once Life has restarted and made a new backup.")
-                    if (status.swappedAt != null && !busy) Pill("Delete original", false, Modifier.fillMaxWidth()) { confirming = status.swappedAt }
+                    if (status.swappedAt != null && !busy) Pill("Delete original", false, Modifier.inset.padding(top = 24.dp).fillMaxWidth()) { confirming = status.swappedAt }
                 }
             }
             "encrypting" -> PlainRow("Computer", "Encrypting. Life comes back by itself.")
@@ -139,7 +147,7 @@ data class StorageEncryption(
                     Said("Your computer asks once for its administrator. Life stops while it encrypts.")
                 } else {
                     if (status.mac) Said("Nothing changed. Life is running as before.")
-                    PlainRow("Computer", status.words)
+                    PlainRow("Computer", status.words, detailColor = status.color)
                     status.reason?.let { reason ->
                         Said(when (reason) {
                             "space" -> "Free up ${size(status.missingBytes ?: 0)} on your computer first."
@@ -150,18 +158,22 @@ data class StorageEncryption(
                             "unsupported_os", "unsupported_filesystem" -> "Encryption isn’t available on this computer."
                             "pending_restart" -> "Restart your computer first."
                             else -> "Life couldn’t copy its files."
-                        })
+                        }, isEmphasized = true)
                     }
                 }
                 if (status.mac && !busy) {
-                    if (status.canEncrypt && !runs.isPasswordKept()) {
-                        OutOfRecents()
-                        OutOfPasswordManager(listOf(password))
-                        SecureTextField(state = password, label = { Text("Computer password") }, modifier = Modifier.fillMaxWidth())
-                    }
-                    Pill(if (status.reason == null && note == null) "Encrypt Life’s files" else "Try again", true, Modifier.fillMaxWidth()) {
-                        if (!status.canEncrypt) refresh()
-                        else if (runs.isPasswordKept() || password.text.isNotEmpty()) submit(null)
+                    Column(Modifier.inset.padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        val kept = runs.isPasswordKept()
+                        fun proceed() {
+                            if (!status.canEncrypt) refresh()
+                            else if (kept || password.text.isNotEmpty()) submit(null)
+                        }
+                        if (status.canEncrypt && !kept) {
+                            OutOfRecents()
+                            OutOfPasswordManager(listOf(password))
+                            ComputerPasswordField(password, ::proceed)
+                        }
+                        Pill(if (status.reason == null && note == null) "Encrypt Life’s files" else "Try again", true, Modifier.fillMaxWidth(), ::proceed)
                     }
                 }
             }
@@ -177,7 +189,7 @@ data class StorageEncryption(
 
 @Composable private fun StoragePicture(locked: Boolean) {
     val brand = Brand.current
-    Canvas(Modifier.fillMaxWidth().height(112.dp)) {
+    Canvas(Modifier.fillMaxWidth().padding(top = 24.dp).height(112.dp)) {
         val factor = size.height / 132f
         withTransform({ translate((size.width - 200 * factor) / 2, 0f); scale(factor, factor, Offset.Zero) }) {
             fun box(x: Int, y: Int, w: Int, h: Int, r: Float, color: Color) =
