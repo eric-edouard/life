@@ -248,9 +248,9 @@ internal fun ComputerScreenCardTitle(title: String, modifier: Modifier = Modifie
 
 /** The card's one answer; nothing on a card with several, which he gives there. */
 @Composable
-internal fun ComputerScreenDone(card: ComputerScreenCard, modifier: Modifier = Modifier) {
+internal fun ComputerScreenDone(card: ComputerScreenCard, modifier: Modifier = Modifier, isNext: Boolean = true) {
     if (card.launch.doneOptionId == null) return
-    Pill(card.launch.doneButtonLabel, primary = true, modifier, onClick = card::done)
+    Pill(card.launch.doneButtonLabel, primary = isNext, if (isNext) modifier else modifier.overScreen(), onClick = card::done)
 }
 
 /** Why Done did not go, word for word: it stays until he tries again or looks at the card. */

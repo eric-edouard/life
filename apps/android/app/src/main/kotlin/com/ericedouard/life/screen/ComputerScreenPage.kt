@@ -89,9 +89,11 @@ data class ComputerScreenPage(val launch: ComputerScreenLaunch? = null) : Page {
                 give = { batch -> activeApi().sendComputerScreenInput(batch) },
                 readClipboard = { viewId -> activeApi().readComputerClipboard(viewId) },
                 writeClipboard = { write -> activeApi().writeComputerClipboard(write) },
+                giveCard = { write -> activeApi().fillCard(write) },
             )
         }
         val hands = remember(view) { ComputerScreenHands(view) }
+        val cardFill = remember(view) { ComputerScreenCardFill(view::fillCard) }
         val framing = remember(view, launch) { ScreenFraming(launch?.focus) }
         val cardHost = remember(app) {
             ComputerScreenCardHost(
@@ -131,6 +133,7 @@ data class ComputerScreenPage(val launch: ComputerScreenLaunch? = null) : Page {
             if (!isLive) {
                 hands.isTyping = false
                 hands.clearModifiers()
+                cardFill.letGo()
             }
         }
 
@@ -199,6 +202,9 @@ data class ComputerScreenPage(val launch: ComputerScreenLaunch? = null) : Page {
                 }
             }
         }
+
+        fun sayOfCard(words: String) =
+            app.toasts.post(Toast(words, tone = Toast.Tone.Quiet), about = "computerCardFill", millis = 4_000L)
 
         fun copyFromComputer() {
             scope.launch {
@@ -400,6 +406,12 @@ data class ComputerScreenPage(val launch: ComputerScreenLaunch? = null) : Page {
                                 onPasteFromPhone = ::pasteFromPhone,
                                 onCopyFromComputer = ::copyFromComputer,
                                 card = card,
+                                fillCard = if (view.canFillCard && !hands.isTyping) {
+                                    { ComputerScreenFillCard(cardFill, app.store.savedLogins, scope, ::sayOfCard) }
+                                } else {
+                                    null
+                                },
+                                isDoneNext = !view.canFillCard || cardFill.step == ComputerScreenCardFill.Step.Filled,
                                 onRefocus = if (framing.canRefocus) framing::refocus else null,
                                 modifier = Modifier.fillMaxWidth(),
                             )

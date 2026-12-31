@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -48,6 +49,10 @@ internal fun ComputerScreenBottomBar(
     onPasteFromPhone: () -> Unit,
     onCopyFromComputer: () -> Unit,
     card: ComputerScreenCard?,
+    /** Fill card, while a shop's page is in his hands there; null: none is, or he types. */
+    fillCard: (@Composable ColumnScope.() -> Unit)?,
+    /** Whether the card's Done is the next thing to tap: not while his payment card is still to be filled. */
+    isDoneNext: Boolean,
     onRefocus: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
@@ -89,6 +94,7 @@ internal fun ComputerScreenBottomBar(
         if (onRefocus != null) {
             Pill("Refocus", primary = false, Modifier.align(Alignment.CenterHorizontally).overScreen(), onClick = onRefocus)
         }
+        fillCard?.invoke(this)
         // A card's Done keeps its place while he types: the keys stand over it.
         if (card != null && hands.isTyping) {
             ModifierKeyStrip(isWindows = screen.isWindows, hands = hands, onPasteFromPhone = onPasteFromPhone)
@@ -141,10 +147,10 @@ internal fun ComputerScreenBottomBar(
 
             if (card != null && !isLargeText) {
                 Spacer(Modifier.weight(1f))
-                ComputerScreenDone(card)
+                ComputerScreenDone(card, isNext = isDoneNext)
             }
         }
-        if (card != null && isLargeText) ComputerScreenDone(card, Modifier.fillMaxWidth())
+        if (card != null && isLargeText) ComputerScreenDone(card, Modifier.fillMaxWidth(), isDoneNext)
     }
 }
 

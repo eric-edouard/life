@@ -77,7 +77,7 @@ internal fun CardsPart(saved: SavedLogins, cards: List<SavedCard>, bringFromApp:
  * state (`rememberTextFieldState` would put it there). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AddCardDialog(saved: SavedLogins, bringFromApp: () -> Unit, onDismiss: () -> Unit, onSaved: () -> Unit) {
+internal fun AddCardDialog(saved: SavedLogins, bringFromApp: () -> Unit, onDismiss: () -> Unit, onSaved: () -> Unit) {
     val scope = rememberCoroutineScope()
     val autofill = LocalAutofillManager.current
     val number = remember { TextFieldState() }
