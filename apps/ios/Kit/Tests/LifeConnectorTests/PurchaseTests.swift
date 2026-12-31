@@ -101,12 +101,17 @@ private func purchaseCard(_ kind: String = "purchase", options: String = #"[{"id
         #expect(!report.includesPayment(in: request))
     }
     let receipt = try wireText("life/read_life_conversation_purchase.json")
-    for outcome in ["paid", "unknown", "bankCheck"] {
+    for (outcome, summary) in [
+        ("paid", "Paid EUR 12.30 to shop.example"),
+        ("unknown", "This may have been paid"),
+        ("bankCheck", "Your bank wants a yes from you"),
+    ] {
         let data = Data(receipt.replacingOccurrences(of: "\"paid\"", with: "\"\(outcome)\"").utf8)
-        let item = try JSONDecoder.wire.decode(RequestThreadItem.self, from: data)
+        let thread = try JSONDecoder.wire.decode(ThreadRead.self, from: data)
+        let item = try #require(thread.cards.first)
         #expect(item.closed?.purchaseResult?.outcome.rawValue == outcome)
         #expect(item.asked?.purchase?.checkout.seller == "shop.example")
-        #expect(ThreadRequestPresentation.settledSummary(for: item) != "Pay")
+        #expect(ThreadRequestPresentation.settledSummary(for: item) == summary)
     }
 }
 
