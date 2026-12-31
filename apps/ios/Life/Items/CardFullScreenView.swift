@@ -316,14 +316,28 @@ struct CardFullScreenView: View {
         return PageShell(
             trailingLabel: topRightMeta,
             isLoading: isLoading,
-            hasActions: ask != nil,
+            hasActions: ask != nil && cardForSpacing?.isPurchase != true,
             hasTrailing: !moreItems.isEmpty,
             showsDraftPill: !isEvidencePresentation,
             stackSpacing: cardForSpacing?.draft == nil ? Metrics.Spacing.xl : Metrics.Spacing.l,
             trailing: { CardMoreMenu(items: moreItems) },
             content: {
                 if let ask {
-                    if let plugin = cardForSpacing?.plugin {
+                    if let card = cardForSpacing, card.isPurchase {
+                        PurchaseCard(
+                            ask: ask, card: card,
+                            vault: ComputerScreenSavedCards(
+                                saved: life.savedCards, additions: { life.vaultAdditions }, now: life.now),
+                            later: { later(ask) }, decline: { answer($0, ask: ask) },
+                            pairing: { life.pairedLife },
+                            canPay: {
+                                life.pairedComputer != nil && !life.isOutOfReach
+                                    && !life.state(of: .answer(ref: card.ref)).isRunning
+                            },
+                            post: { try await life.api.purchase($0, browser: $1, for: $2) },
+                            refresh: { await life.refreshItems() }
+                        ).id(card.ref + card.cardVersion)
+                    } else if let plugin = cardForSpacing?.plugin {
                         pluginPane(ask, plugin: plugin)
                     } else {
                         askContextPane(ask)
@@ -332,7 +346,9 @@ struct CardFullScreenView: View {
                     paneWithoutAsk
                 }
             },
-            actions: { if let ask { askActionsPane(ask).arrivesAfterLoading(3) } },
+            actions: {
+                if let ask, cardForSpacing?.isPurchase != true { askActionsPane(ask).arrivesAfterLoading(3) }
+            },
             draftPill: { jump in NewMessagesPill(waiting: .draft, action: jump) }
         )
     }
@@ -354,7 +370,8 @@ struct CardFullScreenView: View {
     /// Top-right ••• menu items (Drop, "No reply needed") while the card is open and not queued or being hand-edited.
     /// A draft's own ••• is its answer bar's (`DraftAnswerBar`): none up here.
     private func overflowMenuItems(for ask: RequestThreadItem, card: RequestForOwner?) -> [CardMoreMenu.Item] {
-        guard let card, card.plugin == nil, card.draft == nil, ask.isAnswerable, !cards.isQueued(ask.ref),
+        guard let card, !card.isPurchase, card.plugin == nil, card.draft == nil, ask.isAnswerable,
+            !cards.isQueued(ask.ref),
             !isEditingThisDraft
         else {
             return []
@@ -845,7 +862,7 @@ struct CardFullScreenView: View {
         guard ownerRequest.unavailableProofReason(forOption: id, failedFileIDs: failedReviewFileIDs) == nil else {
             return
         }
-        guard let option = ownerRequest.options.first(where: { $0.id == id }) else { return }
+        guard let option = ownerRequest.options.first(where: { $0.id == id }), option.pays != true else { return }
         // "Someone else…" opens the people to pick; the Ask Life field searches them, and its Send names who it is.
         if option.takes == .personOrName {
             tapped = option.id

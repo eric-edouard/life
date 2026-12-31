@@ -79,6 +79,13 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         /// An admin command card's one option, "Run once": the card's own form approves it with his computer's password
         /// (`POST /admin/run`), never his tap alone.
         public let runsAdmin: Bool?
+        public let pays: Bool?
+        public let purchaseReport: PurchaseReport?
+
+        public struct PurchaseReport: Decodable, Equatable, Sendable {
+            public let attempt: String
+            public let outcome: String
+        }
         /// Internal to `request_owner_face_id`'s card: his iPhone app runs Face ID (passcode fallback) before
         /// answering with `ownerVerified: true`; never a notification one-tap.
         public let verifiesOwner: Bool?
@@ -828,7 +835,7 @@ extension RequestForOwner {
             && draft == nil
             && !isLifesOwn
             && !isSignIn
-            && !isAdminRun
+            && !isAdminRun && !isPurchase
             && !options.contains { $0.verifiesOwner == true || $0.unlocksHost == true }
     }
 
@@ -934,7 +941,9 @@ extension RequestForOwner {
     /// His answer by one tap on `option`: nil when that option needs more than the tap (a person, a name or his words).
     /// A your move card's "Hand over" hands over the goal it shows, as the agent's goal.
     public func answer(_ option: Option) -> AnswerRequest? {
-        guard option.takes == nil else { return nil }
+        guard option.pays != true, option.takes == nil,
+            !options.contains(where: { $0.id == option.id && $0.pays == true })
+        else { return nil }
         let goal = isHandOver(option) ? self.goal : nil
         let isLater = option.role == .later || option.role == .putOff
         return AnswerRequest(
@@ -1029,7 +1038,7 @@ extension RequestForOwner {
     public var takesOwnWords: Bool { group == .agentQuestion && !takesNoWords }
 
     /// A card that asks for a password in its own form: a sign-in or an admin command.
-    public var takesNoWords: Bool { isSignIn || isAdminRun }
+    public var takesNoWords: Bool { isSignIn || isAdminRun || isPurchase }
 
     /// An admin command card (an `admin` need, or its `runsAdmin` option).
     public var isAdminRun: Bool {

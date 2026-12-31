@@ -11,6 +11,7 @@ import com.ericedouard.life.answers.bankApp
 import com.ericedouard.life.answers.cardWords
 import com.ericedouard.life.answers.isAboutWho
 import com.ericedouard.life.answers.isAdmin
+import com.ericedouard.life.answers.isPurchase
 import com.ericedouard.life.answers.isBrokenSetup
 import com.ericedouard.life.answers.isPayment
 import com.ericedouard.life.answers.isRecipientGuessed
@@ -188,7 +189,7 @@ sealed interface ThreadRequestPresentation {
                 card.needParts.isNotEmpty() ||
                 card.clips.isNotEmpty() ||
                 card.isSignIn ||
-                card.isAdmin ||
+                card.isPurchase || card.isAdmin ||
                 card.multiSelect ||
                 card.options.any { it.verifiesOwner || it.unlocksHost || it.takes != null }
             ) return Row
@@ -243,7 +244,7 @@ sealed interface ThreadRequestPresentation {
             if (card.group !in ALLOWED_ACTION_GROUPS ||
                 card.isAboutWho ||
                 card.isSignIn ||
-                card.isAdmin ||
+                card.isPurchase || card.isAdmin ||
                 card.isRecipientGuessed ||
                 card.networkIdentity?.isPartyGuessed == true ||
                 card.clips.isNotEmpty() ||

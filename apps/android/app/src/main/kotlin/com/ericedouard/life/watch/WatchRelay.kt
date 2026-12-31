@@ -9,6 +9,7 @@ import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.canSend
 import com.ericedouard.life.answers.isAdmin
+import com.ericedouard.life.answers.isPurchase
 import com.ericedouard.life.answers.isRecipientGuessed
 import com.ericedouard.life.answers.isRedoing
 import com.ericedouard.life.answers.isSignIn
@@ -120,7 +121,7 @@ object WatchSnapshotBuilder {
 
     /** True for cards that carry passwords, sign-ins, or owner-verification gates (never show draft text on watch). */
     fun isSensitiveCard(card: RequestForOwner): Boolean =
-        card.isSignIn || card.isAdmin || card.options.any { it.verifiesOwner || it.unlocksHost || it.signsIn || it.runsAdmin }
+        card.isSignIn || card.isPurchase || card.isAdmin || card.options.any { it.verifiesOwner || it.unlocksHost || it.signsIn || it.runsAdmin }
 
     /** True only when the watch shows 100% of a plain chat draft untruncated and Life allows one-tap send. */
     fun canSendOnWatch(card: RequestForOwner): Boolean {

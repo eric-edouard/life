@@ -99,7 +99,7 @@ fun RequestForOwner.canSend(
     failedReviewFileIDs: Set<String> = emptySet(),
     loadedReviewFileIDs: Set<String>? = null,
 ): Boolean =
-    !isRecipientGuessed && !isRedoing &&
+    !isPurchase && !isRecipientGuessed && !isRedoing &&
         options.none { it.outgoing && isProofBlocked(it, failedReviewFileIDs, loadedReviewFileIDs) } &&
         draft?.isShownWhole(drawn) != false
 
@@ -158,13 +158,13 @@ fun RequestForOwner.isEnding(request: AnswerRequest): Boolean =
 /** His answer by one tap; null when the option needs more (a person, a name, his words). Handing over hands the goal
  * the card shows, and a put-off names no version. */
 fun RequestForOwner.answer(option: Option): AnswerRequest? =
-    if (option.takes != null) null
+    if (option.pays || option.takes != null) null
     else AnswerRequest(ref, listOf(option.id), cardVersion.takeIf { !option.isPutOff }, note = goal.takeIf { isHandOver(option) })
 
 /** His answer on a card of several picks: every option he ticked, in the card's order; null with none, or with one
  * that needs more than a tick. */
 fun RequestForOwner.answer(ticked: Set<String>): AnswerRequest? =
-    options.filter { it.id in ticked }.takeIf { multiSelect && it.isNotEmpty() && it.all { pick -> pick.takes == null } }
+    options.filter { it.id in ticked }.takeIf { multiSelect && it.isNotEmpty() && it.all { pick -> !pick.pays && pick.takes == null } }
         ?.let { AnswerRequest(ref, it.map(Option::id), cardVersion) }
 
 /** Something that worked stopped, and Life could not repair it: the only fix that waits on him. */
@@ -176,18 +176,18 @@ fun RequestForOwner.isHandOver(option: Option): Boolean = option.role == Role.ST
 /** His own words: with the option he picked that takes them, else a request's note. Sign-in and admin cards take none,
  * anywhere: a password typed as words would be an ordinary answer. */
 fun RequestForOwner.answer(words: String, option: String? = null): AnswerRequest? {
-    if (isSignIn || isAdmin) return null
+    if (isPurchase || isSignIn || isAdmin) return null
     val pick = options.firstOrNull { it.takes == Takes.NOTE && (group != AGENT_QUESTION || it.id == option) }
     if (pick == null && group != AGENT_QUESTION) return null
     return AnswerRequest(ref, listOfNotNull(pick?.id), cardVersion, note = words)
 }
 
-val RequestForOwner.takesOwnWords: Boolean get() = group == AGENT_QUESTION && !isSignIn && !isAdmin
+val RequestForOwner.takesOwnWords: Boolean get() = group == AGENT_QUESTION && !isPurchase && !isSignIn && !isAdmin
 
 /** Whether the card offers "Something else" as its last quiet answer: only on an agent's question with no draft,
  * never on Life's own, sign-in, administrator, or Face ID / unlock cards. */
 val RequestForOwner.takesSomethingElse: Boolean
-    get() = group == AGENT_QUESTION && draft == null && !isLifesOwn && !isSignIn && !isAdmin &&
+    get() = group == AGENT_QUESTION && draft == null && !isLifesOwn && !isPurchase && !isSignIn && !isAdmin &&
         options.none { it.verifiesOwner || it.unlocksHost }
 
 val RequestForOwner.isSignIn: Boolean get() = needs.any { it.kind == Need.Kind.SIGNIN } || options.any { it.signsIn }

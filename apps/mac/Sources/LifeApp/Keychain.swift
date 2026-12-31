@@ -21,25 +21,7 @@ enum Keychain {
         return (info as? [String: Any])?[kSecCodeInfoTeamIdentifier as String] is String
     }
 
-    /// The key of Life's encrypted folder, by its volume. A service of its own: every helper gets what is under `service`.
-    private static let storageService = service + " storage"
-
-    static func storageKey(of volume: String) -> String? { read(volume, service: storageService) }
-
-    /// Kept on this Mac alone, and read back before it counts.
-    static func saveStorageKey(_ key: String, of volume: String) -> Bool {
-        let item: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: storageService,
-            kSecAttrAccount as String: volume,
-        ]
-        SecItemDelete(item as CFDictionary)
-        let added = item.merging([
-            kSecValueData as String: Data(key.utf8), kSecAttrLabel as String: "Life's encrypted files",
-        ]) { _, new in new }
-        return SecItemAdd(added as CFDictionary, nil) == errSecSuccess && storageKey(of: volume) == key
-    }
-
-    static func read(_ name: String, service: String = service) -> String? {
+    static func read(_ name: String) -> String? {
         let q: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
             kSecAttrAccount as String: name, kSecReturnData as String: true,

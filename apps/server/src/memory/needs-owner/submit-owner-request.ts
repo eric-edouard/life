@@ -60,6 +60,11 @@ import {
 import { draftVersionOf } from "../owner-requests/owner-request-version";
 import { inOwnerRequestsTurn } from "../owner-requests/owner-requests-lock";
 import {
+  flushPurchase,
+  refuseRepeatPurchase,
+  requireUnsettledPurchase,
+} from "../owner-requests/purchase-attempts";
+import {
   Ask,
   draftPartsRefusalOf,
   Keep,
@@ -100,6 +105,7 @@ import {
   readOpenSubmittedRequest,
 } from "../owner-requests/submitted-requests";
 import { dayNow } from "../time/zone-store";
+import { agentQuestionVersionOf } from "./submitted-request-summary";
 
 // A card's writes: his asker's new card (`submitOwnerRequest`: checked, its draft's chat resolved, its contest found, then
 // written), its keep and withdrawal, and Life's withdrawal of the cards a deletion reaches. Reads are `submitted-requests.ts`.
@@ -131,6 +137,33 @@ export function withdrawRequestsByLife(
       .map((id) => withdrawnOf(id, now, why));
     appendWithdrawals(lines, "life");
     return lines.map((l) => l.id);
+  });
+}
+
+/** Close only the reviewed version. Its withdrawal wakes the owning worker without a payment attempt. */
+export function withdrawChangedCheckout(id: string, version: string) {
+  return inOwnerRequestsTurn(() => {
+    const now = clock();
+    const card = readOpenSubmittedRequest(id, now);
+    if (
+      card.needs?.some((n) => n.kind === "purchase") !== true ||
+      agentQuestionVersionOf(card) !== version
+    )
+      throw notDone("Open the current purchase on your phone.");
+    appendWithdrawals(
+      [
+        {
+          ...withdrawnOf(
+            id,
+            now,
+            "The checkout changed. Nothing was paid. Look again and ask a new purchase card or hand over the browser."
+          ),
+          checkoutChanged: true,
+        },
+      ],
+      "life"
+    );
+    flushPurchase();
   });
 }
 
@@ -285,6 +318,7 @@ export interface AgentChecks {
 }
 
 interface Held {
+  purchaseWorker?: true;
   /** Internally reserved for a plugin action saved before its card becomes visible. */
   requestId?: string;
   /** Agent acknowledged a recent-owner-mail warning and still wants to submit this mail draft. */
@@ -508,6 +542,7 @@ async function submitRequestForOwner(
   now: Date,
   readChat: typeof resolveDraft,
   {
+    purchaseWorker,
     acknowledgeRecentMail,
     alsoRefuses,
     assignment,
@@ -532,6 +567,29 @@ async function submitRequestForOwner(
     typed,
     verifiesOwner,
   });
+  const purchase = ask.needs?.find((n) => n.kind === "purchase");
+  const report = ask.options.find((o) => o.purchaseReport)?.purchaseReport;
+  if (purchase || report) {
+    if (
+      !purchaseWorker ||
+      assignment === undefined ||
+      (purchase && !purchase.checkout)
+    )
+      throw notDone(
+        "Only a worker on its own full-power assignment can ask a purchase card."
+      );
+    if (purchase?.checkout)
+      refuseRepeatPurchase({
+        kind: "automatic",
+        assignment,
+        browser: purchase.browser,
+        seller: purchase.checkout.seller,
+        item: purchase.item,
+        amount: purchase.amount,
+        currency: purchase.currency,
+      });
+    if (report) requireUnsettledPurchase(report.attempt, assignment);
+  }
   if (ask.answersAsk !== undefined && assignment === undefined) {
     throw notDone(
       "`answersAsk` is for an agent's card on work he handed it; leave it out."

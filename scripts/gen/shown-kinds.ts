@@ -129,6 +129,7 @@ export const drawnAs: Record<string, RegExp> = {
   "need kind: event": /\bEventBox\(|\.event\)/,
   "need kind: link": /\bLinkCard\(/,
   "need kind: place": /\bNeedRows\(/,
+  "need kind: purchase": /\bPurchaseCard\(/,
   "need kind: qr": /\bPayCodeBox\(/,
   // A sign-in's site and account rows, and its form under the card's answers.
   "need kind: signin": /\bSignInForm\(/,
@@ -140,6 +141,9 @@ export const drawnAs: Record<string, RegExp> = {
   "option flag: label": /\boption\.label\b/,
   // His look is drawn through Kit's `AnswerOutcome` ("Looking in your bank…") on the Ask screen.
   "option flag: looks": /\.looks\b|AnswerOutcome\.of\(/,
+  "option flag: pays": /\.pays\b/,
+  // Hand-over reports use the ordinary answer labels, with the attempt carried by each purchaseReport.
+  "option flag: purchaseReport": /\boption\.label\b/,
   "option flag: signsIn": /\$0\.signsIn\b/,
   "option flag: runsAdmin": /\.runsAdmin\b/,
   "option flag: verifiesOwner": /\.verifiesOwner\b/,
@@ -159,6 +163,8 @@ export const drawnAs: Record<string, RegExp> = {
   "request group: same person": /\.samePerson\b/,
   "request group: voice": /case \.voice:/,
   "request line: draft-edited": /\.handEditedAt\b/,
+  "request line: purchase-handed": /\boption\.label\b/,
+  "request line: purchase-result": /\.purchaseResult\b/,
   "request line: ran": /AnswerOutcome\.of\(|AnswerOutcome\.shown\(/,
   "request line: sent": /\bSentLine\(/,
 };
@@ -167,6 +173,9 @@ export const drawnAs: Record<string, RegExp> = {
  * so their fixture and decode are that field's. His hand edit (`draft-edited`) is the card's `handEditedAt`. */
 export const foldedInto: Record<string, string> = {
   "request line: draft-edited": "handEditedAt",
+  // The hand-over stays on the host. Its browser id reaches the owner only on the report options.
+  "request line: purchase-handed": "purchaseReport",
+  "request line: purchase-result": "purchaseResult",
 };
 
 const ROOT = join(import.meta.dir, "../..");

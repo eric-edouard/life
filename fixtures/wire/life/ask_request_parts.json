@@ -775,5 +775,152 @@
     "question": "Solve the check so the booking can go on?",
     "ref": "dec_000000000012",
     "title": "Your computer needs you"
+  },
+  {
+    "about": [],
+    "agent": null,
+    "asker": "planner",
+    "at": "2026-11-18T10:00:00.000Z",
+    "cardVersion": "0000000000000013",
+    "clips": [],
+    "context": "One pencil, delivery included.",
+    "deadline": "2026-11-18T10:00:00.000Z",
+    "draft": null,
+    "group": "agent question",
+    "isPlan": false,
+    "kind": "agent question",
+    "likelyPeople": [],
+    "links": [],
+    "onMatters": [],
+    "onSilence": null,
+    "ask": "Buy the pencil?",
+    "changed": null,
+    "doneSeen": null,
+    "doneSeenBy": "tap",
+    "edits": null,
+    "gathered": null,
+    "needs": [
+      {
+        "amount": 1230,
+        "currency": "EUR",
+        "browser": "web_1111111111111111",
+        "kind": "purchase",
+        "item": "Pencil",
+        "quantity": "Qty 1",
+        "row": "0-2",
+        "total": "EUR 12.30",
+        "button": "0-1",
+        "checkout": {
+          "earlierTotal": "EUR 11.00",
+          "seller": "shop.example",
+          "address": "https://shop.example/cart",
+          "amounts": ["EUR 12.30"],
+          "button": "Pay",
+          "picture": "YWJj",
+          "document": 1798753581739.723,
+          "path": "//button",
+          "rowPath": "//li",
+          "orderLine": "Pencil Qty 1"
+        },
+        "line": "Pencil · Qty 1 · shop.example · EUR 12.30"
+      }
+    ],
+    "notSent": null,
+    "options": [
+      {
+        "id": "pay",
+        "label": "Pay",
+        "pays": true,
+        "takes": null
+      },
+      {
+        "id": "no",
+        "label": "No",
+        "takes": null
+      },
+      {
+        "icon": "drop",
+        "id": "drop",
+        "label": "Drop",
+        "plainNo": true,
+        "takes": null
+      }
+    ],
+    "plan": null,
+    "recommended": null,
+    "replaces": null,
+    "revised": null,
+    "revision": null,
+    "visual": null,
+    "isWaitingOnOwner": true,
+    "pushId": "push-dec_000000000013",
+    "question": "Buy the pencil?",
+    "ref": "dec_000000000013",
+    "title": "Buy the pencil?"
+  },
+  {
+    "about": [],
+    "agent": null,
+    "asker": "planner",
+    "at": "2026-11-18T10:00:00.000Z",
+    "cardVersion": "0000000000000014",
+    "clips": [],
+    "context": "One pencil, delivery included.",
+    "deadline": "2026-11-18T10:00:00.000Z",
+    "draft": null,
+    "group": "agent question",
+    "isPlan": false,
+    "kind": "agent question",
+    "likelyPeople": [],
+    "links": [],
+    "onMatters": [],
+    "onSilence": null,
+    "ask": "Did you pay for the pencil?",
+    "changed": null,
+    "doneSeen": null,
+    "doneSeenBy": "tap",
+    "edits": null,
+    "gathered": null,
+    "needs": [],
+    "notSent": null,
+    "options": [
+      {
+        "id": "see",
+        "label": "See my computer",
+        "showsComputer": true,
+        "takes": null
+      },
+      {
+        "id": "yes",
+        "label": "I paid",
+        "purchaseReport": {
+          "attempt": "web_2222222222222222",
+          "outcome": "paid"
+        },
+        "takes": null
+      },
+      {
+        "icon": "no",
+        "id": "no",
+        "label": "Didn't pay",
+        "purchaseReport": {
+          "attempt": "web_2222222222222222",
+          "outcome": "notPaid"
+        },
+        "plainNo": true,
+        "takes": null
+      }
+    ],
+    "plan": null,
+    "recommended": null,
+    "replaces": null,
+    "revised": null,
+    "revision": null,
+    "visual": null,
+    "isWaitingOnOwner": true,
+    "pushId": "push-dec_000000000014",
+    "question": "Did you pay for the pencil?",
+    "ref": "dec_000000000014",
+    "title": "Did you pay for the pencil?"
   }
 ]

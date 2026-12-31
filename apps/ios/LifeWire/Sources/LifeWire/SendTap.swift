@@ -6,6 +6,7 @@ public enum SendTap {
     public static func isOutwardAction(_ option: RequestForOwner.Option, on requestForOwner: RequestForOwner) -> Bool {
         option.outgoing == true
             || option.signsIn == true
+            || option.pays == true
             || option.runsAdmin == true
             || option.verifiesOwner == true
             || option.showsComputer == true
@@ -20,6 +21,7 @@ public enum SendTap {
     public static func outOfReachReason(for option: RequestForOwner.Option, on requestForOwner: RequestForOwner)
         -> String?
     {
+        if option.pays == true { return "Paying needs your computer." }
         if option.outgoing == true { return "Sending needs your computer." }
         if option.signsIn == true { return "Signing in needs your computer." }
         if option.runsAdmin == true { return "Running it needs your computer." }

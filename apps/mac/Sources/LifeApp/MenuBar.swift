@@ -25,25 +25,9 @@ struct MenuBar: View {
         }
     }
 
-    @ViewBuilder var body: some View {
-        // While its folder is locked, Life knows no role and starts nothing.
-        if StorageState.shared.isOpen { content } else { lockedContent }
-    }
-
-    private var lockedContent: some View {
-        VStack(alignment: .leading, spacing: Brand.Spacing.none) {
-            Text("Opening Life’s files…").foregroundStyle(Brand.muted).menuRow()
-            Button("Quit Life", action: quit).buttonStyle(.plain).menuRow()
-        }
-        .padding(Brand.Spacing.compact)
-        .frame(width: Brand.Size.menuWidth)
-        .font(Brand.sans(Brand.TextSize.line))
-        .foregroundStyle(Brand.fg)
-    }
-
-    private var content: some View {
+    var body: some View {
         let role = supervisor.currentRole
-        return VStack(alignment: .leading, spacing: Brand.Spacing.none) {
+        VStack(alignment: .leading, spacing: Brand.Spacing.none) {
             if role == .helper {
                 helperActions
             } else if role == .parked {

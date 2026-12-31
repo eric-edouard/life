@@ -13,6 +13,7 @@ import { accessLineOf, accessStepsOf } from "./access";
 import { AdminUse, commandLineOf } from "./admin-command";
 import { oneLine } from "./draft";
 import { promptPayBahtOf } from "./promptpay";
+import { Purchase } from "./purchase";
 
 // What he needs in hand to do a card's step (`needs`, the asks contract): one registry of kinds, each its shape, its
 // `line` (Life's plain words of it, which a phone that doesn't know the kind draws: worked out when read, never stored),
@@ -170,6 +171,7 @@ export const RequestNeed = z.discriminatedUnion("kind", [
   Access,
   Account,
   Admin,
+  Purchase,
   Amount,
   App,
   Call,
@@ -232,6 +234,14 @@ const KINDS: {
     line: (n) =>
       `${[n.bank, n.number].filter(Boolean).join(" ")}${n.holder ? `, ${n.holder}` : ""}${n.bic ? ` (BIC ${n.bic})` : ""}`,
     page: briefText("ask-account-page.v2", [], { owner: "{{owner}}" }),
+  },
+  purchase: {
+    about: "one guest checkout approved on the phone",
+    line: (n) =>
+      [n.item, n.variant, n.quantity, n.checkout?.seller, n.total]
+        .filter(Boolean)
+        .join(" · "),
+    page: 'Only a full-power worker in a signed-out shopping browser. Give kind "purchase", browser (session id), row (reference of the single item row), item, optional variant and quantity as shown, total (exact visible words), amount (positive minor units), currency (ISO), button (Pay reference). Life reads checkout. One pays:true option, label "Pay", onSilence:null. Never enter payment details or approve for the owner. For an uncertain attempt ask how it ended with two options, each with purchaseReport:{attempt:browser,outcome:"paid" or "notPaid"}, labelled "I paid" and "Didn\'t pay" respectively. Never retry a payment.',
   },
   admin: {
     about: "a sudo command",
@@ -558,3 +568,5 @@ export {
   readReviewFileType,
   reviewFileNameOf,
 } from "./review-files";
+
+export { Purchase } from "./purchase";

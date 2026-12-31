@@ -3,7 +3,12 @@ import { bodyLimit } from "hono/body-limit";
 import { except } from "hono/combine";
 import { z } from "zod";
 
-import { readAgentServiceStore } from "../../agent-service-reads/agent-service-read";
+import {
+  openTurn,
+  resolveActiveWorkerBySession,
+  readAgentServiceStore,
+} from "../../agent-service-reads/agent-service-read";
+import { readOpenAssignmentWork } from "../../agent-service-reads/assignment-power";
 import {
   isGoneOf,
   threadEntriesShownOf,
@@ -22,6 +27,7 @@ import {
   secretOf,
 } from "../../voice-server/voice-server-call";
 import { MatterListQuery } from "../../wire/matter-list-query";
+import { CheckoutRequest } from "../acts/checkout-call";
 import { NetworkSignIn, signInToNetwork } from "../bridges/network-sign-in";
 import {
   ActivityAttempt,
@@ -57,7 +63,7 @@ import {
   latestMessagesOf,
   LatestMessagesQuery,
 } from "../messaging/latest-messages";
-import { runBrowserUse } from "../platform/browser-sessions";
+import { inspectPurchase, runBrowserUse } from "../platform/browser-sessions";
 import { BrowserUse } from "../platform/browser-use";
 import {
   acknowledgeComputerHandoffs,
@@ -566,6 +572,23 @@ export function createStatusReads(
         );
       }
     })
+    .post("/browser/checkout", async (c) => {
+      const parsed = CheckoutRequest.safeParse(
+        await c.req.json().catch(() => null)
+      );
+      if (!parsed.success) return c.body(null, 400);
+      const { need, assignment, deadline } = parsed.data;
+      try {
+        if ((await readOpenAssignmentWork(assignment))?.power !== "full")
+          return c.body(null, 403);
+        return Response.json(
+          await inspectPurchase(need, assignment, deadline),
+          { headers: HEADERS }
+        );
+      } catch {
+        return c.body(null, 409);
+      }
+    })
     .post("/browser/use", async (c) => {
       const use = BrowserUse.safeParse(await c.req.json().catch(() => null));
       if (!use.success) {
@@ -575,7 +598,29 @@ export function createStatusReads(
         );
       }
       try {
-        return Response.json(await browse(use.data), { headers: HEADERS });
+        const thread = c.req.header("x-life-thread");
+        const worker =
+          thread !== undefined && thread !== ""
+            ? readAgentServiceStore((db) => {
+                const active = resolveActiveWorkerBySession(db, thread);
+                const turn = active && openTurn(db, active.agent.id);
+                return turn &&
+                  turn.session === thread &&
+                  turn.assignment_id === active.assignment.id
+                  ? turn.assignment_id
+                  : undefined;
+              }, undefined)
+            : undefined;
+        const id = worker?.state === "ok" ? worker.value : undefined;
+        const assignment =
+          id !== undefined &&
+          (await readOpenAssignmentWork(id))?.power === "full"
+            ? id
+            : undefined;
+        return Response.json(
+          await browse(use.data, undefined, undefined, assignment),
+          { headers: HEADERS }
+        );
       } catch (e) {
         return Response.json(
           { error: e instanceof Error ? e.message : "The browser failed." },

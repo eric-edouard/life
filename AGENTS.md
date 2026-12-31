@@ -165,7 +165,7 @@ doc named.
   for that room alone, not retried while still invited; his read receipts and typing on networks
   he switched on; unlocking his Mac with the password his phone keeps, on his Touch ID or Face ID there, over the Mac link only (his
   yes of 23 Dec 2026); his own hands on his computer from his phone's
-  app, over the Mac link only (his "full control" of 22 Dec 2026; his card typed there on his "Fill card" included); one command run once as administrator on his Touch ID or Face ID
+  app, over the Mac link only (his "full control" of 22 Dec 2026; his card typed there on his "Fill card" included); one guest purchase on the owner's phone approval over the Mac link, recorded before card entry, with bank checks left to the owner (approved purchases plan, sections 5–7); one command run once as administrator on his Touch ID or Face ID
   and password from his phone's app, over the Mac link only (his yes of 23 Dec 2026). `acts-and-sends.md`.
 - **Sends: Life sends only a card's draft exactly as shown, on his answer to its outgoing option, into the one chat
   named**, once, never retried, through its own bridges, Messages.app, Gmail via gog, or Mail.app; a typed card is his own card,

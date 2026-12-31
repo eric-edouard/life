@@ -80,7 +80,7 @@ object CardNotification {
 
     /** Whether `card` is a plain chat draft ready notification (no mail, reaction, quote, edit or files). */
     fun isDraftReady(card: RequestForOwner): Boolean =
-        card.draft != null && card.reviewFiles.isEmpty() && DraftReadyNotification.wordsOf(card.draft).isNotEmpty()
+        !card.isPurchase && card.draft != null && card.reviewFiles.isEmpty() && DraftReadyNotification.wordsOf(card.draft).isNotEmpty()
 
     /** The digest kept on disk for a draft-ready card; null for any other card. */
     fun draftReadyKept(card: RequestForOwner): DraftReadyNotification.Kept? {
@@ -166,7 +166,7 @@ object CardNotification {
     // Its answers
 
     /** It checks him, signs him in, runs as admin, or unlocks his computer: whichever way he answers, he does it on the card. */
-    private val RequestForOwner.isForTheCard get() = isSignIn || isAdmin || options.any { it.verifiesOwner || it.signsIn || it.runsAdmin || it.unlocksHost }
+    private val RequestForOwner.isForTheCard get() = isPurchase || isSignIn || isAdmin || options.any { it.verifiesOwner || it.signsIn || it.runsAdmin || it.unlocksHost }
 
     /** Needs nothing more than the tap, and acts on nothing outward. His word that a step is done waits for its Undo in
      * the app, a hand-over hands a goal only the card shows, and a check of him or of his bank runs in the app. */
@@ -192,6 +192,7 @@ object CardNotification {
     /** The main option first (never another in its place), the other one-tap ones, his own words when there is room, Later.
      * `isWhole`: the notification shows all of `body`; else he answers its words on the card. */
     fun actions(card: RequestForOwner, isWhole: Boolean = true): List<Action> {
+        if (card.isPurchase) return emptyList()
         if (card.isBrokenSetup) return listOf(Action(FIX, "Fix it"))
         val later = Action(LATER, "Later").takeIf { !card.isAboutWho }
         val main = card.recommended ?: card.filled?.id
@@ -214,6 +215,7 @@ object CardNotification {
 
     /** What can only be done inside Life: omitted options, own words or Later. Null when every action is a button. */
     fun onlyInLife(card: RequestForOwner, isWhole: Boolean = true): String? {
+        if (card.isPurchase) return "Answer on your phone"
         if (card.isBrokenSetup) return null
         if (card.multiSelect) return "Pick several in Life"
         val buttons = actions(card, isWhole).map { it.id }.toSet()
@@ -231,7 +233,7 @@ object CardNotification {
     fun answer(action: String, typed: String?, card: RequestForOwner): AnswerRequest? = when (action) {
         FIX -> null
         REPLY -> typed?.wordsOrNull()?.takeIf { card.takesReply }?.let { card.answer(words = it) }
-        LATER -> AnswerRequest.later(card.ref).takeIf { !card.isAboutWho && !card.isBrokenSetup }
+        LATER -> AnswerRequest.later(card.ref).takeIf { !card.isPurchase && !card.isAboutWho && !card.isBrokenSetup }
         SEND -> sendOption(card)?.let(card::answer)
         else -> card.options.firstOrNull { OPTION + it.id == action && isOneTap(it, card) }?.let(card::answer)
     }

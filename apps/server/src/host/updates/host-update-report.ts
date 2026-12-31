@@ -9,7 +9,6 @@ import {
   reportToDeveloper,
 } from "../../core/developer-reporting";
 import { readJson, writeJson } from "../../core/files";
-import { hostUpdateDirOf } from "../../core/host-update-dir";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
@@ -40,7 +39,7 @@ const reportedStepOf = (phase: HostUpdateStatus["phase"]) =>
     : REPORTED_STEPS[phase];
 
 const reporterOf = (stateDir: string) => ({
-  dir: hostUpdateDirOf(stateDir),
+  dir: join(stateDir, "host-update"),
   now: realTime,
   report: (
     event: Parameters<typeof reportToDeveloper>[1],

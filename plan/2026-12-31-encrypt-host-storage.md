@@ -46,8 +46,7 @@ in the trial). The satellite job gets the same working folder and logs in `~/Lib
   for a fresh install.
 - `app.lock`, taken before unlocking, so two launches cannot race. Only a lock actually taken lets Life start, on both
   launch paths. Today a lock that cannot be opened lets it start.
-- The whole `host-update` folder: versions, times and ids only. Two mirrors of settings, `update-checks-policy.json` and
-  `connector-origin.json`, stay in Life's folder. The recovery
+- Update recovery's transaction, app copies, watcher, `serving.json` and `refused.json`, nothing else from `host-update`. The
   watcher reads `serving.json` to know the new app works: left behind, every update would roll back. Rollback swaps the app with one
   rename, which cannot cross volumes, and must run when Life.app cannot. One function gives this path to the app, the
   watcher and the server: the control folder on an encrypted Mac, today's folder on any other install and on Windows.

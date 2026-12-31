@@ -39,16 +39,12 @@ This is Life's editable default skill for web tasks. It is only a default: if th
 
 ### B. Buying Something
 
-Shop signed out, so no saved card is in reach, and let the owner pay with their own hands (Macs only for now).
+Use a fresh guest checkout on a full-power worker assignment (Mac only). Never use a kept login, enter card details, approve an order, handle a bank check or route around a refusal.
 
-1. `life browser start --shop "https://shop.example"`, then fill the cart and the delivery details as above, by guest checkout. Its window stays hidden.
-2. Stop before the step that pays or places the order. Read the exact item, seller and total, fees and delivery included.
-3. `life browser hand web_…` brings the page forward for the owner and prints its `computerFocus`. It is one way: you can never read or use that browser again, only close it. Never ask for card details, and never look at that window another way (a screenshot of the screen, desktop control).
-4. Ask at once, with a deadline in 30 minutes, when the browser closes: `question` "Pay €24.50 to shop.example for 1 ticket?", the item and what the total includes in `context`, and three options: "Open checkout" with `showsComputer: true` and the printed `computerFocus` if there is one, "I paid", and "Didn't pay" with `icon: "no"`, so that "I paid" also stands under the page on the phone. `onSilence: null`. The owner can fill a card from their Vault there in one tap (iPhone and Android); you never see it.
-5. "I paid" is the owner's word: say so, and look for the confirmation mail as proof. No answer means it may have been paid: never start the same purchase again until the owner says it was not. Close the browser after the answer.
-6. If `hand` or the card is refused, the message says whether the browser is still yours. If it isn't, the owner may already see the page: ask whether they paid before you start again.
-
-The same hand-over serves a CAPTCHA, a sign-in the shop insists on, or a page you can't use on the way to checkout. The owner then finishes the purchase alone: say what is in the cart and which total you don't know yet, never a guess.
+1. `life browser start --shop "https://shop.example"`. Fill the cart and delivery details. Stop before any commitment, including pay later.
+2. For a verifiable checkout follow `fetch("ask/purchase")` with the item row reference (`row`), item, variant, quantity, total including delivery and fees, and Pay reference (`button`). Life reads the row. Pay may still be disabled until the card is complete. Set the deadline within ten minutes. Only the owner's phone can approve. A changed checkout needs a fresh review.
+3. For an unsupported form, sign-in or CAPTCHA use `life browser hand web_…`. The owner takes the window for good. Never read it another way. Ask **See my computer** with `showsComputer: true`, the returned `computerFocus` if present and a 30-minute deadline. Include **I paid** and **Didn't pay** as described below. Never guess the total.
+4. For a hand-over or unknown result ask how it ended on that same assignment. Use options **I paid** with `purchaseReport: {attempt: "web_…", outcome: "paid"}` and **Didn't pay** with `icon: "no"` and outcome `"notPaid"`, naming the same browser id. Use `onSilence: null`. A refusal names any earlier attempt that blocks this one. Ask again if the card lapsed. Never retry a payment. Look for confirmation mail as independent proof.
 
 ### C. Authenticated Sites & Life Vault
 

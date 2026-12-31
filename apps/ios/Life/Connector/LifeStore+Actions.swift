@@ -81,6 +81,9 @@ extension LifeStore {
     ) async
         -> ActionState<ActionProof>
     {
+        if cards.askOnAMatter(request.ref)?.requestForOwner?.includesPayment(in: request) == true {
+            return .failed(ActionFailure(.refused("Open this purchase on your iPhone.")), steps: [])
+        }
         let key = ActionKey.answer(ref: request.ref)
         let delivery: DeliveryMode = request.changesDraft ? .sendNow : delivery
         let shouldQueue = delivery == .queueIfOutOfReach
@@ -136,6 +139,7 @@ extension LifeStore {
         async
         -> Bool
     {
+        guard requestForOwner?.includesPayment(in: request) != true else { return false }
         let delivery = SendTap.delivery(for: request, on: requestForOwner)
         if delivery == .sendNow, isOutOfReach {
             let reason =
@@ -486,6 +490,9 @@ extension LifeStore {
     /// decided under an earlier pairing, or none, is refused here and never sent. Returns this attempt's own outcome so
     /// a late completion after Mac-silence never reads a retry's state from the shared book.
     private func send(_ request: AnswerRequest, for life: PairedLife?) async -> ActionState<ActionProof> {
+        if cards.askOnAMatter(request.ref)?.requestForOwner?.includesPayment(in: request) == true {
+            return .failed(ActionFailure(.refused("Open this purchase on your iPhone.")), steps: [])
+        }
         let key = ActionKey.answer(ref: request.ref)
         guard runs[key]?.isRunning != true else { return state(of: key) }
         guard let life else {

@@ -2,7 +2,6 @@ import { mkdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
 
 import { whileBusy, writeJson } from "../../core/files";
-import { hostUpdateDirOf } from "../../core/host-update-dir";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { reportParkedUpdate } from "./host-update-report";
 import {
@@ -30,7 +29,7 @@ export function clearParkedUpdate(
     return;
   }
   reportParkedUpdate(parked, stateDir);
-  const folder = hostUpdateDirOf(stateDir);
+  const folder = join(stateDir, "host-update");
   if (parked.old === running) {
     // The previous version still runs: that release failed here, so it isn't offered again as if new.
     writeJsonRetried(join(folder, "refused.json"), {

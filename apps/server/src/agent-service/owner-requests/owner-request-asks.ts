@@ -17,6 +17,7 @@ import { notDone } from "../../core/refused";
 import { isOnlyWhatHeAsks, requestedWorkSince } from "../../core/settings";
 import { MAIN_QUESTION } from "../../events/events";
 import { adminRunProblem } from "../../host/acts/admin-readiness";
+import { callCheckout, CheckoutRequest } from "../../host/acts/checkout-call";
 import type { StoredDraft } from "../../memory/asks/draft";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { effectOf } from "../../memory/matters/instructions";
@@ -448,6 +449,37 @@ export async function submitAgentRequest(
   const { home, matter, subject } = stop
     ? await readOwnerRequestHome(db, { ...s, matter_id: stop.matter_id })
     : await readOwnerRequestHome(db, s, ask.subject);
+  const purchase = ask.needs?.find((n) => n.kind === "purchase");
+  const purchaseWorker = Boolean(
+    purchase !== undefined ||
+    ask.options?.some((o) => o.purchaseReport !== undefined)
+  );
+  if (purchaseWorker) {
+    const live = openTurn(db, id);
+    if (
+      !live ||
+      live.assignment_id !== s.id ||
+      home.id !== s.id ||
+      agentOf(db, id)?.role !== null ||
+      options?.power !== "full" ||
+      (await readAssignmentPower(db, s)) !== "full"
+    )
+      throw notDone(
+        "Only a worker on its own full-power assignment can ask a purchase card."
+      );
+    if (purchase) {
+      const checked = await callCheckout(
+        CheckoutRequest.parse({
+          assignment: s.id,
+          need: purchase,
+          deadline: ask.deadline,
+        })
+      );
+      if (openTurn(db, id)?.id !== live.id)
+        throw notDone("The shopping turn ended.");
+      ask.needs = ask.needs?.map((n) => (n === purchase ? checked : n));
+    }
+  }
   // An administrator command is asked only by work at full power, on a computer that can run it.
   if ("needs" in ask && ask.needs?.some((n) => n.kind === "admin") === true) {
     const problem =
@@ -547,6 +579,7 @@ export async function submitAgentRequest(
     undefined,
     undefined,
     {
+      purchaseWorker: purchaseWorker ? true : undefined,
       acknowledgeRecentMail: isRecentMailAcknowledged,
       alsoRefuses: askFieldsProblemOf,
       assignment: home.id,

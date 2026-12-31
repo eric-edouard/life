@@ -141,7 +141,11 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
           draftNoReplyOptionId: d.options.find((o) => o.closesReply === true)
             ?.id,
           matter: d.matter,
-          versionAct: { blockedBy: sendBlockOf(d), doneSeen },
+          versionAct: {
+            blockedBy: sendBlockOf(d),
+            doneSeen,
+            purchase: d.needs?.find((n) => n.kind === "purchase"),
+          },
         };
       });
   },

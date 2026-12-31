@@ -413,7 +413,13 @@ function revisedOf(
     d.state === "open" &&
     (d.draft === undefined ||
       ((d.reviewFiles?.length ?? 0) > 0 && d.handEditedAt === undefined)) &&
-    !d.options.some((o) => o.signsIn === true || o.runsAdmin === true);
+    !d.options.some(
+      (o) =>
+        o.pays === true ||
+        o.purchaseReport !== undefined ||
+        o.signsIn === true ||
+        o.runsAdmin === true
+    );
   if (isWorkRevision) {
     if (changed === undefined || changed.length === 0) {
       throw notDone(

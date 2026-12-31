@@ -1,5 +1,3 @@
-// The real isolated browser, launched as Life launches it and driven as an agent drives it, on made-up local pages.
-// Run: bun run e2e:browser-sessions <absolute path of Life's Chrome for Testing>.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -18,9 +16,16 @@ import {
 import {
   closeBrowserSessions,
   fillCard,
+  inspectPurchase,
+  withPaymentBrowser,
   runBrowserUse,
 } from "../../../apps/server/src/host/platform/browser-sessions";
+import { hostPlatform } from "../../../apps/server/src/host/platform/host-platform";
+import { readPurchases } from "../../../apps/server/src/memory/owner-requests/purchase-attempts";
 import { parseScriptArgs } from "../../shared/script-cli";
+// The real isolated browser, launched as Life launches it and driven as an agent drives it, on made-up local pages.
+// Run: bun run e2e:browser-sessions <absolute path of Life's Chrome for Testing>.
+import { proveCheckout } from "./checkout-proof";
 
 const { positionals } = parseScriptArgs({
   allowPositionals: true,
@@ -40,6 +45,8 @@ const PAGES: Record<string, string> = {
   "/card-form": `<title>Payment company</title><label for="number" style="position:absolute;padding:4px 60px">Card</label><input id="number" autocomplete="cc-number"><input id="expiry" autocomplete="cc-exp" placeholder="MM / YY">
     <input id="long" placeholder="MM/YYYY"><input id="short" maxlength="4"><input id="code" autocomplete="cc-csc" type="password"><input id="off" readonly>
     <script>expiry.oninput=()=>{const d=expiry.value.replace(/\\D/g,"");expiry.value=d.slice(0,2)+" / "+d.slice(2)}</script>`,
+  "/first-shop":
+    "<ul><li>Pencil Qty 1</li></ul><p>Total EUR 12.30</p><input autocomplete=cc-number><input autocomplete=cc-exp><input autocomplete=cc-csc><button>Pay</button>",
   "/checkout": "<title>Checkout</title><label>Card <input></label>",
   "/found": "<title>Found</title><h1>Results</h1>",
   "/hangs": `<title>Hangs</title><button onclick="setTimeout(()=>{while(true){}},50)">Hang</button>`,
@@ -64,11 +71,20 @@ let launched: IsolatedBrowserSession | undefined;
 const words = async (
   use: Parameters<typeof runBrowserUse>[0]
 ): Promise<string> => {
-  const answer = await runBrowserUse(use, async (options) => {
-    launched = await launchIsolatedBrowser({ executablePath, ...options });
-    noteProfiles();
-    return launched;
-  });
+  const answer = await runBrowserUse(
+    use,
+    async (options) => {
+      launched = await launchIsolatedBrowser({
+        executablePath,
+        ...options,
+        localShop: true,
+      });
+      noteProfiles();
+      return launched;
+    },
+    undefined,
+    "asg_shop"
+  );
   assert.ok("text" in answer);
   return answer.text;
 };
@@ -189,6 +205,29 @@ try {
   const watch = setInterval(() => {
     cameInFront ||= isBrowserInFront();
   }, 100);
+  await proveCheckout(executablePath, isBrowserInFront);
+  const firstShop = await startedOn(
+    at("/first-shop").replace("localhost", "127.0.0.1"),
+    true
+  );
+  const firstTree = await words({ kind: "look", id: firstShop });
+  const firstPage = await launched?.browser.context.activePage();
+  assert.ok(firstPage);
+  await inspectPurchase(
+    {
+      kind: "purchase",
+      browser: firstShop,
+      row: refOf(firstTree, "listitem"),
+      button: refOf(firstTree, "button: Pay"),
+      item: "Pencil",
+      quantity: "Qty 1",
+      amount: 1230,
+      currency: "EUR",
+      total: "EUR 12.30",
+    },
+    "asg_shop",
+    new Date(clock().getTime() + 60000).toISOString()
+  );
   const shop = await startedOn(at("/checkout"), true);
   page = await words({ id: shop, kind: "look" });
   await words({
@@ -199,6 +238,9 @@ try {
   });
   clearInterval(watch);
   assert.equal(cameInFront, false, "shopping came in front of him");
+  const looking = words({ id: shop, kind: "look" });
+  await assert.rejects(words({ id: shop, kind: "hand" }), /last command/u);
+  await looking;
   // Another tab at the same address, not the one in front: he must get the one the agent filled.
   assert.ok(launched !== undefined);
   const { send } = launched;
@@ -230,9 +272,21 @@ try {
   setSettings({ host: { screenOnPhone: false } });
   await assert.rejects(words({ id: shop, kind: "hand" }), /still yours/u);
   setSettings({ host: { screenOnPhone: true } });
+  const lock = hostPlatform.readIsLocked;
+  try {
+    Object.assign(hostPlatform, { readIsLocked: () => Promise.resolve(true) });
+    await assert.rejects(words({ id: shop, kind: "hand" }), /Unlock/u);
+    assert.equal(readPurchases().has(shop), false);
+  } finally {
+    Object.assign(hostPlatform, { readIsLocked: lock });
+  }
+  await words({ id: firstShop, kind: "hand" });
   assert.match(
     await words({ id: shop, kind: "hand" }),
     /owner has this browser[\s\S]*computerFocus: \{"height":0\.\d+/u
+  );
+  await assert.rejects(
+    withPaymentBrowser(shop, "asg_shop", () => Promise.resolve())
   );
   assert.equal(isBrowserInFront(), true);
   for (const use of [
@@ -242,7 +296,10 @@ try {
     { id: shop, key: "Enter", kind: "press" },
     { id: shop, kind: "hand" },
   ] as const) {
-    await assert.rejects(runBrowserUse(use), /owner has this browser/u);
+    await assert.rejects(
+      runBrowserUse(use, undefined, undefined, "asg_shop"),
+      /owner has this browser/u
+    );
   }
   // macOS takes a moment to open a minimised window.
   const seenBy = clock().getTime() + 5000;
@@ -302,18 +359,39 @@ try {
     []
   );
   await inTab(frame, "cover.remove()");
+
   // Nor anything once he left the screen.
   await assert.rejects(
     fillCard([number], false, () => false),
     /he left/u
   );
   assert.equal(await held(), ",,");
+  // His tap returns focus to the checkout after another app has come forward.
+  if (!isBrowserInFront())
+    await send("Target.activateTarget", { targetId: filled });
+  assert.equal(
+    isBrowserInFront(),
+    true,
+    "manual fill requires the checkout in front"
+  );
+  assert.equal(
+    await inTab(filled, "document.hasFocus()"),
+    true,
+    "manual checkout lost focus"
+  );
   assert.deepEqual(await fillCard([number, expiry, code], false, () => true), [
     "number",
     "expiry",
     "code",
   ]);
   assert.equal(await held(), "4242424242424242,08 / 29,123");
+  assert.equal(
+    await firstPage.evaluate(
+      "document.hasFocus() || [...document.querySelectorAll('input')].some(e=>e.value)"
+    ),
+    false
+  );
+  await words({ id: firstShop, kind: "close" });
   // Then one part at a time, into the field he taps.
   const put = async (
     field: string,
@@ -369,6 +447,7 @@ try {
   await Bun.sleep(8000);
   assert.equal(leftProfiles(), 1);
   assert.equal(await words({ id: shop, kind: "close" }), "Already closed.");
+  assert.equal(readPurchases().get(shop)?.outcome, "unknown");
   // A page that never answers again can't hold the close, nor the gateway's own stop.
   page = await words({ kind: "start", url: at("/hangs") });
   const hung = /session: (\S+)/u.exec(page)?.[1] ?? "";
