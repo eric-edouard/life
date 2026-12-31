@@ -1,4 +1,4 @@
-# Everyday requests work on every computer, not only the developer's [DRAFTING]
+# Everyday requests work on every computer, not only the developer's [IMPLEMENTING]
 
 Created: 2026-12-31
 Updated: 2026-12-31
@@ -31,6 +31,14 @@ mail to X" ends in a ready draft with the file attached, sent only on the owner'
   (not downloaded on this computer; Google did not answer).
 - `fetch` declares `draft-files/` in its `effects`: private, derived, swept. No new tool, field, table, send or recipient.
 - Its help, and the drafting line of the send tool's page, say so in one sentence.
+
+Settled after plan review (`Plan: reshape`, all blockers folded in):
+
+- Both owner apps are excluded (`isOwnersApp`), and a plugin's chat, which can draft nothing (`onlyLifeLookups`). An app paired
+  over the network gets the path, so its draft can carry the file (`stampFile` reads it here), and no whole text: nothing new leaves.
+- Document text is redacted, capped at 20,000 characters and inside the caller's budget; its reader is bounded and stops with the caller.
+- A copy met again starts its hour over; names are safe on Windows and within 255 bytes; over 100 MB is refused.
+- A sender-deleted message is never copied. A chat message shows its ref only when it has files.
 
 Rejected: giving agents Life's Google keyring (a send door outside the card); a new "download attachment" tool (one more thing
 to discover); `file:<ref>` in `draft.files` (attaches, but cannot answer "what does page 6 say" or "save this to my desktop").
