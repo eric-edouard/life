@@ -457,4 +457,5 @@ export {
   draftPersonOf,
   isDraftRecipientGuessOf,
   resolveDraft,
+  resolveStandingChatTarget,
 } from "./draft-ask";

@@ -614,6 +614,7 @@ type AgentQuestionOptions = {
   end?: EndByHisWord;
   expectedDraftVersion?: string;
   freshen?: Freshen;
+  grant?: string;
   fromScheduled?: "fire" | "send_at_once";
   heldNow?: HeldNow;
   /** Only from his phone's `POST /admin/run`, once macOS accepted the password, with `run`. */
@@ -642,6 +643,7 @@ async function answerAgentQuestion(
     end,
     expectedDraftVersion,
     freshen,
+    grant,
     fromScheduled,
     heldNow,
     isAdminApproved,
@@ -666,6 +668,7 @@ async function answerAgentQuestion(
       end,
       ...(expectedDraftVersion === undefined ? {} : { expectedDraftVersion }),
       freshen,
+      grant,
       ...(fromScheduled === undefined ? {} : { fromScheduled }),
       heldNow,
       ...(isAdminApproved === true ? { isAdminApproved, run } : {}),
@@ -709,6 +712,7 @@ export async function answerRequestForOwner(
     endYourMove,
     expectedDraftVersion,
     freshen,
+    grant,
     fromScheduled,
     heldNow,
     isAdminApproved,
@@ -760,6 +764,7 @@ export async function answerRequestForOwner(
       end,
       expectedDraftVersion,
       freshen,
+      grant,
       fromScheduled,
       heldNow,
       isAdminApproved,

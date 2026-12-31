@@ -23,6 +23,7 @@ import {
   deliveredAtOf,
   deliveryOf,
   FACE_ID_INLINE,
+  STANDING_SEND,
   isVisibleToOwner,
 } from "../../memory/owner-requests/owner-request-delivery";
 import { recordDelivered } from "../../memory/owner-requests/record-delivered";
@@ -846,6 +847,27 @@ describe("follow-up-under-quiet: a card that follows what he just did", () => {
       expect(await tickAt(h, inHours(1))).toBe(0);
       tell("quiet", { replaces: quiet.id, until: "now" });
       expect(await tickAt(h, inHours(1) + SECOND)).toBe(1);
+    });
+  });
+});
+
+describe("standing-send-hold: a worker's card Life sends by itself", () => {
+  it("waits for no look while it goes, whatever his words change; one that did not go pushes once, at Only what I ask and under his quiet too", async () => {
+    await withGateEnv(async (h) => {
+      setLevel("asked");
+      const { id } = await submitCard("now", 48);
+      const until = BASE.getTime() + MIN;
+      recordDelivered(
+        id,
+        { rules: [STANDING_SEND], until: iso(until), verdict: "hold" },
+        clock()
+      );
+      tell("quiet");
+      expect(await tickAt(h, BASE.getTime() + 5 * SECOND)).toBe(0);
+      expect(requireCard(id).delivered?.verdict).toBe("hold");
+      expect(await tickAt(h, until + SECOND)).toBe(1);
+      expect(requireCard(id).delivered?.rules).toStrictEqual([STANDING_SEND]);
+      expect(await tickAt(h, until + MIN)).toBe(1);
     });
   });
 });

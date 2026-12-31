@@ -113,6 +113,8 @@ type PhoneAnswer = OwnerAnswer & {
 
 type AnswerCall = ToolCall &
   Pick<Caller, "isHisPhone" | "isMacApp"> & {
+    /** The `send-on-schedule` instruction id authorizing `via: "standing"`. */
+    grant?: string;
     deliver?: Parameters<typeof answerRequestForOwner>[3] extends
       | { deliver?: infer D }
       | undefined
@@ -120,7 +122,7 @@ type AnswerCall = ToolCall &
       : never;
     expectedDraftVersion?: string;
     fromScheduled?: "fire" | "send_at_once";
-    /** Read again as the send's turn comes: why it waits for his own Send after all (`sendCardOnHisAsk`, scheduled sends). */
+    /** Read again as the send's turn comes: why it waits for his own Send after all (`sendCardOnHisAsk`, `sendCardOnStandingGrant`, scheduled sends). */
     heldNow?: HeldNow;
     scheduledAt?: string;
   };
@@ -541,7 +543,7 @@ function createAnswerStepReporter(
 async function settlePluginApprovalSafe(
   ref: string,
   options: readonly string[],
-  via: Extract<Answered["via"], "ask" | "connector">,
+  via: Extract<Answered["via"], "ask" | "connector" | "standing">,
   isOwnerApp: boolean
 ) {
   if (via !== "connector" || !isOwnerApp) {
@@ -557,7 +559,7 @@ async function settlePluginApprovalSafe(
 async function settlePluginActionSafe(
   ref: string,
   options: readonly string[],
-  via: Extract<Answered["via"], "ask" | "connector">,
+  via: Extract<Answered["via"], "ask" | "connector" | "standing">,
   isOwnerApp: boolean
 ) {
   if (via !== "connector" || !isOwnerApp) {
@@ -573,7 +575,7 @@ async function settlePluginActionSafe(
 async function settlePendingDeletionSafe(
   ref: string,
   options: readonly string[],
-  via: Extract<Answered["via"], "ask" | "connector">,
+  via: Extract<Answered["via"], "ask" | "connector" | "standing">,
   isOwnerApp: boolean
 ) {
   if (via !== "connector" || !isOwnerApp) {
@@ -601,7 +603,7 @@ async function answer(
   ref: string,
   a: PhoneAnswer,
   call: AnswerCall,
-  via: Extract<Answered["via"], "ask" | "connector">
+  via: Extract<Answered["via"], "ask" | "connector" | "standing">
 ) {
   const { answerKey, report } = call;
   // This answer's id, minted before anything can throw: its send's parts, and their end, are this answer's alone (never
@@ -742,6 +744,7 @@ async function answer(
     endYourMove,
     expectedDraftVersion: call.expectedDraftVersion,
     freshen: freshenChannel,
+    grant: call.grant,
     fromScheduled,
     heldNow: call.heldNow,
     isOwnerVerified:
@@ -889,7 +892,8 @@ export const answerWithResult = (
   a: PhoneAnswer,
   call: AnswerCall,
   // `ask`: the main session's own card sent at once on his explicit ask (`sendOnHisAsk`), or fired from a `via: "ask"` schedule (`scheduled-sends.ts`).
-  via: Extract<Answered["via"], "ask" | "connector"> = "connector"
+  // `standing`: a worker's card sent on a scheduled wake under his `send-on-schedule` grant (`sendCardOnStandingGrant`), its one caller.
+  via: Extract<Answered["via"], "ask" | "connector" | "standing"> = "connector"
 ) =>
   oneAnswerAtATime(
     ref,

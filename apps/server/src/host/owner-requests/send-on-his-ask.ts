@@ -6,7 +6,8 @@
 
 import { clock } from "../../core/clock";
 import { isSendable } from "../../memory/asks/draft";
-import { effectOf } from "../../memory/matters/instructions";
+import { effectOf, instructionsNow } from "../../memory/matters/instructions";
+import { readMergedInto } from "../../memory/matters/matter-index-reads";
 import {
   DELETED_HELD,
   LIVE_VOICE_HELD,
@@ -44,10 +45,12 @@ const held = (why: string) => ({ answered: false as const, why });
  */
 export function sendNowProblemOf(
   d: Omit<SubmittedRequestForOwner, "state">,
-  people: Pick<People, "isGuess" | "resolve">
+  people: Pick<People, "isGuess" | "resolve">,
+  // Read again once its answer is written, as its send's turn comes: it is no longer open.
+  isAnswered = false
 ): { why: string } | { option: string } {
   const draft = d.draft ?? undefined;
-  if (stateOf(d, clock()) !== "open" || !isSendable(draft)) {
+  if ((!isAnswered && stateOf(d, clock()) !== "open") || !isSendable(draft)) {
     return { why: "this card has no draft Life can send from this Mac now." };
   }
   if (draft.replacesMessage !== undefined)
@@ -190,4 +193,199 @@ export async function sendCardOnHisAsk(
       "ask"
     )),
   };
+}
+
+/** Turn-level facts for a worker's unattended scheduled send (`sendCardOnStandingGrant`). */
+export interface StandingSendContext {
+  /** Canonical matter id of the worker's assignment. */
+  matterId: string | undefined;
+  /** Re-evaluated before answering and again at `send-started` (`heldNow`): why this turn is not a clean deadline wake. */
+  turnProblemNow: () => string | undefined;
+  /** ISO instant when this turn started, to detect any prior standing send under the same grant in this turn from stored lines. */
+  turnStartedAt: string | undefined;
+}
+
+/** Why a draft is not a plain new text message for an unattended scheduled send; undefined when it is. */
+function standingDraftProblemOf(
+  draft: NonNullable<SubmittedRequestForOwner["draft"]>
+): string | undefined {
+  if ((draft.files?.length ?? 0) > 0) {
+    return "files are not allowed in unattended scheduled sends: the card waits for his Send.";
+  }
+  if (draft.cc !== undefined) {
+    return "a mail with `cc` is not allowed in unattended scheduled sends: the card waits for his Send.";
+  }
+  if (draft.replacesMessage !== undefined) {
+    return "message edits are not allowed in unattended scheduled sends: the card waits for his Send.";
+  }
+  if (draft.reaction !== undefined) {
+    return "reactions are not allowed in unattended scheduled sends: the card waits for his Send.";
+  }
+  if (draft.forwards !== undefined) {
+    return "forwards are not allowed in unattended scheduled sends: the card waits for his Send.";
+  }
+  if ((draft.mentions?.length ?? 0) > 0) {
+    return "mentions are not allowed in unattended scheduled sends: the card waits for his Send.";
+  }
+  return undefined;
+}
+
+/** Whether any stored card (other than `excludeCardId`) already sent under `grantId` in the turn starting at `turnStartedAt`. */
+function hasSentUnderGrantInTurn(
+  grantId: string,
+  turnStartedAt: string,
+  excludeCardId?: string
+): boolean {
+  const startMs = Date.parse(turnStartedAt);
+  for (const card of readAll().values()) {
+    if (card.id === excludeCardId) {
+      continue;
+    }
+    const answers = [
+      ...(card.answer ? [card.answer] : []),
+      ...(card.voided ?? [])
+        .filter((v) => v.undone !== undefined)
+        .map((v) => v.answer),
+    ];
+    if (
+      answers.some(
+        (a) =>
+          a.via === "standing" &&
+          a.grant === grantId &&
+          Date.parse(a.at) >= startMs
+      )
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Checks all six standing-send conditions (2a–2f) against live state. Used both before answering and again at
+ * `send-started` (`heldNow`). Evaluates `ask-before-send` on its own pair (`send-on-ask` / `ask-before-send`)
+ * independently of finding the `send-on-schedule` grant so a newer matter grant never outranks an earlier refusal.
+ */
+export function standingSendProblemOf(
+  d: Omit<SubmittedRequestForOwner, "state">,
+  ctx: StandingSendContext,
+  people: Pick<People, "isGuess" | "resolve">,
+  excludeCardId?: string
+): { why: string } | { grant: string; option: string } {
+  const now = clock();
+  // 2f (includes 2e `ask-before-send` evaluated on its own pair via `effectOf(inForce, "send-on-ask", "ask-before-send")`).
+  const base = sendNowProblemOf(d, people, excludeCardId !== undefined);
+  if ("why" in base) {
+    return base;
+  }
+  const draft = d.draft;
+  if (!draft) {
+    return { why: "this card has no draft Life can send from this Mac now." };
+  }
+  if (d.sendAt !== undefined) {
+    return {
+      why: "a standing scheduled send goes at this wake, never at a `sendAt`: the card waits for his Send.",
+    };
+  }
+  // 2d: plain new text message only.
+  const draftWhy = standingDraftProblemOf(draft);
+  if (draftWhy !== undefined) {
+    return { why: draftWhy };
+  }
+  // 2a: live `send-on-schedule` grant on the assignment's own matter naming exactly the draft's resolved channel and chat.
+  if (ctx.matterId === undefined || ctx.matterId === "") {
+    return {
+      why: "standing scheduled sends require a matter with a live send-on-schedule permission.",
+    };
+  }
+  const matterNow = readMergedInto();
+  const cardMatter =
+    d.matter !== undefined && d.matter !== "" ? matterNow(d.matter) : undefined;
+  if (cardMatter !== ctx.matterId) {
+    return {
+      why: "the card's matter does not match this assignment's matter.",
+    };
+  }
+  const targetChat = draft.chat ?? draft.to;
+  const grant = instructionsNow(now).find(
+    (i) =>
+      i.effect?.kind === "send-on-schedule" &&
+      i.effect.about === `matter:${ctx.matterId}` &&
+      i.effect.into?.channel === draft.channel &&
+      i.effect.into?.chat === targetChat
+  );
+  if (grant === undefined) {
+    return {
+      why: "no live send-on-schedule permission covers this matter and chat.",
+    };
+  }
+  // 2b: clean scheduled deadline wake at full power, zero event rows in turn_input, zero sibling steers.
+  const turnWhy = ctx.turnProblemNow();
+  if (turnWhy !== undefined) {
+    return { why: turnWhy };
+  }
+  // 2c: at most one message sent under this grant in this turn, told from stored lines so it survives a restart.
+  if (
+    ctx.turnStartedAt === undefined ||
+    hasSentUnderGrantInTurn(grant.id, ctx.turnStartedAt, excludeCardId)
+  ) {
+    return {
+      why: "a message was already sent under this standing permission in this scheduled wake.",
+    };
+  }
+  return { grant: grant.id, option: base.option };
+}
+
+/**
+ * Sends a worker's card `asked` under a live `send-on-schedule` standing grant (`via: "standing"`, recording the
+ * grant's `ins_…` id), or leaves the card open for his Send with the reason. Re-checks all six conditions right before
+ * `send-started` through `heldNow`.
+ */
+export async function sendCardOnStandingGrant(
+  asked: { id: string },
+  ctx: StandingSendContext,
+  call: AnswerCall,
+  readPeopleNow: () => Promise<Pick<People, "isGuess" | "resolve">> = readPeople
+) {
+  const d = readAll().get(asked.id);
+  if (!d) {
+    return held("the card was not kept.");
+  }
+  const people = await readPeopleNow();
+  const check = standingSendProblemOf(d, ctx, people);
+  if ("why" in check) {
+    return held(check.why);
+  }
+  if (d.handEditedAt !== undefined) {
+    return held(
+      `he edited ${asked.id} by hand: those words wait for his own Send.`
+    );
+  }
+  const open = await readOpenRequestForOwner(asked.id);
+  if (open.confirm.length > 0) {
+    return held(
+      `Life only guesses who "${d.draft?.to ?? ""}" is: he confirms on the card.`
+    );
+  }
+  const heldNow = () => {
+    const live = readAll().get(asked.id);
+    if (!live) {
+      return "the card was not kept.";
+    }
+    const recheck = standingSendProblemOf(live, ctx, people, asked.id);
+    if ("why" in recheck) {
+      return recheck.why;
+    }
+    if (recheck.grant !== check.grant) {
+      return "the standing send permission changed before sending.";
+    }
+    return call.heldNow?.();
+  };
+  const result = await answerWithResult(
+    asked.id,
+    { cardVersion: open.cardVersion, options: [check.option] },
+    { ...call, grant: check.grant, heldNow },
+    "standing"
+  );
+  return { answered: true as const, grant: check.grant, ...result };
 }

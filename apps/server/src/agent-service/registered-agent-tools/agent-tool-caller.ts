@@ -8,7 +8,10 @@ import type {
 import {
   agentInRole,
   agentOf,
+  hasEventInput,
+  turnOf,
 } from "../../agent-service-reads/agent-service-read";
+import { readAssignmentPower } from "../../agent-service-reads/assignment-power";
 import { shortNameOf } from "../../agent-service-reads/move-read";
 import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID, OWNER_ASKER } from "../../core/life-names";
@@ -19,14 +22,19 @@ import { requestSubmitterOf } from "../../host/http/tools/submit-request-for-own
 import { FACE_ID_INLINE_GRACE_MS } from "../../host/owner-requests/face-id-check";
 import {
   sendCardOnHisAsk,
+  sendCardOnStandingGrant,
+  standingSendProblemOf,
   withAskedOutcomeOf,
 } from "../../host/owner-requests/send-on-his-ask";
+import { readMergedInto } from "../../memory/matters/matter-index-reads";
 import { agentQuestionVersionOf } from "../../memory/needs-owner/owner-request-model";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import type { OwnerRequestSubmission } from "../../memory/owner-requests/request-submission";
 import { askedOrRecentMailWarningOf } from "../../memory/owner-requests/requests-for-owner";
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
+import { readPeople } from "../../memory/people/read-people";
 import { locate } from "../../memory/units/quote-check";
+import { activeTurnOf } from "../agent-turns/active-turns";
 import {
   askCardInTurn,
   askLifeRefOf,
@@ -43,6 +51,7 @@ import {
 } from "../main-session/main-session-turn-state";
 import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import { resolveReviewFilesForTurn } from "../owner-requests/owner-request-review-files";
+import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import {
   askIdsReceivedBy,
@@ -173,7 +182,10 @@ export function agentToolCallerOf(
     ...call,
     acted,
     agentNameOf: (agent) => {
-      const named = agent ? agentOf(agentService.db, agent) : null;
+      const named =
+        agent !== null && agent !== undefined && agent !== ""
+          ? agentOf(agentService.db, agent)
+          : null;
       return named ? shortNameOf(named) : "A new agent";
     },
     ownsFaceIdRequest: (d) =>
@@ -261,10 +273,23 @@ export function agentToolCallerOf(
         });
       },
     }),
-    // The main session alone, on his words of this very turn: its card, asked silently (he is in the conversation),
-    // then answered at once on its outgoing option (`sendCardOnHisAsk`) unless code says it waits for his Send.
+    // The main session alone on his words of this very turn, OR a full-power worker on a clean scheduled deadline wake
+    // with a live `send-on-schedule` grant on its assignment's matter and that exact chat.
     ...(word === "his"
       ? {
+          hisWordsOfThisTurn: (said: string | undefined) => {
+            const words = hisWordsOfThisTurn(agentService, turn?.id, said);
+            // What holds one send for his own tap (an unconfirmed voice, a live call, an ask he turned away from, a
+            // deletion since) grants none unattended.
+            if (
+              sendHoldOf(agentService, turn?.id, said ?? "")() !== undefined
+            ) {
+              throw notDone(
+                "Life can't be sure these are his own words as they stand now, so nothing was allowed: he can type it in Ask Life."
+              );
+            }
+            return words;
+          },
           sendOnHisAsk: (card, said): Promise<Record<string, unknown>> =>
             askCardInTurn(agentService, turn?.id, async (cards) => {
               hisWordsOfThisTurn(agentService, turn?.id, said);
@@ -304,7 +329,80 @@ export function agentToolCallerOf(
               };
             }),
         }
-      : {}),
+      : a?.role === null && power === "full"
+        ? {
+            sendOnHisAsk: async (card): Promise<Record<string, unknown>> => {
+              const { keep, withdraw, typed, ...ask } = card;
+              if (keep !== undefined || withdraw !== undefined || typed) {
+                throw notDone(
+                  "`sendNow` asks one new card: no `keep`, `withdraw` or `typed`."
+                );
+              }
+              const livePower = await readAssignmentPower(
+                agentService.db,
+                s,
+                []
+              );
+              const matterId =
+                s.matter_id !== null && s.matter_id !== ""
+                  ? readMergedInto()(s.matter_id)
+                  : undefined;
+              const turnProblemNow = (): string | undefined => {
+                if (!turn) {
+                  return "no active scheduled wake turn.";
+                }
+                const liveTurn = turnOf(agentService.db, turn.id);
+                if (!liveTurn || liveTurn.ended_at !== null) {
+                  return "the turn is no longer running.";
+                }
+                if (liveTurn.cause !== "deadline") {
+                  return `only a scheduled deadline wake may send without asking (this wake's cause is ${liveTurn.cause}).`;
+                }
+                const cred = activeTurnCredentialOf(agentService.db, turn.id);
+                if (
+                  livePower !== "full" ||
+                  (cred !== undefined && cred.power !== "full")
+                ) {
+                  return "standing scheduled sends require full power.";
+                }
+                if (hasEventInput(agentService.db, turn.id)) {
+                  return "another event arrived for this wake, so the card waits for his Send.";
+                }
+                if (
+                  (activeTurnOf(agentService.db, turn.id)?.steeredFacts?.size ??
+                    0) > 0
+                ) {
+                  return "another assignment's wake was steered into this turn, so the card waits for his Send.";
+                }
+                return undefined;
+              };
+              const ctx = {
+                matterId,
+                turnProblemNow,
+                turnStartedAt: turn?.started_at,
+              };
+              const people = await readPeople();
+              // Its push is held while it goes; one that did not go reaches him once the hold ends (`gateCard`).
+              const submitted = await askedOrRecentMailWarningOf(
+                submitAgentRequest(agentService, s, ask, undefined, {
+                  power,
+                  // Only one he let go by itself: any other is asked like every card of a worker's.
+                  isStandingSend: (stored) =>
+                    !("why" in standingSendProblemOf(stored, ctx, people)),
+                })
+              );
+              if (!("id" in submitted) || typeof submitted.id !== "string") {
+                return submitted;
+              }
+              const sent = await sendCardOnStandingGrant(
+                { id: submitted.id },
+                ctx,
+                call
+              );
+              return { ...submitted, ...sent };
+            },
+          }
+        : {}),
     askedVia: {
       via: "session",
       why:
