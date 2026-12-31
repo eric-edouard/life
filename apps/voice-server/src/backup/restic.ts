@@ -6,7 +6,14 @@
 // memory. The password goes to restic in its environment, never to a log; `GET /status` (readers
 // see it) shows neither it nor the repository.
 
-import { constants, existsSync, lstatSync, readFileSync } from "node:fs";
+import {
+  closeSync,
+  constants,
+  existsSync,
+  lstatSync,
+  openSync,
+  readSync,
+} from "node:fs";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -75,8 +82,18 @@ const readVoiceHostId = (machineDir: string): string | undefined => {
     if (lstatSync(path, { throwIfNoEntry: false })?.isFile() !== true) {
       return undefined;
     }
-    const id = readFileSync(path, "utf8").trim();
-    return HOST_ID_RE.test(id) ? id : undefined;
+    const buf = Buffer.alloc(256);
+    const fd = openSync(path, "r");
+    try {
+      const n = readSync(fd, buf, 0, buf.length, 0);
+      if (n === 0 || n === buf.length) {
+        return undefined;
+      }
+      const id = buf.subarray(0, n).toString("utf8").trim();
+      return HOST_ID_RE.test(id) ? id : undefined;
+    } finally {
+      closeSync(fd);
+    }
   } catch {
     return undefined;
   }
