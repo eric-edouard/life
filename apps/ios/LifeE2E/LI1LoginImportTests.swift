@@ -39,6 +39,8 @@ import XCTest
         element("vault.card.save").tap()
         appears(app.staticTexts["Visa ending 4242"], "the card in the Vault")
         XCTAssertTrue(app.staticTexts["Expires 08/29"].exists)
+        // The row has faded in.
+        _ = app.staticTexts["never"].waitForExistence(timeout: 1)
         keep("vault-card")
         app.buttons["Delete Visa ending 4242"].tap()
         app.buttons["Delete"].firstMatch.tap()
