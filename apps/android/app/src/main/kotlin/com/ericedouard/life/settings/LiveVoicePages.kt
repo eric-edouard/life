@@ -108,7 +108,7 @@ internal fun LiveVoiceRows(
         return
     }
     if (providers.none { it.hasKey }) {
-        Said("Talk with Life out loud, back and forth. It runs on your own account with one of these.")
+        Said("Talk out loud with Life, back and forth, using your own account.")
         providers.forEach { SettingsRow(it.name, "Add your ${it.company} key") { open(SettingsPath.LiveVoiceKey(it.id)) } }
         return
     }

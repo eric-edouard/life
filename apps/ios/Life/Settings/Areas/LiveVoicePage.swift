@@ -61,7 +61,7 @@ struct LiveVoicePage: View {
 
     /// Nothing to talk with yet: the two there are, each a tap from its key.
     @ViewBuilder private var firstKey: some View {
-        Text("Talk with Life out loud, back and forth. It runs on your own account with one of these.")
+        Text("Talk out loud with Life, back and forth, using your own account.")
             .font(.line).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
         VStack(spacing: Metrics.Spacing.zero) {
             ForEach(providers) { provider in

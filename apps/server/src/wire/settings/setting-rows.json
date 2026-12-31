@@ -594,9 +594,9 @@
     "info": {
       "title": "Who you talk with",
       "what": "The voice that answers when you talk with Life live.",
-      "effect": "Choose ChatGPT or Gemini once you have added its key, or Off to hide the voice button. A change applies to your next conversation.",
+      "effect": "Pick ChatGPT or Gemini after adding its key, or Off to hide the voice button. It applies to your next conversation.",
       "default": "The first one you added a key for.",
-      "note": "What you say in a live conversation goes to OpenAI or Google, billed to your key."
+      "note": "While you talk, OpenAI or Google hears you and gets recent messages from your Life chat. It bills your key."
     }
   },
   {
@@ -607,7 +607,7 @@
     "info": {
       "title": "ChatGPT voice",
       "what": "The voice you hear when you talk with ChatGPT.",
-      "effect": "You can listen to each voice before you choose. You hear the new one the next time you talk.",
+      "effect": "Listen to each voice before you pick. You hear the new one the next time you talk.",
       "default": "Marin."
     }
   },
@@ -701,7 +701,7 @@
     "info": {
       "title": "ChatGPT language",
       "what": "The language ChatGPT speaks with you.",
-      "effect": "Automatic answers in the language you speak. Choose one to keep to it.",
+      "effect": "Automatic answers in the language you speak. Pick one to stay with it.",
       "default": "Automatic."
     }
   },
@@ -731,7 +731,7 @@
     "info": {
       "title": "ChatGPT speed",
       "what": "How fast ChatGPT speaks.",
-      "effect": "Slower is easier to follow, Faster gets to the point sooner. It applies the next time you talk.",
+      "effect": "Slower is easier to follow. Faster finishes sooner. It applies the next time you talk.",
       "default": "Normal."
     }
   },
@@ -756,7 +756,7 @@
     "info": {
       "title": "Gemini voice",
       "what": "The voice you hear when you talk with Gemini.",
-      "effect": "You can listen to each voice before you choose. You hear the new one the next time you talk.",
+      "effect": "Listen to each voice before you pick. You hear the new one the next time you talk.",
       "default": "Aoede."
     }
   },
@@ -850,7 +850,7 @@
     "info": {
       "title": "Gemini language",
       "what": "The language Gemini speaks with you.",
-      "effect": "Automatic answers in the language you speak. Choose one to keep to it.",
+      "effect": "Automatic answers in the language you speak. Pick one to stay with it.",
       "default": "Automatic."
     }
   },
@@ -880,7 +880,7 @@
     "info": {
       "title": "Gemini speed",
       "what": "How fast Gemini speaks.",
-      "effect": "Slower is easier to follow, Faster gets to the point sooner. It applies the next time you talk.",
+      "effect": "Slower is easier to follow. Faster finishes sooner. It applies the next time you talk.",
       "default": "Normal."
     }
   },
