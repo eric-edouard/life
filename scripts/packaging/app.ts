@@ -157,7 +157,7 @@ const PLIST = `<?xml version="1.0" encoding="UTF-8"?>
   <key>SUFeedURL</key><string>${process.env.LIFE_APPCAST_URL ?? ""}</string>
   <key>SUPublicEDKey</key><string>${process.env.LIFE_SPARKLE_KEY ?? ""}</string>
   <key>LifeMainUpdater</key><string>${process.env.LIFE_MAIN_UPDATER ?? ""}</string>
-  <key>NSContactsUsageDescription</key><string>Life reads your contacts to know who wrote to you.</string>
+  <key>NSContactsUsageDescription</key><string>Life reads your contacts to know who wrote to you, and saves the numbers and addresses you give it.</string>
   <key>NSCalendarsFullAccessUsageDescription</key><string>Life reads your schedule and adds the events you approve.</string>
   <key>NSRemindersFullAccessUsageDescription</key><string>Life reads your reminders, and changes the ones you ask it to.</string>
   <key>NSAppleEventsUsageDescription</key><string>Life uses Messages to react, reply, edit and unsend when you ask.</string>
