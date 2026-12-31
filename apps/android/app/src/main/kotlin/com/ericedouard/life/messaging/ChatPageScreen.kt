@@ -78,6 +78,7 @@ import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.PluginAnnotationPills
 import com.ericedouard.life.ui.PluginAnnotationSheet
 import com.ericedouard.life.ui.QuietNote
+import com.ericedouard.life.ui.RowHeights
 import com.ericedouard.life.ui.rememberIsFarUp
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
