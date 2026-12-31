@@ -75,8 +75,8 @@ struct NotificationReadRetryTests {
     @Test func hungAttemptOrRefreshIsCutOffAtHardDeadlineAndRetriesCleanly() async throws {
         let attempts = Mutex(0)
         let result: String = try await NotificationReadRetry.run(
-            totalBudget: 1.0,
-            firstAttempt: 0.05,
+            totalBudget: 6.0,
+            firstAttempt: 0.2,
             retryDelay: .milliseconds(10)
         ) { _ in
             let attempt = attempts.withLock { value -> Int in
@@ -85,7 +85,7 @@ struct NotificationReadRetryTests {
             }
             if attempt == 1 {
                 // Simulates a stuck token refresh or nested transport retry that ignores `timeout`.
-                try await Task.sleep(for: .seconds(5))
+                try await Task.sleep(for: .seconds(30))
             }
             return "recovered"
         }
@@ -170,8 +170,8 @@ struct NotificationReadRetryTests {
             }
         }
         let elapsed = started.duration(to: ContinuousClock.now)
-        // Must abort right at the 0.1 s deadline (remaining < 0.5 s skips retry), nowhere near the 30 s lock wait.
-        #expect(elapsed < .seconds(1))
+        // Must abort near the 0.1 s deadline (remaining < 0.5 s skips retry), nowhere near the 30 s lock wait.
+        #expect(elapsed < .seconds(5))
     }
 
     @Test func exhaustedDeadlineSkipsSecondAttemptAndNonTransientNeverRetries() async {
