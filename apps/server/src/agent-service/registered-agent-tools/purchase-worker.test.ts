@@ -95,8 +95,8 @@ test("the local browser route passes only the full worker's current turn assignm
     runtime: "fake",
   });
   const db = seeding(agentService.db);
-  const first = on(agentService, agent).id,
-    second = on(agentService, other).id;
+  const first = on(agentService, agent).id;
+  const second = on(agentService, other).id;
   for (const [id, assignment, thread] of [
     [agent, first, "first"],
     [other, second, "second"],

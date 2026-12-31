@@ -56,8 +56,8 @@ export async function proveCheckout(
                 ? "<iframe src=http://127.0.0.1:PORT/bank></iframe>"
                 : "<h1>Card refused</h1><p>Approve payment in your bank app</p><p>Order confirmed</p>";
     let forbidden = 0;
-    let opened = 0,
-      orders = 0;
+    let opened = 0;
+    let orders = 0;
     let clicks = 0;
     let charges = 0;
     const shop = Bun.serve({
@@ -149,7 +149,7 @@ export async function proveCheckout(
         const orderInput = [
           ...page.text.matchAll(/\[(\d+-\d+)\] textbox/gu),
         ][1]?.[1];
-        assert.ok(orderInput);
+        assert.ok(orderInput !== undefined);
         await runBrowserUse(
           { kind: "type", id, ref: orderInput, text: "x" },
           undefined,
@@ -267,8 +267,11 @@ export async function proveCheckout(
           const probe: typeof b = {
             ...b,
             send: (method, params, session, ms) => {
-              if (method === "Emulation.setFocusEmulationEnabled" && session) {
-                if (params.enabled) focused.add(session);
+              if (
+                method === "Emulation.setFocusEmulationEnabled" &&
+                session !== undefined
+              ) {
+                if (params.enabled === true) focused.add(session);
                 else focused.delete(session);
               }
               if (method === "Page.captureScreenshot")
