@@ -37,13 +37,13 @@ export const LIVE_VOICE_PROVIDER_IDS: readonly LiveVoiceProvider[] = [
   "gemini",
 ];
 
-const Keys = z
+export const LiveVoiceKeys = z
   .object({
     gemini: z.string().min(1).optional(),
     openai: z.string().min(1).optional(),
   })
   .strict();
-export type LiveVoiceKeys = z.infer<typeof Keys>;
+export type LiveVoiceKeys = z.infer<typeof LiveVoiceKeys>;
 
 /** His keys; throws when the file is there and can't be read, so a writer never replaces what it did not see. */
 export const readLiveVoiceKeys = (
@@ -57,7 +57,7 @@ export const readLiveVoiceKeys = (
     // The parser's own message quotes the text, which is a key.
     throw new Error("The live voice keys can't be read.");
   }
-  const keys = Keys.safeParse(stored);
+  const keys = LiveVoiceKeys.safeParse(stored);
   if (!keys.success) throw new Error("The live voice keys can't be read.");
   return keys.data;
 };
@@ -99,7 +99,8 @@ const chosenProviderOf = (
 ): LiveVoiceProvider | undefined => {
   const chosen = current.liveVoice?.provider;
   if (chosen === "off") return undefined;
-  const wanted = chosen ?? LIVE_VOICE_PROVIDER_IDS.find((id) => keys[id]);
+  const wanted =
+    chosen ?? LIVE_VOICE_PROVIDER_IDS.find((id) => keys[id] !== undefined);
   return wanted !== undefined && keys[wanted] !== undefined
     ? wanted
     : undefined;
@@ -121,6 +122,10 @@ export const readLiveVoiceNow = (): LiveVoiceNow | undefined => {
     ? undefined
     : { apiKey, choices: liveVoiceChoicesOf(provider, current), provider };
 };
+
+/** Whether any provider has a key here, on or off. */
+export const hasLiveVoiceKey = (): boolean =>
+  Object.keys(readKeysIfReadable()).length > 0;
 
 export const hasLiveVoice = (): boolean => readLiveVoiceNow() !== undefined;
 

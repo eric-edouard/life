@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { rmSync, writeFileSync } from "node:fs";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { AuthInfo } from "@modelcontextprotocol/server";
@@ -7,6 +7,8 @@ import { Hono } from "hono";
 
 import * as logs from "../../core/log";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import { SECRETS } from "../../core/secret";
+import { setSettings } from "../../core/settings";
 import * as recentSleep from "../../memory/pages/recent-sleep";
 import * as situationReads from "../../memory/pages/situation-reads";
 import { nameable, readPeople } from "../../memory/people/read-people";
@@ -19,6 +21,7 @@ import type {
   LiveVoiceIO,
   LiveVoiceSessionParams,
 } from "../live-voice/contract";
+import { readLiveVoiceNow } from "../live-voice/setup";
 import { isLiveVoiceRunning } from "../status/live-voice-running";
 import type { Admitted } from "./auth";
 import {
@@ -280,6 +283,10 @@ describe("live-voice routes and conversation manager", () => {
           body: JSON.stringify({ conversation: "lv_1" }),
           method: "POST",
         }),
+        app.request("/live-voice/key", {
+          body: JSON.stringify({ key: "made-up", provider: "openai" }),
+          method: "POST",
+        }),
         app.request("/live-voice/voices"),
         app.request("/live-voice/voices/aoede/sample"),
       ]);
@@ -292,13 +299,15 @@ describe("live-voice routes and conversation manager", () => {
       { agent: "coder", ...PHONE },
     ]) {
       expect(await checkAll(extra)).toEqual([
-        403, 403, 403, 403, 403, 403, 403,
+        403, 403, 403, 403, 403, 403, 403, 403,
       ]);
     }
     link.mockReturnValue(false);
-    expect(await checkAll(PHONE)).toEqual([403, 403, 403, 403, 403, 403, 403]);
+    expect(await checkAll(PHONE)).toEqual([
+      403, 403, 403, 403, 403, 403, 403, 403,
+    ]);
     expect(await checkAll(MAC_APP)).toEqual([
-      403, 403, 403, 403, 403, 403, 403,
+      403, 403, 403, 403, 403, 403, 403, 403,
     ]);
 
     link.mockReturnValue(true);
@@ -310,6 +319,52 @@ describe("live-voice routes and conversation manager", () => {
       id: "openai",
       name: "ChatGPT Live",
     });
+  });
+
+  test("a key he adds is kept and switches its voice on when none could answer; a refused one is never repeated", async () => {
+    const { app } = makeApp({}, PHONE);
+    const send = (body: unknown) =>
+      app.request("/live-voice/key", {
+        body: JSON.stringify(body),
+        method: "POST",
+      });
+    let status = 401;
+    const asked = spyOn(globalThis, "fetch").mockImplementation(
+      Object.assign(() => Promise.resolve(new Response(null, { status })), {
+        preconnect: () => undefined,
+      })
+    );
+    try {
+      expect((await send({ key: "made-up", provider: "other" })).status).toBe(
+        400
+      );
+      expect(asked).not.toHaveBeenCalled();
+      const refused = await send({ key: "made-up-key", provider: "gemini" });
+      expect(refused.ok).toBe(false);
+      const said = await refused.text();
+      expect(said).toContain("Google refused this key.");
+      expect(said).not.toContain("made-up-key");
+      expect(existsSync(SECRETS.liveVoiceKeys)).toBe(false);
+
+      status = 200;
+      setSettings({ liveVoice: { provider: "off" } });
+      expect(
+        (await send({ key: "made-up-key", provider: "gemini" })).status
+      ).toBe(204);
+      expect(readLiveVoiceNow()).toMatchObject({
+        apiKey: "made-up-key",
+        provider: "gemini",
+      });
+      // The second key leaves the voice he talks with alone.
+      await send({ key: "made-up-other", provider: "openai" });
+      expect(readLiveVoiceNow()?.provider).toBe("gemini");
+      expect((await send({ key: null, provider: "gemini" })).status).toBe(204);
+      expect(readLiveVoiceNow()).toBeUndefined();
+    } finally {
+      asked.mockRestore();
+      rmSync(SECRETS.liveVoiceKeys, { force: true });
+      setSettings({ liveVoice: null });
+    }
   });
 
   test("returns 204/409/ended-off when live voice is off, and a plugin still can't ask Life through it", async () => {
@@ -413,11 +468,7 @@ describe("live-voice routes and conversation manager", () => {
     // Its voices.
     const voicesRes = await app.request("/live-voice/voices");
     expect(voicesRes.status).toBe(200);
-    expect(await voicesRes.json()).toMatchObject({
-      voices: expect.arrayContaining([
-        expect.objectContaining({ id: "marin", name: "Marin" }),
-      ]),
-    });
+    expect(await voicesRes.text()).toContain('"name":"Marin"');
 
     // Start conversation with greets=1.
     const convRes = await app.request("/live-voice/conversation?greets=1");

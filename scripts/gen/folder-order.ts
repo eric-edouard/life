@@ -185,7 +185,8 @@ export const hostZones = (): Zone[] => [
       folder === "night" ||
       folder === "owner-requests" ||
       folder === "settings" ||
-      folder === "setup"
+      folder === "setup" ||
+      folder === "updates"
         ? ["plugins"]
         : []),
       ...HOST_FOLDERS.slice(0, at)

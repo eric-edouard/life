@@ -20,8 +20,11 @@ afterEach(() => {
 const answering = (status: number) => {
   const asked: { headers: Headers; url: string }[] = [];
   const ask = Object.assign(
-    (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
-      asked.push({ headers: new Headers(init?.headers), url: String(url) });
+    (url: string | URL | Request, init?: RequestInit) => {
+      asked.push({
+        headers: new Headers(init?.headers),
+        url: new Request(url).url,
+      });
       return Promise.resolve(new Response(null, { status }));
     },
     { preconnect: () => undefined }

@@ -103,13 +103,14 @@ const stateOf = (files: Record<string, unknown>) => {
 };
 
 const everyFileOf = (dir: string) =>
-  readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter((e) => e.isFile())
-    .map((e) => {
-      const path = join(e.parentPath, e.name);
-      return [path.slice(dir.length), readFileSync(path, "utf8")];
-    })
-    .toSorted();
+  Object.fromEntries(
+    readdirSync(dir, { recursive: true, withFileTypes: true })
+      .filter((e) => e.isFile())
+      .map((e) => {
+        const path = join(e.parentPath, e.name);
+        return [path.slice(dir.length), readFileSync(path, "utf8")];
+      })
+  );
 
 test("his keys and choices move, the one that is on stays on, the card goes, and only then the two plugins", () => {
   const { convert, dir, read, withdrawn } = stateOf(BOTH);

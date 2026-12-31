@@ -22,6 +22,7 @@ import {
 } from "../backups/move-receipt";
 import type { Integration } from "../integrations/integrations";
 import { integrationsNow } from "../integrations/integrations";
+import { hasLiveVoiceKey } from "../live-voice/setup";
 import {
   checkOnePasswordSignIn,
   readOnePasswordStatus,
@@ -66,6 +67,7 @@ export interface MoveChecks {
   address: string | undefined;
   /** The apps paired here, each by its pairing. */
   apps: readonly string[];
+  hasLiveVoiceKey: boolean;
   isAddressWaiting: boolean;
   /** What 1Password answered to the sign-in saved here; refused without one, or without its tool. */
   onePassword: SignInAnswer;
@@ -145,6 +147,13 @@ function carriedLinesOf(receipt: MoveReceipt, now: MoveChecks): MoveLine[] {
       name: "Paired apps",
       state: stateOf(now.apps.some((id) => !receipt.had.apps.includes(id))),
       step: "pair",
+    });
+  }
+  if (failed.includes("liveVoice")) {
+    lines.push({
+      id: "liveVoice",
+      name: "Live voice",
+      state: stateOf(now.hasLiveVoiceKey),
     });
   }
   if (failed.includes("openrouter")) {
@@ -321,6 +330,7 @@ export async function readMoveSummary(
   return moveSummaryOf(receipt, rows, {
     address: held.address,
     apps: readPairedAppIds(),
+    hasLiveVoiceKey: hasLiveVoiceKey(),
     isAddressWaiting: held.isWaiting,
     onePassword,
     openRouter,

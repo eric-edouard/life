@@ -1987,6 +1987,7 @@
           "agent-service-reads",
           "wire",
           "push-relay",
+          "plugins",
           "host-platform",
           "host-health",
           "host-live-voice",

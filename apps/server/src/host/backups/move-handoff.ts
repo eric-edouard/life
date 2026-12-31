@@ -44,6 +44,11 @@ import {
   mergeMoveOAuthHandoff,
   MoveOAuthHandoff,
 } from "../connector/oauth-store";
+import {
+  LiveVoiceKeys,
+  readLiveVoiceKeys,
+  writeLiveVoiceKeys,
+} from "../live-voice/setup";
 import { readOnePasswordConnection } from "../site-sign-in/one-password-vault";
 import type { HandoffPart } from "./move-receipt";
 import { MoveUsed } from "./move-receipt";
@@ -73,6 +78,7 @@ export const RelayTransferVoucher = z.object({
 export type RelayTransferVoucher = z.infer<typeof RelayTransferVoucher>;
 
 export const MoveHandoffPayload = z.object({
+  liveVoiceKeys: LiveVoiceKeys.optional(),
   oauth: MoveOAuthHandoff.optional(),
   openRouterKey: z.string().min(1).optional(),
   relayTransfer: RelayTransferVoucher.optional(),
@@ -98,6 +104,7 @@ export const relayAddressOf = (voucher: RelayTransferVoucher): string =>
 export const handoffPartsOf = (payload: MoveHandoffPayload): HandoffPart[] => [
   ...(payload.relayTransfer === undefined ? [] : ["address" as const]),
   ...(payload.oauth === undefined ? [] : ["apps" as const]),
+  ...(payload.liveVoiceKeys === undefined ? [] : ["liveVoice" as const]),
   ...(payload.openRouterKey === undefined ? [] : ["openrouter" as const]),
 ];
 
@@ -168,6 +175,9 @@ export function readMoveUsed(
 const statePathOf = (stateDir: string, livePath: string, fallback: string) =>
   join(stateDir, pathInside(LIFE_STATE_DIR, livePath) ?? fallback);
 
+const liveVoiceKeysIn = (stateDir: string) =>
+  statePathOf(stateDir, SECRETS.liveVoiceKeys, "live-voice-keys.json");
+
 const readJsonObject = (path: string): Record<string, unknown> => {
   if (!existsSync(path)) {
     return {};
@@ -236,10 +246,20 @@ function buildRelayTransferVoucher(
   };
 }
 
+/** His live voice keys; none when the file can't be read, which never stops a move. */
+function readCarriedLiveVoiceKeys(stateDir: string): LiveVoiceKeys | undefined {
+  try {
+    const keys = readLiveVoiceKeys(liveVoiceKeysIn(stateDir));
+    return Object.keys(keys).length > 0 ? keys : undefined;
+  } catch (error) {
+    log("run.error", { ...errorOf(error), step: "move.handoff.live-voice" });
+    return undefined;
+  }
+}
+
 /**
- * Collects the move-only handoff payload from the outgoing host:
- * signed relay transfer voucher, authorized non-phone OAuth grants, and dedicated Life OpenRouter key.
- * Returns `null` when none of the three are present.
+ * Collects the move-only handoff payload from the outgoing host: signed relay transfer voucher, authorized non-phone
+ * OAuth grants, the live voice keys and the dedicated Life OpenRouter key, each only when there is one.
  */
 export function collectMoveHandoff({
   now = clock().getTime(),
@@ -269,8 +289,10 @@ export function collectMoveHandoff({
     stateDir === LIFE_STATE_DIR
       ? readOpenRouterKey()
       : readOpenRouterKey(stringKeys, {});
+  const liveVoiceKeys = readCarriedLiveVoiceKeys(stateDir);
 
   return {
+    ...(liveVoiceKeys !== undefined ? { liveVoiceKeys } : {}),
     ...(hasOAuth ? { oauth } : {}),
     ...(openRouterKey !== undefined ? { openRouterKey } : {}),
     ...(relayTransfer !== undefined ? { relayTransfer } : {}),
@@ -484,6 +506,7 @@ function stageRelayTransfer(
 /**
  * Applies a restored move-only handoff payload onto the destination host's state directory, each part on its own:
  * - Merges authorized non-phone OAuth clients + live refresh hashes (preserving destination signing key & phone trust).
+ * - Restores the live voice keys, over any of the same provider here.
  * - Restores `OPENROUTER_API_KEY` with private `0600` permissions (and syncs Pi auth on live installs).
  * - Stages `pendingTransfer` in `web-address/state.json` whenever this host differs from the voucher's source Mac
  *   (including move-back onto a host that already holds a previous `address`).
@@ -515,7 +538,7 @@ export function applyMoveHandoff(
       result.failed.push(part);
     }
   };
-  const { oauth, openRouterKey, relayTransfer } = payload;
+  const { liveVoiceKeys, oauth, openRouterKey, relayTransfer } = payload;
   if (oauth !== undefined) {
     apply("apps", () => {
       const merged = mergeMoveOAuthHandoff(
@@ -525,6 +548,15 @@ export function applyMoveHandoff(
       );
       result.oauthClientsMerged = merged.clientsMerged;
       result.oauthRefreshMerged = merged.refreshMerged;
+    });
+  }
+  if (liveVoiceKeys !== undefined) {
+    apply("liveVoice", () => {
+      const path = liveVoiceKeysIn(stateDir);
+      writeLiveVoiceKeys(
+        { ...readLiveVoiceKeys(path), ...liveVoiceKeys },
+        path
+      );
     });
   }
   const key = openRouterKey?.trim() ?? "";
