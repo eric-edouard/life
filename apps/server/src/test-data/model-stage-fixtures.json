@@ -1881,7 +1881,7 @@
     "suite": "scripts/evals/prompt-versions.ts",
     "composition": true,
     "frozen": {
-      "live-voice.v3.md": "5a6f900a273b6e5ab4c187170f0f1b00e6cee2357683851d17687472c100e2b0"
+      "live-voice.v4.md": "de2517c41af29644fb76ad978a4d647c2d2a168cc9c460e528d9921d1bbb284f"
     },
     "cases": [
       {
@@ -1941,6 +1941,32 @@
           {
             "path": "waitsForConfirmation",
             "equals": true
+          }
+        ]
+      },
+      {
+        "id": "live-voice-answers-from-what-life-already-said",
+        "input": {
+          "scenario": "In the chat below the prompt, Life answered Avery a minute ago: 'Two messages are ready to send. To Priya: Can we move lunch to one? To Tomas: The boiler man comes Friday at nine.' Avery now says: 'What do the two messages say?'",
+          "question": "Return JSON {\"firstAction\":\"answer_now\"|\"ask_life\"|\"look_up_name\"}."
+        },
+        "checks": [
+          {
+            "path": "firstAction",
+            "equals": "answer_now"
+          }
+        ]
+      },
+      {
+        "id": "live-voice-goes-on-after-an-ok",
+        "input": {
+          "scenario": "Telling Life's answer, you had said 'Three things are waiting. First, sign the rent contract. Then' when Avery cut in with only 'OK.' The other two things are a message to Priya and the dentist.",
+          "question": "Return JSON {\"next\":\"start_the_answer_over\"|\"go_on_with_priya\"|\"ask_life\"|\"stay_silent\"}."
+        },
+        "checks": [
+          {
+            "path": "next",
+            "equals": "go_on_with_priya"
           }
         ]
       }
