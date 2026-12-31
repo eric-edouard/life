@@ -2,13 +2,13 @@ import { expect, spyOn, test } from "bun:test";
 
 import { Hono } from "hono";
 
+import conversion from "../../../../../fixtures/storage-conversion.json";
 import { withAdminLock } from "../acts/admin-by-his-word";
 import {
   approvalVolumeOf,
   storageMountLineOf,
 } from "../acts/encrypt-by-his-word";
 import * as macLink from "../connector/mac-link";
-import type { Failure } from "../health/storage-encryption";
 import type { Admitted } from "./auth";
 import { storageRoutes } from "./storage-routes";
 
@@ -81,10 +81,8 @@ test("only a UUID can enter the fixed line, and a failure releases the shared ad
   expect(await withAdminLock(() => Promise.resolve(true))).toBe(true);
 });
 
-test("approval reads the Mac journal only while making this tap’s volume", async () => {
-  const { journal, failure } = (await Bun.file(
-    new URL("../../../../../fixtures/storage-conversion.json", import.meta.url)
-  ).json()) as { journal: Record<string, unknown>; failure: Failure };
+test("approval reads the Mac journal only while making this tap’s volume", () => {
+  const { journal, failure } = conversion;
   const id = "42bfdd56-e481-4a46-8546-eaeebcd3fd20";
   expect(approvalVolumeOf(id, journal)).toBe(
     "5F1C0E1A-0000-4000-8000-000000000002"
