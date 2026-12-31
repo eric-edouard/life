@@ -78,9 +78,9 @@ const WHITESPACE = /\s+/gu;
 const LINE_BREAK = /\r?\n/u;
 const COMMAND_ECHO = /^\$\s+/u;
 const DOC_OR_RULE =
-  /^(?:AGENTS\.md|CONTRIBUTING\.md|SECURITY\.md|\.claude\/rules\/|docs\/)/u;
+  /^(?:AGENTS\.md|CONTRIBUTING\.md|(?:PRIVACYAND)?SECURITY\.md|\.claude\/rules\/|docs\/)/u;
 const WHAT_LEAVES_PATH =
-  /^(?:apps\/(?:server|voice-server|push-relay|web-relay|design)\/|packages\/|scripts\/|tools\/|SECURITY\.md$)/u;
+  /^(?:apps\/(?:server|voice-server|push-relay|web-relay|design)\/|packages\/|scripts\/|tools\/|(?:docs\/|PRIVACYAND)?SECURITY\.md$)/u;
 const DESIGN_SYSTEM_PATH =
   /^(?:apps\/ios\/Life\/DesignSystem\/|apps\/design\/|docs\/design\/)/u;
 const BASELINE_PATH = /^(?:scripts\/gates\/|.*baseline)/u;

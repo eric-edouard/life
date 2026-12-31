@@ -9,7 +9,7 @@ import {
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
-// The audit test (AGENTS.md "The audit test"): every host Life talks to is named in SECURITY.md's "What leaves the Mac",
+// The audit test (AGENTS.md "The audit test"): every host Life talks to is named in docs/SECURITY.md's "What leaves the Mac",
 // with what leaves, to whom and how to turn it off. A NOT_CALLED host is a name the code carries and never sends to;
 // each integration's own privacy line is checked in apps/server/src/host/integrations/integrations.test.ts. Scanned: the code, the
 // pages and scripts it serves (CSS, JS, HTML, shell, PowerShell, Dockerfiles), configuration (JSON, TOML, plists, the
@@ -150,9 +150,10 @@ const isReserved = (host: string) =>
   host === "example.com" ||
   host.endsWith(".example.com");
 
-const security = readFileSync(join(LIFE_CODE_DIR, "SECURITY.md"), "utf8").split(
-  "\n"
-);
+const security = readFileSync(
+  join(LIFE_CODE_DIR, "docs/SECURITY.md"),
+  "utf8"
+).split("\n");
 const start = security.findIndex((line) =>
   line.startsWith("## What leaves the Mac")
 );
@@ -205,14 +206,14 @@ function hostsOf() {
   return hosts;
 }
 
-test('every host the code names is in SECURITY.md "What leaves the Mac", or in NOT_CALLED', () => {
+test('every host the code names is in docs/SECURITY.md "What leaves the Mac", or in NOT_CALLED', () => {
   const missing = [...hostsOf()]
     .filter(([host]) => !(host in NOT_CALLED || isNamed(host)))
     .map(([host, files]) => `  ${host}\n    ${[...files].join("\n    ")}`);
   expect(
     missing.length === 0
       ? ""
-      : `hosts missing from SECURITY.md "What leaves the Mac":\n${missing.join("\n")}\n\nName each in SECURITY.md "What leaves the Mac" (what leaves, to whom, how to turn it off), or add it to NOT_CALLED with why nothing is sent to it.`
+      : `hosts missing from docs/SECURITY.md "What leaves the Mac":\n${missing.join("\n")}\n\nName each in docs/SECURITY.md "What leaves the Mac" (what leaves, to whom, how to turn it off), or add it to NOT_CALLED with why nothing is sent to it.`
   ).toBe("");
 });
 
@@ -220,7 +221,7 @@ test("OpenRouter search names its downstream recipient and what it receives", ()
   expect(section).toMatch(/OpenRouter sends the search query to Exa/u);
 });
 
-test("every embedder download redirect host and wildcard suffix is documented in SECURITY.md", () => {
+test("every embedder download redirect host and wildcard suffix is documented in docs/SECURITY.md", () => {
   const missingHosts = EMBEDDER_DOWNLOAD_HOSTS.filter((host) => !isNamed(host));
   const missingSuffixes = EMBEDDER_DOWNLOAD_SUFFIXES.filter(
     (suffix) => !section.includes(`*${suffix}`)

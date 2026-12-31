@@ -2,7 +2,7 @@
 title: Overview
 description: Security boundaries, risks Life does not block, and steps to take if a phone or computer is lost.
 code:
-  - SECURITY.md
+  - docs/SECURITY.md
   - apps/server/src/agent-service-reads/assignment-power.ts
   - apps/server/src/core/restic.ts
   - apps/server/src/host/connector/oauth-store.ts
