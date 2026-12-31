@@ -198,6 +198,10 @@ class ChatDraftsTest {
         sends.shown(listOf(before, mine))
         assertTrue(sends.holdsLine(mine))
         assertEquals("before", captionedMessageId(listOf(before, mine), sends))
+        // At rest it sends nothing any more, and an app out of reach moves nothing.
+        assertTrue(sends.activeDrafts.isEmpty())
+        sends.stopHolding()
+        assertTrue(sends.holdsLine(mine))
         val after = message("m2", "Two")
         sends.shown(listOf(before, mine, after))
         assertNull(sends.rested)

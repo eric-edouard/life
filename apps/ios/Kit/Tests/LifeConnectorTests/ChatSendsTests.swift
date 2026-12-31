@@ -1264,6 +1264,10 @@ private func landed(by ref: String?, as id: String? = nil) throws -> ChatMessage
     while sends.activeDraft("dec_a") != nil { await Task.yield() }
     sends.shown(messages: [before, mine])
     #expect(sends.rested != nil && sends.holdsLine(over: mine) && sends.captioned(in: [before, mine]) == before.id)
+    // At rest it sends nothing any more, and an app out of reach moves nothing.
+    #expect(sends.activeDrafts.isEmpty)
+    sends.stopHolding()
+    #expect(sends.rested?.stage == .rested && sends.holdsLine(over: mine))
     let after = try landed(by: "dec_z", as: "msg:whatsapp|after")
     sends.shown(messages: [before, mine, after])
     #expect(sends.rested == nil && !sends.holdsLine(over: mine) && sends.captioned(in: [mine, after]) == after.id)

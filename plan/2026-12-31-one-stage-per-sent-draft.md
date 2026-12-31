@@ -1,4 +1,4 @@
-# One stage per sent draft [DRAFTING]
+# One stage per sent draft [IMPLEMENTING]
 
 Created: 2026-12-31
 Updated: 2026-12-31
@@ -20,41 +20,47 @@ draft from being in `activeDrafts` and `rested` at once except the order of the 
 
 ## Change
 
-1. `ActiveDraftSend` gets one `stage`, and lives in one collection from his tap until it leaves:
-   `going` (his tap, until Life confirms it and every message shows), `landed` (all show, its tick stands a beat),
-   `rested` (its row's room stays, holding "Sent"). One function moves it on; every reason to move it calls that function.
-   `resting` and `rested` go as fields. `settledDrafts` stays: it is about a message's date line, after the send is gone.
-2. Views ask the send for its stage, never for the fields behind it.
-3. Android gets the same type, names and transitions. Its typed sends also learn how many bubbles went
-   (`outgoingConfirmedCount` says 0 today until all went), from the progress it already receives.
-4. The stillness check covers three more actions: a draft with a file, a message that arrives while one is sending, and
-   typing while one is sending.
+1. `ActiveDraftSend` gets one `stage`, and lives in one collection from his tap until it leaves. The fields `resting` and
+   `rested` go. The stage says only how it stands in for its messages. How the send ended stays `DraftDelivery`'s, and
+   `answeringDrafts` stays the fence on a card Life is still answering (it also covers files, reactions, changes to a draft
+   and sends from other pages, which never stand in).
 
-5. Two shifts already on main, seen while landing #6832: a long chat's messages move about 180 pt as its whole page
-   lands over the read-ahead (`MS17`), and a long answer rests 144 pt over the composer where its test allows 130 (`C24`).
-   Cause first, from film, then the fix. Flows that wait for words or a Back button the app no longer has are brought up
-   to date.
-6. The phone flow runner builds again when the project file is gone: it ran no flow at all and said "0 of 0".
+   | From | To | When |
+   | --- | --- | --- |
+   | (none) | `going` | He sends a draft of words from the chat's page. Any `rested` one leaves. |
+   | `going` | (none) | It did not go, or only partly: Life's card says so. |
+   | `going` | `landed` | Every message shows and Life no longer answers it. One that may have gone waits here. |
+   | `landed` | `going` | A message of it is no longer shown. |
+   | `landed` | `rested` | A beat later, and its last message is the chat's last. |
+   | `landed` | (none) | A beat later, with something under it. |
+   | `rested` | (none) | A newer message, another draft or send, someone typing, or he leaves the page. |
+   | `going`, `landed` | (none) | He leaves the page or reach is lost, unless Life still answers it. |
 
-No new layer, no shared state machine across a typed message and a draft: a typed message already has one `Phase`.
-`humanizeRefusal` is one Swift function and its Kotlin twin, not a duplicate to merge.
+2. `activeDraft(_:)` and `activeDrafts` never give a rested one; `holdsLine` counts all three stages.
+3. Android gets the same collection and rules. Compose counts the beat there, so it has no `landed`: `isRested` says it all.
+
+No new stillness case: a message that arrives while a draft goes moves the chat on purpose, and the unit tests cover what
+stands then.
+
+`settledDrafts` stays: it is about a message's date line, after the send is gone. No shared state machine for a typed
+message and a draft: a typed message already has one `Phase`. `humanizeRefusal` is one Swift function and its Kotlin twin,
+not a duplicate to merge.
 
 ## Out of scope
 
-The server, the wire, anything he sees. A pixel that changes is a bug here.
+The server, the wire, anything he sees: a pixel that changes is a bug here. In PRs of their own: Android's count of the
+bubbles of a typed set that went, the two shifts already on main (`MS17`, `C24`), and the flow runner that ran nothing.
 
 ## Proof
 
-- A Kit test and its Android twin walk every transition, and assert that a send is never in two stages.
+- A Kit test and its Android twin walk every transition, and that a rested remainder leaves the caption to its last
+  message, and that a rested send is never given as an active one.
 - The existing `ChatSends`, `DraftTaps` and `ChatPage` suites pass unchanged except for renamed reads.
-- `MS23`, `MS11`, `MS21` and `AT1` flows pass, with the three new actions.
-- Each new stillness case is shown to fail on a deliberately moved view.
+- `MS23`, `MS11`, `MS21` and `AT1` flows pass.
 
 ## Milestones
 
-- [ ] Plan reviewed · P1
-- [ ] iPhone and Mac: one stage · P2
-- [ ] Android: one stage, bubbles that went · P3
-- [ ] Three more actions checked · P4
-- [ ] MS17 and C24 still, runner fixed · P5
-- [ ] Independent audit clear · P6
+- [x] Plan reviewed · P1
+- [x] iPhone and Mac: one stage · P2
+- [x] Android: one collection · P3
+- [ ] Independent audit clear · P4
