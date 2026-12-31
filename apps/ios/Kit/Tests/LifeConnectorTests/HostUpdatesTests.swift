@@ -470,6 +470,43 @@ func aWaitingUpdateSaysWhatItWaitsFor(stage: String?, reason: String?, minutes: 
     }
 }
 
+private func hostUpdate(_ phase: String, current: String, _ more: String) throws -> HostUpdate {
+    try JSONDecoder().decode(
+        HostUpdate.self,
+        from: Data(
+            #"{"platform":"mac","phase":"\#(phase)","current":"\#(current)","target":"2.0.0",\#(more)}"#.utf8))
+}
+
+/// Life works, but the computer still watches the new version: read often, so a version put back shows at once.
+@MainActor @Test func aVersionPutBackAfterUpdatedShows() async throws {
+    let name = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let paired = PairedLife(origin: testURL("https://example.invalid"), clientID: "phone-1", generation: 1)
+    let updates = HostUpdates(defaults: defaults)
+    let serving = try hostUpdate("updated", current: "2.0.0", #""capabilities":[]"#)
+    #expect(await updates.refresh(paired) { _, _ in .status(serving) } == 5)
+    #expect(updates.isSettling)
+    let back = try hostUpdate("rolledBack", current: "1.0.0", #""dataState":"restored""#)
+    _ = await updates.refresh(paired) { _, _ in .status(back) }
+    #expect(!updates.isSettling)
+    #expect(updates.activeFailure?.copy.detail == "Life put version 1.0.0 back. Your data is safe.")
+}
+
+@MainActor @Test(arguments: ["still_running", "job_stuck", "watcher", "check_failed", "signature", "unpack"])
+func aFailureLifeKnowsTheCauseOfIsNeverJustStopped(reason: String) async throws {
+    let name = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let paired = PairedLife(origin: testURL("https://example.invalid"), clientID: "phone-1", generation: 1)
+    let updates = HostUpdates(defaults: defaults)
+    let failed = try hostUpdate("failed", current: "1.0.0", #""reason":"\#(reason)","dataState":"untouched""#)
+    _ = await updates.refresh(paired) { _, _ in .status(failed) }
+    let copy = try #require(updates.activeFailure?.copy)
+    #expect(copy.headline != "The update stopped")
+    #expect(copy.detail.hasSuffix("Nothing changed, and it still has Life 1.0.0."))
+}
+
 /// #5052: retrying a failed Windows update survives reading the same failure again until a new recoveryOfferId arrives;
 /// skipping a failure hides both Retry and Skip while waiting for the computer to catch up.
 @MainActor @Test func retryKeepsAttemptAcrossSameFailureAndSkipHidesRecoveryButtons() async throws {

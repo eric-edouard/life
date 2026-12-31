@@ -352,8 +352,24 @@ type RepeatBucket = z.infer<typeof RepeatBucket>;
 const repeatBucketOf = (count: number): RepeatBucket =>
   count <= 1 ? "1" : count <= 5 ? "2-5" : count <= 20 ? "6-20" : "21+";
 
+/** Why a computer update failed: a fixed word from Life's own updater, never an error's text. */
+const HostUpdateFailureCause = z.enum([
+  "busy_timeout",
+  "check_failed",
+  "disk_space",
+  "download",
+  "job_stuck",
+  "other",
+  "permission",
+  "signature",
+  "still_running",
+  "unpack",
+  "watcher",
+]);
+
 const DiagnosticContext = z
   .strictObject({
+    updateCause: HostUpdateFailureCause.optional(),
     platform: Platform.optional(),
     phoneBuild: PhoneBuild,
     httpStatus: z.int().min(100).max(599).optional(),
@@ -921,6 +937,9 @@ const captureOf = (
           ...(parsedContext.data.voiceStage !== undefined
             ? { voiceStage: parsedContext.data.voiceStage }
             : {}),
+          ...(parsedContext.data.updateCause !== undefined
+            ? { updateCause: parsedContext.data.updateCause }
+            : {}),
           ...(parsedContext.data.repeatBucket !== undefined
             ? { repeatBucket: parsedContext.data.repeatBucket }
             : {}),
@@ -1020,6 +1039,7 @@ export {
   DiagnosticContext,
   drainReporting,
   durationBucketOf,
+  HostUpdateFailureCause,
   InstallActiveEvent,
   MacUsageEvent,
   PhoneEvent,

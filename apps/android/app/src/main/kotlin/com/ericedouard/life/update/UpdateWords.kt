@@ -233,6 +233,16 @@ private fun HostUpdates.failed(status: HostUpdate): UpdateWords = failureWords(
     dataState = status.dataState,
 )
 
+/** What went wrong and what to do, when nothing was changed yet. */
+private fun untouchedCause(reason: String?): String? = when (reason) {
+    "still_running", "job_stuck" -> "Part of Life wouldn’t stop on your computer. Try again, or restart your computer first."
+    "watcher" -> "Your computer couldn’t set up a way back first. Try again."
+    "check_failed" -> "Your computer couldn’t confirm its copy of Life. Try again, or update there."
+    "signature" -> "It didn’t match what Life published. Try again to download it afresh."
+    "unpack" -> "Try again to download it afresh."
+    else -> null
+}
+
 private fun failureWords(
     phase: Phase,
     platform: Platform,
@@ -259,6 +269,9 @@ private fun failureWords(
         isDiskSpace -> if (space != null) "Your computer needs $space GB more space" else "Not enough space on your computer"
         reason == "download" -> "The download stopped"
         reason == "restartTimeout" -> "The update didn’t restart in time"
+        reason == "signature" -> "The download wasn’t safe to install"
+        reason == "unpack" -> "The download was damaged"
+        reason in setOf("still_running", "job_stuck", "watcher", "check_failed") -> "The update couldn’t start"
         else -> "The update stopped"
     }
     val detail = when {
@@ -269,6 +282,7 @@ private fun failureWords(
         phase == Phase.RolledBack && safe -> "Life put version $current back. Your data is safe."
         reason == "restartTimeout" -> if (untouched) "Nothing changed, and your computer still has Life $current." else "Open Life on your computer to finish updating."
         reason == "busy_timeout" -> if (untouched) "Your computer stayed busy too long. Nothing changed, and it still has Life $current." else "Your computer stayed busy too long. Open Life on your computer."
+        untouched && untouchedCause(reason) != null -> "${untouchedCause(reason)} Nothing changed, and it still has Life $current."
         safe -> "It stopped before changing anything. Your computer still has Life $current."
         else -> "The update stopped partway. Life needs you there to finish it."
     }

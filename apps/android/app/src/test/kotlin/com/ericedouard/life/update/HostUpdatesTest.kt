@@ -536,6 +536,25 @@ class HostUpdatesTest {
         assertNull("the download is over", measure("installing", """"completed":4,"total":4,"unit":"bytes""""))
     }
 
+    @Test fun aFailureLifeKnowsTheCauseOfIsNeverJustStopped() = runBlocking {
+        for (reason in listOf("still_running", "job_stuck", "watcher", "check_failed", "signature", "unpack")) {
+            updates.hear(status("failed", more = """"reason":"$reason","dataState":"untouched""""))
+            val words = updates.says()
+            assertTrue(reason, words.headline != "The update stopped")
+            assertTrue(reason, words.detail.orEmpty().endsWith("Nothing changed, and it still has Life 1.0.0."))
+        }
+    }
+
+    @Test fun aVersionPutBackAfterUpdatedShows() = runBlocking {
+        updates.hear(status("updated", current = "2.0.0", more = """"capabilities":[]"""))
+        assertTrue(updates.isSettling)
+        updates.hear(status("rolledBack", more = """"dataState":"restored""""))
+        assertFalse(updates.isSettling)
+        assertEquals("Life put version 1.0.0 back. Your data is safe.", updates.says().detail)
+        updates.hear(status("updated", current = "2.0.0", more = """"capabilities":["check"]"""))
+        assertFalse(updates.isSettling)
+    }
+
     @Test fun aFailureSaysWhyAndWhetherHisDataIsSafe() = runBlocking {
         updates.hear(status("failed", more = """"reason":"diskSpace","requiredBytes":2100000000"""))
         assertEquals(UpdateWords("Your computer needs 3 GB more space", "Free some there, then open Life on your computer.", isProblem = true), updates.says())

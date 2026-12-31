@@ -35,7 +35,9 @@ import XCTest
         vanishes(saying(Self.draft), "the draft, out at his tap", within: 2)
         XCTAssertFalse(faded.exists || draftSend.exists, "nothing of the draft's row")
         let end = Date.now.addingTimeInterval(2)
-        repeat { XCTAssertFalse(saying(Self.draft).exists, "it never comes back while his message goes") } while Date.now < end
+        repeat {
+            XCTAssertFalse(saying(Self.draft).exists, "it never comes back while his message goes")
+        } while Date.now < end
         shot(name)
     }
 

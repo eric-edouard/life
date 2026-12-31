@@ -19,6 +19,7 @@ import type { FeedAsset } from "./feed-asset";
 import type { TrayUpdate } from "./tray";
 import {
   armRecovery,
+  isServingUpdate,
   markRefused,
   mayOffer,
   outcome,
@@ -42,6 +43,7 @@ export type HostUpdateFailureReason =
   | "disk_space"
   | "download"
   | "permission"
+  | "signature"
   | "unknown";
 
 // Velopack's updates, without its SDK: the installed app reads the release's feed (`releases.win.json`), offers any
@@ -374,13 +376,16 @@ export const UPDATE_VERIFY_ERROR =
 export const UPDATE_DOWNLOAD_ERROR =
   "Couldn't download the update. Try again later.";
 
-const updateErrorMessageOf = (error: unknown): string => {
+/** The package isn't the one the feed names. */
+const isUnverified = (error: unknown): boolean => {
   const text = error instanceof Error ? error.message : String(error);
-  return text.includes("is not the file the feed names") ||
+  return (
+    text.includes("is not the file the feed names") ||
     text.includes("unsafe package file name")
-    ? UPDATE_VERIFY_ERROR
-    : UPDATE_DOWNLOAD_ERROR;
+  );
 };
+const updateErrorMessageOf = (error: unknown): string =>
+  isUnverified(error) ? UPDATE_VERIFY_ERROR : UPDATE_DOWNLOAD_ERROR;
 
 const updateFailureReasonOf = (error: unknown): HostUpdateFailureReason => {
   const code =
@@ -406,7 +411,7 @@ const updateFailureReasonOf = (error: unknown): HostUpdateFailureReason => {
   ) {
     return "permission";
   }
-  return "download";
+  return isUnverified(error) ? "signature" : "download";
 };
 
 /** What the update loop does to this PC: a test gives its own, so a tick installs nothing and reaches no feed. */
@@ -421,6 +426,7 @@ export interface UpdateMachine {
     enabled: () => boolean;
     eligible: typeof mayOffer;
     result: typeof outcome;
+    isServing?: typeof isServingUpdate;
     publish: typeof publishWindows;
     take: typeof readHostUpdateDecision;
     takeCancel?: typeof readHostUpdateCancel;
@@ -537,6 +543,7 @@ export function updateLoopOf(
       enabled: () => isUpdateChecksAllowed(),
       eligible: mayOffer,
       result: outcome,
+      isServing: isServingUpdate,
       publish: publishWindows,
       take: readHostUpdateDecision,
       takeCancel: readHostUpdateCancel,
@@ -804,8 +811,10 @@ export function updateLoopOf(
       return;
     }
     try {
-      const requested = machine.takeCheck?.() === true;
       const rawResult = phone.result();
+      // While the recovery script watches, a check is left unread: it expires on its own.
+      const requested =
+        rawResult?.phase !== "checking" && machine.takeCheck?.() === true;
       if (rawResult?.phase === "updated") {
         if (rawResult.at !== undefined) {
           phone.clearLastFailure?.(undefined, rawResult.at);
@@ -824,6 +833,7 @@ export function updateLoopOf(
           attemptId: rawResult.attemptId,
           ...(rawDataState === undefined ? {} : { dataState: rawDataState }),
           phase: rawResult.phase,
+          ...("reason" in rawResult ? { reason: rawResult.reason } : {}),
           ...(rawResult.target === undefined
             ? {}
             : { target: rawResult.target }),
@@ -855,7 +865,17 @@ export function updateLoopOf(
         if (enabled() && isParked && requested) {
           void look();
         }
-        if (result) {
+        if (result?.phase === "checking" && phone.isServing?.() === true) {
+          // Life works. The script goes on watching and can still put the old version back.
+          phone.publish({
+            ...(result.attemptId === undefined
+              ? {}
+              : { attemptId: result.attemptId }),
+            capabilities: [],
+            phase: "updated",
+            target: result.target,
+          });
+        } else if (result) {
           const { at: _resultAt, ...publicResult } = result;
           phone.publish(publicResult);
         } else {

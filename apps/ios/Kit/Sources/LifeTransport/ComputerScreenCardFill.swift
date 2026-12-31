@@ -33,7 +33,8 @@ extension PaymentCard {
 /// into the fields he taps when Life could not tell them. He presses Pay himself. The card is held here only meanwhile.
 @preconcurrency @MainActor @Observable public final class ComputerScreenCardFill {
     public enum Step: Equatable, Sendable { case ready, filling, byHand, filled }
-    public typealias Fill = @MainActor (_ parts: [ComputerScreen.CardPart], _ isTapped: Bool) async ->
+    public typealias Fill =
+        @MainActor (_ parts: [ComputerScreen.CardPart], _ isTapped: Bool) async ->
         ComputerScreenView.CardFillOutcome
 
     public private(set) var step = Step.ready
