@@ -86,6 +86,8 @@ The server ships first: an old client shows Send, which schedules, and the wire'
   ahead; `scheduledFor`, set while he has approved it and it has not gone (state `scheduled`), with its `cardVersion`.
 - A scheduled card stays on its chat page, its card page, its matter and its thread row (item state `scheduled`). It leaves the
   open requests, the badge and pushes.
+- The thread's item for one is `isOpen: true`, `state: "scheduled"`, and its `requestForOwner` is the whole open-card projection
+  (options, `cardVersion`, draft), as `fetch` gives it: the apps draw Cancel and Send now from it.
 - `answer_request_for_owner` on a card whose `sendAt` is ahead answers `scheduledFor` and `send: null`. On a scheduled card it
   takes `sendAtOnce: true` with the outgoing option and `cardVersion` (goes now, same result as Send), or `unschedule: true`
   (the card is open again). Owner apps only.
