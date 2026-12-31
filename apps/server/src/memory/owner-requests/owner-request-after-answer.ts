@@ -5,6 +5,7 @@ import { appendJsonl } from "../../core/jsonl";
 import { OWNER_ASKER } from "../../core/life-names";
 import { log } from "../../core/log";
 import { notDone } from "../../core/refused";
+import { messageIdOfMail } from "../../sources/shared/normalize";
 import { sourceRefOf } from "../corrections/deletions";
 import { recordMatterControl } from "../matters/matter-controls";
 import { readMergedInto } from "../matters/matter-index-reads";
@@ -40,7 +41,13 @@ export function readSentRefsOf(
   const refs = (card.send ? eventIdsOf(card.send) : []).map((receipt) => {
     const id =
       source?.send?.messageIdOf?.(card.draft?.chat ?? "", receipt) ?? receipt;
-    if (id.startsWith("$") || (source?.kind === "mail" && id === receipt)) {
+    // A mail Mail.app sent is named by its Message-ID already; Gmail's bare id must be read back.
+    if (
+      id.startsWith("$") ||
+      (source?.kind === "mail" &&
+        id === receipt &&
+        messageIdOfMail(id)?.includes("@") !== true)
+    ) {
       isTraced = false;
     }
     const own = SOURCES.find((s) => id.startsWith(`${s.name}:`))?.name;
