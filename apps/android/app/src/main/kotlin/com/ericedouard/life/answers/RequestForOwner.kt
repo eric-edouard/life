@@ -155,6 +155,8 @@ enum class AnswerIcon(override val wire: String) : WireWord {
     /** Optional bespoke visual shown in place of dense prose; malformed/oversized payloads decode as null. */
     @Serializable(with = LossyVisualReader::class) val visual: CardVisual? = null,
 ) {
+    @Serializable data class PurchaseReport(val attempt: String, val outcome: String)
+
     @Serializable data class Option(
         val id: String,
         val label: String,
@@ -192,6 +194,8 @@ enum class AnswerIcon(override val wire: String) : WireWord {
         val discards: Boolean = false,
         val role: Role? = null,
         val icon: AnswerIcon? = null,
+        val pays: Boolean = false,
+        val purchaseReport: PurchaseReport? = null,
     ) {
         /** What its button says once Life has done it. */
         val doneLabel: String get() = if (outgoing) "Sent" else if (icon == AnswerIcon.DROP) "Dropped" else "Done"

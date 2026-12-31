@@ -77,7 +77,7 @@ fun RequestForOwner.multiSelectRows(
     loadedReviewFileIDs: Set<String>? = null,
 ): List<Option> =
     if (!multiSelect) emptyList() else optionsInOrder.filter { option ->
-        !option.plainNo && option.takes == null && !option.signsIn && !option.runsAdmin && !option.unlocksHost &&
+        !option.plainNo && option.takes == null && !option.pays && !option.signsIn && !option.runsAdmin && !option.unlocksHost &&
             !option.showsComputer && !option.adds &&
             !isProofBlocked(option, failedReviewFileIDs, loadedReviewFileIDs) &&
             !(isOutOfReach && SendTap.isOutwardAction(option, this))
@@ -185,7 +185,7 @@ private fun RequestForOwner.isOneTapHere(
     loadedReviewFileIDs: Set<String>? = null,
 ): Boolean =
     (option.takes == null || option.takes == Option.Takes.PERSON_OR_NAME || option.takes == Option.Takes.NOTE) &&
-        !option.signsIn && !option.runsAdmin && !option.showsComputer && !option.adds &&
+        !option.pays && !option.signsIn && !option.runsAdmin && !option.showsComputer && !option.adds &&
         !isProofBlocked(option, failedReviewFileIDs, loadedReviewFileIDs) &&
         !createsOrganizationBySheet(option) && (!multiSelect || option.plainNo) &&
         (!option.outgoing || canSend(DRAWN_DRAFT_FIELDS, failedReviewFileIDs, loadedReviewFileIDs))
