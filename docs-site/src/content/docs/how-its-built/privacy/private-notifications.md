@@ -2,6 +2,7 @@
 title: Notification privacy
 description: What push notifications contain, what relays and platform services receive, and how the phone fetches notification text.
 code:
+  - apps/ios/Kit/Sources/Glance/ActivityKeys.swift
   - apps/push-relay/push.ts
   - apps/push-relay/relay.ts
   - apps/server/src/core/push-id.ts
@@ -51,7 +52,7 @@ This applies to asks started with "Hey Life" or typed in the app. Turning off Li
 
 ## Limits
 
-- The push relay accepts up to 4,096 bytes per push, 300 pushes per hour per phone and 3,000 per sender.
+- The push relay accepts up to 4,096 bytes per push, 1,000 pushes per hour per device token and 6,000 per sending IP address or network prefix.
 - Apple and Google still observe when a push is sent and to which device.
 
 ## In the code

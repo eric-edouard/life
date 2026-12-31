@@ -2,6 +2,7 @@
 title: "Security and privacy"
 description: "Where the owner's data is stored, every kind of path out of the computer, and the protection on each path."
 code:
+  - apps/ios/Kit/Sources/Glance/ActivityKeys.swift
   - .github/workflows/release.yml
   - SECURITY.md
   - apps/ios/Kit/Sources/MacLink/Keychain.swift
@@ -55,9 +56,9 @@ Life stores the owner's memory on the owner's own Mac or Windows PC, in files th
 
 Some data has to leave: a model must read text, a phone must receive a notification, a message must reach a person. Each path has its own protection, enforced in code where possible: no Git remote, model calls without tools, end-to-end encryption, notifications that carry only ids, one approval for one send, encrypted backups.
 
-The limits are stated in public. The chosen AI provider reads the text it receives. An agent working at full power has the owner's access to the computer; the tool check only protects Life itself and does not block an agent from sending with its own tools. The live activity on the phone carries words. Life does not encrypt its working files itself, so anyone who can use the owner's computer account can read them.
+The limits are stated in public. The chosen AI provider reads the text it receives. An agent working at full power has the owner's access to the computer; the tool check only protects Life itself and does not block an agent from sending with its own tools. The computer encrypts Live Activity text for each iPhone. The phone can show it on the Lock Screen. Life does not encrypt its working files itself, so anyone who can use the owner's computer account can read them.
 
-SECURITY.md lists what leaves, who receives it and how to turn it off. A test fails when the code names a host that the list does not.
+[Privacy and security](https://github.com/eric-edouard/life/blob/main/SECURITY.md) lists what leaves, who receives it and how to turn it off. It also shows how to verify downloads and inspect the relay code.
 
 ## Steps
 
@@ -81,7 +82,7 @@ SECURITY.md lists what leaves, who receives it and how to turn it off. A test fa
 
 4. **Keys and sign-ins** (Stored on your computer): Store the computer's secrets in private files outside backups, and the iPhone's secrets in its Keychain.
 
-   On the computer, one list in the code names every secret file and folder: the sign-in keys, the phone connection key, the web address keys and the backup password. On a Mac each file is readable only by the owner's account. Daily backups leave them out. A planned move creates a separate encrypted copy carrying the address transfer, non-phone assistant grants and OpenRouter key.
+   On the computer, one list in the code names every secret file and folder: the sign-in keys, the phone connection key, the web address keys and the backup password. On a Mac each file is readable only by the owner's account. Daily backups leave them out. A planned move creates a separate encrypted copy carrying the address transfer, non-phone assistant grants, OpenRouter key and live voice keys.
 
    On the iPhone, the pairing secret and saved website logins are in the Keychain. When the owner keeps the computer's password on the iPhone, it is in the Keychain too. Each read needs Face ID or Touch ID, it is never synced, and changing the enrolled faces or fingers makes it unreadable.
 
@@ -119,7 +120,7 @@ SECURITY.md lists what leaves, who receives it and how to turn it off. A test fa
 
    A normal notification carries the phone token, a type from a fixed list, a priority level and a coded id through the relay and Apple or Google. The phone then fetches the real text from the computer over an encrypted connection. If it cannot, the owner sees fixed words such as "Life needs your answer".
 
-   On iPhone, a Live Activity shows a request's progress on the Lock Screen. Before sending, the computer compresses the snapshot (request, current step, first line of the answer, and up to three working agents) and encrypts it with AES-256-GCM under a separate key per paired iPhone. The push relay and Apple see only ciphertext, delivery metadata and a fixed start alert; only that iPhone and its widget hold the decryption key in the Keychain. Turning off Live Activities in iPhone Settings clears the phone's Live Activity tokens on the computer so updates stop leaving (Android builds its ongoing notification locally and never sends its text through the relay or Google). See [Notification privacy](notification-privacy.md).
+   On iPhone, a Live Activity shows a request's progress on the Lock Screen. Before sending, the computer compresses the snapshot (request, current step, first line of the answer, and up to three working agents) and encrypts it with AES-256-GCM under a separate key per paired iPhone. The push relay and Apple see only ciphertext, delivery metadata and a fixed start alert. The computer keeps the key with the pairing. The iPhone stores it in the Keychain and keeps a copy outside backups so the widget can draw the activity after the first unlock. Turning off Live Activities in iPhone Settings clears the phone's Live Activity tokens on the computer so updates stop leaving (Android builds its ongoing notification locally and never sends its text through the relay or Google). See [Notification privacy](notification-privacy.md).
 
 10. **Owner's phone** (Phone): Reads from the owner's computer and sends the owner's answers to it, after pairing by QR code.
 

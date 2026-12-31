@@ -157,8 +157,8 @@ Life encrypts iPhone Live Activity text for the paired phone. Apple and Life’s
 metadata. [Deleting from memory](SECURITY.md#where-the-data-is) removes selected content from memory
 reads. Copies can remain in source apps, archives, local history and backups.
 
-See [what leaves your computer](SECURITY.md#what-leaves-the-mac) for recipients, reporting settings and how to
-turn features off.
+See [Privacy and security](SECURITY.md) for pairing, Vault, disk encryption, download verification and
+[what leaves your computer](SECURITY.md#what-leaves-the-mac).
 
 To check the code yourself, give your coding agent this prompt in a clone of the repository.
 

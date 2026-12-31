@@ -2,6 +2,7 @@
 title: "Notification privacy"
 description: "Sends only opaque IDs in standard pushes so the phone fetches text over an encrypted link, and encrypts iPhone Live Activity snapshots per phone."
 code:
+  - apps/ios/Kit/Sources/Glance/ActivityKeys.swift
   - apps/ios/Kit/Sources/ServerAPI/PushToken.swift
   - apps/ios/Life/Connector/LifeStore.swift
   - apps/ios/LifeWire/Sources/LifeWire/Models/NotificationRoute.swift
@@ -58,7 +59,7 @@ On iPhone, Live Activities for requests the owner started via “Hey Life” or 
 
 4. **Push relay** (Outside service): Validates the schema, attaches generic text, signs with the app key and forwards to Apple without storing notifications.
 
-   This service exists so that the signing key never has to be on a user's computer. It refuses every message that is not exactly in the allowed format or is larger than 4 KB. It allows 300 notifications an hour per phone and 3,000 per sender.
+   This service exists so that the signing key never has to be on a user's computer. It refuses every message that is not exactly in the allowed format or is larger than 4 KB. It allows 1,000 notifications an hour per device token and 6,000 per sending IP address or network prefix.
 
    It sees the phone's token, the type, the number and the loudness, and the internet address of the sending computer. Its log contains the type and the first 8 characters of the token. Only counters, and which Apple server accepted a token, are kept in memory until it restarts.
 

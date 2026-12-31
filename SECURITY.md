@@ -1,7 +1,124 @@
-# Security
+# Privacy and security
 
-Life is the owner's memory: it reads his most private data (voice, messages, mail, notes) and hands his asks to the
-agents that act for him. This page says what it protects and what it does not.
+Life keeps your memory on your Mac or Windows PC. You can pair a phone without an AI account.
+If you connect AI, Life can send material from connected sources to your provider in the background,
+before you ask a question. Protect access to the computer and paired devices, and check which services you enable.
+
+Life aims to give you as much control as possible with few interruptions. Pairing authorizes ongoing access.
+Approving a reply authorizes one message. Giving an agent **Full Access** gives it much wider powers.
+Here is how to tell those decisions apart.
+
+- [Choose what leaves your computer](#choose-what-leaves-your-computer)
+- [Follow a request from your phone](#follow-a-request-from-your-phone)
+- [Check what is encrypted on disk](#check-what-is-encrypted-on-disk)
+- [Verify a download or inspect a relay](#verify-a-download-or-inspect-a-relay)
+- [Look up a recipient and how to switch it off](#what-leaves-the-mac) · [Known risks](#known-risks) · [Report a vulnerability](#reporting-a-vulnerability)
+
+## Choose what leaves your computer
+
+| Your choice | What happens |
+| --- | --- |
+| **Set up later** on a fresh install | Setup skips AI, agents and automatic drafts. Local collection can still run. Pairing, updates and services you enable can still use the network. |
+| Connect AI during first setup | Agents start with **Full Access**. **Draft my replies** starts on unless you switch it off before choosing a provider. Connecting later can enable agents but leaves the draft setting alone. |
+| Enable automatic drafts | Your provider processes the chat and related context to prepare a reply. Life waits for your approval to send that draft. Turning drafts off leaves other AI processing in place. |
+| Choose **Isolated** | New supported work uses Pi with OpenRouter in a [restricted workspace](apps/server/src/agent-service/runtimes/isolated-access.ts) with approved Life lookups. The model still receives results included in its conversation. Stop earlier work separately. |
+| Choose local transcription | Speech recognition runs on your computer. AI memory processing can still send the transcript. Cloud transcription sends audio and may send names to Microsoft through OpenRouter. |
+| Share diagnostics | Setup progress, usage and error reporting are separate choices, off on a fresh install. Existing choices survive upgrades. |
+
+For example, consider a reply to a friend. Life checks approval on its own draft route. A Full Access agent can
+also use other apps and websites with your account's permissions. Life's send check cannot enforce approval
+inside those apps. If you choose to stay signed in to a website, agents with the required permissions can
+read from that account again without another sign-in prompt. Sign out in **Settings** → **Security** → **Saved logins**.
+See [agent access and tools](#agents), [the tool guard tests](apps/server/src/agent-service/runtimes/tool-guard.test.ts)
+and [the setup defaults](apps/server/src/host/setup/init.ts)
+(`initialChangesOf` and `engineChangesOf`).
+
+[Model choices](#models) determine who processes your data. OpenRouter and the selected host see the request.
+Life checks [retention information](apps/server/src/models/providers/openrouter-catalog.ts) before recommending
+models. A zero retention policy limits storage after processing. Exceptions can apply, and a model marked
+**May keep a copy** can retain even unflagged messages. Cloud speech has its own routing rules below.
+
+## Follow a request from your phone
+
+1. **Pairing.** Keep both the short code and the QR image private. The short code can authorize an
+   [ordinary connector](apps/server/src/host/connector/oauth.test.ts). Phone access also requires a short-lived
+   secret in the QR image. [`provePairing` and `spendPairing`](apps/server/src/host/connector/oauth.ts)
+   check the proof and bind the phone's connection identities to a revocable grant.
+2. **Connection.** [The native link](apps/server/src/host/connector/mac-link.ts) uses iroh to encrypt traffic
+   end to end between the phone and computer. It can use a direct path or pass encrypted packets through
+   an n0 relay. The relay can observe IP addresses, endpoint IDs, timing and traffic volume. The host checks
+   [the endpoint grant](apps/server/src/host/connector/link-admission.ts) and [request credentials](apps/server/src/host/http/auth.ts).
+3. **Notifications.** Ordinary pushes carry opaque IDs and delivery information. The phone fetches the words
+   from your computer. For an iPhone Live Activity, [`sealActivity`](apps/voice-server/src/push/protected-activity.ts)
+   encrypts the snapshot with a separate AES-256-GCM key for each phone. If the pairing or key cannot be
+   verified, delivery stops. [The relay rejects plaintext snapshots](apps/push-relay/encrypted-activity.test.ts).
+   Apple and the relay still see delivery metadata. Once decrypted, text can appear on your Lock Screen.
+4. **Revocation.** Removing a phone blocks new authenticated requests and triggers token cleanup. It cannot
+   recall delivered content or wipe a lost device. See [connection tests](apps/server/src/host/connector/mac-link.test.ts)
+   and [cleanup during an outage](apps/server/src/phone-push/voice-server-push.test.ts).
+
+The optional hosted web address uses a separate path. [The web relay](apps/web-relay/relay.ts) reads the
+requested hostname to route the connection. [Your computer terminates TLS](apps/server/src/host/http/web-address.ts).
+The operator handles DNS and can see connection metadata. See [Network](#network) for other connection
+options, including configurations where a third party terminates HTTPS.
+
+## Check what is encrypted on disk
+
+| Data | Protection and limits |
+| --- | --- |
+| Working memory, archives and host credentials | [`commitMemory`](apps/server/src/memory/store/commit-memory.ts) refuses a Git remote. [Private file writes](apps/server/src/core/secret.ts) restrict access. These files can contain plaintext. Enable disk encryption on your computer and protect the signed-in account. Programs running as you can still read files you can read. |
+| Recognized passwords, keys and codes | [Text and speech filters](apps/server/src/core/redact.ts) mask recognized patterns on protected paths. They can miss secrets. The original message or recording can remain readable. |
+| Codes you explicitly save in Vault | The [Apple](apps/ios/Kit/Sources/LifeMessaging/VaultKey.swift) and [Android](apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/VaultKey.kt) apps use device keys and user authentication. The [computer](apps/server/src/host/backups/code-saves.ts) stores encrypted recovery copies and sees IDs, sizes and deletion records. Keep your Vault recovery key separately. |
+| Optional backups | [Life encrypts snapshots](apps/server/src/host/backups/backup.ts) with restic before storing them in your chosen folder. Local staging can contain plaintext, especially after an interruption. Regular backups exclude designated secret files. [Moving to another computer](apps/server/src/host/backups/move-handoff.ts) can transfer selected credentials in a separate encrypted snapshot. |
+
+Authentication depends on the action. Vault can accept a device passcode and reuse a recent check.
+Releasing a saved Mac password for unlock or an administrator command requires Face ID or Touch ID on
+[iPhone](apps/ios/Kit/Sources/MacLink/MacPassword.swift) or strong biometrics on
+[Android](apps/android/app/src/main/kotlin/com/ericedouard/life/signin/MacPassword.kt), over the paired link.
+A general [owner verification prompt](apps/server/src/host/owner-requests/face-id-check.ts) trusts the paired
+app's response. It does not give the server independent proof of a fingerprint or face scan.
+
+[Deleting from memory](apps/server/src/memory/delete-from-memory.ts) keeps stable references so Life can
+hide summaries that cite deleted information. Some thread fields are scrubbed in place. See
+[where the data is](#where-the-data-is) for what survives and how an older backup can bring it back.
+
+## Verify a download or inspect a relay
+
+For a download from [GitHub Releases](https://github.com/eric-edouard/life/releases), run this command
+with the actual filename, then compare the reported workflow and source revision with the release.
+
+```sh
+gh attestation verify Life.apk --repo eric-edouard/life
+```
+
+[GitHub's attestation](https://docs.github.com/en/actions/concepts/security/artifact-attestations) ties
+the file's digest to a build. The [release workflow](.github/workflows/release.yml) attests new desktop
+packages and Android APKs. An unchanged file carried forward can point to an earlier build. A missing
+attestation leaves that check unverified. A verified build can still contain bugs. The check does not establish that a second build will produce identical bytes.
+
+| What you install | What to check |
+| --- | --- |
+| Mac | Developer ID signature, notarization and [update signature checks](scripts/release/check-mac-update.ts). A manually published build can lack GitHub provenance. |
+| Windows | Verify the download's attestation. The Windows packages have no publisher signature. |
+| Android | The [release jobs](.github/workflows/android-release.yml) separate building from signing. [The APK check](apps/android/release/check.sh) compares the signer with the pinned fingerprint. |
+| iPhone | [TestFlight delivery](scripts/release/testflight-delivery.ts) uses Apple signing and distribution. The desktop and APK attestations do not cover the installed iPhone app. |
+| Bundled browser | Life pins a [Chrome for Testing distribution](scripts/packaging/browser-cft.ts), removes Widevine and signs the Mac copy, including its helpers. [Before launch](apps/server/src/host/platform/browser-platform.ts), Life checks the Mac signer or hashes of selected Windows files. |
+
+The [release privacy audit](docs/releasing.md#release-privacy-audit) calls for independent review of the
+candidate commit. [Release tooling](scripts/release/release-notes.ts) checks the recorded verdict.
+[The host inventory test](scripts/gates/what-leaves.test.ts) checks named destinations against the list below.
+Neither check observes all runtime traffic. Audit the revision you intend to run.
+
+### What can I verify about the hosted relays?
+
+The [push relay](apps/push-relay/WIRE.md) and [web relay](apps/web-relay/WIRE.md) publish their protocols,
+source and deployment files. [`release_relay`](tools/release-main.sh) labels each image with a commit,
+checks service health and can [restore the prior image and configuration](tools/relay-rollback.sh).
+
+An outside reader can inspect those steps. The label alone cannot prove which code serves a connection.
+There is no public signed record tying the running instance to a verified image digest. That distinction
+is why Life encrypts Live Activity text before it reaches the push relay and routes unopened TLS through
+the web relay. The services still handle metadata and can delay or interrupt delivery.
 
 ## Where the data is
 
@@ -434,7 +551,9 @@ with their keys and to call voice with Life's own scoped token (`lifeToken`, `LI
 The QR carries a short-lived phone proof. Every request under `/voice/*` over the direct link or web address
 requires a current phone grant except the paired Mac app’s two filtered Pendant reads above. The connector replaces that bearer with its own `voiceProxyToken` only on the
 managed loopback hop. Revocation blocks the next request. An admitted request may finish, including a long
-poll of up to 60 seconds. Ordinary push registrations remain after revocation. Live Activity cleanup is separate.
+poll of up to 60 seconds. [`clearRevokedPhonePush`](apps/server/src/phone-push/voice-server-push.ts) requests removal of
+ordinary push registrations and Live Activity tokens. If the voice server is unavailable, Life records
+pending cleanup and retries. Apple or Google may already have accepted a push.
 Life.app writes voice's keys only through the helper (`life voice
 key`, on stdin, never an argument).
 
@@ -1037,7 +1156,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   token through Life's OAuth gateway (`PUT /live-activity-token`, his phone's app only), bound to that phone's
   revocable OAuth client id; the voice server accepts Live Activity token writes and clears only from Life's own token
   (`LIFE`), never the shared phone `DEVICE` token. Revoking a paired phone (`revoke_paired_app` or `bun life pair
-  revoke`) immediately deletes that phone's stored Live Activity tokens (and clears held ask words when no paired phone
+  revoke`) requests deletion of that phone's stored Live Activity tokens (and clears held ask words when no paired phone
   remains), and before every push delivery (start, update, finalization, retry, startup sweep, or completed-ask replay)
   the voice server checks Life's loopback-only pairing status behind a dedicated read-only token,
   dropping revoked or unattributed tokens and failing closed if Life is unreachable. Pushes already handed to APNs
@@ -1061,7 +1180,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   until the next run resets staging. This cleanup does not erase snapshots, exports or filesystem history.
 - The backup, only when he picked a cloud folder at setup (off otherwise): one restic repository, encrypted on the Mac
   with the password in `LIFE_STATE_DIR/backup.key` (mode 600), written into that folder; his cloud provider holds only
-  ciphertext. Regular daily snapshots contain no secrets; only an explicit `move prepare` writes an encrypted `move-handoff`
+  ciphertext. Regular daily snapshots exclude designated secret files; only an explicit `move prepare` writes an encrypted `move-handoff`
   snapshot carrying the signed relay transfer voucher, authorized non-phone OAuth grants, `OPENROUTER_API_KEY`, his live voice keys and what must be signed in again (see "Where the data is").
   If Move preparation fails, Life leaves writers stopped while the local parked marker remains, even if damaged.
   Move rejects a link or non-file at the backup key path before unpacking and checks again before publication.
@@ -1080,7 +1199,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 - Life's brand (nothing of his), at its paths in the repo, so his agents can style what they make.
 - On Windows, installing a local speech model, or choosing cloud transcription (which needs voice recognition on the
   PC, off with `voice.speakers`), downloads managed Python from Astral
-  (`releases.astral.sh` or `github.com`), frozen packages from PyPI (`pypi.org`, `files.pythonhosted.org`),
+  (releases.astral.sh or github.com), frozen packages from PyPI (`pypi.org`, `files.pythonhosted.org`),
   pinned model files from Hugging Face and speaker code from GitHub. These requests expose the PC's IP
   and requested files. The offline check uses a bundled sample. Inference uses local files.
   Skip the speech step to avoid these downloads. Cloud transcription requires its own selection. A Mac under 16 GB
@@ -1122,7 +1241,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   (`apps/server/src/agent-service/runtimes/t3/t3-server.ts`, each with its upstream citation) T3's analytics (`T3CODE_TELEMETRY_ENABLED=false`,
   `DO_NOT_TRACK=1`), OTLP export (no address, held at each launch), its update hand-off, background `git fetch`, the
   preview tunnel, guest sharing, the MCP gateway, workflows, prompt suggestions and the continuation of runs cut by a
-  restart; no T3 Connect or relay address is configured. Life reads its bundled project, desktop, browser and frontend design skills in place. The embedded agent PATH puts the private Node, Bun launcher, npm, npx, pnpm and agent-desktop commands first. The build uses a separate frozen npm dependency tree with lifecycle scripts disabled. Windows Setup may obtain the Microsoft Visual C++ x64 runtime from Microsoft when missing. Local readiness checks run version commands with telemetry disabled and verify Life's self-signed Chrome for Testing signature (`FA22AU429R` with bundle identifier `com.google.chrome.for.testing` on macOS, pinned SHA-256 digests on `chrome.exe`, `chrome_elf.dll` and `chrome.dll` on Windows; fails closed when unpinned or unsigned) without reading personal browser profiles (`host/platform/browser-binary.ts`, `browser-platform.ts`, `browser-broker.ts`, `browser-probe.ts`). Packaging builds (`scripts/packaging/browser-cft.ts`, wired into `app.ts` and `windows.ts`) fetch pinned Chrome for Testing archives from `storage.googleapis.com` checked against their SHA-256 digests (build machine IP only, zero user data), strip proprietary Widevine CDM, and sign every nested Mach-O helper and library with Life's Developer ID on macOS. When Life's self-signed Chrome for Testing is installed, `life browser` (`host/commands/browser-command.ts`) launches Stagehand with Life's bundled extension (`assets/stagehand-extension`) over a private CDP pipe (`--remote-debugging-pipe`), authenticates its SDK and bundled extension over two single-use loopback WebSocket endpoints, refuses HTTP discovery, replay, non-`http`/`https` addresses in its commands and `WebMCP.*` commands, and removes its temporary profile on close. `life browser start` keeps one open in the gateway for the agent's next commands (`POST /browser/use`, local key, `host/platform/browser-sessions.ts`): it looks, clicks, types, selects, presses keys and goes to pages, never runs the agent's own code, holds no sign-in, and closes on `close`, after 10 idle minutes or when the gateway stops. No second model reads the page. It asks macOS for no Keychain key (`--use-mock-keychain`), and its profile is deleted with it: one that a stopped or crashed Life left goes at the gateway's next start (`host/platform/throwaway-profile.ts`). Opted-in retained account browser profiles (`host/platform/browser-profiles.ts`, owner rulings of 30 Dec 2026) live in opaque per-account directories under `LIFE_STATE_DIR/browser-profiles/` (mode 0o700 on POSIX, registry mode 0o600, excluded from Life's backups, Time Machine, exports, sync and git, single-writer lease, no Life-imposed idle timeout, wiped on explicit revocation or sign-out) under Life's existing same-user local threat boundary (full-access processes running as the same OS user share access to the owner's files and state). Website sign-ins (`site-browser.ts`) use the same Life browser, driven directly over its pipe with neither Stagehand nor its extension; a messaging network's sign-in window (`sign-in-browser.ts`) uses only a publisher-verified desktop Google Chrome (or Microsoft Edge on Windows). Life's send guard refuses all shell and browser tools on `reads` turns and blocks no site; the card rule for outward actions is an instruction and applies across all browser sessions. Its provider upkeep is T3's, as in his own T3 (the owner's
+  restart; no T3 Connect or relay address is configured. Life reads its bundled project, desktop, browser and frontend design skills in place. The embedded agent PATH puts the private Node, Bun launcher, npm, npx, pnpm and agent-desktop commands first. The build uses a separate frozen npm dependency tree with lifecycle scripts disabled. Windows Setup may obtain the Microsoft Visual C++ x64 runtime from Microsoft when missing. Local readiness checks run version commands with telemetry disabled and verify the bundled Chrome for Testing build (Developer ID team `FA22AU429R` with bundle identifier `com.google.chrome.for.testing` on macOS, pinned SHA-256 digests on `chrome.exe`, `chrome_elf.dll` and `chrome.dll` on Windows). The check runs without reading personal browser profiles and blocks launch on failure (`host/platform/browser-binary.ts`, `browser-platform.ts`, `browser-broker.ts`, `browser-probe.ts`). Packaging builds (`scripts/packaging/browser-cft.ts`, wired into `app.ts` and `windows.ts`) fetch pinned Chrome for Testing archives from `storage.googleapis.com` checked against their SHA-256 digests (build machine IP only, zero user data), strip proprietary Widevine CDM, and sign every nested Mach-O helper and library with Life's Developer ID on macOS. When the bundled Chrome for Testing is installed, `life browser` (`host/commands/browser-command.ts`) launches Stagehand with the extension that [packaging](scripts/packaging/helper.ts) copies into the app's resources over a private CDP pipe (`--remote-debugging-pipe`), authenticates its SDK and bundled extension over two single-use loopback WebSocket endpoints, refuses HTTP discovery, replay, non-`http`/`https` addresses in its commands and `WebMCP.*` commands, and removes its temporary profile on close. `life browser start` keeps one open in the gateway for the agent's next commands (`POST /browser/use`, local key, `host/platform/browser-sessions.ts`): it looks, clicks, types, selects, presses keys and goes to pages, never runs the agent's own code, holds no sign-in, and closes on `close`, after 10 idle minutes or when the gateway stops. No second model reads the page. It asks macOS for no Keychain key (`--use-mock-keychain`), and its profile is deleted with it: one that a stopped or crashed Life left goes at the gateway's next start (`host/platform/throwaway-profile.ts`). Opted-in retained account browser profiles (`host/platform/browser-profiles.ts`, owner rulings of 30 Dec 2026) live in opaque per-account directories under `LIFE_STATE_DIR/browser-profiles/` (mode 0o700 on POSIX, registry mode 0o600, excluded from Life's backups, Time Machine, exports, sync and git, single-writer lease, no Life-imposed idle timeout, wiped on explicit revocation or sign-out) under Life's existing same-user local threat boundary (full-access processes running as the same OS user share access to the owner's files and state). Website sign-ins (`site-browser.ts`) use the same Life browser, driven directly over its pipe with neither Stagehand nor its extension; a messaging network's sign-in window (`sign-in-browser.ts`) uses only a publisher-verified desktop Google Chrome (or Microsoft Edge on Windows). Life's send guard refuses all shell and browser tools on `reads` turns and blocks no site; the card rule for outward actions is an instruction and applies across all browser sessions. Its provider upkeep is T3's, as in his own T3 (the owner's
   direction of 19 Dec 2026: T3 owns setup, sign-in, installs and updates): each provider instance he leaves on is
   checked by running its CLI (which may reach its vendor), T3 asks where each provider publishes its versions (its
   package registry `registry.npmjs.org`, its vendor's releases, Homebrew) and fetches its model manifest from GitHub
