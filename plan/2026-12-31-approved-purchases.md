@@ -88,7 +88,7 @@ The picked purchase card, Life's own reading of seller, item and total, and the 
 7. Outcomes: `paid` only when the checkout is gone and the shop shows a confirmation; `bankCheck` while his bank app is asked, up to ten minutes; everything else `unknown` ("May have been paid"), a page that says the card was refused included.
 8. An attempt with no outcome, or a bank check cut by a restart or the ten minutes, reads `unknown`.
 
-An unsettled attempt (none, `bankCheck` or `unknown`) blocks another purchase of the same amount at that shop, on any card or assignment, until he says on the card that it was not paid. The page's words and time never free it.
+An unsettled attempt (no result, `bankCheck` or `unknown`) blocks the same amount and currency at that seller across cards and assignments. A hand-over has no verified amount, so it blocks every purchase at that seller and any unsettled attempt there blocks a hand-over. A pending bank check must end first. After an uncertain result only the owner's answer in the phone or Mac app on a card from the same assignment settles the named attempt. Either “I paid” or “Didn't pay” settles it. No words, page, time, dismissal, restart or closed window settle it. A refusal names the blocking browser id and explains how to ask for that answer.
 
 After the first card value, no page text, address or picture leaves the browser. The worker gets a receipt made of fields: seller, item, amount, outcome and the order reference, taken only when it is short, visible, and holds no card value.
 
@@ -107,7 +107,8 @@ One way out for everything Life cannot do surely, instead of a rule per case: a 
 - "Fill card" on that screen, after Face ID, types his card into the fields the page names as a card's (`autocomplete`), or, when it can't tell them, the part he chose into the field he tapped (his pick A, One tap, 31 December 2026). It goes to `POST /computer-screen/card`, his phone's app over the Mac link only and only for the view it has open, and from there through the browser's own pipe, checked right before and after. Never through the screen's keyboard, which types into whatever window is in front. The card's values are in no clipboard.
 - The worker can ask for the hand-over at any time before paying, by its own judgment. Code asks for it when a check in section 5 cannot be settled before the click.
 - While he holds it, https pages of any site may load there, the top page included, since a hosted checkout and a bank page live elsewhere. It ends with his Done, his closing it, or the browser's end.
-- From P07 on, the attempt is recorded before the hand-over. He says how it ended: paid, or not paid. With no answer it reads `unknown`, and blocks as in section 5.
+- No purchase card precedes `hand`. Under the owner requests lock, `hand` records the HTTPS host Life reads, browser id, assignment, time and kind `hand`, with no amount. No secure host or failed write or flush means no hand-over. Only local tests accept loopback HTTP.
+- The ordinary “See my computer” card carries `purchaseReport: {attempt: <browser id>, outcome: "paid"}` on “I paid” and the same mark with `"notPaid"` on “Didn't pay”. An unanswered, dismissed or lapsed card leaves the attempt unknown. The same assignment can ask a fresh card naming that attempt.
 - Never after an automatic click: a page that comes back may offer Pay again. Then only his bank's own app can finish it; anything else reads `unknown`. By hand or automatic is settled before any card value is released.
 - Needs his computer unlocked and `host.screenOnPhone` on. Locked: the card offers the unlock that exists. Off: the card says so.
 - Life's own browser joins the apps "Remember the screen" never reads, before any card is typed there.
