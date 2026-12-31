@@ -214,7 +214,7 @@ export async function checkCheckout(
   b: CheckoutBrowser,
   need: Purchase,
   click = false,
-  mayClick: () => Promise<boolean> = async () => true
+  mayClick: () => Promise<boolean> = () => Promise.resolve(true)
 ) {
   if (!need.checkout) throw bad();
   const until = Date.now() + 4000;
