@@ -162,6 +162,12 @@ export const readFileBytes = (file: SourceFile): Promise<Buffer | undefined> =>
     .then((b) => (b?.length ? b : undefined))
     .catch(() => undefined);
 
+/** Why `readFileBytes` gave nothing, and what an agent can do about it. */
+export const whyNoBytesOf = (f: SourceFile) =>
+  isReadOnDemand(f)
+    ? "its mail service did not give it just now: open this message again to retry"
+    : "not downloaded on this computer: opening it in its own app there downloads it";
+
 /** A file's text on one line, cut at `max` characters. */
 const oneLineOf = (s: string, max = TEXT_MAX) =>
   s.replace(SPACE, " ").trim().slice(0, max).trimEnd();

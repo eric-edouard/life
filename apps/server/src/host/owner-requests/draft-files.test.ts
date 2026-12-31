@@ -63,10 +63,10 @@ test("an upload is copied to draft-files/<sha256>/<name>, its name kept and safe
   expect(basename(await uploaded("other photo", "../.scan", "image/png"))).toBe(
     "scan.png"
   );
-  // A mail names its files: a Windows path, a DEL and a name longer than a disk takes are made safe, the extension kept.
-  expect(
-    basename(await uploaded("third photo", "C:\\scans\\le\u007Fase.jpg"))
-  ).toBe("lease.jpg");
+  // A mail names its files: a Windows path, a character Windows refuses and a name longer than a disk takes are made safe, the extension kept.
+  expect(basename(await uploaded("third photo", "C:\\scans\\le:ase.jpg"))).toBe(
+    "le_ase.jpg"
+  );
   const long = basename(await uploaded("long photo", `${"é".repeat(300)}.jpg`));
   expect(Buffer.byteLength(long)).toBeLessThanOrEqual(255);
   expect(long).toEndWith("é.jpg");

@@ -20,7 +20,6 @@ import { sliceWellFormedOf } from "../../core/clip-words";
 import { clock, DAY, HOUR } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import { WINDOWS } from "../../core/platform";
 import { MessageDraft } from "../../memory/asks/draft";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { isSendingOf } from "../../memory/owner-requests/submitted-request-state";
@@ -71,10 +70,10 @@ const EXTENSIONS: Record<string, string> = {
   "video/quicktime": "mov",
 };
 
-const CONTROL = /[\u0000-\u001F\u007F]/g;
+const CONTROL = /[\u0000-\u001F]/g;
 const LEADING_DOTS = /^\.+/;
-/** What no Windows file name holds. */
-const WINDOWS_REFUSED = /[<>:"|?*]/g;
+/** What a Windows file name never holds, and DEL: a mail names its files as it likes, and they go to any computer. */
+const REFUSED = /[<>:"|?*\u007F]/g;
 /** The bytes a disk takes in one name. */
 const NAME_BYTES = 255;
 
@@ -90,12 +89,12 @@ function shortNameOf(name: string) {
 
 /** A name safe on disk that keeps his file's own: its last part, no control character, no leading dot, short enough, an extension from `type` when it has none (the send reads the type from it). */
 function safeNameOf(name: string, type: string) {
-  const clean = basename(name.replaceAll("\\", "/"))
-    .replace(CONTROL, "")
-    .replace(LEADING_DOTS, "")
-    .trim();
   const base =
-    (WINDOWS ? clean.replace(WINDOWS_REFUSED, "_") : clean) || "file";
+    basename(name.replaceAll("\\", "/"))
+      .replace(CONTROL, "")
+      .replace(REFUSED, "_")
+      .replace(LEADING_DOTS, "")
+      .trim() || "file";
   return shortNameOf(
     base.includes(".")
       ? base

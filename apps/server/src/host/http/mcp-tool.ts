@@ -582,6 +582,9 @@ export const capabilitiesAtConnector = (
 ): CallerCapabilities => ({
   actsOnHisTurnOnly: false,
   isHisRead: server.mode === "connector" && agent === undefined,
+  ...(server.onlyLifeLookups === true
+    ? {}
+    : { messageFiles: server.mode === "connector" ? "path" : "words" }),
   requiresSaid: false,
   word: agent === undefined ? "his" : "agent",
   writesQuietLine: false,

@@ -2,11 +2,11 @@ import { sliceWellFormedOf } from "../../core/clip-words";
 import { redact } from "../../core/redact";
 import { shownRecentFileNameOf } from "../../memory/asks/draft";
 import { parseRef } from "../../memory/refs/refs";
-import { isReadOnDemand } from "../../memory/units/file-byte-readers";
 import { readMessageById } from "../../memory/units/message-by-id";
 import {
   readDocumentText,
   readFileBytes,
+  whyNoBytesOf,
 } from "../../memory/units/message-files";
 import { fileKindOf, isFileDeleted } from "../../memory/units/read-files";
 import type { SourceFile } from "../../records/source";
@@ -24,11 +24,6 @@ const COPY_MAX_BYTES = 100_000_000;
 const FRAME = 600;
 /** How long one document's reader may take. */
 const READ_MS = 30_000;
-
-const whyNoBytesOf = (f: SourceFile) =>
-  isReadOnDemand(f)
-    ? "its mail service did not give it just now: open this message again to retry"
-    : "not downloaded on this computer: opening it in its own app there downloads it";
 
 /** One file: its name, type, path and up to `room` characters of its words (undefined: none). */
 async function fileLinesOf(

@@ -350,8 +350,9 @@ const openFetched = async (
   >
 ) => {
   const { server } = caller;
-  // A plugin's chat can only look things up: it has no draft to answer a mail with or put a file in.
-  const isForDrafter = !isOwnersApp(caller) && server.onlyLifeLookups !== true;
+  const messageFiles = isOwnersApp(caller)
+    ? undefined
+    : caller.can.messageFiles;
   if (id === "guide:personal") {
     return standingInstructionsFor({ step: "main" });
   }
@@ -390,20 +391,19 @@ const openFetched = async (
       spokenEvidence: server.spokenEvidence,
       until,
       waitSeconds,
-      withMessageRefs: isForDrafter,
+      withMessageRefs: messageFiles !== undefined,
     },
     // A page names him as he is called now (`namingOwner`).
     new Map([...server.pages].map(([name, page]) => [name, namingOwner(page)]))
   );
-  if (isForDrafter && typeof opened === "string") {
+  if (messageFiles !== undefined && typeof opened === "string") {
     const files = await messageFilesForAgent(id, {
       room:
         caller.wordsBudget === undefined
           ? undefined
           : caller.wordsBudget - opened.length,
       signal: caller.left,
-      // An app paired over the network keeps to what Life read off a file: whole documents stay with agents here.
-      withWords: server.mode !== "connector",
+      withWords: messageFiles === "words",
     });
     return [opened, ...files].join("\n");
   }
@@ -532,12 +532,13 @@ export const MEMORY_READ_TOOLS = [
     name: "fetch",
     run: (a, caller) => openFetched(a, caller),
     says: [
-      "Open any cited id: conversation or unit (one page), Matter (`matter_…`, timeline `<id>/thread`), `obs_…`, `ep_…`, `apt_…`, `msg:<source>|<id>` (with its files' paths: a mail's PDF to read or attach), `chat:<source>|<chat>`, `file:<ref>`, `payments-days:<from>/<to>`, `payment-slip:<id>`, `screen-words:<from>/<to>`. Help: `ask/<tool>`. Card `life:<ref>` is the same ref. `at`/`until` cut a recording.",
+      "Open any cited id: conversation or unit (one page), Matter (`matter_…`, timeline `<id>/thread`), `obs_…`, `ep_…`, `apt_…`, `msg:<source>|<id>` (its files too), `chat:<source>|<chat>`, `file:<ref>`, `payments-days:<from>/<to>`, `payment-slip:<id>`, `screen-words:<from>/<to>`. Help: `ask/<tool>`. Card `life:<ref>` is the same ref. `at`/`until` cut a recording.",
       [
         "Open by id: a conversation or a unit (chat, mail) another tool cited, in full (who spoke and the words, a page of turns at a time; an ask's `ref` (a turn) opens its conversation as it is now, 5 turns before {{owner}}'s words), or a part of a read: the ref a person read ends with under Next reads (`person:ana/year/2024`), an ask page (`ask/<name>`: how to ask a card's part), a matter (`matter_…`), a matter's thread (`<matter id>/thread`, JSON: `thread`, its lines in time order, each",
         "with `at`, `day`, `kind` (message, call, voice, quote: the line a fact cites, with `channel`, `speaker` (a party), `facts` (the observations citing it), `open` (the link into its app)",
         "and a call's `span` (`at`, `until`: its recording's cut); moment (an episode); payment (`amount`, `currency`, `category`, `payment` id, its `episode`); event (an appointment Life added, `start`); todo_item; life (Life's change to {{owner}}'s list)), `text` and `ref` (what `fetch` opens; a moment, a",
-        "to-do item and Life's change carry `step` instead, their matter step's id); the newest 30 lines by whole days, `nextBefore` pages back with `<id>/thread/before/<day>`), an observation (`obs_…`), an episode (`ep_…`, its line, what came of it and its units to fetch), an appointment Life added to {{owner}}'s calendar (`apt_…`, as `read_life_calendar_appointment` gives it), a message (`msg:<source>|<message id>`, as a unit's lines and `read_chat_history` give them; with files, such as a mail's PDF: each one's path on this computer, for you to read, save or put in a draft's `files`), a chat (`chat:<source>|<chat>`: its name, source and `read_chat_history`' newest page of it),",
+        "to-do item and Life's change carry `step` instead, their matter step's id); the newest 30 lines by whole days, `nextBefore` pages back with `<id>/thread/before/<day>`), an observation (`obs_…`), an episode (`ep_…`, its line, what came of it and its units to fetch), an appointment Life added to {{owner}}'s calendar (`apt_…`, as `read_life_calendar_appointment` gives it),",
+        "a message (`msg:<source>|<message id>`, as a unit's lines and `read_chat_history` give them; with files, such as a mail's PDF: each one's path on this computer, to read, save or put in a draft's `files`), a chat (`chat:<source>|<chat>`: its name, source and `read_chat_history`' newest page of it),",
         "what Life read off a file (`file:<ref>`), or {{owner}}'s payments of some days (`payments-days:<from>/<to>`, as `read_payments` shows",
         "them), or a paid payment card's slip (`payment-slip:<card id>`, JSON: `slips`, the images in {{owner}}'s Photos that may be its bank's slip, each `{path, at, amount, savedBy?}`, and `why` when there are none yet), or what was seen on {{owner}}'s computer's screen (`screen-words:<number>` from `search`, or `screen-words:<from>/<to>`, two instants with their offset, `/<app's bundle id>` after them for one app: what {{owner}} had in front of {{owner}} then, newest first), each opened with `id` alone (no `fromTurn`, no `limit`). A card's `life:<ref>` links are these refs. To link the owner straight into {{owner}}'s Life app from outside Life, use the returned `deepLink` or `life://open?ref=<url-encoded ref>[&kind=<kind>]` (or a screen link:",
         `\`life://open?screen=<screen>\`, which also works as a link's destination in text for {{owner}}: \`thread\`, \`messaging\`, \`voices\`, \`agent-work\`, \`computer-screen\`, \`pendant\`, \`pendant/pair\`, \`pendant/light\`, \`settings\`, or \`settings/<place>\`: a setting's key from \`read_settings\`, or a page: ${SETTINGS_LINKS.pages.join(", ")}; or one agent, chat filter, network (its source) or data recipient by its URL-encoded id: ${SETTINGS_LINKS.listed.map((l) => `${l}/<id>`).join(", ")}).`,
