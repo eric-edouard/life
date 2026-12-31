@@ -138,10 +138,14 @@ import XCTest
         waitForThreadAndOpen(Self.plainRef, label: "reopen")
         let confirm = element(AID.askAnswer(Self.plainRef, "confirm"))
         appears(confirm, "Confirm button")
+        // Life's reads say it is answered by the time the answer lands, as they do after a real one. A read that still had
+        // it open would drop the answer the app keeps, and hide the fault.
+        holdSlowAnswers()
         confirm.tap()
+        step(1)
+        letSlowAnswersLand()
         vanishes(back, "the page goes back after the answer", within: 10)
 
-        step(1)
         openCard(Self.plainRef)
         appears(back, "the answered card, opened again")
         // Three times the second the page waits after an answer.
