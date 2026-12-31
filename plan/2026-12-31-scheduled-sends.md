@@ -79,6 +79,18 @@ Existing draft bar and row: before approval the button reads "Schedule" and the 
 scheduled "Goes tomorrow at 09:00", with Cancel and Send now. The owner picks the drawing before it is built.
 The server ships first: an old client shows Send, which schedules, and the wire's outcome line says so.
 
+### The wire (fixed 31 Dec 2026, so server and apps are built side by side)
+
+- Every read that carries a card (`read_pending_owner_requests`, `fetch("dec_…")`, a chat page's drafts, the thread's row, a
+  matter's requests, a closed card) gains two optional instants: `sendAt`, what the asker proposed, on an open card while it is still
+  ahead; `scheduledFor`, set while he has approved it and it has not gone (state `scheduled`), with its `cardVersion`.
+- A scheduled card stays on its chat page, its card page, its matter and its thread row (item state `scheduled`). It leaves the
+  open requests, the badge and pushes.
+- `answer_request_for_owner` on a card whose `sendAt` is ahead answers `scheduledFor` and `send: null`. On a scheduled card it
+  takes `sendAtOnce: true` with the outgoing option and `cardVersion` (goes now, same result as Send), or `unschedule: true`
+  (the card is open again). Owner apps only.
+- A failed one is an ordinary open card with `notSent` and, when someone wrote first, `blockedBy`: `sendAt` is past, so the button is Send.
+
 ## Input classes for the guard
 
 His tap in an owner app; his phone's notification or Watch; the main session on this turn's words; the main session on
