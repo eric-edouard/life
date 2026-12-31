@@ -419,6 +419,7 @@ test("computer-screen-callers: an agent, another paired app, and his phone's own
       ["GET", "/computer-screen"],
       ["GET", "/computer-screen/still"],
       ["GET", "/computer-screen/clipboard?view=v1"],
+      ["POST", "/computer-screen/card-field"],
       ["POST", "/computer-screen/input"],
       ["POST", "/computer-screen/clipboard"],
     ] as const) {
@@ -844,6 +845,60 @@ test("computer-still-hung: a helper that never answers is killed at its limit, a
   command = [process.execPath, helper, join(dir, "log")];
   expect((await r.still()).status).toBe(200);
 }, 20_000);
+
+test("card-field: only the open view of an unlocked computer, a whole valid part, and never a word of it back", async () => {
+  const typed: unknown[] = [];
+  let isLocked = false;
+  let answer: "filled" | "no-field" | "not-taken" = "filled";
+  const r = rig({
+    fillCardField: (part) => {
+      typed.push(part);
+      return Promise.resolve(answer);
+    },
+    isLocked: () => Promise.resolve(isLocked),
+  });
+  const fill = async (payload: Extra) => {
+    const sent = r.exchange(
+      "POST",
+      "/computer-screen/card-field",
+      PHONE,
+      payload
+    );
+    let all = "";
+    for await (const chunk of { [Symbol.asyncIterator]: () => sent.reader }) {
+      all += String(chunk);
+    }
+    expect(all).not.toContain("4242");
+    return [Number(all.split(" ")[1]), all.split("\r\n\r\n")[1]];
+  };
+  const card = { part: "number", value: "4242424242424242" };
+  expect(await fill({ card, view: "none" })).toEqual([409, "no-view"]);
+  const view = await r.view();
+  const { id } = view;
+  for (const bad of [
+    { part: "number", value: "4242 4242" },
+    { part: "expiry", value: "13/29" },
+    { part: "code", value: "12345" },
+    { part: "holder", value: " \n" },
+    { part: "pin", value: "1234" },
+  ]) {
+    expect(await fill({ card: bad, view: id })).toEqual([
+      400,
+      "not a card field",
+    ]);
+  }
+  expect(typed).toEqual([]);
+  expect(await fill({ card, view: id })).toEqual([200, '{"filled":true}']);
+  expect(typed).toEqual([card]);
+  answer = "no-field";
+  expect(await fill({ card, view: id })).toEqual([409, "no-field"]);
+  isLocked = true;
+  expect(await fill({ card, view: id })).toEqual([409, "locked"]);
+  expect(typed).toHaveLength(2);
+  expect(await r.post({ batch: 1, end: true, view: id })).toBe(200);
+  expect(await view.why()).toBe("closed");
+  await helperGone(r);
+});
 
 test("computer-clipboard: reads and writes UTF-8 text within 64 KB for the active view, and rejects empty, oversized, and wrong-view calls", async () => {
   const r = rig();

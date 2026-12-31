@@ -19,6 +19,8 @@ import { LIFE_STATE_DIR } from "../../core/paths";
 import { allowlistEnv, exec } from "../../core/proc";
 import { isScreenOnPhone } from "../../core/settings";
 import { recordOwnerChange } from "../health/owner-changes";
+import { fillCardField } from "../platform/browser-sessions";
+import { CardPart } from "../platform/card-field";
 import { hostPlatform } from "../platform/host-platform";
 import type { ComputerClipboardRead } from "../platform/screen-clipboard";
 import { CLIPBOARD_MAX_BYTES } from "../platform/screen-clipboard";
@@ -154,6 +156,14 @@ export const ScreenClipboardWrite = z
   })
   .strict();
 export type ScreenClipboardWrite = z.infer<typeof ScreenClipboardWrite>;
+/** `POST /computer-screen/card-field`: one part of his card, for the field he tapped on the view he has open. */
+export const ScreenCardField = z
+  .object({ card: CardPart, view: z.string().max(64) })
+  .strict();
+export type CardFieldOutcome =
+  | Awaited<ReturnType<typeof fillCardField>>
+  | "no-view"
+  | ViewEnd;
 export type ClipboardWriteOutcome =
   | "empty"
   | "no-view"
@@ -214,6 +224,7 @@ export interface ComputerScreenDeps {
   command: () => string[] | undefined;
   /** Runs `check` every `ms` until the returned stop. */
   every: (ms: number, check: () => void) => () => void;
+  fillCardField: typeof fillCardField;
   /** The host ends a view that shows pictures after this long without a word from the phone. */
   hearEveryMs: number;
   isLocked: () => Promise<boolean | null>;
@@ -252,6 +263,7 @@ const DEPS: ComputerScreenDeps = {
     const timer = setInterval(check, ms);
     return () => clearInterval(timer);
   },
+  fillCardField,
   hearEveryMs: 10_000,
   isLocked: hostPlatform.readIsLocked,
   isOn: isScreenOnPhone,
@@ -605,7 +617,7 @@ export function createComputerScreen(change: Partial<ComputerScreenDeps> = {}) {
     !current.hasEnded();
 
   /** Checks active view ownership, enabled switch, expiry, and pairing; returns why not or undefined. */
-  const clipboardGuardOf = (
+  const activeViewGuardOf = (
     viewer: Viewer,
     viewId: string
   ): ViewEnd | "no-view" | undefined => {
@@ -631,7 +643,7 @@ export function createComputerScreen(change: Partial<ComputerScreenDeps> = {}) {
       viewId: string
     ): Promise<ClipboardReadOutcome> => {
       try {
-        const before = clipboardGuardOf(viewer, viewId);
+        const before = activeViewGuardOf(viewer, viewId);
         if (before !== undefined) {
           return before;
         }
@@ -640,14 +652,36 @@ export function createComputerScreen(change: Partial<ComputerScreenDeps> = {}) {
           return command;
         }
         // Revalidate after awaiting the lock probe before dispatching to the host clipboard.
-        const beforeRead = clipboardGuardOf(viewer, viewId);
+        const beforeRead = activeViewGuardOf(viewer, viewId);
         if (beforeRead !== undefined) {
           return beforeRead;
         }
         const read = deps.readClipboard ?? hostPlatform.screenClipboard.read;
         const result = await read(command, deps.clipboardMs);
-        return clipboardGuardOf(viewer, viewId) ?? result;
+        return activeViewGuardOf(viewer, viewId) ?? result;
       } catch {
+        return "failed";
+      }
+    },
+    /** Types one part of his card into the field he tapped, while his phone shows him that screen; never logs it. */
+    fillCardField: async (
+      viewer: Viewer,
+      viewId: string,
+      card: CardPart
+    ): Promise<CardFieldOutcome> => {
+      try {
+        const command = await readShowable(deps);
+        if (typeof command === "string") {
+          return command;
+        }
+        return (
+          activeViewGuardOf(viewer, viewId) ?? (await deps.fillCardField(card))
+        );
+      } catch (error) {
+        log("run.error", {
+          ...errorOf(error),
+          step: "computer-screen.card-field",
+        });
         return "failed";
       }
     },
@@ -683,7 +717,7 @@ export function createComputerScreen(change: Partial<ComputerScreenDeps> = {}) {
         return "too-large";
       }
       try {
-        const before = clipboardGuardOf(viewer, viewId);
+        const before = activeViewGuardOf(viewer, viewId);
         if (before !== undefined) {
           return before;
         }
@@ -692,7 +726,7 @@ export function createComputerScreen(change: Partial<ComputerScreenDeps> = {}) {
           return command;
         }
         // Revalidate after awaiting the lock probe before writing to the host clipboard.
-        const beforeWrite = clipboardGuardOf(viewer, viewId);
+        const beforeWrite = activeViewGuardOf(viewer, viewId);
         if (beforeWrite !== undefined) {
           return beforeWrite;
         }

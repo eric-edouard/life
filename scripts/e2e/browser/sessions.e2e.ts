@@ -17,6 +17,7 @@ import {
 } from "../../../apps/server/src/host/platform/browser-broker";
 import {
   closeBrowserSessions,
+  fillCardField,
   runBrowserUse,
 } from "../../../apps/server/src/host/platform/browser-sessions";
 import { parseScriptArgs } from "../../shared/script-cli";
@@ -36,6 +37,9 @@ const PAGES: Record<string, string> = {
     <label>Size <select name="s"><option value="s">Small</option><option value="m">Medium</option></select></label><button>Go</button></form>
     <a href="/late">Late</a> <a href="/popup" target="_blank">Popup</a>
     <button onclick="this.remove()">Vanish</button><button onclick="document.title='said '+confirm('Delete it?')">Ask</button>`,
+  "/card-form": `<title>Payment company</title><input id="number" placeholder="Card number"><input id="expiry" placeholder="MM / YY">
+    <input id="long" placeholder="MM/YYYY"><input id="short" maxlength="4"><input id="code" type="password"><input id="off" readonly>
+    <script>expiry.oninput=()=>{const d=expiry.value.replace(/\\D/g,"");expiry.value=d.slice(0,2)+" / "+d.slice(2)}</script>`,
   "/checkout": "<title>Checkout</title><label>Card <input></label>",
   "/found": "<title>Found</title><h1>Results</h1>",
   "/hangs": `<title>Hangs</title><button onclick="setTimeout(()=>{while(true){}},50)">Hang</button>`,
@@ -251,6 +255,58 @@ try {
   assert.equal(
     await inTab(filled, 'document.querySelector("input").value'),
     "kept"
+  );
+  // Fill card, in the frame of another site inside the shop's page.
+  await inTab(
+    filled,
+    `void document.body.insertAdjacentHTML("beforeend", '<iframe src="${at("/card-form").replace("127.0.0.1", "localhost")}"></iframe>')`
+  );
+  await Bun.sleep(1000);
+  const Frames = z.object({
+    targetInfos: z.array(
+      z.object({ targetId: z.string(), type: z.string(), url: z.string() })
+    ),
+  });
+  const frame = Frames.parse(
+    await send("Target.getTargets", {})
+  ).targetInfos.find((t) => t.type === "iframe")?.targetId;
+  assert.ok(frame !== undefined, "the frame is not in its own process");
+  const number = "4242424242424242";
+  assert.equal(
+    await fillCardField({ part: "number", value: number }),
+    "no-field"
+  );
+  const put = async (
+    field: string,
+    card: Parameters<typeof fillCardField>[0]
+  ): Promise<unknown[]> => {
+    await inTab(frame, `void document.getElementById("${field}").focus()`);
+    const said = await fillCardField(card);
+    return [
+      said,
+      await inTab(frame, `document.getElementById("${field}").value`),
+    ];
+  };
+  const expiry = { part: "expiry", value: "08/29" } as const;
+  assert.deepEqual(
+    [
+      await put("number", { part: "number", value: number }),
+      await put("number", { part: "number", value: number }),
+      await put("expiry", expiry),
+      await put("long", expiry),
+      await put("code", { part: "code", value: "123" }),
+      await put("short", { part: "number", value: number }),
+      await put("off", { part: "code", value: "123" }),
+    ],
+    [
+      ["filled", number],
+      ["filled", number],
+      ["filled", "08 / 29"],
+      ["filled", "08/2029"],
+      ["filled", "123"],
+      ["not-taken", "4242"],
+      ["no-field", ""],
+    ]
   );
   // His popup asks him to confirm: Life must leave it to him. His yes fails if Life answered first.
   const before = await pagesNow();

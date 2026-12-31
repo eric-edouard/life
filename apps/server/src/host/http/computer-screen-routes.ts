@@ -4,6 +4,7 @@ import { bodyLimit } from "hono/body-limit";
 import {
   createComputerScreen,
   ScreenBatch,
+  ScreenCardField,
   ScreenClipboardWrite,
 } from "../connector/computer-screen";
 import { HEADERS, liftIdleLimit, text } from "../connector/connector-http";
@@ -21,10 +22,11 @@ const BAD_REQUEST = 400;
 const CONFLICT = 409;
 const TOO_LARGE = 413;
 const INPUT_BYTES = 64 * 1024;
+const CARD_FIELD_BYTES = 1024;
 /** Allows JSON escaping overhead around a 64 KB UTF-8 clipboard string; exact 64 KB UTF-8 cap is enforced after parse. */
 const CLIPBOARD_BODY_BYTES = 128 * 1024;
 
-/** `GET /computer-screen`, `GET /computer-screen/still`, `POST /computer-screen/input`, and `/computer-screen/clipboard`. */
+/** `GET /computer-screen`, `GET /computer-screen/still`, `POST /computer-screen/input` and `/card-field`, and `/computer-screen/clipboard`. */
 export const computerScreenRoutes = (
   screen = createComputerScreen()
 ): Hono<Admitted> => {
@@ -76,6 +78,30 @@ export const computerScreenRoutes = (
         return taken === "taken" || taken === "repeated"
           ? Response.json({ taken }, { headers: HEADERS })
           : text(taken, CONFLICT);
+      }
+    )
+    .post(
+      "/computer-screen/card-field",
+      phoneOnly,
+      bodyLimit({
+        maxSize: CARD_FIELD_BYTES,
+        onError: (): Response => text("too large", TOO_LARGE),
+      }),
+      async (c) => {
+        const asked = ScreenCardField.safeParse(await signInJsonOf(c));
+        if (!asked.success) {
+          return text("not a card field", BAD_REQUEST);
+        }
+        const { clientId, expiresAt } = c.get("auth");
+        const { card, view } = asked.data;
+        const outcome = await screen.fillCardField(
+          { clientId, expiresAt },
+          view,
+          card
+        );
+        return outcome === "filled"
+          ? Response.json({ filled: true }, { headers: HEADERS })
+          : text(outcome, CONFLICT);
       }
     )
     .get("/computer-screen/clipboard", phoneOnly, async (c) => {

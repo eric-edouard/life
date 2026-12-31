@@ -35,14 +35,15 @@ One approval covers one purchase: that seller, that item, up to that total. The 
 
 - Landed: the shopping browser and its hand-over (#6821, `af20d40c33`). Not tried yet: a real shop, a phone, a second display.
 - His pick on `dec_2846ec8dff54` (31 Dec 2026): A, "One sentence", with every other state drawn there. The words are in section 7.
-- Branch `t3/vault-cards`: cards kept on both phones, brought from a password app or typed, in Your Vault (`VaultPage`), and import offered on a sign-in card with no login. Nothing reads a whole card yet.
+- Landed: cards kept on both phones, brought from a password app or typed, in Your Vault (`VaultPage`), and import offered on a sign-in card with no login (#6827, `b6a72a2fdf`). The Mac app keeps none. Nothing reads a whole card yet.
+- Branch `t3/purchase-fill`: the computer's half of "Fill card", the same for either pick on `dec_64d707d177c4`: `POST /computer-screen/card-field` types one part into the field he tapped (`card-field.ts`). Shown in Life's browser with no window; `bun run e2e:browser-sessions` needs an unlocked Mac to show it after a hand-over. It lands with the phones' button.
 - "Fill card" on the See my computer screen was not in that drawing: he sees it before it is built.
 
 ### What the first purchase uses
 
 `life browser` (#6765) already is the signed-out browser of section 4, so the first purchase adds only `start --shop` (a hidden window), `hand` (one way to him) and the agent's instructions. The card is an ordinary "See my computer" card with "I paid" and "Didn't pay", and he types or pastes his card on that screen.
 
-Left for the next pieces: cards in the Vault and import when missing, "Fill card" through `POST /purchase/fill`, his picked purchase card and Life's own reading of seller, item and total, the durable attempt that code enforces. Until then "never buy it twice" is an instruction, not code. Windows waits: there "Remember the screen" can't tell this browser from his own Chrome.
+Left for the next pieces: cards in the Vault and import when missing, "Fill card" through `POST /computer-screen/card-field`, his picked purchase card and Life's own reading of seller, item and total, the durable attempt that code enforces. Until then "never buy it twice" is an instruction, not code. Windows waits: there "Remember the screen" can't tell this browser from his own Chrome.
 
 ## Approach
 
@@ -102,7 +103,7 @@ One way out for everything Life cannot do surely, instead of a rule per case: a 
 
 - A shopping browser starts with its window minimised instead of headless, so the same page can be brought forward. Proven on 31 December 2026 in Life's own browser: starting it did not take the front, typing worked while minimised, and the page and its typed text were kept when shown.
 - Life takes the browser from the worker, for good, brings it forward and opens the card on the page. From then on every tap is his: he checks the total and presses Pay himself. Life's code never presses Pay after a hand-over.
-- "Fill card" on that screen, after Face ID, types the number, expiry or code he chose into the field he tapped. It goes to `POST /purchase/fill`, his phone's app over the Mac link only, and from there through the browser's own pipe into that page's focused field, checked right before and after. Never through the screen's keyboard, which types into whatever window is in front. The card's values are in no clipboard.
+- "Fill card" on that screen, after Face ID, types the number, expiry or code he chose into the field he tapped. It goes to `POST /computer-screen/card-field`, his phone's app over the Mac link only and only for the view it has open, and from there through the browser's own pipe into that page's focused field, checked right before and after. Never through the screen's keyboard, which types into whatever window is in front. The card's values are in no clipboard.
 - The worker can ask for the hand-over at any time before paying, by its own judgment. Code asks for it when a check in section 5 cannot be settled before the click.
 - While he holds it, https pages of any site may load there, the top page included, since a hosted checkout and a bank page live elsewhere. It ends with his Done, his closing it, or the browser's end.
 - The attempt is recorded before the hand-over. He says how it ended: paid, or not paid. With no answer it reads `unknown`, and blocks as in section 5.
@@ -153,7 +154,7 @@ Secrets: a made-up number, code, expiry and name appear in no response, error, l
 
 - [x] Plan review · P01
 - [x] Screens picked by the owner · P02
-- [ ] Cards in the Vault and import when missing · P03
+- [x] Cards in the Vault and import when missing · P03
 - [ ] Shopping browser, purchase card, fill and hand-over on the computer · P04
 - [ ] Review and landing · P05
 - [ ] First real purchase, by hand-over, approved by him · P06
