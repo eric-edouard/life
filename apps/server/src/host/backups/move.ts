@@ -2,11 +2,9 @@ import {
   existsSync,
   lstatSync,
   readFileSync,
-  mkdtempSync,
   readdirSync,
   rmSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
@@ -84,6 +82,7 @@ import {
   writeActiveHostLease,
   writeMoveGate,
   writeParkedState,
+  makeMoveStaging,
 } from "./move-lease";
 import { notifyPhoneHostMoving } from "./move-phone-notify";
 import type { Install, restore } from "./restore";
@@ -438,7 +437,7 @@ async function snapshotVoiceIntoRepo(
   if (!existsSync(join(at.support, "archive.sqlite"))) {
     return null;
   }
-  const staging = mkdtempSync(join(tmpdir(), "life-move-voice-stage-"));
+  const staging = makeMoveStaging("voice", deps.machineDir);
   try {
     if (deps.voiceExport) {
       await deps.voiceExport(staging);
@@ -777,6 +776,7 @@ export async function prepareMove(
     try {
       await snapshotMoveHandoff({
         env: resticEnv,
+        machineDir,
         payload: handoff,
         resticBin,
         runExec,
