@@ -213,7 +213,7 @@ export async function toJpeg(
 ) {
   if (sips === null) {
     const made = await firstFrameInto(src, out, px, MIN);
-    const ok = made.code === 0 && !made.killed;
+    const ok = made.code === 0 && made.killed === null;
     if (!ok) {
       log("file.read", {
         cmd: "ffmpeg",

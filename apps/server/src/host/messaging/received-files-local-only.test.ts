@@ -3,10 +3,10 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { WINDOWS } from "../core/platform";
-import { resolveBinary } from "../core/proc";
-import { readMediaFacts } from "../host/messaging/media-facts";
-import { ffmpegInto } from "./voice-notes";
+import { WINDOWS } from "../../core/platform";
+import { resolveBinary } from "../../core/proc";
+import { ffmpegInto } from "../../voice-server/voice-notes";
+import { readMediaFacts } from "./media-facts";
 
 test.skipIf(WINDOWS)(
   "a received file is opened with local files alone allowed, said before the input",
