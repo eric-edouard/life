@@ -20,13 +20,9 @@ const HELPER_MS = 20 * SECOND;
 
 const listOf = (v: unknown): string[] =>
   [v].flat().filter((h): h is string => typeof h === "string");
-/** Their phones, each once; a network's own id (`…@s.whatsapp.net`) is none. */
+/** Their phones, each once; the directory takes a WhatsApp handle as `+` and digits alone, never a network's id. */
 const phonesOf = (e: Entry | undefined) => [
-  ...new Set(
-    [...listOf(e?.handles?.phone), ...listOf(e?.handles?.whatsapp)].filter(
-      (h) => h.startsWith("+")
-    )
-  ),
+  ...new Set([...listOf(e?.handles?.phone), ...listOf(e?.handles?.whatsapp)]),
 ];
 
 /** The phones and mails `now` holds for one person that `was` didn't; none for himself or a change that added none. */
