@@ -83,6 +83,17 @@ class ToldTest {
         assertEquals("Reply to #4 · Ask: When is dinner? · Life: At eight.", context.title)
     }
 
+    @Test fun `an answer brings its own sound, found by the service or by its push, and a failure none`() {
+        val sound = "snd_0123456789abcdef"
+        val booked = entry(2, "Booked.").copy(sound = sound)
+        val failed = entry(3, error = "The site was down.").copy(sound = sound)
+        assertEquals(listOf(null, sound, null), Told().newsOf(page(entry(1, "Yes."), booked, failed)).map { it.sound })
+        fun pushed(entry: WireEntry) = Told().newsOfPush("thread.answered", ThreadPage(entries = listOf(entry, entry(9, "Booked.")), matchedEntryId = entry.id))?.sound
+        assertEquals(sound, pushed(booked))
+        assertEquals(sound, pushed(entry(4).copy(replyEntry = 9, sound = sound)))
+        assertEquals(null, pushed(failed))
+    }
+
     @Test fun `a soundless reply is told as one`() =
         assertEquals(listOf(false, true), Told().newsOf(page(entry(1, "Yes."), entry(2, "Your brief.", words = null, follows = 1).copy(isSoundless = true))).map { it.isSoundless })
 

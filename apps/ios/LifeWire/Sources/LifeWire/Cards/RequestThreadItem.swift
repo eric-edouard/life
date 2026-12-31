@@ -641,6 +641,8 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
             return row
         }
     }
+    /// What the notification of this answer plays; nil: his choice for answers.
+    public var sound: String?
     /// The one this entry is a ring of.
     public var reminder: Reminder?
     /// Those an answer set, changed, stopped or lists.

@@ -79,7 +79,7 @@ public struct ThreadNotification: Sendable, Equatable {
     public let body: String
     /// The ring it shows, as `reminder(in:)` reads it back; nil for anything but a reminder.
     public var reminder: String?
-    /// What that ring plays; nil: his choice for reminders.
+    /// What that ring or answer plays by itself; nil: his choice for its kind.
     public var sound: String?
     /// The answer kept to be drawn whole; nil for a failure, a receipt or a reminder.
     public var answer: String?
@@ -148,7 +148,9 @@ public struct ThreadNotification: Sendable, Equatable {
             let clean: String = plainPreview(of: answer)
             let preview: String =
                 clean.isEmpty ? handedSummary(of: entry) ?? "Tap to read the answer." : clipped(clean, to: previewLimit)
-            return answered(entry.id, answer: answer, preview: preview, holder: entry)
+            var notification = answered(entry.id, answer: answer, preview: preview, holder: entry)
+            notification.sound = entry.sound
+            return notification
         }
         if let error = entry.error?.wordsOrNil {
             let said = failure(error)
@@ -160,7 +162,7 @@ public struct ThreadNotification: Sendable, Equatable {
                 clean.isEmpty
                 ? handedSummary(of: shared) ?? "Tap to read the answer." : clipped(clean, to: previewLimit)
             var notification = answered(entry.id, answer: answer, preview: preview, holder: shared)
-            notification.holderId = shared.id
+            (notification.holderId, notification.sound) = (shared.id, entry.sound)
             return notification
         }
         if kind == "thread.failed" {

@@ -2,10 +2,15 @@ import type { Database } from "bun:sqlite";
 
 import { readCursor } from "../../agent-service-reads/agent-service-read";
 import {
+  ENTRY_SOUNDS_CURSOR,
+  readEntrySounds,
+} from "../../agent-service-reads/entry-sounds";
+import {
   readSoundlessEntries,
   SOUNDLESS_ENTRIES_CURSOR,
 } from "../../agent-service-reads/soundless-entries";
 import { DAY, MIN } from "../../core/clock";
+import type { NotificationSound } from "../../core/notification-sound";
 import { saveCursor } from "./agent-service-writes";
 
 // The thread's outcome pushes still owed (a stored cursor): each written with the outcome it tells of, so a crash between
@@ -17,7 +22,7 @@ const OWED_REMOVALS_CURSOR = "thread-owed-removals";
 export const UNSENT_THREAD_PUSH_FOR_MS: number = DAY;
 const THREAD_PUSH_RETRY_BASE_MS: number = MIN;
 /** Kept so long that no phone still waits to be told of an older one. */
-const SOUNDLESS_ENTRIES_KEPT = 200;
+const ENTRY_MARKS_KEPT = 200;
 const THREAD_PUSH_RETRY_CAP_MINUTES = 15;
 const THREAD_PUSH_RETRY_CAP_MS: number = THREAD_PUSH_RETRY_CAP_MINUTES * MIN;
 const BACKOFF_BASE = 2;
@@ -128,6 +133,29 @@ export const replaceUnsentThreadPush = (
     })
   );
 
+/**
+ * Keeps what the notification of answer `entryId` plays, for the phone that reads the entry; none: his choice for
+ * answers. Called in the transaction that writes the answer.
+ */
+export const keepEntrySound = (
+  db: Database,
+  entryId: number,
+  sound: NotificationSound | undefined
+): void => {
+  if (sound !== undefined) {
+    saveCursor(
+      db,
+      ENTRY_SOUNDS_CURSOR,
+      JSON.stringify(
+        [
+          ...[...readEntrySounds(db)].filter(([id]) => id !== entryId),
+          [entryId, sound],
+        ].slice(-ENTRY_MARKS_KEPT)
+      )
+    );
+  }
+};
+
 /** Owes entry `entryId`'s outcome a push, due now: called in the transaction that writes the outcome. */
 export const oweThreadPush = (
   db: Database,
@@ -147,7 +175,7 @@ export const oweThreadPush = (
       db,
       SOUNDLESS_ENTRIES_CURSOR,
       JSON.stringify(
-        [...readSoundlessEntries(db), entryId].slice(-SOUNDLESS_ENTRIES_KEPT)
+        [...readSoundlessEntries(db), entryId].slice(-ENTRY_MARKS_KEPT)
       )
     );
   }

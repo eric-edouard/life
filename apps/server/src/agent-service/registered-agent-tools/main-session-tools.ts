@@ -4,6 +4,7 @@ import { HANDED_KINDS } from "../../agent-service-reads/agent-service-turn-reads
 import { eventChannelsOf } from "../../agent-service-reads/owner-day";
 import { SECOND } from "../../core/clock";
 import { hasLiveVoice } from "../../core/live-voice-providers";
+import { SoundInput } from "../../core/notification-sound";
 import { keepSound } from "../../core/notification-sounds";
 import { notDone } from "../../core/refused";
 import {
@@ -21,7 +22,11 @@ import {
   changeReminder,
   ReminderChange,
 } from "../main-session/change-reminder";
-import { answerFollowUp, deliverPart } from "../main-session/follow-up-answers";
+import {
+  answerFollowUp,
+  deliverPart,
+  setReplySound,
+} from "../main-session/follow-up-answers";
 import {
   askAgent,
   assignmentRecordOf,
@@ -92,22 +97,33 @@ export function mainSessionToolsOf(
       allowedAgentRoles: ["main"],
       input: z.object({
         entry: z.int().min(1),
+        sound: SoundInput.optional(),
         text: z.string().trim().min(1).max(20_000),
       }),
       name: "answer_follow_up",
-      run: ({ entry, text }, _, turn) =>
-        answerFollowUp(agentService, turn?.id, entry, text),
+      run: ({ entry, sound, text }, _, turn) =>
+        answerFollowUp(agentService, turn?.id, entry, text, sound),
       says: "Answer a message that came during the work (`entry`, given with it) and go on working. `text`, the complete answer, reaches the phone at once under that question. Once per message. Text between tool calls is never its answer.",
     }),
     registeredAgentTool({
       access: "write",
       allowedAgentRoles: ["main"],
       input: z.object({
+        sound: SoundInput.optional(),
         text: z.string().trim().min(1).max(20_000),
       }),
       name: "deliver_part",
-      run: ({ text }, _, turn) => deliverPart(agentService, turn?.id, text),
+      run: ({ sound, text }, _, turn) =>
+        deliverPart(agentService, turn?.id, text, sound),
       says: 'Send a finished part of the current ask to the thread now while you keep working on the rest (e.g. "do A, send me that first, then do B"). `text` appears at once under the ask and stays there; your final reply still answers the rest without repeating it.',
+    }),
+    registeredAgentTool({
+      access: "write",
+      allowedAgentRoles: ["main"],
+      input: z.object({ sound: SoundInput }),
+      name: "set_reply_sound",
+      run: ({ sound }, _, turn) => setReplySound(agentService, turn?.id, sound),
+      says: "Give the notification of this turn's final reply a sound of its own (`sound`), for this one reply. Without it, {{owner}}'s choice for answers plays.",
     }),
     registeredAgentTool({
       access: "write",

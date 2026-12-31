@@ -708,6 +708,7 @@ def main():
         "change_ai_account",
         "create_web_page_draft",
         "deliver_part",
+        "set_reply_sound",
         "drop_own_matter",
         "end_matter_steps",
         "keep_picture",

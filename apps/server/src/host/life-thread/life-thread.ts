@@ -12,6 +12,7 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { estimateOf } from "../../agent-service-reads/agent-service-turn-reads";
 import { shownAskFilesOf } from "../../agent-service-reads/ask-files";
+import { readEntrySounds } from "../../agent-service-reads/entry-sounds";
 import { readMainSessionActivity } from "../../agent-service-reads/main-session-activity";
 import { projectMainSessionForWire } from "../../agent-service-reads/main-session-status";
 import { entriesHeldByMainTurn } from "../../agent-service-reads/main-turn-hold";
@@ -336,6 +337,7 @@ function wireThreadEntryOf(
     refs: storedRefsOf(e).filter((r) => !isReminderRef(r)),
     ...(e.reminder ? { reminder: e.reminder } : {}),
     ...(e.reminders.length > 0 ? { reminders: e.reminders } : {}),
+    ...(isOwnersApp(caller) && e.sound !== undefined ? { sound: e.sound } : {}),
     ...(isHisPhone === true && e.speechEnd !== undefined
       ? { speechEnd: e.speechEnd }
       : {}),
@@ -513,6 +515,7 @@ function shapeEntries(db: Database, all: ThreadEntryRow[], now: Date) {
   });
   const spoken = spokenAsksOf(rows);
   const soundless = readSoundlessEntries(db);
+  const sounds = readEntrySounds(db);
   const choices = readAgentChoices();
   return rows.map((e) => {
     const source = e.askKey === null ? undefined : spoken.get(e.askKey);
@@ -556,6 +559,10 @@ function shapeEntries(db: Database, all: ThreadEntryRow[], now: Date) {
               new Set(remindersOfActs(e.acts))
             ),
       rootWakeStart: e.wakeStart ?? source?.rootWakeStart,
+      // An ask answered inside another's reply is told of with that reply's sound.
+      sound:
+        sounds.get(e.id) ??
+        (e.replyEntry === null ? undefined : sounds.get(e.replyEntry)),
       speechEnd,
       speechStart,
       wakeStart: e.wakeStart ?? source?.wakeStart,

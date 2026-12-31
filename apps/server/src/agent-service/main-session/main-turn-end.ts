@@ -26,6 +26,7 @@ import type { Run, RunEnd, Runtime } from "../contracts/contract";
 import { BEGIN_WITHIN_MS } from "../contracts/wake-rule";
 import { runProviderDiagnosticOf } from "../runtimes/run-provider-diagnostic";
 import type { AgentService } from "../store/agent-service-writes";
+import { keepEntrySound } from "../store/thread-push-queue";
 import type { hearAnswer } from "./main-session-lines";
 import type { TurnState } from "./main-session-turn-state";
 import { blankDeletedThreadEntries } from "./thread-deletions";
@@ -225,6 +226,7 @@ export async function settleMainSessionAnswer(
     write: (txDb) => {
       blankDeletedThreadEntries(txDb);
       answerEntry(txDb, entry, { refs, text });
+      keepEntrySound(txDb, entry, state.replySound);
     },
   };
 }

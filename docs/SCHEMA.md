@@ -984,7 +984,7 @@ hand or exported away.
 `LIFE_STATE_DIR/notification-sounds/`, written by `keepSound` alone (`core/notification-sounds.ts`) under its own lock: `<id>.wav`
 (mono or stereo 16-bit PCM, under 30 s), `id` being `snd_` and 16 hex of the file's SHA-256, and `index.json`, each id's name. The
 five Life ships are read from `assets/notification-sounds/`, never copied. A file is never changed or removed: a mark, a setting
-(`phone.notificationSounds`), a card or a reminder may name it. `default` is the device's own sound and has no file.
+(`phone.notificationSounds`), a card, a reminder or an answer (the `thread-entry-sounds` cursor of `agent-service.sqlite`, the newest 200) may name it. `default` is the device's own sound and has no file.
 
 ## iMessage automation (not in memory/)
 

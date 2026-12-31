@@ -1,4 +1,5 @@
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
+import { keepSound } from "../../core/notification-sounds";
 import { notDone } from "../../core/refused";
 import type { AgentService } from "../store/agent-service-writes";
 import { runAgentServiceTransaction } from "../store/agent-service-writes";
@@ -14,7 +15,7 @@ import { blankDeletedThreadEntries } from "./thread-deletions";
 
 // A worker's result of work he asked for through Ask Life: given once to the conversation it came from, or to the
 // assignment responsible for the whole (`agent-service/store/handed-results.ts` keeps it across a restart). Ongoing
-// owner-handed work may also post follow-up or recurring updates (`update: true`), optionally without a sound (`silent: true`): it always reaches his notifications.
+// owner-handed work may also post follow-up or recurring updates (`update: true`), optionally with a sound of its own (`sound`) or none (`silent: true`): it always reaches his notifications.
 
 /**
  * `report_work_result`: `text` as the result of every ask handed to assignment `s` that still owes one, or of `asks`
@@ -28,11 +29,13 @@ export async function reportWorkResult(
   {
     asks,
     silent = false,
+    sound: given,
     text,
     update = false,
   }: {
     asks?: readonly string[] | undefined;
     silent?: boolean | undefined;
+    sound?: string | undefined;
     text: string;
     update?: boolean | undefined;
   },
@@ -42,6 +45,10 @@ export async function reportWorkResult(
   if (!checked.text) {
     throw notDone("nothing of that result could be shown. Say it in words.");
   }
+  const sound =
+    given === undefined
+      ? undefined
+      : await keepSound(given, { canReadFiles: true });
   const owedAsks = () => owedNow(db, s.id).map((r) => r.record.ask);
   const { stillOwed, to } = runAgentServiceTransaction(db, () => {
     admit();
@@ -52,6 +59,7 @@ export async function reportWorkResult(
         ...checked,
         asks,
         isSoundless: silent ? true : undefined,
+        sound,
       });
       if (posted !== null && "unknownAsk" in posted) {
         throw notDone(
@@ -72,15 +80,16 @@ export async function reportWorkResult(
         `${unknown} waits for no result from you. Still waiting: ${owed.join(", ")}.`
       );
     }
-    const given = deliverHandedWork(db, s.id, {
+    const delivered = deliverHandedWork(db, s.id, {
       ...checked,
       asks,
       isFailure: false,
       isSoundless: silent ? true : undefined,
       // The work says it in his conversation now: a card on that ask goes silent (`hisAskOf`).
       openCards: "ignored",
+      sound,
     });
-    return { stillOwed: owedAsks(), to: given };
+    return { stillOwed: owedAsks(), to: delivered };
   });
   if (to === undefined) {
     throw notDone(
