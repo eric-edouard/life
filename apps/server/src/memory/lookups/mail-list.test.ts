@@ -60,6 +60,14 @@ test("“find that airline promo”: words in the sender or subject; a sender's 
   expect(await list({ who: "someone@example.com" })).toContain(
     "(msg:gmail|old)"
   );
+  const sent = mail("sent", ago(DAY), {
+    fromMe: true,
+    recipients: ["kit@example.org"],
+    sender: "owner@example.com",
+  });
+  expect(
+    await list({ who: "kit@example.org" }, undefined, () => [sent])
+  ).toContain("(msg:gmail|sent)");
   expect(await list({ who: "nobody here" })).toContain("(no mail found)");
 });
 

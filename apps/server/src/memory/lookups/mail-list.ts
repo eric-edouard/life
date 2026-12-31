@@ -23,14 +23,16 @@ const DAYS_OF_ONE = 90;
 /** How much of a mail's words its line shows: enough to tell what it is; `fetch` opens the rest. */
 const SHOWN_CHARS = 160;
 
-/** The mails of the threads `who` wrote in: a person Life knows, else words in the sender or subject (a shop's newsletter). */
+/** The mails of the threads `who` wrote in or was written to: a person Life knows, else words in an address or subject (a shop's newsletter). */
 function mailsOf(who: string, events: SourceEvent[], people: People) {
   const { known } = meant(who, people);
   const words = who.toLowerCase();
-  const isTheirs = (e: SourceEvent) =>
-    known === undefined
-      ? `${e.sender} ${e.chatName ?? ""}`.toLowerCase().includes(words)
-      : people.resolve(e.sender, e.source) === `person:${known}`;
+  const isTheirs = (e: SourceEvent) => {
+    const handles = [e.sender, ...(e.recipients ?? [])];
+    return known === undefined
+      ? [...handles, e.chatName ?? ""].join(" ").toLowerCase().includes(words)
+      : handles.some((h) => people.resolve(h, e.source) === `person:${known}`);
+  };
   const threads = new Set(
     events.filter(isTheirs).map((e) => `${e.source}|${e.chat}`)
   );

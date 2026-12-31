@@ -135,7 +135,7 @@ export async function stageProjectTools(dir: string, windows: boolean) {
   }
 }
 
-/** Run after both the helper and bundled Git have landed, before sealing the installer. */
+/** Run after the helper, bundled Git and ffmpeg have landed, before sealing the installer. */
 export async function smokeProjectTools(dir: string, helper: string) {
   const bin = join(dir, "bin");
   const fallback = join(dir, "fallback-bin");
@@ -165,6 +165,7 @@ export async function smokeProjectTools(dir: string, helper: string) {
   ];
   const commands = [
     ...names.map((name) => `${name} --version`),
+    "ffmpeg -version",
     "life browser status",
   ].join(" && ");
   const shells = WINDOWS

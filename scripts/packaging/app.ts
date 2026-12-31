@@ -490,7 +490,6 @@ await timedStep("parallel parts", () =>
   ])
 );
 
-await smokeProjectTools(join(resources, "t3"), join(helpers, "bun"));
 await timedStep("browser loads a page", () =>
   provePageLoads({
     executablePath: join(
@@ -506,6 +505,8 @@ await timedStep("browser loads a page", () =>
 await timedStep("ffmpeg", () =>
   bundleFfmpeg(tools, join(resources, "ffmpeg-LICENSE"), BUILD_CACHE, sign)
 );
+
+await smokeProjectTools(join(resources, "t3"), join(helpers, "bun"));
 
 await timedStep("bridges", () =>
   bundleBridges(join(helpers, "bridges"), BUILD_CACHE, { sign })

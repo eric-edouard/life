@@ -188,28 +188,22 @@ export function t3LaunchOf(
   const system = process.env.SystemRoot ?? "C:\\Windows";
   const winAppDir = path.join(files.dir, "..");
   const winUserHome = agentEnv.USERPROFILE ?? agentEnv.HOME;
-  const winPath = appendFallbackPath(
-    appendFallbackPath(
-      [
-        path.join(files.dir, "bin"),
-        path.join(winAppDir, "tools", "git", "cmd"),
-        path.join(system, "System32"),
-        path.join(system, "System32", "WindowsPowerShell", "v1.0"),
-        system,
-        ...(agentEnv.PATH === undefined ? [] : [agentEnv.PATH]),
-      ].join(";"),
-      winUserHome !== undefined && winUserHome !== ""
-        ? path.join(winUserHome, ".bun", "bin")
-        : undefined,
-      ";",
-      true
-    ),
+  const winPath = [
+    winUserHome !== undefined && winUserHome !== ""
+      ? path.join(winUserHome, ".bun", "bin")
+      : undefined,
+    path.join(winAppDir, "tools", "git", "usr", "bin"),
+    path.join(files.dir, FALLBACK_BIN),
+  ].reduce<string>(
+    (base, extra) => appendFallbackPath(base, extra, ";", true),
     [
-      path.join(winAppDir, "tools", "git", "usr", "bin"),
-      path.join(files.dir, FALLBACK_BIN),
-    ].join(";"),
-    ";",
-    true
+      path.join(files.dir, "bin"),
+      path.join(winAppDir, "tools", "git", "cmd"),
+      path.join(system, "System32"),
+      path.join(system, "System32", "WindowsPowerShell", "v1.0"),
+      system,
+      ...(agentEnv.PATH === undefined ? [] : [agentEnv.PATH]),
+    ].join(";")
   );
   const winGitBash = windows
     ? windowsGitBashEnvValueOf(
