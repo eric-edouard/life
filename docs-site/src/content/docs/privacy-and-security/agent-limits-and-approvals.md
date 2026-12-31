@@ -2,7 +2,7 @@
 title: Agent limits and approvals
 description: What agents can run automatically, what Life blocks, and which actions require approval.
 code:
-  - SECURITY.md
+  - docs/SECURITY.md
   - apps/server/src/agent-service-reads/assignment-power.ts
   - apps/server/src/agent-service/runtimes/isolated-access.ts
   - apps/server/src/agent-service/registered-agent-tools/isolated-tools.ts

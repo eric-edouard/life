@@ -31,7 +31,7 @@
       alt="MIT license"
     ></a
   >
-  <a href="SECURITY.md#what-leaves-the-mac"
+  <a href="PRIVACYANDSECURITY.md"
     ><img
       src="https://img.shields.io/badge/memory-on%20your%20computer-59636e?style=flat-square&labelColor=1f2328"
       alt="Memory on your computer"
@@ -132,38 +132,17 @@ woken by Life: [your agents](docs/use/agent.md).
 
 ### Who can read your data?
 
-Life stores your memory on your Mac or Windows PC. You can choose **Set up later** during setup and
-pair your phone without connecting an AI account. Memory processing and Ask Life wait until you connect one.
+Your memory lives on your Mac or Windows PC. Choose **Set up later** to pair your phone without AI.
+Connecting AI lets your provider process connected sources in the background. Agents start with
+**Full Access**. Switch off **Draft my replies** before choosing AI if you don’t want automatic drafts.
 
-Life can process connected sources in the background, including messages, email, notes, chat photos
-and PDF pages, location and health information. You don’t have to ask a question first.
-
-- **Claude or ChatGPT** receives that content under the terms of your account.
-- **OpenRouter** also receives the content and forwards it to the selected model host. Life prefers hosts
-  that report zero retention and suggests alternatives when a model may keep a copy. Using such a model
-  requires your approval. [Zero retention](https://openrouter.ai/docs/guides/features/zdr) means no routine storage after processing.
-OpenRouter and the host still see the request. OpenRouter may keep flagged content for review or legal reasons. See [AI privacy](SECURITY.md#what-leaves-the-mac).
-- **Choosing AI during first setup** enables agents with Full Access. **Draft my replies** is on
-  by default. Switch it off before choosing a provider to skip automatic drafts.
-  Your agent’s provider can process the chat and related records before you see a draft. Sending that
-  draft requires your approval. Look for **Draft replies** in phone settings.
-- **Agent access** defaults to Full Access. [Isolated](SECURITY.md#agents) restricts new supported work
-  to a private workspace and approved Life lookups. The selected model still receives what the agent reads
-  into the conversation. Full Access agents and plugins can contact other services.
-- **Speech** can stay local. Cloud transcription can send audio and names to Microsoft through OpenRouter.
-  Local transcription alone doesn’t keep transcripts out of AI memory processing.
-
-Life encrypts iPhone Live Activity text for the paired phone. Apple and Life’s push relay see delivery
-metadata. [Deleting from memory](SECURITY.md#where-the-data-is) removes selected content from memory
-reads. Copies can remain in source apps, archives, local history and backups.
-
-See [Privacy and security](SECURITY.md) for pairing, Vault, disk encryption, download verification and
-[what leaves your computer](SECURITY.md#what-leaves-the-mac).
+[Read the two-minute privacy guide](PRIVACYANDSECURITY.md) or
+[check each recipient and how to switch it off](docs/SECURITY.md#what-leaves-the-mac).
 
 To check the code yourself, give your coding agent this prompt in a clone of the repository.
 
 ```text
-Audit this project: will any of my data leak? Is it safe? Read SECURITY.md, then check it against the code: every
+Audit this project: will any of my data leak? Is it safe? Read docs/SECURITY.md, then check it against the code: every
 host the code calls, what each one is sent, and how to turn it off.
 ```
 
@@ -252,7 +231,7 @@ For expected behavior, read [every journey in OpenSpec](openspec/README.md) or [
 - [See your computer from your iPhone](docs/use/computer-screen.md): its screen, your taps and your keyboard.
 - [Unlock your Mac from your iPhone](docs/use/unlock.md): one tap behind Face ID.
 - [Set up voice](docs/use/voice.md): a pendant, your conversations, and "hey Life".
-- [What leaves your computer](SECURITY.md#what-leaves-the-mac), and how to report a vulnerability.
+- [What leaves your computer](docs/SECURITY.md#what-leaves-the-mac), and how to report a vulnerability.
 - [What comes next](docs/roadmap.md).
 - [All of the docs](docs/README.md), from settings to how the memory is built.
 
