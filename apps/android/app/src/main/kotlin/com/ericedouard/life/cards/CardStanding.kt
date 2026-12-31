@@ -39,6 +39,7 @@ import com.ericedouard.life.answers.showsInMainRow
 import com.ericedouard.life.blocks.LifeBlock
 import com.ericedouard.life.screen.ComputerScreenLaunch
 import com.ericedouard.life.thread.ThreadPage
+import java.time.Instant
 
 /** Distinct full-page states for a card opened by ref (A110): never conflate handled, discarded, not found, and out of reach. */
 sealed interface CardLoadPhase {
