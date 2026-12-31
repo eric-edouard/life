@@ -1942,7 +1942,7 @@ test.skipIf(!browser)(
       await page.locator("#phone-why").waitFor({ state: "visible" });
       expect(await page.locator("#go").isDisabled()).toBe(true);
       await page.locator("[data-clear-phone]").click();
-      await page.locator("#go", { hasText: "That’s me" }).waitFor();
+      await page.locator("#go:enabled", { hasText: "That’s me" }).waitFor();
       expect(await page.locator("#go").isDisabled()).toBe(false);
 
       expect(await page.locator("#email").getAttribute("autocomplete")).toBe(
