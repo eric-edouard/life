@@ -132,7 +132,7 @@ fun SettingsQuestion(app: App) {
     val question = model.question ?: return
     val isHere = app.pages.top.page is SettingsPlace
     LaunchedEffect(isHere) { if (!isHere) model.answer(isYes = false) }
-    if (isHere) AreYouSure(question.title, question.message, question.action, question.isDestructive, model::answer)
+    if (isHere) AreYouSure(question.title, question.message, question.action, question.isDestructive, answer = model::answer)
 }
 
 @Composable

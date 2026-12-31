@@ -13,7 +13,7 @@ struct GoogleAccountsPage: View {
 
     var body: some View {
         GoogleAccountsLook(
-            shown: shown, failure: failure, retry: { Task { await read() } },
+            shown: shown, failure: failure, retry: retry,
             signIn: { address, source in
                 door.open(
                     .setupStep(.init(id: "google", asksAgain: true, googleAddress: address)), zoom: .from(source))
@@ -23,6 +23,8 @@ struct GoogleAccountsPage: View {
         // Read again once a sign-in's sheet or an account's page is gone.
         .task(id: door.isSettingsUncovered) { if door.isSettingsUncovered { await read() } }
     }
+
+    private func retry() { Task { await read() } }
 
     private func read() async {
         failure = nil
@@ -160,7 +162,7 @@ struct GoogleAccountPage: View {
 
                         What Life already remembers stays. Nothing changes in your Google account.
                         """,
-                    action: "Remove", isDestructive: true, cancel: "Keep it"
+                    action: "Remove", isDestructive: true, cancel: UICopy.keep
                 ) { remove() }), zoom: .system)
     }
 
