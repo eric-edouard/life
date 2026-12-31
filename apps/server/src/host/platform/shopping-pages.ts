@@ -101,10 +101,14 @@ export async function guardShoppingPages(
   const root = z
     .object({ sessionId: z.string() })
     .parse(await send("Target.attachToBrowserTarget", {})).sessionId;
+  const popups = new Set<string>();
   const guarded = new Set([sessionId, root]);
   listen("Target.detachedFromTarget", (raw) => {
     const detached = z.object({ sessionId: z.string() }).safeParse(raw);
-    if (detached.success) guarded.delete(detached.data.sessionId);
+    if (detached.success) {
+      guarded.delete(detached.data.sessionId);
+      popups.delete(detached.data.sessionId);
+    }
   });
   const attach = (type: string) => ({
     autoAttach: true,
@@ -132,7 +136,10 @@ export async function guardShoppingPages(
     if (!event.success || !event.data.waitingForDebugger) return;
     const { sessionId: id, targetInfo } = event.data;
     if (targetInfo.type !== "iframe" && targetInfo.type !== "page") return;
-    if (targetInfo.type === "page") pages.add(targetInfo.targetId);
+    if (targetInfo.type === "page") {
+      pages.add(targetInfo.targetId);
+      if (clicked) popups.add(id);
+    }
     void guard(id)
       .then(() => send("Runtime.runIfWaitingForDebugger", {}, id))
       .catch(() => {
@@ -153,7 +160,7 @@ export async function guardShoppingPages(
         () => false
       );
     },
-    atBank: () => bank,
+    atBank: () => bank || popups.size > 0,
     hand: () => {
       his = true;
     },

@@ -25,6 +25,11 @@ export async function proveCheckout(
     { part: "code", value: "731" },
   ] as const;
   for (const outcome of [
+    "pending",
+    "cancel",
+    "popup",
+    "expiry",
+    "code",
     "paid",
     "english",
     "declined",
@@ -39,15 +44,20 @@ export async function proveCheckout(
     "charged",
   ]) {
     const confirmation =
-      outcome === "english"
-        ? "<header><input type=search><button>Search</button></header><h1>Your order is confirmed.</h1><p>Order total EUR 12.30</p>"
-        : outcome === "paid"
-          ? "<h1>Commande confirmée</h1><p>Order #0939</p>"
-          : outcome === "bankCheck"
-            ? "<iframe src=http://127.0.0.1:PORT/bank></iframe>"
-            : "<h1>Card refused</h1><p>Approve payment in your bank app</p><p>Order confirmed</p>";
+      outcome === "pending"
+        ? "<p>Thank you for your order. Payment pending. Complete your bank verification.</p>"
+        : outcome === "cancel"
+          ? "<p>Commande confirmée</p><button>Annuler votre commande</button>"
+          : outcome === "english"
+            ? "<header><input type=search><button>Search</button></header><h1>Your order is confirmed.</h1><p>Order total EUR 12.30</p>"
+            : outcome === "paid"
+              ? "<h1>Commande confirmée</h1><p>Order #0939</p>"
+              : outcome === "bankCheck"
+                ? "<iframe src=http://127.0.0.1:PORT/bank></iframe>"
+                : "<h1>Card refused</h1><p>Approve payment in your bank app</p><p>Order confirmed</p>";
     let forbidden = 0;
-    let opened = 0;
+    let opened = 0,
+      orders = 0;
     let clicks = 0;
     let charges = 0;
     const shop = Bun.serve({
@@ -55,10 +65,11 @@ export async function proveCheckout(
       hostname: "127.0.0.1",
       fetch(req): Response {
         const path = new URL(req.url).pathname;
+        if (path === "/order") orders++;
         if (path === "/product") opened++;
         if (path === "/catalog")
           return new Response(
-            '<input autofocus><a href="/product">Pencil EUR 12.30</a><button>Buy EUR 12.30</button>',
+            '<input autofocus><a href="/product">Pencil EUR 12.30</a><button>Buy EUR 12.30</button><form action="/order"><input><button>Place order EUR 90.00</button></form>',
             { headers: { "content-type": "text/html" } }
           );
         if (path === "/forbidden") forbidden++;
@@ -68,17 +79,19 @@ export async function proveCheckout(
           });
         if (path === "/click") clicks++;
         const action =
-          outcome === "declined"
-            ? `document.body.insertAdjacentHTML('beforeend','<p>Payment declined</p>')`
-            : outcome === "retained"
-              ? `document.querySelector('button').remove();document.body.insertAdjacentHTML('beforeend','<h1>Thank you for your order</h1>')`
-              : outcome === "bankPage"
-                ? `location.href='http://127.0.0.1:${shop.port}/bank'`
-                : `document.body.innerHTML='${confirmation.replace("PORT", String(shop.port))}'`;
+          outcome === "popup"
+            ? `window.open('http://127.0.0.1:${shop.port}/bank')`
+            : outcome === "declined"
+              ? `document.body.insertAdjacentHTML('beforeend','<p>Payment declined</p>')`
+              : outcome === "retained"
+                ? `document.querySelector('button').remove();document.body.insertAdjacentHTML('beforeend','<h1>Thank you for your order</h1>')`
+                : outcome === "bankPage"
+                  ? `location.href='http://127.0.0.1:${shop.port}/bank'`
+                  : `document.body.innerHTML='${confirmation.replace("PORT", String(shop.port))}'`;
         if (path === "/charged") charges++;
         const frame = path === "/form";
         const html = frame
-          ? `<input ${outcome === "moved" ? "onfocus='this.nextElementSibling.focus()'" : ""} ${outcome === "charged" ? "oninput=\"fetch('/charged');parent.postMessage('charged','*')\"" : ""} autocomplete="${outcome === "unfillable" ? "off" : "cc-number"}"><input autocomplete="cc-exp"><input autocomplete="cc-csc">`
+          ? `<input ${outcome === "moved" ? "onfocus='this.nextElementSibling.focus()'" : ""} ${outcome === "charged" ? "oninput=\"fetch('/charged');parent.postMessage('charged','*')\"" : ""} autocomplete="${outcome === "unfillable" ? "off" : "cc-number"}">${outcome === "expiry" ? "<select autocomplete=cc-exp-month></select><select autocomplete=cc-exp-year></select>" : "<input autocomplete=cc-exp>"}${outcome === "code" ? "" : "<input autocomplete=cc-csc>"}`
           : `<script>onmessage=()=>document.querySelector("span").textContent="EUR 17.30"</script><ul><li><strong>Pencil Blue Qty 1</strong></li></ul><p>${outcome === "english" ? "Order total" : "Total"} <span>EUR 12.30</span></p><iframe style="border:0" src="http://127.0.0.1:${shop.port}/form"></iframe><button onclick="fetch('/click',{keepalive:true});${action}">Pay${outcome === "english" ? "" : " EUR 12.30"}</button>`;
         return new Response(html, {
           headers: { "content-type": "text/html; charset=utf-8" },
@@ -97,7 +110,12 @@ export async function proveCheckout(
             ),
           },
           (opts) =>
-            launchIsolatedBrowser({ ...opts, executablePath, localShop: true }),
+            launchIsolatedBrowser({
+              ...opts,
+              hasWindow: !!inFront,
+              executablePath,
+              localShop: true,
+            }),
           undefined,
           assignment
         );
@@ -128,6 +146,26 @@ export async function proveCheckout(
             assignment
           )
         );
+        const orderInput = [
+          ...page.text.matchAll(/\[(\d+-\d+)\] textbox/gu),
+        ][1]?.[1];
+        assert.ok(orderInput);
+        await runBrowserUse(
+          { kind: "type", id, ref: orderInput, text: "x" },
+          undefined,
+          undefined,
+          assignment
+        );
+        await assert.rejects(
+          runBrowserUse(
+            { kind: "press", id, key: "Enter" },
+            undefined,
+            undefined,
+            assignment
+          ),
+          /purchase card/u
+        );
+        assert.equal(orders, 0);
         await runBrowserUse(
           { kind: "click", id, ref },
           undefined,
@@ -149,7 +187,12 @@ export async function proveCheckout(
           isShopping: true,
         },
         (opts) =>
-          launchIsolatedBrowser({ ...opts, executablePath, localShop: true }),
+          launchIsolatedBrowser({
+            ...opts,
+            hasWindow: !!inFront,
+            executablePath,
+            localShop: true,
+          }),
         undefined,
         assignment
       );
@@ -220,6 +263,58 @@ export async function proveCheckout(
         }
         if (outcome === "changed") {
           assert.ok(need.checkout);
+          const focused = new Set<string>();
+          const probe: typeof b = {
+            ...b,
+            send: (method, params, session, ms) => {
+              if (method === "Emulation.setFocusEmulationEnabled" && session) {
+                if (params.enabled) focused.add(session);
+                else focused.delete(session);
+              }
+              if (method === "Page.captureScreenshot")
+                return Promise.reject(new Error("capture failed"));
+              return b.send(method, params, session, ms);
+            },
+          };
+          await assert.rejects(
+            readCheckout(probe, ask, need.checkout.path, need.checkout.rowPath)
+          );
+          assert.equal(focused.size, 0, "inspection focus");
+          await typeCard(probe.send, [...parts], alive, {
+            origin: new URL(need.checkout.address).origin,
+            local: true,
+            beforeValue: () => Promise.reject(new Error("stop")),
+          }).catch(() => []);
+          assert.equal(focused.size, 0, "fill focus");
+          await inShop(
+            b,
+            "globalThis.saved=[...document.body.childNodes];true"
+          );
+          for (const [index, markup] of [
+            "<ul><li><strong>Pencil Blue Qty 1</strong></li></ul><p>Total savings EUR 12.30</p><p>Amount payable EUR 90.00</p>",
+            ...["li", "div"].map(
+              (tag) =>
+                `<section><${tag}><div><strong>Pencil Blue Qty 1</strong><small>In stock</small></div><span>EUR 10.00</span></${tag}><${tag}>Paper EUR 2.30</${tag}></section><p>Total EUR 12.30</p>`
+            ),
+          ].entries()) {
+            await inShop(
+              b,
+              `document.body.innerHTML='${markup}<button>Pay</button>';true`
+            );
+            await assert.rejects(
+              readCheckout(
+                b,
+                { ...ask, button: `1-${index}` },
+                "//button",
+                "//strong"
+              )
+            );
+          }
+          await inShop(
+            b,
+            `document.body.replaceChildren(...globalThis.saved);true`
+          );
+          await Bun.sleep(400);
           await inShop(
             b,
             'document.body.insertAdjacentHTML("beforeend","<div id=conflict style=display:flex><span>Total TTC</span><span>EUR 90.00</span></div>");true'
@@ -356,10 +451,33 @@ export async function proveCheckout(
           await assert.rejects(checkCheckout(b, need, true));
           return;
         }
+        if (outcome === "unfillable") {
+          const resetFails: typeof b.send = async (method, params, id, ms) => {
+            const result = await b.send(method, params, id, ms);
+            if (
+              method === "Emulation.setFocusEmulationEnabled" &&
+              params.enabled === false
+            )
+              throw new Error("Reset failed");
+            return result;
+          };
+          await assert.rejects(
+            typeCard(resetFails, [...parts], alive, {
+              origin: shop.url.origin.replace("127.0.0.1", "localhost"),
+              local: true,
+              beforeValue: () => Promise.reject(new Error("Unexpected entry")),
+            }),
+            /Reset failed/u
+          );
+        }
+        let values = 0;
         const filling = typeCard(b.send, [...parts], alive, {
           origin: shop.url.origin.replace("127.0.0.1", "localhost"),
           local: true,
-          beforeValue: () => checkCheckout(b, need),
+          beforeValue: () => {
+            values++;
+            return checkCheckout(b, need);
+          },
         });
         if (outcome === "charged") {
           await assert.rejects(filling);
@@ -367,15 +485,48 @@ export async function proveCheckout(
           return;
         }
         const filled = await filling;
+        if (["expiry", "code"].includes(outcome)) {
+          assert.equal(values, 0);
+          assert.deepEqual(filled, []);
+          return;
+        }
         if (outcome === "moved" || outcome === "unfillable") {
           assert.deepEqual(filled, []);
           return;
         }
         assert.deepEqual(filled, ["number", "expiry", "code"]);
         if (inFront) assert.equal(inFront(), false);
-        await checkCheckout(b, need, true);
+        // Chrome blocks script popups without a gesture. Supply one only to the fixture's click.
+        const click: typeof b =
+          outcome === "popup"
+            ? {
+                ...b,
+                send: (method, params, id, ms) =>
+                  b.send(
+                    method,
+                    method === "Runtime.evaluate"
+                      ? { ...params, userGesture: true }
+                      : params,
+                    id,
+                    ms
+                  ),
+              }
+            : b;
+        await checkCheckout(click, need, true);
         await Bun.sleep(400);
-        assert.deepEqual(await readReceipt(b, need), {
+        const receipt = await readReceipt(b, need);
+        if (["pending", "cancel", "popup"].includes(outcome)) {
+          assert.equal(
+            receipt.outcome,
+            outcome === "popup"
+              ? "bankCheck"
+              : outcome === "pending"
+                ? "unknown"
+                : "paid"
+          );
+          return;
+        }
+        assert.deepEqual(receipt, {
           outcome:
             outcome === "bankPage"
               ? "bankCheck"
@@ -390,6 +541,8 @@ export async function proveCheckout(
       assert.equal(
         clicks,
         [
+          "expiry",
+          "code",
           "changed",
           "otherShop",
 

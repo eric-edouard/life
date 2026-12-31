@@ -306,56 +306,82 @@ export const typeCard = async (
         !worlds.some((w) => w.isInPage && w.origin === checkout.origin)
       )
         return [];
-
+    }
+    const focus = checkout ? [...new Set(worlds.map((w) => w.sessionId))] : [];
+    try {
       await Promise.all(
-        [...new Set(worlds.map((w) => w.sessionId))].map((id) =>
+        focus.map((id) =>
           send("Emulation.setFocusEmulationEnabled", { enabled: true }, id)
         )
       );
-    }
-    const numbers = await fieldsBy(send, worlds, NAMED("number"));
-    const [number] = numbers;
-    // An origin "null" is no one's in particular.
-    if (
-      number === undefined ||
-      numbers.length > 1 ||
-      number.origin === "null"
-    ) {
-      return [];
-    }
-    // The rest goes only where the number goes; a shop may ask for the name on its own page.
-    const near = worlds.filter((w) => w.origin === number.origin);
-    const filled: CardPart["part"][] = [];
-    try {
-      for (const name of ORDER) {
-        const part = parts.find((p) => p.part === name);
-        const fields =
-          name === "number"
-            ? numbers
-            : await fieldsBy(
-                send,
-                name === "holder"
-                  ? worlds.filter((w) => w.isInPage || near.includes(w))
-                  : near,
-                NAMED(name)
-              );
-        const [field] = fields;
-        if (part !== undefined && field !== undefined && fields.length === 1) {
-          if (checkout) await checkout.beforeValue();
-          if (await typeCardPart(send, field, part, true)) {
-            filled.push(name);
-          } else if (checkout || name === "number") {
+      const numbers = await fieldsBy(send, worlds, NAMED("number"));
+      const [number] = numbers;
+      // An origin "null" is no one's in particular.
+      if (
+        number === undefined ||
+        numbers.length > 1 ||
+        number.origin === "null"
+      ) {
+        return [];
+      }
+      // The rest goes only where the number goes; a shop may ask for the name on its own page.
+      const near = worlds.filter((w) => w.origin === number.origin);
+      if (checkout) {
+        for (const name of ["expiry", "code"] as const) {
+          if (
+            parts.some((part) => part.part === name) &&
+            (await fieldsBy(send, near, NAMED(name))).length !== 1
+          )
             return [];
-          }
         }
       }
-    } catch (error) {
-      // What the page already holds is said, so he goes on from there.
-      if (checkout || filled.length === 0) {
-        throw error;
+      const filled: CardPart["part"][] = [];
+      try {
+        for (const name of ORDER) {
+          const part = parts.find((p) => p.part === name);
+          const fields =
+            name === "number"
+              ? numbers
+              : await fieldsBy(
+                  send,
+                  name === "holder"
+                    ? worlds.filter((w) => w.isInPage || near.includes(w))
+                    : near,
+                  NAMED(name)
+                );
+          const [field] = fields;
+          if (
+            part !== undefined &&
+            field !== undefined &&
+            fields.length === 1
+          ) {
+            if (checkout) await checkout.beforeValue();
+            if (await typeCardPart(send, field, part, true)) {
+              filled.push(name);
+            } else if (checkout || name === "number") {
+              return [];
+            }
+          }
+        }
+      } catch (error) {
+        // What the page already holds is said, so he goes on from there.
+        if (checkout || filled.length === 0) {
+          throw error;
+        }
       }
+      return filled;
+    } finally {
+      await Promise.all(
+        focus.map((id) =>
+          bare(
+            "Emulation.setFocusEmulationEnabled",
+            { enabled: false },
+            id,
+            2000
+          )
+        )
+      );
     }
-    return filled;
   });
 
 /** Types his one part into the field he tapped; that part when the field then holds it. */

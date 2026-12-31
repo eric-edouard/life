@@ -243,7 +243,8 @@ const act = async (
         const link=el.closest("a[href]");
         if(path && link instanceof HTMLAnchorElement && link.protocol===location.protocol && new URL(link.href).origin===location.origin)return link.href;
         const control=el.closest("button,[role=button],a,input")??el;
-        const words=[control.innerText,control.getAttribute("aria-label"),control.type==="submit"?control.value:""].join(" ");
+        const submit=${use.kind === "press" && use.key === "Enter"} && el.form && [...document.querySelectorAll("button,input")].find(b=>b.form===el.form && ["submit","image"].includes(b.type));
+        const words=[control,submit].filter(Boolean).flatMap(b=>[b.innerText,b.getAttribute("aria-label"),b.alt,b.type==="submit"?b.value:""]).join(" ");
         return !/\\p{Sc}|\\b[A-Z]{3}\\s*\\d|\\d\\s*[A-Z]{3}\\b/u.test(words);
       })()`
     );
@@ -356,6 +357,12 @@ const handToOwner = async (
     throw notDone(
       "This shopping browser needs its own assignment and one shop tab."
     );
+  await send(
+    "Emulation.setFocusEmulationEnabled",
+    { enabled: false },
+    shopping.sessionId,
+    2000
+  );
   const address = await page.url();
   const seller = sellerOf(address, shopping.local);
   if (!attempted)

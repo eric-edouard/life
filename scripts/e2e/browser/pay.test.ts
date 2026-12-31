@@ -99,10 +99,18 @@ if (
       try {
         const b = await launchIsolatedBrowser({
           executablePath: exe,
-          hasWindow: mode !== "headless",
+          hasWindow: mode !== "headless" && mode !== "durability",
           localShop: true,
         });
-        if (mode !== "headless" && mode !== "tapped") {
+        if (mode === "headless" || mode === "durability") {
+          assert.ok(b.shopping);
+          await b.send(
+            "Emulation.setDeviceMetricsOverride",
+            { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false },
+            b.shopping.sessionId
+          );
+        }
+        if (mode !== "headless" && mode !== "durability" && mode !== "tapped") {
           assert.ok(b.shopping);
           assert.partialDeepStrictEqual(
             await b.send("Browser.getWindowForTarget", {

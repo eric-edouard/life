@@ -225,9 +225,12 @@ test("a purchase requires its worker, current version, full power, phone, link a
       return ["number", "expiry", "code"];
     }
   );
-  const receipt = spyOn(checkout, "readReceipt").mockResolvedValue({
-    outcome: "paid",
-  });
+  const receipt = spyOn(checkout, "readReceipt")
+    .mockResolvedValueOnce({ outcome: "bankCheck" })
+    .mockResolvedValueOnce({ outcome: "unknown" })
+    .mockResolvedValue({
+      outcome: "paid",
+    });
   onTestFinished(() => {
     receipt.mockRestore();
   });
@@ -238,6 +241,13 @@ test("a purchase requires its worker, current version, full power, phone, link a
   const results = await Promise.all([post(body), post(body, phone, "second")]);
   expect(results.sort()).toEqual([200, 409]);
   expect(await post(body)).toBe(409);
+  for (
+    let i = 0;
+    i < 60 && attempts.readPurchases().get(browser)?.outcome !== "paid";
+    i++
+  )
+    await Bun.sleep(50);
+  expect(receipt).toHaveBeenCalledTimes(3);
   expect(filled).toBe(1);
   expect(clicks).toBe(1);
   expect(attempts.readPurchases().get(browser)?.outcome).toBe("paid");

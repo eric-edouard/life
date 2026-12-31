@@ -1,8 +1,17 @@
+import { Database } from "bun:sqlite";
 import { test, spyOn, expect } from "bun:test";
+import { mkdirSync, rmSync } from "node:fs";
+import { dirname } from "node:path";
 
 import { clock, MIN } from "../../core/clock";
+import { AGENT_SERVICE_STORE } from "../../core/paths";
+import { setSettings } from "../../core/settings";
 import * as checkout from "../../host/acts/checkout-call";
+import { LOCAL_PORT } from "../../host/connector/connector-http";
+import { keyRefusal, localKey } from "../../host/connector/local-key";
+import { createStatusReads } from "../../host/http/status-reads";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
+import { register } from "../assignments/assignment-writes";
 import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import {
   setupWorker,
@@ -74,4 +83,69 @@ test("only the holder's open full-power turn can ask, and only the gateway suppl
   const { id } = await ask("full");
   expect(readAll().get(id)?.needs).toEqual([checked]);
   expect(verify).toHaveBeenCalledTimes(1);
+});
+
+test("the local browser route passes only the full worker's current turn assignment", async () => {
+  const { agentService, agent } = setupWorker();
+  setSettings({
+    agentService: { defaultSelection: { instanceId: "pi", model: "default" } },
+  });
+  const other = register(agentService, {
+    brief: "Another task",
+    runtime: "fake",
+  });
+  const db = seeding(agentService.db);
+  const first = on(agentService, agent).id,
+    second = on(agentService, other).id;
+  for (const [id, assignment, thread] of [
+    [agent, first, "first"],
+    [other, second, "second"],
+  ] as const) {
+    db.run(
+      "insert into turn (agent_id,assignment_id,cause,started_at,session) values (?,?,'first turn',?,?)",
+      [id, assignment, clock().toISOString(), thread]
+    );
+  }
+  const received: (string | undefined)[] = [];
+  const app = createStatusReads(keyRefusal(), {
+    port: LOCAL_PORT,
+    browse: (_use, _launch, _limit, assignment) => {
+      received.push(assignment);
+      return Promise.resolve({ text: "ok" });
+    },
+  });
+  const post = async (thread: string) => {
+    const response = await app.request(
+      new Request(`http://127.0.0.1:${LOCAL_PORT}/browser/use`, {
+        method: "POST",
+        headers: {
+          host: `127.0.0.1:${LOCAL_PORT}`,
+          authorization: `Bearer ${localKey()}`,
+          "x-life-thread": thread,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ kind: "look", id: "web_1111111111111111" }),
+      })
+    );
+    expect(response.status).toBe(200);
+  };
+  mkdirSync(dirname(AGENT_SERVICE_STORE), { recursive: true });
+  const copy = () => {
+    rmSync(AGENT_SERVICE_STORE, { force: true });
+    using store = new Database(agentService.db.filename);
+    store.run("vacuum into ?", [AGENT_SERVICE_STORE]);
+  };
+  try {
+    copy();
+    await post("first");
+    await post("second");
+    await post("main");
+    db.run("update assignment set reminder_id='r_test' where id=?", [first]);
+    copy();
+    await post("first");
+    expect(received).toEqual([first, second, undefined, undefined]);
+  } finally {
+    setSettings({ agentService: null });
+    rmSync(AGENT_SERVICE_STORE, { force: true });
+  }
 });

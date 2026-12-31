@@ -148,22 +148,17 @@ async function runPurchase(
           });
           const receipt = async () =>
             await readReceipt(b, need).catch(() => unknown);
-          const end = clock().getTime() + 45000;
+          let bank = false;
+          let end = clock().getTime() + 45000;
           while (alive() && clock().getTime() < end) {
-            await delay(250);
+            await delay(bank ? 1000 : 250);
             const read = await receipt();
             if (read.outcome === "paid") return read;
-            if (read.outcome === "bankCheck") {
+            if (!bank && read.outcome === "bankCheck") {
               await recordPurchaseResult(ref, "bankCheck");
               onBank();
-              const limit = clock().getTime() + 10 * MIN;
-              while (alive() && clock().getTime() < limit) {
-                await delay(1000);
-                const after = await receipt();
-                if (after.outcome === "paid") return after;
-                if (after.outcome !== "bankCheck") break;
-              }
-              break;
+              bank = true;
+              end = clock().getTime() + 10 * MIN;
             }
           }
           return unknown;

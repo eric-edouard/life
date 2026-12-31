@@ -16,6 +16,7 @@ import {
 import {
   closeBrowserSessions,
   fillCard,
+  inspectPurchase,
   withPaymentBrowser,
   runBrowserUse,
 } from "../../../apps/server/src/host/platform/browser-sessions";
@@ -44,6 +45,8 @@ const PAGES: Record<string, string> = {
   "/card-form": `<title>Payment company</title><label for="number" style="position:absolute;padding:4px 60px">Card</label><input id="number" autocomplete="cc-number"><input id="expiry" autocomplete="cc-exp" placeholder="MM / YY">
     <input id="long" placeholder="MM/YYYY"><input id="short" maxlength="4"><input id="code" autocomplete="cc-csc" type="password"><input id="off" readonly>
     <script>expiry.oninput=()=>{const d=expiry.value.replace(/\\D/g,"");expiry.value=d.slice(0,2)+" / "+d.slice(2)}</script>`,
+  "/first-shop":
+    "<ul><li>Pencil Qty 1</li></ul><p>Total EUR 12.30</p><input autocomplete=cc-number><input autocomplete=cc-exp><input autocomplete=cc-csc><button>Pay</button>",
   "/checkout": "<title>Checkout</title><label>Card <input></label>",
   "/found": "<title>Found</title><h1>Results</h1>",
   "/hangs": `<title>Hangs</title><button onclick="setTimeout(()=>{while(true){}},50)">Hang</button>`,
@@ -203,6 +206,28 @@ try {
     cameInFront ||= isBrowserInFront();
   }, 100);
   await proveCheckout(executablePath, isBrowserInFront);
+  const firstShop = await startedOn(
+    at("/first-shop").replace("localhost", "127.0.0.1"),
+    true
+  );
+  const firstTree = await words({ kind: "look", id: firstShop });
+  const firstPage = await launched?.browser.context.activePage();
+  assert.ok(firstPage);
+  await inspectPurchase(
+    {
+      kind: "purchase",
+      browser: firstShop,
+      row: refOf(firstTree, "listitem"),
+      button: refOf(firstTree, "button: Pay"),
+      item: "Pencil",
+      quantity: "Qty 1",
+      amount: 1230,
+      currency: "EUR",
+      total: "EUR 12.30",
+    },
+    "asg_shop",
+    new Date(clock().getTime() + 60000).toISOString()
+  );
   const shop = await startedOn(at("/checkout"), true);
   page = await words({ id: shop, kind: "look" });
   await words({
@@ -255,6 +280,7 @@ try {
   } finally {
     Object.assign(hostPlatform, { readIsLocked: lock });
   }
+  await words({ id: firstShop, kind: "hand" });
   assert.match(
     await words({ id: shop, kind: "hand" }),
     /owner has this browser[\s\S]*computerFocus: \{"height":0\.\d+/u
@@ -359,6 +385,13 @@ try {
     "code",
   ]);
   assert.equal(await held(), "4242424242424242,08 / 29,123");
+  assert.equal(
+    await firstPage.evaluate(
+      "document.hasFocus() || [...document.querySelectorAll('input')].some(e=>e.value)"
+    ),
+    false
+  );
+  await words({ id: firstShop, kind: "close" });
   // Then one part at a time, into the field he taps.
   const put = async (
     field: string,

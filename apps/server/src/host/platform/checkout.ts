@@ -83,12 +83,15 @@ const READ = String.raw`
  const clean=s=>s.replace(/\s+/gu," ").trim();
  const text=e=>clean(e.innerText);
  const orderLine=text(row);
- let item=row;
- while(!item.matches("li,tr,[role=listitem],[role=row]") && item.parentElement && text(item.parentElement)===orderLine)item=item.parentElement;
+ let item=row.closest("li,tr,[role=listitem],[role=row]")??row;
+ if(item===row && !row.matches("li,tr,[role=listitem],[role=row]")){
+   while(!price.test(text(item)) && item.parentElement)item=item.parentElement;
+   if(item.contains(button)||item.querySelector("li,tr,[role=listitem],[role=row]"))return false;
+ }
  if(!item.parentElement)return false;
  for(const other of item.parentElement.children){
    if(other===item || !(other instanceof HTMLElement) || !shown(other))continue;
-   if(text(other)===orderLine || price.test(text(other)))return false;
+   if(text(other)===text(item) || text(other)===orderLine || price.test(text(other)))return false;
  }
  const total=/^(?:total(?:e)?|grand total|order total|amount due|montant total|gesamt(?:betrag|summe)?|endbetrag|importe total)\b/iu;
  const expected=clean(need.total);
@@ -175,40 +178,61 @@ export async function readCheckout(
       /[\d\p{Sc}]/u.test(button.replace(one, ""))
     )
       throw bad();
-  } else if (!found) throw bad();
+  } else {
+    if (!found) throw bad();
+    for (const line of data.amounts) {
+      for (const amount of line.match(amountsInText) ?? []) {
+        const parsed = PRICE.exec(amount)?.groups;
+        if (
+          !parsed ||
+          Number(parsed.units + (parsed.cents ?? "00")) > need.amount
+        )
+          throw bad();
+      }
+    }
+  }
   // Mask entire controls and embedded documents, including their placeholders and cross-origin fields.
-  await b.send(
-    "Emulation.setFocusEmulationEnabled",
-    { enabled: true },
-    b.shopping.sessionId
-  );
-  const mask = await inShop(
-    b,
-    `(()=>{const s=document.createElement("style");s.textContent="input,textarea,select,iframe,[contenteditable]{visibility:hidden!important}";document.head.append(s);globalThis.mask=s;return !!s.sheet})()`
-  );
-  if (mask !== true) throw bad();
   try {
-    await Bun.sleep(700);
-    const { data: picture } = z.object({ data: z.string() }).parse(
-      await b.send(
-        "Page.captureScreenshot",
-        {
-          captureBeyondViewport: true,
-          format: "jpeg",
-          quality: 70,
-        },
-        b.shopping.sessionId,
-        4000
-      )
+    await b.send(
+      "Emulation.setFocusEmulationEnabled",
+      { enabled: true },
+      b.shopping.sessionId
     );
-    const result = Purchase.parse({
-      ...need,
-      checkout: { ...data, path, rowPath, picture, seller },
-    });
-    await checkCheckout(b, result);
-    return result;
+    const mask = await inShop(
+      b,
+      `(()=>{const s=document.createElement("style");s.textContent="input,textarea,select,iframe,[contenteditable]{visibility:hidden!important}";document.head.append(s);globalThis.mask=s;return !!s.sheet})()`
+    );
+    if (mask !== true) throw bad();
+    try {
+      await Bun.sleep(700);
+      const { data: picture } = z.object({ data: z.string() }).parse(
+        await b.send(
+          "Page.captureScreenshot",
+          {
+            captureBeyondViewport: true,
+            format: "jpeg",
+            quality: 70,
+          },
+          b.shopping.sessionId,
+          4000
+        )
+      );
+      const result = Purchase.parse({
+        ...need,
+        checkout: { ...data, path, rowPath, picture, seller },
+      });
+      await checkCheckout(b, result);
+      return result;
+    } finally {
+      await inShop(b, "globalThis.mask?.remove();true");
+    }
   } finally {
-    await inShop(b, "globalThis.mask?.remove();true");
+    await b.send(
+      "Emulation.setFocusEmulationEnabled",
+      { enabled: false },
+      b.shopping.sessionId,
+      2000
+    );
   }
 }
 export async function checkCheckout(
@@ -248,7 +272,7 @@ export async function readReceipt(
     ${frames}
     if(foreign().some(f=>globalThis.beforePay?.get(f)!==f.src))return "bankCheck";
     const text=document.body.innerText.replace(/\s+/gu," ");
-    const failed=/(?:fail(?:ed|ure)?|refused|declined|unsuccessful|not confirmed|not successful|not processed|not paid|cancelled|error|refus[ée]|échou|échec|erreur|annul[ée]|pas été|fehlgeschlagen|abgelehnt|nicht bestätigt|rechazad|fallid|no se ha|rifiutat|fallit|non confermat)/iu;
+    const failed=/(?:pending|awaiting|verification|outstanding|en attente|vérification|ausstehend|pendiente|in attesa|fail(?:ed|ure)?|refused|declined|unsuccessful|not confirmed|not successful|not processed|not paid|cancelled|error|refus[ée]|échou|échec|erreur|annulée?s?(?!\p{L})|pas été|fehlgeschlagen|abgelehnt|nicht bestätigt|rechazad|fallid|no se ha|rifiutat|fallit|non confermat)/iu;
     if(failed.test(text) || globalThis.payButton?.isConnected || [...document.querySelectorAll("button")].some(b=>b.innerText.trim()===${JSON.stringify(need.checkout.button)}))return "unknown";
     const paid=/(?:order (?:has been |is )?confirmed|payment (?:was |is )?successful|thank you for your order|commande (?:a (?:bien )?été |est )?(?:confirmée|enregistrée)|paiement réussi|bestellung (?:wurde )?bestätigt|zahlung erfolgreich|pedido confirmado|pago realizado|ordine confermato|pagamento riuscito)/iu;
     return [...document.querySelectorAll("body *")].some(e=>e instanceof HTMLElement && visible(e) && [...e.childNodes].some(n=>n.nodeType===Node.TEXT_NODE && paid.test(n.textContent)))?"paid":"unknown";
