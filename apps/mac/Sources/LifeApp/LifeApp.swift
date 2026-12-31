@@ -61,11 +61,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             supervisor.stop()
         },
         lift: {
-            guard MacRole.at(Helper.support) == .host else { return }
+            // A locked folder says nothing of the role, and nothing may write there.
+            guard LifeStorage.live.isReady, MacRole.at(Helper.support) == .host else { return }
             _ = await Helper.run(["settings", "never-sleep", "lift"])
         }, terminate: { NSApp.terminate(nil) })
 
     override init() {
+        StorageState.shared.isOpen = LifeStorage.live.isReady
         supervisor = Supervisor(
             role: { MacRole.at(Helper.support) },
             admitStartup: { await Helper.runCancellable(["admit"], timeout: .seconds(60)).code },
@@ -94,13 +96,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSAppleEventManager.shared().currentAppleEvent, arguments: ProcessInfo.processInfo.arguments,
             updated: updated?.at)
         let reopens = updated?.hadWindow == true
-        guard RunningLife.takeLock() == .held else {
-            run(origin, reopens: reopens)
+        if RunningLife.mayRun(with: RunningLife.takeLock()) {
+            openThenRun(origin, reopens: reopens)
             return
         }
         Task {
             if await RunningLife.settle(showsLife: origin != .machine, links: { links }) {
-                run(origin, reopens: reopens)
+                openThenRun(origin, reopens: reopens)
             } else {
                 // The mark belongs to the Life an update opens, not to this one.
                 if let updated { LaunchOrigin.markUpdate(now: updated.at, hadWindow: updated.hadWindow) }
@@ -109,14 +111,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Life's folder first: which role this Mac has, and all of Life's state, is inside it.
+    private func openThenRun(_ origin: LaunchOrigin, reopens: Bool) {
+        // A later launch ends a Life that doesn't answer, and opening the folder may take longer than it waits.
+        RunningLife.listen(isQuitting: { [quitting] in quitting.isQuitting }) { [weak self] ask in
+            guard let self, ask.showsLife else { return }
+            if isRunning { showLife() } else { NSApp.activate() }
+        }
+        guard !LifeStorage.live.isReady else {
+            run(origin, reopens: reopens)
+            return
+        }
+        Task {
+            guard await StorageOpening.open() else {
+                NSApp.terminate(nil)
+                return
+            }
+            run(origin, reopens: reopens)
+        }
+    }
+
     /// The one Life on this Mac starts.
     private func run(_ origin: LaunchOrigin, reopens: Bool) {
         isRunning = true
         syncActivationPolicy(showsNativeWindow: false)
         NSApp.disableRelaunchOnLogin()
-        RunningLife.listen(isQuitting: { [quitting] in quitting.isQuitting }) { [weak self] ask in
-            if ask.showsLife { self?.showLife() }
-        }
+        StorageState.shared.isOpen = true
         SetupWindow.openAfterSetup = { [weak self] in await self?.openOrFocusApp() == true }
         supervisor.onBecomingHost = { [weak self] in self?.activateHostWiring() }
         role.start(
@@ -281,6 +301,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func showLife() {
+        guard isRunning else { return }
         if SetupWindow.focus() || SetupWindow.showUnsavedKey(supervisor: supervisor) { return }
         isGuessing = role == .host && supervisor.info == nil
         if role == .host, needsSetup { showSetup() } else { openClientOrWindow() }
