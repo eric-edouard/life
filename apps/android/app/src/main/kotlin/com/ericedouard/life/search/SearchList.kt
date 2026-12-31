@@ -122,9 +122,10 @@ internal fun SearchList(
             return@Box
         }
         Column(Modifier.widthIn(max = READING_WIDTH).fillMaxSize()) {
-            if (board.sections.isNotEmpty()) {
+            // Their room from his first letter: what is found first never slides down under them.
+            if (words.isNotEmpty()) {
                 LazyRow(
-                    Modifier.fillMaxWidth().padding(top = 16.dp),
+                    Modifier.keepsRoomOnly(board.sections.isEmpty()).fillMaxWidth().padding(top = 16.dp),
                     contentPadding = PaddingValues(horizontal = gutter),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -137,7 +138,7 @@ internal fun SearchList(
                 LaunchedEffect(list.isScrollInProgress) { if (list.isScrollInProgress) focus.clearFocus() }
                 LazyColumn(
                     Modifier.fillMaxSize(), state = list,
-                    contentPadding = PaddingValues(start = gutter, end = gutter, top = if (board.sections.isEmpty()) 16.dp else 0.dp, bottom = 16.dp),
+                    contentPadding = PaddingValues(start = gutter, end = gutter, top = if (words.isEmpty()) 16.dp else 0.dp, bottom = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = if (words.isNotEmpty() && board.sections.isEmpty()) Arrangement.Center else Arrangement.Top,
                 ) {

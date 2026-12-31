@@ -9,6 +9,8 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
     public enum ThreadRequestState: String, UnknownTolerant, Sendable {
         case needsYou = "needs_you"
         case later
+        /// He approved its message, which goes at its time (`RequestForOwner.scheduledFor`).
+        case scheduled
         case underWay = "under_way"
         case waitingOnSomeone = "waiting_on_someone"
         case settled
@@ -256,7 +258,7 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
         switch state {
         case .settled: return .settled
         case .underWay: return .underWay
-        case .later: return .later
+        case .later, .scheduled: return .later
         case .outdated, .waitingOnSomeone: return .muted
         case .needsYou, .unknown: return .bullet
         }

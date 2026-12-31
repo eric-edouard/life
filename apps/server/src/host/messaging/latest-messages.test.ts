@@ -215,6 +215,7 @@ function buildFold(
     },
     pictures: {},
     reach: new Map(),
+    sendsStarted: [],
     sentBy: new Map(),
     sentTranslations: new Map(),
     sources: [

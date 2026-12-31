@@ -5,6 +5,7 @@ import com.ericedouard.life.connector.OutOfReachReason
 import androidx.compose.runtime.snapshots.Snapshot
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.CallError
+import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.answers.HostUnlock
 import com.ericedouard.life.answers.OwnerCheck
 import com.ericedouard.life.answers.MemoryRecords
@@ -47,6 +48,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.io.IOException
+import java.time.ZoneId
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.Semaphore
@@ -112,8 +114,8 @@ class ThreadModelTest {
         lateinit var answers: Answers
         runBlocking { answers = answers(this).also { it.send() } }
         val state = answers.states.value.getValue("dec_000000000001")
-        assertEquals("May have gone.", state.sendOutcome("Kit", "Ask Kit", "whatsapp").word)
-        assertEquals("Not sent.", failed(CallError.Unreachable).sendOutcome("Kit", "Ask Kit", "whatsapp").word)
+        assertEquals("May have gone.", state.sendOutcome("Kit", "Ask Kit", "whatsapp", HisClock(ZoneId.of("UTC"), is24Hour = true)).word)
+        assertEquals("Not sent.", failed(CallError.Unreachable).sendOutcome("Kit", "Ask Kit", "whatsapp", HisClock(ZoneId.of("UTC"), is24Hour = true)).word)
         // Each try is the same tap.
         assertEquals(1, answerKeys().toSet().size)
     }

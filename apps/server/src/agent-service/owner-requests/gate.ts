@@ -33,6 +33,8 @@ import {
   deliveryOf,
   isFaceIdInlineHold,
   isPushToCome,
+  isStandingSendHold,
+  STANDING_SEND,
 } from "../../memory/owner-requests/owner-request-delivery";
 import {
   requestInstructionsOf,
@@ -216,7 +218,11 @@ export async function checkPendingOwnerRequests(
   const toCome = cards.all.filter(
     // His hand edit is his own answer to its moment: its push is never the gate's.
     (d) =>
-      d.state === "open" && d.handEditedAt === undefined && isPushToCome(d, now)
+      d.state === "open" &&
+      d.handEditedAt === undefined &&
+      isPushToCome(d, now) &&
+      // On its way by itself: nothing to decide until its hold ends.
+      !(isStandingSendHold(d.delivered) && deliveryOf(d, now).state === "held")
   );
   if (toCome.length === 0) {
     return;
@@ -349,6 +355,16 @@ async function gateCard(
   now: Date
 ) {
   if (await didSendBackInvalidPaymentCard(d, now)) {
+    return;
+  }
+  // A message he let go by itself that did not: he hears it at any level, as a scheduled one's failure. Before any read
+  // that may fail: a retry's line would lose the rule.
+  if (isStandingSendHold(d.delivered)) {
+    await recordDeliveredIfPending(
+      d.id,
+      { rules: [STANDING_SEND], verdict: "deliver" },
+      now
+    );
     return;
   }
   const instructions = requestInstructionsOf(

@@ -121,7 +121,7 @@ internal fun ChatComposer(
     val replyFailure = DraftReply.failure(replyEntry)
 
     // The drafts he can change here, as the page in front of him shows them.
-    val liveDrafts = if (ask == null) model.drafts.map { it.requestForOwner } else listOfNotNull(ask.ref.takeIf { ask.isAnswerable })
+    val liveDrafts = if (ask == null) model.drafts.map { it.requestForOwner } else listOfNotNull(ask.ref.takeIf { ask.takesHandEdit })
     val edits = app.draftEdits
     val handEdit = edits.activeEdit()?.takeIf { it.ref in liveDrafts }
     val changingRef = edits.changingRef?.takeIf { it in liveDrafts }
@@ -658,7 +658,7 @@ internal fun ChatComposer(
                 DictationMicKey(dictation)
             }
 
-            val showSparkle = ask == null && isComposerEmpty && openDrafts.isEmpty() && !isDictatingHere
+            val showSparkle = ask == null && isComposerEmpty && DraftReply.waitingDrafts(openDrafts).isEmpty() && !isDictatingHere
             if (showSparkle) {
                 val canDraft = replyChat != null && !isDrafting && !isLifeOutOfReach
                 Box(

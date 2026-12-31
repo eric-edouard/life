@@ -139,6 +139,10 @@ enum class AnswerIcon(override val wire: String) : WireWord {
     val handEditedAt: String? = null,
     val bubblesByOwner: List<Int> = emptyList(),
     val laterUntil: WireInstant? = null,
+    /** When its asker wants it sent: his Send schedules it. Null once past. */
+    val sendAt: WireInstant? = null,
+    /** He approved it: it goes then by itself, unless he cancels. */
+    val scheduledFor: WireInstant? = null,
     /** The newest message that stopped a send of its draft: this version's Send goes after it. Null when none did, or once
      * the words are his own. */
     val blockedBy: BlockedBy? = null,

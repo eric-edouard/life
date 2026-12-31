@@ -1,0 +1,46 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Scheduled message</title>
+<style>
+.ss{--net:#0a7cff;font:15px/1.4 -apple-system,system-ui,sans-serif;color:var(--foreground)}
+.ss *{box-sizing:border-box}
+.ss section{margin:0 0 40px}.ss section:last-child{margin:0}
+.ss h2{font-size:19px;line-height:1.25;font-weight:650;margin:0 0 2px}
+.ss .why{margin:0 0 14px;color:var(--muted-foreground);max-width:62ch}
+.ss .flow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.ss figure{margin:0;display:flex;flex-direction:column}
+.ss figcaption{font-size:13px;color:var(--muted-foreground);margin:0 0 6px}
+.ss .scr{--fg:#fff8ea;--mu:#9b968d;--ti:rgba(255,248,234,.12);background:#000;color:var(--fg);border-radius:22px;padding:16px 12px 12px;flex:1;display:flex;flex-direction:column;justify-content:flex-end;min-height:236px}
+@media (prefers-color-scheme:light){.ss .scr{--fg:#0d0e11;--mu:#57544f;--ti:rgba(13,14,17,.09);background:#fff}}
+.ss .d{text-align:center;font-size:12px;color:var(--mu);margin:0 0 8px}
+.ss .d.t{color:var(--fg);font-weight:600;margin-top:10px}
+.ss .in{width:fit-content;max-width:84%;background:var(--ti);border-radius:18px;padding:8px 13px;margin:0 0 10px}
+.ss .b{align-self:flex-end;max-width:88%;border-radius:18px;padding:8px 13px;border:1.5px dashed color-mix(in srgb,var(--net) 75%,transparent);background:color-mix(in srgb,var(--net) 14%,transparent)}
+.ss .r{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px;margin-top:10px;min-height:44px}
+.ss .k,.ss .w{height:44px;border-radius:22px;background:var(--ti);display:grid;place-items:center}
+.ss .k{width:44px}.ss .w{padding:0 15px;font-weight:600;white-space:nowrap}
+.ss .go{background:#0a6fe6;color:#fff}
+.ss svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.ss .n{font-size:13px;color:var(--mu);text-align:right;margin-top:6px}
+.ss .n.f{color:var(--fg)}
+.ss .pin{display:flex;align-items:center;gap:9px;background:var(--ti);border-radius:22px;min-height:44px;padding:4px 14px;margin-top:10px}
+.ss .pin span{flex:1;min-width:0}.ss .pin svg{flex:none}
+@media (max-width:600px){.ss .flow{grid-template-columns:minmax(0,1fr)}.ss .scr{min-height:0}}
+</style></head><body><div class="ss" id="ss"></div><script>
+const P={trash:'<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',pen:'<path d="M21.2 6.8a2.8 2.8 0 0 0-4-4L3.8 16.2 2 22l5.8-1.8z"/>',spark:'<path d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',more:'<path d="M9 6l6 6-6 6"/>'};
+const I=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`,K=n=>`<span class="k">${I(n)}</span>`,W=(t,g)=>`<span class="w ${g?'go':''}">${t}</span>`;
+const keys=K('trash')+K('pen')+K('spark'),inn='<div class="d">Today</div><div class="in">Can’t believe it’s my birthday tomorrow</div>',b='<div class="b">Happy birthday Ana! 🎉</div>',tm='<div class="d t">Tomorrow 09:00</div>',late='<div class="in">Are you awake?</div>';
+const V=[
+['A. The button says when','Nothing new to learn: Send becomes “Send at 09:00”. Then the time sits under the message until it goes.',
+ [inn+b+`<div class="n">Tomorrow</div><div class="r">${keys}${W('Send at 09:00',1)}</div>`,
+  inn+b+`<div class="n f">Goes tomorrow at 09:00</div><div class="r">${W('Cancel')}${W('Send now')}</div>`,
+  inn+late+b+`<div class="n f">Not sent: Ana wrote first</div><div class="r">${keys}${W('Send anyway',1)}</div>`]],
+['B. The message waits at its time','The chat shows the future: the message stands under its own date, below everything said today.',
+ [inn+tm+b+`<div class="r">${keys}${W('Schedule',1)}</div>`,
+  inn+tm+b+`<div class="r">${W('Cancel')}${W('Send now')}</div>`,
+  inn+late+b+`<div class="n f">Not sent: Ana wrote first</div><div class="r">${keys}${W('Send anyway',1)}</div>`]],
+['C. Folded away until it matters','Once scheduled, the message leaves the chat for one line above the field. Tap it to change it.',
+ [inn+b+`<div class="n">Tomorrow at 09:00</div><div class="r">${keys}${W('Schedule',1)}</div>`,
+  inn+`<div class="pin">${I('clock')}<span>1 message goes tomorrow 09:00</span>${I('more')}</div>`,
+  inn+late+b+`<div class="n f">Not sent: Ana wrote first</div><div class="r">${keys}${W('Send anyway',1)}</div>`]]];
+const C=['Before you approve','Scheduled','She wrote first'];
+document.getElementById('ss').innerHTML=V.map(([h,w,s])=>`<section><h2>${h}</h2><p class="why">${w}</p><div class="flow">${s.map((x,i)=>`<figure><figcaption>${C[i]}</figcaption><div class="scr">${x}</div></figure>`).join('')}</div></section>`).join('');
+</script></body></html>

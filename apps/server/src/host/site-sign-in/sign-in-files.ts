@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { clock } from "../../core/clock";
 import { SIGN_IN_FILES } from "../../core/paths";
-import type { FetchedFile } from "./signed-in-page";
+import type { FetchedFile } from "./shown-page";
 
 // The files a worker saved from a site he signed in to, one folder per card or kept sign-in, readable by his user alone.
 // Each folder goes with the browser it came from, with a sign-out, and when the gateway starts.
@@ -20,6 +20,11 @@ export interface SavedFile {
 const ENDINGS: Record<string, string> = {
   "application/json": "json",
   "application/pdf": "pdf",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation":
+    "pptx",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+    "docx",
   "image/jpeg": "jpg",
   "image/png": "png",
   "text/csv": "csv",

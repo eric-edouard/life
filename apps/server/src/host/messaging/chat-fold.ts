@@ -1,9 +1,13 @@
-import { clock, DAY } from "../../core/clock";
+import { byInstant, clock, DAY } from "../../core/clock";
 import { readFileStamp } from "../../core/file-stamp";
 import { oneAtATime } from "../../core/lock";
 import type { SourceName } from "../../core/source-name";
 import { readStoreStamp } from "../../core/sqlite";
-import { bubblesOf } from "../../memory/asks/draft";
+import {
+  bubblesOf,
+  isNewMessageDraft,
+  secondOf,
+} from "../../memory/asks/draft";
 import { chatMessagesShownOf } from "../../memory/corrections/chat-deletions";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import type { Deletions } from "../../memory/corrections/deletions";
@@ -356,6 +360,88 @@ const withSendsInFlight = (
   return all;
 };
 
+/** Each card whose send began (`send-started`) and is not known to have gone: still running, or ended with no word of what went. */
+const sendsStartedOf = (cards: readonly ChatDraftCard[]) =>
+  cards.flatMap(({ draft, id, send, sendStarted }) =>
+    draft && sendStarted && send?.kind !== "sent" && isNewMessageDraft(draft)
+      ? [
+          {
+            card: id,
+            draft,
+            // To the second: a network can date its messages in whole ones.
+            from: secondOf(sendStarted.at),
+            until: send ? Date.parse(send.at) : Number.POSITIVE_INFINITY,
+          },
+        ]
+      : []
+  );
+
+/** A chat page's `sentBy` and `sentTranslations`. */
+type SentMarks = Pick<ChatFoldNow, "sentBy" | "sentTranslations">;
+
+/**
+ * `sent` with the messages chat `isChat` of `source` shows of a send whose ids Life doesn't have yet (Messages writes the
+ * message while its send still runs): his own, dated while that send ran, no card's yet, whose words (or file) that card
+ * still has to show. So a page names a message's card from the first read that has it, and his phone never draws it twice.
+ */
+export function withSendsShowing(
+  sent: SentMarks,
+  sendsStarted: ChatFoldNow["sendsStarted"],
+  source: string,
+  isChat: (chat: string) => boolean,
+  messages: readonly ChatMessage[]
+): SentMarks {
+  const sending = sendsStarted.filter(
+    ({ draft }) => draft.channel === source && isChat(draft.chat ?? "")
+  );
+  if (sending.length === 0) {
+    return sent;
+  }
+  const mine = messages
+    .filter((m) => m.fromMe && !m.deleted)
+    .toSorted((a, b) => byInstant(a.at, b.at));
+  const sentBy = new Map(sent.sentBy);
+  const sentTranslations = new Map(sent.sentTranslations);
+  for (const { card, draft, from, until } of sending) {
+    const translations = draftTranslationsOf(draft);
+    const left = bubblesOf(draft).map((bubble, i) => ({
+      texts: sentTextsOf(bubble, null, source),
+      translation: translations[i]?.trim() ?? "",
+    }));
+    let files = draft.files?.length ?? 0;
+    for (const m of mine) {
+      const key = `${source} ${m.id}`;
+      const by = sentBy.get(key);
+      const at = Date.parse(m.at);
+      if (by === undefined ? at < from || at > until : by !== card) {
+        continue;
+      }
+      const words = m.text.trim();
+      if (words === "") {
+        if (m.files.length > 0 && files > 0) {
+          files -= m.files.length;
+          sentBy.set(key, card);
+        }
+        continue;
+      }
+      const same = left.findIndex(({ texts }) =>
+        texts.some((t) => t.trim() === words)
+      );
+      if (same === -1 && by === undefined) {
+        continue;
+      }
+      // One of its own whose words the network changed is still one part fewer to show.
+      const [part] = left.splice(Math.max(same, 0), 1);
+      files -= m.files.length;
+      sentBy.set(key, card);
+      if (same !== -1 && part && part.translation !== "") {
+        sentTranslations.set(messageRefOf(source, m.id), part);
+      }
+    }
+  }
+  return { sentBy, sentTranslations };
+}
+
 /** The fold kept per process, with what it was folded at. */
 interface Fold extends VisibleCards {
   /** Each source's `changed` cursor, and its stores' stamp read before it was drained there (`storesStampOf`). */
@@ -367,6 +453,8 @@ interface Fold extends VisibleCards {
   ownerRequestsStamp: string;
   people: ChatPeople;
   peopleStamp: string;
+  /** `sendsStartedOf` every card, read with `cards`. */
+  sendsStarted: ReturnType<typeof sendsStartedOf>;
   /** `sentByCardOf` every card, read with `cards`. */
   sentBy: Map<string, string>;
   /** `sentTranslationsOf` every card, read with `cards`. */
@@ -767,6 +855,7 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
       ) {
         const all = deps.cards();
         Object.assign(fold, readVisibleCards(all, now, d.refs));
+        fold.sendsStarted = sendsStartedOf(all);
         fold.sentBy = sentByCardOf(all, sources);
         fold.sentTranslations = sentTranslationsOf(all, sources);
       } else if (fold.cards.size > 0) {
@@ -793,6 +882,7 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
         marks,
         people: keptPeople(await deps.people()),
         peopleStamp,
+        sendsStarted: sendsStartedOf(all),
         sentBy: sentByCardOf(all, sources),
         sentTranslations: sentTranslationsOf(all, sources),
         sources: names,
@@ -857,6 +947,7 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
       people: fold.people,
       pictures,
       reach: sync.reach,
+      sendsStarted: fold.sendsStarted,
       sentBy: withSendsInFlight(fold.sentBy, sources),
       sentTranslations: withSentTranslationsInFlight(
         fold.sentTranslations,

@@ -159,7 +159,7 @@ doc named.
   started (`powerOf`). Add none without his ruling. Every spoken ask ends with something he sees.
   `agent-service.md`, `docs/SECURITY.md` "Agents".
 - **Life acts in one place**: his one to-do list backend through `changeTodoItem`, his calendar's Life events, and a
-  card's event on his pick; Life-only chat marks (`changeLocalChatState`); his account's joins to bridged rooms,
+  card's event on his pick; a person's number or mail he gives, added to his Mac's Contacts; Life-only chat marks (`changeLocalChatState`); his account's joins to bridged rooms,
   only a card's send into its one room or, after the one-room join proof passed, `chat-sync`'s joins of invited
   portals and double puppeting per network, off again by code on a failed proof (`--fail`); a failed join skipped by code
   for that room alone, not retried while still invited; his read receipts and typing on networks
@@ -168,10 +168,12 @@ doc named.
   app, over the Mac link only (his "full control" of 22 Dec 2026; his card typed there on his "Fill card" included); one command run once as administrator on his Touch ID or Face ID
   and password from his phone's app, over the Mac link only (his yes of 23 Dec 2026). `acts-and-sends.md`.
 - **Sends: Life sends only a card's draft exactly as shown, on his answer to its outgoing option, into the one chat
-  named**, once, never retried, through its own bridges, Messages.app, or Gmail via gog; a typed card is his own card,
+  named**, once, never retried, through its own bridges, Messages.app, Gmail via gog, or Mail.app; a typed card is his own card,
   answered by his Send; the main session's own card asked on his explicit ask in that turn (`sendNow`) is answered at
   once for him unless his `ask-before-send` holds there or Life can't tell exactly who it goes to (his ruling of 21 Dec
-  2026; never on Life's or an agent's own initiative); his chat acts (unreact, unsend, receipts, typing) only on his tap in his paired phone or Mac app through `actInChatByHisWord`;
+  2026; never on Life's or an agent's own initiative); a full-power worker's plain text card on a clean scheduled deadline wake with a live `send-on-schedule` grant
+  on that matter and chat (`via: "standing"`, recording the grant id, at most one per wake, no `ask-before-send` in
+  force, him told each time; his ruling of 31 Dec 2026); an approved card with a future `sendAt` goes once by code within 2 h of `sendAt`, never late and always chat-checked (`scheduled_sends`, his ruling of 31 Dec 2026); his chat acts (unreact, unsend, receipts, typing) only on his tap in his paired phone or Mac app through `actInChatByHisWord`;
   iMessage automation's test only on his tap in either app. Only his phone can approve Unlock, run as administrator or control the screen and clipboard. His one mail
   with no card is the nightly report, from his Google account to itself, on once he taps it on (28 Dec 2026). `acts-and-sends.md`.
 - **Nothing leaves the Mac but what `docs/SECURITY.md` lists** ("What leaves the Mac"). Add nothing without him.

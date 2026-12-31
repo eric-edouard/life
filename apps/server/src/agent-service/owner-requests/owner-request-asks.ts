@@ -31,6 +31,7 @@ import {
   submitOwnerRequest,
 } from "../../memory/needs-owner/submit-owner-request";
 import { isPending } from "../../memory/owner-requests/draft-contest";
+import { isStandingSendHold } from "../../memory/owner-requests/owner-request-delivery";
 import {
   agentRequestOf,
   askFieldsProblemOf,
@@ -351,6 +352,7 @@ const quietNoteOf = async (
     d.answersAsk !== undefined ||
     d.push === "none" ||
     d.delivered?.verdict === "deliver" ||
+    isStandingSendHold(d.delivered) ||
     FOLLOW_UP_CAUSES.has(cause ?? "") ||
     isStandingAskCard(db, d) ||
     effectOf(
@@ -387,6 +389,7 @@ export async function submitAgentRequest(
   isRecentMailAcknowledged?: boolean,
   /** Internal options: `verifiesOwner` for `request_owner_face_id`, `power` from the live turn credential. */
   options?: {
+    isStandingSend?: (card: Omit<SubmittedRequestForOwner, "state">) => boolean;
     power?: "full" | "reads";
     requestId?: string;
     verifiesOwner?: true;
@@ -559,6 +562,9 @@ export async function submitAgentRequest(
         ),
       seen,
       requestId: options?.requestId,
+      ...(options?.isStandingSend === undefined
+        ? {}
+        : { isStandingSend: options.isStandingSend }),
       ...(options?.verifiesOwner ? { verifiesOwner: true as const } : {}),
     }
   );

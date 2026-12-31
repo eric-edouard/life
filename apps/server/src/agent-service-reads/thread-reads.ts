@@ -321,6 +321,14 @@ export const noticesOf = (db: Database) =>
     )
     .all();
 
+/** Whether a notice of Life's own (`insertNoticeEntry`) was ever left on record `ref`: a deleted one counts. */
+export const hasNoticeOn = (db: Database, ref: string) =>
+  db
+    .query(
+      "select 1 from thread_entry where words is null and follows is null and kind is null and refs ->> 0 = ? limit 1"
+    )
+    .get(ref) !== null;
+
 /** Whether Life has spoken first since `sinceIso`: a deleted entry counts. */
 export const hasSpokenFirstSince = (db: Database, sinceIso: string) =>
   db

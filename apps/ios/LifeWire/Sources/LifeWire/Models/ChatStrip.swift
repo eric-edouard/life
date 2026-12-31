@@ -281,6 +281,12 @@ extension ActionProof {
         if case .answered(let result) = self { return result.send?.state == .sent }
         return false
     }
+
+    /// His Send scheduled it: when it goes.
+    public var scheduledFor: Date? {
+        if case .answered(let result) = self { return result.scheduledFor }
+        return nil
+    }
 }
 
 extension RequestForOwner.Draft.Recent: RunItem {

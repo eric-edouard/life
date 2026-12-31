@@ -275,6 +275,24 @@
       "lacks": ["fixture"],
       "reason": "no server test writes a wire fixture with computerFocus yet; iOS decodes it in RequestForOwner.Option and draws it via ComputerScreenFocus in ComputerScreenPage",
       "issue": 5742
+    },
+    {
+      "kind": "item state: scheduled",
+      "lacks": ["fixture", "view"],
+      "reason": "added in #6862 (scheduled sends); Kit decodes it, no wire fixture or view draws the scheduled state yet",
+      "issue": 6862
+    },
+    {
+      "kind": "request line: send-scheduled",
+      "lacks": ["fixture", "decode", "view"],
+      "reason": "added in #6862 (scheduled sends); server-only line for scheduled sends until wire fixtures, Kit decode and views are added",
+      "issue": 6862
+    },
+    {
+      "kind": "request line: send-unscheduled",
+      "lacks": ["fixture", "decode", "view"],
+      "reason": "added in #6862 (scheduled sends); server-only line for cancelled scheduled sends until wire fixtures, Kit decode and views are added",
+      "issue": 6862
     }
   ]
 }

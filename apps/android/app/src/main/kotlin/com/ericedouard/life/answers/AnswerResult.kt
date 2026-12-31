@@ -14,6 +14,8 @@ import java.time.Instant
     val cardVersion: String? = null,
     val changed: Changed? = null,
     val send: Send? = null,
+    /** His Send of a card with a time still ahead: it goes then, and nothing went now. */
+    val scheduledFor: WireInstant? = null,
     /** His Send of several messages that stopped partway. */
     val stopped: Stopped? = null,
     val asker: Asker? = null,
@@ -100,7 +102,7 @@ import java.time.Instant
     val editedCard: EditedCard? get() = cardVersion?.takeIf { kind == "edited" }?.let { EditedCard(ref, it) }
 
     /** Life kept the card open: a look that saw nothing sure, or a step still waiting on his computer. */
-    val leavesOpen: Boolean get() = if (doneSeen != null) doneSeen.state != DoneSeen.State.SEEN else computerHandoff != null
+    val leavesOpen: Boolean get() = scheduledFor != null || if (doneSeen != null) doneSeen.state != DoneSeen.State.SEEN else computerHandoff != null
 
     val keepsDraftOpen: Boolean get() = leavesOpen || changed?.answer == AnswerRequest.LATER || changed?.state == "open"
 

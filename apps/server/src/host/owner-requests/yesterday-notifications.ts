@@ -11,7 +11,10 @@ import {
   effectsOf,
   ONLY_ASKED,
 } from "../../memory/owner-requests/gate-verdict";
-import { isFaceIdInlineHold } from "../../memory/owner-requests/owner-request-delivery";
+import {
+  isFaceIdInlineHold,
+  isStandingSendHold,
+} from "../../memory/owner-requests/owner-request-delivery";
 import {
   requestInstructionsAt,
   withDraftPerson,
@@ -122,8 +125,11 @@ export function notificationOf(
     const settledAt = settledAtOf(card);
     const isSettled = settledAt < day.to;
     const overAt = isSettled ? settledAt : Date.parse(card.deadline);
-    // An inline Face ID check he settled in place was never in the open requests.
-    if (overAt < day.from || (isSettled && isFaceIdInlineHold(last))) {
+    // An inline Face ID check he settled in place, or a message that went by itself, never waited on him.
+    if (
+      overAt < day.from ||
+      (isSettled && (isFaceIdInlineHold(last) || isStandingSendHold(last)))
+    ) {
       return undefined;
     }
     if (isOnlyAsked(last)) {

@@ -14,7 +14,7 @@ internal object ComputerStepWords {
         "ai" to Words("Life starts to remember.", "Choose your AI and sign in"),
         "agents" to Words("Agents can work for you.", "Sign in to an AI account"),
         "transcription" to Words("Life understands more languages.", "Choose your languages"),
-        "google" to Words("Life reads your Gmail, Calendar and Drive.", "Sign in to Google"),
+        "google" to Words("Life reads your mail, calendar, tasks and contacts.", "Sign in to Google"),
         "pair" to Words("Claude or ChatGPT can use your memory.", "Use the code it shows in your app"),
         "reach" to Words("Life answers when you are away from home.", "Choose your web address"),
         "computer_screen" to Words("See your computer here, and use it.", "Allow Life when your computer asks"),

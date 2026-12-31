@@ -266,6 +266,13 @@ the tip. If it moved during the audit, start again. The command requires a promo
 notes baseline. (`bun scripts/release/release-notes.ts prepare` prints the same header and gathered changes without
 launching an agent.)
 
+**The everyday asks first.** On a Mac with Life installed, from a checkout of the commit to release:
+`NODE_ENV=test ASKS_KEY=<an OpenRouter key> bun scripts/e2e/everyday-asks.ts`. A real model gets what people ask most, on a new person's
+made-up Life in a sandbox (no account, no key inside, nothing of this Mac): a reminder, a spreadsheet, a PDF, a file to
+find, then a message, a mail and an appointment with nothing connected yet. Each passes on what Life stored, not on wording.
+About a minute and a half, for about a dollar. A `FAIL` is what a new person would meet: fix it or tell the owner before releasing.
+It does not cover connected accounts, real sends, purchases or a phone's screens.
+
 **One side alone.** `tools/promote.sh release [vX.Y.0] --only host` ships Mac and Windows; `--only mobile` ships TestFlight
 and Android. Use it when the owner names one side ("release the host"); a plain "release" ships both. `ship` takes the
 same choice, without early signing. The tag's header carries it (`Ships: host` or `Ships: mobile`,

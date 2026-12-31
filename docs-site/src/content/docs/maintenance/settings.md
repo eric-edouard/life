@@ -149,6 +149,7 @@ More controls live under **People and services**.
 | --- | --- |
 | **Recent AI activity** | Shows up to 50 direct AI requests Life tried to send or blocked on your computer |
 | **Data sources** | Sets each source to **In memory**, **Hidden from memory**, or **Off** |
+| **Google accounts** | Lists each Google account and what Life does with it, adds another, signs in again or removes one. In **Data sources** |
 | **History** | How far back Life reads when importing history |
 | **Photo descriptions** | Date from which Life generates local photo descriptions |
 | **Device names** | Friendly names for your devices |

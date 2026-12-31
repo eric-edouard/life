@@ -47,9 +47,11 @@ struct SearchTab: View {
             .toastsUnderHeader()
             .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) {
                 let kinds = life.search.board.sections.map(\.kind)
-                if !kinds.isEmpty {
+                // Their room from his first letter: what is found on the phone first never slides down under them.
+                if !life.search.query.isEmpty {
                     SearchChips(kinds: kinds, kept: kept.flatMap { kinds.contains($0) ? $0 : nil }) { kept = $0 }
                         .readingWidth()
+                        .heldOutOfSight(kinds.isEmpty)
                 }
             }
             .navigationTitle(GlanceCopy.search)

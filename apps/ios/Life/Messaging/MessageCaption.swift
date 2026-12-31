@@ -27,7 +27,13 @@ struct MessageCaption: View {
                     .accessibilityHint("Shows every version")
             }
             if openVersions != nil, status != nil { Text(verbatim: "·").accessibilityHidden(true) }
-            if let status { Text(status).contentTransition(.opacity).motion(Motion.standard, value: status) }
+            if let status {
+                // One word fades into the next where it stands: resized in place, a long one slides past the edge.
+                ZStack(alignment: isMine ? .trailing : .leading) {
+                    Text(status).stands(as: "caption").id(status).transition(.opacity)
+                }
+                .motion(Motion.standard, value: status)
+            }
         }
         .font(.meta).foregroundStyle(Palette.muted)
         .padding(.horizontal, Metrics.Spacing.s).padding(.top, Metrics.Spacing.optical)

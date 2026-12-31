@@ -106,6 +106,9 @@ const cardTransitionsOf = (c: ChatDraftCard): number[] => {
   if (c.contests && c.at) {
     transitions.push(Date.parse(c.at) + CONTEST_WAIT);
   }
+  if (c.sendAt !== undefined && c.sendAt !== "") {
+    transitions.push(Date.parse(c.sendAt));
+  }
   if (isSendingOf(c)) {
     const end = actEndsAtOf(c);
     if (end !== undefined) {
@@ -122,7 +125,7 @@ const cardsNextTransitionOf = (
 ): number => {
   let until = Number.POSITIVE_INFINITY;
   for (const c of cards) {
-    if (c.draft?.chat && isActiveReply(c)) {
+    if (c.draft?.chat && (isActiveReply(c) || c.state === "scheduled")) {
       for (const next of cardTransitionsOf(c)) {
         if (Number.isFinite(next) && next > time) {
           until = Math.min(until, next);
@@ -179,6 +182,8 @@ export const cardsStampOf = (fold: {
       | "id"
       | "notSent"
       | "remainderOf"
+      | "schedule"
+      | "sendAt"
       | "voided"
     >[]
   >;
@@ -193,7 +198,13 @@ export const cardsStampOf = (fold: {
     visible.push([
       ref,
       list.map((c): string =>
-        JSON.stringify([c.id, c.handEditedAt, sendBlockOf(c)])
+        JSON.stringify([
+          c.id,
+          c.handEditedAt,
+          sendBlockOf(c),
+          c.schedule?.sendAt,
+          c.sendAt,
+        ])
       ),
     ]);
   }

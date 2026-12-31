@@ -126,6 +126,6 @@ data class AgentPage(val id: String) : SettingsPlace {
 
     @Composable
     private fun Stopping(agent: RegisteredAgent, isAsked: Boolean, answer: (Boolean) -> Unit) {
-        if (isAsked) AreYouSure("Stop ${agent.shownName}?", "This agent stops handling work until you start it again.", "Stop", isDestructive = true, answer)
+        if (isAsked) AreYouSure("Stop ${agent.shownName}?", "This agent stops handling work until you start it again.", "Stop", isDestructive = true, answer = answer)
     }
 }

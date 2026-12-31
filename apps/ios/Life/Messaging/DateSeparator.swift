@@ -11,6 +11,7 @@ struct DateSeparator: View {
 
     var body: some View {
         Text("\(day) \(time)").font(.meta).foregroundStyle(Palette.muted)
+            .stands(as: "line: \(day) \(time)")
             .frame(maxWidth: .infinity)
             .padding(.top, Metrics.Spacing.xl).padding(.bottom, Metrics.Spacing.s)
             .accessibilityAddTraits(.isHeader)

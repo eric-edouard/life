@@ -34,6 +34,8 @@ export type LogKind =
   | "requestForOwner.answered"
   | "requestForOwner.asked"
   | "requestForOwner.withdrawn"
+  | "requestForOwner.scheduled"
+  | "requestForOwner.unscheduled"
   | "requestForOwner.draft_edited"
   | "backup.staging-cleanup-failed"
   | "agent-service.arrivals"

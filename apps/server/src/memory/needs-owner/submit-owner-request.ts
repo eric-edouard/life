@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { clock } from "../../core/clock";
+import { clock, iso, MIN } from "../../core/clock";
 import { reportToDeveloper } from "../../core/developer-reporting";
 import { newId } from "../../core/hash";
 import { appendJsonl } from "../../core/jsonl";
@@ -39,7 +39,10 @@ import {
   waitsOf,
 } from "../owner-requests/draft-contest";
 import { effectiveAskAgainAtOf, laterOf } from "../owner-requests/later-time";
-import { FACE_ID_INLINE } from "../owner-requests/owner-request-delivery";
+import {
+  FACE_ID_INLINE,
+  STANDING_SEND,
+} from "../owner-requests/owner-request-delivery";
 import {
   RecentOwnerMailWarning,
   requestShownOf,
@@ -120,7 +123,7 @@ export function withdrawRequestsByLife(
   return inOwnerRequestsTurn(() => {
     const eligible = new Set(
       agentQuestionsNow(now, { includeOwnerComposedMessages: true })
-        .filter(isPendingOrHeld)
+        .filter((d) => isPendingOrHeld(d) || d.state === "scheduled")
         .map((d) => d.id)
     );
     const lines = ids
@@ -194,6 +197,7 @@ function withdrawRequestForOwner(
     const now = explicitNow ?? clock();
     const d = readOpenSubmittedRequest(w.data.withdraw, now, {
       isHeldToo: true,
+      isScheduledToo: isHis,
       isWaitingToo: true,
     });
     // Every registered agent asks as `agent_service`: its own `agent` tells them apart.
@@ -319,6 +323,8 @@ interface Held {
   verifiesOwner: true;
   /** With `verifiesOwner`, asked while his phone's Ask Life shows it inline: held (no push, not in his thread) until this instant. */
   faceIdHeldUntil: string;
+  /** Whether this card of a worker's, as it is stored, is one Life sends at once under his standing permission: its push is then held a minute, in the same append, so no look of the gate comes between. */
+  isStandingSend: (card: Omit<SubmittedRequestForOwner, "state">) => boolean;
 }
 
 /** Whose a card is (the agent service's claim): handed the subject Life will store, the matter it files the card under, the card's id, the asker's own card a merge withdraws and the card's write, which it runs at once inside its own writes (whose card it is, its matter's sources' stamp), or refuses by throwing. */
@@ -508,6 +514,7 @@ async function submitRequestForOwner(
     claim = (_subject, _matter, _id, _replacing, write) => write({}),
     checkAgent = async (): Promise<AgentChecks> => ({}),
     faceIdHeldUntil,
+    isStandingSend,
     mainSession,
     plugin,
     prefer,
@@ -698,37 +705,41 @@ async function submitRequestForOwner(
           now
         )
       : null;
-    const write = (stamps: Pick<SubmittedRequestDetails, "assignment">) =>
+    const write = (stamps: Pick<SubmittedRequestDetails, "assignment">) => {
+      const asked = {
+        ...given,
+        ...(needs ? { needs } : {}),
+        ...stamps,
+        sourceVersions,
+        ...(matter ? { matter: matter.id } : {}),
+        ...(instructions.length > 0 ? { instructions } : {}),
+        ...(contests !== undefined && contests !== "" ? { contests } : {}),
+        ...(draft ? { draft } : {}),
+        ...(plugin ? { plugin } : {}),
+        ...(reviewFiles !== undefined && reviewFiles.length > 0
+          ? { reviewFiles }
+          : {}),
+        ...(sound === undefined ? {} : { sound }),
+        ...(subject !== undefined && subject !== "" ? { subject } : {}),
+        ...(typed ? { origin: "typed" as const } : {}),
+        ...(seenUpTo ? { seenUpTo } : {}),
+        ...(ask.sendAt !== undefined
+          ? { sendAt: new Date(ask.sendAt).toISOString() }
+          : {}),
+        ...(effectiveSince ? { since: effectiveSince } : {}),
+        ...(askAgainAt === null ? {} : { askAgainAt }),
+        asker,
+        at,
+        // In UTC, so deadlines sort as strings (`requestsForOwnerOf`).
+        deadline: deadlineIso,
+        id,
+        kind: "asked" as const,
+        schemaVersion: OWNER_REQUESTS_VERSION as typeof OWNER_REQUESTS_VERSION,
+      };
       appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
         // In the same append as its card.
         ...mergeWithdrawalsOf(merged, id, now, replacing, hisAsk?.yielding),
-        {
-          ...given,
-          ...(needs ? { needs } : {}),
-          ...stamps,
-          sourceVersions,
-          ...(matter ? { matter: matter.id } : {}),
-          ...(instructions.length > 0 ? { instructions } : {}),
-          ...(contests !== undefined && contests !== "" ? { contests } : {}),
-          ...(draft ? { draft } : {}),
-          ...(plugin ? { plugin } : {}),
-          ...(reviewFiles !== undefined && reviewFiles.length > 0
-            ? { reviewFiles }
-            : {}),
-          ...(sound === undefined ? {} : { sound }),
-          ...(subject !== undefined && subject !== "" ? { subject } : {}),
-          ...(typed ? { origin: "typed" as const } : {}),
-          ...(seenUpTo ? { seenUpTo } : {}),
-          ...(effectiveSince ? { since: effectiveSince } : {}),
-          ...(askAgainAt === null ? {} : { askAgainAt }),
-          asker,
-          at,
-          // In UTC, so deadlines sort as strings (`requestsForOwnerOf`).
-          deadline: deadlineIso,
-          id,
-          kind: "asked",
-          schemaVersion: OWNER_REQUESTS_VERSION,
-        },
+        asked,
         // His typed card is never pushed nor in the open requests: delivered silently in its own append, so no reader ever sees it undelivered.
         // So is the main session's card it sends at once on his ask (`silent`): he is in the conversation; and, under
         // his Only what I ask, one that is no agent's of Life (`isUnasked`): it waits quietly in Life.
@@ -738,8 +749,11 @@ async function submitRequestForOwner(
           ? [silentDeliveryOf(id, at)]
           : verifiesOwner && !isAgentsUnderOnlyAsked
             ? [faceIdDeliveryOf(id, at, faceIdHeldUntil)]
-            : revisionDeliveryOf(revised, { agent: ask.agent, id }, now)),
+            : isStandingSend?.(asked) === true
+              ? [holdOf(id, at, STANDING_SEND, iso(clock().getTime() + MIN))]
+              : revisionDeliveryOf(revised, { agent: ask.agent, id }, now)),
       ]);
+    };
     claim(subject, matter?.id, id, claims, write);
     if (version !== undefined) {
       mainSession?.cards.set(version, id);
@@ -804,6 +818,22 @@ const silentDeliveryOf = (id: string, at: string): Delivered => ({
   verdict: "deliver",
 });
 
+/** Card `id`'s delivery at its ask (`at`), its push held by `rule` until `until`. */
+const holdOf = (
+  id: string,
+  at: string,
+  rule: string,
+  until: string
+): Delivered => ({
+  at,
+  id,
+  kind: "delivered",
+  rules: [rule],
+  schemaVersion: OWNER_REQUESTS_VERSION,
+  until,
+  verdict: "hold",
+});
+
 /**
  * A Face ID check `id`'s delivery at its ask (`at`): immediate (pushed), so an agent waiting in-turn is never held by the
  * gate; or, shown inline in his phone's Ask Life, held unseen until `heldUntil` (`request_owner_face_id` delivers it then).
@@ -812,15 +842,17 @@ const faceIdDeliveryOf = (
   id: string,
   at: string,
   heldUntil?: string
-): Delivered => ({
-  at,
-  id,
-  kind: "delivered",
-  schemaVersion: OWNER_REQUESTS_VERSION,
-  ...(heldUntil === undefined
-    ? { rules: ["face id"], verdict: "deliver" as const }
-    : { rules: [FACE_ID_INLINE], until: heldUntil, verdict: "hold" as const }),
-});
+): Delivered =>
+  heldUntil === undefined
+    ? {
+        at,
+        id,
+        kind: "delivered",
+        rules: ["face id"],
+        schemaVersion: OWNER_REQUESTS_VERSION,
+        verdict: "deliver",
+      }
+    : holdOf(id, at, FACE_ID_INLINE, heldUntil);
 
 /** A card's `requestForOwner.asked` line, after the `requestForOwner.withdrawn` lines of the cards it takes the place of. */
 function logAsked(

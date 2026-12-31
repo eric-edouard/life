@@ -51,6 +51,8 @@ import {
   withGoalsRewritten,
   withMayKeep,
 } from "./directory-entry-edits";
+import type { ContactAddition } from "./save-in-contacts";
+import { contactAdditionOf, saveInContacts } from "./save-in-contacts";
 
 export {
   DirectoryEntryChange,
@@ -322,10 +324,16 @@ const inTurn = oneAtATimeAcross(join(LIFE_STATE_DIR, "directory.lock"));
 
 /**
  * Applies one change he asked for in his own words (`said`): validated on a copy of truth/ first, then written,
- * recorded as an owner change (never told-life), and committed in his data repo. Returns what changed; throws, changing nothing, when it is refused.
+ * recorded as an owner change (never told-life), and committed in his data repo; then a person's new phone or mail goes
+ * into his Contacts too (`saveInContacts`), which never undoes or holds the change. Returns what changed; throws,
+ * changing nothing, when it is refused.
  */
-export function changeDirectoryEntry(a: Change) {
-  return inTurn(() => apply(a));
+export async function changeDirectoryEntry(
+  a: Change,
+  save: typeof saveInContacts = saveInContacts
+) {
+  const { added, done } = await inTurn(() => apply(a));
+  return added ? `${done} ${await save(added)}` : done;
 }
 
 /**
@@ -392,20 +400,32 @@ export const UNCHANGED = "Unchanged:";
 /** An empty organizations.yaml: the one list file a directory may not hold yet. */
 const NO_ORGANIZATIONS = "schemaVersion: 1\norganizations: []\n";
 
-async function apply(a: Change) {
+async function apply(
+  a: Change
+): Promise<{ added?: ContactAddition | undefined; done: string }> {
   const truth = join(OWNER_DATA_DIR, "truth");
-  const [path, text] = writeOf(a, (p) => {
+  const read = (p: string) => {
     if (existsSync(join(truth, p))) {
       return readFileSync(join(truth, p), "utf-8");
     }
     return p === "organizations.yaml"
       ? NO_ORGANIZATIONS
       : refuse(`truth/${p} is not there.`);
-  });
+  };
+  const [path, text] = writeOf(a, read);
   // An edit that leaves the file as it is writes nothing and commits nothing: no receipt either.
   if (text !== null && isSameEntries(path, readOr(join(truth, path)), text)) {
-    return `${UNCHANGED} ${whatOf(a)} leaves his directory as it was.`;
+    return {
+      done: `${UNCHANGED} ${whatOf(a)} leaves his directory as it was.`,
+    };
   }
+  const added =
+    path === "people.yaml" && text !== null
+      ? contactAdditionOf(
+          entriesOf(read(path), "people"),
+          entriesOf(text, "people")
+        )
+      : undefined;
   const scratch = mkdtempSync(join(tmpdir(), "life-directory-"));
   try {
     cpSync(truth, join(scratch, "truth"), { recursive: true });
@@ -451,7 +471,10 @@ async function apply(a: Change) {
     // Written is done: git may be busy (the night holds its index); the night's run commits truth/ too.
     committed = false;
   }
-  return committed
-    ? `Done: ${what}.`
-    : `Done: ${what}; committed with the night's run.`;
+  return {
+    added,
+    done: committed
+      ? `Done: ${what}.`
+      : `Done: ${what}; committed with the night's run.`,
+  };
 }
