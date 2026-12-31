@@ -5,13 +5,14 @@ import LifeWire
 import MacLink
 import SwiftUI
 
-/// The sign-ins Life may use: the logins kept on this phone, listed after Face ID and never with a password, and the one
-/// 1Password vault he granted.
-struct SavedLoginsPage: View {
+/// What Life may use for him, on his yes each time: the payment cards kept on this phone (brand, last four digits and
+/// expiry), its logins, listed after Face ID and never with a password, and the one 1Password vault he granted.
+struct VaultPage: View {
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door
     /// Nil until Face ID let him see them.
     @State private var shown: [SavedLogin]?
+    @State private var cards: [SavedCard] = []
     @State private var method = InlineFaceID.Method.passcode
     @State private var status: VaultOnePassword.Status?
     @State private var isReading = true
@@ -23,12 +24,25 @@ struct SavedLoginsPage: View {
 
     var body: some View {
         let count = shown?.count ?? life.savedLogins.list().count
-        SettingsPageScaffold(title: "Saved logins", question: "Which sign-ins can Life use?", ask: .security) {
+        SettingsPageScaffold(
+            title: "Your Vault", question: "On this \(DestinationCopy.device), behind \(behind). You approve each use.",
+            ask: .security
+        ) {
+            if PhoneServices.keepsPaymentCards {
+                SettingsGroupTitle(title: "Cards")
+                ForEach(cards, content: cardRow)
+                SettingsRowButton(
+                    title: "Add a card", detail: "From your password app, or type it",
+                    mark: .plus, id: "vault.addCard",
+                    zooming: { door.open(.addCard, zoom: .from($0)) }
+                )
+            }
+            SettingsGroupTitle(title: "Logins")
             if isPasswordKept { passwordRow }
             // "None yet" would deny the password shown right above it.
             if count == 0, !isPasswordKept {
-                Text("None yet. When a card asks you to sign in, tap Save login there.")
-                    .font(.titleLight).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+                Text("None yet. When Life asks you to sign in somewhere, tap Save login there.")
+                    .font(.line).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             } else if count == 0 {
                 EmptyView()
             } else if let shown {
@@ -43,9 +57,11 @@ struct SavedLoginsPage: View {
                     Button(showWords, action: show).buttonStyle(.pill(.filled))
                 }
             }
-            Button("Import logins") { door.open(.loginSources, zoom: .system) }
-                .buttonStyle(.pill(.quiet))
-                .padding(.top, Metrics.Spacing.s)
+            SettingsRowButton(
+                title: "Bring logins", detail: "Apple Passwords, 1Password, Chrome",
+                mark: .plus, id: "vault.bringLogins",
+                zooming: { door.open(.loginSources, zoom: .from($0)) }
+            )
             if !retainedSessions.isEmpty || sessionsReadError != nil || revokeStatusLine != nil {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                     Text("Signed in on your computer")
@@ -73,18 +89,28 @@ struct SavedLoginsPage: View {
         .task { method = await LifeStore.ownerCheckMethod() }
         // Read again once its sheet is gone: he may have connected it there.
         .task(id: door.isSettingsUncovered) { if door.isSettingsUncovered { await read() } }
-        .onAppear { isPasswordKept = life.isMacPasswordKept }
-        .onChange(of: life.loginImports) { if shown != nil { shown = life.savedLogins.list() } }
+        .onAppear {
+            isPasswordKept = life.isMacPasswordKept
+            cards = life.savedCards.list()
+        }
+        .onChange(of: life.vaultAdditions) {
+            if shown != nil { shown = life.savedLogins.list() }
+            Motion.animate { cards = life.savedCards.list() }
+        }
         .onDisappear { shown = nil }
     }
 
-    private var showWords: String {
+    private var behind: String {
         switch method {
-        case .faceID: "Show with Face ID"
-        case .touchID: "Show with Touch ID"
-        case .opticID: "Show with Optic ID"
-        case .passcode: "Show with your passcode"
+        case .faceID: "Face ID"
+        case .touchID: "Touch ID"
+        case .opticID: "Optic ID"
+        case .passcode: "your passcode"
         }
+    }
+
+    private var showWords: String {
+        "Show with \(behind)"
     }
 
     private var onePassword: String {
@@ -165,12 +191,9 @@ struct SavedLoginsPage: View {
     }
 
     private func deleteKey(_ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Glyph(.close, size: Metrics.Spacing.l).foregroundStyle(Palette.muted)
-                .frame(width: Metrics.tapTarget, height: Metrics.tapTarget).contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
+        Button("Delete", action: action)
+            .buttonStyle(.pill(.quiet, size: .compact))
+            .accessibilityLabel(label)
     }
 
     private func confirmDeletePassword() {
@@ -183,6 +206,31 @@ struct SavedLoginsPage: View {
                 ) {
                     if let link = life.pairedComputer { life.macPassword.forget(link) }
                     isPasswordKept = life.isMacPasswordKept
+                }), zoom: .system)
+    }
+
+    private func cardRow(_ card: SavedCard) -> some View {
+        HStack(spacing: Metrics.Spacing.m) {
+            Glyph(.card, size: 22).foregroundStyle(Palette.fg).frame(width: Metrics.Settings.rowTile)
+                .accessibilityHidden(true)
+            SettingsRowWords(title: card.face.name, detail: card.face.expires, isFlagged: false)
+                .privacySensitive()
+                .frame(maxWidth: .infinity, alignment: .leading)
+            deleteKey("Delete \(card.face.name)") { confirmDelete(card) }
+        }
+        .frame(minHeight: Metrics.Settings.row)
+    }
+
+    private func confirmDelete(_ card: SavedCard) {
+        door.open(
+            .confirm(
+                .init(
+                    title: "Delete this card?",
+                    message: "\(card.face.name). Life can’t pay with it until you add it again.",
+                    action: "Delete", isDestructive: true
+                ) {
+                    life.savedCards.delete(card)
+                    Motion.animate { cards = life.savedCards.list() }
                 }), zoom: .system)
     }
 
@@ -246,7 +294,7 @@ private struct LockedLogins: View {
 
 #if DEBUG
     // This phone's own saved logins never show in a preview: the simulator has none.
-    #Preview("Saved logins, none, unknown 1Password") { PrivacyPreview { SavedLoginsPage() } }
+    #Preview("Your Vault, empty, unknown 1Password") { PrivacyPreview { VaultPage() } }
     #Preview("Saved logins, locked") {
         VStack(spacing: Metrics.Spacing.xl) {
             LockedLogins(count: 1)

@@ -115,10 +115,30 @@ The [push relay](apps/push-relay/WIRE.md) and [web relay](apps/web-relay/WIRE.md
 source and deployment files. [`release_relay`](tools/release-main.sh) labels each image with a commit,
 checks service health and can [restore the prior image and configuration](tools/relay-rollback.sh).
 
-An outside reader can inspect those steps. The label alone cannot prove which code serves a connection.
-There is no public signed record tying the running instance to a verified image digest. That distinction
-is why Life encrypts Live Activity text before it reaches the push relay and routes unopened TLS through
-the web relay. The services still handle metadata and can delay or interrupt delivery.
+Check the [latest Relay proof run](https://github.com/eric-edouard/life/actions/workflows/relay-proof.yml).
+A successful run compares both fleets as reported by Fly with clean Linux builds of that run's commit.
+No successful run means there is no verified comparison. A failed or delayed check can also mean the
+release is behind main. Check the observation times and source revision before relying on an older receipt.
+
+[The verifier](scripts/release/relay_proof.py) fetches images by digest and checks each layer's bytes.
+It compares the base layers, application files and permissions, image startup settings and selected
+machine settings, including the web relay's data mount. It ignores build timestamps. Only a match for
+both services produces a signed JSON receipt. To retrieve it without a GitHub login, substitute the
+successful run's commit for SHA and check the run number in the file against the Actions URL.
+
+```sh
+sha=SHA
+curl -fsS "https://api.github.com/repos/eric-edouard/life/commits/$sha/check-runs?check_name=Relay%20receipt" |
+  jq -ej '.check_runs[0].output.summary | select(type == "string")' > relay-proof.json
+gh attestation verify relay-proof.json --repo eric-edouard/life \
+  --signer-workflow eric-edouard/life/.github/workflows/relay-proof.yml \
+  --source-ref refs/heads/main --source-digest "$sha" --deny-self-hosted-runners
+```
+
+GitHub signs the receipt. This relies on Fly's API and GitHub's runners. It cannot establish which
+machine handled a specific request, what secrets or live volume contents it had, or what changed after
+the observation. Life still encrypts Live Activity text before sending and routes unopened TLS through
+the web relay. The services can see metadata and can delay or interrupt delivery.
 
 ## Where the data is
 
@@ -564,6 +584,12 @@ typed words or a tap, and only after his "Are you sure?"; his keys and sign-ins 
 Mac only, never through Ask Life or a phone field (exceptions: a card's site sign-in from his phone's own sign-in form, the logins he saves from it on his phone, and his computer's password for an admin command he approves on his phone, below; signing in to an AI account or Google from his phone, below). The voice server (`apps/voice-server`), its own process, keeps its own in
 [docs/voice/SECURITY.md](docs/voice/SECURITY.md).
 
+- The [relay verification workflow](.github/workflows/relay-proof.yml) runs on GitHub, independently of
+  installed apps. It sends a read-only credential, relay names and image references to Fly
+  (`api.machines.dev` and `registry.fly.io`). It publishes timestamps, machine counts, image digests,
+  comparison hashes and run details on GitHub. It reads no user memory. Maintainers can disable
+  the workflow and remove its environment secret. No user setup is required.
+
 - The owner chooses the address in the chat plugin he installed. Life reads its public list of models and, with the plugin key alone, what is left on that key (`/credits`, only while the side chat is open, at most once a minute and after each reply). When the owner sends a message, the host receives the plugin key, model, owner name, chat history, fixed request fields, attached pictures (on models that accept them), the text of attached text and PDF files, their file names, and the local path T3 adds for each attachment, which names the computer's user folder. The first message can include recent Ask Life exchanges. Situation sharing adds the current situation and later changes. Access to Life turns on situation sharing and lets the model request Life lookups and receive their results. Disable the plugin to stop requests.
 - To Google (`generativelanguage.googleapis.com`), only when the owner added his Google key in Settings → Live voice and talks with Gemini (or plays a voice sample there): microphone audio, the voice prompt (`prompts/live-voice.v4.md`), the last Life chat exchanges (up to 6, whole, within 20,000 characters), what is asked, answered or posted in the Life chat during that conversation, up to 5 names a person, organization or project name said aloud sounds like, when the voice looks that name up (`lookUpNameForVoice`: never a list of his contacts, never someone he hid), and Life's answers. The key goes with each conversation, and once alone as he adds it, to check it works; it stays in a private file on his computer (`live-voice-keys.json`) and no app reads it back. An exchange about a person, chat or matter he hid stays out, his own asks included (`isForProvider`, `readLifeConversation`); his situation and what is on his screen never go. Nothing else is sent before a conversation starts or after it ends; Life stores no audio and logs no words or sound. Off until he adds a key; off again by choosing Off or removing the key there.
 - To OpenAI (`api.openai.com`), only when the owner added his OpenAI key in Settings → Live voice and talks with ChatGPT (or plays a voice sample there): microphone audio, the voice prompt (`prompts/live-voice.v4.md`), the last Life chat exchanges (up to 6, whole, within 20,000 characters), what is asked, answered or posted in the Life chat during that conversation, up to 5 names a person, organization or project name said aloud sounds like, when the voice looks that name up (`lookUpNameForVoice`: never a list of his contacts, never someone he hid), and Life's answers. The key goes with each conversation, and once alone as he adds it, to check it works; it stays in a private file on his computer (`live-voice-keys.json`) and no app reads it back. An exchange about a person, chat or matter he hid stays out, his own asks included (`isForProvider`, `readLifeConversation`); his situation and what is on his screen never go. Nothing else is sent before a conversation starts or after it ends; Life stores no audio and logs no words or sound. Off until he adds a key; off again by choosing Off or removing the key there.
@@ -639,6 +665,12 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   the network. It can still link or send its visitor to another site, as any web page can. After publishing, Life opens
   the link once from this Mac to check it answers. Off: ask Life to take the page down (its link never works again), or
   turn the connector off (every page).
+- Nothing of a payment card (his "cards in the vault too" of 31 Dec 2026). A card he types, or that his password app sends
+  on his tap, stays on that phone: on iPhone in the Keychain (`SavedCards`: this device only, Face ID or the passcode on
+  every read), on Android sealed under the saved logins' Keystore key (`SavedLogins`). Without his check the app shows its
+  brand, last four digits and expiry alone. Its security code is kept only when he typed it or the app sent it, a PIN
+  never. No code reads a whole card yet, so none reaches his computer, an agent, a model, a log or a backup. Off: Delete
+  in Settings → Security → Your Vault.
 - An admin command (`host/acts/`, the Vault plan's section 4, his yes of 23 Dec 2026). His computer's password goes from
   his phone's app to his computer alone, on his tap, in `POST /admin/run` (`host/http/admin-routes.ts`: the `phone`
   claim and the Mac link, both checked before the body is read; never the web address, an agent, the main session or a
@@ -646,7 +678,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   as administrator. The password is written only to sudo's stdin after sudo printed that run's own random prompt
   (`run-admin-command.ts`), and reaches no worker, model, log, card, event or file on the computer. His phone keeps it in
   its Keychain only once macOS accepted it: this device only, behind the Touch ID or Face ID enrolled then, never synced, deleted
-  when refused, on his Delete in Saved logins, on Unlock's Turn off, and on Forget on that phone or pairing again
+  when refused, on his Delete in Your Vault, on Unlock's Turn off, and on Forget on that phone or pairing again
   (`MacPassword`; removing the phone at the computer does not delete it; Unlock from
   iPhone keeps its typed password in this same item before macOS has checked it). The command and the last of its output
   are kept on the card and reach the asking worker's AI provider. **This is not a sandbox:** code already running as his
@@ -1479,7 +1511,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   Life's backups and exports and of Time Machine. Its cookies are not encrypted with the login Keychain, so any program
   running as him could copy them and use the site as him: the same boundary as Life's other keys. Files read go to
   `LIFE_STATE_DIR/sign-in-files/<profile>/`, deleted after 30 minutes, at a sign-out and at the gateway's start. Off: leave
-  the switch off; sign out in Settings → Security → Saved logins, or undo the card, which wipes the profile. It doesn't
+  the switch off; sign out in Settings → Security → Your Vault, or undo the card, which wipes the profile. It doesn't
   end the session at the website. Disconnecting 1Password doesn't sign out a kept sign-in.
 - Local messaging sign-in (`POST /network/sign-in`) is served only on `LOCAL_PORT` (`127.0.0.1`), gated by `Host`
   validation, no-`Origin` rejection, and `LIFE_STATE_DIR/local.key`, and only signs in a network that is signed out or

@@ -26,7 +26,14 @@ nonisolated func readBoundedImportFile(at url: URL) throws -> Data {
     return try handle.read(upToCount: LoginImport.maxBytes + 1) ?? Data()
 }
 
-/// One import, from the moment logins arrive to what was saved. Nothing is written before he taps Save.
+/// "2 logins and 1 card", leaving out what there is none of.
+func loginsAndCards(_ logins: Int, _ cards: Int) -> String {
+    let parts = [(logins, "login"), (cards, "card")].filter { $0.0 > 0 }
+        .map { "\($0.0) \($0.1)\($0.0 == 1 ? "" : "s")" }
+    return parts.isEmpty ? "0 logins" : parts.joined(separator: " and ")
+}
+
+/// One import, from the moment logins and cards arrive to what was saved. Nothing is written before he taps Save.
 @MainActor @Observable final class LoginImportRun {
     enum Origin {
         /// Another app sent them: iOS's token reads them once.
@@ -38,13 +45,14 @@ nonisolated func readBoundedImportFile(at url: URL) throws -> Data {
         case reading
         case review(ImportParseResult)
         case failed(String)
-        case done(ImportBatchResult)
+        case done(logins: ImportBatchResult, cards: ImportBatchResult)
     }
 
     let origin: Origin
     private(set) var stage = Stage.reading
     private(set) var isSaving = false
     var selected: Set<String> = []
+    var selectedCards: Set<PaymentCard.Face> = []
     private var hasBegun = false
 
     init(_ origin: Origin) { self.origin = origin }
@@ -60,32 +68,40 @@ nonisolated func readBoundedImportFile(at url: URL) throws -> Data {
             case .transfer(let token): parsed = try await readLoginTransfer(token)
             case .file(let url): parsed = try await Self.parse(url)
             }
-            if parsed.candidates.isEmpty {
+            if parsed.candidates.isEmpty, parsed.cards.isEmpty {
                 stage = .failed(
                     isFile
                         ? parsed.truncated
                             ? "That file is too large to import." : "No website logins were found in that file."
-                        : "None of what arrived was a website login.")
+                        : "None of what arrived was a website login or a valid card.")
                 return
             }
             // He picked them in the other app a moment ago; a file holds whatever it holds.
-            if !isFile { selected = Set(parsed.candidates.map(\.id)) }
+            if !isFile {
+                selected = Set(parsed.candidates.map(\.id))
+                selectedCards = Set(parsed.cards.map(\.face))
+            }
             stage = .review(parsed)
         } catch {
             stage = .failed(
                 isFile
-                    ? "Life couldn’t read that file." : "The logins didn’t arrive. Send them from the other app again.")
+                    ? "Life couldn’t read that file." : "Nothing arrived. Send them from the other app again.")
         }
     }
 
-    func save(into store: SavedLogins) async {
+    func save(into logins: SavedLogins, _ cards: SavedCards) async {
         guard case .review(let parsed) = stage, !isSaving else { return }
         isSaving = true
-        let outcome = await store.importBatch(
+        let savedLogins = await logins.importBatch(
             parsed.candidates.filter { selected.contains($0.id) },
             reason: "Save imported logins on this \(DestinationCopy.device)")
+        let picked = parsed.cards.filter { selectedCards.contains($0.face) }
+        // Adding a card asks no Face ID of its own: his Cancel on the logins' stops the cards too.
+        let savedCards =
+            savedLogins.failed == 0
+            ? cards.add(picked) : ImportBatchResult(saved: 0, updated: 0, skipped: 0, failed: picked.count)
         isSaving = false
-        stage = .done(outcome)
+        stage = .done(logins: savedLogins, cards: savedCards)
     }
 
     @concurrent nonisolated private static func parse(_ url: URL) async throws -> ImportParseResult {
@@ -94,26 +110,34 @@ nonisolated func readBoundedImportFile(at url: URL) throws -> Data {
 }
 
 /// What an import did, in words.
-func loginImportSummary(_ outcome: ImportBatchResult, isFile: Bool, device: String) -> (title: String, detail: String) {
-    let written = outcome.saved + outcome.updated
+func loginImportSummary(_ logins: ImportBatchResult, _ cards: ImportBatchResult, isFile: Bool, device: String) -> (
+    title: String, detail: String
+) {
+    let written = logins.saved + logins.updated + cards.saved
+    let (skipped, failed) = (logins.skipped + cards.skipped, logins.failed + cards.failed)
     let title =
-        switch (written, outcome.failed) {
-        case (0, 0): outcome.skipped == 1 ? "Life already has this login" : "Life already has them"
+        switch (written, failed) {
+        case (0, 0):
+            skipped == 1 ? "Life already has this \(cards.skipped == 1 ? "card" : "login")" : "Life already has them"
         case (0, _): "Nothing was saved"
-        case (1, _): "1 login saved on this \(device)"
-        default: "\(written) logins saved on this \(device)"
+        default: "\(loginsAndCards(logins.saved + logins.updated, cards.saved)) saved on this \(device)"
         }
     var parts: [String] = []
-    if written > 0 { parts.append("Life hasn’t signed in anywhere. It asks you first.") }
-    if outcome.updated > 0 {
-        parts.append(outcome.updated == 1 ? "1 had a newer password." : "\(outcome.updated) had a newer password.")
-    }
-    if outcome.skipped > 0, written > 0 {
-        parts.append(outcome.skipped == 1 ? "1 was already here." : "\(outcome.skipped) were already here.")
-    }
-    if outcome.failed > 0 {
+    if written > 0 {
         parts.append(
-            "\(outcome.failed) couldn’t be saved."
+            cards.saved == 0
+                ? "Life hasn’t signed in anywhere. It asks you first."
+                : "Life hasn’t used any of it. It asks you first.")
+    }
+    if logins.updated > 0 {
+        parts.append(logins.updated == 1 ? "1 had a newer password." : "\(logins.updated) had a newer password.")
+    }
+    if skipped > 0, written > 0 {
+        parts.append(skipped == 1 ? "1 was already here." : "\(skipped) were already here.")
+    }
+    if failed > 0 {
+        parts.append(
+            "\(failed) couldn’t be saved."
                 + (written == 0 ? " Check that a passcode is set on this \(device)." : ""))
     }
     if isFile { parts.append("Delete the file now: anyone who opens it can read your passwords.") }

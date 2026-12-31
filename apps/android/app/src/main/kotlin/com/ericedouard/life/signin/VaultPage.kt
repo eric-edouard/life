@@ -36,6 +36,7 @@ import com.ericedouard.life.settings.SettingsArea
 import com.ericedouard.life.settings.SettingsAsk
 import com.ericedouard.life.settings.SettingsColumn
 import com.ericedouard.life.settings.SettingsHeading
+import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.fieldColors
 import com.ericedouard.life.settings.inset
@@ -47,15 +48,13 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
-/** The sign-ins Life may use: the logins kept on this phone, listed after his check and never with a password, and the one
- * 1Password vault he granted. */
+/** What Life may use for him, on his yes each time: the payment cards kept on this phone, its logins, listed after his check
+ * and never with a password, and the one 1Password vault he granted. */
 @Composable
-internal fun SavedLoginsPage(app: App) = PageFrame(app, "Saved logins", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Security)) }) { padding ->
+internal fun VaultPage(app: App) = PageFrame(app, "Your Vault", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Security)) }) { padding ->
     SettingsColumn(padding) {
-        Said("Which sign-ins can Life use?", isLarge = true)
-        var hasComputerPassword by remember { mutableStateOf(false) }
-        ComputerPasswordPart(app) { hasComputerPassword = it }
-        SavedOnPhonePart(app, hasComputerPassword)
+        Said("On this phone, behind your screen lock. You approve each use.", isLarge = true)
+        SavedOnPhonePart(app)
         RetainedSessionsPart(app)
         OnePasswordPart(app)
     }
@@ -97,11 +96,13 @@ private fun ComputerPasswordPart(app: App, onKeptChanged: (Boolean) -> Unit) {
 }
 
 @Composable
-private fun SavedOnPhonePart(app: App, hasComputerPassword: Boolean) {
+private fun SavedOnPhonePart(app: App) {
     val saved = app.store.savedLogins
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var count by remember { mutableStateOf<Int?>(null) }
+    var cards by remember { mutableStateOf<List<SavedCard>>(emptyList()) }
+    var hasComputerPassword by remember { mutableStateOf(false) }
     /** Null until his check let him see them. */
     var shown by remember { mutableStateOf<List<SavedLogin>?>(null) }
     var toDelete by remember { mutableStateOf<SavedLogin?>(null) }
@@ -109,12 +110,22 @@ private fun SavedOnPhonePart(app: App, hasComputerPassword: Boolean) {
     var importStatus by remember { mutableStateOf<String?>(null) }
 
     suspend fun read() {
+        cards = saved.cards()
         val logins = saved.list()
         count = logins.size
         if (shown != null) shown = logins
     }
 
+    val startImport = rememberLoginImport(saved, onProblem = { importStatus = it }) { outcome, isFile ->
+        val (title, detail) = loginImportSummary(outcome, isFile)
+        importStatus = "$title. $detail".trim()
+        scope.launch { read() }
+    }
+
     WhileInFront { read() }
+    CardsPart(saved, cards, bringFromApp = startImport, reread = ::read)
+    SettingsHeading("Logins")
+    ComputerPasswordPart(app) { hasComputerPassword = it }
     PlainRow(
         "Saved on this phone",
         when (val number = count) {
@@ -122,7 +133,7 @@ private fun SavedOnPhonePart(app: App, hasComputerPassword: Boolean) {
             0 -> when {
                 saved.wereLost -> SavedLogins.LOST
                 hasComputerPassword -> null
-                else -> "None yet. Sign in on a card, then tap Save login. It needs a screen lock on this phone."
+                else -> "None yet. When Life asks you to sign in somewhere, tap Save login there. It needs a screen lock on this phone."
             }
             1 -> "1 login"
             else -> "$number logins"
@@ -155,12 +166,7 @@ private fun SavedOnPhonePart(app: App, hasComputerPassword: Boolean) {
             }
         }
     }
-    val startImport = rememberLoginImport(saved, onProblem = { importStatus = it }) { outcome, isFile ->
-        val (title, detail) = loginImportSummary(outcome, isFile)
-        importStatus = "$title. $detail".trim()
-        scope.launch { read() }
-    }
-    Pill("Import logins", primary = false, Modifier.inset.padding(vertical = 4.dp), onClick = startImport)
+    SettingsRow("Bring logins", "From your password app", open = startImport)
     importStatus?.let { Said(it) }
 }
 

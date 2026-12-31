@@ -77,6 +77,9 @@ struct CardFullScreenView: View {
     @State private var isConfirmingUndo = false
     /// The option his tap answered (`AnswerPills.later` for Later): its pill spins, then settles.
     @State private var tapped: String?
+    /// The answers already given when this page opened, those waiting for his computer among them: they never send him
+    /// back (`autoReturnToken`).
+    @State private var answersBeforeOpening: [AnswerRequest]?
     @State private var rated: Reaction?
     @State private var isRatingClosed = false
     @State private var earlierDraft: String?
@@ -176,6 +179,10 @@ struct CardFullScreenView: View {
             askShell
                 .onAppear {
                     resignKeyboard()
+                    if answersBeforeOpening == nil {
+                        answersBeforeOpening =
+                            life.runs.cardAnswers.values.map(\.request) + cards.queued.entries.map(\.request)
+                    }
                     let isCard: Bool =
                         if case .evidence = presentation.kind { false } else { true }
                     cards.registerOpenedAsk(id: presentation.id, isCard: isCard)
@@ -245,10 +252,12 @@ struct CardFullScreenView: View {
     }
 
     /// Non-nil once the user's answer or outgoing send is confirmed done: drives the 1-second settle -> auto-return.
-    /// Reads the one shared `cardAnswer` fact so reopened pages and remainder sends auto-return cleanly.
+    /// Reads the one shared `cardAnswer` fact, so words sent from the composer and remainder sends go back too. A card he
+    /// opened again once answered stays open until he leaves it.
     private var autoReturnToken: String? {
         guard let ask, !isConfirmingUndo, !isEditingThisDraft else { return nil }
         let answer = life.runs.cardAnswer(on: ask.ref, version: ask.requestForOwner?.cardVersion)
+            .flatMap { answersBeforeOpening?.contains($0.request) == false ? $0 : nil }
         let answerOption =
             answer.flatMap { a in
                 a.request.options.isEmpty && a.request.note != nil ? AppPillID.somethingElse : a.request.options.first

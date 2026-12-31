@@ -130,6 +130,38 @@ import XCTest
         vanishes(remSend, "page auto-returns after remainder finishes", within: 10)
     }
 
+    /// The owner, 31 Dec 2026: the page goes back by itself right after his answer, but a card he opens again afterwards
+    /// stays open until he leaves it.
+    internal func testAnsweredCardOpenedAgainStaysOpen() throws {
+        executionTimeAllowance = 120
+        launch("AT1Plain", extraArguments: Self.localeArgs + ["-appearance", "Light"])
+        waitForThreadAndOpen(Self.plainRef, label: "reopen")
+        let confirm = element(AID.askAnswer(Self.plainRef, "confirm"))
+        appears(confirm, "Confirm button")
+        // Life's reads say it is answered by the time the answer lands, as they do after a real one. A read that still had
+        // it open would drop the answer the app keeps, and hide the fault.
+        holdSlowAnswers()
+        confirm.tap()
+        step(1)
+        letSlowAnswersLand()
+        vanishes(back, "the page goes back after the answer", within: 10)
+
+        // By its row, as he does: a link may start the app afresh, and the answer it keeps would be gone.
+        let row = element(AID.askRow(Self.plainRef))
+        appears(row, "the answered card's row")
+        poll("the row, under his finger") { row.isHittable }
+        row.tap()
+        appears(back, "the answered card, opened again")
+        // Three times the second the page waits after an answer.
+        Thread.sleep(forTimeInterval: 3)
+        XCTAssertTrue(back.exists, "an answered card he opened again stays open")
+        if let outDir {
+            try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+            try saveShot("\(shotPrefix)-light-answered-reopened", into: outDir)
+        }
+        goBack("the answered card")
+    }
+
     /// Measures button frame and description-to-button gap across rest, "Still working", green, and failed,
     /// and verifies original option labels return on failure without turning into "Try again".
     internal func testPlainRequestFrameAndGapStayConstantAcrossStates() throws {

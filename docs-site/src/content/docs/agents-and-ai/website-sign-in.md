@@ -9,7 +9,7 @@ code:
   - apps/ios/Kit/Sources/MacLink/LoginImport.swift
   - apps/ios/Life/LoginImport/**
   - apps/ios/LoginImport/**
-  - apps/ios/Life/Settings/Areas/SavedLoginsPage.swift
+  - apps/ios/Life/Settings/Areas/VaultPage.swift
   - apps/android/app/src/main/kotlin/com/ericedouard/life/signin/**
 ---
 
@@ -18,7 +18,7 @@ When an agent needs a signed-in website, it first uses access it already has on 
 ## How sign-in works
 
 1. An agent requests sign-in for one HTTPS site.
-2. In your phone or Mac app, fill the form, pick from **Saved logins**, or pick a matching 1Password item.
+2. In your phone or Mac app, fill the form, pick a login saved in **Your Vault**, or pick a matching 1Password item. With no login for that site, tap **Bring it from your password app**.
 3. Life opens the browser in a fresh temporary profile, verifies the site's HTTPS address, and fills your credentials directly.
 4. If the site asks for a two-factor code, Life asks you and enters it the same way.
 5. Once signed in, the agent can read pages on that site, or click and type if you approved an interactive card. The session closes after up to 30 minutes, or sooner if you tap Undo, unless you chose to stay signed in.
@@ -29,33 +29,34 @@ Declining a card blocks further sign-in cards for that site on that task.
 
 **Stay signed in on your computer** on the card is off by default. With it on, Life keeps the site's session on your computer, and any agent with full access can read that site again later without asking you. Agents can only open pages and save files this way. Clicking and typing still need an interactive card.
 
-The kept session lasts until the site ends it, you undo the card, or you sign out in **Settings**, **Security**, **Saved logins**, under **Signed in on your computer**. Signing out deletes the session from your computer. It does not end the session on the website.
+The kept session lasts until the site ends it, you undo the card, or you sign out in **Settings**, **Security**, **Your Vault**, under **Signed in on your computer**. Signing out deletes the session from your computer. It does not end the session on the website.
 
-## Saved logins and 1Password
+## Your Vault
 
-Manage logins in **Settings**, **Security**, **Saved logins**:
+Manage logins and payment cards in **Settings**, **Security**, **Your Vault**:
 
-- Device saved logins stay on your phone (iPhone Keychain or Android Keystore) and require biometrics or your screen lock.
-- Bring logins from another password app during setup or with **Import logins**. See [Bring your logins](#bring-your-logins).
+- Saved logins stay on your phone (iPhone Keychain or Android Keystore) and require biometrics or your screen lock.
+- Payment cards are kept the same way. Tap **Add a card** to type one or bring it from your password app. The page shows only its brand, last four digits and expiry. Life does not pay with a saved card yet. The Mac app keeps no payment cards.
+- Bring logins from another password app during setup or with **Bring logins**. See [Bring your logins](#bring-your-logins).
 - To use 1Password, connect a read-only service account token for one vault. This needs the 1Password CLI (version 2.18 or newer) on your computer. Disconnecting deletes the token and closes active 1Password sign-in sessions. A session you chose to keep stays until you sign out of it.
 
 ## Bring your logins
 
-- iPhone: pick Apple Passwords, 1Password or Google Chrome. Life opens that app and shows each tap in a small floating window. The app then sends the logins straight to Life, with no file.
-- Android: tap **Choose the app** in setup, or **Import logins** in Settings, and pick your password app from Android's list.
+- iPhone: pick Apple Passwords, 1Password or Google Chrome. Life opens that app and shows each tap in a small floating window. The app then sends the logins, and any payment cards you pick, straight to Life, with no file.
+- Android: tap **Choose the app** in setup, or **Bring logins** in Settings, and pick your password app from Android's list.
 - Any other app, and the Mac app: export a CSV file and choose it in Life. Life shows how. Anyone who opens that file can read your passwords, so delete it afterwards.
 
-You see which logins arrived, never their passwords, and Life keeps only the ones you save. If the same login arrives twice or is already in Life, the password changed most recently wins. Without dates, Life keeps the one it has.
+You see which logins and cards arrived, never their passwords or card numbers, and Life keeps only the ones you save. If the same login arrives twice or is already in Life, the password changed most recently wins. Without dates, Life keeps the one it has.
 
-Life takes website logins on HTTPS sites, up to 2,000 at a time. Passkeys, verification codes, cards and notes stay behind. Everything happens on your phone: passwords are not sent to your computer until you approve a sign-in card.
+Life takes website logins on HTTPS sites, up to 2,000 at a time. It also takes payment cards that have not expired, when the other app sends them. A CSV file holds no cards. Passkeys, verification codes, card PINs and notes stay behind. Everything happens on your phone: passwords are not sent to your computer until you approve a sign-in card.
 
 ## Privacy and security
 
 - Reads: The card's URL, credentials or code you submit, and same-site pages the agent reads.
-- Stored: Passwords are not saved on your computer, and the temporary browser profile is deleted on close. If you stay signed in, the site's cookies stay on your computer, outside Life's backups and Time Machine. A 1Password token stays on your computer outside backups. Saved logins stay on your phone. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
+- Stored: Passwords are not saved on your computer, and the temporary browser profile is deleted on close. If you stay signed in, the site's cookies stay on your computer, outside Life's backups and Time Machine. A 1Password token stays on your computer outside backups. Saved logins and payment cards stay on your phone. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
 - Leaves your computer: Life enters your credentials only on the site named on the card. If 1Password is connected, your computer contacts 1Password for that vault.
 - Who approves: You, in the Life app. Connected assistants cannot approve website sign-in.
-- Turn it off: Decline a card, tap Undo to close the browser, sign out of a kept session, or remove logins and disconnect 1Password in **Settings**, **Security**, **Saved logins**.
+- Turn it off: Decline a card, tap Undo to close the browser, sign out of a kept session, or remove logins and disconnect 1Password in **Settings**, **Security**, **Your Vault**.
 - Limits: The browser cannot open other sites, but the site's own scripts can still send information to other services in the background. Sign in only on sites you trust. Malware running as your user can access host processes and the cookies of a kept session.
 
 Next: [Publish a web page](publish-a-web-page.md).
