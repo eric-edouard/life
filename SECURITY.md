@@ -77,8 +77,7 @@ separate controls. See [What leaves the Mac](#what-leaves-the-mac).
 
 With OpenRouter, the model picker suggests a zero-retention alternative when available. Life checks
 the model host’s reported policy and any required acceptance again before sending. If the policy changes,
-Life can pause the model and ask again. OpenRouter and the host process the request even with zero
-retention. Life cannot verify what a provider stores internally. [Isolated](#agents) limits computer access.
+Life can pause the model and ask again. Under [OpenRouter’s zero data retention policy](https://openrouter.ai/docs/guides/features/zdr), OpenRouter and the model host process your request. Prompts and replies aren’t normally stored afterward. OpenRouter may keep content flagged as possible child sexual abuse material for review, reporting or legal preservation. Life cannot verify what a provider stores internally. [Isolated](#agents) limits computer access.
 
 Model calls that read his data run with no tools and no instruction files, and return JSON checked by schemas, with
 every quote checked against its source. The text goes to the provider the owner chose (his subscriptions, or

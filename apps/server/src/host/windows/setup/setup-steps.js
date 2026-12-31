@@ -761,7 +761,7 @@ export function createStepsUI(ctx) {
     const codex = codexControls(S);
     const privacy =
       selected === "openrouter" || selected === "both"
-        ? `<div class="priv">OpenRouter models keep nothing you send, unless marked. Life caps your key at $20 a month; change it on OpenRouter any time.</div>`
+        ? `<div class="priv">On OpenRouter, what you send isn’t normally stored unless the model is marked. Life caps your key at $20 a month; change it on OpenRouter any time.</div>`
         : "";
     const deferredAccess =
       app?.started === true && settings?.aiDeferred === true

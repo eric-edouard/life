@@ -41,7 +41,7 @@ internal struct AIMemoryControls: View {
             }
             if showsOpenRouterPrivacy {
                 PrivacyLine(
-                    "OpenRouter models keep nothing you send, unless marked. Life caps your key at $20; change it on OpenRouter any time."
+                    "On OpenRouter, what you send isn’t normally stored unless the model is marked. Life caps your key at $20; change it on OpenRouter any time."
                 )
             }
         }

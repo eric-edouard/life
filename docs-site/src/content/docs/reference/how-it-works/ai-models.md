@@ -74,7 +74,7 @@ The default is Claude at the lightest level. Memory work on a subscription adds 
 
    On a subscription, one setting covers almost all memory work. “Economy” is the default: Haiku with Claude, or GPT-6.1 Sol at low effort with Codex. “Balanced” means Sonnet or medium effort, “High” means Opus or high effort.
 
-   OpenRouter defaults to DeepSeek V4.1 Flash on hosts listed as keeping no data. The owner can choose another model that supports images and reasoning and has enough context. Life marks models that may keep a copy. Life uses low reasoning effort for facts and episodes and high effort for pages. In a test, low effort produced about as many correct facts and half as many wrong ones as high effort.
+   OpenRouter defaults to DeepSeek V4.1 Flash on hosts listed as having no routine storage. The owner can choose another model that supports images and reasoning and has enough context. Life marks models that may keep a copy. Life uses low reasoning effort for facts and episodes and high effort for pages. In a test, low effort produced about as many correct facts and half as many wrong ones as high effort.
 
    Finding the end of a “Hey Life” request always uses the fastest level. The model that grades Life's tests has its own fixed level, so that results stay comparable.
 
@@ -94,11 +94,11 @@ The default is Claude at the lightest level. Memory work on a subscription adds 
 
    The next host always belongs to the same service.
 
-7. **OpenRouter** (Outside service): openrouter.ai passes the call to one named host. With the default model, the host keeps nothing.
+7. **OpenRouter** (Outside service): openrouter.ai passes the call to one named host. The default model uses hosts listed for zero retention.
 
-   OpenRouter receives the instructions, the text and the images, and passes them to the host. Every request refuses the collection of data. If OpenRouter lists hosts of the model that keep nothing, Life uses only those and demands zero data retention. Life relies on that list; it cannot look inside a host.
+   OpenRouter receives the instructions, the text and the images, and passes them to the host. Life asks hosts to decline data collection. When OpenRouter lists hosts for that model with no routine storage, Life uses only those hosts and requests zero data retention. Life relies on that list. See [what zero retention covers and its exception](../../privacy-and-security/what-leaves-your-computer.md).
 
-   A model without such a host may keep a copy. It receives nothing until the owner chooses it in the app, where it is marked. If a chosen model stops keeping nothing, Life pauses it and the owner keeps it or chooses another.
+   A model without such a host may keep a copy. It receives nothing until the owner chooses it in the app, where it is marked. If a chosen model loses its zero-retention hosts, Life pauses it and the owner keeps it or chooses another.
 
    Life reads OpenRouter's public list again after one hour. Without the list, only the default model runs, on fixed hosts: DeepInfra and Morph, or Modal and Fireworks first for “Fastest”. Reading the list sends no key and no personal data.
 
@@ -124,7 +124,7 @@ The default is Claude at the lightest level. Memory work on a subscription adds 
 
    Anthropic receives the instructions, the text and the images of each call. Claude Code also sends its own usage statistics.
 
-   What Anthropic keeps, and for how long, follows from the owner's agreement with Anthropic. Life cannot set it for a subscription and makes no promise about it. This is a difference from OpenRouter, where a request can demand that nothing is kept when the model has a host that offers it.
+   What Anthropic keeps, and for how long, follows from the owner's agreement with Anthropic. Life cannot set it for a subscription and makes no promise about it. This is a difference from OpenRouter, where Life can request zero retention when the model has a host that offers it.
 
 - **Codex** (Outside service): OpenAI (chatgpt.com) receives the calls through the Codex program, on the owner's ChatGPT subscription.
 
@@ -146,7 +146,7 @@ The default is Claude at the lightest level. Memory work on a subscription adds 
 
    The files of these two models come from Hugging Face, which sees only the download. Life compares each file with a fixed fingerprint before use.
 
-   Cloud speech is off by default. If the owner turns it on, the sound goes to Microsoft's MAI model on Azure through OpenRouter, with the demand to keep nothing. That can be only the parts in a language Parakeet does not know, or everything. See [Recording transcription](transcription.md).
+   Cloud speech is off by default. If the owner turns it on, the sound goes to Microsoft's MAI model on Azure through OpenRouter, with zero retention required. That can be only the parts in a language Parakeet does not know, or everything. See [Recording transcription](transcription.md).
 
 Privacy and security: [AI models and spending](../../agents-and-ai/ai-models-and-spending.md#privacy-and-security).
 

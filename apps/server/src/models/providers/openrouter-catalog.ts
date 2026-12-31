@@ -489,7 +489,7 @@ export const retentionLabel = ({
   name,
   retention,
 }: Pick<OpenRouterCatalogModel, "name" | "retention">) =>
-  `${name} · ${retention === "nothing" ? "Keeps no data" : retention === "unknown" ? "Couldn't check" : "May keep a copy"}`;
+  `${name} · ${retention === "nothing" ? "Not normally stored" : retention === "unknown" ? "Couldn't check" : "May keep a copy"}`;
 
 export const providerOfHosts = (hosts: string[], keepsNothing = true) => ({
   allow_fallbacks: false,

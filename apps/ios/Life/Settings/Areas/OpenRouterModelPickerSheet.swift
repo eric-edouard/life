@@ -5,7 +5,7 @@ import LifeWire
 import SwiftUI
 
 /// Searchable OpenRouter model picker presented via `OutsideThread` (`AISheet.openRouterModel`).
-/// Models that keep nothing come first in each group; models that may keep a copy are marked clearly
+/// Models that report no routine storage come first in each group; models that may keep a copy are marked clearly
 /// and show a calm retention picture plus one gentle zero-retention alternative.
 struct OpenRouterModelPickerSheet: View {
     enum Job {
@@ -96,7 +96,7 @@ struct OpenRouterModelPickerSheet: View {
                 )
             } else {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                    Text("Models keep nothing you send, unless marked.")
+                    Text("What you send isn’t normally stored unless the model is marked.")
                         .font(.body15).foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
                     searchField
@@ -274,7 +274,7 @@ struct OpenRouterModelPickerSheet: View {
     }
 }
 
-/// One model row in the list or in "Also strong, keeps nothing".
+/// One model row in the list or in "Also strong, not normally stored".
 private struct OpenRouterModelRow: View {
     let model: OpenRouterPickerModel
     let subtitle: String?
@@ -385,7 +385,7 @@ private struct OpenRouterModelDetailView: View {
 
             if let alternative {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                    Text("Also strong, keeps nothing").font(.lineStrong).foregroundStyle(Palette.muted)
+                    Text("Also strong, not normally stored").font(.lineStrong).foregroundStyle(Palette.muted)
                     Button {
                         onSelectAlternative(alternative)
                     } label: {
@@ -451,7 +451,7 @@ private struct OpenRouterModelDetailView: View {
     }
 }
 
-/// "While it works" vs "After it answers": the two made-up lines fade when nothing is kept and stay when a copy may be kept.
+/// "While it works" vs "After it answers": the two made-up lines fade for the usual zero-retention case and stay when a copy may be kept.
 struct OpenRouterRetentionPicture: View {
     let retention: OpenRouterRetention
 

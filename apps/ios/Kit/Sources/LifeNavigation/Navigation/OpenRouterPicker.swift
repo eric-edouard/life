@@ -125,7 +125,7 @@ public enum OpenRouterPickerCatalog {
         return list
     }
 
-    /// Models that keep nothing come first in each group, preserving existing relative order within each bucket.
+    /// Models that report no routine storage come first in each group, preserving existing relative order within each bucket.
     public static func orderedForGroup(_ models: [OpenRouterPickerModel]) -> [OpenRouterPickerModel] {
         models.enumerated().sorted { lhs, rhs in
             let lRank = retentionRank(lhs.element.retention)
@@ -143,7 +143,7 @@ public enum OpenRouterPickerCatalog {
         }
     }
 
-    /// One gentle suggestion for a marked model: same tier, keeps nothing; same maker first, then nearest price.
+    /// One gentle suggestion for a marked model: same tier, reports no routine storage; same maker first, then nearest price.
     public static func alternative(
         for model: OpenRouterPickerModel, in models: [OpenRouterPickerModel]
     ) -> OpenRouterPickerModel? {
@@ -195,7 +195,10 @@ public enum OpenRouterPickerCatalog {
     public static func retentionCopy(for retention: OpenRouterRetention) -> (title: String, body: String) {
         switch retention {
         case .nothing:
-            ("Keeps nothing", "Your words are gone once it answers.")
+            (
+                "Not normally stored",
+                "Prompts and replies aren’t normally stored after processing. Content flagged as possible child sexual abuse material may be kept for review, reporting or legal obligations."
+            )
         case .flagged:
             ("May keep a copy", "Its safety checks can keep messages they flag.")
         case .noPromise:
@@ -209,7 +212,7 @@ public enum OpenRouterPickerCatalog {
     public static func pictureSpoken(for retention: OpenRouterRetention) -> String? {
         switch retention {
         case .nothing:
-            "Example: while it works it sees lines like Dinner with Nadia on Friday and Rent is due; after it answers, your words fade away and nothing is kept."
+            "Example: while it works it sees lines like Dinner with Nadia on Friday and Rent is due; after it answers, your words aren’t normally stored."
         case .flagged, .noPromise:
             "Example: while it works it sees lines like Dinner with Nadia on Friday and Rent is due; after it answers, a copy of your words may stay."
         case .unknown:

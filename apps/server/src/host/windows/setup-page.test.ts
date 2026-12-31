@@ -1515,7 +1515,7 @@ test.skipIf(!browser)(
         "Runs everything, no plan needed"
       );
       expect(await flash.textContent()).toContain(
-        "Models keep nothing you send, unless marked"
+        "What you send isn’t normally stored unless the model is marked"
       );
       await page.locator('[data-ai="codex"]').click();
       await page.locator(".steps li.bad").waitFor();

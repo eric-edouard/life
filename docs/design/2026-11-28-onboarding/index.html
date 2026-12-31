@@ -204,16 +204,16 @@ function flowSteps(id){var f=S.flows[id];return '<ol class="steps">'+f.steps.map
   return '<li class="'+cls+'">'+s.t+right+browser+why+'</li>';}).join('')+'</ol>';}
 /* Safari and Chrome, only when installed and not his default browser (here Safari is the default). */
 function opened(page){return '<span class="opened">Opened in your browser.<a title="'+page+'">Open in Chrome instead</a></span>';}
-/* --- the AI: no pick; each option says where his words go. DeepSeek runs only on providers that keep nothing:
+/* --- the AI: no pick; each option says where his words go. DeepSeek runs only on providers that report no routine storage:
    every request asks OpenRouter for zero data retention (provider.zdr), the default route SECURITY.md names. --- */
 function drawAI(){
   var o=[['claude','Claude','Your words go to Anthropic. Uses your Claude Pro or Max plan; usually the best answers.','<b>in your plan</b>'],
-         ['openrouter','DeepSeek','Your words go to OpenRouter, then to DeepSeek V4.1 Flash, only at providers that keep nothing.','<b>$5–20</b><small>a month, by use</small>'],
+         ['openrouter','DeepSeek','Your words go to OpenRouter, then to DeepSeek V4.1 Flash, only at providers that report no routine storage.','<b>$5–20</b><small>a month, by use</small>'],
          ['both','Both','Your memory on DeepSeek, Life’s agents on Claude. Your words go to both.','']];
   var h='<h2 class="q">Which AI should Life think with?</h2><p class="lead">Life sends it your words to understand them, on your own account. You can switch later by asking Life.</p><div class="opts">'+
     o.map(function(x){return '<button type="button" class="opt" role="radio" data-ai="'+x[0]+'" aria-checked="'+(S.ai===x[0])+'"><i></i><span><b>'+x[1]+'</b><small>'+x[2]+'</small></span>'+(x[3]?'<span class="fig">'+x[3]+'</span>':'')+'</button>';}).join('')+'</div>';
   if(S.ai&&S.flows.ai&&S.flows.ai.steps.length)h+='<div class="tile">'+flowSteps('ai')+'</div>';
-  if(S.ai&&S.ai!=='claude')h+='<div class="priv">OpenRouter keeps no copy, and Life only uses providers that promise to keep nothing (zero data retention). Life caps your key at $20; change it on OpenRouter any time.</div>';
+  if(S.ai&&S.ai!=='claude')h+='<div class="priv">What you send isn’t normally stored unless the model is marked. Life caps your key at $20; change it on OpenRouter any time.</div>';
   return h;}
 function aiFlow(a){var l=[];
   if(a!=='openrouter'){
