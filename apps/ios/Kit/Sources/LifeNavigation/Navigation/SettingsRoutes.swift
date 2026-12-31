@@ -92,6 +92,10 @@ public enum SettingsPath: Hashable, Sendable {
     case messagingNetworks
     /// Per-network incoming message notifications and group notification default.
     case messageNotifications
+    /// What each kind of notification, app, person and chat plays.
+    case notificationSounds
+    /// One of them, with the sounds to choose from.
+    case notificationSound(SoundPlace)
     /// One messaging network, by its source.
     case messagingNetwork(String)
     case chatFilters

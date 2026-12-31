@@ -118,6 +118,12 @@ class NotificationSounds(
         }
     }
 
+    /** Sound `id`'s audio, to hear it; throws when it can't be had. */
+    suspend fun audio(id: String): ByteArray {
+        fetch(listOf(id), within = 20_000)
+        return checkNotNull(fileOf(id)).readBytes()
+    }
+
     private suspend fun attemptDownload(file: File) {
         try {
             download(file.nameWithoutExtension, file)

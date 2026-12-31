@@ -17,6 +17,7 @@ import {
   hiddenSubjectsOf,
   readHiddenInLifeSummary,
 } from "../../messaging/hidden-in-life";
+import { readOwnSounds } from "../../messaging/own-sounds";
 import { readListedRequests } from "../../open-requests/open-requests";
 import { readYesterdayNotifications } from "../../owner-requests/yesterday-notifications";
 import { withKeptSounds } from "../../settings/kept-sounds";
@@ -134,6 +135,12 @@ export const READ_SETTINGS = connectorTool({
         })()
       : undefined;
     const hiddenField = hiddenInLife === undefined ? {} : { hiddenInLife };
+    // Who has a sound of their own, for Settings > Sounds: his own apps only, like the hidden list.
+    const wantsSounds =
+      caller.can.isHisRead &&
+      caller.isBudgeted !== true &&
+      q.key === undefined &&
+      q.section === undefined;
     if (!caller.isBudgeted || q.key !== undefined) {
       return q.key === undefined && q.section === undefined
         ? {
@@ -141,6 +148,15 @@ export const READ_SETTINGS = connectorTool({
             ...agentScopes,
             ...chatNotificationsField,
             ...hiddenField,
+            ...(wantsSounds
+              ? {
+                  ownSounds: await readOwnSounds(
+                    undefined,
+                    undefined,
+                    marksNow()
+                  ),
+                }
+              : {}),
             setupSteps: await readSetupSteps(),
           }
         : {

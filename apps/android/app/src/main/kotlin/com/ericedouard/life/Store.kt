@@ -232,7 +232,7 @@ class Store(private val context: Context) {
     val reminderRingerStore = ReminderRingerStore(prefs)
 
     val wording = NotificationWordingStore(prefs).resetWith { clear() }
-    private val sounds: NotificationSounds = NotificationSounds(context, prefs, { pairing.load() }) { id, to ->
+    val sounds: NotificationSounds = NotificationSounds(context, prefs, { pairing.load() }) { id, to ->
         (api() ?: throw LifeError.NotPaired).readNotificationSound(id, to)
     }.resetWith { clear() }
     /** Already-cached face bitmap lookup supplied by `App` while running (C165); never blocks. */

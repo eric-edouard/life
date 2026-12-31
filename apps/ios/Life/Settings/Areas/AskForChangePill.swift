@@ -14,6 +14,12 @@ struct SettingsAsk {
     let examples: [String]
     /// Whether the A to Z list and matching settings show: not while he writes an exception.
     var findsSettings = true
+    /// What his words are about, by name and ref, when the page is one thing's.
+    var about: (name: String, ref: String?)?
+
+    var mainSessionScreen: MainSessionScreen {
+        MainSessionScreen(open: screen, tab: "settings", title: about?.name, visible: about?.ref.map { [$0] })
+    }
 
     static let home = SettingsAsk(
         screen: "settings",
@@ -30,6 +36,18 @@ struct SettingsAsk {
             "Quiet at dinner", "Quiet until I’m back from my run, unless it’s about the wedding",
             "When I say goblin, no notifications about Robin until I say castle",
         ], findsSettings: false)
+    /// A sound to find or make; `place`: whose, when he asks from its own page.
+    static func sound(for place: SoundPlace? = nil) -> SettingsAsk {
+        SettingsAsk(
+            screen: "settings/sounds", prompt: "What should it sound like?", lead: "Life can find a sound or make one.",
+            examples: place == nil
+                ? [
+                    "Make my family’s messages sound like a marimba", "A cat meow for WhatsApp",
+                    "A soft bell for reminders",
+                ]
+                : ["A cat meow", "Two soft knocks on wood", "Like a drop of water, but lower"],
+            findsSettings: false, about: place.map { ("The sound of notifications: \($0.name)", $0.ref) })
+    }
     static let aiUsage = SettingsAsk(
         screen: "settings/ai-usage", examples: ["Never spend more than $10", "Build my memory with Claude"])
     static let automation = SettingsAsk(

@@ -63,6 +63,16 @@ internal final class LifeSettingsActions {
         await life?.changeSettings(changes, under: key) ?? .refused(SettingSaves.unread)
     }
 
+    internal func changeSound(_ sound: String?, of place: SoundPlace) async -> SettingSave {
+        await life?.changeSound(sound, of: place) ?? .refused(SettingSaves.unread)
+    }
+
+    /// A notification sound's audio, to hear it; empty when it can't be had.
+    internal func soundAudio(_ id: String) async -> Data {
+        guard let life, let target = life.pairedTarget else { return Data() }
+        return await AppGroup.notificationSounds.audio(of: id, from: life.api, for: target) ?? Data()
+    }
+
     internal func openMacSetupStep(_ step: String) async -> String? {
         await life?.openMacSetupStep(step)
     }

@@ -1,4 +1,5 @@
 import Foundation
+import LifeMessaging
 import LifeNavigation
 import LifeReadState
 import LifeSettingsCore
@@ -84,6 +85,30 @@ extension LifeStore {
                 return held.value
             }, by: change,
             send: { await sendSetting(setting.key, $0, confirmed: confirmed, acceptsRetention: acceptsRetention) })
+    }
+
+    /// What `place` plays from now on: a sound's id, `default`, or nil for no choice of its own.
+    func changeSound(_ sound: String?, of place: SoundPlace) async -> SettingSave {
+        guard let scope = place.scope else {
+            guard case .kind(let kind) = place,
+                let setting = settings.value?.setting(SettingsMap.notificationSounds)
+            else { return .refused(SettingSaves.unread) }
+            return await changeSetting(setting, confirmed: false) { held in
+                var kinds: [String: SettingValue] = if case .record(let kinds) = held { kinds } else { [:] }
+                kinds[kind] = sound.map(SettingValue.string)
+                return .record(kinds)
+            }
+        }
+        return await settingSaves.pick("sound.\(place.ref ?? place.name)") {
+            await write({
+                let text = try await $0.changeLocalChatState(
+                    ChatMarksChange(scope, sound: sound.map { .set($0) } ?? .clear))
+                try ChatListStore.confirm(text, sound: sound)
+                return text
+            }) {
+                await self.refreshSettings()
+            }
+        }
     }
 
     private func sendSetting(

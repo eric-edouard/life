@@ -92,8 +92,7 @@ struct SettingsAskScreen: View {
     }
 
     private func send() {
-        let screen = MainSessionScreen(open: ask.screen, tab: "settings")
-        guard thread.ask(words, screen: screen) != nil else { return }
+        guard thread.ask(words, screen: ask.mainSessionScreen) != nil else { return }
         words = ""
         thread.scroll.go(.bottom)
         door.closeAll(in: .life)

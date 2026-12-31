@@ -34,9 +34,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
@@ -514,7 +512,7 @@ internal fun PluginVoicePickerBody(
         mutableStateOf(PluginVoiceCache.get(view.readFrom, pluginId))
     }
     var loadError by remember(pluginId) { mutableStateOf<String?>(null) }
-    val sample = remember(scope) { VoiceSamplePlayer(scope) }
+    val sample = remember(scope) { SamplePlayer(scope) }
 
     fun togglePlay(voice: LiveVoiceVoice) {
         val current = api() ?: return
@@ -838,26 +836,7 @@ private fun VoicePickerRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        FilledIconButton(
-            onClick = onPlayToggle,
-            modifier = Modifier.size(44.dp).semantics {
-                contentDescription = if (isPlaying) "Stop ${voice.name} sample" else "Play ${voice.name} sample"
-            },
-            colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = brand.card,
-                contentColor = if (isPlaying) accent else brand.ink,
-            ),
-        ) {
-            if (isLoading) {
-                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = brand.ink)
-            } else {
-                Icon(
-                    painterResource(if (isPlaying) R.drawable.ic_stop else R.drawable.ic_play),
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
+        SamplePlayButton(voice.name, isPlaying, isLoading, accent, onPlayToggle)
 
         Row(
             Modifier

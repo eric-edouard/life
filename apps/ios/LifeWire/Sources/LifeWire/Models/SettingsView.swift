@@ -206,6 +206,12 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
         case unknown
     }
 
+    /// One sound a notification can play.
+    public struct Sound: Decodable, Hashable, Sendable, Identifiable {
+        public let id: String
+        public let name: String
+    }
+
     public var id: String { key }
     public let key: String
     public let label: String
@@ -227,10 +233,12 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
     public let unit: Unit?
     /// Its default is read live (a provider Life picks): a reset of a set one asks "Are you sure?".
     public let hasLiveDefault: Bool
+    /// Every sound a notification can play, on `phone.notificationSounds` alone.
+    public let sounds: [Sound]?
 
     private enum Keys: String, CodingKey {
         case key, label, caption, section, choices, control, `default`, value, isChanged, rules, info, unit,
-            hasLiveDefault, isUnavailable, needs
+            hasLiveDefault, isUnavailable, needs, sounds
     }
 
     /// A row of pills Life defines outside `read_settings` (`DefaultRow`): its default not set, no rules, no unit.
@@ -243,6 +251,7 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
         otherNames = []
         needs = nil
         editor = nil
+        sounds = nil
         isUnavailable = false
         (self.default, self.value, isChanged, rules, self.info, unit, hasLiveDefault) =
             (.null, value, value != .null, [], info, nil, false)
@@ -251,6 +260,7 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
         needs = try c.decodeIfPresent(String.self, forKey: .needs)
+        sounds = try c.decodeIfPresent([Sound].self, forKey: .sounds)
         key = try c.decode(String.self, forKey: .key)
         let given = try c.decode(String.self, forKey: .label)
         let named = SettingNames.all[key]
@@ -353,11 +363,10 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
     }
 
     /// Whether Settings lists it: a Pendant's only with one, and never how the chat list groups chats or no-pendant,
-    /// whose controls live on their own pages, nor notification sounds, which he asks Life for: a row would show ids.
+    /// whose controls live on their own pages.
     public func isVisible(hasPendant: Bool) -> Bool {
         !RecordingPrivacy.keys.contains(key) && key != PhoneSettingValues.Key.messagingRows
-            && key != PhoneSettingValues.Key.noPendant && key != PhoneSettingValues.Key.notificationSounds
-            && (needs != "pendant" || hasPendant)
+            && key != PhoneSettingValues.Key.noPendant && (needs != "pendant" || hasPendant)
     }
 
     public func differs(_ shown: SettingValue) -> Bool { shown == value ? isChanged : shown != self.default }
@@ -383,6 +392,13 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
             return items.compactMap { words($0) }.joined(separator: ", ")
         }
         if case .number = value, let unit, let number = Self.words(value) { return unit.words(number) }
+        // A sound is stored by its id, which says nothing to him.
+        if let sounds, case .record(let kinds) = value {
+            let names = Set(kinds.values.compactMap(\.text)).map { id in
+                id == "default" ? "Default" : sounds.first { $0.id == id }?.name ?? "Unknown"
+            }
+            return names.isEmpty ? nil : Set(names).sorted().joined(separator: ", ")
+        }
         return Self.words(value)
     }
 
@@ -763,6 +779,37 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
     /// Reversible Hide in Life summary (`Settings → Privacy → Hidden`, V10); nil from older hosts or narrowed reads.
     public let hiddenInLife: HiddenInLife?
 
+    /// Who and what has a notification sound of its own (Settings > Sounds); nil from a narrowed read.
+    public let ownSounds: OwnSounds?
+
+    /// The people, chats and messaging apps with their own sound: a sound's id, or `default`.
+    public struct OwnSounds: Decodable, Sendable, Equatable {
+        public struct Person: Decodable, Sendable, Equatable, Identifiable {
+            public var id: String { ref }
+            public let ref: String
+            public let name: String
+            public let partyKind: Party.Kind?
+            public let picture: Party.Picture?
+            public let sound: String
+        }
+
+        public struct Chat: Decodable, Sendable, Equatable, Identifiable {
+            public var id: ChatRef { ref }
+            public let ref: ChatRef
+            public let name: String
+            public let source: String
+            public let isGroup: Bool
+            public let partyKind: Party.Kind?
+            public let picture: Party.Picture?
+            public let sound: String
+        }
+
+        public let people: [Person]
+        public let chats: [Chat]
+        /// By messaging app (`whatsapp`).
+        public let sources: [String: String]
+    }
+
     /// People, chats and matters currently hidden in Life (never shown on the parent Settings or Privacy page).
     public struct HiddenInLife: Decodable, Sendable, Equatable {
         public struct Picture: Decodable, Sendable, Equatable {
@@ -1029,7 +1076,7 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
             macStepWords,
             pairedApps, connectorAddress, profile, hostComputer, hostPower, hostScreen, hostUnlock, speechModels,
             automation, yesterday, setupSteps, agentScopes, myConversationsNeeds, openPairingExpiresAt,
-            lockedPairingExpiresAt, usedPairingExpiresAt, hiddenInLife, nightlyReport, plugins
+            lockedPairingExpiresAt, usedPairingExpiresAt, hiddenInLife, ownSounds, nightlyReport, plugins
     }
 
     public init(from decoder: any Decoder) throws {
@@ -1046,6 +1093,7 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         myConversationsNeeds = try c.decodeIfPresent(String.self, forKey: .myConversationsNeeds)
         agentScopes = try c.decodeIfPresent([AgentScopeName].self, forKey: .agentScopes)
         hiddenInLife = try c.decodeIfPresent(HiddenInLife.self, forKey: .hiddenInLife)
+        ownSounds = try c.decodeIfPresent(OwnSounds.self, forKey: .ownSounds)
         nightlyReport = try c.decodeIfPresent(NightlyReport.self, forKey: .nightlyReport)
         sections = try c.decode([Section].self, forKey: .sections)
         plugins = try c.decodeIfPresent([PluginSummary].self, forKey: .plugins) ?? []

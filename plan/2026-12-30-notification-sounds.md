@@ -1,9 +1,9 @@
 # Notification sounds [IMPLEMENTING]
 
 Created: 2026-12-30
-Updated: 2026-12-30
-Branch: t3/customizable-notification-sounds
-PRs: #6788
+Updated: 2026-12-31
+Branch: t3/notification-sounds-page
+PRs: #6788, #6796
 
 ## Goal
 
@@ -61,8 +61,9 @@ The owner asked for customizable notification sounds, "properly unhobbled" (30 D
    **Stored shapes.** `chat-marks.json`, `settings.json` and cards: optional fields, no migration. `agent-service.sqlite` gets one nullable column by a store step (backup, parity test).
    An older Life refuses these files once a sound is chosen: accepted in the pilot, as for every additive field; its backup restores. Sounds are exported with the state folder.
 9. **Privacy:** nothing new goes to Apple, Google or the relay; pushes still say `default`. `SECURITY.md` gets the new route.
-10. **Screens** wait for his pick (card asked 30 Dec): a Sounds page plus a row in each chat, that row alone, or words only. The page also lists messaging apps, which the drawing lacks (he asked for them after it).
-    [Design](../docs/design/2026-12-30-notification-sounds/visual.html). Decisions 1 to 9 hold under all three.
+10. **Screens:** his pick, 31 Dec 2026: one Sounds page (every kind, then messaging apps, then the people and chats with their own sound) plus a Sound row in each chat's info.
+    The page also lists messaging apps, which the drawing lacks (he asked for them after it). A pick plays the sound; "New sound" opens an ask. `read_settings` gives his apps `ownSounds`.
+    [Design](../docs/design/2026-12-30-notification-sounds/visual.html). Option A.
 
 Left out until asked: trimming or volume controls, a sound per group member or per device, one chosen for a single answer of Life's, removing made sounds, new Hey Life cues.
 
@@ -84,6 +85,6 @@ without `ffmpeg`, and its output is stopped at a few MB.
 - [x] Plan reviewed (30 Dec: seven findings, folded in) · N0
 - [x] Server: sounds, marks, setting, route · N1
 - [x] iPhone and Mac play them (built and tested, not yet heard) · N2
-- [ ] Android plays them · N3
-- [ ] Screens, after his pick · N4
+- [x] Android plays them · N3
+- [x] Screens, after his pick · N4
 - [ ] Released, heard on his iPhone, docs · N5

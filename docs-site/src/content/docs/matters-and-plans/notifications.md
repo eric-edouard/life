@@ -40,7 +40,7 @@ A notification for a request can carry buttons that answer it without opening Li
 
 ## Incoming message notifications
 
-Life can notify you directly about new messages and reactions from your connected messaging networks on iPhone, Mac and Android.
+Life can notify you directly about new messages and reactions from your connected messaging networks on iPhone, Mac and Android. You can also choose in **Settings → Interruptions → Sounds**, or on the **Sound** row in the info of a chat. Tap a sound to hear and choose it. Tap **New sound** to describe one that is not in the list.
 
 - Turn notifications on per messaging app in **Settings**, **Interruptions**, **Message notifications**.
 - Choose a default for **Group chats**: **All**, **Quiet** (no sound) or **Off** (silent unless turned on for a specific group).

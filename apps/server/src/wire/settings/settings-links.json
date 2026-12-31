@@ -34,6 +34,7 @@
     "interruptions/defaults",
     "interruptions/message-notifications",
     "interruptions/more",
+    "interruptions/sounds",
     "pair",
     "pendant",
     "pendant/defaults",

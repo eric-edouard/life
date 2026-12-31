@@ -94,6 +94,8 @@ public enum SettingsMap {
     public static let siri = "phone.siri"
     public static let promptSuggestions = "agentService.promptSuggestions"
     public static let notificationWording = "phone.notificationWording"
+    /// What each kind of notification plays (`SoundPlace`).
+    public static let notificationSounds = "phone.notificationSounds"
     /// Per-network incoming message notifications map (`Record<SourceName, boolean>`).
     public static let messageNotifications = "messaging.messageNotifications"
     /// Default incoming message notification level for group chats (`all` | `quiet` | `off`).
@@ -228,6 +230,7 @@ public enum SettingsMap {
         var homes: [String: Home] = [
             interruptionLevel: .page(.interruptions),
             messageNotifications: .page(.interruptions),
+            notificationSounds: .page(.interruptions),
             groupNotifications: .page(.interruptions),
             heyLifeCheck: .page(.security),
             // His default on card alerts, written as an instruction: about when Life notifies him.
@@ -320,7 +323,8 @@ public enum SettingsMap {
     /// Whether a setting is changed on its page alone, never in a sheet of its own.
     public static func isInPlace(_ key: String) -> Bool {
         RecordingPrivacy.keys.contains(key) || key == interruptionLevel || key == messageNotifications
-            || key == groupNotifications || key == heyLifeCheck || privacyInPlace[key] != nil
+            || key == groupNotifications || key == notificationSounds || key == heyLifeCheck
+            || privacyInPlace[key] != nil
     }
 
     /// Where a link or a search result opens: the pages under the first screen, and the setting to open over them.
@@ -340,6 +344,8 @@ public enum SettingsMap {
                 return Place(path: [.area(.pendant), .recordingPrivacy])
             case .page where raw == messageNotifications || raw == groupNotifications:
                 return Place(path: [.area(.interruptions), .messageNotifications])
+            case .page where raw == notificationSounds:
+                return Place(path: [.area(.interruptions), .notificationSounds])
             case .page where raw == transcriber: return Place(path: [.area(.pendant), .speechToText])
             case .page where speechToText.contains(raw):
                 return Place(path: [.area(.pendant), .speechToText], setting: raw)

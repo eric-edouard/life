@@ -34,15 +34,22 @@ import com.ericedouard.life.answers.wireInstant
 import com.ericedouard.life.cards.hisClock
 import com.ericedouard.life.settings.SettingsHeading
 import com.ericedouard.life.settings.SettingsMap
+import com.ericedouard.life.settings.SettingsOpening
+import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.SettingsRow
+import com.ericedouard.life.settings.SettingsView
+import com.ericedouard.life.settings.SoundPlace
 import com.ericedouard.life.settings.SwitchRow
 import com.ericedouard.life.settings.HiddenInLifeTarget
 import com.ericedouard.life.settings.HiddenInLifeToggleRow
+import com.ericedouard.life.settings.chosen
 import com.ericedouard.life.settings.hiddenInLifeActions
 import com.ericedouard.life.settings.inset
 import com.ericedouard.life.settings.isOn
+import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.settings.parts
 import com.ericedouard.life.settings.text
+import com.ericedouard.life.settings.words
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.LocalOpenLink
 import com.ericedouard.life.ui.Pill
@@ -135,6 +142,13 @@ internal fun ChatInfo(app: App, model: ChatPageModel, chat: PageChat, close: () 
                         }
                     }
                 }
+                soundOf(chat, settingsView)?.let { place ->
+                    val title = if (place is SoundPlace.Chat) "Sound for this chat" else "Sound for ${chat.name.substringBefore(' ')}"
+                    SettingsRow(title, place.words(place.chosen(settingsView), settingsView), isEnabled = isOn) {
+                        close()
+                        app.openSettings(SettingsOpening(listOf(SettingsPath.NotificationSound(place))))
+                    }
+                }
                 Marked(refused?.takeIf { it.mark is ChatMark.Pin }) { SwitchRow("Pin", isOn = marks.pinned != null, isEnabled = isOn) { mark(ChatMark.Pin(it)) } }
                 Marked(refused?.takeIf { it.mark is ChatMark.Mute }) { MuteRow(marks.mutedUntil, hisClock(), isEnabled = isOn) { mark(it) } }
                 Marked(refused?.takeIf { it.mark is ChatMark.Archive }) { SwitchRow("Archive", isOn = marks.archived, isEnabled = isOn) { mark(ChatMark.Archive(it)) } }
@@ -172,6 +186,15 @@ internal fun ChatInfo(app: App, model: ChatPageModel, chat: PageChat, close: () 
             SwitchRow("Show hidden messages", "Messages you hid in Life appear dimmed", model.showsHidden) { model.showsHidden = it }
         }
     }
+}
+
+/** Whose sound his messages here play: this chat's own, else its person's, which every chat with them follows; a group's is
+ * always its own. Null: Life hasn't said, or there is no one to set it for. */
+internal fun soundOf(chat: PageChat, view: SettingsView?): SoundPlace? {
+    if (view?.ownSounds == null) return null
+    val own = chat.ref?.let { SoundPlace.Chat(it, chat.name) }
+    val person = chat.personNotify?.let { SoundPlace.Person(it.person, chat.name) }
+    return if (person == null || own?.chosen(view) != null) own else person
 }
 
 /** A row, and why his last tap on it was not kept. */

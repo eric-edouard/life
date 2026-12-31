@@ -98,6 +98,8 @@ struct SettingsPageView: View {
         case .messagingNetworks: MessagingNetworksPage()
         case .messagingNetwork(let source): MessagingNetworkPage(source: source)
         case .messageNotifications: MessageNotificationsPage()
+        case .notificationSounds: NotificationSoundsPage()
+        case .notificationSound(let place): NotificationSoundPage(place: place)
         case .chatFilters: ChatFiltersPage()
         case .agents: AgentsPage()
         case .connectionDetails: ConnectionDetailsPage()
@@ -121,7 +123,8 @@ extension SettingsPath {
         case .defaults(let area): area?.ask ?? .home
         case .more(let area): area.ask
         case .ai: .aiUsage
-        case .value(SettingsMap.notificationWording), .value(SettingsMap.nightlyReport), .messageNotifications:
+        case .value(SettingsMap.notificationWording), .value(SettingsMap.nightlyReport), .messageNotifications,
+            .notificationSounds, .notificationSound:
             .interruptions
         case .ownerVoice, .ownerVoiceRecording, .ownerVoicePractice, .voiceRecognition, .lightGuide,
             .speechToText, .recordingPrivacy, .newVoices:

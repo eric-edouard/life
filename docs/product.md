@@ -725,7 +725,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   The paired iPhone applies the wording after reading settings. Requests keep their actual question or draft.
   A custom draft title follows the recipient’s name. Requests without previews have separate fallback wording. If iOS skips the extension, the generic Apple alert still appears.
 - A notification plays its own sound (a card's or reminder's), else its chat's, person's, network's or kind's (`phone.notificationSounds`), else the device's
-  default. The owner asks Life for one in words; no Settings row shows it. A silent notification stays silent, and a sound the phone can't get within 4 seconds
+  default. The owner asks Life for one in words, or picks one in Settings → Interruptions → Sounds (each kind, each messaging app, then who has their own; a tap plays it)
+  or on the Sound row of a chat's info. "New sound" there opens an ask in his words. A silent notification stays silent, and a sound the phone can't get within 4 seconds
   (2 on Android) gives way to the default.
 - A spoken ask has one notification: "heard" at once, then the answer, or what went wrong, in its place (his "Replace with
   answer", 17 Dec 2026). A failure's title is its reason's first sentence. A false wake, or work that stopped because its

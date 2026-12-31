@@ -3,6 +3,7 @@ package com.ericedouard.life.settings
 import com.ericedouard.life.search.GlobalSearch
 import com.ericedouard.life.settings.phone.ComputerSleep
 import com.ericedouard.life.settings.privacy.listed
+import com.ericedouard.life.thread.AskedFrom
 
 /** One line of All settings and of a search: a setting, or a page no setting leads to. */
 data class SettingsFind(
@@ -93,7 +94,15 @@ data class SettingsAsk(
     val lead: String? = null,
     /** Typing also finds settings, by any of their names. */
     val findsSettings: Boolean = true,
+    /** Whose sound his words are about. */
+    val soundPlace: SoundPlace? = null,
 ) {
+    val askedFrom: AskedFrom
+        get() = AskedFrom(
+            open = screen, tab = "settings", title = soundPlace?.let { "The sound of notifications: ${it.name}" },
+            visible = soundPlace?.outsideRef?.let(::listOf),
+        )
+
     companion object {
         const val PROMPT = "Ask for any change"
 
@@ -106,6 +115,15 @@ data class SettingsAsk(
             "settings/interruptions",
             listOf("Quiet at dinner", "Quiet until I’m back from my run, unless it’s about the wedding", "When I say goblin, no notifications about Robin until I say castle"),
             title = "Add exception", prompt = "When should Life act differently?", lead = "Say it in your own words.", findsSettings = false,
+        )
+
+        /** A sound to find or make; `place`: whose, when he asks from its own page. */
+        fun sound(place: SoundPlace? = null) = SettingsAsk(
+            "settings/sounds",
+            if (place == null) listOf("Make my family’s messages sound like a marimba", "A cat meow for WhatsApp", "A soft bell for reminders")
+            else listOf("A cat meow", "Two soft knocks on wood", "Like a drop of water, but lower"),
+            title = "New sound", prompt = "What should it sound like?", lead = "Life can find a sound or make one.", findsSettings = false,
+            soundPlace = place,
         )
 
         /** Life drafts the report as a card he sends himself: nothing goes from here. */

@@ -1,5 +1,3 @@
-import AVFAudio
-import AudioPipeline
 import LifeReadState
 import LifeTransport
 import LifeUI
@@ -33,7 +31,7 @@ struct PluginVoicePage: View {
     @State private var failure: String?
     /// The voice he just tapped, ticked at once while Life saves it.
     @State private var picked: String?
-    @State private var player = VoiceSamplePlayer()
+    @State private var player = SamplePlayer()
     @State private var filter = LiveVoiceFilter()
     @State private var hasInitializedLanguage = false
     @State private var filteredVoices: [LiveVoiceVoice] = []
@@ -237,8 +235,8 @@ struct PluginVoicePage: View {
                     VoicePickerRow(
                         voice: voice,
                         isSelected: selectedVoiceID?.lowercased() == voice.id.lowercased(),
-                        isPlaying: player.playingVoiceID == voice.id,
-                        isLoading: player.playingVoiceID == voice.id && player.isLoading,
+                        isPlaying: player.playingID == voice.id,
+                        isLoading: player.playingID == voice.id && player.isLoading,
                         accent: accent,
                         onPlayToggle: { togglePlay(voice) },
                         onSelect: { select(voice) }
@@ -332,13 +330,13 @@ struct PluginVoicePage: View {
     }
 
     private func togglePlay(_ voice: LiveVoiceVoice) {
-        if player.playingVoiceID == voice.id {
+        if player.playingID == voice.id {
             player.stop()
             return
         }
         failure = nil
         player.play(
-            voiceID: voice.id,
+            id: voice.id,
             fetch: { try await voices.sample(of: voice.id) },
             onFailure: { failure = "Could not play this voice." }
         )
@@ -374,29 +372,11 @@ private struct VoicePickerRow: View {
     var body: some View {
         let subtitle = LiveVoiceCatalog.subtitle(for: voice)
         HStack(spacing: Metrics.Spacing.m) {
-            Button {
-                Haptics.play(.light)
-                onPlayToggle()
-            } label: {
-                Group {
-                    if isLoading {
-                        Spinner(size: .small)
-                    } else {
-                        Glyph(isPlaying ? .stop : .play, size: isPlaying ? 14 : 18)
-                            .id(isPlaying)
-                            .transition(Motion.fade)
-                    }
-                }
-                .foregroundStyle(isPlaying ? accent : Palette.fg)
-                .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
-                .glassEffect(.control.interactive(), in: .circle)
-                .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
-                .contentShape(.rect)
-                // The disc, not its larger tap area, lines up with the chips above.
-                .padding(.leading, (Metrics.ratingMark - Metrics.tapTarget) / 2)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(isPlaying ? "Stop \(voice.name)" : "Play \(voice.name)")
+            SamplePlayButton(
+                name: voice.name, isPlaying: isPlaying, isLoading: isLoading, tint: accent, tap: onPlayToggle
+            )
+            // The disc, not its larger tap area, lines up with the chips above.
+            .padding(.leading, (Metrics.ratingMark - Metrics.tapTarget) / 2)
 
             Button {
                 Haptics.play(.light)
@@ -497,77 +477,5 @@ struct VoiceLanguageSheet: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { CloseItem(close: close) }
         .sheetStack()
-    }
-}
-
-/// Plays one voice WAV sample at a time under `AudioSessionOwner.shared` `.playback`.
-@MainActor @Observable
-private final class VoiceSamplePlayer: NSObject, AVAudioPlayerDelegate {
-    private(set) var playingVoiceID: String?
-    private(set) var isLoading = false
-    @ObservationIgnored private var audioPlayer: AVAudioPlayer?
-    @ObservationIgnored private var lease: AudioSessionOwner.Lease?
-    @ObservationIgnored private var fetchTask: Task<Void, Never>?
-
-    func play(
-        voiceID: String,
-        fetch: @escaping () async throws -> Data,
-        onFailure: @escaping @MainActor () -> Void
-    ) {
-        stop()
-        playingVoiceID = voiceID
-        isLoading = true
-        fetchTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            do {
-                let data = try await fetch()
-                guard !Task.isCancelled, self.playingVoiceID == voiceID else { return }
-                guard !data.isEmpty else {
-                    self.stop()
-                    onFailure()
-                    return
-                }
-                let lease = try await AudioSessionOwner.shared.takeAsync(.playback) { [weak self] in
-                    self?.stop()
-                }
-                guard !Task.isCancelled, self.playingVoiceID == voiceID else {
-                    await AudioSessionOwner.shared.releaseAsync(lease)
-                    return
-                }
-                self.lease = lease
-                let player = try AVAudioPlayer(data: data)
-                player.delegate = self
-                self.audioPlayer = player
-                player.play()
-                self.isLoading = false
-            } catch {
-                if !Task.isCancelled, self.playingVoiceID == voiceID {
-                    self.stop()
-                    onFailure()
-                }
-            }
-        }
-    }
-
-    func stop() {
-        fetchTask?.cancel()
-        fetchTask = nil
-        audioPlayer?.stop()
-        audioPlayer = nil
-        playingVoiceID = nil
-        isLoading = false
-        if let activeLease = lease {
-            lease = nil
-            Task { await AudioSessionOwner.shared.releaseAsync(activeLease) }
-        }
-    }
-
-    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
-        let ended = ObjectIdentifier(player)
-        Task { @MainActor [weak self] in
-            // Another voice may have taken its place since.
-            guard let self, let current = self.audioPlayer, ObjectIdentifier(current) == ended else { return }
-            self.stop()
-        }
     }
 }

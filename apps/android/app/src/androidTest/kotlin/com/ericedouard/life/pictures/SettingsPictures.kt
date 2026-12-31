@@ -287,6 +287,45 @@ class SettingsPictures : Pictures() {
         )
     }
 
+    @Test fun sounds() = at("settings-sounds", "Settings, Sounds", "Each kind, each messaging app, then who has their own sound.", "interruptions/sounds", Light, Dark, LargeText, life = ::withSounds) {
+        see("Questions from Life")
+        scrollTo("Nora")
+    }
+
+    @Test fun sound() = at("settings-sound", "Settings, one person’s sound", "Every sound to pick, each with its play button.", "interruptions/sounds", Light, Dark, life = ::withSounds) {
+        scrollTo("Nora")
+        tap("Nora Lindqvist")
+        see("Same as other messages")
+    }
+
+    private fun withSounds(): MadeUpLife {
+        val (drop, knock, bell) = listOf("snd_0000000000000001", "snd_0000000000000002", "snd_0000000000000003")
+        val settings = Json.parseToJsonElement(MadeUpLife.fixture("read_settings")!!).jsonObject
+        val rows = settings.getValue("settings").jsonArray.map { row ->
+            when (row.jsonObject["key"]) {
+                JsonPrimitive("phone.notificationSounds") -> JsonObject(
+                    row.jsonObject + Json.parseToJsonElement(
+                        """{"value":{"message":"$drop","reminder":"$bell"},"isChanged":true,
+                        "sounds":[{"id":"$bell","name":"Soft bell"},{"id":"$drop","name":"Water drop"},{"id":"$knock","name":"Two knocks"}]}""",
+                    ).jsonObject,
+                )
+                JsonPrimitive("messaging.messageNotifications") -> JsonObject(row.jsonObject + ("value" to buildJsonObject { put("whatsapp", true) }))
+                else -> row
+            }
+        }
+        val own = """{"people":[{"ref":"person:nora","name":"Nora Lindqvist","partyKind":"person","picture":null,"sound":"$knock"}],
+            "chats":[{"ref":"chat:whatsapp|crew@g.us","name":"Climbing crew","source":"whatsapp","isGroup":true,"picture":null,"sound":"default"}],
+            "sources":{"whatsapp":"$drop"}}"""
+        fun reach(source: String, label: String) = """{"source":"$source","label":"$label","state":"ready"}"""
+        return MadeUpLife(
+            mapOf(
+                "read_life_conversation" to MadeUpDay.thread,
+                "read_settings" to JsonObject(settings + mapOf("settings" to JsonArray(rows), "ownSounds" to Json.parseToJsonElement(own))).toString(),
+                "read_chat_list" to """{"version":"1","chats":[],"networkReach":[${reach("whatsapp", "WhatsApp")},${reach("line", "LINE")}]}""",
+            ),
+        )
+    }
+
     private fun withYesterday() = MadeUpLife(
         mapOf(
             "read_life_conversation" to MadeUpDay.thread,

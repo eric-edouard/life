@@ -67,6 +67,10 @@ import com.ericedouard.life.settings.phone.ComputerSleep
     /** Instructions he replaced or ended. */
     @Serializable data object History : SettingsPath
     @Serializable data object MessageNotifications : SettingsPath
+    /** What each kind of notification, messaging app, person and chat plays. */
+    @Serializable data object NotificationSounds : SettingsPath
+    /** One of them, with the sounds to choose from. */
+    @Serializable data class NotificationSound(val place: SoundPlace) : SettingsPath
     @Serializable data object MessagingNetworks : SettingsPath
     @Serializable data object OwnerVoice : SettingsPath
     @Serializable data object RecordingPrivacy : SettingsPath

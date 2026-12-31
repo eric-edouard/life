@@ -63,6 +63,8 @@ data class SettingsView(
     val profile: Profile? = null,
     /** Reversible Hide in Life summary (`Settings > Privacy > Hidden`, #5468); null from older hosts or narrowed reads. */
     val hiddenInLife: HiddenInLife? = null,
+    /** Who and what has a notification sound of its own (Settings > Sounds); null from a narrowed read. */
+    val ownSounds: OwnSounds? = null,
     /** What Computer alerts draws; null from a read without it. */
     val nightlyReport: NightlyReport? = null,
     /** What his computer lacks for `voice.keptVoices` `my_conversations`; null when absent or unread. */
@@ -228,6 +230,7 @@ data class SettingsView(
             val hostUnlock = part("hostUnlock")?.let { reading { LifeAPI.json.decodeFromJsonElement<HostUnlock>(it) } }
             val speechModels = part("speechModels")?.let { reading { LifeAPI.json.decodeFromJsonElement<SpeechModelsState>(it) } }
             val hiddenInLife = part("hiddenInLife")?.let { reading { LifeAPI.json.decodeFromJsonElement<HiddenInLife>(it) } }
+            val ownSounds = part("ownSounds")?.let { reading { LifeAPI.json.decodeFromJsonElement<OwnSounds>(it) } }
             val nightlyReport = part("nightlyReport")?.let { reading { LifeAPI.json.decodeFromJsonElement<NightlyReport>(it) } }
             val myConversationsNeeds = part("myConversationsNeeds")?.text?.let(MyConversationsNeeds::of)
             val plugins = rows("plugins").mapNotNull { reading { LifeAPI.json.decodeFromJsonElement<SettingsPlugin>(it) } }
@@ -236,7 +239,7 @@ data class SettingsView(
             return SettingsView(
                 answer["version"]?.text, sections, settings, macSteps, automation, stepWords, part("connectorAddress")?.text,
                 hostComputer, hostPower, aiOverview, openRouterModels, openRouterPauses, hostScreen, hostUnlock, speechModels, unread, pairedApps, readFrom, setupSteps, profile, hiddenInLife,
-                nightlyReport, myConversationsNeeds, plugins,
+                ownSounds, nightlyReport, myConversationsNeeds, plugins,
                 analyticsSince = (part("analyticsSince") as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull,
                 diagnosticsSince = (part("diagnosticsSince") as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull,
                 reportingUnanswered = when (part("reportingUnanswered")) {
@@ -248,9 +251,8 @@ data class SettingsView(
         }
 
         /** How chats are grouped is picked in the chat list. Siri is the iPhone's. `phone.noPendant` is replaced by
-         * Add a pendant / Pair a pendant / I don't use one. Notification sounds he asks Life for: a row would show ids. */
-        private val NOT_LISTED =
-            setOf(PhoneSettings.MESSAGING_ROWS, "phone.siri", PhoneSettings.NO_PENDANT, SettingsMap.NOTIFICATION_SOUNDS)
+         * Add a pendant / Pair a pendant / I don't use one. */
+        private val NOT_LISTED = setOf(PhoneSettings.MESSAGING_ROWS, "phone.siri", PhoneSettings.NO_PENDANT)
     }
 }
 
