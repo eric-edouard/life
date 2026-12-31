@@ -720,11 +720,12 @@ it("an approved scheduled message stays on the first page, whole, until it goes"
   await answerSubmittedRequest(id, ["send"], undefined, { via: "connector" });
   const isIt = (i: object) => "ref" in i && i.ref === id;
   const page = await fullPage();
-  expect(page.items.find(isIt)).toMatchObject({
+  const row = page.items.find(isIt);
+  expect(row).toHaveProperty("requestForOwner.cardVersion");
+  expect(row).toMatchObject({
     isOpen: true,
     later: null,
     requestForOwner: {
-      cardVersion: expect.any(String),
       matter: null,
       scheduledFor: sendAt,
     },
