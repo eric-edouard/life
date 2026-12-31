@@ -30,7 +30,6 @@ import {
   cardSendsInFlight,
   endCardSendInFlight,
   noteCardPartSent,
-  noteCardSendBegun,
 } from "./card-sends-in-flight";
 import type { ChatPeople, ChatReadDeps, MessagingSource } from "./chat-fold";
 import { chatFoldReader } from "./chat-fold";
@@ -153,6 +152,22 @@ const cardOf = (
   title: "Reply to Ben",
   ...more,
 });
+
+/** The card while its send runs: every check passed at `at`, its draft being handed over. */
+const startedCard = (
+  at: string,
+  more: Partial<SubmittedRequestForOwner> = {}
+): SubmittedRequestForOwner =>
+  cardOf({
+    ...ANSWERED,
+    sendStarted: {
+      at,
+      id: CARD,
+      kind: "send-started",
+      schemaVersion: OWNER_REQUESTS_VERSION,
+    },
+    ...more,
+  });
 
 /** The card once its send line is written: every part sent. */
 const sentCard = (): SubmittedRequestForOwner =>
@@ -311,8 +326,13 @@ describe("card-sends-in-flight on a chat page", () => {
     noteCardPartSent(CARD, WHERE, ["out1"]);
     lands(1);
     expect(await tagsOf()).toStrictEqual([[BUBBLES[0], CARD]]);
-    noteCardPartSent(CARD, WHERE, ["out2"]);
+    // Part 2 landed before its confirm reached Life: untagged until the confirm, then tagged.
     lands(2);
+    expect(await tagsOf()).toStrictEqual([
+      [BUBBLES[1], NONE],
+      [BUBBLES[0], CARD],
+    ]);
+    noteCardPartSent(CARD, WHERE, ["out2"]);
     expect(await tagsOf()).toStrictEqual([
       [BUBBLES[1], CARD],
       [BUBBLES[0], CARD],
@@ -322,52 +342,81 @@ describe("card-sends-in-flight on a chat page", () => {
 
   // The owner, 31 Dec 2026: his answer over iMessage stood twice, then once. Messages shows a message while its send
   // still runs, before Life has its id.
-  it("own-message-shown-before-its-id: a message its network shows first is its card's from the first read, never another's", async () => {
-    setSystemTime(new Date("2026-12-09T12:00:00.000Z"));
-    onTestFinished((): void => {
-      setSystemTime();
-    });
+  it("own-message-shown-before-its-id: a message its network shows first is its card's from the first read, never one of the same words he sent himself", async () => {
     // His network trims what he typed.
-    const { lands, tagsOf } = pageFixture({
+    const { lands, state, tagsOf } = pageFixture({
       bubbles: ["Ok :)", "Ok :)", "Ok :)"],
     });
     const draft = { ...WHERE, text: "Ok :) " };
-    // The same words, before any send of Life's: his, from another phone.
+    // The same words from another phone, after his tap and before Life hands anything over.
+    state.cards = [cardOf({ ...ANSWERED, draft })];
     lands(1);
     expect(await tagsOf()).toStrictEqual([["Ok :)", NONE]]);
-    // A send into another chat takes nothing here.
-    setSystemTime(new Date("2026-12-09T12:00:02.000Z"));
+    // Handed over: only what shows from here on is the card's, and one message at most.
+    state.cards = [startedCard("2026-12-09T12:00:02.400Z", { draft })];
+    state.stamp = "d1";
     lands(2);
-    noteCardSendBegun(CARD, { ...draft, chat: "33600000009@s.whatsapp.net" });
-    expect((await tagsOf()).map(([, by]) => by)).toStrictEqual([NONE, NONE]);
-    endCardSendInFlight(CARD);
-    // The send he taps now: only what shows from here on is its own.
-    setSystemTime(new Date("2026-12-09T12:00:05.000Z"));
-    noteCardSendBegun(CARD, draft);
-    lands(BUBBLES.length);
+    lands(3);
     expect((await tagsOf()).map(([, by]) => by)).toStrictEqual([
+      NONE,
       CARD,
       NONE,
-      NONE,
     ]);
+    // Another chat's send, or his edit of a sent message, takes nothing here.
+    for (const other of [
+      { ...draft, chat: "33600000009@s.whatsapp.net" },
+      { ...draft, replacesMessage: "in1" },
+    ]) {
+      state.cards = [startedCard("2026-12-09T12:00:02.400Z", { draft: other })];
+      state.stamp += "+";
+      expect((await tagsOf()).map(([, by]) => by)).toStrictEqual([
+        NONE,
+        NONE,
+        NONE,
+      ]);
+    }
   });
 
-  it("own-bubbles-shown-before-their-ids: each bubble of a draft is taken once, in its order, and a third of the same words is not its own", async () => {
-    setSystemTime(new Date("2026-12-09T12:00:01.000Z"));
-    onTestFinished((): void => {
-      setSystemTime();
+  it("own-bubbles-shown-before-their-ids: each bubble of a draft is taken once, one the network reworded too, and a third of the same words is not its own", async () => {
+    for (const first of ["Ha", "Ha (reworded)"]) {
+      const { lands, state, tagsOf } = pageFixture({
+        bubbles: [first, "Ha", "Ha"],
+      });
+      const draft = { ...WHERE, bubbles: ["Ha", "Ha"] };
+      state.cards = [startedCard("2026-12-09T12:00:00.500Z", { draft })];
+      noteCardPartSent(CARD, draft, ["out1"]);
+      lands(1);
+      lands(2);
+      lands(3);
+      expect((await tagsOf()).map(([, by]) => by)).toStrictEqual([
+        NONE,
+        CARD,
+        CARD,
+      ]);
+      endCardSendInFlight(CARD);
+    }
+  });
+
+  it("own-message-of-a-send-that-may-have-gone: shown while it ran, it stays its card's once the send ends unknown; the same words after are not", async () => {
+    const { lands, state, tagsOf } = pageFixture({
+      bubbles: ["On my way", "On my way", "On my way"],
     });
-    const { lands, tagsOf } = pageFixture({ bubbles: ["Ha", "Ha", "Ha"] });
-    noteCardSendBegun(CARD, { ...WHERE, bubbles: ["Ha", "Ha"] });
+    const draft = { ...WHERE, text: "On my way" };
     lands(1);
-    noteCardPartSent(CARD, { ...WHERE, bubbles: ["Ha", "Ha"] }, ["out1"]);
-    lands(2);
-    lands(BUBBLES.length);
-    expect((await tagsOf()).map(([, by]) => by)).toStrictEqual([
-      NONE,
-      CARD,
-      CARD,
-    ]);
+    lands(3);
+    state.cards = [
+      startedCard("2026-12-09T12:00:00.500Z", {
+        draft,
+        send: {
+          at: "2026-12-09T12:00:02.000Z",
+          error: "may have gone: no confirmation",
+          id: CARD,
+          kind: "send-failed",
+          schemaVersion: OWNER_REQUESTS_VERSION,
+        },
+      }),
+    ];
+    expect((await tagsOf()).map(([, by]) => by)).toStrictEqual([NONE, CARD]);
   });
 
   it("card-sends-in-flight-ends-on-the-send-line: once ended, the send line alone names the parts", async () => {

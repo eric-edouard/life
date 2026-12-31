@@ -3,7 +3,11 @@ import { readFileStamp } from "../../core/file-stamp";
 import { oneAtATime } from "../../core/lock";
 import type { SourceName } from "../../core/source-name";
 import { readStoreStamp } from "../../core/sqlite";
-import { bubblesOf } from "../../memory/asks/draft";
+import {
+  bubblesOf,
+  isNewMessageDraft,
+  secondOf,
+} from "../../memory/asks/draft";
 import { chatMessagesShownOf } from "../../memory/corrections/chat-deletions";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import type { Deletions } from "../../memory/corrections/deletions";
@@ -39,7 +43,6 @@ import type {
   ChatSummary,
   ReadThrough,
 } from "../../wire/chat-message";
-import type { SendInFlight } from "./card-sends-in-flight";
 import { cardSendsInFlight } from "./card-sends-in-flight";
 import type { SyncState } from "./chat-changes";
 import { readSyncState } from "./chat-changes";
@@ -287,12 +290,6 @@ export function sentTranslationsOf(
   return out;
 }
 
-const bubblesInFlight = (sent: SendInFlight): readonly string[] =>
-  sent.bubbles ?? (sent.text ? [sent.text] : []);
-const translationsInFlight = (sent: SendInFlight): readonly string[] =>
-  sent.translations ??
-  (sent.translation !== undefined ? [sent.translation] : []);
-
 const withSentTranslationsInFlight = (
   kept: ReadonlyMap<string, SentTranslation>,
   sources: readonly Pick<Descriptor, "name" | "send">[]
@@ -303,14 +300,19 @@ const withSentTranslationsInFlight = (
   }
   const all = new Map(kept);
   for (const sent of inFlight.values()) {
+    const bubbles =
+      sent.bubbles ?? (sent.text !== undefined ? [sent.text] : []);
+    const translations =
+      sent.translations ??
+      (sent.translation !== undefined ? [sent.translation] : []);
     putSentTranslations(
       all,
       sources,
       sent.channel,
       sent.chat,
       sent.ids,
-      bubblesInFlight(sent),
-      translationsInFlight(sent)
+      bubbles,
+      translations
     );
   }
   return all;
@@ -358,22 +360,39 @@ const withSendsInFlight = (
   return all;
 };
 
-/** How far a network's clock, or its whole seconds, may put a message before the send it came from. */
-const SHOWN_BEFORE_MS = 2000;
+/** Each card whose send began (`send-started`) and is not known to have gone: still running, or ended with no word of what went. */
+const sendsStartedOf = (cards: readonly ChatDraftCard[]) =>
+  cards.flatMap(({ draft, id, send, sendStarted }) =>
+    draft && sendStarted && send?.kind !== "sent" && isNewMessageDraft(draft)
+      ? [
+          {
+            card: id,
+            draft,
+            // To the second: a network can date its messages in whole ones.
+            from: secondOf(sendStarted.at),
+            until: send ? Date.parse(send.at) : Number.POSITIVE_INFINITY,
+          },
+        ]
+      : []
+  );
+
+/** A chat page's `sentBy` and `sentTranslations`. */
+type SentMarks = Pick<ChatFoldNow, "sentBy" | "sentTranslations">;
 
 /**
- * `sent` with the messages of a send in flight that chat `key` of `source` already shows, before the network gave Life
- * their ids: his own, there since that send began, no card's yet, whose words (or file) are the next that card still has
- * to show. So a page names a message's card from the first read that has it, and his phone never draws it twice.
+ * `sent` with the messages chat `isChat` of `source` shows of a send whose ids Life doesn't have yet (Messages writes the
+ * message while its send still runs): his own, dated while that send ran, no card's yet, whose words (or file) that card
+ * still has to show. So a page names a message's card from the first read that has it, and his phone never draws it twice.
  */
 export function withSendsShowing(
-  sent: Pick<ChatFoldNow, "sentBy" | "sentTranslations">,
+  sent: SentMarks,
+  sendsStarted: ChatFoldNow["sendsStarted"],
   source: string,
   isChat: (chat: string) => boolean,
   messages: readonly ChatMessage[]
-): Pick<ChatFoldNow, "sentBy" | "sentTranslations"> {
-  const sending = [...cardSendsInFlight()].filter(
-    ([, s]) => s.channel === source && isChat(s.chat)
+): SentMarks {
+  const sending = sendsStarted.filter(
+    ({ draft }) => draft.channel === source && isChat(draft.chat ?? "")
   );
   if (sending.length === 0) {
     return sent;
@@ -383,37 +402,39 @@ export function withSendsShowing(
     .toSorted((a, b) => byInstant(a.at, b.at));
   const sentBy = new Map(sent.sentBy);
   const sentTranslations = new Map(sent.sentTranslations);
-  for (const [card, s] of sending) {
-    const from = Date.parse(s.begunAt) - SHOWN_BEFORE_MS;
-    const left = bubblesInFlight(s).map((bubble, i) => ({
+  for (const { card, draft, from, until } of sending) {
+    const translations = draftTranslationsOf(draft);
+    const left = bubblesOf(draft).map((bubble, i) => ({
       texts: sentTextsOf(bubble, null, source),
-      translation: translationsInFlight(s)[i]?.trim(),
+      translation: translations[i]?.trim() ?? "",
     }));
-    let files = s.files;
+    let files = draft.files?.length ?? 0;
     for (const m of mine) {
       const key = `${source} ${m.id}`;
       const by = sentBy.get(key);
-      if (by === undefined ? Date.parse(m.at) < from : by !== card) {
+      const at = Date.parse(m.at);
+      if (by === undefined ? at < from || at > until : by !== card) {
         continue;
       }
       const words = m.text.trim();
-      const at = left.findIndex(({ texts }) =>
-        texts.some((t) => t.trim() === words)
-      );
-      const isFile = words === "" && m.files.length > 0 && files > 0;
-      if (at < 0 && !isFile) {
+      if (words === "") {
+        if (m.files.length > 0 && files > 0) {
+          files -= 1;
+          sentBy.set(key, card);
+        }
         continue;
       }
-      if (isFile) {
-        files -= 1;
+      const same = left.findIndex(({ texts }) =>
+        texts.some((t) => t.trim() === words)
+      );
+      if (same < 0 && by === undefined) {
+        continue;
       }
-      const [part] = at < 0 ? [] : left.splice(at, 1);
+      // One of its own whose words the network changed is still one part fewer to show.
+      const [part] = left.splice(Math.max(same, 0), 1);
       sentBy.set(key, card);
-      if (part?.translation) {
-        sentTranslations.set(messageRefOf(source, m.id), {
-          texts: part.texts,
-          translation: part.translation,
-        });
+      if (same >= 0 && part && part.translation !== "") {
+        sentTranslations.set(messageRefOf(source, m.id), part);
       }
     }
   }
@@ -431,6 +452,8 @@ interface Fold extends VisibleCards {
   ownerRequestsStamp: string;
   people: ChatPeople;
   peopleStamp: string;
+  /** `sendsStartedOf` every card, read with `cards`. */
+  sendsStarted: ReturnType<typeof sendsStartedOf>;
   /** `sentByCardOf` every card, read with `cards`. */
   sentBy: Map<string, string>;
   /** `sentTranslationsOf` every card, read with `cards`. */
@@ -831,6 +854,7 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
       ) {
         const all = deps.cards();
         Object.assign(fold, readVisibleCards(all, now, d.refs));
+        fold.sendsStarted = sendsStartedOf(all);
         fold.sentBy = sentByCardOf(all, sources);
         fold.sentTranslations = sentTranslationsOf(all, sources);
       } else if (fold.cards.size > 0) {
@@ -857,6 +881,7 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
         marks,
         people: keptPeople(await deps.people()),
         peopleStamp,
+        sendsStarted: sendsStartedOf(all),
         sentBy: sentByCardOf(all, sources),
         sentTranslations: sentTranslationsOf(all, sources),
         sources: names,
@@ -921,6 +946,7 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
       people: fold.people,
       pictures,
       reach: sync.reach,
+      sendsStarted: fold.sendsStarted,
       sentBy: withSendsInFlight(fold.sentBy, sources),
       sentTranslations: withSentTranslationsInFlight(
         fold.sentTranslations,

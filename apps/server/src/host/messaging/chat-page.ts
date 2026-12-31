@@ -1058,6 +1058,7 @@ export function chatPageReader(
         const keyOf = x.m.readChatKeyOf();
         return withSendsShowing(
           known,
+          fold.sendsStarted,
           x.source.name,
           (chat) => keyOf(chat) === x.key,
           page.taken.filter((r) => r.stream.key === x.ref).map((r) => r.m)

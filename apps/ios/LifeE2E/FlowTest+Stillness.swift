@@ -19,7 +19,7 @@ extension FlowTest {
     }
 
     /// Runs `action`, watches `seconds` of what follows, and fails on the first thing on screen before it that moved,
-    /// changed size, went or dimmed on any frame. `mayGo`: what the action itself takes away (its buttons), which may
+    /// changed size, went, dimmed or was drawn twice on any frame. `mayGo`: what the action itself takes away (its buttons), which may
     /// fade where it stands but never move.
     internal func nothingMoves(during seconds: Double, mayGo: [String] = [], _ action: () -> Void) throws {
         let start = CACurrentMediaTime()
@@ -36,6 +36,9 @@ extension FlowTest {
             let mayLeave = mayGo.contains { name.hasPrefix($0) }
             // The furthest it got, and when it began.
             var (worst, began, leastOpaque): (Double, Double?, Double) = (0, nil, 1)
+            // One laid over its copy moves nothing, yet both are there: as many whole ones as before, never more.
+            let whole = { (drawn: [[Double]]) in drawn.count { ($0.last ?? 0) > 0.95 } }
+            let doubled = after.first { whole($0.m[name] ?? []) > whole(places) }
             for frame in after {
                 let now = frame.m[name] ?? []
                 let moved = now.map { zip($0, place).prefix(4).map { abs($0 - $1) }.max() ?? 0 }.max() ?? 0
@@ -48,12 +51,27 @@ extension FlowTest {
                     "\(name) moved \(Int(worst.rounded())) pt, from \(began.formatted(.number.precision(.fractionLength(2)))) s"
                 )
             }
+            if let doubled {
+                shifts.append(
+                    "\(name) drawn twice, from \((doubled.t - start).formatted(.number.precision(.fractionLength(2)))) s"
+                )
+            }
             if !mayLeave, leastOpaque < 0.95 { shifts.append("\(name) went or dimmed to \(leastOpaque)") }
         }
         let drawn = XCTAttachment(contentsOfFile: dir.appending(path: "frames.jsonl"))
         drawn.lifetime = .keepAlways
         add(drawn)
         XCTAssertTrue(shifts.isEmpty, "\n" + shifts.joined(separator: "\n"))
+    }
+
+    /// Fails if, on any frame drawn since the launch, one of these stood twice or above one it follows.
+    internal func keepTheirOrder(_ names: [String]) throws {
+        for frame in try drawnFrames() {
+            let tops = names.map { frame.m[$0] ?? [] }
+            let shown = tops.compactMap { $0.first?[1] }
+            guard tops.contains(where: { $0.count > 1 }) || shown != shown.sorted() else { continue }
+            return XCTFail("at \(frame.t): \(zip(names, tops).map { "\($0) \($1)" }.joined(separator: "\n"))")
+        }
     }
 
     /// Moves the scenario on by itself, each step at its seconds from now.

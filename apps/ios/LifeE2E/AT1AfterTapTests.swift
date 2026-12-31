@@ -128,6 +128,7 @@ import XCTest
         appears(sentBubble(3), "bubble 4 confirmed from remainder part 2 of 2", within: 15)
         // Page returns automatically after the 1 s green check.
         vanishes(remSend, "page auto-returns after remainder finishes", within: 10)
+        try keepTheirOrder(Self.bubbles.map { "bubble: \($0)" })
     }
 
     /// The owner, 31 Dec 2026: the page goes back by itself right after his answer, but a card he opens again afterwards

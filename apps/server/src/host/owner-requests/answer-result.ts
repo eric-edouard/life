@@ -83,7 +83,6 @@ import {
 import {
   endCardSendInFlight,
   noteCardPartSent,
-  noteCardSendBegun,
 } from "../messaging/card-sends-in-flight";
 import { freshenChannel } from "../messaging/chat-sync";
 import { readOpenRequestForOwner } from "../open-requests/open-requests";
@@ -640,9 +639,6 @@ async function answer(
     wordsReadAt,
     report
   );
-  if (act === "send" && known?.draft) {
-    noteCardSendBegun(ref, known.draft, answerId);
-  }
   const {
     answer: asRead,
     check,
