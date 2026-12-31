@@ -61,11 +61,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             UserDefaults.standard.removeObject(forKey: Setup.returningOrigin)
             supervisor.stop()
         },
-        lift: {
+        lift: { [weak self] in
             // A locked folder says nothing of the role, and nothing may write there.
-            guard LifeStorage.live.isReady, MacRole.at(Helper.support) == .host else { return }
+            guard self?.shouldLiftNeverSleep == true else { return }
             _ = await Helper.run(["settings", "never-sleep", "lift"])
         }, terminate: { NSApp.terminate(nil) })
+
+    var shouldLiftNeverSleep: Bool {
+        isRunning && LifeStorage.live.isReady && role == .host
+    }
 
     override init() {
         supervisor = Supervisor(
