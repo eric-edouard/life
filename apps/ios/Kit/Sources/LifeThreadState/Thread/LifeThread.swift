@@ -579,7 +579,7 @@ public final class LifeThread {
     /// His answer to question `at` of `entry`'s answer, tapped or in his own words: sent to Life immediately so Life
     /// begins working even while other questions in the same block remain open (later answers steer the active turn).
     /// False when the question no longer waits: nothing was taken.
-    @discardableResult public func answerQuestion(
+    @discardableResult public func answerOpenQuestion(
         _ at: Int, in entry: ThreadEntry, with words: String, screen: MainSessionScreen,
         input: MainSessionRequest.Input? = nil
     ) -> Bool {

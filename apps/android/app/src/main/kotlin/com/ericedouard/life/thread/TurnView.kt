@@ -565,7 +565,7 @@ private fun SettledWords(
                 )
             },
             hasReplyDirectlyBelow = hasReplyDirectlyBelow(asked, timeline, timelineIndex),
-            onAnswer = { question, said -> app.thread.answerQuestion(question, entry, said) },
+            onAnswer = { question, said -> app.thread.answerOpenQuestion(question, entry, said) },
             onReopen = { question -> app.thread.reopenQuestion(question, entry) },
             onWriteOwn = { question -> app.answerInOwnWords(entry, question) },
         )

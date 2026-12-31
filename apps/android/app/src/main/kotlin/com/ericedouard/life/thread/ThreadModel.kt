@@ -850,7 +850,7 @@ class ThreadModel(
 
     /** His tap or written answer to question `at` of `entry`'s answer: sent immediately so Life begins working even
      * while other questions in the same block stay open. False when the question no longer waits. */
-    fun answerQuestion(at: Int, entry: ThreadEntry, words: String): Boolean {
+    fun answerOpenQuestion(at: Int, entry: ThreadEntry, words: String): Boolean {
         val normalized = words.lines().joinToString(" ").trim()
         if (normalized.isEmpty()) return false
         current() ?: return false
@@ -869,7 +869,7 @@ class ThreadModel(
     }
 
     /** Single-question convenience overload returning the created ask row id. */
-    fun answerQuestion(entry: ThreadEntry, words: String): String? {
+    fun answerOpenQuestion(entry: ThreadEntry, words: String): String? {
         val normalized = words.lines().joinToString(" ").trim()
         if (normalized.isEmpty()) return null
         current() ?: return null
