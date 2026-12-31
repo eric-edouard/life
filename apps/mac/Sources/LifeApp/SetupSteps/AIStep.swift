@@ -38,6 +38,11 @@ struct AIStep: View {
                     Lead(
                         "It runs your memory, voice, Ask Life and agents. OpenRouter models keep nothing you send, unless marked."
                     )
+                    if setup.supervisor.info?.started == false {
+                        Sentence(
+                            "Choosing AI gives agents Full Access to your computer and turns on Draft my replies. Your AI provider can read the chat and related details to draft a reply before you approve sending it. Change either in Settings."
+                        )
+                    }
                 }
                 Part(at: Self.controlsPartIndex) { AIMemoryControls(setup: setup, isAccountsPage: false) }
                 if let why = setup.deferAIWhy { Sentence(why) }

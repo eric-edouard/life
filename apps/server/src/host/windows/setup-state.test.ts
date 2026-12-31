@@ -491,6 +491,13 @@ describe("windows-setup-claude", (): void => {
       }));
       S.app = { setup: { aiPicks: picks }, started: false };
       expect(aiPicks()).toEqual(picks);
+      const html = createStepsUI(claudeContext).ai();
+      expect(html).toContain("Full Access");
+      expect(html).toContain("Draft my replies");
+      expect(html).toContain("before you approve sending it");
+      expect(html.indexOf("Draft my replies")).toBeLessThan(
+        html.indexOf('data-ai="claude"')
+      );
     } finally {
       S.app = saved;
     }
@@ -506,6 +513,7 @@ describe("windows-setup-claude", (): void => {
     expect(html).not.toContain("In use");
     expect(html).not.toContain('role="radio"');
     expect(html).not.toContain("Edit details");
+    expect(html).not.toContain("Draft my replies");
     expect(html).toContain("Claude Pro or Max");
     expect(html).toContain("ChatGPT");
     expect(html).toContain("OpenRouter");

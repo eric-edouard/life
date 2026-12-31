@@ -843,6 +843,10 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   name: Life's patch of the pin); off: his
   `agentService` switch, or another runtime for his agents: its brief and packet
   (his words, its notes, the facts of its queued events (for a payment: its amount, in EUR too, its currency, whether it is spending, the money app's category, and when; for an arrival at a place: when he arrived, and where: its coordinates), its open decision) (his yes to the agent service, 18 Nov 2026).
+- On first setup, choosing AI enables agents and **Draft my replies** if no agent preference exists
+  (`initialChangesOf` in `apps/server/src/host/setup/init.ts`). **Set up later** skips both defaults.
+  Adding AI later can enable agents but does not itself switch on reply drafting (`engineChangesOf`).
+  New work defaults to [Full Access](#agents).
 - With Draft my replies (`messaging.agentReplies`) on, a reply matter opened when someone writes and a reply is owed
   routes to a worker on his default agent runtime even while Only what I ask for is on. Its runtime receives the chat
   words, style and related records the worker reads, like any matter. Turn it off in Messaging settings or by asking Life.

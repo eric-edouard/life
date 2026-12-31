@@ -785,6 +785,10 @@ export function createStepsUI(ctx) {
         edit !== "" && ai === null && confirmingDeepSeek !== true
           ? `<div class="priv">You can connect your apps and pair your phone now. Memory and Ask Life wait until you connect AI.</div><div class="chips"><button type="button" class="chip" data-defer-ai>Set up later</button></div>${whyLine(saveWhy)}`
           : "";
+      const freshAI =
+        app?.started === false
+          ? '<p class="lead">Choosing AI gives agents Full Access to your computer and turns on Draft my replies. Your AI provider can read the chat and related details to draft a reply before you approve sending it. Change either in Settings.</p>'
+          : "";
       const unfinishedProvider =
         app?.started === true &&
         settings?.aiDeferred !== true &&
@@ -794,7 +798,7 @@ export function createStepsUI(ctx) {
         aiIntegration?.()?.state !== "working"
           ? `<div class="tile" data-ai-unfinished><div class="say">Your AI sign-in wasn’t finished. Resume signing in or set up AI later without repeating setup.</div><div class="chips chips-start">${typeof settings?.engine === "string" && settings.engine !== "" ? `<button type="button" class="chip sm" data-resume-ai="${esc(settings.engine)}">Resume sign-in</button>` : ""}<button type="button" class="chip sm quiet" data-skip>Set up later</button></div></div>`
           : "";
-      return `${mark()}${edit}<h2 class="q">Which AI should Life use?</h2><p class="lead">It runs your memory, voice, Ask Life and agents. OpenRouter models keep nothing you send, unless marked.</p>${unfinishedProvider}${memoryControls(false)}${defer}`;
+      return `${mark()}${edit}<h2 class="q">Which AI should Life use?</h2><p class="lead">It runs your memory, voice, Ask Life and agents. OpenRouter models keep nothing you send, unless marked.</p>${freshAI}${unfinishedProvider}${memoryControls(false)}${defer}`;
     },
     backup() {
       const { backupKey, checkedBackup, hasBackup, saveWhy, settings } =
