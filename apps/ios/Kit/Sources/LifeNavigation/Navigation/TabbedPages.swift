@@ -84,7 +84,8 @@ public final class TabbedPages<Page: TabbedPage> {
     private var heldTab = AppTab.life
     /// Counts what changed above, once it has. SwiftUI hears of a change just before it is made; with another update
     /// waiting, it draws right then, from the old value, and is told no more: a page would open with the tabs still over
-    /// it. The count is the second notice, which that drawing gets.
+    /// it. The count is the second notice, which that drawing gets. The first stays: with the count alone, that drawing
+    /// would show the new page at once, with no animation.
     private var changes = 0
     private var told: Void { _ = changes }
     /// How long away still comes back on the last tab (`launchTab`).

@@ -555,4 +555,7 @@ func onlyTheSelectedRootCanStandBesideItsLastPage(besideRoot: Bool) {
     #expect(screen.drawn == .compact)
     screen.pages.open(.file)
     #expect(screen.drawn == .hidden)
+    // Another tab, with no page over it.
+    screen.pages.selectedTab = .messaging
+    #expect(screen.drawn == .compact)
 }
