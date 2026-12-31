@@ -1388,8 +1388,8 @@
   {
     "key": "const:VOICE_TERMS",
     "before": ["sha256:7831de8cf8bfb639"],
-    "after": ["sha256:db1463e0653395f9"],
-    "ruling": "Owner speech decision 2026-12-14. Use the selected speech scope and OpenRouter credentials. Old choices grant no cloud access."
+    "after": ["sha256:342c4e1a91e68094"],
+    "ruling": "Owner speech decision 2026-12-14. Use the selected speech scope and OpenRouter credentials. Old choices grant no cloud access. Then 31 Dec 2026 (#6820, 9051f1e473): clarified privacy copy from \"zero retention required\" to \"zero retention requested\"."
   },
   {
     "key": "const:WEIGHTS",
@@ -1412,8 +1412,8 @@
   {
     "key": "tool:read_voice_note_transcript",
     "before": ["sha256:c21695f766c5f959"],
-    "after": ["sha256:98b5c68db2dc6630"],
-    "ruling": "Owner speech decision 2026-12-14. Describe the MAI cloud route and reuse prior text without rebilling older notes that lack word timings. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+    "after": ["sha256:3342d36ec656e916"],
+    "ruling": "Owner speech decision 2026-12-14. Describe the MAI cloud route and reuse prior text without rebilling older notes that lack word timings. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. Then 31 Dec 2026 (#6820, 9051f1e473): clarified tool description from \"zero data retention\" to \"zero data retention requested\"."
   },
   {
     "after": null,
