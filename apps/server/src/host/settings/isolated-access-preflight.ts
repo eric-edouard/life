@@ -6,10 +6,8 @@ import { notDone } from "../../core/refused";
 import { readOpenRouterKey } from "../../core/secret";
 import type { Settings } from "../../core/settings";
 import * as runtimeAuth from "../../models/runtime-auth";
-import {
-  checkIsolatedRuntimeAssets,
-  type IsolatedAssetsCheckResult,
-} from "../platform/isolated-runtime-assets";
+import { checkIsolatedRuntimeAssets } from "../platform/isolated-runtime-assets";
+import type { IsolatedAssetsCheckResult } from "../platform/isolated-runtime-assets";
 
 export interface IsolatedModelRoute {
   isCurrent: () => boolean;

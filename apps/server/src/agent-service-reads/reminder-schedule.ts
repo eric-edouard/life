@@ -1,12 +1,12 @@
 import { z } from "zod";
 
 import { MIN } from "../core/clock";
+import type { ScheduleFields } from "../records/registered-agent";
 import {
   DAY_NAMES,
   EventFilter,
   isByTheClock,
   isWall,
-  ScheduleFields,
   TimedSchedule,
 } from "../records/registered-agent";
 

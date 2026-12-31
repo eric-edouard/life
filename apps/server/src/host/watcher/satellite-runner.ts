@@ -16,9 +16,9 @@ import {
 import {
   RemoteSatelliteConfig,
   SATELLITE_VERSION,
-  type SatelliteHeartbeat,
   SatelliteHeartbeatReply,
 } from "../../wire/host-computer";
+import type { SatelliteHeartbeat } from "../../wire/host-computer";
 import { detectFriendlyComputerName } from "../connector/satellite-pair-key";
 import { hostPlatform } from "../platform/host-platform";
 import { readFullDiskAccess } from "../platform/mac-access";

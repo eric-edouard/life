@@ -14,7 +14,8 @@ import {
 } from "../../memory/matters/matter-index-reads";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import * as zoneStore from "../../memory/time/zone-store";
-import { type MatterNow, MatterWatch } from "../../records/matter-event";
+import { MatterWatch } from "../../records/matter-event";
+import type { MatterNow } from "../../records/matter-event";
 import {
   expiredWatchesOf,
   lookForMatterWaits,

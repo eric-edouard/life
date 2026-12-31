@@ -152,8 +152,12 @@ const useOpenBrowser = async (use: BrowserUse, out?: string): Promise<0> => {
 
 /** Registers the commands on a browser that stays open: `start`, then the rest with the id it printed. */
 const addOpenBrowserCommands = (cmd: Command, slot: ExitSlot): void => {
-  addSub(cmd, "start <url>", slot, async (url: string) =>
-    useOpenBrowser({ kind: "start", url: await resolveInputUrl(url) })
+  addSub(
+    cmd,
+    "start <url>",
+    slot,
+    async (url: string) =>
+      await useOpenBrowser({ kind: "start", url: await resolveInputUrl(url) })
   );
   addSub(
     cmd,
@@ -175,7 +179,7 @@ const addOpenBrowserCommands = (cmd: Command, slot: ExitSlot): void => {
     "type <id> <ref> <text>",
     slot,
     async (id: string, ref: string, text: string) =>
-      useOpenBrowser({
+      await useOpenBrowser({
         id,
         kind: "type",
         ref,
@@ -192,8 +196,16 @@ const addOpenBrowserCommands = (cmd: Command, slot: ExitSlot): void => {
   addSub(cmd, "press <id> <key>", slot, (id: string, key: string) =>
     useOpenBrowser({ id, key, kind: "press" })
   );
-  addSub(cmd, "goto <id> <url>", slot, async (id: string, url: string) =>
-    useOpenBrowser({ id, kind: "goto", url: await resolveInputUrl(url) })
+  addSub(
+    cmd,
+    "goto <id> <url>",
+    slot,
+    async (id: string, url: string) =>
+      await useOpenBrowser({
+        id,
+        kind: "goto",
+        url: await resolveInputUrl(url),
+      })
   );
   addSub(cmd, "back <id>", slot, (id: string) =>
     useOpenBrowser({ id, kind: "back" })
