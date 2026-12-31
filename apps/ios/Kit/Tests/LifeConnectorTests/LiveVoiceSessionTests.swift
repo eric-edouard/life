@@ -10,7 +10,6 @@ import Wire
 @MainActor
 private final class FakeLiveVoiceNetwork: LiveVoiceNetwork {
     private var eventStreamContinuation: AsyncStream<LiveVoiceEvent>.Continuation?
-    private let eventStream: AsyncStream<LiveVoiceEvent>
 
     var sentInputs: [LiveVoiceInputRequest] = []
     var sentScreens: [LiveVoiceScreenRequest] = []
@@ -19,16 +18,16 @@ private final class FakeLiveVoiceNetwork: LiveVoiceNetwork {
     var failAllInputsForSequence: Set<Int> = []
     var returnEndedOnSequence: Int?
     var screenOutcome: (@MainActor (LiveVoiceScreenRequest) async throws -> LiveVoiceScreenStatus)?
+    /// Emitted before a stream was open to carry them.
+    private var early: [LiveVoiceEvent] = []
     var greetsReceived: Bool?
-
-    init() {
-        var cont: AsyncStream<LiveVoiceEvent>.Continuation?
-        eventStream = AsyncStream { cont = $0 }
-        eventStreamContinuation = cont
-    }
+    /// What each stream asked to take up again, in order.
+    var resumes: [String?] = []
+    /// Thrown by every stream opened from now on.
+    var streamFailure: (any Error)?
 
     func emit(_ event: LiveVoiceEvent) {
-        eventStreamContinuation?.yield(event)
+        if let eventStreamContinuation { eventStreamContinuation.yield(event) } else { early.append(event) }
     }
 
     func finishStream() {
@@ -37,9 +36,16 @@ private final class FakeLiveVoiceNetwork: LiveVoiceNetwork {
 
     func stream(
         greets: Bool,
+        resume: String?,
         receive: @MainActor @Sendable @escaping (LiveVoiceEvent) -> Void
     ) async throws {
         greetsReceived = greets
+        resumes.append(resume)
+        if let streamFailure { throw streamFailure }
+        let (eventStream, continuation) = AsyncStream<LiveVoiceEvent>.makeStream()
+        eventStreamContinuation = continuation
+        for event in early { continuation.yield(event) }
+        early = []
         for await event in eventStream {
             try Task.checkCancellation()
             receive(event)
@@ -519,16 +525,20 @@ struct LiveVoiceSessionTests {
     @Test("never a silent failure: stream closed without ended, busy mic, and silent system end")
     @MainActor
     func neverSilentFailure() async {
-        // 1. Stream closes with no `ended` -> connection lost message.
+        // 1. Stream closes with no `ended` and never comes back -> connection lost message once the limit passes.
         let net1 = FakeLiveVoiceNetwork()
         let aud1 = FakeLiveVoiceAudio()
-        let s1 = LiveVoiceSession()
+        let s1 = LiveVoiceSession(reconnectDelays: [.milliseconds(5)], reconnectLimit: .milliseconds(60))
         s1.start(greets: false, network: net1, audio: aud1)
         await waitUntil { aud1.started }
         net1.emit(.ready(conversation: "lv_drop", speed: 1.0))
         await waitUntil { s1.phase == .active }
+        net1.streamFailure = URLError(.cannotConnectToHost)
         net1.finishStream()
+        await waitUntil { s1.phase == .reconnecting }
+        #expect(s1.problem == nil)
         await waitUntil { s1.phase == .idle }
+        #expect(net1.resumes.count > 2)
         #expect(s1.problem == .ended(LiveVoiceSession.connectionLostMessage))
 
         // 2. Mic fails to start (busy) -> microphone busy message.
@@ -553,6 +563,124 @@ struct LiveVoiceSessionTests {
         await waitUntil { s3.phase == .idle }
         #expect(s3.problem == nil)
         net3.finishStream()
+    }
+
+    @Test("a lost connection comes back to the same conversation: microphone open, sound capped, the lost post again")
+    @MainActor
+    func reconnectsToTheSameConversation() async throws {
+        let network = FakeLiveVoiceNetwork()
+        let audio = FakeLiveVoiceAudio()
+        let session = LiveVoiceSession(screenPollInterval: .milliseconds(5), reconnectDelays: [.milliseconds(40)])
+        var restored: [[String]] = []
+        session.onRestoreUnsentTexts = { restored.append($0) }
+        var title = 0
+        session.start(
+            greets: true, network: network, audio: audio,
+            readScreen: {
+                title += 1
+                return MainSessionScreen(title: "\(title)")
+            })
+        await waitUntil { audio.started }
+        network.emit(.ready(conversation: "lv_a", speed: 1.0))
+        await waitUntil { session.phase == .active }
+        network.emit(.said(text: "Half an ans"))
+        network.emit(.sound(pcm: Data([1, 2])))
+        await waitUntil { session.speaking == .ai }
+
+        // One post reaches nobody: the connection is gone, and what he says meanwhile is kept, bounded.
+        network.failAllInputsForSequence = [1]
+        #expect(session.sendText("Call Nora"))
+        await waitUntil { session.phase == .reconnecting }
+        #expect(session.isOpen && session.isHearing && !audio.stopped)
+        #expect(session.shownWords.isEmpty)
+        #expect(session.restingWords == "Reconnecting")
+        #expect(session.speaking == .idle)
+        #expect(audio.interruptCount == 1)
+        let screens = network.sentScreens.count
+        let posts = network.sentInputs.count
+        for _ in 0..<5 { audio.pushMic(bytes: LiveVoiceSession.maxKeptBytes / 2, level: 0.9) }
+        try await Task.sleep(for: .milliseconds(20))
+        #expect(session.speaking == .idle)
+        #expect(network.sentScreens.count == screens)
+        #expect(network.sentInputs.count == posts)
+
+        network.failAllInputsForSequence = []
+        await waitUntil { network.resumes.count == 2 }
+        #expect(network.resumes == [nil, "lv_a"])
+        #expect(network.greetsReceived == false)
+        network.emit(.ready(conversation: "lv_a", speed: 1.0))
+        await waitUntil { network.sentInputs.count >= posts + 4 }
+        let after = network.sentInputs.dropFirst(posts)
+        #expect(after.first?.text == "Call Nora")
+        #expect(Array(after.map(\.n).prefix(4)) == [1, 2, 3, 4])
+        let kept = after.compactMap { $0.pcm.flatMap { Data(base64Encoded: $0) }?.count }.reduce(0, +)
+        #expect(kept <= LiveVoiceSession.maxKeptBytes)
+        #expect(session.shownWords == "Half an ans")
+        #expect(restored.isEmpty)
+        session.end()
+    }
+
+    @Test("a new conversation after a long loss counts from 1 and gives back words that may have arrived")
+    @MainActor
+    func reconnectsToANewConversation() async {
+        let network = FakeLiveVoiceNetwork()
+        let audio = FakeLiveVoiceAudio()
+        let session = LiveVoiceSession(reconnectDelays: [.milliseconds(5)])
+        var restored: [[String]] = []
+        session.onRestoreUnsentTexts = { restored.append($0) }
+        session.start(network: network, audio: audio)
+        await waitUntil { audio.started }
+        network.emit(.ready(conversation: "lv_a", speed: 1.0))
+        await waitUntil { session.phase == .active }
+        #expect(session.sendText("One"))
+        await waitUntil { network.sentInputs.count == 1 }
+        network.failAllInputsForSequence = [2]
+        #expect(session.sendText("Maybe sent"))
+        #expect(session.sendText("Not sent"))
+        await waitUntil { network.resumes.count == 2 }
+        network.failAllInputsForSequence = []
+        network.emit(.ready(conversation: "lv_b", speed: 1.0))
+        await waitUntil { network.sentInputs.last?.conversation == "lv_b" }
+        #expect(network.sentInputs.last?.n == 1)
+        #expect(network.sentInputs.last?.text == "Not sent")
+        #expect(restored == [["Maybe sent"]])
+        session.end()
+    }
+
+    @Test("an end from the computer, a sign-out and End while reconnecting never open it again")
+    @MainActor
+    func neverReconnectsWhenOver() async throws {
+        func lost(_ failure: (any Error)?) async -> (FakeLiveVoiceNetwork, FakeLiveVoiceAudio, LiveVoiceSession) {
+            let network = FakeLiveVoiceNetwork()
+            let audio = FakeLiveVoiceAudio()
+            let session = LiveVoiceSession(reconnectDelays: [.milliseconds(30)])
+            session.start(network: network, audio: audio)
+            await waitUntil { audio.started }
+            network.emit(.ready(conversation: "lv_a", speed: 1.0))
+            await waitUntil { session.phase == .active }
+            network.streamFailure = failure
+            return (network, audio, session)
+        }
+        for failure in [MCPError.notPaired, .unknownPhone] {
+            let (network, audio, session) = await lost(failure)
+            network.finishStream()
+            await waitUntil { session.phase == .idle && audio.stopped }
+            #expect(network.resumes.count == 2)
+        }
+
+        let (over, _, ended) = await lost(nil)
+        over.emit(.ended(reason: .replaced, message: nil))
+        over.finishStream()
+        await waitUntil { ended.phase == .idle }
+        let (gone, audio, session) = await lost(nil)
+        gone.finishStream()
+        await waitUntil { session.phase == .reconnecting }
+        session.end()
+        #expect(session.phase == .idle)
+        await waitUntil { audio.stopped && gone.endedConversations == ["lv_a"] }
+        try await Task.sleep(for: .milliseconds(60))
+        #expect(over.resumes == [nil])
+        #expect(gone.resumes == [nil])
     }
 
     @Test("decodes all server-generated live voice wire fixtures")
@@ -608,7 +736,7 @@ struct LiveVoiceSessionTests {
         network.finishStream()
     }
 
-    @Test("typed words: draining returns false, unsent queued texts restore on end, lost-reply post is not restored")
+    @Test("typed words: draining returns false, unsent and unanswered texts restore on end")
     @MainActor
     func typedWordsNeverLostOrSentTwice() async {
         // 1. Unsent text queued before `ready` is restored when the conversation ends.
@@ -643,11 +771,11 @@ struct LiveVoiceSessionTests {
         await waitUntil { s2.phase == .idle }
         net2.finishStream()
 
-        // 3. A text post whose reply fails (lost reply) counts as sent and is NOT restored; a second queued text IS restored.
+        // 3. End while reconnecting gives back the words that never got an answer, in order.
         let net3 = FakeLiveVoiceNetwork()
         let aud3 = FakeLiveVoiceAudio()
         net3.failAllInputsForSequence.insert(1)
-        let s3 = LiveVoiceSession()
+        let s3 = LiveVoiceSession(reconnectDelays: [.seconds(30)])
         var restored3: [[String]] = []
         s3.onRestoreUnsentTexts = { restored3.append($0) }
 
@@ -657,9 +785,12 @@ struct LiveVoiceSessionTests {
         await waitUntil { s3.phase == .active }
         #expect(s3.sendText("First post lost reply"))
         #expect(s3.sendText("Second post still queued"))
-        await waitUntil { s3.phase == .idle }
-        #expect(s3.problem == .ended(LiveVoiceSession.connectionLostMessage))
-        #expect(restored3 == [["Second post still queued"]])
+        await waitUntil { s3.phase == .reconnecting }
+        s3.end()
+        #expect(s3.phase == .idle)
+        #expect(s3.problem == nil)
+        #expect(restored3 == [["First post lost reply", "Second post still queued"]])
+        #expect(net3.resumes == [nil])
         net3.finishStream()
     }
 

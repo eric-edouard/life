@@ -132,6 +132,10 @@ rl.on("line", async (line) => {
   if (msg.method === "liveVoice.read") {
     const conv = msg.params.conversation;
     const text = msg.params.text;
+    if (text === "GOODBYE") {
+      send({ jsonrpc: "2.0", method: "liveVoice.ended", params: { conversation: msg.params.conversation, reason: "goodbye" } });
+      return;
+    }
     if (text === "ASK") {
       try {
         const res = await callHost("host.askLife", { conversation: conv, words: "Did Nora reply?" });
@@ -1024,12 +1028,189 @@ describe("live-voice routes and conversation manager", () => {
     );
     expect(unpairedEvents).toEqual([{ kind: "ended", reason: "owner" }]);
 
-    const { app } = makeApp({ dataRoot, pluginsDir });
+    // It says it is alive while the voice starts, so a slow start never reads as a lost connection.
+    const { app } = makeApp({ aliveMs: 50, dataRoot, pluginsDir });
     const res = await app.request("/live-voice/conversation");
+    const starting = await readNdjsonEvents(res, (e) => e.length > 0);
+    expect(starting[0]).toEqual({ kind: "alive" });
     await setPluginEnabled("fake-voice", false, pluginsDir);
     const events = await readNdjsonEvents(res, hasEnded);
-    expect(events).toHaveLength(1);
-    expect(events[0]).toMatchObject({ kind: "ended", reason: "off" });
+    expect(events.some((e) => e.kind === "ready")).toBe(false);
+    expect(events.at(-1)).toMatchObject({ kind: "ended", reason: "off" });
+  });
+
+  /** One manager behind several paired clients, each with its own requests. */
+  const heldVoice = (deps: Partial<LiveVoiceDeps> = {}) => {
+    const pluginsDir = makeTempDir();
+    installFakeVoicePlugin(pluginsDir, true);
+    let paired = true;
+    const manager = createLiveVoiceManager({
+      checkMs: 10,
+      dataRoot: makeTempDir(),
+      isPaired: () => paired,
+      pluginsDir,
+      readContext: () => Promise.resolve({ instructions: "" }),
+      ...deps,
+    });
+    const appOf = (clientId: string) =>
+      new Hono<Admitted>()
+        .use((c, next) => {
+          c.set("auth", {
+            clientId,
+            extra: PHONE,
+            scopes: [],
+            token: "t",
+          } as AuthInfo);
+          return next();
+        })
+        .route("/", liveVoiceRoutes(manager));
+    const open = async (query = "", clientId = "phone-1") => {
+      const lost = new AbortController();
+      const res = await appOf(clientId).request(
+        `/live-voice/conversation${query}`,
+        { signal: lost.signal }
+      );
+      const [first] =
+        res.status === 200
+          ? await readNdjsonEvents(res, (e) => e.length === 1)
+          : [];
+      return {
+        first,
+        lose: () => {
+          lost.abort();
+        },
+        res,
+      };
+    };
+    const openReady = async (query = "") => {
+      const opened = await open(query);
+      if (opened.first?.kind !== "ready") throw new Error("expected ready");
+      return { ...opened, id: opened.first.conversation };
+    };
+    const say = async (conversation: string, n: number, words: string) =>
+      await manager.input("phone-1", { conversation, n, text: words });
+    return {
+      manager,
+      open,
+      openReady,
+      pluginsDir,
+      say,
+      unpair: () => {
+        paired = false;
+      },
+    };
+  };
+
+  test("a lost connection taken up again goes on with the same voice, and the old stream can no longer end it", async () => {
+    // Lines past the unread limit while nobody reads must end nothing.
+    const { openReady, manager, say } = heldVoice({ maxUnreadBytes: 400 });
+    const first = await openReady();
+    expect(await say(first.id, 1, "one")).toBe("taken");
+    first.lose();
+    for (let n = 2; n < 12; n += 1) {
+      expect(await say(first.id, n, "a line nobody reads".repeat(9))).toBe(
+        "taken"
+      );
+    }
+    await Bun.sleep(100);
+
+    const second = await openReady(`?resume=${first.id}`);
+    expect(second.id).toBe(first.id);
+    // A second try overtakes a stream still open; its late loss is not the new one's.
+    const third = await openReady(`?resume=${first.id}`);
+    expect(third.id).toBe(first.id);
+    second.lose();
+    await Bun.sleep(30);
+    expect(await say(first.id, 11, "sent twice")).toBe("repeated");
+    expect(await say(first.id, 12, "back")).toBe("taken");
+    expect(await readNdjsonEvents(third.res, (e) => e.length === 1)).toEqual([
+      { kind: "said", text: "Echo: back" },
+    ]);
+    manager.end("phone-1", first.id);
+  });
+
+  test("silence detaches a conversation, then ends it; back too late, a new one starts", async () => {
+    const { open, openReady, say } = heldVoice({
+      detachMs: 100,
+      noInputMs: 400,
+    });
+    const first = await openReady();
+    // The stream closes with no `ended`: a lost connection, not an end.
+    expect(await readNdjsonEvents(first.res, () => false, 2000)).toEqual([]);
+    const again = await openReady(`?resume=${first.id}`);
+    expect(again.id).toBe(first.id);
+    await Bun.sleep(700);
+    expect(await say(first.id, 1, "late")).toBe("ended");
+    const fresh = await openReady(`?resume=${first.id}`);
+    expect(fresh.id).not.toBe(first.id);
+    expect((await open("?resume=nonsense")).res.status).toBe(400);
+  });
+
+  test("another device's conversation is never taken by coming back; a new start still replaces it", async () => {
+    const { open, openReady, say } = heldVoice();
+    const phone = await openReady();
+    const other = await open(`?resume=${phone.id}`, "mac-1");
+    expect(other.first).toEqual({ kind: "ended", reason: "replaced" });
+    expect(await say(phone.id, 1, "still here")).toBe("taken");
+    expect((await open("", "mac-1")).first?.kind).toBe("ready");
+    expect(await say(phone.id, 2, "gone")).toBe("ended");
+  });
+
+  test("a conversation that ended while its phone was away is not started again by its coming back", async () => {
+    const goodbye = heldVoice();
+    const first = await goodbye.openReady();
+    first.lose();
+    await goodbye.say(first.id, 1, "GOODBYE");
+    await Bun.sleep(100);
+    const back = await goodbye.open(`?resume=${first.id}`);
+    expect(back.first).toEqual({ kind: "ended", reason: "goodbye" });
+    // A tap on the voice button starts one as ever.
+    expect((await goodbye.open()).first?.kind).toBe("ready");
+
+    // Moved to another device and hung up there.
+    const moved = heldVoice();
+    const phone = await moved.openReady();
+    phone.lose();
+    const mac = await moved.open("", "mac-1");
+    if (mac.first?.kind !== "ready") throw new Error("expected ready");
+    moved.manager.end("mac-1", mac.first.conversation);
+    expect((await moved.open(`?resume=${phone.id}`)).first).toEqual({
+      kind: "ended",
+      reason: "replaced",
+    });
+  });
+
+  test("End, sign-out and switching the plugin off still end a conversation nobody is connected to", async () => {
+    const lostOne = async () => {
+      const voice = heldVoice();
+      const { id, lose } = await voice.openReady();
+      lose();
+      expect(await voice.say(id, 1, "held")).toBe("taken");
+      return { ...voice, id };
+    };
+    const ended = await lostOne();
+    ended.manager.end("phone-1", ended.id);
+    expect(await ended.say(ended.id, 2, "x")).toBe("ended");
+
+    const signedOut = await lostOne();
+    signedOut.unpair();
+    await Bun.sleep(60);
+    expect(await signedOut.say(signedOut.id, 2, "x")).toBe("ended");
+
+    const off = await lostOne();
+    await setPluginEnabled("fake-voice", false, off.pluginsDir);
+    await Bun.sleep(60);
+    expect(await off.say(off.id, 2, "x")).toBe("ended");
+  });
+
+  test("a stream left before the voice is ready ends it: its phone has no id to come back with", () => {
+    const { manager } = heldVoice();
+    const opened = manager.open({ clientId: "phone-1" }, false);
+    const isHeld = () =>
+      manager.screen("phone-1", { conversation: opened.id, screen: {} });
+    expect(isHeld()).toBe(true);
+    opened.detach();
+    expect(isHeld()).toBe(false);
   });
 
   test("a phone that stops reading ends the conversation instead of filling memory", async () => {

@@ -160,7 +160,8 @@ fun parseLiveVoiceEventLine(raw: String): LiveVoiceEvent? {
 internal const val LIVE_VOICE_MIN_SPEED = 0.7
 internal const val LIVE_VOICE_MAX_SPEED = 1.5
 internal const val LIVE_VOICE_MAX_PCM_BYTES = 64 * 1024
-internal const val LIVE_VOICE_STREAM_IDLE_SECONDS = 20L
+/** The computer says it is alive every 5 s: silent for two of those, the connection is lost. */
+internal const val LIVE_VOICE_STREAM_IDLE_SECONDS = 10L
 private const val LIVE_VOICE_INPUT_TIMEOUT_SECONDS = 8L
 private const val LIVE_VOICE_VOICES_MAX_BYTES = 2L * 1024L * 1024L
 private const val LIVE_VOICE_SAMPLE_MAX_BYTES = 4L * 1024L * 1024L
@@ -180,8 +181,8 @@ suspend fun LifeAPI.readLiveVoice(): LiveVoiceInfo? {
 }
 
 /** `GET /live-voice/conversation`: streams NDJSON events over the Mac link until EOF or cancellation. */
-suspend fun LifeAPI.watchLiveVoiceConversation(greets: Boolean, onEvent: (LiveVoiceEvent) -> Unit) {
-    val path = if (greets) "/live-voice/conversation?greets=1" else "/live-voice/conversation"
+suspend fun LifeAPI.watchLiveVoiceConversation(greets: Boolean, resume: String?, onEvent: (LiveVoiceEvent) -> Unit) {
+    val path = "/live-voice/conversation?greets=${if (greets) 1 else 0}" + (resume?.let { "&resume=$it" } ?: "")
     watch(path, idleSeconds = LIVE_VOICE_STREAM_IDLE_SECONDS, refusal = LIVE_VOICE_LINK_ONLY, retryOnDrop = false) { response ->
         if (response.code !in 200..299) throw MCPClient.refusalOf(response)
         val source = response.body.source()

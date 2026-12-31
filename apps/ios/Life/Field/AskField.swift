@@ -247,7 +247,7 @@ struct AskField: View {
                         LiveVoiceBar(
                             speaker: isLiveOpen ? session.speaker : frozenLiveBar.speaker,
                             speaking: isLiveOpen ? session.speaking : .idle,
-                            words: isLiveOpen ? session.words : frozenLiveBar.words,
+                            words: isLiveOpen ? session.shownWords : frozenLiveBar.words,
                             restingWords: isLiveOpen ? session.restingWords : frozenLiveBar.restingWords,
                             level: isLiveOpen ? session.level : 0,
                             isMuted: isLiveOpen ? session.isMuted : frozenLiveBar.isMuted,
@@ -370,7 +370,8 @@ struct AskField: View {
     private var liveVoiceSnapshot: FrozenLiveBar? {
         guard let session = liveVoiceSession, session.isOpen else { return nil }
         return FrozenLiveBar(
-            speaker: session.speaker, words: session.words, restingWords: session.restingWords, isMuted: session.isMuted
+            speaker: session.speaker, words: session.shownWords, restingWords: session.restingWords,
+            isMuted: session.isMuted
         )
     }
 

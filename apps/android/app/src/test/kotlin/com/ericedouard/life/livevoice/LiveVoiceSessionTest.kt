@@ -116,17 +116,26 @@ class LiveVoiceSessionTest {
         var screenResponse: (AskedFrom) -> LiveVoiceScreenResult = { LiveVoiceScreenResult.Accepted }
         var lastGreets: Boolean? = null
 
+        /** What each stream asked to take up again, in order. */
+        val resumes = CopyOnWriteArrayList<String?>()
+        /** Thrown by every stream opened from now on. */
+        var streamFailure: Throwable? = null
+        var isUnreachable = false
+
         private val streamOpen = CompletableDeferred<Unit>()
         private var eventSink: ((LiveVoiceEvent) -> Unit)? = null
-        private val streamDone = CompletableDeferred<Unit>()
+        private var streamDone = CompletableDeferred<Unit>()
 
         override suspend fun checkAvailable(): LiveVoiceInfo? {
             checkError?.let { throw it }
             return available
         }
 
-        override suspend fun openConversation(greets: Boolean, onEvent: (LiveVoiceEvent) -> Unit) {
+        override suspend fun openConversation(greets: Boolean, resume: String?, onEvent: (LiveVoiceEvent) -> Unit) {
             lastGreets = greets
+            resumes += resume
+            streamFailure?.let { throw it }
+            streamDone = CompletableDeferred()
             eventSink = onEvent
             streamOpen.complete(Unit)
             streamDone.await()
@@ -134,6 +143,7 @@ class LiveVoiceSessionTest {
 
         override suspend fun sendInput(conversation: String, n: Int, pcm: ByteArray?, text: String?): Boolean {
             posted += PostedInput(conversation, n, pcm?.size, text)
+            if (isUnreachable) throw LifeError.Unreachable
             if (failNextInputOnce) {
                 failNextInputOnce = false
                 throw IOException("lost reply")
@@ -477,6 +487,8 @@ class LiveVoiceSessionTest {
 
             session.start()
             transport.awaitOpen()
+            audio.emitMic(ByteArray(32), rms = LiveVoiceSession.MIC_NOISE_FLOOR + 0.2f)
+            assertEquals("The bars rest while connecting", LiveVoiceState.Speaker.None, session.state.value.speaking)
             transport.emit(LiveVoiceEvent.Ready("lv_lvl", 1.0))
             yield()
 
@@ -543,27 +555,34 @@ class LiveVoiceSessionTest {
             assertFalse(busySession.state.value.isLive)
             assertEquals(LiveVoiceSession.MIC_BUSY_NOTICE, busySession.state.value.notice)
 
-            // 2. Stream closed cleanly with no `ended` event -> connection lost notice.
+            // 2. Stream closed cleanly with no `ended` event and never back -> connection lost notice past the limit.
             val eofTransport = ScriptedTransport()
+            var eofNow = 0L
             val eofSession = LiveVoiceSession(
                 scope = scope,
                 transport = eofTransport,
                 audio = FakeAudio(),
                 ioDispatcher = Dispatchers.Unconfined,
+                nowMs = { eofNow },
                 sleepMs = { CompletableDeferred<Unit>().await() },
+                reconnectSleepMs = { eofNow += it },
             )
             eofSession.start()
             eofTransport.awaitOpen()
             eofTransport.emit(LiveVoiceEvent.Ready("lv_eof", 1.0))
+            eofTransport.streamFailure = LifeError.Unreachable
             eofTransport.closeStream()
             yield()
             assertFalse(eofSession.state.value.isLive)
             assertEquals(LiveVoiceSession.CONNECTION_LOST_NOTICE, eofSession.state.value.notice)
+            assertTrue(eofNow >= LiveVoiceSession.RECONNECT_LIMIT_MS)
+            // 1 s, 2 s, then every 4 s.
+            assertTrue("${eofTransport.resumes.size} tries", eofTransport.resumes.size in 75..80)
 
             // 3. Sign-out error (`NotPaired`) -> no notice.
             val signOutTransport = object : LiveVoiceTransport {
                 override suspend fun checkAvailable(): LiveVoiceInfo? = null
-                override suspend fun openConversation(greets: Boolean, onEvent: (LiveVoiceEvent) -> Unit) {
+                override suspend fun openConversation(greets: Boolean, resume: String?, onEvent: (LiveVoiceEvent) -> Unit) {
                     throw LifeError.NotPaired
                 }
                 override suspend fun sendInput(conversation: String, n: Int, pcm: ByteArray?, text: String?) = false
@@ -580,19 +599,19 @@ class LiveVoiceSessionTest {
             assertFalse(signOutSession.state.value.isLive)
             assertNull(signOutSession.state.value.notice)
 
-            // 4. Failed input post after retry -> connection lost notice.
+            // 4. A post the computer refuses -> connection lost notice, nothing taken up again.
             val failingPostTransport = object : LiveVoiceTransport {
                 private val open = CompletableDeferred<Unit>()
                 private var sink: ((LiveVoiceEvent) -> Unit)? = null
                 private val done = CompletableDeferred<Unit>()
                 override suspend fun checkAvailable(): LiveVoiceInfo? = null
-                override suspend fun openConversation(greets: Boolean, onEvent: (LiveVoiceEvent) -> Unit) {
+                override suspend fun openConversation(greets: Boolean, resume: String?, onEvent: (LiveVoiceEvent) -> Unit) {
                     sink = onEvent
                     open.complete(Unit)
                     done.await()
                 }
                 override suspend fun sendInput(conversation: String, n: Int, pcm: ByteArray?, text: String?): Boolean {
-                    throw IOException("network down")
+                    throw LifeError.Failed("Life answered 500.", 500)
                 }
                 override suspend fun endConversation(conversation: String) = Unit
                 suspend fun ready() {
@@ -737,6 +756,137 @@ class LiveVoiceSessionTest {
         assertEquals(LiveVoiceAudioEngine.RouteAction.Keep, LiveVoiceAudioEngine.routeChangeAction(wasHeadset = false, isNowHeadset = false))
     }
 
+    private class Lost(scope: CoroutineScope) {
+        val transport = ScriptedTransport()
+        val audio = FakeAudio()
+        private val waits = CopyOnWriteArrayList<CompletableDeferred<Unit>>()
+        val session = LiveVoiceSession(
+            scope = scope,
+            transport = transport,
+            audio = audio,
+            ioDispatcher = Dispatchers.Unconfined,
+            sleepMs = { yield() },
+            screenSleepMs = { CompletableDeferred<Unit>().await() },
+            reconnectSleepMs = { CompletableDeferred<Unit>().also { gate -> waits += gate }.await() },
+        )
+        val state get() = session.state.value
+
+        suspend fun talking(): Lost = apply {
+            session.start()
+            transport.awaitOpen()
+            transport.emit(LiveVoiceEvent.Ready("lv_a", 1.0))
+        }
+
+        /** Lets the wait before the next try pass. */
+        fun retry() = waits.last().complete(Unit)
+
+        suspend fun until(what: String, isTrue: () -> Boolean) {
+            repeat(2_000) { if (isTrue()) return else kotlinx.coroutines.delay(1) }
+            throw AssertionError("never: $what")
+        }
+    }
+
+    @Test fun aLostConnectionComesBackToTheSameConversation() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            Lost(scope).talking().run {
+                transport.emit(LiveVoiceEvent.Said("Half an ans"))
+                transport.emit(LiveVoiceEvent.Sound(ByteArray(2)))
+                assertEquals(LiveVoiceState.Speaker.Life, state.speaking)
+                transport.isUnreachable = true
+                assertTrue(session.sendText("Call Nora"))
+                until("reconnecting") { state.phase == LiveVoiceState.Phase.Reconnecting }
+                assertEquals("Reconnecting", FrozenLiveBar().updated(state).run { liveVoiceDisplayWords(words, isMuted, phase) })
+                assertEquals(0, audio.stoppedCount)
+                assertTrue(audio.flushCount > 0)
+                assertTrue(session.isHearing)
+
+                // What he says meanwhile is kept, bounded, and goes nowhere yet; the bars rest.
+                val posts = transport.posted.size
+                val screens = transport.postedScreens.size
+                repeat(5) { audio.emitMic(ByteArray(LiveVoiceSession.MAX_BUFFERED_PCM_BYTES / 2), rms = 0.9f) }
+                assertEquals(LiveVoiceState.Speaker.None, state.speaking)
+                assertEquals(posts, transport.posted.size)
+                assertEquals(screens, transport.postedScreens.size)
+
+                transport.isUnreachable = false
+                retry()
+                until("asked again") { transport.resumes.size == 2 }
+                assertEquals(listOf(null, "lv_a"), transport.resumes.toList())
+                assertEquals(false, transport.lastGreets)
+                transport.emit(LiveVoiceEvent.Ready("lv_a", 1.0))
+                until("sound sent") { transport.posted.size >= posts + 3 }
+                val after = transport.posted.drop(posts)
+                assertEquals("Call Nora", after.first().text)
+                assertEquals(listOf(1, 2, 3), after.take(3).map { it.n })
+                assertTrue(after.sumOf { it.pcmSize ?: 0 } <= LiveVoiceSession.MAX_BUFFERED_PCM_BYTES)
+                assertEquals("Half an ans", state.words)
+                assertNull(state.returnedDraft)
+                session.end()
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun aNewConversationAfterALossCountsFromOneAndGivesBackWordsThatMayHaveArrived() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            Lost(scope).talking().run {
+                session.sendText("One")
+                until("sent") { transport.posted.size == 1 }
+                transport.isUnreachable = true
+                session.sendText("Maybe sent")
+                until("reconnecting") { state.phase == LiveVoiceState.Phase.Reconnecting }
+                session.sendText("Not sent")
+                transport.isUnreachable = false
+                retry()
+                until("asked again") { transport.resumes.size == 2 }
+                transport.emit(LiveVoiceEvent.Ready("lv_b", 1.0))
+                until("sent to the new one") { transport.posted.last().conversation == "lv_b" }
+                assertEquals(PostedInput("lv_b", 1, null, "Not sent"), transport.posted.last())
+                assertEquals("Maybe sent", state.returnedDraft)
+                session.end()
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun anEndASignOutAndEndWhileReconnectingNeverOpenItAgain() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            for (signOut in listOf(LifeError.NotPaired, LifeError.UnknownPhone)) Lost(scope).talking().run {
+                transport.streamFailure = signOut
+                transport.closeStream()
+                until("reconnecting") { state.phase == LiveVoiceState.Phase.Reconnecting }
+                retry()
+                until("over") { !state.isLive }
+                assertNull(state.notice)
+                assertEquals(2, transport.resumes.size)
+            }
+            Lost(scope).talking().run {
+                transport.emit(LiveVoiceEvent.Ended("replaced", null))
+                transport.closeStream()
+                assertFalse(state.isLive)
+                assertEquals(1, transport.resumes.size)
+            }
+            Lost(scope).talking().run {
+                transport.isUnreachable = true
+                session.sendText("Maybe sent")
+                until("reconnecting") { state.phase == LiveVoiceState.Phase.Reconnecting }
+                session.end()
+                assertFalse(state.isLive)
+                assertEquals("Maybe sent", state.returnedDraft)
+                retry()
+                until("told the computer") { transport.endedConversations.toList() == listOf("lv_a") }
+                assertEquals(1, transport.resumes.size)
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
     @Test fun typedWordsDuringGoodbyeAndUnsentOnEndAreNeverLostOrDuplicated() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
@@ -772,11 +922,12 @@ class LiveVoiceSessionTest {
     }
 
     @Test fun mutedBarSaysMutedAndVoiceRowShowsNameNeverRawId() {
-        assertEquals("Listening", liveVoiceDisplayWords("", isMuted = false, isConnecting = false))
-        assertEquals("Connecting", liveVoiceDisplayWords("", isMuted = false, isConnecting = true))
-        assertEquals("Connecting", liveVoiceDisplayWords("", isMuted = true, isConnecting = true))
-        assertEquals("Muted", liveVoiceDisplayWords("", isMuted = true, isConnecting = false))
-        assertEquals("Hello", liveVoiceDisplayWords("Hello", isMuted = true, isConnecting = true))
+        assertEquals("Listening", liveVoiceDisplayWords("", isMuted = false, LiveVoiceState.Phase.Active))
+        assertEquals("Connecting", liveVoiceDisplayWords("", isMuted = false, LiveVoiceState.Phase.Connecting))
+        assertEquals("Connecting", liveVoiceDisplayWords("", isMuted = true, LiveVoiceState.Phase.Connecting))
+        assertEquals("Reconnecting", liveVoiceDisplayWords("", isMuted = true, LiveVoiceState.Phase.Reconnecting))
+        assertEquals("Muted", liveVoiceDisplayWords("", isMuted = true, LiveVoiceState.Phase.Active))
+        assertEquals("Hello", liveVoiceDisplayWords("Hello", isMuted = true, LiveVoiceState.Phase.Connecting))
 
         val voices = listOf(LiveVoiceVoice("aoede", "Aoede", "Light and relaxed"))
         assertNull(voiceDisplayName(null, "aoede"))
@@ -943,14 +1094,14 @@ class LiveVoiceSessionTest {
             level = 0.7f,
         )
         val frozenWhileLive = FrozenLiveBar().updated(liveWithWords)
-        assertEquals("Let me look.", liveVoiceDisplayWords(frozenWhileLive.words, frozenWhileLive.isMuted, frozenWhileLive.isConnecting))
+        assertEquals("Let me look.", liveVoiceDisplayWords(frozenWhileLive.words, frozenWhileLive.isMuted, frozenWhileLive.phase))
         assertEquals(LiveVoiceState.Speaker.Life, frozenWhileLive.speaker)
         assertTrue(frozenWhileLive.isMuted)
 
         // End resets `LiveVoiceState` to Idle with empty words and speaking = None; the closing bar keeps the last shown snapshot.
         val closedState = LiveVoiceState(phase = LiveVoiceState.Phase.Idle)
         val frozenWhileClosing = frozenWhileLive.updated(closedState)
-        assertEquals("Let me look.", liveVoiceDisplayWords(frozenWhileClosing.words, frozenWhileClosing.isMuted, frozenWhileClosing.isConnecting))
+        assertEquals("Let me look.", liveVoiceDisplayWords(frozenWhileClosing.words, frozenWhileClosing.isMuted, frozenWhileClosing.phase))
         assertEquals(LiveVoiceState.Speaker.Life, frozenWhileClosing.speaker)
         assertTrue(frozenWhileClosing.isMuted)
         assertEquals(LiveVoiceState.Speaker.None, closedState.speaking)
@@ -958,9 +1109,9 @@ class LiveVoiceSessionTest {
         // Starting a fresh conversation later says "Connecting", and "Listening" only once the voice is ready.
         val freshStart = LiveVoiceState(phase = LiveVoiceState.Phase.Connecting)
         val afterRestart = frozenWhileClosing.updated(freshStart)
-        assertEquals("Connecting", liveVoiceDisplayWords(afterRestart.words, afterRestart.isMuted, afterRestart.isConnecting))
+        assertEquals("Connecting", liveVoiceDisplayWords(afterRestart.words, afterRestart.isMuted, afterRestart.phase))
         val ready = afterRestart.updated(freshStart.copy(phase = LiveVoiceState.Phase.Active))
-        assertEquals("Listening", liveVoiceDisplayWords(ready.words, ready.isMuted, ready.isConnecting))
+        assertEquals("Listening", liveVoiceDisplayWords(ready.words, ready.isMuted, ready.phase))
         assertEquals(LiveVoiceState.Speaker.None, afterRestart.speaker)
         assertFalse(afterRestart.isMuted)
     }
