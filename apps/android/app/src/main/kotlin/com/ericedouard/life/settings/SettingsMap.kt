@@ -9,6 +9,7 @@ import com.ericedouard.life.settings.SettingsPath.MessageNotifications
 import com.ericedouard.life.settings.SettingsPath.MessagingNetworks
 import com.ericedouard.life.settings.SettingsPath.More
 import com.ericedouard.life.settings.SettingsPath.NewVoices
+import com.ericedouard.life.settings.SettingsPath.NotificationSounds
 import com.ericedouard.life.settings.SettingsPath.Phone
 import com.ericedouard.life.settings.SettingsPath.Privacy
 import com.ericedouard.life.settings.SettingsPath.RecordingPrivacy
@@ -73,6 +74,7 @@ object SettingsMap {
     const val SPENDING_LIMIT = "budget.monthlyUsd"
     const val ACCOUNT_DEFAULTS = "agentService.instanceDefaults"
     const val NOTIFICATION_WORDING = "phone.notificationWording"
+    /** What each kind of notification plays (`SoundPlace`). */
     const val NOTIFICATION_SOUNDS = "phone.notificationSounds"
     /** The Google account the nightly report is emailed from and to: the page Computer alerts. */
     const val NIGHTLY_REPORT = "nightlyReportAccount"
@@ -219,6 +221,7 @@ object SettingsMap {
         put(INTERRUPTION_LEVEL, Home.Page(SettingsArea.Interruptions))
         put(MESSAGE_NOTIFICATIONS, Home.Page(SettingsArea.Interruptions))
         put(GROUP_NOTIFICATIONS, Home.Page(SettingsArea.Interruptions))
+        put(NOTIFICATION_SOUNDS, Home.Page(SettingsArea.Interruptions))
         put(HEY_LIFE_CHECK, Home.Page(SettingsArea.Security))
         // His default on card alerts, written as an instruction: about when Life notifies him.
         put("instruction.loudness", Home.More(SettingsArea.Interruptions))
@@ -305,7 +308,7 @@ object SettingsMap {
     /** Changed on its page alone, never in a sheet of its own. */
     fun isInPlace(key: String): Boolean =
         key == INTERRUPTION_LEVEL || key == MESSAGE_NOTIFICATIONS || key == GROUP_NOTIFICATIONS ||
-            key == HEY_LIFE_CHECK || key == SCREEN_ON_PHONE || key in privacyInPlace
+            key == NOTIFICATION_SOUNDS || key == HEY_LIFE_CHECK || key == SCREEN_ON_PHONE || key in privacyInPlace
 
     /** Where a setting, an area or a section is found: its pages, and the setting to open over them. */
     data class Place(val path: List<SettingsPath>, val setting: String? = null)
@@ -342,6 +345,7 @@ object SettingsMap {
             }
             else -> when (key) {
                 MESSAGE_NOTIFICATIONS, GROUP_NOTIFICATIONS -> Place(listOf(Area(SettingsArea.Interruptions), MessageNotifications))
+                NOTIFICATION_SOUNDS -> Place(listOf(Area(SettingsArea.Interruptions), NotificationSounds))
                 TRANSCRIBER -> Place(listOf(Area(SettingsArea.Pendant), SpeechToText))
                 in speechToText -> Place(listOf(Area(SettingsArea.Pendant), SpeechToText), key)
                 in recordingPrivacy -> Place(listOf(Area(SettingsArea.Pendant), RecordingPrivacy))
@@ -370,6 +374,7 @@ object SettingsMap {
         val page = aiPage(key)
         return when {
             key == MESSAGE_NOTIFICATIONS || key == GROUP_NOTIFICATIONS -> SettingsOpening(listOf(MessageNotifications))
+            key == NOTIFICATION_SOUNDS -> SettingsOpening(listOf(NotificationSounds))
             key in ownSheets -> SettingsOpening(sheet = SettingsSheet.Own(key))
             key in recordingPrivacy -> SettingsOpening(listOf(RecordingPrivacy))
             page != null && key != MEMORY_EFFORT && key != AGENT_ACCESS -> SettingsOpening(listOf(Ai(page)))
@@ -395,7 +400,8 @@ object SettingsMap {
         if (raw == "privacy/hidden") return SettingsOpening(listOf(Area(SettingsArea.Privacy), Privacy(PrivacyPage.Hidden)))
         if (raw == "pendant/recording-privacy") return SettingsOpening(listOf(Area(SettingsArea.Pendant), RecordingPrivacy))
         if (raw == "pendant/new-voices") return SettingsOpening(listOf(Area(SettingsArea.Pendant), NewVoices))
-        if (raw == "interruptions/messages") return SettingsOpening(listOf(Area(SettingsArea.Interruptions), MessageNotifications))
+        if (raw == "interruptions/message-notifications") return SettingsOpening(listOf(Area(SettingsArea.Interruptions), MessageNotifications))
+        if (raw == "interruptions/sounds") return SettingsOpening(listOf(Area(SettingsArea.Interruptions), NotificationSounds))
         if (raw == "plugins") return SettingsOpening(listOf(SettingsPath.Plugins))
         if (raw.startsWith("plugins/")) {
             val id = raw.removePrefix("plugins/").trim()

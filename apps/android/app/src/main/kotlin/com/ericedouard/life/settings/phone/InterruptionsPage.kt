@@ -121,6 +121,9 @@ internal fun InterruptionsArea(app: App) {
             "Message notifications",
             messageNotificationsSummary(app.store.networks.reaches, msgSetting, msgShown),
         )
+        view.setting(SettingsMap.NOTIFICATION_SOUNDS)?.let {
+            SettingsRow(app, SettingsPath.NotificationSounds, it.label, "What each notification sounds like")
+        }
         AreaRows(app, view, SettingsArea.Interruptions)
     }
 }

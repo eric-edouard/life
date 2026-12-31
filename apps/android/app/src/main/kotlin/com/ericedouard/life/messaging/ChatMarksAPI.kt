@@ -52,14 +52,18 @@ suspend fun LifeAPI.changePersonNotify(person: String, level: String?) = confirm
     level,
 )
 
-/** Reversible Hide in Life change payload for `change_local_chat_state` (matches Swift `ChatMarksChange`, #5468). */
+/** One change of these marks for `change_local_chat_state` (matches Swift `ChatMarksChange`, #5468). */
 data class ChatMarksChange(
     val scope: Scope,
     val hiddenInLife: Boolean? = null,
+    /** What its notifications play: a sound's id or `default`; `JsonNull` clears it, back to the wider choice. */
+    val sound: JsonPrimitive? = null,
 ) {
     sealed interface Scope {
         data class Chats(val chats: List<ReadTo>) : Scope
         data class Person(val ref: String) : Scope
+        /** A messaging app, by its source. */
+        data class Source(val source: String) : Scope
         data class Matter(val id: String) : Scope
     }
 
@@ -72,9 +76,11 @@ data class ChatMarksChange(
                 }
             }))
             is Scope.Person -> put("person", scope.ref)
+            is Scope.Source -> put("source", scope.source)
             is Scope.Matter -> put("matter", scope.id)
         }
         hiddenInLife?.let { put("hiddenInLife", it) }
+        sound?.let { put("sound", it) }
     }
 }
 
@@ -93,18 +99,25 @@ suspend fun LifeAPI.changeHiddenInLife(change: ChatMarksChange): ChatMarksResult
     return failingAsLifeError { LifeAPI.json.decodeFromString<ChatMarksResult>(answer) }
 }
 
+/** What notifications of `scope` play (a sound's id or `default`; null: back to the wider choice), confirmed by Life's answer. */
+suspend fun LifeAPI.changeNotificationSound(scope: ChatMarksChange.Scope, sound: String?) = confirm(
+    call("change_local_chat_state", ChatMarksChange(scope, sound = JsonPrimitive(sound)).toArguments(), isChange = true),
+) { it.sound == sound }
+
 private suspend fun LifeAPI.changeLocalChatState(change: JsonObjectBuilder.() -> Unit): String =
     call("change_local_chat_state", buildJsonObject(change), isChange = true)
 
-/** Life names every scope asked, with the level it keeps now. */
-private fun confirm(answer: String, level: String?) {
+private fun confirm(answer: String, level: String?) = confirm(answer) { it.notify == level }
+
+/** Life names every scope asked, with what it keeps now. */
+private fun confirm(answer: String, isKept: (WireMarks.Scope) -> Boolean) {
     val kept = failingAsLifeError { LifeAPI.json.decodeFromString<WireMarks>(answer).marks }
     if (kept.isEmpty()) throw LifeError.Failed("Your computer didn’t confirm it.")
-    if (kept.any { it.notify != level }) throw LifeError.Refused("Your computer kept the earlier choice.")
+    if (!kept.all(isKept)) throw LifeError.Refused("Your computer kept the earlier choice.")
 }
 
 @Serializable private data class WireMarks(val marks: List<Scope> = emptyList()) {
-    @Serializable data class Scope(val notify: String? = null)
+    @Serializable data class Scope(val notify: String? = null, val sound: String? = null)
 }
 
 /** His read receipt (`act_in_chat`), which moves how far he read in Life with it. Life says no inside its answer too; one it skipped, or is

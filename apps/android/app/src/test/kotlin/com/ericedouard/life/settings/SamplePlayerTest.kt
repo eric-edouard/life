@@ -10,7 +10,7 @@ import org.junit.Test
 import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class VoiceSamplePlayerTest {
+class SamplePlayerTest {
     private val started = mutableListOf<String>()
     private val stopped = mutableListOf<String>()
     private val ends = mutableMapOf<String, (Boolean) -> Unit>()
@@ -23,7 +23,7 @@ class VoiceSamplePlayerTest {
     }
 
     @Test fun anotherVoiceTakesThePlaceOfOneStillLoading() = runTest {
-        val player = VoiceSamplePlayer(this, ::start)
+        val player = SamplePlayer(this, ::start)
         val first = CompletableDeferred<ByteArray>()
         val second = CompletableDeferred<ByteArray>()
         player.toggle("a") { first.await() }
@@ -41,7 +41,7 @@ class VoiceSamplePlayerTest {
     }
 
     @Test fun stoppingOneStillLoadingSaysNothing() = runTest {
-        val player = VoiceSamplePlayer(this, ::start)
+        val player = SamplePlayer(this, ::start)
         player.toggle("a") { CompletableDeferred<ByteArray>().await() }
         runCurrent()
         player.toggle("a") { error("never read") }
@@ -52,7 +52,7 @@ class VoiceSamplePlayerTest {
     }
 
     @Test fun whatAnEarlierVoiceSaysLateTouchesNothing() = runTest {
-        val player = VoiceSamplePlayer(this, ::start)
+        val player = SamplePlayer(this, ::start)
         player.toggle("a") { "a".toByteArray() }
         runCurrent()
         player.toggle("b") { "b".toByteArray() }
@@ -66,7 +66,7 @@ class VoiceSamplePlayerTest {
     }
 
     @Test fun oneThatEndsAsItStartsIsLetGo() = runTest {
-        val player = VoiceSamplePlayer(this) { wav, onEnd -> start(wav, onEnd).also { onEnd(true) } }
+        val player = SamplePlayer(this) { wav, onEnd -> start(wav, onEnd).also { onEnd(true) } }
         player.toggle("a") { "a".toByteArray() }
         runCurrent()
         assertNull(player.playingId)
@@ -75,7 +75,7 @@ class VoiceSamplePlayerTest {
     }
 
     @Test fun endsStopsAndFailures() = runTest {
-        val player = VoiceSamplePlayer(this, ::start)
+        val player = SamplePlayer(this, ::start)
         player.toggle("a") { "a".toByteArray() }
         runCurrent()
         ends.getValue("a")(false)

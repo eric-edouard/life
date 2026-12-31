@@ -146,7 +146,7 @@ public enum SettingsColumnRow: String, CaseIterable, Hashable, Sendable, Identif
             .pendant
         case .textAndSpacing, .messagingNetworks, .messagingNetwork, .chatFilters, .chatFilter, .reconnectNetwork:
             .phone
-        case .messageNotifications:
+        case .messageNotifications, .notificationSounds, .notificationSound:
             .interruptions
         case .profile, .privacy, .goalEdit, .addLanguage:
             .privacy

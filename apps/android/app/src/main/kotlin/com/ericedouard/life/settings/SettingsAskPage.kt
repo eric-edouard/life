@@ -10,7 +10,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
-import com.ericedouard.life.thread.AskedFrom
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.Tab
 import com.ericedouard.life.thread.AskField
@@ -24,7 +23,7 @@ data class SettingsAskPage(val ask: SettingsAsk) : SettingsPlace {
         val draft = app.draft(ask.screen)
         PageFrame(
             app, ask.title,
-            field = { AskField(app, AskedFrom(open = ask.screen, tab = "settings"), ask.prompt) { app.pages.closeAll(Tab.Life) } },
+            field = { AskField(app, ask.askedFrom, ask.prompt) { app.pages.closeAll(Tab.Life) } },
         ) { padding ->
             SettingsColumn(padding) {
                 val view = app.store.settingsModel.view

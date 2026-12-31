@@ -68,6 +68,12 @@ struct InterruptionsPage: View {
                 detail: MessageNotificationsState.summary(networks: life.messagingNetworks, in: view),
                 zooming: { door.openSettings(.messageNotifications, zoom: .from($0)) }
             )
+            if let sounds = view?.setting(SettingsMap.notificationSounds) {
+                SettingsRowButton(
+                    title: sounds.label, detail: "What each notification sounds like",
+                    zooming: { door.openSettings(.notificationSounds, zoom: .from($0)) }
+                )
+            }
             namedPlaceRow { NamedPlaceRow(area: .interruptions) }
         }
         .onChange(of: InterruptionLevel.now(in: view)) { _, now in if now == pending { pending = nil } }

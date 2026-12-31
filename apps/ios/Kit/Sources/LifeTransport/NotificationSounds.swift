@@ -99,6 +99,12 @@ public struct NotificationSounds: Sendable {
         }
     }
 
+    /// `sound`'s audio, to hear it; nil when it can't be had.
+    public func audio(of sound: String, from api: any LifeAPI, for target: PairingTarget) async -> Data? {
+        await fetch(sound, from: api, for: target, within: .seconds(20))
+        return file(of: sound).flatMap { FileManager.default.contents(atPath: $0.path) }
+    }
+
     private func bring(
         _ sound: String, to file: URL, from api: any LifeAPI, for target: PairingTarget
     ) async -> Bool {

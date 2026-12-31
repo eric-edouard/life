@@ -7,12 +7,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.messaging.changeNotificationSound
 import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
 
 /** "Are you sure?" before a change that needs it, in words: `yes` sends the change, as confirmed. */
 class SettingQuestion(
@@ -260,6 +262,35 @@ class SettingsModel(
 
     /** How often `key` was changed here: another number, and he has changed it since. */
     fun picksOf(key: String): Int = newest[key] ?: 0
+
+    /** What `place` plays from now on: a sound's id, `default`, or null for no choice of its own. `done` gets why it wasn't
+     * kept, null once it was, and nothing when a newer pick took its turn. */
+    fun changeSound(place: SoundPlace, sound: String?, done: (why: String?) -> Unit) {
+        val mark = place.scope
+        if (place is SoundPlace.Kind || mark == null) {
+            val setting = view?.setting(SettingsMap.NOTIFICATION_SOUNDS)
+            if (place !is SoundPlace.Kind || setting == null) return done(SettingSaves.UNREAD)
+            return changePart(setting, isConfirmed = true, kept = { done(null) }, lost = done) { it.with(place.kind, sound?.let(::JsonPrimitive)) }
+        }
+        val saves = saves
+        scope.launch {
+            val save = saves.pick("sound.${place.outsideRef}") {
+                val failure = (changeTogether { it.changeNotificationSound(mark, sound) } ?: return@pick SettingSave.Passed)
+                    .first.exceptionOrNull() as LifeError?
+                when {
+                    failure == null -> SettingSave.Saved
+                    failure.isLost -> SettingSave.Unknown(UNKNOWN)
+                    else -> SettingSave.Refused(failure.reason)
+                }
+            }
+            when (save) {
+                SettingSave.Saved -> done(null)
+                is SettingSave.Refused -> done(save.why)
+                is SettingSave.Unknown -> done(save.why)
+                SettingSave.Passed -> {}
+            }
+        }
+    }
 
     /** His change of one part of a value that holds several (a source, a word, an account's start): `by` turns what Life
      * holds when it is sent into what it should hold, so two quick ones never undo each other. `isConfirmed` when the

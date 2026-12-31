@@ -61,6 +61,8 @@ import com.ericedouard.life.settings.privacy.DataSourcesRows
 import com.ericedouard.life.settings.privacy.DiagnosticsRows
 import com.ericedouard.life.settings.phone.InterruptionsArea
 import com.ericedouard.life.settings.networks.MessageNotificationsBody
+import com.ericedouard.life.settings.phone.NotificationSoundContent
+import com.ericedouard.life.settings.phone.NotificationSoundsContent
 import com.ericedouard.life.settings.networks.MessagingNetworksContent
 import com.ericedouard.life.settings.networks.MessagingNetworksRow
 import com.ericedouard.life.settings.networks.NetworkSignInContent
@@ -218,6 +220,8 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.Agents -> AgentsContent(app)
     is SettingsPath.ReconnectNetwork -> NetworkSignInContent(app, path.network, path.name)
     SettingsPath.MessageNotifications -> MessageNotificationsScreen(app)
+    SettingsPath.NotificationSounds -> NotificationSoundsContent(app)
+    is SettingsPath.NotificationSound -> NotificationSoundContent(app, path.place)
     SettingsPath.MessagingNetworks -> MessagingNetworksContent(app)
     SettingsPath.ChatFilters -> ChatFiltersContent(app)
     SettingsPath.All -> SettingsFrame(app, "All settings", "A to Z") { AllRows(app, it) }
@@ -400,7 +404,9 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
             lines(except = SettingsMap.sleep + SettingsMap.updates + SettingsMap.connection + SettingsMap.rememberedScreen)
         }
         SettingsArea.Interruptions -> lines(
-            except = listOf(SettingsMap.INTERRUPTION_LEVEL, SettingsMap.MESSAGE_NOTIFICATIONS, SettingsMap.GROUP_NOTIFICATIONS),
+            except = listOf(
+                SettingsMap.INTERRUPTION_LEVEL, SettingsMap.MESSAGE_NOTIFICATIONS, SettingsMap.GROUP_NOTIFICATIONS, SettingsMap.NOTIFICATION_SOUNDS,
+            ),
         )
         // Its choice, drawn by `AutomationArea`.
         SettingsArea.Automation -> {}
