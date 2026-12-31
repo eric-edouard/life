@@ -220,8 +220,36 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.Agents -> AgentsContent(app)
     is SettingsPath.ReconnectNetwork -> NetworkSignInContent(app, path.network, path.name)
     SettingsPath.MessageNotifications -> MessageNotificationsScreen(app)
-    SettingsPath.NotificationSounds -> NotificationSoundsContent(app)
-    is SettingsPath.NotificationSound -> NotificationSoundContent(app, path.place)
+    SettingsPath.NotificationSounds -> {
+        WhileInFront { app.store.networks.refresh() }
+        WhileInFront { app.store.settingsModel.refreshIntegrations() }
+        SettingsFrame(app, "Sounds", ask = SettingsAsk.of(SettingsArea.Interruptions)) { view ->
+            NotificationSoundsContent(
+                view,
+                app.store.settingsModel,
+                app.store.networks.reaches.orEmpty(),
+                app.chats.pictures,
+                hasPendant = pendantPlace(app) != ReportedPendant.Place.None,
+                isReachable = app.thread.outOfReachSince == null,
+                loadSound = { app.store.sounds.audio(it) },
+                openPlace = { app.openSettings(SettingsOpening(listOf(SettingsPath.NotificationSound(it)))) },
+                openAsk = { app.pages.open(SettingsAskPage(it)) },
+            )
+        }
+    }
+    is SettingsPath.NotificationSound -> {
+        val isReachable = app.thread.outOfReachSince == null
+        SettingsFrame(app, path.place.name, "What should it sound like?", SettingsAsk.of(SettingsArea.Interruptions)) { view ->
+            NotificationSoundContent(
+                view,
+                app.store.settingsModel,
+                path.place,
+                isReachable = isReachable,
+                loadSound = { app.store.sounds.audio(it) },
+                openAsk = { app.pages.open(SettingsAskPage(it)) },
+            )
+        }
+    }
     SettingsPath.MessagingNetworks -> MessagingNetworksContent(app)
     SettingsPath.ChatFilters -> ChatFiltersContent(app)
     SettingsPath.All -> SettingsFrame(app, "All settings", "A to Z") { AllRows(app, it) }

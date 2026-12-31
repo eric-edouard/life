@@ -35,7 +35,7 @@ internal object SettingNames {
 
     val all: Map<String, Name> = mapOf(
         "phone.notificationWording" to Name("Notification wording", listOf("Notification previews")),
-        SettingsMap.NOTIFICATION_SOUNDS to Name("Sounds", listOf("Notification sounds", "Ringtone", "Tone", "Alert sound")),
+        "phone.notificationSounds" to Name("Sounds", listOf("Notification sounds", "Ringtone", "Tone", "Alert sound")),
         "reporting.diagnostics" to Name("Error reports", listOf("Help improve Life", "Life’s maker", "Share diagnostics", "Usage and diagnostics", "Send a report")),
         "reporting.analytics" to Name("Feature use"),
         "reporting.setup" to Name("Setup progress"),
