@@ -75,6 +75,7 @@ import com.ericedouard.life.cards.holdsStill
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.proposePluginAction
 import com.ericedouard.life.evidence.Evidence
+import com.ericedouard.life.messaging.RemovedByYours
 import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.settings.AreYouSure
 import com.ericedouard.life.settings.HiddenInLifeTarget
@@ -535,6 +536,8 @@ private fun MatterInlineRequestRow(
         ThreadRequestPresentation.Row -> false
     }
     val requiresExpandGate = rowState.requiresExpandGate(plannedMode, defaultGate)
+    // His own message, on its way or gone, took its place.
+    val isReplaced = ask.isAnswerable && ask.ref in app.chats.replacedDrafts
     val title = ask.title ?: fallbackTitle
     val preview = when (presentation) {
         is ThreadRequestPresentation.InlineDraft -> presentation.collapsedPreview
@@ -561,11 +564,11 @@ private fun MatterInlineRequestRow(
                         BasicText(title, style = heading(brand.ink))
                     }
                     if (preview.isNotBlank()) {
-                        BasicText(preview, style = body(brand.ink), maxLines = 4, overflow = TextOverflow.Ellipsis)
+                        BasicText(preview, style = body(if (isReplaced) brand.muted else brand.ink), maxLines = 4, overflow = TextOverflow.Ellipsis)
                     } else {
                         QuietNote("Long content collapsed until opened.")
                     }
-                    Pill(
+                    if (isReplaced) RemovedByYours(isReplaced = true) else Pill(
                         text = if (presentation is ThreadRequestPresentation.InlineDraft) "Show full draft" else "Show details",
                         primary = false,
                     ) { rowState = rowState.expandFullContent() }
@@ -592,6 +595,8 @@ private fun MatterInlineRequestRow(
                     showHeader = showHeader, framed = false,
                     showDeadlineLine = day == null,
                     isSentOnRecord = isSentOnRecord,
+                    isFaded = isReplaced,
+                    isReplaced = isReplaced,
                 )
                 if (rowState.isFullContentExpanded && (isHeld || (!isBusy && !hasCardLocalState))) {
                     // Out of sight while his answer runs, its room kept.

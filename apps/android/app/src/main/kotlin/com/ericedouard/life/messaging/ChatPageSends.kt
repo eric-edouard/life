@@ -184,7 +184,7 @@ internal fun ChatPageSends(
                             if (end.showRetry && !sends.isGoing) {
                                 Pill("Try again", primary = false) {
                                     app.store.reportUiFailure("chat_send", "retry")
-                                    app.store.scope.launch { sends.tryAgain(one.id) }
+                                    app.store.scope.launch { sends.tryAgain(one.id, over = DraftReply.replacedBy(one.card, openDrafts)) }
                                 }
                             }
                         }
@@ -252,7 +252,7 @@ internal fun ChatPageSends(
                         val activity = sends.draftActivity(draft, originalRef = slot.active?.originalRef)
                         val isBusy = activity.isBusy || barState is DraftBarState.Busy
                         val canEdit = slot.active == null && shownCard.canHandEdit && !isBusy && !isSavingEdit && !isLifeOutOfReach
-                        // The message he writes, or just sent, over this draft takes its place: it stands aside, with no Send of its own.
+                        // The message he writes over this draft takes its place: it stands aside, with no Send of its own.
                         val standsAside = when (barState) {
                             is DraftBarState.Open, is DraftBarState.NotSent, is DraftBarState.Later, DraftBarState.Redrafting -> true
                             else -> false
@@ -347,7 +347,7 @@ internal fun ChatPageSends(
                                 formatting = draftChannel?.let { chat?.takesFor(it) }?.formatting ?: stored.formatting,
                                 pictures = app.chats.pictures,
                                 editingBubble = activeEdit?.bubble,
-                                onTapBubble = if (canEdit && !sends.removes(shownDraft)) ::beginHandEdit else null,
+                                onTapBubble = if (canEdit) ::beginHandEdit else null,
                             ) else DraftBlock(
                                 shownDraft,
                                 shownCard,
@@ -355,7 +355,7 @@ internal fun ChatPageSends(
                                 delivery,
                                 editingBubble = activeEdit?.bubble,
                                 editedWords = overlayWords,
-                                onTapBubble = if (canEdit && !sends.removes(shownDraft)) ::beginHandEdit else null,
+                                onTapBubble = if (canEdit) ::beginHandEdit else null,
                                 landed = sends.landed(slot.active?.activeRef),
                             ) }
                             if (draft.annotations.isNotEmpty() && onTapAnnotation != null) {
@@ -510,12 +510,12 @@ private fun WritingDraftBubble(step: String, onStop: () -> Unit) {
     }
 }
 
-/** Whether the message he writes to this chat, or just sent, takes `draft`'s place. */
+/** Whether the message he writes to this chat would take `draft`'s place. */
 internal fun App.isRemovedByHisOwn(draft: Draft?, target: ChatTarget): Boolean {
     val page = target.toPageTarget() ?: return false
     if (draft == null) return false
     chats.composers.revision // subscribe
-    return chats.composers.removes(draft, page, hasFiles = tray.of(ChatFiles.subjectFor(page)).isNotEmpty()) || chats.sends(target).removes(draft)
+    return chats.composers.removes(draft, page, hasFiles = tray.of(ChatFiles.subjectFor(page)).isNotEmpty())
 }
 
 /** A draft his own message would remove, or not. */
@@ -526,8 +526,11 @@ internal fun FadedDraft(isFaded: Boolean, content: @Composable () -> Unit) {
 }
 
 @Composable
-internal fun RemovedByYours() = BasicText(
-    "Sending yours removes this draft",
+internal fun RemovedByYours(
+    /** His message is on its way, or went. */
+    isReplaced: Boolean = false,
+) = BasicText(
+    if (isReplaced) "Your message takes its place" else "Sending yours removes this draft",
     Modifier.semantics { liveRegion = LiveRegionMode.Polite },
     style = small(Brand.current.muted).copy(textAlign = TextAlign.End),
 )

@@ -42,7 +42,7 @@ The problem is to use a password without showing it to an AI model. The password
 
 The access is read-only by default (interactive only when explicitly requested), lasts at most 30 minutes and is bound to one card, unless the owner chooses to stay signed in. It works on Mac and Windows with the browser that comes with Life, from iPhone or Android.
 
-These limits apply to this route. An agent with full access can also use other programs on the computer, as SECURITY.md states.
+These limits apply to this route. An agent with full access can also use other programs on the computer, as docs/SECURITY.md states.
 
 ## Steps
 
@@ -76,7 +76,7 @@ These limits apply to this route. An agent with full access can also use other p
 
    Scheme, host and port must all match. A similar name or another subdomain is not enough. For the whole life of the browser, Life blocks pages and form submissions to other sites. Scripts on the signed-in site can still send information through some HTTPS GET or HEAD background requests, and pictures and scripts from other secure sites may still load.
 
-   This has a cost: a site that signs in through a second address, such as a separate login service, does not work. WebSocket connections are outside this guard, as SECURITY.md states: only the site's own scripts can open one.
+   This has a cost: a site that signs in through a second address, such as a separate login service, does not work. WebSocket connections are outside this guard, as docs/SECURITY.md states: only the site's own scripts can open one.
 
 7. **Sign-in result check** (Computer): Code reads the page for up to 8 seconds: signed in, code needed, refused or unclear.
 

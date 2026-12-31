@@ -510,7 +510,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
     public let since: Said?
     /// The matters the answer rides on, by name.
     public let onMatters: [MatterRef]?
-    public let options: [Option]
+    public private(set) var options: [Option]
     public let clips: [Clip]
     /// How many recorded conversations this voice appears in (`voiceConfirmationsOf`); nil on non-voice cards.
     public let conversations: Int?
@@ -615,6 +615,15 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
     public func withEditedDraft(_ words: [String]) -> Self {
         var copy = self
         if let draft { copy.draft = Draft(draft, edited: words.map { .init(text: $0, translation: nil) }) }
+        return copy
+    }
+
+    /// The card with his own message where its draft was: his words, none of the draft's files or
+    /// translations, and nothing left to answer.
+    public func withOwnMessage(_ words: [String]) -> Self {
+        var copy = self
+        if let draft { copy.draft = Draft(draft, ownMessage: words) }
+        copy.options = []
         return copy
     }
 

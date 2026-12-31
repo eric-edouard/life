@@ -29,6 +29,8 @@ class ChatPageModel(
     private val hiddenEpoch: () -> Long = { 0L },
     private val onClose: (ChatTarget) -> Unit = {},
 ) {
+    /** A read of the page's drafts landed, asked then. */
+    internal var onDraftsRead: (askedAtMs: Long) -> Unit = {}
     internal var vaultCapture: () -> ((ChatPageRead) -> Unit)? = { null }
 
     /** Oldest message first, and the cursor of what comes before it. */
@@ -193,6 +195,7 @@ class ChatPageModel(
         val includeHidden = showsHiddenInLife()
         val capture = if (isOpen && !includeHidden && !showsHidden) vaultCapture() else null
         val epoch = hiddenEpoch()
+        val askedAtMs = System.currentTimeMillis()
         val (page, why) = read { readChatPage(queryTarget, around = around, includeHidden = includeHidden) } ?: return !isOpen
         if (epoch != hiddenEpoch() || includeHidden != showsHiddenInLife()) return !isOpen
         problem = why
@@ -210,7 +213,10 @@ class ChatPageModel(
         if (isOpen && !showsHidden) capture?.invoke(page)
         if (around == null) fold(page) else replace(page)
         chat = page.chat
-        drafts = if (around == null) page.drafts else drafts
+        if (around == null) {
+            drafts = page.drafts
+            onDraftsRead(askedAtMs)
+        }
         loadedAt = Instant.now()
         reads++
         taps.settle(saved)

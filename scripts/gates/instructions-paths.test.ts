@@ -98,6 +98,7 @@ describe("instructions-paths 1", () => {
         "openspec/*.md",
         "openspec/**/*.md",
         "CONTRIBUTING.md",
+        "PRIVACYANDSECURITY.md",
         "SECURITY.md"
       ).filter(
         (f) =>

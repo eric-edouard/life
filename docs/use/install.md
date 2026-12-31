@@ -47,7 +47,7 @@ You do not need Terminal, git, Homebrew or any developer tool. Life carries its 
 messaging bridges inside the app, and keeps itself up to date: when a new version is out, Life offers it in a small window of its own.
 
 For details on what leaves your Mac and who receives it, see
-[SECURITY.md](../../SECURITY.md#what-leaves-the-mac).
+[SECURITY.md](../SECURITY.md#what-leaves-the-mac).
 
 ## On your Android phone
 

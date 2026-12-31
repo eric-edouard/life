@@ -303,7 +303,10 @@ struct ChatPageSends: View {
                             && messaging.canSend(in: target, through: one.card.draft.channel),
                         isFinal: !failure.canTryAgain,
                         delete: { Motion.animate { sends.delete(one.id) } }
-                    ) { Task { await sends.tryAgain(one.id) } }
+                    ) {
+                        let drafts = DraftReply(life: life, target: target).replaced(by: one.card)
+                        Task { await sends.tryAgain(one.id, over: drafts) }
+                    }
                 }
             }
         }

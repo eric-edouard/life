@@ -94,9 +94,10 @@ fun computerScreenFinish(
     // Closed in a shape this app can't read: never told as solved.
     val closed = ask.closed ?: return ComputerScreenFinish.Elsewhere
     val answer = closed.answer
-    val withdrawn = closed.withdrawn
+    val withdrawn = closed.withdrawn?.takeIf { it.ownMessage == null }
     return when {
         // A read may bring his own Done before its call ends.
+        closed.withdrawn?.ownMessage != null -> ComputerScreenFinish.Elsewhere
         answer != null -> if (saidHere && launch.doneOptionId in answer.options) ComputerScreenFinish.Done(launch.doneLabel) else ComputerScreenFinish.Elsewhere
         withdrawn?.replacedBy != null -> ComputerScreenFinish.Elsewhere
         withdrawn != null -> ComputerScreenFinish.Solved(withdrawn.why?.trim()?.takeIf { it.isNotEmpty() })
@@ -248,9 +249,9 @@ internal fun ComputerScreenCardTitle(title: String, modifier: Modifier = Modifie
 
 /** The card's one answer; nothing on a card with several, which he gives there. */
 @Composable
-internal fun ComputerScreenDone(card: ComputerScreenCard, modifier: Modifier = Modifier) {
+internal fun ComputerScreenDone(card: ComputerScreenCard, modifier: Modifier = Modifier, isNext: Boolean = true) {
     if (card.launch.doneOptionId == null) return
-    Pill(card.launch.doneButtonLabel, primary = true, modifier, onClick = card::done)
+    Pill(card.launch.doneButtonLabel, primary = isNext, if (isNext) modifier else modifier.overScreen(), onClick = card::done)
 }
 
 /** Why Done did not go, word for word: it stays until he tries again or looks at the card. */
