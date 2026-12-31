@@ -69,8 +69,13 @@ export function buildInstructionsCommand(slot: ExitSlot): Command {
       text?: string;
       until?: string;
     }) =>
-      refusingCommand(async () =>
-        printJson(
+      refusingCommand(async () => {
+        if (v.effect === "send-on-schedule") {
+          throw notDone(
+            "only the main session on his words of this turn, or his own Life app, may set `send-on-schedule`."
+          );
+        }
+        return printJson(
           await applyInstruction(
             {
               about: v.about,
@@ -82,8 +87,8 @@ export function buildInstructionsCommand(slot: ExitSlot): Command {
             },
             matterOpsOf(hostObserverReaders())
           )
-        )
-      ),
+        );
+      }),
     {
       options: [
         "--scope <words>",
@@ -105,6 +110,14 @@ export function buildInstructionsCommand(slot: ExitSlot): Command {
     ) =>
       refusingCommand(async () => {
         const was = lineOf(id);
+        if (
+          v.effect === "send-on-schedule" ||
+          (v.effect === undefined && was.effect?.kind === "send-on-schedule")
+        ) {
+          throw notDone(
+            "only the main session on his words of this turn, or his own Life app, may set or renew `send-on-schedule`."
+          );
+        }
         return printJson(
           await applyInstruction(
             {

@@ -69,6 +69,9 @@ struct SettingsFind: Identifiable {
                 "Connected apps", .security, .privacy(.connectedApps),
                 ["Paired apps", "Connect an app", "Pairing code"]),
             page(
+                "Google accounts", .privacy, .privacy(.googleAccounts),
+                ["Gmail", "Add an account", "Sign in", "Remove an account"]),
+            page(
                 "Connected Lives", .privacy, .privacy(.connectedLives),
                 ["Connect a Life", "Ask me first", "Answer directly", "Invite", "Instructions"]),
             page("Security", .security, .area(.security), ["Hey Life", "Voice", "Face ID", "Unlock", "Logins"]),

@@ -227,7 +227,7 @@ struct ThreadActionRequestBody: View {
             skip: {},
             cancelQueued: { cancelQueued() }
         ) { undoTapped() }
-        .id("\(ask.ref):\(card.cardVersion)")
+        .id(ask.ref)
     }
 
     private var clippedPreview: some View {

@@ -365,6 +365,8 @@ export const Ask = z
       .string()
       .regex(/^dec_[0-9a-f]{12}$/)
       .optional(),
+    /** Optional future instant (at most 365 days ahead, only beside a `draft`) when Life sends the approved draft by code, with no model running then. */
+    sendAt: isoDateTime.optional(),
     /** What its notification plays. Unset: his choice for questions, else the phone's own. */
     sound: SoundInput.optional(),
     /** A matter's id or a step's (it rides on that matter: listed while the matter is open; an id is stored as its newest step), or `project:<id>` or `area:<id>`; none for a task with neither. */

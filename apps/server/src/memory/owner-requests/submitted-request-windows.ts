@@ -73,7 +73,11 @@ export const settledBetween = (
  * came after (an answer given by it and voided past it: then); none for a card that never reached him (held, sent back).
  */
 export const lapsedAtOf = (d: SubmittedRequestForOwner): string | undefined => {
-  if (d.state === "held" || d.state === "sent_back") {
+  if (
+    d.state === "held" ||
+    d.state === "scheduled" ||
+    d.state === "sent_back"
+  ) {
     return undefined;
   }
   const ended =

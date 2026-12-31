@@ -606,8 +606,16 @@ const readVersionClosuresOfCard = async (ref: string) => {
 type AgentQuestionOptions = {
   add?: AddEventByHisWord;
   answerKey?: string;
+  deliver?: Parameters<typeof answerSubmittedRequest>[3] extends
+    | { deliver?: infer D }
+    | undefined
+    ? D
+    : never;
   end?: EndByHisWord;
+  expectedDraftVersion?: string;
   freshen?: Freshen;
+  grant?: string;
+  fromScheduled?: "fire" | "send_at_once";
   heldNow?: HeldNow;
   /** Only from his phone's `POST /admin/run`, once macOS accepted the password, with `run`. */
   isAdminApproved?: true;
@@ -620,6 +628,7 @@ type AgentQuestionOptions = {
   look?: LookForDone;
   onStep?: OnStep;
   run?: RunAdminOnAnswer;
+  scheduledAt?: string;
   /** Only from his paired phone app: a draft answered on its chat's page, or elsewhere in the app. */
   sentFrom?: SentFrom;
 };
@@ -632,8 +641,12 @@ async function answerAgentQuestion(
   {
     add,
     answerKey,
+    deliver,
     end,
+    expectedDraftVersion,
     freshen,
+    grant,
+    fromScheduled,
     heldNow,
     purchase,
     isOwnerApp,
@@ -643,6 +656,7 @@ async function answerAgentQuestion(
     look,
     onStep,
     run,
+    scheduledAt,
     sentFrom,
   }: AgentQuestionOptions
 ) {
@@ -654,8 +668,12 @@ async function answerAgentQuestion(
     done: await answerSubmittedRequest(ref, a.options, a.note, {
       add,
       answerKey,
+      ...(deliver === undefined ? {} : { deliver }),
       end,
+      ...(expectedDraftVersion === undefined ? {} : { expectedDraftVersion }),
       freshen,
+      grant,
+      ...(fromScheduled === undefined ? {} : { fromScheduled }),
       heldNow,
       purchase,
       isOwnerApp,
@@ -664,6 +682,7 @@ async function answerAgentQuestion(
       ...(isSignedIn === true ? { isSignedIn } : {}),
       look,
       onStep,
+      ...(scheduledAt === undefined ? {} : { scheduledAt }),
       sentFrom,
       ...(isActing
         ? {
@@ -693,10 +712,14 @@ export async function answerRequestForOwner(
     answerKey,
     changeSetting,
     checkMessagesAutomation,
+    deliver,
     end,
     endEnding,
     endYourMove,
+    expectedDraftVersion,
     freshen,
+    grant,
+    fromScheduled,
     heldNow,
     purchase,
     isOwnerApp,
@@ -706,6 +729,7 @@ export async function answerRequestForOwner(
     look,
     onStep,
     run,
+    scheduledAt,
     sentFrom,
     showMessagesAutomationOnComputer,
     startAgent,
@@ -750,8 +774,12 @@ export async function answerRequestForOwner(
     return await answerAgentQuestion(check, a, via, isActing, {
       add,
       answerKey,
+      deliver,
       end,
+      expectedDraftVersion,
       freshen,
+      grant,
+      fromScheduled,
       heldNow,
       purchase,
       isOwnerApp,
@@ -761,6 +789,7 @@ export async function answerRequestForOwner(
       look,
       onStep,
       run,
+      scheduledAt,
       sentFrom,
     });
   }

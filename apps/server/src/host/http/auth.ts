@@ -259,6 +259,8 @@ export const PUBLIC_PORT_ROUTES: Readonly<
     "/backup",
     "/backup/start",
     "/backup/key-saved",
+    "/google-accounts",
+    "/google-accounts/remove",
   ],
   phone: ["/voice/*"],
   public: [

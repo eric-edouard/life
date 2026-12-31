@@ -377,6 +377,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   them, never goes away on its own, and a send or calendar add that may have gone is never offered again.
   A send that did not go says "Not sent" and why on its row too, before its due day, and on its card with Try again, on
   every device and after the app starts again.
+  A draft with a future `sendAt` approves into state `scheduled` (`scheduledFor`), leaving open requests, the badge and
+  pushes while staying on its chat page, card page, matter and thread row with Cancel, Send now and hand edit; if it
+  fails or misses its 2-hour window, it reopens and notifies once.
   Every button that waits on Life shows it at once: its own spinner, the others faded and off, then its result or
   its failure in words, never a silent tap (his ask of 6 Dec 2026).
 - Voices to name open on their list: each waiting voice with Life's question and its reason, or where and when it was
@@ -480,6 +483,10 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   my computer" is always under it, and takes over by itself where the page can't end on a phone (a code to paste or
   type). A page closed, left too long or in the way of another app says so in one line and can be tried again. Memory's
   AI still signs in at the computer.
+- **Google accounts** (his pick of 31 Dec 2026: a page of its own) is a row of Data sources: every account the computer holds,
+  each with what Life really does with it, a signed-out one with Sign in, one more at the foot, and on an account's own page
+  Remove. The words come from the computer, once for the three apps (`host/setup/google-accounts.ts`): mail and contacts are
+  read from every account, the calendar and tasks only from the one each is set on. Its warning names what stops with it.
 - Once paired, the phone has three tabs, Life, Messaging and Search (no tab bar during onboarding). There is no sidebar. On an iPhone and on the
   Duo open upright they are three small icons centred under the field, the chosen one on a flat quiet pill that turns
   to clear glass only while it moves, Messaging's with its count; they hide while he types and on a chat page. A tap changes tab, never a swipe, and the field, the tabs and the
@@ -603,9 +610,10 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   history with its bank details taken out. The gate's holds
   delay only a card's buzz: the card shows from the start.
 - A draft he sends from a chat page is the same bubble throughout: written, waiting, sending, then solid in place as his
-  message, so the page never jumps and no words show twice. From his tap to its last message nothing moves: Send spins,
-  then ticks, in its own place, each translation stays, and only then the row closes as "Sent", and any date line, come
-  (the owner, 30 Dec 2026). One that may have gone offers only "Check in <app>", never a
+  message, so the page never jumps and no words show twice. From his tap on nothing moves: Send spins, then ticks, in
+  its own place, each translation stays, and "Sent" then takes the place of the buttons, whose room stays. That room
+  goes, and any date line comes, only as something new moves the chat anyway: a message, someone typing, a new draft
+  (the owner, 31 Dec 2026). One that may have gone offers only "Check in <app>", never a
   second Send. A draft sent from another page or a notification still leaves the page once answered.
 - A chat's composer is one row: the +, the words, the microphone, and a sparkle that drafts a reply and becomes Send
   once he writes. On a merged chat Send wears the small mark of the app it sends through on its lower right corner; a

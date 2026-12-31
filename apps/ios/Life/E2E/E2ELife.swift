@@ -98,7 +98,11 @@ import SwiftUI
                 return
             }
             E2EReplay.load(from: rawScenario)
-            if !defaults.bool(forKey: "e2eKeepAnimations") { UIView.setAnimationsEnabled(false) }
+            if !defaults.bool(forKey: "e2eKeepAnimations") {
+                UIView.setAnimationsEnabled(false)
+            } else {
+                StillnessRecorder.start(into: dir.appending(path: "frames.jsonl"))
+            }
             let fixtures = URL(filePath: defaults.string(forKey: "e2eFixtures") ?? "")
             FakeLife.state.withLock { $0 = FakeLife.Held(scenario: scenario, fixtures: fixtures, dir: dir) }
             // The lab's voice clips play a quiet tone (the fixtures' job), so read-along runs with no server.
@@ -258,6 +262,8 @@ import SwiftUI
         var pace: Double?
         /// Seconds a read tool takes to answer, by tool, so a run can look at a screen while it loads.
         var slow: [String: Double]?
+        /// Seconds a poll with no news is held (2 by default): short where a flow times each read to the tenth.
+        internal var pollPace: Double?
         var steerWords: String?
         /// Life's own answer to the steered words, given while the answer under way goes on.
         internal var steerAnswer: String?
@@ -594,6 +600,13 @@ import SwiftUI
             case "/computer-sign-in/cancel":
                 log(["computerSignIn": "cancelled"])
                 return Self.json(["done": true])
+            case "/google-accounts":
+                return Self.contents(of: held.fixtures.appending(path: "wire/life/google-accounts.json")).map {
+                    Reply(chunks: [$0])
+                } ?? Reply(status: 404)
+            case "/google-accounts/remove":
+                log(["googleAccount": "removed"])
+                return Self.json(["done": true])
             case "/notifications-test":
                 log(["testNotification": true])
                 return Self.json(["sent": true])
@@ -890,7 +903,7 @@ import SwiftUI
                 .flatMap { Self.object($0) } ?? [:]
             let quiet = read.merging(["events": [Any](), "hasMore": false]) { $1 }
             var reply = Self.json(["jsonrpc": "2.0", "id": 1, "result": quiet])
-            reply.pace = 2
+            reply.pace = held.scenario.pollPace ?? 2
             return reply
         }
 

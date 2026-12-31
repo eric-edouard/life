@@ -689,6 +689,52 @@ it("a closed card on the page: a second poll with nothing changed reads no peopl
   expect(readPeople.mock.calls.length).toBe(reads);
 });
 
+it("an approved scheduled message stays on the first page, whole, until it goes", async () => {
+  const asked = new Date(Date.now() - 3 * 86_400_000);
+  const sendAt = new Date(Date.now() + 86_400_000).toISOString();
+  const draft = { channel: "whatsapp", text: "Happy birthday!", to: "Ana" };
+  const { id } = await submitOwnerRequest(
+    "agent_service",
+    {
+      context: "A made-up reason to ask.",
+      deadline: new Date(Date.now() + 2 * 86_400_000).toISOString(),
+      draft,
+      onSilence: null,
+      options: [
+        { id: "send", label: "Send", outgoing: true },
+        { icon: "drop", id: "no", label: "Don't send" },
+      ],
+      question: "Send it?",
+      sendAt,
+      title: "Happy birthday Ana",
+    },
+    asked,
+    () =>
+      Promise.resolve({
+        ...draft,
+        chat: "5550100@s.whatsapp.net",
+        to: "Ana Valdez (WA) (5550100@s.whatsapp.net)",
+      })
+  );
+  recordDelivered(id, { rules: ["good moment"], verdict: "deliver" }, asked);
+  await answerSubmittedRequest(id, ["send"], undefined, { via: "connector" });
+  const isIt = (i: object) => "ref" in i && i.ref === id;
+  const page = await fullPage();
+  const row = page.items.find(isIt);
+  expect(row).toHaveProperty("requestForOwner.cardVersion");
+  expect(row).toMatchObject({
+    isOpen: true,
+    later: null,
+    requestForOwner: {
+      matter: null,
+      scheduledFor: sendAt,
+    },
+    state: "scheduled",
+  });
+  const before = new Date(asked.getTime() + 86_400_000).toISOString();
+  expect((await fullPage({ before })).items.some(isIt)).toBe(false);
+});
+
 it("an old open card shows only on the first page; after it closes it belongs to its dated page", async () => {
   const asked = new Date(Date.now() - 10 * 86_400_000);
   const { id } = await submitOwnerRequest(

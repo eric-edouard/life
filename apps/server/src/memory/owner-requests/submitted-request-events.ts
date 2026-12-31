@@ -134,6 +134,8 @@ export const Answered = z
       .string()
       .regex(/^[0-9a-f]{16}$/)
       .optional(),
+    /** The `send-on-schedule` instruction id (`ins_…`) that authorized a `via: "standing"` answer. */
+    grant: InstructionId.optional(),
     id: SubmittedRequestId,
     kind: z.literal("answered"),
     purchase: PurchaseAttempt.optional(),
@@ -142,10 +144,14 @@ export const Answered = z
     /** The option ids he picked; none when he answered in words. */
     options: z.array(z.string()),
     schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
-    /** His app through the connector; the main session sending its own card at once on his explicit ask (`ask`, `sendOnHisAsk`, his ruling of 21 Dec 2026); or a session's `bun life` command, which never sends. */
-    via: z.enum(["ask", "connector", "session"]),
+    /** His app through the connector; the main session sending its own card at once on his explicit ask (`ask`, `sendOnHisAsk`, his ruling of 21 Dec 2026); a worker sending on a scheduled wake under his `send-on-schedule` grant (`standing`, with `grant`); or a session's `bun life` command, which never sends. */
+    via: z.enum(["ask", "connector", "session", "standing"]),
   })
-  .strict();
+  .strict()
+  .refine(
+    (a) => (a.via === "standing") === (a.grant !== undefined),
+    '`grant` is required when `via` is `"standing"` and forbidden otherwise'
+  );
 export const Withdrawn = z
   .object({
     /** When he wrote in the draft's chat himself, Life withdrew it (`withdrawDraftsAnsweredInChat`): his message's instant, never its words. The asker's own withdrawal has none. */
@@ -234,6 +240,29 @@ export const SendStarted = z
     at: isoDateTime,
     id: SubmittedRequestId,
     kind: z.literal("send-started"),
+    schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
+  })
+  .strict();
+/** His approval of a draft with a future `sendAt` (`answerSubmittedRequest`): held as `scheduled` until code fires it at `sendAt`, never answered early. */
+export const SendScheduled = z
+  .object({
+    answerKey: z.string().min(1).max(100).optional(),
+    at: isoDateTime,
+    draftVersion: z.string().regex(/^[0-9a-f]{16}$/),
+    id: SubmittedRequestId,
+    kind: z.literal("send-scheduled"),
+    option: z.string().min(1).max(40),
+    schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
+    sendAt: isoDateTime,
+    via: z.enum(["ask", "connector"]),
+  })
+  .strict();
+/** His Cancel of a scheduled send (`unscheduleSubmittedRequest`): clears `schedule`, reopening the draft. */
+export const SendUnscheduled = z
+  .object({
+    at: isoDateTime,
+    id: SubmittedRequestId,
+    kind: z.literal("send-unscheduled"),
     schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
   })
   .strict();
@@ -403,6 +432,8 @@ export const SubmittedRequestEvent = z.discriminatedUnion("kind", [
   Sent,
   SendFailed,
   SendStarted,
+  SendScheduled,
+  SendUnscheduled,
   Ended,
   Added,
   Ran,
@@ -429,6 +460,7 @@ const NOT_COPIED = new Set([
   "merges",
   "revises",
   "seenUpTo",
+  "sendAt",
   "since",
 ]);
 /** Card `d`'s own `asked` fields a copy of it keeps (never its contest, merge, old drafts, cursors, or read-time synthesized options): the copy sets the rest. */
@@ -462,6 +494,8 @@ export const withdrawnOf = (
   why,
 });
 export type SendFailed = z.infer<typeof SendFailed>;
+export type SendScheduled = z.infer<typeof SendScheduled>;
+export type SendUnscheduled = z.infer<typeof SendUnscheduled>;
 type Send = z.infer<typeof Sent> | SendFailed;
 export type Ran = z.infer<typeof Ran>;
 export type Ended = z.infer<typeof Ended>;
@@ -475,6 +509,7 @@ export type SubmittedRequestState =
   | "answered"
   | "held"
   | "lapsed"
+  | "scheduled"
   | "sent_back"
   | "open"
   | "seen"
@@ -520,6 +555,10 @@ export type SubmittedRequestForOwner = Omit<
   notSent?: SendFailed;
   /** The older card this one replaces, once asked after `CONTEST_WAIT` while that one is still open: his Send withdraws it. */
   replaces?: string;
+  /** His approved scheduled send (`send-scheduled`), cleared by `answered`, `withdrawn`, `send-unscheduled`, or a `not sent:`. */
+  schedule?: SendScheduled;
+  /** The schedule its last answer fired, or whose time passed: with `notSent`, he is owed word that it did not go. */
+  firedSchedule?: SendScheduled;
   /** Its draft's send outcome, once the send ended. */
   send?: Send;
   /** The messages of its send his Undo deleted before it stopped (`parts-deleted`). */

@@ -206,6 +206,10 @@ class SettingsMapTest {
             SettingsMap.openingOfLink("privacy/hidden", null),
         )
         assertEquals(
+            SettingsOpening(listOf(Area(SettingsArea.Privacy), Privacy(PrivacyPage.Sources), SettingsPath.GoogleAccounts)),
+            SettingsMap.openingOfLink("privacy/google-accounts", null),
+        )
+        assertEquals(
             SettingsOpening(listOf(Phone(PhonePage.Connection))),
             SettingsMap.openingOfLink("connection", null),
         )

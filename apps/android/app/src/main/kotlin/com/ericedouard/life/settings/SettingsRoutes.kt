@@ -37,6 +37,8 @@ import com.ericedouard.life.settings.phone.ComputerSleep
     @Serializable data class Defaults(val area: SettingsArea) : SettingsPath
     @Serializable data class Ai(val page: AiPage) : SettingsPath
     @Serializable data class Privacy(val page: PrivacyPage) : SettingsPath
+    /** Every Google account Life uses. */
+    @Serializable data object GoogleAccounts : SettingsPath
     @Serializable data class Phone(val page: PhonePage) : SettingsPath
     /** One of Life's sections this app has no area for. */
     @Serializable data class Section(val id: String) : SettingsPath

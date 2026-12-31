@@ -72,7 +72,10 @@ export const voidedBy = (
     // The event his Undo removed is no outcome any more: a later `adds` writes again.
     ...(l.kind === "answer-withdrawn" && l.removed ? { added: undefined } : {}),
     answer: undefined,
+    // Its time passed unanswered (`failMissedScheduledSend`), else what its answer fired.
+    firedSchedule: d.schedule ?? d.firedSchedule,
     partsDeleted: undefined,
+    schedule: undefined,
     send: undefined,
     sendStarted: undefined,
     voided: [
@@ -200,6 +203,7 @@ function withLine(
     return LATEST.has(l.kind) || !d[field]
       ? {
           ...(l.kind === "delivered" ? withDeliveryTimes(d, l) : d),
+          ...(l.kind === "withdrawn" ? { schedule: undefined } : {}),
           [field]: l,
         }
       : d;
@@ -217,7 +221,21 @@ function withLine(
             ...withRetiredTakeOver(d, l),
             answer: l,
             doneSeen: d.doneSeen?.state === "seen" ? d.doneSeen : undefined,
+            // His Send now comes before its time.
+            firedSchedule:
+              d.schedule && Date.parse(l.at) >= Date.parse(d.schedule.sendAt)
+                ? d.schedule
+                : undefined,
+            schedule: undefined,
           };
+    case "send-scheduled":
+      return d.answer || d.withdrawn
+        ? d
+        : { ...d, notSent: undefined, schedule: l };
+    case "send-unscheduled": {
+      const { schedule: _cleared, ...rest } = d;
+      return rest;
+    }
     case "done-seen":
       return withDoneSeen(d, l);
     case "send-failed":
@@ -553,6 +571,9 @@ export const stateOf = (
   if (d.withdrawn) {
     return "withdrawn";
   }
+  if (d.schedule) {
+    return "scheduled";
+  }
   const delivery = deliveryOf(d, now);
   if (
     delivery.state === "sent_back" ||
@@ -563,6 +584,23 @@ export const stateOf = (
   // Past its deadline it stays his to answer (his ruling of 7 Dec 2026): only its asker takes its silence (`askerStateOf`).
   return "open";
 };
+
+/**
+ * When his Send of open card `d` would schedule it: its `sendAt` while ahead, else none (his Send goes at once). None
+ * after a "Send now" that did not go: he chose now, so Try again sends, never schedules.
+ */
+export const sendAtAheadOf = (
+  d: Pick<
+    SubmittedRequestForOwner,
+    "answer" | "notSent" | "schedule" | "sendAt" | "withdrawn"
+  >,
+  now: Date
+) =>
+  d.sendAt !== undefined &&
+  Date.parse(d.sendAt) > now.getTime() &&
+  !(d.answer ?? d.notSent ?? d.schedule ?? d.withdrawn)
+    ? d.sendAt
+    : undefined;
 
 /** Whether `d` is past its deadline unanswered: its asker took its silence, though it stays his to answer. */
 const isPastDeadlineOf = (

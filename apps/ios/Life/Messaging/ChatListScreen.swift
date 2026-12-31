@@ -195,7 +195,8 @@ struct ChatListScreen: View {
         let isSearching = messageSearch?.isSearching == true
         let hasAnyChats = !chats.isEmpty || !moreChats.isEmpty
         if hasAnyChats {
-            if !hits.isEmpty { SettingsGroupTitle(title: "Chats", isFirst: true) }
+            // There before any message is found: the chats he aims at never move down under it.
+            SettingsGroupTitle(title: "Chats", isFirst: true)
             ForEach(chats, id: \.target) { row in
                 ChatRowCell(list: list, row: row, isFound: true)
             }

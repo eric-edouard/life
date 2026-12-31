@@ -149,6 +149,8 @@ internal fun PhoneSignInStep(
     words: ComputerMomentWords,
     stepId: String,
     picture: (@Composable (Boolean) -> Unit)? = null,
+    /** From Google accounts: the account to sign in to again, empty for one more. */
+    googleAddress: String? = null,
     doneLabel: String = "Next",
     onAtComputer: () -> Unit,
     onDone: () -> Unit,
@@ -157,7 +159,8 @@ internal fun PhoneSignInStep(
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val isGoogle = stepId == "google"
-    val addressState = rememberTextFieldState()
+    val isKnown = !googleAddress.isNullOrEmpty()
+    val addressState = rememberTextFieldState(googleAddress.orEmpty())
     var offer by remember(stepId) { mutableStateOf<ComputerSignInOffer?>(null) }
     var isSigningIn by remember(stepId) { mutableStateOf(false) }
     var isSignedIn by remember(stepId) { mutableStateOf(false) }
@@ -189,7 +192,7 @@ internal fun PhoneSignInStep(
             return@LaunchedEffect
         }
         offer = read
-        read.googleAddress?.let {
+        if (googleAddress == null) read.googleAddress?.let {
             addressState.edit { replace(0, length, it) }
         }
     }
@@ -220,7 +223,7 @@ internal fun PhoneSignInStep(
         lead = if (isSignedIn) "You’re signed in." else words.lead,
         picture = picture?.let { draw -> { draw(isSignedIn) } },
         middle = {
-            if (!isSignedIn && isGoogle && loaded != null) {
+            if (!isSignedIn && isGoogle && !isKnown && loaded != null) {
                 TextField(
                     state = addressState,
                     modifier = Modifier.fillMaxWidth(),

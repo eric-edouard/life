@@ -28,6 +28,7 @@ import {
 import { sendDraft } from "../owner-requests/draft-send";
 import type { Freshen, OnStep } from "../owner-requests/draft-send-parts";
 import type { AddEventByHisWord } from "../owner-requests/owner-request-add";
+import { NEWER_STILL_GOING } from "../owner-requests/owner-request-after-answer";
 import { isNonApprovalReviewOption } from "../owner-requests/owner-request-problems";
 import { sendOnAnswer } from "../owner-requests/owner-request-send";
 import type { RequestVersionClosure } from "../owner-requests/owner-request-version";
@@ -57,6 +58,7 @@ import {
   OWNER_REQUESTS_VERSION,
   Ran,
   SendFailed,
+  SendScheduled,
   withdrawnOf,
 } from "../owner-requests/submitted-request-events";
 import type { Act } from "../owner-requests/submitted-request-state";
@@ -68,6 +70,7 @@ import {
   isPlainNoOf,
   isRevisingOf,
   readAll,
+  sendAtAheadOf,
 } from "../owner-requests/submitted-request-state";
 import {
   agentQuestionsNow,
@@ -100,13 +103,18 @@ function actProblemOf(
 ) {
   const own =
     "only on his own answer, through `answer_request_for_owner` in his app.";
+  const isStanding = via === "standing";
   const refusals: Record<Act, string | false> = {
-    add: !can.canAdd && `an event is added ${own}`,
-    end: !can.canEnd && `a step is closed ${own}`,
-    look: !can.canLook && `Life looks for a step done ${own}`,
-    pay: false, // The matching phone attempt is required under the lock below.
-    run: !can.canRun && `an admin command runs ${own}`,
-    send: via !== "connector" && via !== "ask" && `a draft is sent ${own}`,
+    add: (!can.canAdd || isStanding) && `an event is added ${own}`,
+    end: (!can.canEnd || isStanding) && `a step is closed ${own}`,
+    look: (!can.canLook || isStanding) && `Life looks for a step done ${own}`,
+    pay: isStanding && `a purchase needs phone approval`,
+    run: (!can.canRun || isStanding) && `an admin command runs ${own}`,
+    send:
+      via !== "connector" &&
+      via !== "ask" &&
+      via !== "standing" &&
+      `a draft is sent ${own}`,
   };
   const refused = OWNER_ANSWER_ACTS.find(
     (act) => acts.includes(act) && refusals[act] !== false
@@ -201,6 +209,7 @@ function answerProblemOf(
     canEnd,
     canLook,
     canRun = false,
+    grant,
     isAdminApproved = false,
     isOwnerVerified = false,
     isSignedIn = false,
@@ -210,6 +219,8 @@ function answerProblemOf(
     canAdd: boolean;
     canEnd: boolean;
     canLook: boolean;
+    /** The `send-on-schedule` instruction id authorizing `via: "standing"`. */
+    grant?: string;
     /** His phone's `POST /admin/run`, the password already accepted by macOS: its `runsAdmin` option is his answer. */
     isAdminApproved?: boolean;
     canRun?: boolean;
@@ -256,6 +267,19 @@ function answerProblemOf(
       (d.reviewFiles?.length ?? 0) > 0 &&
       via !== "connector" &&
       "A proof-bound draft needs his approval on the card after inspecting its review files.") ||
+    (via === "standing" &&
+      (grant === undefined ||
+        options.length !== 1 ||
+        Boolean(note) ||
+        acts.length !== 1 ||
+        acts[0] !== "send" ||
+        hasOptionMarkWhere(picked, (rule) => !rule.allowsAutoSend) ||
+        (d.draft?.files?.length ?? 0) > 0 ||
+        d.draft?.cc !== undefined ||
+        d.draft?.reaction !== undefined ||
+        d.draft?.forwards !== undefined ||
+        (d.draft?.mentions?.length ?? 0) > 0) &&
+      "a standing scheduled send may only pick the one plain new text outgoing option with a live grant.") ||
     actProblemOf(acts, via, { canAdd, canEnd, canLook, canRun }) ||
     (wordless && `${wordless.id} takes his words: give them as \`note\`.`)
   );
@@ -482,7 +506,10 @@ export async function answerSubmittedRequest(
     answerKey,
     deliver = sendDraft,
     end,
+    expectedDraftVersion,
     freshen,
+    grant,
+    fromScheduled,
     heldNow,
     purchase,
     isOwnerApp,
@@ -493,6 +520,7 @@ export async function answerSubmittedRequest(
     onStep,
     isSignedIn,
     run,
+    scheduledAt,
     sentFrom,
     version,
     via = "session",
@@ -501,7 +529,10 @@ export async function answerSubmittedRequest(
     answerKey?: string;
     deliver?: typeof sendDraft;
     end?: EndByHisWord;
+    expectedDraftVersion?: string;
     freshen?: Freshen;
+    grant?: string;
+    fromScheduled?: "fire" | "send_at_once";
     heldNow?: HeldNow;
     /** Only from his phone's `POST /admin/run`, once macOS accepted the password, with `run`. */
     isAdminApproved?: true;
@@ -516,6 +547,7 @@ export async function answerSubmittedRequest(
     onStep?: OnStep;
     /** Only from his card's own sign-in form, once the site showed him signed in (`signInByHisWord`). */
     isSignedIn?: true;
+    scheduledAt?: string;
     /** Where his paired phone answered from (`isChatCheckedOf`). */
     sentFrom?: SentFrom;
     /** The card's version his answer names (`named`), the version of the card as Life showed it (`shown`) and what its closing options would close as that version read it (`closures`): a moved card is refused before anything is written, and again in the turn that writes. */
@@ -547,136 +579,195 @@ export async function answerSubmittedRequest(
   }
   // Read, check and append in one turn across processes: no hand edit, replacement or other answer lands between
   // the card his answer names and his `answered` line.
-  const { atNow, d, line, stored } = await inOwnerRequestsTurn(() => {
-    const atNow = explicitNow ?? clock();
-    const card = readOpenSubmittedRequest(id, atNow, {
-      includeOwnerComposedMessages: true,
-      isHeldToo: true,
-    });
-    // Only a Face ID check is answered while held: his phone's Ask Life confirms it inline before it is ever shown.
-    if (
-      card.state === "held" &&
-      !hasOptionMarkWhere(card.options, (rule) => rule.allowsHeldAnswer)
-    ) {
-      throw noLongerOpen(`${id} is held.`);
-    }
-    // The card as stored now, against the version his answer names: a change since his read is refused unwritten.
-    if (
-      version &&
-      agentQuestionVersionOf(card, version.closures) !== version.named
-    ) {
-      throw cardMoved(STALE_WORDS);
-    }
-    const missingNow = requiredReviewFilesFor(card, options, note).find(
-      (f) => !isReviewFileReadableFast(f)
-    );
-    if (missingNow !== undefined) {
-      throw notDone(brokenReviewFileMessage(missingNow));
-    }
-    const problem = answerProblemOf(card, options, note, {
-      canAdd: Boolean(add),
-      canEnd: Boolean(end),
-      canLook: Boolean(look),
-      canRun: Boolean(run),
-      isAdminApproved: isAdminApproved === true,
-      isOwnerVerified: isOwnerVerified === true,
-      isSignedIn: isSignedIn === true,
-      now: atNow,
-      via,
-    });
-    if (problem) {
-      throw notDone(problem);
-    }
-    // His Send of another new message into its chat, answered after this card was asked and not ended `not sent:` (that
-    // voids its answer): running, it holds the chat; sent or may have gone, it supersedes this card, withdrawn or not yet
-    // (`preemptChatAfter`), unless both are messages of his (`isReplacedBySendOf`).
-    const newer =
-      actOf(card, options, note) === "send"
-        ? agentQuestionsNow(atNow, { includeOwnerComposedMessages: true }).find(
-            (x) =>
-              x.id !== id &&
-              actDueOf(x) === "send" &&
-              isNewMessageDraft(x.draft) &&
-              isSameChat(x, card) &&
-              (!x.send || isReplacedBySendOf(x, card)) &&
-              Date.parse(card.at) < Date.parse(x.answer?.at ?? "")
-          )
-        : undefined;
-    if (newer) {
-      throw notDone(
-        newer.send
-          ? "a newer message he sent into its chat went, or may have: this older draft can't go, so drop it."
-          : "a newer message he sent into its chat is still going: answer again only if it ends not sent."
-      );
-    }
-    const picked = card.options.find((o) => options.includes(o.id));
-    const purchaseReport = picked?.purchaseReport;
-    if (
-      card.options.some(
-        (o) => o.pays === true || o.purchaseReport !== undefined
-      ) &&
-      (note !== undefined || options.length !== 1)
-    )
-      throw notDone("A purchase takes one pick and no words.");
-    if (Boolean(picked?.pays) !== Boolean(purchase))
-      throw notDone("Approve this purchase on your phone.");
-    if (purchase || purchaseReport) {
+  const { atNow, d, line, scheduledLine, stored } = await inOwnerRequestsTurn(
+    () => {
+      const atNow = explicitNow ?? clock();
+      const card = readOpenSubmittedRequest(id, atNow, {
+        includeOwnerComposedMessages: true,
+        isHeldToo: true,
+        isScheduledToo: fromScheduled !== undefined,
+      });
+      if (fromScheduled !== undefined && card.state !== "scheduled") {
+        throw noLongerOpen(`${id} is ${card.state}.`);
+      }
+      // Only a Face ID check is answered while held: his phone's Ask Life confirms it inline before it is ever shown.
       if (
-        via !== "connector" ||
-        version?.named === undefined ||
-        card.assignment === undefined ||
-        Date.parse(card.deadline) <= atNow.getTime()
+        card.state === "held" &&
+        !hasOptionMarkWhere(card.options, (rule) => rule.allowsHeldAnswer)
+      ) {
+        throw noLongerOpen(`${id} is held.`);
+      }
+      // The card as stored now, against the version his answer names: a change since his read is refused unwritten.
+      if (
+        version &&
+        agentQuestionVersionOf(card, version.closures) !== version.named
+      ) {
+        throw cardMoved(STALE_WORDS);
+      }
+      const missingNow = requiredReviewFilesFor(card, options, note).find(
+        (f) => !isReviewFileReadableFast(f)
+      );
+      if (missingNow !== undefined) {
+        throw notDone(brokenReviewFileMessage(missingNow));
+      }
+      const problem = answerProblemOf(card, options, note, {
+        canAdd: Boolean(add),
+        canEnd: Boolean(end),
+        canLook: Boolean(look),
+        canRun: Boolean(run),
+        grant,
+        isAdminApproved: isAdminApproved === true,
+        isOwnerVerified: isOwnerVerified === true,
+        isSignedIn: isSignedIn === true,
+        now: atNow,
+        via,
+      });
+      if (problem) {
+        throw notDone(problem);
+      }
+      const picked = card.options.find((o) => options.includes(o.id));
+      const purchaseReport = picked?.purchaseReport;
+      if (
+        card.options.some(
+          (o) => o.pays === true || o.purchaseReport !== undefined
+        ) &&
+        (note !== undefined || options.length !== 1)
       )
-        throw notDone("Open the current purchase in Life.");
-      if (purchaseReport) {
-        if (isOwnerApp !== true)
-          throw notDone("Only your app can say how the purchase ended.");
-        requireUnsettledPurchase(purchaseReport.attempt, card.assignment);
-      }
-      if (purchase) {
-        const need = card.needs?.find((n) => n.kind === "purchase");
+        throw notDone("A purchase takes one pick and no words.");
+      if (Boolean(picked?.pays) !== Boolean(purchase))
+        throw notDone("Approve this purchase on your phone.");
+      if (purchase || purchaseReport) {
         if (
-          !need?.checkout ||
-          purchase.assignment !== card.assignment ||
-          purchase.browser !== need.browser ||
-          purchase.seller !== need.checkout.seller ||
-          (purchase.kind === "automatic" &&
-            (purchase.item !== need.item ||
-              purchase.amount !== need.amount ||
-              purchase.currency !== need.currency))
+          via !== "connector" ||
+          fromScheduled !== undefined ||
+          version?.named === undefined ||
+          card.assignment === undefined ||
+          Date.parse(card.deadline) <= atNow.getTime()
         )
-          throw notDone("The checkout changed.");
-        refuseRepeatPurchase(purchase);
+          throw notDone("Open the current purchase in Life.");
+        if (purchaseReport) {
+          if (isOwnerApp !== true)
+            throw notDone("Only your app can say how the purchase ended.");
+          requireUnsettledPurchase(purchaseReport.attempt, card.assignment);
+        }
+        if (purchase) {
+          const need = card.needs?.find((n) => n.kind === "purchase");
+          if (
+            !need?.checkout ||
+            purchase.assignment !== card.assignment ||
+            purchase.browser !== need.browser ||
+            purchase.seller !== need.checkout.seller ||
+            (purchase.kind === "automatic" &&
+              (purchase.item !== need.item ||
+                purchase.amount !== need.amount ||
+                purchase.currency !== need.currency))
+          )
+            throw notDone("The checkout changed.");
+          refuseRepeatPurchase(purchase);
+        }
       }
+      const sendAt =
+        fromScheduled === undefined && actOf(card, options, note) === "send"
+          ? sendAtAheadOf(card, atNow)
+          : undefined;
+      const [scheduledOption] = options;
+      if (
+        sendAt !== undefined &&
+        (via === "ask" || via === "connector") &&
+        card.draft &&
+        scheduledOption !== undefined
+      ) {
+        const scheduled: SendScheduled = {
+          ...(answerKey !== undefined && answerKey !== "" ? { answerKey } : {}),
+          at: atNow.toISOString(),
+          draftVersion: draftVersionOf(card.draft),
+          id,
+          kind: "send-scheduled",
+          option: scheduledOption,
+          schemaVersion: OWNER_REQUESTS_VERSION,
+          sendAt,
+          via,
+        };
+        storeReadTimeVoid(card);
+        appendJsonl(OWNER_REQUESTS, SendScheduled, [scheduled]);
+        return {
+          atNow,
+          d: card,
+          line: undefined,
+          scheduledLine: scheduled,
+          stored: readAll().get(id),
+        };
+      }
+      // His Send of another new message into its chat, answered after this card was asked and not ended `not sent:` (that
+      // voids its answer): running, it holds the chat; sent or may have gone, it supersedes this card, withdrawn or not yet
+      // (`preemptChatAfter`), unless both are messages of his (`isReplacedBySendOf`).
+      const newer =
+        actOf(card, options, note) === "send"
+          ? agentQuestionsNow(atNow, {
+              includeOwnerComposedMessages: true,
+            }).find(
+              (x) =>
+                x.id !== id &&
+                actDueOf(x) === "send" &&
+                isNewMessageDraft(x.draft) &&
+                isSameChat(x, card) &&
+                // A scheduled one he approved for its own time: only a send still running there holds it.
+                (!x.send ||
+                  (fromScheduled === undefined &&
+                    isReplacedBySendOf(x, card))) &&
+                Date.parse(card.at) < Date.parse(x.answer?.at ?? "")
+            )
+          : undefined;
+      if (newer) {
+        throw notDone(
+          newer.send
+            ? "a newer message he sent into its chat went, or may have: this older draft can't go, so drop it."
+            : NEWER_STILL_GOING
+        );
+      }
+      const answered: Answered = {
+        ...(purchase ? { purchase } : {}),
+        ...(purchaseReport ? { purchaseReport } : {}),
+        at: atNow.toISOString(),
+        ...(answerKey !== undefined && answerKey !== "" ? { answerKey } : {}),
+        ...(version?.named === undefined ? {} : { cardVersion: version.named }),
+        ...(card.draft === undefined
+          ? {}
+          : {
+              draftVersion: expectedDraftVersion ?? draftVersionOf(card.draft),
+            }),
+        ...(grant === undefined ? {} : { grant }),
+        id,
+        kind: "answered",
+        ...(note !== undefined && note !== "" ? { note } : {}),
+        options,
+        schemaVersion: OWNER_REQUESTS_VERSION,
+        via,
+      };
+      storeReadTimeVoid(card);
+      appendJsonl(OWNER_REQUESTS, Answered, [answered]);
+      if (purchase || purchaseReport) flushPurchase();
+      const after = readAll().get(id);
+      if (!(after && isDeepStrictEqual(after.answer, answered))) {
+        throw answeredAlready(`${id} was answered already.`);
+      }
+      return {
+        atNow,
+        d: card,
+        line: answered,
+        scheduledLine: undefined,
+        stored: after,
+      };
     }
-    const answered: Answered = {
-      ...(purchase ? { purchase } : {}),
-      ...(purchaseReport ? { purchaseReport } : {}),
-      at: atNow.toISOString(),
-      ...(answerKey ? { answerKey } : {}),
-      ...(version?.named === undefined ? {} : { cardVersion: version.named }),
-      ...(card.draft === undefined
-        ? {}
-        : { draftVersion: draftVersionOf(card.draft) }),
-      id,
-      kind: "answered",
-      ...(note ? { note } : {}),
-      options,
-      schemaVersion: OWNER_REQUESTS_VERSION,
-      via,
-    };
-    storeReadTimeVoid(card);
-    appendJsonl(OWNER_REQUESTS, Answered, [answered]);
-    if (purchase || purchaseReport) flushPurchase();
-    const after = readAll().get(id);
-    if (!(after && isDeepStrictEqual(after.answer, answered))) {
-      throw answeredAlready(`${id} was answered already.`);
-    }
-    return { atNow, d: card, line: answered, stored: after };
-  });
+  );
+  if (scheduledLine !== undefined) {
+    log("requestForOwner.scheduled", { id, sendAt: scheduledLine.sendAt, via });
+    onStep?.("recorded");
+    return [scheduledLine];
+  }
   log("requestForOwner.answered", {
     id,
-    note: !!note,
+    note: note !== undefined && note !== "",
     options: options.length,
     via,
   });
@@ -686,7 +777,21 @@ export async function answerSubmittedRequest(
     ...(await actOnAnswer(
       { ...stored, answer: line },
       d.doneSeen,
-      { add, deliver, end, freshen, heldNow, look, onStep, run, sentFrom },
+      {
+        add,
+        deliver,
+        end,
+        freshen,
+        heldNow,
+        look,
+        onStep,
+        run,
+        scheduledAt:
+          fromScheduled === "fire"
+            ? (scheduledAt ?? d.schedule?.at)
+            : undefined,
+        sentFrom,
+      },
       atNow
     )),
   ];
@@ -705,6 +810,7 @@ async function actOnAnswer(
     look,
     onStep,
     run,
+    scheduledAt,
     sentFrom,
   }: {
     add?: AddEventByHisWord;
@@ -715,6 +821,7 @@ async function actOnAnswer(
     look?: LookForDone;
     onStep?: OnStep;
     run?: RunAdminOnAnswer;
+    scheduledAt?: string;
     sentFrom?: SentFrom;
   },
   now: Date
@@ -758,7 +865,7 @@ async function actOnAnswer(
     send: async () =>
       await sendDraftOnAnswer(
         stored,
-        { deliver, freshen, heldNow, onStep, sentFrom },
+        { deliver, freshen, heldNow, onStep, scheduledAt, sentFrom },
         now
       ),
   };
@@ -773,12 +880,14 @@ async function sendDraftOnAnswer(
     freshen,
     heldNow,
     onStep,
+    scheduledAt,
     sentFrom,
   }: {
     deliver: typeof sendDraft;
     freshen?: Freshen;
     heldNow?: HeldNow;
     onStep?: OnStep;
+    scheduledAt?: string;
     sentFrom?: SentFrom;
   },
   now: Date
@@ -797,6 +906,7 @@ async function sendDraftOnAnswer(
       onStep,
       readCards: () =>
         agentQuestionsNow(clock(), { includeOwnerComposedMessages: true }),
+      scheduledAt,
       sentFrom,
     }
   );

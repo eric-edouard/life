@@ -10,7 +10,12 @@ import { oneAtATimePer } from "../../core/lock";
 import { cardMoved, notSent, Refused } from "../../core/refused";
 import { refuseOutwardInCopy } from "../../core/replay";
 import type { Cursor, SentFrom, StoredDraft } from "../asks/draft";
-import { bubblesOf, isChatCheckedOf } from "../asks/draft";
+import {
+  bubblesOf,
+  cursorAt,
+  isChatCheckedOf,
+  latestCursorOf,
+} from "../asks/draft";
 import { readBrokenReviewFile } from "../asks/review-files";
 import { chatKeyOf, handedIds, ownIdsOf } from "./draft-contest";
 import type { sendDraft } from "./draft-send";
@@ -74,6 +79,8 @@ interface SendOptions {
   onStep?: OnStep;
   /** Every card, his typed ones too, read when its turn comes: whose sends are his own (`ownIdsOf`). */
   readCards?: () => readonly SubmittedRequestForOwner[];
+  /** Approval instant of a firing scheduled send: forces chat-check counted from approval (`isChatCheckedOf`). */
+  scheduledAt?: string;
   /** Where his paired phone sent it from; none for any other client (`isChatCheckedOf`). */
   sentFrom?: SentFrom;
 }
@@ -242,6 +249,7 @@ async function sendInTurn(
     heldNow,
     onStep,
     readCards = () => [],
+    scheduledAt,
     sentFrom,
   }: SendOptions,
   onAllHanded: () => void
@@ -250,7 +258,10 @@ async function sendInTurn(
   let since: Cursor;
   let ownIds: ReturnType<typeof ownIdsOf>;
   try {
-    since = sinceOf(d);
+    since =
+      scheduledAt === undefined
+        ? sinceOf(d)
+        : latestCursorOf([sinceOf(d), cursorAt(scheduledAt)]);
     ownIds = ownIdsOf(readCards(), d, since);
   } catch (e) {
     return await notSentIfStanding(d, (e as Error).message);
@@ -364,7 +375,11 @@ async function sendInTurn(
       freshen,
       isChatChecked: isChatCheckedOf(
         { ...stored, draft },
-        { isTyped: isOwnerComposedMessage(d), sentFrom }
+        {
+          isScheduled: scheduledAt !== undefined,
+          isTyped: isOwnerComposedMessage(d),
+          sentFrom,
+        }
       ),
       ...(isOwnerComposedMessage(d) ? { isTyped: true } : {}),
       onAllHanded: (ids) => {

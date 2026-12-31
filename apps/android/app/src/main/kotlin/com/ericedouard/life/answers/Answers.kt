@@ -146,12 +146,13 @@ class Answers(
         }
     }
 
-    /** An answer that says nothing of the card's words, so it names no version: Later, Undo, his mark, or Stop while Life
+    /** An answer that says nothing of the card's words, so it names no version: Later, Undo, his mark, Cancel of a scheduled one, or Stop while Life
      * changes a draft (which goes once his ask to change it has ended). Any other is refused. */
     fun tell(request: AnswerRequest, queueIfOutOfReach: Boolean = true): Job? {
         follow()
         val isLater = request == AnswerRequest.later(request.ref)
         val isOther = request == AnswerRequest.undoing(request.ref) || request == AnswerRequest.stoppingRevision(request.ref) ||
+            request == AnswerRequest.unscheduling(request.ref) ||
             request.rate?.let { request == AnswerRequest.rating(request.ref, it) } == true
         if (!isLater && !isOther) return null
         val delivery = if (isLater && queueIfOutOfReach) DeliveryMode.QUEUE_IF_OUT_OF_REACH else DeliveryMode.SEND_NOW

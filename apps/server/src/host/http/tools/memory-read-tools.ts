@@ -75,6 +75,7 @@ import {
 import {
   readOpenRequests,
   requestWithEventZones,
+  scheduledCardProjectionOf,
   SHOWN_NAMING_WAIT_MS,
 } from "../../open-requests/open-requests";
 import { withRequestChatFiles } from "../../open-requests/owner-request-chat-files";
@@ -305,6 +306,21 @@ async function readOwnerRequestFetch(
       ...shown,
       deepLink: askDeepLinkOf(d.id),
       ...(laterUntil === undefined ? {} : { laterUntil }),
+      ...meta,
+      matter: shown.matter ?? d.matter ?? null,
+    };
+  }
+  if (d.state === "scheduled") {
+    const shown = withRequestChatFiles(
+      await scheduledCardProjectionOf(
+        d,
+        await readPeople(),
+        readAccessStatuses()
+      )
+    );
+    return {
+      ...shown,
+      deepLink: askDeepLinkOf(d.id),
       ...meta,
       matter: shown.matter ?? d.matter ?? null,
     };

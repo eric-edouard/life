@@ -910,10 +910,10 @@
     "ruling": "Clean v8 replacement (2026-12-15): retired worker-count agentCoverageOf and its REASONS table in favor of obligationsMissingNextStepOf."
   },
   {
-    "after": ["sha256:5c4e9edb236b78a9"],
+    "after": ["sha256:1958937e6043276c"],
     "before": ["sha256:733d26b1dbb9681b"],
     "key": "tool:apply_owner_instruction",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): send on his ask, with his `send-on-ask` / `ask-before-send` instruction pair (\"Send when I ask\" / \"Always ask before sending\") enforced in code. Owner's \"make plan for all, neon review, full send\" of 22 Dec 2026, as recorded in plan/2026-12-22-asked-messages-and-standing-asks.md (section B): the help says `direct` is also \"get on it whenever they ask\". The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6): `understood`, how the model read his words, for him to check; `quiet` says it covers Life's notifications only. plan/2026-12-22-quiet-attention.md, PR 3 (#4754): the help says a rule on what Life follows takes its topic as scope, never everything; help text only. The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" The open requests replace the inbox in the help; no behaviour change. The owner's \"yes\" of 23 Dec 2026 to deleting the month-long re-read (#5227): messages already read are not read again, and the help says to `search` them when his words call for it. Owner approved on 24 Dec 2026 changing Dec 7 `direct` semantics: start immediately, let Life judge when to notify unless he also sets `interrupt`. #4220: note that `ask-before-send` on a person reaches their 1:1 chat, not groups containing them; help text only, no behaviour change. Then 28 Dec 2026 (Mac Catalyst M07b, PR #6200): paired Mac apps join owner actions (`isOwnersApp`), updating `via: tap` help text to paired phone or Mac app. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): send on his ask, with his `send-on-ask` / `ask-before-send` instruction pair (\"Send when I ask\" / \"Always ask before sending\") enforced in code. Owner's \"make plan for all, neon review, full send\" of 22 Dec 2026, as recorded in plan/2026-12-22-asked-messages-and-standing-asks.md (section B): the help says `direct` is also \"get on it whenever they ask\". The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6): `understood`, how the model read his words, for him to check; `quiet` says it covers Life's notifications only. plan/2026-12-22-quiet-attention.md, PR 3 (#4754): the help says a rule on what Life follows takes its topic as scope, never everything; help text only. The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" The open requests replace the inbox in the help; no behaviour change. The owner's \"yes\" of 23 Dec 2026 to deleting the month-long re-read (#5227): messages already read are not read again, and the help says to `search` them when his words call for it. Owner approved on 24 Dec 2026 changing Dec 7 `direct` semantics: start immediately, let Life judge when to notify unless he also sets `interrupt`. #4220: note that `ask-before-send` on a person reaches their 1:1 chat, not groups containing them; help text only, no behaviour change. Then 28 Dec 2026 (Mac Catalyst M07b, PR #6200): paired Mac apps join owner actions (`isOwnersApp`), updating `via: tap` help text to paired phone or Mac app. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. Then 31 Dec 2026 (#6867, owner ruling on recurring tasks sending by themselves): adds `send-on-schedule` and `into` for a standing scheduled send grant on one matter and chat."
   },
   {
     "after": ["sha256:2c05aa070bf301c8"],
@@ -1480,16 +1480,16 @@
     "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
   },
   {
-    "after": ["sha256:6ebb826d57f28c2c"],
+    "after": ["sha256:24458c8deffb5ad5"],
     "before": ["sha256:b3ca5d806b1ed3e2"],
     "key": "const:EFFECTS",
-    "ruling": "Owner's yes of 17 Dec 2026: one kind of preference (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3): instructions are his words in scope words, code effects only where code must hold Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): send on his ask, with his `send-on-ask` / `ask-before-send` instruction pair (\"Send when I ask\" / \"Always ask before sending\") enforced in code."
+    "ruling": "Owner's yes of 17 Dec 2026: one kind of preference (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3): instructions are his words in scope words, code effects only where code must hold Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): send on his ask, with his `send-on-ask` / `ask-before-send` instruction pair (\"Send when I ask\" / \"Always ask before sending\") enforced in code. Then 31 Dec 2026 (#6867, owner ruling): adds `send-on-schedule`."
   },
   {
-    "after": ["sha256:de007dbf9876c20b"],
+    "after": ["sha256:506c9fbb15e027e5"],
     "before": ["sha256:f99f52206ec952f0"],
     "key": "const:EFFECT_LABELS",
-    "ruling": "Owner's yes of 17 Dec 2026: one kind of preference (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3): instructions are his words in scope words, code effects only where code must hold Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): send on his ask, with his `send-on-ask` / `ask-before-send` instruction pair (\"Send when I ask\" / \"Always ask before sending\") enforced in code."
+    "ruling": "Owner's yes of 17 Dec 2026: one kind of preference (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3): instructions are his words in scope words, code effects only where code must hold Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): send on his ask, with his `send-on-ask` / `ask-before-send` instruction pair (\"Send when I ask\" / \"Always ask before sending\") enforced in code. Then 31 Dec 2026 (#6867, owner ruling): adds `send-on-schedule` label."
   },
   {
     "after": null,
@@ -1970,13 +1970,23 @@
   },
   {
     "after": [
-      "[\"contests\",\"draft\",\"drafts\",\"merges\",\"revises\",\"seenUpTo\",\"since\"]"
+      "[\"contests\",\"draft\",\"drafts\",\"merges\",\"revises\",\"seenUpTo\",\"sendAt\",\"since\"]"
     ],
     "before": [
       "[\"contests\",\"draft\",\"drafts\",\"fromSuggestion\",\"merges\",\"revises\",\"seenUpTo\",\"since\"]"
     ],
     "key": "const:NOT_COPIED",
-    "ruling": "Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): fromSuggestion removed from typed cards."
+    "ruling": "Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): fromSuggestion removed from typed cards. Owner approved 31 Dec 2026 (plan/2026-12-31-scheduled-sends.md): remainder copies do not inherit sendAt."
+  },
+  {
+    "after": [
+      "[\"later\",\"needs_you\",\"outdated\",\"scheduled\",\"settled\",\"under_way\",\"waiting_on_someone\"]"
+    ],
+    "before": [
+      "[\"later\",\"needs_you\",\"outdated\",\"settled\",\"under_way\",\"waiting_on_someone\"]"
+    ],
+    "key": "const:ITEM_STATES",
+    "ruling": "Owner approved 31 Dec 2026 (plan/2026-12-31-scheduled-sends.md): scheduled thread item state for approved cards with future sendAt."
   },
   {
     "after": null,

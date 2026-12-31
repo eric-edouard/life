@@ -126,6 +126,7 @@ public enum ThreadRequestPresentation: Equatable, Sendable {
         switch ask.state {
         case .settled: return "Done"
         case .later: return "Later"
+        case .scheduled: return ask.requestForOwner?.scheduledFor.map { ScheduleWords.goes($0, now: .now) }
         case .underWay: return "Under way"
         case .waitingOnSomeone: return "Waiting on reply"
         case .outdated: return "No longer needed"

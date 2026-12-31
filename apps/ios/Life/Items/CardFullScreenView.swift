@@ -266,7 +266,9 @@ struct CardFullScreenView: View {
         guard let effectiveTapped else { return nil }
         let ownerRequest = ask.requestForOwner ?? keptRequest
         let isSend = ownerRequest?.options.first { $0.id == effectiveTapped }?.outgoing == true
-        guard life.state(of: .answer(ref: ask.ref)).isConfirmed(isSend: isSend) else { return nil }
+        let state = life.state(of: .answer(ref: ask.ref))
+        let isScheduled = if case .succeeded(let proof, _) = state { proof.scheduledFor != nil } else { false }
+        guard isScheduled || state.isConfirmed(isSend: isSend) else { return nil }
         return "\(ask.ref):\(effectiveTapped)"
     }
 
@@ -527,6 +529,7 @@ struct CardFullScreenView: View {
                 requestForOwner: card, keptRequest: keptRequest, look: look, title: title, matter: matterLine,
                 state: state,
                 line: stateBadgeLine(of: ask, look: look, outcome: outcome),
+                isAnswering: tapped != nil && tapped != AnswerPills.later,
                 ended: endedBlock(of: ask, outcome: outcome), trouble: outcome
             )
             .arrivesAfterLoading(1)
@@ -969,7 +972,7 @@ struct CardFullScreenView: View {
         if cards.isQueued(ask.ref) { return .queued }
         return switch ask.state {
         case .needsYou, .unknown: .needsYou
-        case .later: .later
+        case .later, .scheduled: .later
         case .underWay: .underWay(progress: 0, estimate: nil)
         case .waitingOnSomeone: .waitingOnSomeone
         case .settled: .settled

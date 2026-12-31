@@ -61,6 +61,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import com.ericedouard.life.settings.privacy.DataSourcesRows
+import com.ericedouard.life.settings.privacy.GoogleAccountsContent
 import com.ericedouard.life.settings.privacy.DiagnosticsRows
 import com.ericedouard.life.settings.phone.InterruptionsArea
 import com.ericedouard.life.settings.networks.MessageNotificationsBody
@@ -134,6 +135,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     is SettingsPath.Ai -> AiChoiceContent(app, path.page)
     SettingsPath.Privacy(PrivacyPage.Sources) ->
         SettingsFrame(app, PrivacyPage.Sources.title, "What can Life read?", SettingsAsk.of(SettingsArea.Privacy)) { DataSourcesRows(app, it) }
+    SettingsPath.GoogleAccounts -> GoogleAccountsContent(app)
     SettingsPath.Privacy(PrivacyPage.ConnectedApps) ->
         SettingsFrame(app, PrivacyPage.ConnectedApps.title, "What can reach Life?", SettingsAsk.of(SettingsArea.Security)) { ConnectedAppsRows(app, it) }
     SettingsPath.Privacy(PrivacyPage.AboutYou) ->

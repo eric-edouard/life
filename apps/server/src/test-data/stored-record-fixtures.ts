@@ -532,6 +532,16 @@ export const HISTORICAL_DISCRIMINATED_LINES = [
     schema: "OwnerRequestLine",
   },
   {
+    kind: "send-scheduled",
+    line: '{"at":"2026-10-09T10:00:00.000Z","draftVersion":"0123456789abcdef","id":"dec_0123456789ab","kind":"send-scheduled","option":"send","schemaVersion":3,"sendAt":"2026-10-10T09:00:00.000Z","via":"connector"}',
+    schema: "OwnerRequestLine",
+  },
+  {
+    kind: "send-unscheduled",
+    line: '{"at":"2026-10-09T10:00:00.000Z","id":"dec_0123456789ab","kind":"send-unscheduled","schemaVersion":3}',
+    schema: "OwnerRequestLine",
+  },
+  {
     kind: "send-started",
     line: '{"at":"2026-10-09T10:00:00.000Z","id":"dec_0123456789ab","kind":"send-started","schemaVersion":3}',
     schema: "OwnerRequestLine",
