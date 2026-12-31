@@ -236,7 +236,7 @@ function drawLangs(){
   if(local)return h+'<div class="tile"><div class="say">All heard on this Mac.</div></div>';
   return h+'<div class="tile"><div class="say">'+(all?'Life sends complete recordings':'Life sends the parts it identifies outside the six local languages')+' and vocabulary to Microsoft Azure via OpenRouter for transcription. It costs $0.10 per hour of audio sent.</div>'+
     (S.flows.voice?flowSteps('voice'):'<button type="button" class="chip" style="align-self:flex-start" data-cloud-speech>Allow cloud speech</button>')+
-    '<div class="priv">Life requires zero data retention.</div></div>';}
+    '<div class="priv">Life requests zero data retention.</div></div>';}
 /* --- what Life reads. On a Mac, one grant (Full Disk Access) opens most of it, so it is asked once, drawn as macOS
    draws it; sign-ins and a folder follow. Messaging apps are the phone's (bridges sign in there). --- */
 /* a broken integration's line: its fail, or the one grant it is still waiting on */

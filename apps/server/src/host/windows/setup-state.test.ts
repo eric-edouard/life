@@ -380,7 +380,7 @@ describe("windows-setup-mai-disclosure", () => {
       ui.computer().includes("ElevenLabs"),
       beforeKey.includes("Life sends whole recordings") &&
         beforeKey.includes("Microsoft Azure via OpenRouter") &&
-        beforeKey.includes("zero retention required") &&
+        beforeKey.includes("Audio isn’t normally stored after processing.") &&
         beforeKey.includes("charged by use") &&
         beforeKey.includes("Vocabulary hints may include names") &&
         beforeKey.includes("data-voice-openrouter"),

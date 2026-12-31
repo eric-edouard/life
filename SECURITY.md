@@ -642,7 +642,10 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   For configured OpenRouter accounts Life reads public model, host and retention lists from `openrouter.ai`
   without a key or personal content, cached for one hour. If unavailable, only DeepSeek Flash can run on fixed
   hosts checked on 28 Dec 2026. A loaded catalog overrides that list. Choose another provider and disconnect
-  OpenRouter to stop these reads. Cloud transcription still requires zero retention.
+  OpenRouter to stop these reads. Cloud speech sends `zdr: true` and pins Azure. Unlike memory, it does not check the
+  endpoint’s live `safety_retention` flag. [OpenRouter’s settings](https://openrouter.ai/docs/guides/features/zdr#allowing-or-excluding-safety-retention)
+  can allow storage for abuse checks even on these requests. Choose **ZDR only** for both model groups
+  to exclude Safety Retention endpoints, or keep speech and “Hey Life” local.
 - Claude in setup, with no Claude Code on the Mac: Life runs Anthropic's installer (`https://claude.ai/install.sh`, the
   download only, nothing of his; Windows, its PowerShell form, `claude.ai/install.ps1`, the same); Claude Code's sign-in
   is its own, in his browser. On Windows, Life uses the native executable in `%USERPROFILE%\.local\bin`,
@@ -747,7 +750,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 - What he dictates to his phone or computer the pendant hears as ordinary speech, under the same settings as the rest (his decisions of 22 and 29 Dec 2026).
 - Pendant recordings and chat voice notes (including past notes read during a backfill) stay on this Mac in local mode.
   With explicit cloud speech permission, Life sends audio and vocabulary hints that can name people to Microsoft MAI
-  Transcribe 2.5 on Azure via OpenRouter (`openrouter.ai`, billed per use, zero retention required, collection denied).
+  Transcribe 2.5 on Azure via OpenRouter (`openrouter.ai`, billed per use, zero retention requested, collection denied).
   Hybrid mode sends only the parts identified as outside English, French, German, Spanish, Italian and Portuguese.
   Turns under one second and unidentified speech stay local. Detection can make mistakes. Only cloud-only mode sends
   whole recordings. A missing local service never enables this. Choose local speech or turn transcription off to stop sends.
@@ -755,7 +758,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 - A Hey Life wake clip, only on his `voice.heyLifeTranscriber` choice MAI (Settings → Pendant → Speech to text → “Hey Life”
   with; On your Mac by default; his word of 19 Dec 2026) with Hey Life on: the marked recording's audio from the
   greeting to the end of its block, with his vocabulary, to the same Microsoft MAI on Azure via OpenRouter (`openrouter.ai`,
-  zero retention required, collection denied, billed per use), whatever his transcriber. Nothing before the greeting and
+  zero retention requested, collection denied, billed per use), whatever his transcriber. Nothing before the greeting and
   no other recording goes. Authorized only by the host's `LIFE_WAKE_CLIP_GRANTED` with the OpenRouter key, both passed
   only for that choice (`host/processes/voice.ts`). Set it to On your Mac to stop.
 - To Siri, only while `phone.siri` is on (Settings → Phone → Text and messaging → Siri, on by default; his yes and his word of 17 Dec 2026): what he asks, Life's
@@ -764,7 +767,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   asks at once.
 - Dictation in the iPhone app is heard on the iPhone by Apple's on-device speech (`SpeechAnalyzer`, in up to three languages of the iPhone's own list). No audio goes to Apple's servers; `AssetInventory` may download a language's speech model from Apple. When that hearing is doubtful (`Doubt`: Apple's error, no words where someone speaks, a mean word confidence under 0.75, or over 2 s of voice under no sure word), and only then, the recording goes, in memory, to the paired computer's `POST /dictation/composer` (`AppleThenHost`, the owner's rulings of 21 and 23 Dec 2026). With no paired computer it never leaves the iPhone.
   - It may go before he stops: every 4 s the last 4 s are heard, and from the first doubtful ones on the recording so far is sent (`X-Preview: 1`) until he stops, also when he then cancels. The computer keeps those bytes in memory, never on disk, until the final or a minute without a request, and hears them with its loopback Parakeet alone, never the cloud.
-  - The final is heard as the computer's own `voice.transcriber` says: by loopback Parakeet under `local`; with identified nonlocal turns of at least one second sent to Microsoft MAI on Azure via OpenRouter (zero data retention, collection denied) under `hybrid`; whole to MAI under `mai`. Vocabulary hints, which can name people, go with what MAI hears. Set `voice.transcriber` to `local`, or turn transcription off, to stop those sends.
+  - The final is heard as the computer's own `voice.transcriber` says: by loopback Parakeet under `local`; with identified nonlocal turns of at least one second sent to Microsoft MAI on Azure via OpenRouter (zero data retention requested, collection denied) under `hybrid`; whole to MAI under `mai`. Vocabulary hints, which can name people, go with what MAI hears. Set `voice.transcriber` to `local`, or turn transcription off, to stop those sends.
   - While recording, raw 16 kHz PCM is kept in a recovery file on the iPhone (`lifelog/dictation-recovery/`, excluded from iCloud backup) until the words land or the user discards it, at most 7 days. The iPhone's `dictation.written` event says who heard it, the wait and the length, never words.
     See [Voice security](docs/voice/SECURITY.md).
 - While a "Hey Life" ask listens (the `heyLife` switch on), the phone sends the pendant's frames since the wake, about once a second, to the paired computer's `POST /dictation/hey-life` for his live words. Only its loopback Parakeet (`POST /dictate`, preview) hears them; never MAI, nothing kept, the words shown only on his phone (never in a push). Held while a quiet range touches any of it. A computer with no local speech service installed gives no live words.

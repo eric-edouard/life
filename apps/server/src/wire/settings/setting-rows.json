@@ -1018,7 +1018,7 @@
     "info": {
       "title": "Transcribe “Hey Life” with",
       "what": "Chooses where Life transcribes what you say after “Hey Life” when your phone marks it. It takes effect once your phone's Life app supports it.",
-      "effect": "On your computer keeps that audio there. Cloud sends only that part of the recording, from “Hey Life” to the end of its block, to Microsoft through OpenRouter with zero data retention, billed by use. Your computer transcribes it first either way, so Cloud adds a few seconds; if Cloud can't answer within 5 seconds or fails, your computer's words are used.",
+      "effect": "On your computer keeps that audio there. Cloud sends only that part of the recording, from “Hey Life” to the end of its block, to Microsoft through OpenRouter, billed by use. Audio isn’t normally stored after processing. Your computer transcribes it first either way, so Cloud adds a few seconds; if Cloud can't answer within 5 seconds or fails, your computer's words are used.",
       "default": "On your computer, so nothing leaves it.",
       "note": "Cloud needs OpenRouter connected on your computer and “Hear “Hey Life” on your phone” turned on. Your vocabulary, which may include names, goes with the audio."
     },
@@ -2129,7 +2129,7 @@
       "what": "Chooses whether recordings stay on your computer or use cloud transcription.",
       "effect": "On your computer keeps all audio there. Cloud for some languages keeps the six languages your computer knows there and sends any other identified language to the cloud, even if not ticked. Cloud sends whole recordings. Clearing it returns to On your computer.",
       "default": "On your computer, until you choose cloud transcription.",
-      "note": "Cloud transcription requires an OpenRouter key and sends audio to Microsoft Azure via OpenRouter with zero retention required, billed by use. Vocabulary hints may include names."
+      "note": "Cloud transcription requires an OpenRouter key. Audio goes to Microsoft Azure via OpenRouter, billed by use. Audio isn’t normally stored after processing. Vocabulary hints may include names."
     },
     "rules": ["developer", "leaves"]
   },

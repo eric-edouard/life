@@ -20,7 +20,7 @@ runs.
 - Every send to MAI reads the audio from the audio store, so a retry never needs the phone. Jobs older than the
   audio store got theirs from the phone's one-time backfill (finished Dec 2026, its route since retired); one it
   could not render again has none, and nothing sends it again.
-- Cloud requests require Azure via OpenRouter with zero retention and data collection denied.
+- Cloud requests require Azure via OpenRouter with zero retention requested and data collection denied.
 
 ## What the server keeps
 

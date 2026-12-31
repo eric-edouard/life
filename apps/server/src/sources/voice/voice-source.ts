@@ -7,7 +7,7 @@ export const voiceSource: Descriptor = {
   capturesOnItsOwn: true,
   integration: {
     privacy:
-      "What the pendant hears goes to this computer through your phone. Speech is turned into text here, or sent to Microsoft Azure via OpenRouter with zero retention required if you turn on cloud transcription, then the text goes to the AI you chose.",
+      "What the pendant hears goes to this computer through your phone. Speech is turned into text here, or sent to Microsoft Azure via OpenRouter with zero retention requested if you turn on cloud transcription, then the text goes to the AI you chose.",
     requirements: [
       { kind: "device", what: "phone" },
       { kind: "device", what: "pendant" },

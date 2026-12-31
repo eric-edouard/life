@@ -53,7 +53,7 @@ struct ComputerStep: View {
                         Sentence(
                             mac.capable
                                 ? "This Mac can transcribe recordings locally."
-                                : "This Mac can’t transcribe speech locally yet. If you turn on cloud transcription, whole recordings go to Microsoft Azure via OpenRouter with zero retention required."
+                                : "This Mac can’t transcribe speech locally yet. If you turn on cloud transcription, whole recordings go to Microsoft Azure via OpenRouter. Audio isn’t normally stored after processing."
                         )
                     } else if setup.macReadFailed {
                         Sentence("Life couldn’t read this Mac’s specs. You can still go on.")
