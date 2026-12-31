@@ -191,7 +191,7 @@ the web relay. The services can see metadata and can delay or interrupt delivery
 - Messaging's Life-only state under `LIFE_STATE_DIR`: `chat-marks.json`, `chat-read-through.json`, `portal-joins.json`,
   `imessage-automation.json` (what its live test proved, and the ids of the rows it made) and `imessage-cli/` (the pinned tool),
   `notification-sounds/` (sounds made or brought for his notifications),
-  `style-wants.jsonl` (the styles a read wanted made), `draft-files/` (a typed card's files, until no card names one),
+  `style-wants.jsonl` (the styles a read wanted made), `draft-files/` (a typed card's files, and those of a message an agent opened, removed after an hour once no card names one),
   `send-files/` (one send's own copy of a card's files, until that send ends; in no export or backup);
   the chat file token's key, `chatFileKey`, beside `pushIdKey`; and the double-puppet registration, in `BRIDGES` (Life's
   machine folder). Derived and rebuildable, never in an export or backup: `chat-search.sqlite`, `chat-changes.sqlite`
@@ -749,7 +749,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   voice server there. Nothing new leaves beyond those reads. Off: unpair the agent.
 - An agent's prompt, conversation, attachments and tool results go to the model provider its T3 instance is signed in
   to (OpenAI through Codex, Anthropic through Claude Code, his own Pi's provider), as his own sessions' do
-  (`agent-service/runtimes/t3/t3-runtime.ts`). Work the main session hands on takes his quoted
+  (`agent-service/runtimes/t3/t3-runtime.ts`), with the words of a message's document when the agent opens that message
+  (`message-files-for-agent.ts`; an app paired over the network gets the copy's path alone). Work the main session hands on takes his quoted
   words, the files he attached to that ask (by path) and the main session's own `context` to the worker's provider. Off by disabling agents.
 - In development only, the matters replay's outside agents (`scripts/evals/replay-outside.ts`: Hermes Agent and Rakazo) on a
   replayed copy of his Life on this Mac: what they read through the copy's connector reaches OpenRouter

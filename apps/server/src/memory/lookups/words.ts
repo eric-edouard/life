@@ -91,6 +91,8 @@ export interface FetchOptions extends Within {
   signal?: AbortSignal;
   /** Show who Life names an unnamed voice, and its guesses: for a person's or an agent's read, never one a model's stored prose is made from. */
   withLifeNames?: boolean;
+  /** Show each mail's ref (`msg:…`), for an agent to open or answer it: a chat's ids come with `read_chat_history`. */
+  withMessageRefs?: boolean;
   /** Wait up to this many seconds for a live recording's in-progress transcript to advance or finish. */
   waitSeconds?: number;
   spokenEvidence?: (
@@ -280,7 +282,7 @@ export async function readFetch(
         open,
         within
       )
-    : await writtenPage(unit, fromTurn, limit, people);
+    : await writtenPage(unit, fromTurn, limit, people, within.withMessageRefs);
   if (read === "hidden") {
     return asData([`(${hiddenRecordWordsOf(id)})`]);
   }
@@ -341,13 +343,19 @@ async function writtenPage(
   unit: Unit | undefined,
   from: number,
   limit: number,
-  people: People
+  people: People,
+  withMessageRefs = false
 ) {
   const all = unit ? ((await unitLines(unit, people))?.lines ?? []) : [];
+  const refOf = (id: string) =>
+    withMessageRefs && unit !== undefined && kindOf(unit.source) === "mail"
+      ? ` (${messageRefOf(unit.source, id)})`
+      : "";
   return {
-    lines: all
-      .slice(from, from + limit)
-      .map((l) => ({ ...l, speaker: l.speakerName ?? l.speaker })),
+    lines: all.slice(from, from + limit).map((l) => ({
+      ...l,
+      speaker: `${l.speakerName ?? l.speaker}${refOf(l.ref)}`,
+    })),
     total: all.length,
   };
 }
