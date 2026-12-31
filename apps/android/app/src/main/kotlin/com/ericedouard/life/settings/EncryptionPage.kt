@@ -75,9 +75,9 @@ data class StorageEncryption(
         var note by remember { mutableStateOf<String?>(null) }
         var confirming by remember { mutableStateOf<Long?>(null) }
         LifecycleEventEffect(Lifecycle.Event.ON_STOP) { password = TextFieldState() }
-        LaunchedEffect(status.state) {
+        LaunchedEffect(status.state, busy) {
             repeat(1800) {
-                if (status.state != "encrypting") return@LaunchedEffect
+                if (!busy && status.state != "encrypting") return@LaunchedEffect
                 delay(2000)
                 refresh()
             }
@@ -100,7 +100,11 @@ data class StorageEncryption(
                     }
                     if (swap == null) {
                         val answer = runs.passwords.approve(typed, link, "Encrypt Life’s files", keepTyped = false) {
-                            if (send(it).outcome == "accepted") MacPassword.Verdict.Accepted else MacPassword.Verdict.NotAsked
+                            when (send(it).outcome) {
+                                "accepted" -> MacPassword.Verdict.Accepted
+                                "wrongPassword" -> MacPassword.Verdict.Refused
+                                else -> MacPassword.Verdict.NotAsked
+                            }
                         }
                         if (answer != MacPassword.Approval.Sent(MacPassword.Verdict.Accepted)) note = "Not approved"
                     } else {
@@ -163,7 +167,7 @@ data class StorageEncryption(
             }
         }
         if (busy) Said("Confirming…")
-        note?.let { Said(it) }
+        if (status.reason == null) note?.let { Said(it) }
         confirming?.let { swap ->
             AlertDialog(onDismissRequest = { confirming = null }, title = { Text("Delete original? This can’t be undone.") },
                 confirmButton = { TextButton({ confirming = null; submit(swap) }) { Text("Delete original") } },
@@ -174,8 +178,8 @@ data class StorageEncryption(
 @Composable private fun StoragePicture(locked: Boolean) {
     val brand = Brand.current
     Canvas(Modifier.fillMaxWidth().height(112.dp)) {
-        val scale = size.height / 132f
-        withTransform({ translate((size.width - 200 * scale) / 2, 0f); scale(scale, scale, Offset.Zero) }) {
+        val factor = size.height / 132f
+        withTransform({ translate((size.width - 200 * factor) / 2, 0f); scale(factor, factor, Offset.Zero) }) {
             fun box(x: Int, y: Int, w: Int, h: Int, r: Float, color: Color) =
                 drawRoundRect(color, Offset(x.toFloat(), y.toFloat()), Size(w.toFloat(), h.toFloat()), CornerRadius(r))
             box(18, 0, 164, 112, 11f, brand.muted)

@@ -362,14 +362,18 @@ internal struct StorageConversionTests {
     @Test("conversion-refused: without room, approval or a quiet folder, nothing changed and Life runs as before")
     internal func refusals() throws {
         for (why, refuse) in [
-            (.space, { $0.free = 1 << 20 }), (.approval, { $0.isApproved = false }),
+            (.space, { $0.free = 1 << 20 }), (.approval, { $0.isApproved = false }), (.busy, { $0.updating = true }),
         ] as [(StorageConversion.Refusal, (Mac) -> Void)] {
             let (mac, before) = try life()
             refuse(mac)
-            guard case .failure(why) = mac.conversion.prepare(recoveryKey: "recovery") else {
+            let id = UUID().uuidString
+            guard case .failure(why) = mac.conversion.prepare(recoveryKey: "recovery", id: id) else {
                 Issue.record("\(why) was not refused")
                 continue
             }
+            #expect(mac.conversion.failure?.id == id)
+            #expect(mac.conversion.failure?.why == why)
+            if why == .space { #expect((mac.conversion.failure?.missingBytes ?? 0) > 0) }
             try expectUntouched(mac, before)
         }
         for (why, refuse) in [
@@ -382,6 +386,18 @@ internal struct StorageConversionTests {
             #expect(mac.conversion.failure?.why == why)
             #expect(mac.resumed == ["com.ericedouard.life.voice-server"])
         }
+    }
+
+    @Test("Only the request that failed to relaunch cancels its ready volume")
+    internal func relaunchRefused() throws {
+        let (mac, before) = try life()
+        let id = UUID().uuidString
+        try mac.conversion.prepare(recoveryKey: "recovery", id: id).get()
+        mac.conversion.cancelReady(UUID().uuidString)
+        #expect(mac.conversion.journal?.id == id)
+        mac.conversion.cancelReady(id)
+        #expect(mac.conversion.failure?.id == id)
+        try expectUntouched(mac, before)
     }
 
     @Test("conversion-late-write: a write while it copies is never lost: it goes back to the original")

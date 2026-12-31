@@ -93,7 +93,7 @@ struct EncryptionSheet: View {
                     }
                 }
                 if busy { Spinner(size: .small) }
-                if let note { Text(note) }
+                if let note, state.problem == nil { Text(note) }
             } else {
                 Text("Unknown")
             }
@@ -110,12 +110,12 @@ struct EncryptionSheet: View {
                 get: { confirming != nil }, set: { if !$0 { confirming = nil } }), titleVisibility: .visible,
             presenting: confirming
         ) { swap in Button("Delete original", role: .destructive) { submit(swap) } }
-        .task(id: settings.value?.storageEncryption?.state) {
+        .task(id: busy) {
             let end = ContinuousClock.now + .seconds(3600)
             repeat {
                 await life.refreshSettings()
                 do { try await Task.sleep(for: .seconds(2)) } catch { return }
-            } while settings.value?.storageEncryption?.state == "encrypting" && ContinuousClock.now < end
+            } while (busy || settings.value?.storageEncryption?.state == "encrypting") && ContinuousClock.now < end
         }
     }
 
@@ -135,6 +135,7 @@ struct EncryptionSheet: View {
                     ) { secret in
                         let result = try await life.changeEncryption(
                             password: secret, deleteOriginal: nil, for: target.target)
+                        if result.outcome == "wrongPassword" { return .refused }
                         return result.outcome == "accepted" ? .accepted : .notAsked
                     }
                     if answer != .sent(.accepted) { note = "Not approved" }

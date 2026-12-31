@@ -112,16 +112,19 @@ export async function changeEncryption(
     return refused;
   }
   const start = async () => {
-    if (
-      approval === "phone" &&
-      (password === undefined ||
-        passwordProblemOf(password) !== false ||
-        (await adminRunProblem()) !== false ||
-        (await checkAdminPassword(password)) !== "accepted")
-    )
-      return refused;
     const status = readEncryption();
     if (!("canEncrypt" in status) || status.canEncrypt !== true) return refused;
+    if (approval === "phone") {
+      if (
+        password === undefined ||
+        passwordProblemOf(password) !== false ||
+        (await adminRunProblem()) !== false
+      )
+        return refused;
+      const check = await checkAdminPassword(password);
+      if (check === "refused") return { outcome: "wrongPassword" as const };
+      if (check !== "accepted") return refused;
+    }
     publish(id, approval);
     const end = performance.now() + 60_000;
     while (performance.now() < end) {
