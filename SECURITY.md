@@ -115,10 +115,30 @@ The [push relay](apps/push-relay/WIRE.md) and [web relay](apps/web-relay/WIRE.md
 source and deployment files. [`release_relay`](tools/release-main.sh) labels each image with a commit,
 checks service health and can [restore the prior image and configuration](tools/relay-rollback.sh).
 
-An outside reader can inspect those steps. The label alone cannot prove which code serves a connection.
-There is no public signed record tying the running instance to a verified image digest. That distinction
-is why Life encrypts Live Activity text before it reaches the push relay and routes unopened TLS through
-the web relay. The services still handle metadata and can delay or interrupt delivery.
+Check the [latest Relay proof run](https://github.com/eric-edouard/life/actions/workflows/relay-proof.yml).
+A successful run compares both fleets as reported by Fly with clean Linux builds of that run's commit.
+No successful run means there is no verified comparison. A failed or delayed check can also mean the
+release is behind main. Check the observation times and source revision before relying on an older receipt.
+
+[The verifier](scripts/release/relay_proof.py) fetches images by digest and checks each layer's bytes.
+It compares the base layers, application files and permissions, image startup settings and selected
+machine settings, including the web relay's data mount. It ignores build timestamps. Only a match for
+both services produces a signed JSON receipt. To retrieve it without a GitHub login, substitute the
+successful run's commit for SHA and check the run number in the file against the Actions URL.
+
+```sh
+sha=SHA
+curl -fsS "https://api.github.com/repos/eric-edouard/life/commits/$sha/check-runs?check_name=Relay%20receipt" |
+  jq -ej '.check_runs[0].output.summary | select(type == "string")' > relay-proof.json
+gh attestation verify relay-proof.json --repo eric-edouard/life \
+  --signer-workflow eric-edouard/life/.github/workflows/relay-proof.yml \
+  --source-ref refs/heads/main --source-digest "$sha" --deny-self-hosted-runners
+```
+
+GitHub signs the receipt. This relies on Fly's API and GitHub's runners. It cannot establish which
+machine handled a specific request, what secrets or live volume contents it had, or what changed after
+the observation. Life still encrypts Live Activity text before sending and routes unopened TLS through
+the web relay. The services can see metadata and can delay or interrupt delivery.
 
 ## Where the data is
 
@@ -563,6 +583,12 @@ The one list; nothing else leaves. A setting that widens it (`leaves`, `wire/set
 typed words or a tap, and only after his "Are you sure?"; his keys and sign-ins are never settings: they are set on his
 Mac only, never through Ask Life or a phone field (exceptions: a card's site sign-in from his phone's own sign-in form, the logins he saves from it on his phone, and his computer's password for an admin command he approves on his phone, below; signing in to an AI account or Google from his phone, below). The voice server (`apps/voice-server`), its own process, keeps its own in
 [docs/voice/SECURITY.md](docs/voice/SECURITY.md).
+
+- The [relay verification workflow](.github/workflows/relay-proof.yml) runs on GitHub, independently of
+  installed apps. It sends a read-only credential, relay names and image references to Fly
+  (`api.machines.dev` and `registry.fly.io`). It publishes timestamps, machine counts, image digests,
+  comparison hashes and run details on GitHub. It reads no user memory. Maintainers can disable
+  the workflow and remove its environment secret. No user setup is required.
 
 - The owner chooses the address in the chat plugin he installed. Life reads its public list of models and, with the plugin key alone, what is left on that key (`/credits`, only while the side chat is open, at most once a minute and after each reply). When the owner sends a message, the host receives the plugin key, model, owner name, chat history, fixed request fields, attached pictures (on models that accept them), the text of attached text and PDF files, their file names, and the local path T3 adds for each attachment, which names the computer's user folder. The first message can include recent Ask Life exchanges. Situation sharing adds the current situation and later changes. Access to Life turns on situation sharing and lets the model request Life lookups and receive their results. Disable the plugin to stop requests.
 - To Google (`generativelanguage.googleapis.com`), only when the owner added his Google key in Settings → Live voice and talks with Gemini (or plays a voice sample there): microphone audio, the voice prompt (`prompts/live-voice.v4.md`), the last Life chat exchanges (up to 6, whole, within 20,000 characters), what is asked, answered or posted in the Life chat during that conversation, up to 5 names a person, organization or project name said aloud sounds like, when the voice looks that name up (`lookUpNameForVoice`: never a list of his contacts, never someone he hid), and Life's answers. The key goes with each conversation, and once alone as he adds it, to check it works; it stays in a private file on his computer (`live-voice-keys.json`) and no app reads it back. An exchange about a person, chat or matter he hid stays out, his own asks included (`isForProvider`, `readLifeConversation`); his situation and what is on his screen never go. Nothing else is sent before a conversation starts or after it ends; Life stores no audio and logs no words or sound. Off until he adds a key; off again by choosing Off or removing the key there.
