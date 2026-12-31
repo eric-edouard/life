@@ -26,6 +26,7 @@ const BAD_GATEWAY = 502;
 const INPUT_BODY_BYTES = 128 * 1024;
 const SCREEN_BODY_BYTES = 16 * 1024;
 const END_BODY_BYTES = 4 * 1024;
+const CONVERSATION_ID_RE = /^lv_[0-9a-f]{12}$/;
 const VOICE_ID_RE = /^[A-Za-z0-9._-]{1,120}$/;
 
 /** `GET /live-voice`, `GET /live-voice/conversation`, `POST /live-voice/input`, `POST /live-voice/screen`, `POST /live-voice/end`, `GET /live-voice/voices`, `GET /live-voice/voices/:id/sample`. */
@@ -46,10 +47,12 @@ export const liveVoiceRoutes = (
       const { clientId, expiresAt } = c.get("auth");
       const greetsParam = c.req.query("greets");
       const greets = greetsParam === "1" || greetsParam === "true";
-      const conv = manager.open({ clientId, expiresAt }, greets);
-      c.req.raw.signal.addEventListener("abort", () => conv.close("owner"), {
-        once: true,
-      });
+      const resume = c.req.query("resume");
+      if (resume !== undefined && !CONVERSATION_ID_RE.test(resume)) {
+        return text("invalid conversation", BAD_REQUEST);
+      }
+      const conv = manager.open({ clientId, expiresAt }, greets, resume);
+      c.req.raw.signal.addEventListener("abort", conv.detach, { once: true });
       return new Response(conv.body, {
         headers: {
           ...HEADERS,
