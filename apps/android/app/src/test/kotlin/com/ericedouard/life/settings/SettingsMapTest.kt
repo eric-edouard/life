@@ -116,6 +116,18 @@ class SettingsMapTest {
         assertNull(SettingsMap.setupStep("openAtLogin"))
     }
 
+    // The pages Life's agents link to when an account isn't connected (`not-connected.ts`).
+    @Test fun aLinkOpensWhereAnAccountIsConnected() {
+        assertEquals(
+            SettingsOpening(listOf(Area(SettingsArea.Computer), SettingsPath.ComputerSetup)),
+            SettingsMap.openingOfLink("computer/setup", null),
+        )
+        assertEquals(
+            SettingsOpening(listOf(Area(SettingsArea.Phone), SettingsPath.More(SettingsArea.Phone), SettingsPath.MessagingNetworks)),
+            SettingsMap.openingOfLink("phone/messaging-networks", null),
+        )
+    }
+
     @Test fun everyLiveVoiceSettingOpensItsOnePage() {
         val keys = listOf(SettingsMap.LIVE_VOICE_PROVIDER, "liveVoice.openai.voice", "liveVoice.gemini.softTicks")
         val view = view(*keys.map { it to "pendant" }.toTypedArray())
