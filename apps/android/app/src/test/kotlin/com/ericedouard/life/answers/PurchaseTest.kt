@@ -39,6 +39,28 @@ class PurchaseTest {
         }
     }
 
+    @Test fun settledThreadKeepsThePaidResultBesideTheCheckout() {
+        val item = requireNotNull(RequestThreadItem.of(decoded<JsonObject>(fixture("read_life_conversation_purchase.json"))))
+        assertEquals("shop.example", item.asked?.needs?.single()?.purchase?.checkout?.seller)
+        assertEquals(PurchaseStep.Paid, purchaseStep(item.closed?.purchaseResult, null))
+        assertEquals(Instant.parse("2026-11-18T10:00:00Z"), item.closed?.purchaseResult?.at)
+        assertEquals(CardLoadPhase.Ask(item.ref), cardLoadPhase(item, false, false, true))
+    }
+
+    @Test fun priceChangedOnlyWithADifferentEarlierTotal() {
+        val purchase = requireNotNull(need.purchase)
+        assertEquals("EUR 11.00", purchase.earlierPrice)
+        assertNull(purchase.copy(checkout = purchase.checkout.copy(earlierTotal = purchase.total)).earlierPrice)
+        assertNull(purchase.copy(checkout = purchase.checkout.copy(earlierTotal = null)).earlierPrice)
+    }
+
+    @Test fun changedCheckoutDoesNotRearmTheApproval() = runBlocking {
+        val payments = Purchases(MemoryRecords())
+        assertEquals(PurchaseStep.Changed, payments.approve("key", { true }, { value }) { purchaseReply(412, "", "browser") })
+        assertNull(payments.approve("key", { true }, { value }) { error("cannot pay twice") })
+        assertEquals(PurchaseStep.Changed, payments.status("key").value?.step)
+    }
+
     @Test fun onlyThePhoneAndOnlyWhileCurrent() {
         assertTrue(request.canPay(now))
         assertFalse(request.canPay(now.plusSeconds(60)))

@@ -173,7 +173,7 @@ internal fun PurchaseView(
     val brand = Brand.current
     val shop = purchase.checkout
     val cost = "${purchase.total} to ${shop.seller}"
-    val earlier = shop.earlierTotal
+    val earlier = purchase.earlierPrice
     var picture by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val headline = when (step) {
@@ -190,13 +190,13 @@ internal fun PurchaseView(
         val detail = when (step) {
             PurchaseStep.Bank -> "Open your bank's app and approve $cost. Life waits here."
             PurchaseStep.Unknown -> "The shop's page stopped before it confirmed. Life won't try again by itself."
-            PurchaseStep.Changed -> "No card details were entered. Wait for a new checkout."
+            PurchaseStep.Changed -> "Life is looking at it again."
             PurchaseStep.Refused -> "No card details were entered."
             PurchaseStep.Paid, PurchaseStep.Hand, PurchaseStep.Closed -> purchase.description
             else -> earlier?.let { "You approved $it. The shop now asks ${purchase.total}.\n${purchase.description} · ${shop.seller}" }
         }
         detail?.let { BasicText(it, style = body(brand.muted)) }
-        purchase.variant?.let { BasicText(it, style = body(brand.muted)) }
+        purchase.variant?.takeUnless { step == PurchaseStep.Changed }?.let { BasicText(it, style = body(brand.muted)) }
         when (step) {
             PurchaseStep.Paid -> BasicText("✓  $receipt", style = body(brand.ok))
             PurchaseStep.Bank -> BasicText("Up to 10 minutes", style = small(brand.muted))

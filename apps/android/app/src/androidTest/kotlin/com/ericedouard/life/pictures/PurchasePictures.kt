@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
@@ -50,7 +51,11 @@ class PurchasePictures {
                 LifeTheme(Design.builtIn, hasHaptics = { false }) {
                     Box(Modifier.width(390.dp).background(Brand.current.page).testTag("purchase").padding(16.dp)) {
                         PurchaseView(
-                            if (mode == "price") ticket.copy(total = "€27.00", amount = 2700, checkout = shop.copy(earlierTotal = ticket.total)) else ticket,
+                            when (mode) {
+                                "price" -> ticket.copy(total = "€27.00", amount = 2700, checkout = shop.copy(earlierTotal = ticket.total))
+                                "same" -> ticket.copy(checkout = shop.copy(earlierTotal = ticket.total))
+                                else -> ticket
+                            },
                             PurchaseStep.entries.firstOrNull { it.name == mode }, "Visa ending 4242".takeUnless { mode == "empty" },
                             "Expires 08/29", "Paid at 15:04 with Visa ending 4242", true, {}, {}, {}, {}, {}, {}, {}, {},
                         )
@@ -59,9 +64,18 @@ class PurchasePictures {
             }
         }
         for (night in listOf(false, true)) for (big in listOf(false, true)) {
-            for (state in listOf("asking", "empty", "price") + PurchaseStep.entries.map { it.name }) {
+            for (state in listOf("asking", "empty", "price", "same") + PurchaseStep.entries.map { it.name }) {
                 rule.runOnIdle { dark = night; large = big; mode = state }
                 rule.waitForIdle()
+                when (state) {
+                    "price" -> rule.onNodeWithText("The price changed, so Life paid nothing").assertExists()
+                    "same" -> rule.onNodeWithText("Pay €24.50 to harbour.example for 1 ticket to Winter Concert?").assertExists()
+                    "Changed" -> {
+                        rule.onNodeWithText("The checkout changed, so Life paid nothing").assertExists()
+                        rule.onNodeWithText("Life is looking at it again.").assertExists()
+                        rule.onNodeWithText("Pay €24.50").assertDoesNotExist()
+                    }
+                }
                 val look = (if (night) "dark" else "light") + (if (big) "-large" else "")
                 val name = "purchase-$state-$look.png"
                 File(folder, name).outputStream().use {

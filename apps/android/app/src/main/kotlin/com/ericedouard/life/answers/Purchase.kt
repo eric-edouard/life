@@ -16,6 +16,7 @@ import kotlinx.serialization.Serializable
         val amounts: List<String>, val button: String, val earlierTotal: String? = null,
     )
 
+    val earlierPrice get() = checkout.earlierTotal?.takeUnless { it == total }
     val description get() = "$quantity $item"
 }
 
