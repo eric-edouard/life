@@ -79,7 +79,7 @@ class PluginCardTest {
         assertEquals(0xFF8AB4F8L, plugin.appearance?.resolveArgb(isDark = true))
         assertEquals(4, plugin.facts.size)
         assertEquals(PluginCard.Fact.Icon.TOOL, plugin.facts[0].icon)
-        assertEquals(R.drawable.ic_mic, pluginFactIconDrawable(plugin.facts[0].icon))
+        assertEquals(R.drawable.ic_settings, pluginFactIconDrawable(plugin.facts[0].icon))
         assertEquals(R.drawable.ic_chat, pluginFactIconDrawable(plugin.facts[1].icon))
         assertEquals(R.drawable.ic_open, pluginFactIconDrawable(plugin.facts[2].icon))
         assertEquals(R.drawable.ic_computer, pluginFactIconDrawable(plugin.facts[3].icon))
