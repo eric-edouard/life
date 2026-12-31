@@ -16,6 +16,7 @@ import { readBackup } from "./backup-status";
 // Single recovery-key gate for host storage encryption, used everywhere (`appAnswer`, Windows supervisor, CLI).
 
 export interface VoiceBackupVerification {
+  error?: string;
   verifiedAt?: string;
   verifiedHostId?: string;
   verifiedSnapshot?: string;
@@ -29,17 +30,23 @@ export const voiceBackupStatusFileOf = (machineDir = MACHINE_DIR): string =>
 function isBackupVerifiedHere(
   record:
     | {
+        error?: string;
         verifiedAt?: string;
         verifiedHostId?: string;
         verifyError?: string;
       }
     | undefined,
-  hostId: string | undefined
+  hostId: string | undefined,
+  after?: number
 ): boolean {
   return (
     typeof record?.verifiedAt === "string" &&
     record.verifiedAt.length > 0 &&
     record.verifyError === undefined &&
+    (after === undefined ||
+      (record.error === undefined &&
+        Date.parse(record.verifiedAt) > after &&
+        Date.parse(record.verifiedAt) <= Date.now())) &&
     hostId !== undefined &&
     record.verifiedHostId === hostId
   );
@@ -121,6 +128,7 @@ export function hasLocalVoiceRecordings(
 /** Reads every fact the storage encryption recovery gate requires, from one place. */
 export function readStorageEncryptionEligibility(
   options: {
+    after?: number;
     backupKeyPath?: string;
     hasVoiceRecordings?: () => boolean;
     machineDir?: string;
@@ -151,8 +159,12 @@ export function readStorageEncryptionEligibility(
       current.backup?.password,
       options.backupKeyPath
     ),
-    hasVerifiedBackup: isBackupVerifiedHere(backup, hostId),
-    hasVerifiedVoiceBackup: isBackupVerifiedHere(voiceBackup, hostId),
+    hasVerifiedBackup: isBackupVerifiedHere(backup, hostId, options.after),
+    hasVerifiedVoiceBackup: isBackupVerifiedHere(
+      voiceBackup,
+      hostId,
+      options.after
+    ),
     hasVoiceRecordings,
     isKeyUnsaved: isBackupKeyUnsaved(),
   };

@@ -160,7 +160,7 @@ export const runAdminCommand = async (
 }> => {
   const { exitCode, output } = await callSudo(["--", ...command], password, {
     ...options,
-    giveUpMs: undefined,
+    giveUpMs: options.giveUpMs,
   });
   return {
     ...(exitCode === null ? {} : { exitCode }),

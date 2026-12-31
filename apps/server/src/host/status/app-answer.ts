@@ -22,7 +22,7 @@ import {
 } from "../connector/connector-http";
 import { localKey } from "../connector/local-key";
 import { hasPairedPhone } from "../connector/oauth-store";
-import { readStorageEncryptionEligibility } from "../health/storage-encryption-gate";
+import { readEncryption } from "../health/storage-encryption";
 import {
   isUpdateChecksAllowed,
   isUpdateDownloadsAllowed,
@@ -188,9 +188,7 @@ export function appAnswer() {
     showTeachVoice: false,
     started: isSetUp(),
     status: { key: localKey(), url: `http://127.0.0.1:${LOCAL_PORT}/` },
-    storageEncryption: readStorageEncryptionStatus(
-      readStorageEncryptionEligibility()
-    ),
+    storageEncryption: readEncryption(),
     supervised: moveSuppressed
       ? []
       : supervisedOf({

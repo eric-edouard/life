@@ -66,6 +66,7 @@ import { satelliteRoutes } from "./satellite-routes";
 import { secondMacRoutes } from "./second-mac-routes";
 import { signInRoutes } from "./sign-in-routes";
 import { BODY, createStatusReads } from "./status-reads";
+import { storageRoutes } from "./storage-routes";
 import { warmChatFold } from "./tools/messaging-tools";
 import { unlockRoutes } from "./unlock-routes";
 import { vaultConnectRoute } from "./vault-connect-route";
@@ -505,6 +506,7 @@ export function publicPortRoutes(
     .route("/", webAddressRoutes())
     .route("/", signInRoutes())
     .route("/", adminRoutes())
+    .route("/", storageRoutes())
     .route("/", computerScreenRoutes())
     .route("/", liveVoiceRoutes())
     .route("/", unlockRoutes())

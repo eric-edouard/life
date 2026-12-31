@@ -63,6 +63,7 @@ import {
   connectorOrigin,
 } from "../connector/connector-http";
 import { readPairingCodeEnds, readPairedApps } from "../connector/oauth-store";
+import { readEncryption } from "../health/storage-encryption";
 import { readNightlyReport } from "../outputs/report-delivery";
 import type { HostComputer } from "../platform/computer-facts";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
@@ -705,6 +706,7 @@ async function readSettingsViewBody(
   const visibleSteps = steps.filter((step) => statuses.has(step.id));
   const hiddenFromMemory = hiddenSourcesLineOf();
   return {
+    storageEncryption: readEncryption(),
     ...((includes("ai") || includes("agents")) && aiOverview !== undefined
       ? { aiOverview }
       : {}),
