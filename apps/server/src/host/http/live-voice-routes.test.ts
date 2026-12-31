@@ -132,6 +132,10 @@ rl.on("line", async (line) => {
   if (msg.method === "liveVoice.read") {
     const conv = msg.params.conversation;
     const text = msg.params.text;
+    if (text === "LOSE_VOICE") {
+      send({ jsonrpc: "2.0", method: "liveVoice.ended", params: { conversation: conv, message: "Session expired.", reason: "failed" } });
+      return;
+    }
     if (text === "GOODBYE") {
       send({ jsonrpc: "2.0", method: "liveVoice.ended", params: { conversation: msg.params.conversation, reason: "goodbye" } });
       return;
@@ -1042,7 +1046,7 @@ describe("live-voice routes and conversation manager", () => {
   /** One manager behind several paired clients, each with its own requests. */
   const heldVoice = (deps: Partial<LiveVoiceDeps> = {}) => {
     const pluginsDir = makeTempDir();
-    installFakeVoicePlugin(pluginsDir, true);
+    const { settings = [] } = installFakeVoicePlugin(pluginsDir, true);
     let paired = true;
     const manager = createLiveVoiceManager({
       checkMs: 10,
@@ -1095,6 +1099,7 @@ describe("live-voice routes and conversation manager", () => {
       openReady,
       pluginsDir,
       say,
+      settings,
       unpair: () => {
         paired = false;
       },
@@ -1178,6 +1183,48 @@ describe("live-voice routes and conversation manager", () => {
       kind: "ended",
       reason: "replaced",
     });
+  });
+
+  test("a voice that stops by itself after working is started again; one that never worked says why", async () => {
+    const dataRoot = makeTempDir();
+    const working = heldVoice({ dataRoot, provenMs: 0 });
+    const setMode = (mode: string) => {
+      writePluginSetting(
+        "fake-voice",
+        working.settings,
+        "mode",
+        mode,
+        dataRoot
+      );
+    };
+    const first = await working.openReady();
+    await working.say(first.id, 1, "LOSE_VOICE");
+    // The stream closes with no `ended`: its phone takes it for a lost connection.
+    expect(await readNdjsonEvents(first.res, () => false, 2000)).toEqual([]);
+
+    // Its provider is still out of reach: the phone hears no end either, and tries again.
+    setMode("crash-on-start");
+    expect((await working.open(`?resume=${first.id}`)).first).toBeUndefined();
+    setMode("crash-on-hear");
+    const second = await working.openReady(`?resume=${first.id}`);
+    expect(second.id).not.toBe(first.id);
+    await working.manager.input("phone-1", {
+      conversation: second.id,
+      n: 1,
+      pcm: PCM_ONE_SAMPLE,
+    });
+    expect(await readNdjsonEvents(second.res, () => false, 2000)).toEqual([]);
+
+    const broken = heldVoice();
+    const { id, res } = await broken.openReady();
+    await broken.say(id, 1, "LOSE_VOICE");
+    const ended = {
+      kind: "ended",
+      message: "Session expired.",
+      reason: "failed",
+    };
+    expect(await readNdjsonEvents(res, (e) => e.length === 1)).toEqual([ended]);
+    expect((await broken.open(`?resume=${id}`)).first).toEqual(ended);
   });
 
   test("End, sign-out and switching the plugin off still end a conversation nobody is connected to", async () => {

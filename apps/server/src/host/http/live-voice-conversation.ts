@@ -60,6 +60,8 @@ const MAX_EXCHANGED = 200;
 /** No input for this long and the connection counts as lost. */
 const DETACH_MS = 10_000;
 /** How long a conversation waits for its client to come back. */
+/** A voice that stops by itself after working this long is started again; one that stops sooner says why. */
+const PROVEN_MS = 10_000;
 const NO_INPUT_MS = 60_000;
 const IDLE_WORD_MS = 5 * 60_000;
 const START_TIMEOUT_MS = 14_000;
@@ -113,6 +115,7 @@ export interface LiveVoiceDeps {
   maxUnreadBytes?: number;
   newsMs?: number;
   noInputMs?: number;
+  provenMs?: number;
   pluginsDir?: string;
   readContext?: () => Promise<LiveVoiceContext>;
   readNews?: (conversation: string) => () => Promise<string | undefined>;
@@ -260,6 +263,7 @@ export function createLiveVoiceManager(
   const newsMs = deps.newsMs ?? NEWS_MS;
   const detachMs = deps.detachMs ?? DETACH_MS;
   const noInputMs = deps.noInputMs ?? NO_INPUT_MS;
+  const provenMs = deps.provenMs ?? PROVEN_MS;
   const idleWordMs = deps.idleWordMs ?? IDLE_WORD_MS;
   const maxUnreadBytes = deps.maxUnreadBytes ?? MAX_UNREAD_BYTES;
   const startTimeoutMs = deps.startTimeoutMs ?? START_TIMEOUT_MS;
@@ -329,7 +333,7 @@ export function createLiveVoiceManager(
     let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
     let isEnded = false;
     const hasEnded = () => isEnded;
-    let isReady = false;
+    let readyAt: number | undefined;
     let speed = 1;
     let admittedUntil = auth.expiresAt;
     const preReadyNotifications: { method: string; params: unknown }[] = [];
@@ -400,6 +404,30 @@ export function createLiveVoiceManager(
       log("live-voice.ended", { conversation: id, reason });
     };
 
+    /**
+     * The voice stopped by itself: its provider's connection, its hour's limit, a crash. Its stream closes with no
+     * `ended`, which a phone takes for a lost connection: it comes back and gets a new voice.
+     */
+    const voiceLost = (reason: LiveVoiceEndReason, message?: string): void => {
+      const isWorthRetrying =
+        readyAt === undefined
+          ? resume !== undefined
+          : clock().getTime() - readyAt >= provenMs;
+      if (!isWorthRetrying) {
+        finish(reason, message);
+        return;
+      }
+      const lost = controller;
+      controller = undefined;
+      finish(reason, message);
+      lastEnds.delete(auth.clientId);
+      try {
+        lost?.close();
+      } catch {
+        // Already closed.
+      }
+    };
+
     // Replace any existing conversation immediately so only one runs at a time.
     if (active !== null) {
       active.close("replaced");
@@ -412,7 +440,7 @@ export function createLiveVoiceManager(
       const lost = controller;
       if (lost === undefined || (only !== undefined && only !== lost)) return;
       if (isEnded) return;
-      if (!isReady) {
+      if (readyAt === undefined) {
         // Its client was never told an id to come back with.
         finish("owner");
         return;
@@ -439,7 +467,8 @@ export function createLiveVoiceManager(
           start(ctrl) {
             own = ctrl;
             controller = ctrl;
-            if (isReady) emit({ conversation: id, kind: "ready", speed });
+            if (readyAt !== undefined)
+              emit({ conversation: id, kind: "ready", speed });
           },
         },
         new ByteLengthQueuingStrategy({ highWaterMark: maxUnreadBytes })
@@ -484,7 +513,7 @@ export function createLiveVoiceManager(
             );
           }
         } catch {
-          finish("failed", "Voice plugin stopped responding.");
+          voiceLost("failed", "Voice plugin stopped responding.");
           return "ended";
         }
         return "taken";
@@ -533,7 +562,7 @@ export function createLiveVoiceManager(
       /** Switching a plugin off stops its process first: that is his act, not a failure. */
       const failOrOff = (message: string): void => {
         const revoked = revokedReason();
-        if (revoked === undefined) finish("failed", message);
+        if (revoked === undefined) voiceLost("failed", message);
         else finish(revoked);
       };
 
@@ -641,6 +670,7 @@ export function createLiveVoiceManager(
           return;
         }
         if (method === "liveVoice.interrupted") {
+          log("live-voice.interrupted", { conversation: id });
           emit({ kind: "interrupted" });
           return;
         }
@@ -670,13 +700,14 @@ export function createLiveVoiceManager(
             typeof params.message === "string" && params.message.length > 0
               ? params.message.slice(0, 1000)
               : undefined;
-          finish(reason, message);
+          if (reason === "goodbye") finish(reason, message);
+          else voiceLost(reason, message);
         }
       };
 
       const onNotification = (method: string, params: unknown): void => {
         if (isEnded) return;
-        if (!isReady) {
+        if (readyAt === undefined) {
           if (preReadyNotifications.length < 64) {
             preReadyNotifications.push({ method, params });
           }
@@ -739,7 +770,7 @@ export function createLiveVoiceManager(
         ({ speed } = StartResultSchema.parse(rawStart));
         lastInputAt = clock().getTime();
         lastActivityAt = clock().getTime();
-        isReady = true;
+        readyAt = clock().getTime();
         emit({ conversation: id, kind: "ready", speed });
         for (const buffered of preReadyNotifications) {
           handleNotification(buffered.method, buffered.params);

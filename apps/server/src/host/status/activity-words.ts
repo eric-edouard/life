@@ -375,6 +375,7 @@ const WORD_OF_KIND: Record<LogKind, Word> = {
     "Lost the connection of a live voice conversation"
   ),
   "live-voice.ended": upkeep("Ended a live voice conversation"),
+  "live-voice.interrupted": upkeep("Heard someone speak over the live voice"),
   "live-voice.resumed": upkeep("Took a live voice conversation up again"),
   "live-voice.exchange-not-kept": upkeep(
     "Could not keep what a voice answered"
