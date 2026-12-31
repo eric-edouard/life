@@ -126,9 +126,10 @@ import XCTest
         XCTAssertTrue(sentBubble(0).exists && sentBubble(1).exists, "bubbles 1 & 2 remain solid when 3 confirms")
         XCTAssertFalse(sentBubble(3).exists, "bubble 4 still dashed while only 3 is confirmed")
         appears(sentBubble(3), "bubble 4 confirmed from remainder part 2 of 2", within: 15)
+        // Before the page goes back over the thread, which shows them too.
+        try keepTheirOrder(Self.bubbles.map { "bubble: \($0)" })
         // Page returns automatically after the 1 s green check.
         vanishes(remSend, "page auto-returns after remainder finishes", within: 10)
-        try keepTheirOrder(Self.bubbles.map { "bubble: \($0)" })
     }
 
     /// The owner, 31 Dec 2026: the page goes back by itself right after his answer, but a card he opens again afterwards
