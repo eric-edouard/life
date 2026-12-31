@@ -1,0 +1,93 @@
+name: Relay proof
+on:
+  # Exercise the Docker build on verifier changes without granting access to Fly or signing.
+  push:
+    branches-ignore: [main, production, "promote/**"]
+    paths:
+      - .github/workflows/relay-proof.yml
+      - scripts/release/relay_proof*.py
+  workflow_dispatch:
+  schedule:
+    - cron: "23 5 * * *"
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.repository == 'eric-edouard/life'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      hashes: ${{ steps.build.outputs.hashes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: python3 scripts/release/relay_proof_test.py
+      - id: build
+        run: |
+          set -eu
+          docker buildx create --use --driver docker-container
+          for relay in push-relay web-relay; do
+            docker buildx build --platform linux/amd64 --provenance=false --sbom=false \
+              --output "type=oci,tar=false,dest=$RUNNER_TEMP/$relay" "apps/$relay"
+          done
+          hashes=$(python3 scripts/release/relay_proof.py build "$RUNNER_TEMP")
+          echo "$hashes"
+          echo "hashes=$hashes" >> "$GITHUB_OUTPUT"
+
+  observe:
+    if: github.repository == 'eric-edouard/life' && github.ref == 'refs/heads/main'
+    environment: relay-observation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      fleet: ${{ steps.read.outputs.fleet }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: read
+        env:
+          FLY_READ_TOKEN: ${{ secrets.FLY_READ_TOKEN }}
+        run: |
+          set -eu
+          fleet=$(python3 -I scripts/release/relay_proof.py observe)
+          echo "fleet=$fleet" >> "$GITHUB_OUTPUT"
+
+  publish:
+    if: github.repository == 'eric-edouard/life' && github.ref == 'refs/heads/main'
+    needs: [build, observe]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+      checks: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: python3 -I scripts/release/relay_proof.py compare
+        env:
+          BUILT: ${{ needs.build.outputs.hashes }}
+          OBSERVED: ${{ needs.observe.outputs.fleet }}
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-path: relay-proof.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: relay-proof
+          path: relay-proof.json
+      - name: Publish the signed bytes for anonymous readers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          jq -n --rawfile receipt relay-proof.json --arg sha "$GITHUB_SHA" \
+            '{name:"Relay receipt",head_sha:$sha,status:"completed",conclusion:"success",
+              output:{title:"Both relay images matched",summary:$receipt}}' |
+            gh api "repos/$GITHUB_REPOSITORY/check-runs" --input - --jq '.output.summary' |
+            jq -jRs 'rtrimstr("\n")' | cmp - relay-proof.json
+          cat relay-proof.json >> "$GITHUB_STEP_SUMMARY"

@@ -838,6 +838,7 @@ final class LifeStore {
                 start: view.diagnosticsSince)
             if usageBeforeRead != usagePeriod.since { PhoneReport.UsageTracker.reset() }
             if errorsBeforeRead != errorPeriod.since { PhoneReport.FailureTracker.reset() }
+            sendHeldReports()
             await messaging.codes.updateHidden(hiddenInLife.chatRefs.union(hiddenInLife.personRefs))
         }
         // A source, someone or a matter hidden, here or on his computer: what was found and searched goes.
@@ -1146,6 +1147,7 @@ final class LifeStore {
         errorPeriod.reset()
         PhoneReport.UsageTracker.reset()
         PhoneReport.FailureTracker.reset()
+        HeldReports().clear()
         settingsStore.startOver()
         computerLoadStore.startOver()
         screenTodayStore.startOver()

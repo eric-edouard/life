@@ -328,7 +328,7 @@ func onlyARecordingThatNeverReachedTheMacGoesAgain(answer: Bool) async throws {
     #expect(dictation.problem == nil)
     deadline.waits[1].finish()
     try await until { dictation.problem != nil }
-    #expect(dictation.problem == .localUnavailable(Data("ogg".utf8)) && dictation.phase == .rest)
+    #expect(dictation.problem == .notWrittenRetry(Data("ogg".utf8)) && dictation.phase == .rest)
     #expect(answer.cancelled == 1, "the stalled Mac answer was cancelled")
 }
 
@@ -418,7 +418,7 @@ extension Dictation {
     try await until { run.phase == .listening }
     run.send()
     try await until { run.phase == .rest }
-    #expect(run.landed == nil && run.problem == .notWrittenRetry(audio))
+    #expect(run.landed == nil && run.problem == .nothingHeard(audio))
 }
 
 /// Unsure words are marked where they landed, until he changes them or speaks again.

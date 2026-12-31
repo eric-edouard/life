@@ -249,3 +249,28 @@ import Testing
     let fields = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
     #expect(fields["began"] == nil)
 }
+
+@Test func aFailedDictationReportsCodesAloneAndWaitsForLife() throws {
+    let report = PhoneReport.dictationFailure(
+        phone: "model_missing", computer: "unreachable", languages: ["en", "Bonjour Ana"], missing: ["fr"],
+        outcome: "failed", build: "20261231.1700")
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = .sortedKeys
+    #expect(
+        String(bytes: try encoder.encode(report), encoding: .utf8)
+            == #"{"computer":"unreachable","event":"dictation_failure","languages":"en","missing":"fr","outcome":"failed","phone":"model_missing","phoneBuild":"20261231.1700","platform":"ios"}"#
+    )
+
+    let suite = "held-reports-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let held = HeldReports(defaults: defaults)
+    let sent = PhoneReport.Submission(report)
+    held.add([sent], for: "one")
+    #expect(held.reports(for: "one") == [sent])
+    #expect(held.reports(for: "two").isEmpty, "another pairing never sends it")
+    held.add(Array(repeating: sent, count: 30), for: "one")
+    #expect(held.reports(for: "one").count == 20)
+    held.clear()
+    #expect(held.reports(for: "one").isEmpty)
+}

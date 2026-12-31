@@ -65,7 +65,7 @@ export function mainSessionToolsOf(
           "the end of a call (`call.ended`, by person or chat, outside a Matter)",
         ]
       : []),
-    "or a time",
+    "or a time, once or on a schedule (every Monday at 9)",
   ].join(", ");
   return [
     registeredAgentTool({

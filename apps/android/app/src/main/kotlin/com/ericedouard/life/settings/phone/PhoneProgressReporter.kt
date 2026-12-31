@@ -41,6 +41,10 @@ data class PhoneReport(
     val worker: String? = null,
     val attemptBucket: String? = null,
     val permission: String? = null,
+    val phone: String? = null,
+    val computer: String? = null,
+    val languages: String? = null,
+    val missing: String? = null,
 ) {
     // Paired-link metadata only. Date the start, not the later coroutine dispatch.
     @kotlinx.serialization.Transient
@@ -272,6 +276,27 @@ data class PhoneReport(
             )
         }
 
+        private val LANGUAGE_REGEX = Regex("[a-z]{2,3}")
+
+        /** `dictation_failure`: languages by code alone, never a word or audio (`reporting.diagnostics`). */
+        fun dictationFailure(
+            phone: String, computer: String, languages: List<String>, missing: List<String>, outcome: String,
+            phoneBuild: String? = null,
+        ): PhoneReport {
+            fun codes(all: List<String>) =
+                all.filter(LANGUAGE_REGEX::matches).take(4).joinToString(",").ifEmpty { null }
+            return PhoneReport(
+                event = "dictation_failure",
+                phone = phone,
+                computer = computer,
+                languages = codes(languages),
+                missing = codes(missing),
+                outcome = outcome,
+                platform = "android",
+                phoneBuild = sanitizeBuild(phoneBuild),
+            )
+        }
+
         fun voiceSetupState(
             step: String,
             state: String,
@@ -419,13 +444,47 @@ object PhoneProgressReporter {
         isSharingEnabled: Boolean,
     ): Boolean {
         if (!isSharingEnabled || api == null) return false
-        return try {
-            val reply = api.exchange("/reporting/phone", body = json.encodeToString(Submission(report.beganMs, report)), isSecret = false)
-            reply.code in 200..299
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            false
+        return post(api, bodyOf(report)) in 200..299
+    }
+
+    internal fun bodyOf(report: PhoneReport): String = json.encodeToString(Submission(report.beganMs, report))
+
+    /** The computer's status, null when it was never reached. */
+    internal suspend fun post(api: LifeAPI, body: String): Int? = try {
+        api.exchange("/reporting/phone", body = body, isSecret = false).code
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+}
+
+/**
+ * Reports of failed dictations until the computer answers: they fail most when it is out of reach. Closed categories only,
+ * the newest 20, deleted when sharing is off or the pairing ends. Nothing here grants permission: they go once a live
+ * answer says Error reports is on, and the computer drops those from before he turned it on.
+ */
+class HeldReports(private val read: () -> String?, private val write: (String?) -> Unit) {
+    @Synchronized
+    fun add(bodies: List<String>) = write(Json.encodeToString((all() + bodies).takeLast(MOST)))
+
+    @Synchronized
+    fun clear() = write(null)
+
+    /** Hands each to `post` in order. One the computer refuses is dropped; the first that never got there, and the rest, wait. */
+    suspend fun send(post: suspend (String) -> Int?, isAllowed: () -> Boolean) {
+        val bodies = synchronized(this) { all().also { clear() } }
+        for ((sent, body) in bodies.withIndex()) {
+            if (!isAllowed()) return
+            if (post(body) == null) {
+                if (isAllowed()) add(bodies.drop(sent))
+                return
+            }
         }
     }
+
+    private fun all(): List<String> =
+        read()?.let { runCatching { Json.decodeFromString<List<String>>(it) }.getOrNull() }.orEmpty()
+
+    private companion object { const val MOST = 20 }
 }

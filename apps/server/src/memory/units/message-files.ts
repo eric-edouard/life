@@ -14,6 +14,7 @@ import { isPromptFamily } from "../../models/prompt-parts";
 import type { FileEntry } from "../../records/file-entry";
 import type { SourceEvent, SourceFile } from "../../records/source";
 import {
+  ffmpegInto,
   readVoiceNoteTranscript,
   toOggOpus,
 } from "../../voice-server/voice-notes";
@@ -147,7 +148,7 @@ const isReadable = (
  * A file's bytes: the file, its part of the .emlx that holds it, or its part of its Gmail message; nothing when it is
  * gone, unreadable or empty (a download that failed: every empty file has the same hash, and must not take another's line).
  */
-const bytesOf = (file: SourceFile): Promise<Buffer | undefined> =>
+export const readFileBytes = (file: SourceFile): Promise<Buffer | undefined> =>
   (async () => {
     for (const reader of fileByteReadersNow()) {
       const got = await reader.read(file);
@@ -161,6 +162,12 @@ const bytesOf = (file: SourceFile): Promise<Buffer | undefined> =>
   })()
     .then((b) => (b?.length ? b : undefined))
     .catch(() => undefined);
+
+/** Why `readFileBytes` gave nothing, and what an agent can do about it. */
+export const whyNoBytesOf = (f: SourceFile) =>
+  isReadOnDemand(f)
+    ? "its mail service did not give it just now: open this message again to retry"
+    : "not downloaded on this computer: opening it in its own app there downloads it";
 
 /** A file's text on one line, cut at `max` characters. */
 const oneLineOf = (s: string, max = TEXT_MAX) =>
@@ -179,10 +186,44 @@ async function run(
   return r.stdout;
 }
 
-/** `src` as a JPEG at `out` with its long side at most `px` pixels; false when `sips` failed (logged). */
-export async function toJpeg(src: string, out: string, px: number) {
+/** The first frame of the photo or video at `src` as a JPEG at `out`, its long side at most `px` (never enlarged), by ffmpeg. */
+export const firstFrameInto = (
+  src: string,
+  out: string,
+  px: number,
+  timeout: number,
+  ffmpeg?: string
+) => {
+  const fit = `scale=w='min(${px},iw)':h='min(${px},ih)':force_original_aspect_ratio=decrease`;
+  return ffmpegInto(
+    src,
+    ["-frames:v", "1", "-vf", fit, "-f", "image2", "-c:v", "mjpeg"],
+    out,
+    timeout,
+    ffmpeg
+  );
+};
+
+/** `src` as a JPEG at `out` with its long side at most `px` pixels, by macOS's `sips`, else ffmpeg (Windows, Linux); false when it failed (logged). */
+export async function toJpeg(
+  src: string,
+  out: string,
+  px: number,
+  sips = resolveBinary("sips")
+) {
+  if (sips === null) {
+    const made = await firstFrameInto(src, out, px, MIN);
+    const ok = made.code === 0 && made.killed === null;
+    if (!ok) {
+      log("file.read", {
+        cmd: "ffmpeg",
+        error: made.stderr.trim().slice(-200),
+      });
+    }
+    return ok;
+  }
   const made = await run([
-    ...[binaryPathOf("sips"), "-s", "format", "jpeg", "-Z", String(px), src],
+    ...[sips, "-s", "format", "jpeg", "-Z", String(px), src],
     ...["--out", out],
   ]);
   return made !== undefined;
@@ -248,6 +289,23 @@ export async function readPdfText(
   return undefined;
 }
 
+/** The whole text of the document at `src`: a PDF's text layer, or what `textutil` reads; nothing for any other type, or when its reader failed or is missing. */
+export async function readDocumentText(
+  src: string,
+  mime: string,
+  { signal, timeoutMs }: { signal?: AbortSignal; timeoutMs?: number } = {}
+): Promise<string | undefined> {
+  if (mime === "application/pdf") {
+    return await readPdfText(src, { signal, timeoutMs });
+  }
+  return DOCUMENT.test(mime)
+    ? await run([binaryPathOf("textutil"), "-convert", "txt", "-stdout", src], {
+        signal,
+        timeout: timeoutMs,
+      })
+    : undefined;
+}
+
 /** What a model is shown of a file at `src`: a scanned PDF's first pages, else one JPEG (a photo, a PDF without poppler). */
 async function extractImages(mime: string, src: string, base: string) {
   const pages =
@@ -269,7 +327,7 @@ async function prepare(
   { at, file: f, refs }: Content,
   base: string
 ): Promise<Read | undefined> {
-  const bytes = await bytesOf(f);
+  const bytes = await readFileBytes(f);
   if (!bytes || isFileDeleted(f.ref)) {
     return;
   }
@@ -299,18 +357,12 @@ async function prepare(
     };
   }
   if (DOCUMENT.test(f.mime)) {
-    const out = await run([
-      binaryPathOf("textutil"),
-      "-convert",
-      "txt",
-      "-stdout",
-      src,
-    ]);
+    const out = await readDocumentText(src, f.mime);
     return out === undefined ? undefined : { text: oneLineOf(out) };
   }
   const layer =
     f.mime === "application/pdf"
-      ? oneLineOf((await readPdfText(src)) ?? "")
+      ? oneLineOf((await readDocumentText(src, f.mime)) ?? "")
       : "";
   if (layer) {
     return { text: layer };
@@ -326,7 +378,7 @@ async function prepare(
 export async function triage(
   events: SourceEvent[],
   known: ReadonlyMap<string, FileEntry>,
-  open = bytesOf
+  open = readFileBytes
 ) {
   const d = deletionsNow();
   const byHash = new Map(
@@ -506,7 +558,7 @@ export async function describeFiles(
       described,
       // Without them a PDF or a photo is not read (checked here, not in `checks`: they have nothing to do with acting).
       // On macOS (`osascript` present), built-in PDFKit reads PDFs even without `pdftotext`.
-      missing: ["ffmpeg", "pdftotext", "sips"].filter(
+      missing: ["ffmpeg", "pdftotext"].filter(
         (b) =>
           !(b === "pdftotext" && resolveBinary("osascript") !== null) &&
           resolveBinary(b) === null

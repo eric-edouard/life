@@ -174,6 +174,9 @@ describe("OpenAI live voice", () => {
     expect(sessionCfg.model).toBe("gpt-realtime-2.1");
     const audioCfg = asRecord(sessionCfg.audio);
     expect(asRecord(audioCfg.output).voice).toBe("cedar");
+    expect(asRecord(audioCfg.input).noise_reduction).toEqual({
+      type: "far_field",
+    });
     expect(asRecord(audioCfg.input).transcription).toEqual({
       language: "fr",
       model: "gpt-4o-mini-transcribe",

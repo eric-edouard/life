@@ -1,6 +1,7 @@
 import { statSync } from "node:fs";
 
 import { oneAtATimePer } from "../../core/lock";
+import { LOCAL_FILES_ONLY } from "../../core/platform";
 import { binaryPathOf, exec } from "../../core/proc";
 
 // What a chat page says of a media file beside its bytes: a photo's or video's size as shown (its rotation applied), a
@@ -59,9 +60,12 @@ async function probe(
     return format === "heic" ? {} : { height, width };
   }
   // With no output named, ffmpeg reports the input and exits 1: its report is the answer.
-  const said = await exec([ffmpeg, "-hide_banner", "-i", path], {
-    timeout,
-  });
+  const said = await exec(
+    [ffmpeg, "-hide_banner", ...LOCAL_FILES_ONLY, "-i", path],
+    {
+      timeout,
+    }
+  );
   return said.killed === null ? parseMediaFacts(said.stderr) : {};
 }
 

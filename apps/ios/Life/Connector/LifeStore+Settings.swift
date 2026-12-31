@@ -32,6 +32,7 @@ extension LifeStore {
                     PhoneReport.UsageTracker.reset()
                 } else {
                     PhoneReport.FailureTracker.reset()
+                    HeldReports().clear()
                 }
             }
             return await settingSaves.pick(under ?? setting.key) {
