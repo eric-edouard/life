@@ -306,6 +306,7 @@ extension Setup {
             "init", "--name", identity.name, "--engine", engine, "--language", memoryLanguage,
             "--never-sleep", "false",
         ]
+            + (engine != "later" && !draftReplies ? ["--draft-replies", "false"] : [])
             + (identity.email.isEmpty ? [] : ["--email", identity.email])
             + phoneArgs
     }

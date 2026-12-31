@@ -35,19 +35,32 @@ struct AIStep: View {
                 }
                 Part(at: 0) { Question("Which AI should Life use?") }
                 Part(at: 1) {
-                    Lead(
-                        "It runs your memory, voice, Ask Life and agents. OpenRouter models keep nothing you send, unless marked."
-                    )
+                    Lead("It runs your memory, voice, Ask Life and agents.")
                     if setup.supervisor.info?.started == false {
                         Sentence(
-                            "Choosing AI gives agents Full Access to your computer and turns on Draft my replies. Your AI provider can read the chat and related details to draft a reply before you approve sending it. Change either in Settings."
+                            "Agents get Full Access to your computer, including your files and apps. You can limit this later in Settings."
                         )
+                        VStack(alignment: .leading, spacing: Brand.Spacing.compact) {
+                            Toggle(
+                                "Draft my replies",
+                                isOn: Binding(get: { setup.draftReplies }, set: { setup.draftReplies = $0 })
+                            )
+                            .toggleStyle(LifeSwitchStyle())
+                            .font(Brand.sans(Brand.TextSize.body, 600))
+                            .disabled(setup.isAIBusy)
+                            Text(
+                                "When you owe someone a reply, Life prepares a draft for you to review. Your AI provider reads the chat and related details to write it. Life sends it only after you approve. You can change this later in Settings."
+                            )
+                            .font(Brand.sans(Brand.TextSize.line))
+                            .foregroundStyle(Brand.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 }
                 Part(at: Self.controlsPartIndex) { AIMemoryControls(setup: setup, isAccountsPage: false) }
                 if let why = setup.deferAIWhy { Sentence(why) }
                 if setup.canStartWithoutAI {
-                    Sentence("You can continue setup now. Memory and Ask Life wait until you connect AI.")
+                    Sentence("Set up later skips agents and drafts. Memory and Ask Life wait until you connect AI.")
                     QuietChip(words: "Set up later") { startWithoutAI() }
                 } else if setup.supervisor.info?.started == true && setup.flows["ai"] == nil && setup.canDeferAISetup {
                     Sentence("You can continue setup now. Memory and Ask Life wait until you connect AI.")

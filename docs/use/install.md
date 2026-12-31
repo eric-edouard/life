@@ -16,7 +16,9 @@ Then continue [on your iPhone](#on-your-iphone) or [on your Android phone](#on-y
    turn on **Life** under **Full Disk Access**, approve the change and choose **Quit & Reopen**. Life checks access when
    it returns. If the window doesn't return, open Life from Applications. You can also choose **Skip for now**.
    Google and new chats from linked WhatsApp work without this permission.
-4. Confirm your name. Email and phone are optional. Choosing AI now turns on agents with Full Access and **Draft my replies**. Your AI provider can read chats and related records to draft replies before you approve sending them. Choose **Set up later** to skip both. Memory and Ask Life
+4. Confirm your name. Email and phone are optional. Choosing AI now turns on agents with Full Access. Leave **Draft my replies** on to have replies ready for review,
+   or switch it off before choosing AI. Your AI provider can read chats and related records to prepare drafts.
+   Life sends a draft only after you approve. Choose **Set up later** to skip both. Memory and Ask Life
    wait for an AI account. Scan the code or choose **Pair later** to open AI accounts, connect apps or set up backup. Your Mac sleeps as usual unless you change it in the **L** menu.
    Choose **Keep Mac awake…** → **Awake while plugged in** to prevent idle sleep without an administrator
    password. On a laptop, keeping it awake with the lid closed may need administrator approval.

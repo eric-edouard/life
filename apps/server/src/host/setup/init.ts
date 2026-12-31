@@ -82,7 +82,7 @@ export function initialChangesOf(
   before: Pick<Settings, "agentService" | "budget" | "sources" | "voice">,
   language?: string,
   neverSleep?: boolean,
-  opts?: { capableLocalVoice?: boolean }
+  opts?: { capableLocalVoice?: boolean; draftReplies?: boolean }
 ): SettingChange[] {
   const capableLocalVoice = opts?.capableLocalVoice === true;
   const seededSources: readonly SourceName[] = capableLocalVoice
@@ -94,9 +94,9 @@ export function initialChangesOf(
   ];
   return [
     ...(choice === "later" ? [] : engineChangesOf(choice, before)),
-    // With agents just turned on, a fresh install stands at the automation level "Asks first".
+    // Set drafting with the agent choice so a first-run opt-out never briefly enables it.
     ...(choice !== "later" && before.agentService === undefined
-      ? [{ key: "messaging.agentReplies", value: true }]
+      ? [{ key: "messaging.agentReplies", value: opts?.draftReplies ?? true }]
       : []),
     ...(language ? [{ key: "memoryLanguage", value: language }] : []),
     ...(neverSleep === undefined

@@ -493,8 +493,13 @@ describe("windows-setup-claude", (): void => {
       expect(aiPicks()).toEqual(picks);
       const html = createStepsUI(claudeContext).ai();
       expect(html).toContain("Full Access");
+      expect(html).toMatch(/data-draft-replies[^>]* checked/);
+      S.draftReplies = false;
+      expect(createStepsUI(claudeContext).ai()).not.toMatch(
+        /data-draft-replies[^>]* checked/
+      );
       expect(html).toContain("Draft my replies");
-      expect(html).toContain("before you approve sending it");
+      expect(html).toContain("Life sends it only after you approve");
       expect(html.indexOf("Draft my replies")).toBeLessThan(
         html.indexOf('data-ai="claude"')
       );
@@ -526,9 +531,7 @@ describe("windows-setup-claude", (): void => {
       html.indexOf("More options")
     );
     expect(html).toContain("runs your memory, voice, Ask Life and agents");
-    expect(html).toContain(
-      "OpenRouter models keep nothing you send, unless marked"
-    );
+    expect(html).toContain("Models keep nothing you send, unless marked");
     S.ai = "codex";
     expect(aiCommand()).toStrictEqual(["ai", "codex"]);
     expect(ui.ai()).toContain('data-ai="codex"');
@@ -1253,6 +1256,11 @@ describe("D3 identity confirmation", () => {
       "false",
     ]);
 
+    S.draftReplies = false;
+    expect(aiCommand()).toContain("--draft-replies");
+    S.ai = null;
+    expect(aiCommand(true)).not.toContain("--draft-replies");
+    S.ai = "claude";
     const hasYouStep = (ui: unknown): ui is { identity: () => string } =>
       typeof ui === "object" &&
       ui !== null &&

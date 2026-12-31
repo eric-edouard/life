@@ -36,9 +36,11 @@ These downloads are optional. Life checks for the space before it installs them.
 
 ## AI account
 
-Choosing AI during first setup turns on agents with **Full Access** to your computer and **Draft my replies**.
+Choosing AI during first setup turns on agents with **Full Access** to your computer.
+Leave **Draft my replies** on to get a suggested reply when you owe someone an answer.
+Switch it off before choosing AI to skip automatic drafts.
 Your agent’s AI provider can process a chat and related information to write a draft before you see it.
-You approve the draft before Life sends it. Turn off **Draft my replies** in Messaging settings or
+You approve the draft before Life sends it. On your phone, change **Draft replies** in Settings or
 [change agent access](../privacy-and-security/agent-limits-and-approvals.md) in AI usage.
 
 Choose **Set up later** to skip both defaults and pair your phone first.

@@ -8,7 +8,9 @@ or 11 on an x64 PC and the link the person who gave you Life sent you.
 3. Open the installer. Life appears as an **L** in the notification area and opens setup in your browser. Answer it
    starting with **Start**. Welcome shows whether Life can save setup files and whether Windows registered Life to start
    at sign-in. If Life finds a backup, choose whether to move it here or start fresh. Confirm your name. Email and phone are optional.
-   Choosing AI now turns on agents with Full Access and **Draft my replies**. Your AI provider can read chats and related records to draft replies before you approve sending them. Choose **Set up later** to skip both. Memory and Ask Life wait for an AI account. Scan the code or choose **Pair later**.
+   Choosing AI now turns on agents with Full Access. Leave **Draft my replies** on to have replies ready for review,
+   or switch it off before choosing AI. Your AI provider can read chats and related records to prepare drafts.
+   Life sends a draft only after you approve. Choose **Set up later** to skip both. Memory and Ask Life wait for an AI account. Scan the code or choose **Pair later**.
    Your PC keeps its usual sleep settings. To change them later, open **Computer sleep** in Life.
    Connect accounts and set up an encrypted backup after this. Open **More settings** and choose **Screen and remote control** for optional screen features.
 

@@ -771,8 +771,17 @@ export function createStepsUI(ctx) {
     voice: () => /** @type {() => string} */ (voicePage)(),
     agents: () => agentsPage(S, memoryControls(true)),
     ai() {
-      const { app, busy, flows, ai, confirmingDeepSeek, saveWhy, settings } =
-        /** @type {{ app?: { started?: boolean } | null, settings?: { aiDeferred?: boolean, engine?: string }, ai?: string | null, confirmingDeepSeek?: boolean, saveWhy?: string, busy?: unknown, flows?: { ai?: Flow } }} */ (
+      const {
+        app,
+        busy,
+        flows,
+        ai,
+        confirmingDeepSeek,
+        saveWhy,
+        settings,
+        draftReplies,
+      } =
+        /** @type {{ app?: { started?: boolean } | null, settings?: { aiDeferred?: boolean, engine?: string }, ai?: string | null, draftReplies?: boolean, confirmingDeepSeek?: boolean, saveWhy?: string, busy?: unknown, flows?: { ai?: Flow } }} */ (
           /** @type {unknown} */ (S)
         );
       const edit =
@@ -783,11 +792,11 @@ export function createStepsUI(ctx) {
           : "";
       const defer =
         edit !== "" && ai === null && confirmingDeepSeek !== true
-          ? `<div class="priv">You can connect your apps and pair your phone now. Memory and Ask Life wait until you connect AI.</div><div class="chips"><button type="button" class="chip" data-defer-ai>Set up later</button></div>${whyLine(saveWhy)}`
+          ? `<div class="priv">Set up later skips agents and drafts. Memory and Ask Life wait until you connect AI.</div><div class="chips"><button type="button" class="chip" data-defer-ai>Set up later</button></div>${whyLine(saveWhy)}`
           : "";
       const freshAI =
         app?.started === false
-          ? '<p class="lead">Choosing AI gives agents Full Access to your computer and turns on Draft my replies. Your AI provider can read the chat and related details to draft a reply before you approve sending it. Change either in Settings.</p>'
+          ? `<div class="say">Agents get Full Access to your computer, including your files and apps. You can limit this later in Settings.</div><div><label class="toggle-row">Draft my replies<input class="switch" type="checkbox" role="switch" data-draft-replies aria-describedby="draft-note"${draftReplies === false ? "" : " checked"}${busy || flows?.ai?.running ? " disabled" : ""}></label><div class="toggle-note" id="draft-note">When you owe someone a reply, Life prepares a draft for you to review. Your AI provider reads the chat and related details to write it. Life sends it only after you approve. You can change this later in Settings.</div></div>`
           : "";
       const unfinishedProvider =
         app?.started === true &&
@@ -798,7 +807,7 @@ export function createStepsUI(ctx) {
         aiIntegration?.()?.state !== "working"
           ? `<div class="tile" data-ai-unfinished><div class="say">Your AI sign-in wasn’t finished. Resume signing in or set up AI later without repeating setup.</div><div class="chips chips-start">${typeof settings?.engine === "string" && settings.engine !== "" ? `<button type="button" class="chip sm" data-resume-ai="${esc(settings.engine)}">Resume sign-in</button>` : ""}<button type="button" class="chip sm quiet" data-skip>Set up later</button></div></div>`
           : "";
-      return `${mark()}${edit}<h2 class="q">Which AI should Life use?</h2><p class="lead">It runs your memory, voice, Ask Life and agents. OpenRouter models keep nothing you send, unless marked.</p>${freshAI}${unfinishedProvider}${memoryControls(false)}${defer}`;
+      return `${mark()}${edit}<h2 class="q">Which AI should Life use?</h2><p class="lead">It runs your memory, voice, Ask Life and agents.</p>${freshAI}${unfinishedProvider}${memoryControls(false)}${defer}`;
     },
     backup() {
       const { backupKey, checkedBackup, hasBackup, saveWhy, settings } =

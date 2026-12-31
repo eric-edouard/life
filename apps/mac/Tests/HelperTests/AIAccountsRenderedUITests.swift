@@ -126,7 +126,7 @@ internal struct AIAccountsRenderedUITests {
         #expect(text.contains("Which AI should Life use?"))
         #expect(text.contains("Full Access"))
         #expect(text.contains("Draft my replies"))
-        #expect(text.contains("before you approve sending it"))
+        #expect(text.contains("Life sends it only after you approve"))
         #expect(!text.contains("Agent accounts"))
     }
 

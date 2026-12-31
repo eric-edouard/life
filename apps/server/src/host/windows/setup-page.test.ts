@@ -1968,10 +1968,17 @@ test.skipIf(!browser)(
       expect(await page.locator("[data-never-sleep]").count()).toBe(0);
       await page.locator("#go", { hasText: "That’s me" }).click();
       await page.locator('[data-ai="claude"]').waitFor();
+      const drafts = page.locator("[data-draft-replies]");
+      expect(await drafts.isChecked()).toBe(true);
+      await drafts.uncheck();
       await page.locator('[data-ai="claude"]').click();
       await page.locator("#go", { hasText: "Continue" }).waitFor();
       expect(initCommands).toHaveLength(1);
       expect(initCommands[0]).toContain("--never-sleep");
+      expect(initCommands[0]).toContain("--draft-replies");
+      expect(
+        initCommands[0]?.[initCommands[0].indexOf("--draft-replies") + 1]
+      ).toBe("false");
       expect(
         initCommands[0]?.[initCommands[0].indexOf("--never-sleep") + 1]
       ).toBe("false");

@@ -45,6 +45,7 @@ export const S = {
   activityScan: undefined,
   ai: null,
   aiInterrupted: "",
+  draftReplies: true,
   app: null,
   backupKey: null,
   // The last read of a key he hasn't saved failed: the page says so, and asks again.
@@ -628,6 +629,7 @@ export function aiCommand(defer = false) {
     memoryLanguage(),
     "--never-sleep",
     "false",
+    ...(!defer && S.draftReplies === false ? ["--draft-replies", "false"] : []),
     ...(email !== "" ? ["--email", email] : []),
     ...(cleaned !== "" && E164.test(cleaned) ? ["--phone", cleaned] : []),
   ];
