@@ -31,8 +31,10 @@ import { runningImport } from "../integrations/unfinished-imports";
 import { isBackupKeyUnsaved } from "../platform/backup-target";
 import { setupLanguageNamesOf } from "../platform/computer";
 import { speechModeOf } from "../platform/computer-facts";
-import { hostPlatform } from "../platform/host-platform";
-import { readStorageEncryptionStatus } from "../platform/host-platform";
+import {
+  hostPlatform,
+  readStorageEncryptionStatus,
+} from "../platform/host-platform";
 import { readFullDiskAccessBootstrap } from "../platform/mac-access";
 import {
   isEmbedderModelDisabled,
