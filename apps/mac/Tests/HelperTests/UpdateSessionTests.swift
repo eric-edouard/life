@@ -251,7 +251,14 @@ import Testing
         #expect(LifeProcesses.isFromApp(executable: node) && LifeProcesses.isLentTool(executable: node))
         #expect(LifeProcesses.isLentTool(executable: "/Applications/Life.app/Contents/Helpers/llama/llama-server"))
         // A command of Life's may be an import: never ended.
-        #expect(!LifeProcesses.isLentTool(executable: "/Applications/Life.app/Contents/Helpers/life"))
+        let life = "/Applications/Life.app/Contents/Helpers/life"
+        #expect(!LifeProcesses.isLentTool(executable: life))
+        // An agent waiting for an answer waits for days, and only reads.
+        #expect(LifeProcesses.isEventWait(executable: life, arguments: [life, "events", "wait", "dec_0123456789ab"]))
+        for command in [["events", "list"], ["import", "events", "wait"], ["watch"], []] {
+            #expect(!LifeProcesses.isEventWait(executable: life, arguments: [life] + command))
+        }
+        #expect(!LifeProcesses.isEventWait(executable: "/tmp/life", arguments: ["/tmp/life", "events", "wait"]))
         #expect(
             LifeProcesses.isEmbeddedClient(
                 executable: "/Applications/Life.app/Contents/Helpers/Life.app/Contents/MacOS/Life"))
