@@ -82,6 +82,7 @@ export const HOST_FOLDERS = [
   "artifacts",
   "bridges",
   "integrations",
+  "live-voice",
   "messaging",
   "acts",
   "settings",

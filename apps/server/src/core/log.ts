@@ -90,6 +90,7 @@ export type LogKind =
   | "live-voice.hidden-unreadable"
   | "live-voice.news-error"
   | "live-voice.people-unread"
+  | "live-voice.session-error"
   | "live-voice.start-failed"
   | "plugins.event-error"
   | "plugins.host-reply-error"

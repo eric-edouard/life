@@ -385,6 +385,7 @@ const WORD_OF_KIND: Record<LogKind, Word> = {
   ),
   "live-voice.news-error": upkeep("Could not tell a voice what is new"),
   "live-voice.people-unread": upkeep("Could not look up a name for a voice"),
+  "live-voice.session-error": upkeep("A live voice stopped on an error"),
   "live-voice.start-failed": upkeep("Could not start live voice"),
   "plugins.event-error": upkeep("A plugin event failed"),
   "plugins.host-reply-error": upkeep("A plugin reply failed"),

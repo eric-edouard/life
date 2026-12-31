@@ -47,11 +47,11 @@ An installed plugin is a copy that a Life update does not replace. What V01 chan
 One conversation core and two thin adapters, inside the server. The phones keep the same routes and the same stream.
 
 ```
-phone or Mac app  ⇄  host/http/live-voice-*   ⇄  models/live-voice/session   ⇄  openai.ts | gemini.ts
+phone or Mac app  ⇄  host/http/live-voice-*   ⇄  host/live-voice/session    ⇄  openai.ts | gemini.ts
 (unchanged)          who, when, news, screen     turns, ticks, asks, goodbye     socket and message format only
 ```
 
-- `models/live-voice/contract.ts`: what an adapter does (open, hear, read, give context, answer a tool, cut, close, list voices, sample) and what it reports. `session.ts` holds everything the two plugins repeat. The host passes in Ask Life and the name lookup as functions, so `models/` never imports `host/`.
+- `host/live-voice/contract.ts`: what an adapter does (open, hear, read, give context, answer a tool, cut, close, list voices, sample) and what it reports. `session.ts` holds everything the two plugins repeat. The manager passes in Ask Life and the name lookup as functions. Not in `models/`, where a call to a model may hold no tools (`life/no-tools-in-model-calls`): a live voice needs three.
 - The manager in `host/http/live-voice-conversation.ts` keeps its rules (one conversation, holding and resuming a lost one, idle and pairing checks, news, screen, end reasons) and loses the process, the JSON-RPC and the installation checks.
 - **Failure stays contained.** Today a crash kills only the plugin's process. In the server an error nobody catches ends the whole gateway (`cli.ts`, `uncaughtException` and `unhandledRejection`). So every way into the session goes through one guard that ends that conversation with `failed`: socket events, timers, and every promise not awaited. Every wait, buffer and queue has a limit, the waiting news included. Tests throw and reject from each entry, stall the socket and send malformed messages, then check that the gateway still answers and a new conversation opens.
 - The `live_voice` plugin capability goes, with its protocol, card facts, docs and tests. Two real users of it are leaving; keeping it for a third nobody has would keep both paths alive. Every other plugin capability stays.
@@ -63,7 +63,7 @@ phone or Mac app  ⇄  host/http/live-voice-*   ⇄  models/live-voice/session  
 ## Hanging up and calling back
 
 - The model decides from meaning, in any language. No list of phrases in code. ChatGPT needs nothing new. For Gemini, the tool's description says that a spoken goodbye does not close anything by itself: only the call does.
-- **Taking it back.** Today the conversation ends once the goodbye is sent, before it has been heard, and the phone closes the microphone. In the core, the session waits until the goodbye has played and 1.5 s more, microphone open. Speech starting in that time holds the end for up to 3 s; if the transcript has words, the goodbye is cancelled, else it ends. A cough or an echo with no words changes nothing.
+- **Taking it back.** Today the conversation ends once the goodbye is sent, before it has been heard, and the phone closes the microphone. In the core, the session waits until the goodbye has played and 1.5 s more, microphone open. Speech starting in that time holds the end for up to 3 s; if the transcript has words, the goodbye is cancelled, else it ends. The 3 s count from the end of the sound, and a sound that never stops holds it 15 s at most. A cough or an echo with no words changes nothing.
 - A socket that closes while a goodbye is waiting ends as `goodbye`, never as a lost voice that starts again.
 - A goodbye holds through a lost connection (#6799, the move keeps it).
 - A short sound says it is closed, on all three apps, so he knows with the phone in his pocket. The host puts it last in the stream: the apps already play what is queued before they close, so none of them changes. After a goodbye only: his own tap on End needs none.
@@ -130,7 +130,7 @@ A category C step (`.claude/rules/memory.md`), approved by the owner on 31 Dec 2
 ## Milestones
 
 - [x] Hang-up measured on today's voices · V00 (31 Dec: ChatGPT passes, Gemini does not)
-- [ ] Closing sound, and end reasons in the log · V01
+- [x] Closing sound, and end reasons in the log · V01 (#6811)
 - [ ] Pocket start tried on a real iPhone and Android phone · V02
 - [ ] Core, two adapters, taking a goodbye back, settings, keys, costs, move of his choices · V03
 - [ ] Live voice settings page and gear on iPhone, Mac and Android · V04
