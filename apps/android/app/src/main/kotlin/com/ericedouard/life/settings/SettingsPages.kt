@@ -61,11 +61,12 @@ import com.ericedouard.life.settings.privacy.DataSourcesRows
 import com.ericedouard.life.settings.privacy.DiagnosticsRows
 import com.ericedouard.life.settings.phone.InterruptionsArea
 import com.ericedouard.life.settings.networks.MessageNotificationsBody
-import com.ericedouard.life.settings.phone.NotificationSoundContent
-import com.ericedouard.life.settings.phone.NotificationSoundsContent
+import com.ericedouard.life.settings.networks.MessagingNetwork
 import com.ericedouard.life.settings.networks.MessagingNetworksContent
 import com.ericedouard.life.settings.networks.MessagingNetworksRow
 import com.ericedouard.life.settings.networks.NetworkSignInContent
+import com.ericedouard.life.settings.phone.NotificationSoundRows
+import com.ericedouard.life.settings.phone.NotificationSoundsRows
 import com.ericedouard.life.settings.privacy.OtherServicesPage
 import com.ericedouard.life.settings.phone.PendantMoreRows
 import com.ericedouard.life.settings.phone.PendantRows
@@ -220,8 +221,34 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.Agents -> AgentsContent(app)
     is SettingsPath.ReconnectNetwork -> NetworkSignInContent(app, path.network, path.name)
     SettingsPath.MessageNotifications -> MessageNotificationsScreen(app)
-    SettingsPath.NotificationSounds -> NotificationSoundsContent(app)
-    is SettingsPath.NotificationSound -> NotificationSoundContent(app, path.place)
+    SettingsPath.NotificationSounds -> {
+        WhileInFront { app.store.networks.refresh() }
+        WhileInFront { app.store.settingsModel.refreshIntegrations() }
+        SettingsFrame(app, "Sounds", ask = SettingsAsk.of(SettingsArea.Interruptions)) { view ->
+            val model = app.store.settingsModel
+            NotificationSoundsRows(
+                view = view,
+                model = model,
+                pictures = app.chats.pictures,
+                hasPendant = pendantPlace(app) != ReportedPendant.Place.None,
+                networks = MessagingNetwork.all(app.store.networks.reaches.orEmpty(), model.integrations),
+                isReachable = app.thread.outOfReachSince == null,
+                loadSound = { app.store.sounds.audio(it) },
+                onOpen = { app.openSettings(SettingsOpening(listOf(SettingsPath.NotificationSound(it)))) },
+                onNewSound = { app.pages.open(SettingsAskPage(SettingsAsk.sound(it))) },
+            )
+        }
+    }
+    is SettingsPath.NotificationSound -> SettingsFrame(app, path.place.name, "What should it sound like?", SettingsAsk.of(SettingsArea.Interruptions)) { view ->
+        NotificationSoundRows(
+            place = path.place,
+            view = view,
+            model = app.store.settingsModel,
+            isReachable = app.thread.outOfReachSince == null,
+            loadSound = { app.store.sounds.audio(it) },
+            onNewSound = { app.pages.open(SettingsAskPage(SettingsAsk.sound(it))) },
+        )
+    }
     SettingsPath.MessagingNetworks -> MessagingNetworksContent(app)
     SettingsPath.ChatFilters -> ChatFiltersContent(app)
     SettingsPath.All -> SettingsFrame(app, "All settings", "A to Z") { AllRows(app, it) }
