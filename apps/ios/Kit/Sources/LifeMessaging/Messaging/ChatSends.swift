@@ -69,6 +69,8 @@ public final class ChatSends {
         public let draft: ChatPage.DraftCard
         public let words: [String]
         public let sentAt: Date
+        /// His messages the page showed as he tapped Send: never this draft's, whatever they say.
+        var mineBefore: Set<MessageRef> = []
     }
     /// Confirmed sends are reloadable from Life; unfinished or uncertain work pins its composer.
     public var hasUnfinishedWork: Bool {
@@ -178,9 +180,8 @@ public final class ChatSends {
     /// the status of the message before it wait. Nothing moves for a send done, only as something new moves the chat
     /// anyway (the owner, 31 Dec 2026).
     public private(set) var rested: ActiveDraftSend?
-    /// His messages on the page, and those of them there at his last tap: another with a draft's words is that draft's.
+    /// His messages on the page.
     @ObservationIgnored private var mine: Set<MessageRef> = []
-    @ObservationIgnored private var mineAtTap: Set<MessageRef> = []
     /// The card that sent the page's last message.
     @ObservationIgnored private var newestCard: String?
     /// The messages of a draft going that came before Life could say whose they are (`sentByCard`), by their words.
@@ -410,8 +411,9 @@ public final class ChatSends {
         // Only words stand in as his sent bubbles; a file or a reaction stays its draft, which says where its send stands.
         if case .card = answer, let shown, let draft = shown.draft, draft.isWordsOnly {
             activeDrafts[ref] = ActiveDraftSend(
-                originalRef: ref, activeRef: ref, draft: shown, words: draft.bubbleWords, sentAt: now())
-            (rested, mineAtTap) = (nil, mine)
+                originalRef: ref, activeRef: ref, draft: shown, words: draft.bubbleWords, sentAt: now(),
+                mineBefore: mine)
+            rested = nil
         }
         if case .card(let request) = answer {
             taps.tap(request.options.first ?? OwnerComposedMessage.send, on: ref, cardVersion: request.cardVersion)
@@ -510,8 +512,10 @@ public final class ChatSends {
     /// The draft going whose next words these are: a message can show a moment before Life ties it to its card, and drawn
     /// beside its own bubble it would push the chat up and back.
     private func claim(_ message: ChatMessage, landed counts: [String: Int]) -> String? {
-        guard message.fromMe, !mineAtTap.contains(message.id) else { return nil }
-        let ref = activeDrafts.values.first { sent in
+        guard message.fromMe else { return nil }
+        // Also one at rest: Life can tie its last message to it after its row settled.
+        let ref = (activeDrafts.values + [rested].compactMap(\.self)).first { sent in
+            guard !sent.mineBefore.contains(message.id) else { return false }
             let next = counts[sent.activeRef] ?? 0
             return sent.words.indices.contains(next) && sent.words[next] == message.text
         }?.activeRef
@@ -618,7 +622,8 @@ public final class ChatSends {
             resting.remove(ref)
             guard let sent = activeDrafts[ref], isAllLanded(sent) else { return }
             settledDrafts.insert(sent.activeRef)
-            (activeDrafts[ref], rested) = (nil, newestCard == sent.activeRef ? sent : nil)
+            activeDrafts[ref] = nil
+            if newestCard == sent.activeRef { rested = sent }
         }
     }
     private func edit(_ message: MessageRef, _ card: OwnerComposedMessage) async {

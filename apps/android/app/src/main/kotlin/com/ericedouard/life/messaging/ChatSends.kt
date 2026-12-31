@@ -86,6 +86,8 @@ class ChatSends(
         val draft: ChatPageDraft,
         val words: List<String>,
         val sentAtMs: Long,
+        /** His messages the page showed as he tapped Send: never this draft's, whatever they say. */
+        val mineBefore: Set<String> = emptySet(),
     )
 
     /** Plain-language copy for a send refusal, stripping schema/wire jargon. */
@@ -110,9 +112,8 @@ class ChatSends(
     /** The card that sent the page's last message. */
     private var newestCard: String? = null
 
-    /** His messages on the page, and those of them there at his last tap: another with a draft's words is that draft's. */
+    /** His messages on the page. */
     private var mine: Set<String> = emptySet()
-    private var mineAtTap: Set<String> = emptySet()
 
     /** The messages of a draft going that came before Life could say whose they are (`sentByCard`), by their words. */
     private var claimed: Map<String, String> = emptyMap()
@@ -338,7 +339,7 @@ class ChatSends(
         val sent = activeDrafts[ref] ?: return
         if (ref in answeringDrafts || !isAllLanded(sent)) return
         activeDrafts = activeDrafts - ref
-        rested = sent.takeIf { newestCard == it.activeRef }
+        if (newestCard == sent.activeRef) rested = sent
     }
 
     /** Something new stands under what he sent, or he left: its row's room goes, its line opens. */
@@ -349,8 +350,9 @@ class ChatSends(
     /** The draft going whose next words these are: a message can show a moment before Life ties it to its card, and drawn
      * beside its own bubble it would push the chat up and back. */
     private fun claim(message: ChatMessage, landed: Map<String, Int>): String? =
-        if (!message.fromMe || message.id in mineAtTap) null
-        else activeDrafts.values.firstOrNull { it.words.getOrNull(landed[it.activeRef] ?: 0) == message.text }?.activeRef
+        if (!message.fromMe) null
+        // Also one at rest: Life can tie its last message to it after its row settled.
+        else (activeDrafts.values + listOfNotNull(rested)).firstOrNull { message.id !in it.mineBefore && it.words.getOrNull(landed[it.activeRef] ?: 0) == message.text }?.activeRef
 
     /** Submits now or holds behind the active send. */
     suspend fun send(card: OwnerComposedMessage, id: String = UUID.randomUUID().toString()) {
@@ -393,9 +395,8 @@ class ChatSends(
             refusal = null
             val draft = shown?.draft
             if (answer is ChatAnswer.Card && shown != null && draft != null && draft.isWordsOnly) {
-                activeDrafts = activeDrafts + (ref to ActiveDraftSend(ref, ref, shown, draft.bubbleWords, sentAtMs = nowMs()))
+                activeDrafts = activeDrafts + (ref to ActiveDraftSend(ref, ref, shown, draft.bubbleWords, sentAtMs = nowMs(), mineBefore = mine))
                 rested = null
-                mineAtTap = mine
             }
             val draftChannel = if (draft?.isMail == true) null else (channel ?: draft?.channel)
             val reach: () -> Boolean = when (answer) {

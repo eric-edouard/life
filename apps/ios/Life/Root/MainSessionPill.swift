@@ -492,6 +492,7 @@ struct MainSessionPill: View {
             HStack(spacing: Metrics.Spacing.tight) {
                 if canPickEffort {
                     Button {
+                        guard !isSavingChoice else { return }
                         Haptics.play(.selection)
                         Motion.animate(Motion.standard) {
                             activeMenu = activeMenu == .effort ? nil : .effort
@@ -508,7 +509,6 @@ struct MainSessionPill: View {
                         .contentShape(.rect)
                     }
                     .buttonStyle(SpringPressStyle(pressedScale: 0.96))
-                    .allowsHitTesting(!isSavingChoice)
                     .accessibilityLabel("Thinking effort, \(picker.currentEffortLabel ?? model.effort ?? "Default")")
                     .accessibilityHint("Choose thinking effort")
                 }

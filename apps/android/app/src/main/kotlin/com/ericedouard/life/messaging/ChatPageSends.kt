@@ -585,7 +585,7 @@ internal fun DraftControlRow(
         DraftBarState.Writing, is DraftBarState.Later, DraftBarState.Sending, DraftBarState.Done -> null
     }
     // What stood when he tapped Send keeps its room while that answer runs and once it landed.
-    var stood by remember { mutableStateOf<Pair<DraftBarState, Pair<String, Boolean>?>?>(null) }
+    var stood by remember(draft.requestForOwner) { mutableStateOf<Pair<DraftBarState, Pair<String, Boolean>?>?>(null) }
     SideEffect { if (!isHeld) stood = barState to line }
     (if (isHeld) stood?.second else line)?.let { (words, isTrouble) ->
         BasicText(

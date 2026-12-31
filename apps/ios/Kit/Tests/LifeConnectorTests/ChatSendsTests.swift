@@ -1178,12 +1178,39 @@ private func landed(by ref: String?, as id: String? = nil) throws -> ChatMessage
     await entry.end(.answered(ref: "dec_a", try sent()))
     _ = await answer.value
     while sends.activeDraft("dec_a") != nil { await Task.yield() }
-    #expect(sends.rested?.activeRef == "dec_a")
+    // Read once more before Life ties it to its card: still at rest.
+    sends.shown(messages: [before, untagged])
+    #expect(sends.rested?.activeRef == "dec_a" && sends.holdsLine(over: untagged))
     sends.shown(messages: [before, mine])
     #expect(sends.rested != nil && sends.holdsLine(over: mine) && sends.captioned(in: [before, mine]) == before.id)
     let after = try landed(by: "dec_z", as: "msg:whatsapp|after")
     sends.shown(messages: [before, mine, after])
     #expect(sends.rested == nil && !sends.holdsLine(over: mine) && sends.captioned(in: [mine, after]) == after.id)
+}
+
+/// A second draft sent while the first one goes takes nothing the first already has, and the first, done late, never ends
+/// the second's rest.
+@Test @MainActor func twoDraftsGoingKeepTheirOwnMessages() async throws {
+    let entry = Entry()
+    let sends = sends(entry)
+    let mine = try landed(by: nil)
+    let first = try agentDraft([mine.text])
+    let second = try agentDraft(["Two"], ref: "dec_b")
+    let one = Task {
+        await sends.answerDraft(.card(AnswerRequest(ref: "dec_a", options: ["send"])), ref: "dec_a", shown: first)
+    }
+    while entry.asked.isEmpty { await Task.yield() }
+    sends.shown(messages: [mine])
+    #expect(sends.landed("dec_a") == 1)
+    let two = Task {
+        await sends.answerDraft(.card(AnswerRequest(ref: "dec_b", options: ["send"])), ref: "dec_b", shown: second)
+    }
+    while entry.asked.count < 2 { await Task.yield() }
+    sends.shown(messages: [mine])
+    #expect(sends.landed("dec_a") == 1 && sends.landed("dec_b") == 0)
+    await entry.end(.answered(ref: "dec_a", try sent()))
+    await entry.end(.answered(ref: "dec_b", try sent()))
+    _ = await (one.value, two.value)
 }
 
 /// Stopped midway, what went says so under its last; its rest sent again, the set is going once more.

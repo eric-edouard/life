@@ -291,7 +291,7 @@ struct DraftAnswerBar: View {
             let optionWhy = whyNotOption(option)
             let isSendingHere = isHeld && state == .sending
             let isDoneHere = isHeld && state == .done && isSent
-            Button(label) { pick(option) }
+            Button(label) { if !isHeld { pick(option) } }
                 .buttonStyle(DraftPill(filled: look, isBusy: isSendingHere, isDone: isDoneHere))
                 .disabled(
                     !isSendingHere && !isDoneHere
