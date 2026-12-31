@@ -78,6 +78,9 @@ enum SettingNames {
         "connector.origin": ("Remote access", ["Works away from home"]),
         "host.neverSleep": ("Never sleep", ["Stay awake", "May sleep", "When may it sleep?", "Computer sleep"]),
         "updateChecks": ("Updates", ["Check for Life updates", "Up to date", "Keep it that way", "Update by itself"]),
+        "updateDownloads": (
+            "Download updates ahead", ["Update automatically", "Faster updates", "Automatic downloads"]
+        ),
         "openAtLogin": ("Open at login", ["Life starts with the computer"]),
         "backup": ("Backup", ["Backed up", "Backed up last night"]),
         "voice.transcriber": ("Speech to text", ["Your voice becomes text", "Who writes down your voice?"]),

@@ -210,6 +210,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         supervisor.onUnlockFromPhone = { [weak self] on in self?.applyUnlockDaemonSetting(on) }
         supervisor.onOpenLoginItems = { SMAppService.openSystemSettingsLoginItems() }
         supervisor.onUpdateChecks = { [weak self] on in self?.updates?.apply(automatic: on) }
+        supervisor.onUpdateDownloads = { [weak self] on in self?.updates?.downloadsAhead = on }
         supervisor.onFirstInfo = { [weak self] info in
             UiFailureReporter.shared.clear("host_start")
             self?.correctGuess(info)

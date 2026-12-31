@@ -180,6 +180,7 @@ public enum SettingsMap {
         "connector.origin": [.area(.computer), .connectionAndSetup, .phone(.connection)],
         "backup": [.area(.computer)],
         "updateChecks": [.area(.computer)],
+        "updateDownloads": [.area(.computer)],
         "agentService.autoUpdateProviders": [.area(.computer)],
     ]
 

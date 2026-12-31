@@ -39,6 +39,8 @@ data class HostUpdate(
     val dataState: String? = null,
     val capabilities: List<String> = emptyList(),
     val lastCheckedAt: Long? = null,
+    /** The offered version is on the computer already: installing it downloads nothing. */
+    @SerialName("downloaded") val isDownloaded: Boolean = false,
     val satellite: Satellite? = null,
     val lastFailure: LastFailure? = null,
     private val offerId: String? = null,

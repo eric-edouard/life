@@ -827,6 +827,7 @@ as documented in [SCHEMA.md](SCHEMA.md).
 | Word | Means | Use in context |
 |---|---|---|
 | host update offer | The installed updater’s current release, notes and optional one-use choice for an owner app. | Update or Later. Only fresh host checks establish success or rollback. |
+| update downloaded ahead | The offered release already on the computer, checked, while `updateDownloads` is on. | It only shortens the wait after Update. It approves and installs nothing. |
 | host update check | A one-minute local request from an active owner ask to open the native updater. | A check can reopen a deferred offer but cannot approve it. |
 | compile command | The optional executable `LIFE_PHONE_COMPILE` names: given a commit sha, it returns that commit's unsigned iPhone archive, compiled away from the release Mac (`docs/releasing.md`). | |
 | rollback fingerprint | Digest of the packaged definitions and component versions that can change stored state. | A mismatch rules out unattended replacement. |

@@ -96,6 +96,7 @@ class SettingsMapTest {
         val view = view(
             "host.neverSleep" to "host", "backup" to "host", "openAtLogin" to "host", "connector.origin" to "devicesAndPairing",
             "brandNew" to "host", "host.screenOnPhone" to "host", "screen.excludedApps" to "host", "updateChecks" to "host",
+            "updateDownloads" to "host",
         )
         val computer = Area(SettingsArea.Computer)
         assertEquals(Place(listOf(computer, ComputerSleep)), SettingsMap.place("host.neverSleep", view))
@@ -105,6 +106,7 @@ class SettingsMapTest {
         )
         assertEquals(Place(listOf(computer), "backup"), SettingsMap.place("backup", view))
         assertEquals(Place(listOf(computer, Updates)), SettingsMap.place("updateChecks", view))
+        assertEquals(Place(listOf(computer, Updates)), SettingsMap.place("updateDownloads", view))
         assertEquals(SettingsOpening(listOf(computer, Updates)), SettingsMap.openingOfFound("updateChecks", view))
         assertEquals(SettingsOpening(listOf(computer, Updates)), SettingsMap.openingOfLink("computer/updates", view))
         assertEquals(Place(listOf(computer)), SettingsMap.place("host.screenOnPhone", view))

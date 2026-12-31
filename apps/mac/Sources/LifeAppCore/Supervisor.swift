@@ -126,6 +126,7 @@ public final class Supervisor {
     /// The archive actions refused for that: trying again can't work.
     private var occupied: Set<Operation> = []
     public var onUpdateChecks: ((Bool) -> Void)?
+    public var onUpdateDownloads: ((Bool) -> Void)?
     public var onFirstInfo: ((Info) -> Void)?
     public var onFailureRetry: ((String) -> Void)?
     /// Fires when `start()` enters host mode so the app can wire login, unlock, updater and sleep handlers once.
@@ -361,6 +362,9 @@ public final class Supervisor {
                     onUnlockFromPhone?(nextUnlock)
                 }
                 if first || previous?.updateChecks != loaded.updateChecks { onUpdateChecks?(loaded.updateChecks) }
+                if first || previous?.updateDownloads != loaded.updateDownloads {
+                    onUpdateDownloads?(loaded.updateDownloads == true)
+                }
                 let changed = startHelpers(previous: previous)
                 let moveParkedChanged = (previous?.moveParked ?? false) != (loaded.moveParked ?? false)
                 if first || changed || moveParkedChanged || previous?.settingsFingerprint != loaded.settingsFingerprint

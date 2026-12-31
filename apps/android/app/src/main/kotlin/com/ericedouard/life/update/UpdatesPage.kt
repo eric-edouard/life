@@ -78,7 +78,9 @@ internal fun UpdatesPage(app: App) {
             Choices(app)
             updates.status?.takeIf { !updates.isUnderWay && !it.hasFailed && it.target != null }?.let { Notes(it) }
             Versions(updates, model.view?.hostComputer)
-            val switches = SettingsMap.updates.mapNotNull { model.view?.setting(it) }
+            val areChecksOff = model.view?.setting(SettingsMap.UPDATE_CHECKS)?.let { model.shown(it)?.isOn } == false
+            val switches = SettingsMap.updates.filterNot { it == SettingsMap.UPDATE_DOWNLOADS && areChecksOff }
+                .mapNotNull { model.view?.setting(it) }
             switches.forEach { SettingLine(app, model.view!!, it) }
         }
     }
@@ -375,7 +377,7 @@ internal fun HostUpdateThreadRow(app: App, target: String) {
         is HostUpdates.ThreadRowState.Ready -> {
             Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 BasicText("Life $target is ready", style = heading(brand.ink))
-                BasicText("Life restarts for a few minutes while your computer updates.", style = small(brand.muted))
+                BasicText("Life restarts while your computer updates.", style = small(brand.muted))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (state.canStart && status != null) {
                         Pill("Update", primary = true) {

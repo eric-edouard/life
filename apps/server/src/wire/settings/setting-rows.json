@@ -2033,6 +2033,19 @@
     }
   },
   {
+    "key": "updateDownloads",
+    "label": "Download updates ahead",
+    "section": "host",
+    "default": false,
+    "info": {
+      "title": "Download updates ahead",
+      "what": "Downloads a new version of Life as soon as it's out, so installing it is faster.",
+      "effect": "Your computer downloads and checks the new version in the background. Nothing is installed until you choose Update, on your phone or your computer.",
+      "default": "Off, so Life downloads a new version only when you choose to install it.",
+      "note": "Works while Update checks is on. The download comes from GitHub, which sees your computer's IP address and nothing of yours. It waits while your computer is on a limited network, like a phone's hotspot."
+    }
+  },
+  {
     "key": "openAtLogin",
     "label": "Open at login",
     "section": "host",

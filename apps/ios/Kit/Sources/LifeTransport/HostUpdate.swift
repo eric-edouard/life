@@ -114,6 +114,8 @@ public struct HostUpdate: Decodable, Sendable, Equatable {
     public let dataState: String?
     public let capabilities: [String]?
     public let lastCheckedAt: Int64?
+    /// The offered version is on the computer already: installing it downloads nothing.
+    public let downloaded: Bool?
     public let satellite: Satellite?
     public let lastFailure: LastFailure?
     private let offerId: String?

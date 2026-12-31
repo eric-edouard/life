@@ -48,6 +48,8 @@ const Status = z.strictObject({
   current: VERSION,
   dataState: z.string().max(64).optional(),
   deferred: z.boolean().optional(),
+  /** The offered version is on the computer already, checked: installing it downloads nothing. */
+  downloaded: z.boolean().optional(),
   lastCheckedAt: z.number().int().positive().optional(),
   notes: z.string().max(MAX_NOTES).optional(),
   offerId: OFFER.optional(),

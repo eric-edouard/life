@@ -36,6 +36,13 @@ import SwiftUI
         super.init()
     }
     var automatic = false
+    /// His switch: the offered release is downloaded before he chooses to install it. Nil until his settings are read.
+    var downloadsAhead: Bool?
+    /// The release on offer, as its signed feed describes it. Nil when the feed says too little to check it here.
+    var offered: AheadDownload.Package?
+    lazy var ahead = AheadDownload(
+        folder: session.root.appending(path: "ahead", directoryHint: .isDirectory),
+        key: Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") as? String ?? "")
     var heartbeat: Task<Void, Never>?
     var cancelDownload: (id: UUID, run: () -> Void)?
     var cancelWaiting: (id: UUID, run: () -> Void)?
@@ -66,6 +73,7 @@ import SwiftUI
 
     func disableAutomaticUpdates() {
         automatic = false
+        ahead.clear()
         session.disable()
         let cancel = cancelDownload
         cancelDownload = nil

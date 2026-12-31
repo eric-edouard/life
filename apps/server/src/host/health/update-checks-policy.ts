@@ -160,3 +160,21 @@ export function readUpdateChecksPermission(
 /** True only when `updateChecks` is positively verified enabled (never on opt-out or unknown/corrupt state). */
 export const isUpdateChecksAllowed = (stateDir = LIFE_STATE_DIR): boolean =>
   readUpdateChecksPermission(stateDir) === "enabled";
+
+/** True only when he turned `updateDownloads` on and checks are allowed: anything unreadable downloads nothing. */
+export const isUpdateDownloadsAllowed = (
+  stateDir = LIFE_STATE_DIR
+): boolean => {
+  try {
+    const parsed = JsonObject.safeParse(
+      JSON.parse(readFileSync(join(stateDir, "settings.json"), "utf8"))
+    );
+    return (
+      parsed.success &&
+      parsed.data.updateDownloads === true &&
+      isUpdateChecksAllowed(stateDir)
+    );
+  } catch {
+    return false;
+  }
+};
