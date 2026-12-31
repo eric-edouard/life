@@ -74,6 +74,17 @@
           "channel": "whatsapp",
           "to": "Lena",
           "chat": "156@s.whatsapp.net",
+          "recent": [
+            {
+              "at": "2026-11-18T09:50:00.000Z",
+              "sender": {
+                "kind": "person",
+                "name": "Lena",
+                "ref": "person:lena"
+              },
+              "text": "Can you send the photos from Sunday?"
+            }
+          ],
           "bubbles": [
             "Hey! It was so good to see you on Sunday.",
             "I’ll send the lake photos tonight.",

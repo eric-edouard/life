@@ -17,7 +17,7 @@ Life reads Apple Mail, Apple Notes and call history directly on Mac, and connect
 
 | Source | Platform | How Life reads it |
 | --- | --- | --- |
-| Apple Mail | Mac | Reads Mail in place with **Full Disk Access**. Skips accounts already connected via Gmail |
+| Apple Mail | Mac | Reads Mail in place with **Full Disk Access**. Skips accounts already connected via Gmail. Emails you approve go out through Mail for accounts that are not Google's |
 | Gmail | Mac, Windows | Polls signed-in accounts about once a minute into a local archive, without drafts and spam. Mail later moved to Trash or Spam stays in the archive |
 | Google Calendar | Mac, Windows | Reads events on demand for answers, plans and speaker naming. Not stored as a memory source |
 | Apple Notes | Mac | Archives versions, checklist changes, deletions, restores and attachment details about every 5 seconds. Skips locked or undownloaded notes |

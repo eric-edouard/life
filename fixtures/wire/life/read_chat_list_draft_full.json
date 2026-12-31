@@ -1,0 +1,91 @@
+{
+  "archivedCount": 0,
+  "chats": [
+    {
+      "caught": [],
+      "draft": {
+        "by": "agent",
+        "preview": "Perfect, see you there I'll bring the wine Table is at 8",
+        "requestForOwner": "dec_000000000001"
+      },
+      "isGroup": false,
+      "last": {
+        "at": "2026-12-09T11:40:00.000Z",
+        "deleted": false,
+        "fromMe": false,
+        "id": "msg:whatsapp|in1",
+        "kind": "text",
+        "preview": "Dinner at 8 tonight?",
+        "senderName": null
+      },
+      "lastIncoming": {
+        "at": "2026-12-09T11:40:00.000Z",
+        "id": "msg:whatsapp|in1"
+      },
+      "marks": {
+        "archived": false,
+        "markedUnread": false,
+        "mutedUntil": null,
+        "notify": null,
+        "pinned": null
+      },
+      "members": 2,
+      "merged": null,
+      "name": "Ben",
+      "network": {
+        "archived": null,
+        "markedUnread": null,
+        "mutedUntil": null,
+        "pinned": null
+      },
+      "partyKind": "person",
+      "picture": null,
+      "reaction": null,
+      "ref": "chat:whatsapp|33600000001@s.whatsapp.net",
+      "source": "whatsapp",
+      "unread": 1,
+      "unreadFrom": "network",
+      "signals": {
+        "readReceipts": false
+      },
+      "takes": {
+        "readReceipts": false
+      },
+      "open": null
+    }
+  ],
+  "earlier": null,
+  "filters": [
+    {
+      "id": "cf_ads",
+      "on": true,
+      "words": "Ads, promotions and marketing",
+      "caught": 0,
+      "toRead": 1
+    }
+  ],
+  "networkReach": [
+    {
+      "label": "WhatsApp",
+      "notify": null,
+      "signals": {
+        "readReceipts": false,
+        "typing": false
+      },
+      "source": "whatsapp",
+      "state": "ready",
+      "takes": {
+        "readReceipts": false,
+        "typing": false
+      },
+      "unread": 1
+    }
+  ],
+  "owner": {
+    "languages": null,
+    "sendsFromHere": true,
+    "translateInto": "en"
+  },
+  "unreadChats": 1,
+  "version": "v_e66b0335e10b"
+}

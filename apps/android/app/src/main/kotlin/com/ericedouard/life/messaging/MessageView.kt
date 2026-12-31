@@ -71,6 +71,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
+import com.ericedouard.life.ui.keepsRoomOnly
 import kotlinx.coroutines.launch
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontStyle
@@ -472,7 +473,7 @@ private fun Bubble(
             }
             if (!isDeleted) {
                 message.translation?.let { tr ->
-                    TranslationInset(tr, ink)
+                    TranslationInset(tr, message.text, ink)
                 }
             }
         }
@@ -481,7 +482,7 @@ private fun Bubble(
 
 /** Quieter translation inset inside a message bubble (`LifeUI/MessageTranslation.swift`, A233). */
 @Composable
-private fun TranslationInset(translation: ChatMessage.Translation, ink: Color) {
+private fun TranslationInset(translation: ChatMessage.Translation, original: String, ink: Color) {
     val shown = translation.text?.takeIf { it.isNotBlank() }
         ?: if (translation.pending == true) "Translating…" else return
     val spoken = if (translation.text.isNullOrBlank()) "Translating" else "Translation: $shown"
@@ -493,6 +494,8 @@ private fun TranslationInset(translation: ChatMessage.Translation, ink: Color) {
             .padding(horizontal = 8.dp, vertical = 4.dp)
             .semantics(mergeDescendants = true) { contentDescription = spoken },
     ) {
+        // As many lines as the words themselves until it comes, so the chat barely moves when it lands.
+        if (translation.text.isNullOrBlank()) BasicText(original, Modifier.keepsRoomOnly(true), style = small(ink))
         BasicText(shown, style = small(ink.copy(alpha = 0.78f)))
     }
 }

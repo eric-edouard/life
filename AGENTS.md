@@ -168,7 +168,7 @@ doc named.
   app, over the Mac link only (his "full control" of 22 Dec 2026; his card typed there on his "Fill card" included); one command run once as administrator on his Touch ID or Face ID
   and password from his phone's app, over the Mac link only (his yes of 23 Dec 2026). `acts-and-sends.md`.
 - **Sends: Life sends only a card's draft exactly as shown, on his answer to its outgoing option, into the one chat
-  named**, once, never retried, through its own bridges, Messages.app, or Gmail via gog; a typed card is his own card,
+  named**, once, never retried, through its own bridges, Messages.app, Gmail via gog, or Mail.app; a typed card is his own card,
   answered by his Send; the main session's own card asked on his explicit ask in that turn (`sendNow`) is answered at
   once for him unless his `ask-before-send` holds there or Life can't tell exactly who it goes to (his ruling of 21 Dec
   2026; never on Life's or an agent's own initiative); a full-power worker's plain text card on a clean scheduled deadline wake with a live `send-on-schedule` grant

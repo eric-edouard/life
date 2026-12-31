@@ -21,6 +21,9 @@ struct AskHeader: View {
     let state: ItemState
     /// Where it stands (`CardFullScreenView.stateBadgeLine`); nil: nothing under the title.
     let line: String?
+    /// His answer runs: the line that stood keeps its room, so nothing under it moves as he taps.
+    var isAnswering = false
+    @State private var stood: String?
     /// A step he ended (`RequestThreadItem.ended`): drawn as its own settled block in place of `line`.
     var ended: RequestThreadItem.Ended?
     /// How his admin command went wrong, in the same block as a done step.
@@ -78,7 +81,7 @@ struct AskHeader: View {
             } else if let title = trouble?.title {
                 NoticeBlock(title: title, message: trouble?.detail)
                     .padding(.top, Metrics.Spacing.s)
-            } else if let line {
+            } else if let shown = line ?? (isAnswering ? stood : nil) {
                 HStack(spacing: Metrics.Spacing.xs) {
                     if state == .settled {
                         Glyph(.tick, size: 13)
@@ -91,11 +94,13 @@ struct AskHeader: View {
                         Spinner(size: .small)
                             .foregroundStyle(Palette.muted)
                     }
-                    Text(line)
+                    Text(shown)
                         .font(.line)
                         .foregroundStyle(Palette.muted)
                 }
+                .heldOutOfSight(line == nil)
             }
         }
+        .onChange(of: line, initial: true) { _, now in if now != nil || !isAnswering { stood = now } }
     }
 }
