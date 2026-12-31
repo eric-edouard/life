@@ -1,3 +1,5 @@
+import Foundation
+
 extension ActionState where Proof == ActionProof {
     /// What an answer on a row of Life's own questions says back when it ends, its card gone by then: Life's reason when it
     /// failed or did not end its step as asked, the day a Not now brings its card back, else `label` once Life took it

@@ -475,9 +475,8 @@ struct DraftCard: View {
 
     private func watchSendAt() async {
         guard let sendAt = card.sendAt else { return }
-        let left = sendAt.timeIntervalSince(life.now())
-        isPastSendAt = left <= 0
-        do { try await Task.sleep(for: .seconds(max(left, 0))) } catch { return }
+        isPastSendAt = sendAt <= life.now()
+        do { try await Task.sleep(for: .seconds(max(sendAt.timeIntervalSince(life.now()), 0))) } catch { return }
         isPastSendAt = true
     }
 
