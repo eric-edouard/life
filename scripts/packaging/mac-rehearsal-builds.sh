@@ -31,7 +31,8 @@ build() {
   apps/mac/Frameworks/bin/generate_appcast --download-url-prefix https://localhost:8443/ --ed-key-file - "$dir" <<<"$seed"
   # As a public release does: what changed since the version installed first.
   if [[ $version != 1.0.0 ]]; then
-    SEED=$seed OLD="$out/1.0.0/Life-1.0.0.zip" NEW="$dir/Life-$version.zip" FEED="$dir" /usr/bin/time -l bun -e '
+    SEED=$seed OLD="$out/1.0.0/Life-1.0.0.zip" NEW="$dir/Life-$version.zip" FEED="$dir" \
+      LIFE_OWNER_DATA_DIR="$RUNNER_TEMP/no-life" /usr/bin/time -l bun -e '
       import { addMacDelta } from "./scripts/release/mac-delta";
       const { FEED = "", NEW = "", OLD = "", SEED = "" } = process.env;
       const urlPrefix = "https://localhost:8443/";
