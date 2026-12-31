@@ -52,7 +52,10 @@ import {
   windowHelperOnWindows,
 } from "../platform/screen-windows";
 import { speechToRecheck } from "../platform/speech-windows";
-import { runWindowsStorageEncryption } from "../platform/storage-encryption-windows";
+import {
+  markWindowsStorageRootIfEligible,
+  storageEncryptionEligibilityOf,
+} from "../platform/storage-encryption-windows";
 import { readEmbedderModelStatus } from "../processes/embedder-model";
 import { readVoiceFingerprint } from "../processes/voice";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
@@ -719,6 +722,20 @@ export async function superviseCommand(): Promise<number> {
   if ((await activateExistingSupervisor()) !== "takeover") {
     return 0;
   }
+  // Mark MACHINE_DIR encrypted (<1 ms) before creating tray/, Logs/ or setup.url so files the supervisor holds open are born encrypted.
+  const storageEligibility = () => {
+    const current = settings();
+    return {
+      backupOn: isOn("backup") && Boolean(current.backup?.repository),
+      hasVerifiedBackup: Boolean(readBackup()?.verifiedAt),
+      isKeyUnsaved: isBackupKeyUnsaved(),
+    };
+  };
+  try {
+    markWindowsStorageRootIfEligible(storageEligibility());
+  } catch {
+    // Never block startup on unreadable settings; full pass checks again.
+  }
   // Never before the check above: a second start would overwrite the files the running tray reads.
   writeTrayFiles();
   mkdirSync(LOGS, { recursive: true });
@@ -763,18 +780,10 @@ export async function superviseCommand(): Promise<number> {
   }
 
   const supervisor = supervisorOf({
-    prepareStorage: () => {
-      const current = settings();
-      const backupOn = isOn("backup") && Boolean(current.backup?.repository);
-      const hasVerifiedBackup = Boolean(readBackup()?.verifiedAt);
-      runWindowsStorageEncryption({
-        eligibility: {
-          backupOn,
-          hasVerifiedBackup,
-          isKeyUnsaved: isBackupKeyUnsaved(),
-        },
-      });
-    },
+    prepareStorage: () =>
+      storageEncryptionEligibilityOf(storageEligibility()).eligible
+        ? startChild("encrypt-storage", ["encrypt-storage"])
+        : undefined,
     admit: async () => {
       await runStartupAdmission();
     },

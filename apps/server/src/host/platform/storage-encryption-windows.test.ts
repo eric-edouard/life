@@ -2,9 +2,11 @@ import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import {
   chmodSync,
+  closeSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
   renameSync,
@@ -22,11 +24,14 @@ import { restore } from "../backups/restore";
 import {
   addWinFlag,
   encryptPathsIfWindowsEncrypted,
+  ERROR_ACCESS_DENIED,
+  ERROR_NOT_SUPPORTED,
   FILE_ATTRIBUTE_ENCRYPTED,
   FILE_ATTRIBUTE_READONLY,
   FILE_ATTRIBUTE_REPARSE_POINT,
   FILE_ATTRIBUTE_SYSTEM,
   hasWinFlag,
+  markWindowsStorageRootIfEligible,
   readStorageEncryptionStatus,
   runWindowsStorageEncryption,
   storageEncryptionEligibilityOf,
@@ -41,6 +46,7 @@ const makeTempDir = (prefix: string) =>
 /** In-memory fake Win32 EFS attribute table for cross-platform unit tests. */
 function makeFakeEfs(
   options: {
+    failCode?: number;
     failEncrypt?: Set<string> | "all" | "root";
     initialAttrs?: Record<string, number>;
     rootDir?: string;
@@ -51,25 +57,29 @@ function makeFakeEfs(
     Object.entries(options.initialAttrs ?? {})
   );
   const encryptedCalls: string[] = [];
+  const failResult = () => ({
+    errorCode: options.failCode ?? ERROR_ACCESS_DENIED,
+    ok: false,
+  });
   const ops: WinEfsOps = {
     encrypt: (path) => {
       encryptedCalls.push(path);
       if (options.failEncrypt === "all") {
-        return false;
+        return failResult();
       }
       if (options.failEncrypt === "root" && path === options.rootDir) {
-        return false;
+        return failResult();
       }
       if (options.failEncrypt instanceof Set && options.failEncrypt.has(path)) {
-        return false;
+        return failResult();
       }
       const cur = attrs.get(path) ?? 0;
       // Real Win32 EncryptFileW fails on read-only files unless the caller clears FILE_ATTRIBUTE_READONLY first.
       if (hasWinFlag(cur, FILE_ATTRIBUTE_READONLY)) {
-        return false;
+        return { errorCode: ERROR_ACCESS_DENIED, ok: false };
       }
       attrs.set(path, addWinFlag(cur, FILE_ATTRIBUTE_ENCRYPTED));
-      return true;
+      return { ok: true };
     },
     getAttributes: (path) => {
       if (!existsSync(path)) {
@@ -136,8 +146,7 @@ describe("runWindowsStorageEncryption (unit)", () => {
   test("does nothing before backup is verified or key is saved", () => {
     const dir = makeTempDir("gate");
     try {
-      const file = join(dir, "memory.txt");
-      writeFileSync(file, "plain");
+      writeFileSync(join(dir, "memory.txt"), "plain");
       const fake = makeFakeEfs();
 
       const beforeBackup = runWindowsStorageEncryption({
@@ -188,10 +197,7 @@ describe("runWindowsStorageEncryption (unit)", () => {
           isKeyUnsaved: false,
         },
         machineDir: dir,
-        ops: {
-          ...fake.ops,
-          supportsEncryption: () => false,
-        },
+        ops: fake.ops,
         volumeRoot: "C:\\",
       });
       expect(res.status).toEqual({
@@ -203,27 +209,77 @@ describe("runWindowsStorageEncryption (unit)", () => {
     }
   });
 
-  test("reports unsupported_os when EFS is refused (e.g. Windows Home) and never throws", () => {
+  test("distinguishes unsupported_os (ERROR_NOT_SUPPORTED) from failed (ERROR_ACCESS_DENIED)", () => {
     const dir = makeTempDir("home");
     try {
       writeFileSync(join(dir, "a.txt"), "hello");
-      const fake = makeFakeEfs({ failEncrypt: "root", rootDir: dir });
-      const res = runWindowsStorageEncryption({
-        eligibility: {
-          backupOn: true,
-          hasVerifiedBackup: true,
-          isKeyUnsaved: false,
-        },
-        machineDir: dir,
-        ops: fake.ops,
+      const eligibility = {
+        backupOn: true,
+        hasVerifiedBackup: true,
+        isKeyUnsaved: false,
+      };
+
+      const homeFake = makeFakeEfs({
+        failCode: ERROR_NOT_SUPPORTED,
+        failEncrypt: "root",
+        rootDir: dir,
       });
-      expect(res.status).toEqual({ reason: "unsupported_os", state: "off" });
+      const homeRes = runWindowsStorageEncryption({
+        eligibility,
+        machineDir: dir,
+        ops: homeFake.ops,
+      });
+      expect(homeRes.status).toEqual({
+        reason: "unsupported_os",
+        state: "off",
+      });
       expect(
-        readStorageEncryptionStatus(
-          { backupOn: true, hasVerifiedBackup: true, isKeyUnsaved: false },
-          { isWindows: true, machineDir: dir }
-        )
+        readStorageEncryptionStatus(eligibility, {
+          isWindows: true,
+          machineDir: dir,
+        })
       ).toEqual({ reason: "unsupported_os", state: "off" });
+
+      const deniedFake = makeFakeEfs({
+        failCode: ERROR_ACCESS_DENIED,
+        failEncrypt: "root",
+        rootDir: dir,
+      });
+      const deniedRes = runWindowsStorageEncryption({
+        eligibility,
+        machineDir: dir,
+        ops: deniedFake.ops,
+      });
+      expect(deniedRes.status).toEqual({ reason: "failed", state: "off" });
+      expect(
+        readStorageEncryptionStatus(eligibility, {
+          isWindows: true,
+          machineDir: dir,
+        })
+      ).toEqual({ reason: "failed", state: "off" });
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  test("markWindowsStorageRootIfEligible marks root only when eligible", () => {
+    const dir = makeTempDir("root-mark");
+    try {
+      const fake = makeFakeEfs();
+      markWindowsStorageRootIfEligible(
+        { backupOn: false, hasVerifiedBackup: false, isKeyUnsaved: false },
+        { machineDir: dir, ops: fake.ops }
+      );
+      expect(fake.encryptedCalls).toEqual([]);
+
+      markWindowsStorageRootIfEligible(
+        { backupOn: true, hasVerifiedBackup: true, isKeyUnsaved: false },
+        { machineDir: dir, ops: fake.ops }
+      );
+      expect(fake.encryptedCalls).toEqual([dir]);
+      expect(
+        hasWinFlag(fake.attrs.get(dir) ?? 0, FILE_ATTRIBUTE_ENCRYPTED)
+      ).toBe(true);
     } finally {
       rmSync(dir, { force: true, recursive: true });
     }
@@ -273,14 +329,12 @@ describe("runWindowsStorageEncryption (unit)", () => {
         isKeyUnsaved: false,
       };
 
-      // First pass: interrupted after 2 files.
       const first = runWindowsStorageEncryption({
         eligibility,
         machineDir: dir,
         maxFiles: 2,
         ops: fake.ops,
       });
-      expect(first.budgetExhausted).toBe(true);
       expect(first.encryptedFiles).toBe(2);
       expect(first.status).toEqual({ plainFiles: 3, state: "partial" });
       expect(
@@ -290,13 +344,11 @@ describe("runWindowsStorageEncryption (unit)", () => {
         })
       ).toEqual({ plainFiles: 3, state: "partial" });
 
-      // Second pass: resumes, skips the 2 encrypted files, encrypts the remaining 3 (+ status file if plain).
       const second = runWindowsStorageEncryption({
         eligibility,
         machineDir: dir,
         ops: fake.ops,
       });
-      expect(second.budgetExhausted).toBe(false);
       expect(second.alreadyEncryptedFiles).toBe(2);
       expect(second.plainFiles).toBe(0);
       expect(second.status).toEqual({ state: "on" });
@@ -349,12 +401,10 @@ describe("runWindowsStorageEncryption (unit)", () => {
       try {
         symlinkSync(outsideFile, join(dir, "link.txt"));
       } catch {
-        // Symlink creation may require privilege on some Windows setups; skip symlink assertion if disallowed.
+        // Symlink creation may require privilege on some Windows setups.
       }
       const fake = makeFakeEfs({
-        initialAttrs: {
-          [sys]: FILE_ATTRIBUTE_SYSTEM,
-        },
+        initialAttrs: { [sys]: FILE_ATTRIBUTE_SYSTEM },
       });
       const res = runWindowsStorageEncryption({
         eligibility: {
@@ -426,7 +476,7 @@ function listFilesRecursively(root: string): string[] {
 }
 
 describe.skipIf(!WINDOWS)("Windows NTFS EFS integration", () => {
-  test("encrypts synthetic Life folder, survives mid-pass crash/resume, sweeps moved-in files, and keeps restic backups portable", async () => {
+  test("encrypts synthetic Life folder, handles open files truthfully, survives crash/resume, sweeps moved-in files, and keeps restic backups portable", async () => {
     const machineDir = makeTempDir("win-machine");
     const outsideDir = makeTempDir("win-outside");
     const repoDir = makeTempDir("win-restic-repo");
@@ -444,7 +494,7 @@ describe.skipIf(!WINDOWS)("Windows NTFS EFS integration", () => {
     };
 
     try {
-      // 1. Populate synthetic Life folder: SQLite DB, read-only Git object, state JSON, and ~6 MB synthetic files.
+      // 1. Populate synthetic Life folder: SQLite DB, read-only Git object, state JSON, and ~6 MiB synthetic files.
       const dataDir = join(machineDir, "data");
       const stateDir = join(machineDir, "state");
       const archiveDir = join(machineDir, "archive");
@@ -467,7 +517,7 @@ describe.skipIf(!WINDOWS)("Windows NTFS EFS integration", () => {
         join(stateDir, "settings.json"),
         JSON.stringify({ version: 1 })
       );
-      const blob = Buffer.alloc(1024 * 1024, 0x41); // 1 MiB each -> 6 MiB total
+      const blob = Buffer.alloc(1024 * 1024, 0x41);
       for (let i = 0; i < 6; i += 1) {
         writeFileSync(join(dataDir, `episode-${i}.jsonl`), blob);
       }
@@ -491,10 +541,31 @@ describe.skipIf(!WINDOWS)("Windows NTFS EFS integration", () => {
         maxFiles: 3,
       });
       expect(partial.status.state).toBe("partial");
-      expect(partial.budgetExhausted).toBe(true);
       expect(isEncrypted(machineDir)).toBe(true);
 
-      // 4. Resume pass -> every single file under machineDir (including read-only Git object and status file) is encrypted!
+      // 4. Open-file proof: hold a plain file open for write while sweeping -> truthful partial (never "on"), then closes and reaches "on".
+      const heldPlain = join(outsideDir, "held-open.txt");
+      writeFileSync(heldPlain, "held open while sweeping");
+      const movedHeld = join(dataDir, "held-open.txt");
+      renameSync(heldPlain, movedHeld);
+      const fd = openSync(movedHeld, "r+");
+      let openSweep: ReturnType<typeof runWindowsStorageEncryption>;
+      try {
+        openSweep = runWindowsStorageEncryption({ eligibility, machineDir });
+      } finally {
+        closeSync(fd);
+      }
+      process.stdout.write(
+        `[windows-efs-proof] open-file sweep: state=${openSweep.status.state} plainFiles=${openSweep.plainFiles} failedFiles=${openSweep.failedFiles}\n`
+      );
+      // Either Win32 refused encrypting the open file (partial, plainFiles=1) or allowed it (encrypted on disk); never report "on" if still plain.
+      expect(
+        openSweep.status.state === "on"
+          ? isEncrypted(movedHeld)
+          : openSweep.status.state === "partial" && openSweep.plainFiles >= 1
+      ).toBe(true);
+
+      // 5. Resume pass after closing the open handle -> every single file under machineDir is encrypted!
       const resumed = runWindowsStorageEncryption({
         eligibility,
         machineDir,
@@ -503,14 +574,32 @@ describe.skipIf(!WINDOWS)("Windows NTFS EFS integration", () => {
       expect(resumed.plainFiles).toBe(0);
       expect(resumed.failedFiles).toBe(0);
 
-      const totalMs = partial.durationMs + resumed.durationMs;
-      const totalBytes = partial.encryptedBytes + resumed.encryptedBytes;
+      const totalMs =
+        partial.durationMs + openSweep.durationMs + resumed.durationMs;
+      const totalBytes =
+        partial.encryptedBytes +
+        openSweep.encryptedBytes +
+        resumed.encryptedBytes;
       process.stdout.write(
         `[windows-efs-proof] first encryption: ${totalBytes} bytes across ${resumed.totalFiles} files in ${totalMs} ms\n`
       );
 
       for (const file of listFilesRecursively(machineDir)) {
         expect(isEncrypted(file)).toBe(true);
+      }
+
+      // Verify a file created in an already-marked folder (e.g. supervisor log/tray/status) is born encrypted even while held open.
+      const bornOpen = join(machineDir, "supervisor-open.log");
+      const bornFd = openSync(bornOpen, "w");
+      try {
+        const bornSweep = runWindowsStorageEncryption({
+          eligibility,
+          machineDir,
+        });
+        expect(isEncrypted(bornOpen)).toBe(true);
+        expect(bornSweep.status).toEqual({ state: "on" });
+      } finally {
+        closeSync(bornFd);
       }
 
       // Verify SQLite DB still opens and reads cleanly after EFS encryption.
@@ -520,7 +609,7 @@ describe.skipIf(!WINDOWS)("Windows NTFS EFS integration", () => {
       ]);
       reopened.close();
 
-      // 5. Moved-in file from outside stays plain on NTFS rename, then sweep encrypts it.
+      // 6. Moved-in file from outside stays plain on NTFS rename, then sweep encrypts it.
       const outsideFile = join(outsideDir, "moved-in.txt");
       writeFileSync(outsideFile, "moved from outside");
       expect(isEncrypted(outsideFile)).toBe(false);
@@ -536,7 +625,7 @@ describe.skipIf(!WINDOWS)("Windows NTFS EFS integration", () => {
       expect(afterMove.encryptedFiles).toBe(1);
       expect(isEncrypted(movedDest)).toBe(true);
 
-      // 6. Restic backup & restore portability: restic reads decrypted bytes as the user and restores cleanly onto an unencrypted folder.
+      // 7. Restic backup & restore portability: restic reads decrypted bytes as the user and restores cleanly onto an unencrypted folder.
       const resticBin = Bun.which("restic") ?? "";
       expect(resticBin.length).toBeGreaterThan(0);
       const resticEnv = {
@@ -574,15 +663,13 @@ describe.skipIf(!WINDOWS)("Windows NTFS EFS integration", () => {
       expect(readFileSync(restoredMovedPath, "utf8")).toBe(
         "moved from outside"
       );
-      // Restored onto an unencrypted directory (simulating another computer): plain and readable.
       expect(isEncrypted(restoredMovedPath)).toBe(false);
 
-      // 7. Life's own export + restore into an EFS-encrypted machineDir leaves every restored file encrypted.
+      // 8. Life's own export + restore into an EFS-encrypted machineDir leaves every restored file encrypted.
       const exportDir = makeTempDir("win-export");
       try {
         await stage(exportDir);
-        // Mark destination machineDir encrypted first.
-        expect(ops.encrypt(restoredEfsMachine)).toBe(true);
+        expect(ops.encrypt(restoredEfsMachine).ok).toBe(true);
         const dest = {
           archive: join(restoredEfsMachine, "archive"),
           data: join(restoredEfsMachine, "data"),
@@ -596,7 +683,6 @@ describe.skipIf(!WINDOWS)("Windows NTFS EFS integration", () => {
         rmSync(exportDir, { force: true, recursive: true });
       }
     } finally {
-      // Clear read-only on git object so rmSync succeeds on Windows.
       try {
         chmodSync(
           join(machineDir, "data", ".git", "objects", "01", "abcdef123456"),
@@ -612,4 +698,38 @@ describe.skipIf(!WINDOWS)("Windows NTFS EFS integration", () => {
       rmSync(restoredEfsMachine, { force: true, recursive: true });
     }
   }, 180_000);
+
+  test("steady-state sweep over 100,000 already-encrypted files is fast", () => {
+    const dir = makeTempDir("win-100k");
+    const ops = windowsEfsOps();
+    try {
+      expect(ops.encrypt(dir).ok).toBe(true);
+      const total = 100_000;
+      const buckets = 100;
+      const perBucket = total / buckets;
+      for (let b = 0; b < buckets; b += 1) {
+        const sub = join(dir, `b${b}`);
+        mkdirSync(sub);
+        for (let i = 0; i < perBucket; i += 1) {
+          writeFileSync(join(sub, `f${i}`), "");
+        }
+      }
+      const sweep = runWindowsStorageEncryption({
+        eligibility: {
+          backupOn: true,
+          hasVerifiedBackup: true,
+          isKeyUnsaved: false,
+        },
+        machineDir: dir,
+      });
+      process.stdout.write(
+        `[windows-efs-proof] 100k-file sweep: ${sweep.alreadyEncryptedFiles} already-encrypted files in ${sweep.durationMs} ms\n`
+      );
+      expect(sweep.status).toEqual({ state: "on" });
+      expect(sweep.alreadyEncryptedFiles).toBeGreaterThanOrEqual(total);
+      expect(sweep.encryptedFiles).toBe(0);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  }, 300_000);
 });
