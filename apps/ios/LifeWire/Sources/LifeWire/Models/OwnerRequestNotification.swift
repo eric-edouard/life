@@ -126,6 +126,11 @@ public struct OwnerRequestNotification: Sendable, Equatable {
     }
 
     private static func written(_ requestForOwner: RequestForOwner, card: String) -> Self {
+        if requestForOwner.isPurchase {
+            return Self(
+                title: "Purchase", subtitle: "", body: "Answer on your iPhone.",
+                thread: "life-requests-for-owner", card: "", category: "")
+        }
         let category =
             requestForOwner.isAboutWho
             ? whoCategory
@@ -243,7 +248,7 @@ public struct OwnerRequestNotification: Sendable, Equatable {
             // A sign-in's Sign in is its form in the app: only the site, signed in, answers it.
             && option.signsIn != true
             // An admin command is approved in the app, with Face ID and the password.
-            && option.runsAdmin != true
+            && option.runsAdmin != true && option.pays != true && !requestForOwner.isPurchase
             // A Face ID check runs in the app via LocalAuthentication: never a notification one-tap.
             && option.verifiesOwner != true
             // His computer's screen opens in the app.
@@ -258,7 +263,7 @@ public struct OwnerRequestNotification: Sendable, Equatable {
     /// requires inspecting attached proof files, while its draft is being redone, or once someone's message stopped a send (`blockedBy`,
     /// shown in the app alone), nor a message with a time ahead: its button here can't say when it goes.
     private static func isSend(_ option: RequestForOwner.Option, of requestForOwner: RequestForOwner) -> Bool {
-        option.outgoing == true && option.takes == nil && requestForOwner.draft != nil
+        !requestForOwner.isPurchase && option.outgoing == true && option.takes == nil && requestForOwner.draft != nil
             && requestForOwner.draft?.replacesMessage == nil
             && !requestForOwner.isRecipientGuessed
             && !requestForOwner.isRedoing && requestForOwner.blockedBy == nil
@@ -310,6 +315,7 @@ public struct OwnerRequestNotification: Sendable, Equatable {
     /// one-tap options (in card order), then Reply… (when the card takes his own words, drafts included), then Later
     /// (never on a card about who someone is) while there is room. What got no button is named (`onlyInLife`).
     public static func actions(_ requestForOwner: RequestForOwner) -> [UNNotificationAction] {
+        if requestForOwner.isPurchase { return [] }
         if requestForOwner.isBrokenSetup { return [fixAction] }
         let maxActions = 4
         // A card about who someone is has no Later: it waits until he says.
@@ -363,6 +369,7 @@ public struct OwnerRequestNotification: Sendable, Equatable {
     /// The answer a tapped action gives: one of `buttons`, or his words through `reply`; nil when the card can't be
     /// answered that way from its notification.
     public static func answer(_ action: String, typed: String?, to requestForOwner: RequestForOwner) -> AnswerRequest? {
+        guard !requestForOwner.isPurchase else { return nil }
         if action == reply {
             guard requestForOwner.takesOwnWords, let typed,
                 !typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty

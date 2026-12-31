@@ -8,7 +8,7 @@ extension RequestForOwner {
     /// the read.
     public struct Need: Decodable, Sendable, Equatable {
         public enum Kind: String, UnknownTolerant, Sendable {
-            case access, account, admin, amount, signin, app, call, event, link, place, text, qr
+            case access, account, admin, amount, signin, app, call, event, link, place, text, qr, purchase
             case unknown
         }
 
@@ -20,6 +20,7 @@ extension RequestForOwner {
         }
 
         public let kind: Kind
+        public let purchase: Purchase?
         /// Life's plain words of it: what a phone that doesn't know the kind draws.
         public let line: String
         let bank: String?
@@ -82,6 +83,7 @@ extension RequestForOwner {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             kind = (try? c.decode(Kind.self, forKey: .kind)) ?? .unknown
             line = try c.decode(String.self, forKey: .line)
+            purchase = kind == .purchase ? try? Purchase(from: decoder) : nil
             bank = try? c.decodeIfPresent(String.self, forKey: .bank)
             number = try? c.decodeIfPresent(String.self, forKey: .number)
             holder = try? c.decodeIfPresent(String.self, forKey: .holder)
@@ -217,7 +219,7 @@ extension RequestForOwner {
             // A code's line without its text; an access card's steps (Life's line: numbered, each with its status) until its own view (life#1558).
             // A call is its own box (`call`); one whose number this phone won't dial is its line, with no button.
             // An admin command is its own box (`adminCommand`); without its fields, its line.
-            case .access, .admin, .call, .qr, .unknown: rows = []
+            case .purchase, .access, .admin, .call, .qr, .unknown: rows = []
             }
             return rows.isEmpty ? [NeedRow(glyph: .note, text: line)] : rows
         }
