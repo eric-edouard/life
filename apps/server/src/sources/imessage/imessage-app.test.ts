@@ -163,6 +163,98 @@ test("text goes into the newest chat of a handle, as argv only, and the matching
 });
 
 // 19 Nov 2026: the text went into the SMS chat of a handle because that chat had the newest message.
+/** Messages with no chat for a new handle: it makes the chat with the first message, then writes each row in it. */
+function newChat(f: ReturnType<typeof fixture>, error = 0) {
+  const calls: string[][] = [];
+  const run = (cmd: string[]) => {
+    calls.push(cmd);
+    const id = 20 + calls.length;
+    const [to = "", what = ""] = cmd.slice(-2);
+    if (calls.length === 1) {
+      f.db.run("insert into chat values (9, ?, ?, 'iMessage')", [
+        `iMessage;-;${to}`,
+        to,
+      ]);
+    }
+    f.db.run("insert into message values (?, ?, ?, 1, ?, null, ?, ?)", [
+      id,
+      `new-${id}`,
+      toAppleNs(new Date(clock().getTime() + 1000)),
+      what,
+      error,
+      error ? 0 : 1,
+    ]);
+    f.db.run("insert into chat_message_join values (9, ?)", [id]);
+    if (what.startsWith("/")) {
+      f.db.run("insert into attachment values (?, ?)", [id, "plan.pdf"]);
+      f.db.run("insert into message_attachment_join values (?, ?)", [id, id]);
+    }
+    return Promise.resolve(GOOD);
+  };
+  return { calls, run };
+}
+
+test("a first iMessage: only a full number or a lower-case address opens, it goes to that handle by iMessage alone, and the chat Messages makes confirms it", async () => {
+  const f = fixture();
+  const m = newChat(f);
+  const p = path(f, m.run, join(f.dir, "staging"));
+  expect(await p.opens?.("+15550177")).toBe("+15550177");
+  expect(await p.opens?.("new@example.com")).toBe("new@example.com");
+  for (const no of [
+    "+1 555 0177",
+    "15550177",
+    "New@example.com",
+    "Nina",
+    "chat123",
+    '+15550177" of x',
+  ]) {
+    expect(await p.opens?.(no)).toBeUndefined();
+  }
+  // An old thread by SMS alone would take it by SMS: it opens nothing. One that is iMessage too opens.
+  expect(await p.opens?.("+15550101")).toBeUndefined();
+  expect(await p.opens?.("+15550100")).toBe("+15550100");
+  const file = join(f.dir, "plan.pdf");
+  writeFileSync(file, "pdf");
+  expect(
+    await p.send(
+      {
+        chat: "+15550177",
+        files: [
+          { mime: "application/pdf", name: "plan.pdf", path: file, size: 3 },
+        ],
+        text: "here",
+      },
+      "t"
+    )
+  ).toEqual(["imessage:new-21", "imessage:new-22"]);
+  // The first part goes to the handle, the next into the chat it made; the handle is never part of the script.
+  expect(m.calls.map((c) => c[4])).toEqual([
+    'tell application "Messages" to send (POSIX file t) to participant g of (1st account whose service type = iMessage)',
+    'tell application "Messages" to send t to chat id g',
+  ]);
+  expect(m.calls.map((c) => c.at(-2))).toEqual([
+    "+15550177",
+    "iMessage;-;+15550177",
+  ]);
+});
+
+test("a first iMessage to a number not on iMessage is not sent; one whose chat never shows may have gone; a name is never handed over", async () => {
+  const f = fixture();
+  await expect(
+    path(f, newChat(f, 22).run).send({ chat: "+15550178", text: "hi" }, "t")
+  ).rejects.toThrow("not sent: Messages reports error 22");
+  const g = fixture();
+  const m = messages(g);
+  await expect(
+    path(g, m.run).send({ chat: "+15550179", text: "hi" }, "t")
+  ).rejects.toThrow("may have gone");
+  expect(m.calls).toHaveLength(1);
+  await expect(
+    path(g, m.run).send({ chat: "Nina", text: "hi" }, "t")
+  ).rejects.toThrow("not sent: Messages holds no chat");
+  expect(m.calls).toHaveLength(1);
+});
+
 test("a handle's iMessage chat is chosen over its SMS one, though the SMS chat is newer; a handle with SMS only still sends, by SMS", async () => {
   const f = fixture();
   const m = messages(f, { text: "hi" });
