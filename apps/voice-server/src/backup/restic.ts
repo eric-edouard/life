@@ -6,7 +6,7 @@
 // memory. The password goes to restic in its environment, never to a log; `GET /status` (readers
 // see it) shows neither it nor the repository.
 
-import { constants, existsSync } from "node:fs";
+import { constants, existsSync, lstatSync, readFileSync } from "node:fs";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -14,7 +14,6 @@ import { dirname, join, resolve } from "node:path";
 import { clock, HOUR, MIN } from "@life/server/src/core/clock";
 import { cmdBehindOtherWork } from "@life/server/src/core/cpu-priority";
 import { appMachineDir } from "@life/server/src/core/helper-environment";
-import { readExistingHostId } from "@life/server/src/core/host-lease";
 import {
   interpretResticBackup,
   isLocalRepository,
@@ -66,6 +65,20 @@ const reportMissingAudio = (db: Db, missingAudio: number): void => {
       "restic backup",
       new Error(`${missingAudio} audio files the archive refers to are missing`)
     );
+  }
+};
+
+const HOST_ID_RE = /^[a-zA-Z0-9-]{8,128}$/u;
+const readVoiceHostId = (machineDir: string): string | undefined => {
+  const path = join(machineDir, "host-id");
+  try {
+    if (lstatSync(path, { throwIfNoEntry: false })?.isFile() !== true) {
+      return undefined;
+    }
+    const id = readFileSync(path, "utf8").trim();
+    return HOST_ID_RE.test(id) ? id : undefined;
+  } catch {
+    return undefined;
   }
 };
 
@@ -284,7 +297,7 @@ export function resticFor(
         join(dirname(DATABASE_PATH), "voice-backup.json"),
         JSON.stringify({
           verifiedAt: now.toISOString(),
-          verifiedHostId: readExistingHostId(voiceMachineDir()),
+          verifiedHostId: readVoiceHostId(voiceMachineDir()),
           verifiedSnapshot: summary.snapshot_id,
         })
       );

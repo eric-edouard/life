@@ -29,7 +29,7 @@ import {
   archiveDb,
 } from "../../sources/archive/archived";
 import { storeFiles } from "../../voice-server/voice-store";
-import { encryptPathsIfWindowsEncrypted } from "../platform/storage-encryption-windows";
+import { encryptPathsIfWindowsEncrypted } from "../platform/host-platform";
 import { isEmpty } from "../setup/init";
 import { migrateStagedRestore } from "../updates/startup-admission";
 import { codeSavesPath } from "./code-saves";

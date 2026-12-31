@@ -15,3 +15,9 @@ export const bundledBunPath = (execPath = process.execPath): string => {
   return existsSync(beside) ? beside : execPath;
 };
 export { isValidBcp47Tag } from "./screen-windows";
+export type { StorageEncryptionEligibilityInput } from "./storage-encryption-windows";
+export {
+  encryptPathsIfWindowsEncrypted,
+  readStorageEncryptionStatus,
+  runWindowsStorageEncryption,
+} from "./storage-encryption-windows";
