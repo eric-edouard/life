@@ -164,10 +164,14 @@ const readStatus = () => {
     return undefined;
   }
 };
-/** Downloaded, and about to stop everything. Life also says "waiting" right after the tap, with a stage. */
-const isWaitingToInstall = () => {
+/** Downloaded, and about to stop everything, or a second into it: an idle Life can be done waiting within a single look.
+ * Life also says "waiting" right after the tap, with a stage. */
+const isAboutToInstall = () => {
   const status = readStatus();
-  return status?.phase === "waiting" && status.stage === undefined;
+  return (
+    status?.phase === "installing" ||
+    (status?.phase === "waiting" && status.stage === undefined)
+  );
 };
 /** The data as the previous version left it. Life writes `install` once everything but the app itself has stopped, and
  * can be gone 10 ms later. It quits only when Sparkle's installer asks, and the new version starts only after that: the
@@ -185,7 +189,7 @@ const digestBetweenVersions = async (id: string) => {
       await Bun.sleep(20);
     }
   };
-  await handOver(isWaitingToInstall);
+  await handOver(isAboutToInstall);
   const [installer, ...others] = pidsOf("/Autoupdate app\\.life\\.mac ");
   assert(
     installer !== undefined && others.length === 0,
@@ -403,6 +407,14 @@ function report(error: unknown) {
 async function rehearse() {
   // 1. The previous version, set up, with voice running.
   setUp(join(builds, OLD, `Life-${OLD}.zip`));
+  if (mode === "ahead") {
+    // His switch, turned on before Life opens: by hand, Life's helper changes no setting.
+    const file = join(STATE, "settings.json");
+    const chosen = z
+      .looseObject({})
+      .parse(JSON.parse(readFileSync(file, "utf8")));
+    writeFileSync(file, JSON.stringify({ ...chosen, updateDownloads: true }));
+  }
   must(["open", APP]);
   await until(`${OLD} to serve`, 240, isServing);
   say(`${OLD} serves`);
@@ -417,15 +429,6 @@ async function rehearse() {
   const phone = await pairPhone(link, gateway.addresses);
   say("a phone paired");
   if (mode === "ahead") {
-    must([
-      HELPER,
-      "settings",
-      "set",
-      "updateDownloads",
-      "true",
-      "--said",
-      "on",
-    ]);
     await offerOf(phone, target);
     await until("the phone to read it is downloaded", 300, async () => {
       const status = await phoneReads(phone);
