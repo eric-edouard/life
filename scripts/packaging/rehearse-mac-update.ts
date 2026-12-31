@@ -691,12 +691,7 @@ try {
 // The same runner then times the three plain updates, each on a Life installed afresh.
 if (mode === "never") {
   for (const next of ["plain", "busy", "stuck"]) {
-    const done = execSyncResult([
-      process.execPath,
-      import.meta.path,
-      next,
-      builds,
-    ]);
+    const done = execSyncResult(["bun", import.meta.path, next, builds]);
     if (done.stdout) {
       process.stdout.write(done.stdout);
     }

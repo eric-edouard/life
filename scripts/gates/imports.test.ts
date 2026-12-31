@@ -51,13 +51,11 @@ const EXPORTED_FUNCTION =
   /^export (?:async )?function (\w+)|^export const (\w+)\s*=\s*(?:async\s*)?(?:<[^>]*>\s*)?\(/gm;
 const MODEL_SPAWN =
   /"claude",\s*"-p"|claudeProgram\(\),\s*"-p"|"codex",\s*"exec"|CODEX_BIN,\s*"exec"|"app-server"|@anthropic-ai\/claude-agent-sdk|\[\s*process\.execPath|\/chat\/completions|process\.env\.LIFE_FOUNDATION_MODEL/;
-// Only OTA's exact launchd program arguments, the send guard's hook (T3's `toolHooks` argv), and the Mac update
-// rehearsal re-running itself are known non-model Bun children; other Bun children stay guarded.
+// Only OTA's exact launchd program arguments and the send guard's hook (T3's `toolHooks` argv) are known non-model Bun
+// children; other Bun children stay guarded.
 const KNOWN_BUN_CHILDREN: Record<string, RegExp> = {
   "apps/server/src/agent-service/runtimes/send-guard-env.ts":
     /\[\s*process\.execPath,\s*script\s*\]/g,
-  "scripts/packaging/rehearse-mac-update.ts":
-    /\[\s*process\.execPath,\s*import\.meta\.path,\s*next,\s*builds,?\s*\]/g,
   "scripts/release/install-phone-ota.ts":
     /\[\s*process\.execPath,\s*"run",\s*scriptPath\s*\]/g,
 };
