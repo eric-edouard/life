@@ -1,0 +1,39 @@
+{
+  "name": "His own message does not go: it stands where it was, never blinking, and its status never slides",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/chat_draft_card.json",
+        "read_chat_list": "wire/life/read_chat_list_draft_send.json",
+        "read_messaging_chat_page": "wire/life/read_messaging_chat_page_draft_quick_edits.json"
+      }
+    }
+  ],
+  "answers": [
+    {
+      "ref": "dec_000000000080",
+      "options": [
+        "send"
+      ],
+      "pace": 1,
+      "progressDetails": [
+        {
+          "step": "recorded"
+        },
+        {
+          "step": "handed"
+        }
+      ],
+      "then": "wire/life/answer_request_for_owner_not_sent.json"
+    }
+  ],
+  "items": [],
+  "submits": [
+    {
+      "ref": "dec_000000000080"
+    }
+  ]
+}
