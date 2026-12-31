@@ -609,7 +609,7 @@ describe("live-voice routes and conversation manager", () => {
 
     // 1. Hang on start times out and frees the slot.
     writePluginSetting("fake-voice", fields, "mode", "hang", dataRoot);
-    const { app } = makeApp({
+    const { app: hangApp } = makeApp({
       aliveMs: 100,
       checkMs: 50,
       dataRoot,
@@ -617,13 +617,20 @@ describe("live-voice routes and conversation manager", () => {
       pluginsDir,
       startTimeoutMs: 250,
     });
-    const hangRes = await app.request("/live-voice/conversation");
+    const hangRes = await hangApp.request("/live-voice/conversation");
     const hangEvents = await readNdjsonEvents(hangRes, (e) =>
       e.some((x) => x.kind === "ended")
     );
     expect(hangEvents.at(-1)?.kind).toBe("ended");
 
-    // 2. Crash on start frees the slot.
+    // 2. Crash on start frees the slot (use default startTimeoutMs so CI load never flakes step 3).
+    const { app } = makeApp({
+      aliveMs: 100,
+      checkMs: 50,
+      dataRoot,
+      noInputMs: 500,
+      pluginsDir,
+    });
     writePluginSetting(
       "fake-voice",
       fields,
