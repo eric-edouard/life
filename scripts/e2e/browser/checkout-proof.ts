@@ -294,7 +294,10 @@ export async function proveCheckout(
             "globalThis.saved=[...document.body.childNodes];true"
           );
           for (const [index, markup] of [
-            "<ul><li><strong>Pencil Blue Qty 1</strong></li></ul><p>Total savings EUR 12.30</p><p>Amount payable EUR 90.00</p>",
+            ...["EUR 90.00", "EUR<br>90.00", "EUR 1 200,00"].map(
+              (amount) =>
+                `<ul><li><strong>Pencil Blue Qty 1</strong></li></ul><p>Total savings EUR 12.30</p><p>Amount payable ${amount}</p>`
+            ),
             ...["li", "div"].map(
               (tag) =>
                 `<section><${tag}><div><strong>Pencil Blue Qty 1</strong><small>In stock</small></div><span>EUR 10.00</span></${tag}><${tag}>Paper EUR 2.30</${tag}></section><p>Total EUR 12.30</p>`

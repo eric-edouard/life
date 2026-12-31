@@ -103,7 +103,10 @@ const READ = String.raw`
    if(!words.endsWith(expected) || /[\d\p{Sc}]/u.test(words.slice(0,-expected.length)))return false;
    found=true;
  }
- const amounts=document.body.innerText.split(/\n/).map(s=>s.trim()).filter(s=>price.test(s));
+ const page=document.body.innerText;
+ // Line-by-line price evidence cannot prove a split currency or grouped digits.
+ if(!price.test(text(button)) && /(?:\b[A-Z]{3}|\p{Sc})\s*\n\s*\d|\d\s*\n\s*(?:[A-Z]{3}\b|\p{Sc})|\d[ \u00a0\u202f]\d{3}\b/u.test(page))return false;
+ const amounts=page.split(/\n/).map(s=>s.trim()).filter(s=>price.test(s));
  return {address:location.href,document:performance.timeOrigin,button:text(button),amounts,orderLine,found};
 `;
 const frames = `const foreign=()=>[...document.querySelectorAll("iframe")].filter(f=>visible(f)&&f.src&&new URL(f.src,location.href).origin!==location.origin);`;
