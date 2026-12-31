@@ -65,6 +65,8 @@ export interface IsolatedBrowserSession {
   readonly send: Send;
   readonly stagehand: Stagehand;
   close: () => Promise<void>;
+  /** From now on a dialog of the page is the owner's: he sees it and answers it, and Life reads none. */
+  leaveDialogs: () => void;
   /** The words of the dialogs the page showed since the last call. */
   takeDialogs: () => string[];
 }
@@ -106,6 +108,7 @@ export async function launchIsolatedBrowser(
   let spawnErrored = false;
   let broker: PipeBroker | undefined;
   let closed = false;
+  let answersDialogs = true;
   const dialogs: string[] = [];
 
   const isGone = (): boolean =>
@@ -169,6 +172,9 @@ export async function launchIsolatedBrowser(
     broker = await createPipeBroker(send, listen);
     // An open dialog freezes its page, and no one is there to close it.
     listen("Page.javascriptDialogOpening", (params, sessionId) => {
+      if (!answersDialogs) {
+        return;
+      }
       const { message, type } = Dialog.parse(params);
       if (type !== "beforeunload") {
         dialogs.push(message);
@@ -225,6 +231,10 @@ export async function launchIsolatedBrowser(
     return {
       browser,
       close,
+      leaveDialogs: () => {
+        answersDialogs = false;
+        dialogs.length = 0;
+      },
       send,
       stagehand,
       takeDialogs: () => dialogs.splice(0),

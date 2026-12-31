@@ -8,6 +8,7 @@ import { clock, MIN, SECOND } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { notDone } from "../../core/refused";
+import { isScreenOnPhone } from "../../core/settings";
 import type { IsolatedBrowserSession } from "./browser-broker";
 import { launchIsolatedBrowser } from "./browser-broker";
 import type { BrowserUse, BrowserUseAnswer } from "./browser-use";
@@ -22,6 +23,9 @@ import { hostPlatform } from "./host-platform";
 const IDLE_MS = 10 * MIN;
 /** How long he has a browser handed to him. */
 const HIS_MS = 30 * MIN;
+const HIS_CHECK_MS = 5 * SECOND;
+/** What the pipe says once Chrome is gone. */
+const BROWSER_GONE = "Chrome closed";
 const USE_LIMIT_MS = 60 * SECOND;
 const SETTLE_MS = 8 * SECOND;
 const POLL_MS = 250;
@@ -34,7 +38,7 @@ const TIMED_OUT = /timed out/iu;
 /** What a session needs of the browser it keeps. */
 type KeptBrowser = Pick<
   IsolatedBrowserSession,
-  "close" | "send" | "takeDialogs"
+  "close" | "leaveDialogs" | "send" | "takeDialogs"
 > & {
   browser: { context: Pick<BrowserContext, "activePage" | "pages"> };
 };
@@ -225,9 +229,7 @@ const act = async (
 };
 
 const Targets = z.object({
-  targetInfos: z.array(
-    z.object({ targetId: z.string(), type: z.string(), url: z.string() })
-  ),
+  targetInfos: z.array(z.object({ targetId: z.string(), type: z.string() })),
 });
 const Window = z.object({
   bounds: z.object({
@@ -238,56 +240,115 @@ const Window = z.object({
   }),
   windowId: z.number(),
 });
+const Display = z.object({
+  availLeft: z.number(),
+  availTop: z.number(),
+  height: z.number(),
+  width: z.number(),
+});
+/** The menu bar's most: a display whose free space starts lower is not the main one. */
+const MENU_BAR_MAX = 100;
+
+const pageIdsOf = async (browser: KeptBrowser): Promise<string[]> =>
+  Targets.parse(await browser.send("Target.getTargets", {}))
+    .targetInfos.filter((t) => t.type === "page")
+    .map((t) => t.targetId);
+
+/** Whether he closed its last window or quit it. One slow to answer may be at its payment: that is no close. */
+const isClosedByHim = async (browser: KeptBrowser): Promise<boolean> => {
+  try {
+    return (await pageIdsOf(browser)).length === 0;
+  } catch (error) {
+    return error instanceof Error && error.message.includes(BROWSER_GONE);
+  }
+};
+
+/** Closes a browser of his as soon as he is done with it: its profile holds what he typed. */
+const watchHis = async (id: string, session: OpenBrowser): Promise<void> => {
+  while (open.get(id) === session) {
+    if (await isClosedByHim(session.browser)) {
+      await closeSession(id);
+      return;
+    }
+    await delay(HIS_CHECK_MS, undefined, { ref: false });
+  }
+};
 
 /** Brings the browser in front on the owner's computer and says where it stands on the screen, for the card's `computerFocus`. */
-const handToOwner = async (session: OpenBrowser): Promise<{ text: string }> => {
+const handToOwner = async (
+  id: string,
+  session: OpenBrowser
+): Promise<{ text: string }> => {
   if (!session.isShopping) {
     throw notDone(
       "only a browser started with --shop can be handed over: it has a window."
     );
   }
-  // First: whatever fails after this, no agent reads what he types.
-  session.isHis = true;
+  if (!isScreenOnPhone()) {
+    throw notDone(
+      "his computer's screen on his phone is off, so he couldn't pay from it: ask him to turn it on in Settings → Computer. The browser is still yours."
+    );
+  }
   const { send } = session.browser;
   const page = await frontPageOf(session.browser);
-  const url = await page.url();
-  const screen = await page.evaluate(() => ({
-    height: globalThis.screen.height,
-    width: globalThis.screen.width,
-  }));
-  const { targetInfos } = Targets.parse(await send("Target.getTargets", {}));
-  const target = targetInfos.find((t) => t.type === "page" && t.url === url);
-  if (target === undefined) {
-    throw notDone("the page is gone: close this browser and start again.");
+  const { pageId: targetId } = page;
+  if (!(await pageIdsOf(session.browser)).includes(targetId)) {
+    throw notDone("Life can't tell which tab is in front: look again.");
   }
-  const { targetId } = target;
+  const screen = Display.parse(
+    await page.evaluate(
+      "(({ availLeft, availTop, height, width }) => ({ availLeft, availTop, height, width }))(screen)"
+    )
+  );
   const { windowId } = Window.parse(
     await send("Browser.getWindowForTarget", { targetId })
   );
-  await send("Browser.setWindowBounds", {
-    bounds: { windowState: "normal" },
-    windowId,
+  // First his, then shown: whatever fails from here, no agent reads what he types and Life answers no dialog of his.
+  session.isHis = true;
+  session.browser.leaveDialogs();
+  watchHis(id, session).catch((error: unknown) => {
+    log("run.error", { ...errorOf(error), step: "browser-sessions.his" });
   });
-  await send("Target.activateTarget", { targetId });
-  const { bounds } = Window.parse(
-    await send("Browser.getWindowForTarget", { targetId })
-  );
-  const x = Math.max(0, bounds.left / screen.width);
-  const y = Math.max(0, bounds.top / screen.height);
-  const focus = {
-    height: Math.min(1 - y, bounds.height / screen.height),
-    width: Math.min(1 - x, bounds.width / screen.width),
-    x,
-    y,
-  };
-  return {
-    text: [
-      "The owner has this browser now, for 30 minutes. You can only close it.",
-      ...(focus.width > 0 && focus.height > 0
-        ? [`computerFocus: ${JSON.stringify(focus)}`]
-        : []),
-    ].join("\n"),
-  };
+  try {
+    await send("Browser.setWindowBounds", {
+      bounds: { windowState: "normal" },
+      windowId,
+    });
+    await send("Target.activateTarget", { targetId });
+    const { bounds } = Window.parse(
+      await send("Browser.getWindowForTarget", { targetId })
+    );
+    const { height, left, top, width } = bounds;
+    // The phone shows the front window's display. Its origin is known for the main one alone, so elsewhere no focus is given.
+    const isOnMain =
+      screen.availLeft === 0 &&
+      screen.availTop >= 0 &&
+      screen.availTop < MENU_BAR_MAX &&
+      left >= 0 &&
+      top >= 0 &&
+      left + width < screen.width &&
+      top + height < screen.height;
+    return {
+      text: [
+        "The owner has this browser now, for 30 minutes. You can only close it.",
+        ...(isOnMain
+          ? [
+              `computerFocus: ${JSON.stringify({
+                height: height / screen.height,
+                width: width / screen.width,
+                x: left / screen.width,
+                y: top / screen.height,
+              })}`,
+            ]
+          : []),
+      ].join("\n"),
+    };
+  } catch (error) {
+    log("run.error", { ...errorOf(error), step: "browser-sessions.hand" });
+    throw notDone(
+      "the hand-over failed halfway, and the page may be in front of the owner: ask whether it is there and whether they paid, before you close this browser or start the purchase again."
+    );
+  }
 };
 
 const runUse = async (
@@ -296,7 +357,7 @@ const runUse = async (
   use: Exclude<BrowserUse, { kind: "close" | "start" }>
 ): Promise<Exclude<BrowserUseAnswer, { error: string }>> => {
   if (use.kind === "hand") {
-    return await handToOwner(session);
+    return await handToOwner(id, session);
   }
   if (use.kind === "screenshot") {
     const image = await (await frontPageOf(session.browser)).screenshot();
@@ -333,14 +394,14 @@ const withinLimit = async <T>(
 
 /** A new browser on `url`, all of it within the limit: one that comes too late is closed, since no one knows its id. */
 const startSession = async (
-  { isShopping = false, url }: Extract<BrowserUse, { kind: "start" }>,
+  { isShopping, url }: Extract<BrowserUse, { kind: "start" }>,
   launch: Launch,
   limitMs?: number
 ): Promise<Exclude<BrowserUseAnswer, { error: string }>> => {
   const id = `web_${randomBytes(8).toString("hex")}`;
   let isLate = false;
   const start = async () => {
-    const browser = await launch({ hasWindow: isShopping });
+    const browser = await launch({ hasWindow: isShopping === true });
     if (isLate) {
       await browser.close();
       throw notDone("the browser came too late.");
@@ -350,7 +411,7 @@ const startSession = async (
       idle: idleTimerOf(id),
       isBusy: false,
       isHis: false,
-      isShopping,
+      isShopping: isShopping === true,
     });
     try {
       return await runBrowserUse({ id, kind: "goto", url });

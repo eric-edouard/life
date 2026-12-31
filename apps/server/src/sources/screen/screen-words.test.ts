@@ -137,6 +137,7 @@ test("screen-words-left-out: password managers, Life itself, an app of his own a
       { app: "com.example.vault", appName: "Bitwarden" },
       { app: "KeePass.exe", appName: "KeePass" },
       { app: "Bitwarden.exe", appName: "Password manager" },
+      { app: "com.google.chrome.for.testing" },
       { app: "life.exe", appName: "Life" },
       { app: "PhoneExperienceHost.exe", appName: "Phone Link" },
       { app: "" },

@@ -44,10 +44,11 @@ Shop signed out, so no saved card is in reach, and let the owner pay with their 
 1. `life browser start --shop "https://shop.example"`, then fill the cart and the delivery details as above, by guest checkout. Its window stays hidden.
 2. Stop before the step that pays or places the order. Read the exact item, seller and total, fees and delivery included.
 3. `life browser hand web_…` brings the page forward for the owner and prints its `computerFocus`. It is one way: you can never read or use that browser again, only close it. Never ask for card details, and never look at that window another way (a screenshot of the screen, desktop control).
-4. Ask at once, with a deadline in 30 minutes, when the browser closes: `question` "Pay €24.50 to shop.example for 1 ticket?", the item and what the total includes in `context`, and three options: "Open checkout" with `showsComputer: true` and that `computerFocus`, "I paid", and "Didn't pay".
+4. Ask at once, with a deadline in 30 minutes, when the browser closes: `question` "Pay €24.50 to shop.example for 1 ticket?", the item and what the total includes in `context`, and three options: "Open checkout" with `showsComputer: true` and the printed `computerFocus` if there is one, "I paid", and "Didn't pay". `onSilence: null`.
 5. "I paid" is the owner's word: say so, and look for the confirmation mail as proof. No answer means it may have been paid: never start the same purchase again until the owner says it was not. Close the browser after the answer.
+6. If `hand` or the card is refused, the message says whether the browser is still yours. If it isn't, the owner may already see the page: ask whether they paid before you start again.
 
-The same hand-over serves a CAPTCHA, a bank check or a page you can't use on the way to checkout. When the shop insists on an account, hand it over there.
+The same hand-over serves a CAPTCHA, a sign-in the shop insists on, or a page you can't use on the way to checkout. The owner then finishes the purchase alone: say what is in the cart and which total you don't know yet, never a guess.
 
 ### C. Authenticated Sites & Life Vault
 
