@@ -9,8 +9,10 @@ import {
   APP_MACHINE_DIR,
   MACHINE_DIR,
   WINDOWS,
+  MOVE_PARKED_FILE,
+  isMoveSuppressedOnDisk,
+  MACOS,
 } from "../../core/platform";
-import { isMoveInProgress, isMoveParked } from "../backups/move-lease";
 import {
   readStorageEncryptionStatus,
   storageEncryptionEligibilityOf,
@@ -18,13 +20,13 @@ import {
 import { readStorageEncryptionEligibility } from "./storage-encryption-gate";
 
 export const controlRecord = <T>(name: string) =>
-  readJson<T>(join(STORAGE_CONTROL_DIR, name + ".json"));
+  readJson<T>(join(STORAGE_CONTROL_DIR, `${name}.json`));
 export const canUseMacStorage = () =>
-  process.platform === "darwin" &&
+  MACOS &&
   LIFE_STATE_DIR === APP_FOLDERS.state &&
   MACHINE_DIR === APP_MACHINE_DIR &&
-  !isMoveParked() &&
-  !isMoveInProgress();
+  !existsSync(MOVE_PARKED_FILE) &&
+  !isMoveSuppressedOnDisk();
 export interface Failure {
   id: string;
   why: string;
@@ -41,7 +43,7 @@ interface Original {
 }
 export function originalMatches(folder: string, saved: Original, uuid: string) {
   try {
-    const path = folder + " Before Encryption";
+    const path = `${folder} Before Encryption`;
     const original = lstatSync(path, { bigint: true });
     return (
       saved.uuid === uuid &&

@@ -87,7 +87,7 @@ import Security
     /// hands the password to the computer once. It is kept only on `accepted`, and a `refused` one is forgotten. When
     /// `send` throws, nothing changes: a typed one is dropped.
     public func approve(
-        typed: String?, link: String, reason: String, send: (String) async throws -> Verdict
+        typed: String?, link: String, reason: String, keepTyped: Bool = true, send: (String) async throws -> Verdict
     ) async rethrows -> Approval {
         let password: String
         if let typed {
@@ -100,7 +100,7 @@ import Security
         let pairing = sweeps
         let verdict = try await send(password)
         switch verdict {
-        case .accepted: if typed != nil, pairing == sweeps { _ = keep(password, for: link) }
+        case .accepted: if keepTyped, typed != nil, pairing == sweeps { _ = keep(password, for: link) }
         case .refused: forget(link)
         case .notAsked: break
         }

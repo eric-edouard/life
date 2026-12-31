@@ -1,12 +1,11 @@
-import { execFile } from "node:child_process";
 import { linkSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { promisify } from "node:util";
 
 import { z } from "zod";
 
 import { STORAGE_CONTROL_DIR } from "../../core/host-update-dir";
 import {
+  canUseMacStorage,
   controlRecord,
   readEncryption,
   type Failure,
@@ -28,7 +27,7 @@ function publish(
   deletion?: { swappedAt: number; hasVoice: boolean }
 ) {
   mkdirSync(STORAGE_CONTROL_DIR, { recursive: true, mode: 0o700 });
-  const temp = join(STORAGE_CONTROL_DIR, id + ".tmp");
+  const temp = join(STORAGE_CONTROL_DIR, `${id}.tmp`);
   writeFileSync(
     temp,
     JSON.stringify({ id, approval, at: Date.now(), ...deletion }),
@@ -42,22 +41,31 @@ function publish(
 }
 
 export function lineOf(uuid: string) {
-  if (!z.uuid().safeParse(uuid).success) return undefined;
+  if (!z.guid().safeParse(uuid).success) return undefined;
   return `UUID=${uuid} none apfs rw,noauto,nobrowse`;
 }
 
 async function approve(id: string, uuid: string, password: string) {
   const line = lineOf(uuid);
-  if (!line) return false;
-  const { stdout } = await promisify(execFile)(
-    "/usr/sbin/diskutil",
-    ["info", "-plist", uuid],
-    { timeout: 5000 }
+  if (line === undefined) return false;
+  const disk = Bun.spawn(["/usr/sbin/diskutil", "info", "-plist", uuid], {
+    stdout: "pipe",
+    stderr: "ignore",
+    timeout: 5000,
+  });
+  const plist = await new Response(disk.stdout).text();
+  const found = /<key>VolumeUUID<\/key>\s*<string>([^<]+)<\/string>/u.exec(
+    plist
+  )?.[1];
+  const journal = controlRecord<{ id: string; uuid: string; step: number }>(
+    "conversion"
   );
   if (
-    !stdout.includes(`<key>VolumeUUID</key>`) ||
-    !stdout.includes(`<string>${uuid}</string>`) ||
-    controlRecord<{ id: string }>("conversion")?.id !== id
+    (await disk.exited) !== 0 ||
+    found !== uuid ||
+    journal?.id !== id ||
+    journal.uuid !== uuid ||
+    journal.step !== 0
   )
     return false;
   const script = `/usr/bin/grep -Fxq '${line}' /etc/fstab && exit 0
@@ -74,9 +82,11 @@ echo '${line}' >> /etc/fstab`;
 
 export async function changeEncryption(
   approval: "mac" | "phone",
-  password?: string,
+  supplied?: string,
   swap?: number
 ) {
+  if (!canUseMacStorage()) return refused;
+  let password = supplied;
   const id = crypto.randomUUID();
   if (swap !== undefined) {
     const status = readEncryption();
@@ -104,14 +114,14 @@ export async function changeEncryption(
   const start = async () => {
     if (
       approval === "phone" &&
-      (!password ||
-        passwordProblemOf(password) ||
-        (await adminRunProblem()) ||
+      (password === undefined ||
+        passwordProblemOf(password) !== false ||
+        (await adminRunProblem()) !== false ||
         (await checkAdminPassword(password)) !== "accepted")
     )
       return refused;
     const status = readEncryption();
-    if (!("canEncrypt" in status) || !status.canEncrypt) return refused;
+    if (!("canEncrypt" in status) || status.canEncrypt !== true) return refused;
     publish(id, approval);
     const end = performance.now() + 60_000;
     while (performance.now() < end) {
@@ -122,7 +132,8 @@ export async function changeEncryption(
       );
       if (journal?.id === id && journal.step === 0 && journal.uuid) {
         if (approval === "mac") return accepted;
-        return password && (await approve(id, journal.uuid, password))
+        return password !== undefined &&
+          (await approve(id, journal.uuid, password))
           ? accepted
           : refused;
       }

@@ -15,13 +15,13 @@ test("only owner apps on the Mac link can ask; approval follows the token", asyn
     const app = new Hono<Admitted>()
       .use(async (c, next) => {
         c.set("auth", { clientId: "app", extra, scopes: [], token: "test" });
-        await next();
+        return await next();
       })
       .route(
         "/",
-        storageRoutes(async (approval, _, swap) => {
+        storageRoutes((approval, _, swap) => {
           taps.push(approval + (swap === undefined ? "" : " delete"));
-          return { outcome: "accepted" };
+          return Promise.resolve({ outcome: "accepted" as const });
         })
       );
     return (
@@ -68,7 +68,7 @@ test("only owner apps on the Mac link can ask; approval follows the token", asyn
 test("only a UUID can enter the fixed line, and a failure releases the shared admin lock", async () => {
   const uuid = crypto.randomUUID();
   expect(lineOf(uuid)).toBe(`UUID=${uuid} none apfs rw,noauto,nobrowse`);
-  expect(lineOf(uuid + "'")).toBeUndefined();
+  expect(lineOf(`${uuid}'`)).toBeUndefined();
   await expect(
     withAdminLock(() => withAdminLock(() => Promise.resolve(false)))
   ).rejects.toThrow();

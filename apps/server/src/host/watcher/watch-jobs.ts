@@ -38,6 +38,7 @@ import {
   lookForPaymentsDone,
 } from "../owner-requests/done-seen";
 import { sweepDraftFiles } from "../owner-requests/draft-files";
+import { checkEncryptionOffer } from "../owner-requests/encryption-ask";
 import { hostPlatform } from "../platform/host-platform";
 import { reconcileNeverSleep } from "../platform/never-sleep";
 import {
@@ -404,6 +405,7 @@ const WATCH_JOB_DEFINITIONS: {
     },
   },
   appointments,
+  { every: 5 * MIN, name: "watch.encryption", run: checkEncryptionOffer },
   { every: HOUR, name: "watch.draft-files", run: sweepDraftFiles },
   { every: HOUR, name: "watch.send-files", run: sweepSendFiles },
   {

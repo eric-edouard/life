@@ -21,7 +21,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import com.ericedouard.life.App
+import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.signin.AdminRuns
 import com.ericedouard.life.connector.phoneOnly
 import com.ericedouard.life.connector.readable
 import com.ericedouard.life.signin.MacPassword
@@ -57,34 +58,33 @@ data class StorageEncryption(
 
 @Serializable private data class ResultOfTap(val outcome: String, val freedBytes: Long? = null)
 
-data object EncryptionPage : SettingsPlace {
+
     @OptIn(ExperimentalMaterial3Api::class)
-    @Composable override fun Content(app: App) = SettingsFrame(app, "Encryption", ask = SettingsAsk.of(SettingsArea.Computer)) { view ->
+    @Composable internal fun EncryptionContent(view: SettingsView, runs: AdminRuns, link: String?, pairing: String?,
+        current: () -> LifeAPI?, refresh: () -> Unit) {
         val status = view.storageEncryption
         if (status == null) {
             PlainRow("Computer", "Unknown")
-            return@SettingsFrame
+            return
         }
         val context = LocalContext.current
         fun size(bytes: Long) = Formatter.formatShortFileSize(context, bytes)
         val scope = rememberCoroutineScope()
-        val target = remember { app.store.pairing.load() }
-        val runs = app.store.adminRuns
         var password by remember { mutableStateOf(TextFieldState()) }
         var busy by remember { mutableStateOf(false) }
         var note by remember { mutableStateOf<String?>(null) }
         var confirming by remember { mutableStateOf<Long?>(null) }
         LifecycleEventEffect(Lifecycle.Event.ON_STOP) { password = TextFieldState() }
         LaunchedEffect(status.state) {
-            while (status.state == "encrypting") {
+            repeat(1800) {
+                if (status.state != "encrypting") return@LaunchedEffect
                 delay(2000)
-                app.store.settingsModel.refresh()
+                refresh()
             }
         }
 
         fun submit(swap: Long?) {
-            if (busy || target == null || target.pairingId != view.readFrom) return
-            val link = target.endpoint.macLink?.mac ?: return
+            if (busy || link == null || pairing == null || pairing != view.readFrom) return
             val typed = password.text.toString().ifEmpty { null }
             password = TextFieldState()
             note = null
@@ -92,14 +92,14 @@ data object EncryptionPage : SettingsPlace {
             scope.launch {
                 try {
                     suspend fun send(secret: String?): ResultOfTap {
-                        val api = app.store.api()?.takeIf { it.pairingId == target.pairingId } ?: error("Pairing changed")
+                        val api = current()?.takeIf { it.pairingId == pairing } ?: error("Pairing changed")
                         return readable(api.phoneOnly("/storage/encryption", buildJsonObject {
                             if (swap != null) put("deleteOriginal", swap)
                             if (secret != null) put("password", secret)
                         }, 125L, isSecret = true))
                     }
                     if (swap == null) {
-                        val answer = runs.passwords.approve(typed, link, "Encrypt Life’s files") {
+                        val answer = runs.passwords.approve(typed, link, "Encrypt Life’s files", keepTyped = false) {
                             if (send(it).outcome == "accepted") MacPassword.Verdict.Accepted else MacPassword.Verdict.NotAsked
                         }
                         if (answer != MacPassword.Approval.Sent(MacPassword.Verdict.Accepted)) note = "Not approved"
@@ -112,7 +112,7 @@ data object EncryptionPage : SettingsPlace {
                     note = "Not approved"
                 } finally {
                     busy = false
-                    app.refreshSettings()
+                    refresh()
                 }
             }
         }
@@ -156,7 +156,7 @@ data object EncryptionPage : SettingsPlace {
                         SecureTextField(state = password, label = { Text("Computer password") }, modifier = Modifier.fillMaxWidth())
                     }
                     Pill(if (status.reason == null && note == null) "Encrypt Life’s files" else "Try again", true, Modifier.fillMaxWidth()) {
-                        if (!status.canEncrypt) app.refreshSettings()
+                        if (!status.canEncrypt) refresh()
                         else if (runs.isPasswordKept() || password.text.isNotEmpty()) submit(null)
                     }
                 }
@@ -170,7 +170,6 @@ data object EncryptionPage : SettingsPlace {
                 dismissButton = { TextButton({ confirming = null }) { Text("Cancel") } })
         }
     }
-}
 
 @Composable private fun StoragePicture(locked: Boolean) {
     val brand = Brand.current

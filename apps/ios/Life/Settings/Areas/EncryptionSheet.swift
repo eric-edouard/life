@@ -36,8 +36,8 @@ private func sizeOf(_ bytes: Int64) -> String {
 }
 
 struct EncryptionSheet: View {
+    let life: LifeStore
     let close: () -> Void
-    @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(\.scenePhase) private var phase
     @State private var password = ""
@@ -110,11 +110,12 @@ struct EncryptionSheet: View {
                 get: { confirming != nil }, set: { if !$0 { confirming = nil } }), titleVisibility: .visible,
             presenting: confirming
         ) { swap in Button("Delete original", role: .destructive) { submit(swap) } }
-        .task {
+        .task(id: settings.value?.storageEncryption?.state) {
+            let end = ContinuousClock.now + .seconds(3600)
             repeat {
                 await life.refreshSettings()
                 do { try await Task.sleep(for: .seconds(2)) } catch { return }
-            } while settings.value?.storageEncryption?.state == "encrypting"
+            } while settings.value?.storageEncryption?.state == "encrypting" && ContinuousClock.now < end
         }
     }
 
@@ -130,15 +131,15 @@ struct EncryptionSheet: View {
                 if swap == nil, PhoneServices.canUnlockComputer {
                     guard let link = life.pairedComputer else { throw MCPError.notPaired }
                     let answer = try await life.macPassword.approve(
-                        typed: typed, link: link, reason: "Encrypt Life’s files"
+                        typed: typed, link: link, reason: "Encrypt Life’s files", keepTyped: false
                     ) { secret in
-                        let result = try await life.api.changeEncryption(
+                        let result = try await life.changeEncryption(
                             password: secret, deleteOriginal: nil, for: target.target)
                         return result.outcome == "accepted" ? .accepted : .notAsked
                     }
                     if answer != .sent(.accepted) { note = "Not approved" }
                 } else {
-                    let result = try await life.api.changeEncryption(
+                    let result = try await life.changeEncryption(
                         password: nil, deleteOriginal: swap, for: target.target)
                     if let bytes = result.freedBytes {
                         note = "Freed \(sizeOf(bytes))"

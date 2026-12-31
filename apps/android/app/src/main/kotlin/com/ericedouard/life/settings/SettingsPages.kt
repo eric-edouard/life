@@ -599,3 +599,12 @@ internal fun rememberPrivacyFreshness(offline: Boolean, attempt: Int, read: susp
         }
         fresh
     }
+
+
+data object EncryptionPage : SettingsPlace {
+    @Composable override fun Content(app: App) = SettingsFrame(app, "Encryption", ask = SettingsAsk.of(SettingsArea.Computer)) { view ->
+        val target = remember { app.store.pairing.load() }
+        EncryptionContent(view, app.store.adminRuns, target?.endpoint?.macLink?.mac, target?.pairingId,
+            { app.store.api() }, app::refreshSettings)
+    }
+}

@@ -19,6 +19,7 @@ import {
 // docs/plans/2026-10-22-platforms.md). Linux is not a target. Sources that exist only on the Mac say so in their
 // descriptor (`macOnly`); their stores' paths stay with their readers.
 
+export const MACOS = process.platform === "darwin";
 export const WINDOWS = process.platform === "win32";
 export const isMac = process.platform === "darwin";
 

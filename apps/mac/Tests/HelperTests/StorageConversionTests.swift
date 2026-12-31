@@ -403,7 +403,7 @@ internal struct StorageConversionTests {
     }
 
     @Test("Only the recorded directory after a new boot and new local backups can go")
-    internal func deleting() throws {
+    internal func deleting() async throws {
         let (mac, _) = try prepared()
         defer { try? FileManager.default.removeItem(at: mac.home) }
         let move = mac.conversion
@@ -419,11 +419,12 @@ internal struct StorageConversionTests {
         let sound = voice.appending(path: "voice-backup.json")
         func verify(_ url: URL, host: String = "here", failed: Bool = false, date: Date = .now) throws {
             var values = [
-                "verifiedHostId": host, "verifiedAt": date.formatted(.iso8601.time(includingFractionalSeconds: true)),
+                "verifiedHostId": host, "verifiedAt": date.ISO8601Format(.iso8601(includingFractionalSeconds: true)),
             ]
             if failed { values["verifyError"] = "failed" }
             try JSONEncoder().encode(values).write(to: url)
         }
+        try await Task.sleep(for: .milliseconds(5))
         try verify(backup)
         try verify(sound)
         #expect(remove() == nil)

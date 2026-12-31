@@ -114,20 +114,23 @@ enum FolderCopy {
     /// Empties a volume a copy was cut short on.
     static func empty(_ root: URL) throws {
         for name in try FileManager.default.contentsOfDirectory(atPath: root.path) where !macOSOwn.contains(name) {
-            let entry = root.appending(path: name)
-            try walk(entry) { path, found, isLeaving in
-                guard !isLeaving else { return }
-                // The copy keeps locks, read-only folders and "deny delete" rules, and each would stop its removal.
-                let full = place(path, in: entry)
-                if found.st_flags != 0 { _ = lchflags(full, 0) }
-                if let none = acl_init(1) {
-                    _ = acl_set_link_np(full, ACL_TYPE_EXTENDED, none)
-                    acl_free(UnsafeMutableRawPointer(none))
-                }
-                if found.st_mode & S_IFMT == S_IFDIR { _ = chmod(full, 0o700) }
-            }
-            try FileManager.default.removeItem(at: entry)
+            try removeTree(root.appending(path: name))
         }
+    }
+
+    static func removeTree(_ entry: URL) throws {
+        try walk(entry) { path, found, isLeaving in
+            guard !isLeaving else { return }
+            // The copy keeps locks, read-only folders and "deny delete" rules, and each would stop its removal.
+            let full = place(path, in: entry)
+            if found.st_flags != 0 { _ = lchflags(full, 0) }
+            if let none = acl_init(1) {
+                _ = acl_set_link_np(full, ACL_TYPE_EXTENDED, none)
+                acl_free(UnsafeMutableRawPointer(none))
+            }
+            if found.st_mode & S_IFMT == S_IFDIR { _ = chmod(full, 0o700) }
+        }
+        try FileManager.default.removeItem(at: entry)
     }
 
     static func look(_ root: URL) throws -> [String: Look] {

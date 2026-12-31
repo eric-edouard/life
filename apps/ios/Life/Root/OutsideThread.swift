@@ -727,7 +727,7 @@ private struct ModalLevel: ViewModifier {
             VoiceLanguageSheet(languages: languages) { door.closeModal(from: level) }
         case .settingDetail(let detail): SettingDetailSheet(detail: detail) { door.closeModal(from: level) }
         case .computerSleepNow(let slept): ComputerSleepSheet(slept: slept) { door.closeModal(from: level) }
-        case .computerEncryption: EncryptionSheet { door.closeModal(from: level) }
+        case .computerEncryption: EncryptionSheet(life: life) { door.closeModal(from: level) }
         case .computerBackup: BackupSheet { door.closeModal(from: level) }
         case .computerUnlock: UnlockSheet { door.closeModal(from: level) }
         case .computerSpeechModels: SpeechModelsSheet { door.closeModal(from: level) }

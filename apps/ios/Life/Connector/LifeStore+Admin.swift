@@ -6,6 +6,12 @@ import MacLink
 import UIKit
 
 extension LifeStore {
+    func changeEncryption(password: String?, deleteOriginal: Int64?, for target: PairingTarget) async throws
+        -> EncryptionAnswer
+    {
+        try await api.changeEncryption(password: password, deleteOriginal: deleteOriginal, for: target)
+    }
+
     /// Whether this phone keeps the paired computer's password (attributes alone, no Face ID).
     var isMacPasswordKept: Bool { pairedComputer.map(macPassword.isKept) ?? false }
 
