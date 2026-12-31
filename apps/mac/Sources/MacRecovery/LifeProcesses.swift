@@ -119,6 +119,34 @@ public enum LifeProcesses {
         return process.terminationStatus
     }
 
+    /// Runs `diskutil` with these arguments and the key on its input, never in an argument.
+    /// Ended after 30 seconds, where an open takes about two: a disk that never answers must not hold Life's start.
+    static func diskutil(_ arguments: [String], _ input: String?) -> (code: Int32, out: Data) {
+        let process = Process()
+        process.executableURL = URL(filePath: "/usr/sbin/diskutil")
+        process.arguments = arguments
+        let out = Pipe()
+        let stdin = Pipe()
+        process.standardOutput = out
+        process.standardError = FileHandle.nullDevice
+        process.standardInput = stdin
+        do { try process.run() } catch {
+            HelperRead.log(error)
+            return (-1, Data())
+        }
+        let limit = DispatchWorkItem { kill(process.processIdentifier, SIGKILL) }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 30, execute: limit)
+        defer { limit.cancel() }
+        _ = fcntl(stdin.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+        do {
+            if let input { try stdin.fileHandleForWriting.write(contentsOf: Data(input.utf8)) }
+            try stdin.fileHandleForWriting.close()
+        } catch { HelperRead.log(error) }
+        let bytes = out.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return (process.terminationStatus, bytes)
+    }
+
     static func launchAgents(prefix: String) -> [URL] {
         do {
             return try FileManager.default.contentsOfDirectory(at: agents, includingPropertiesForKeys: nil)

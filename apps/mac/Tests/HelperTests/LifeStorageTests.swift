@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import os
 
 @testable import MacRecovery
 
@@ -9,31 +10,50 @@ internal struct LifeStorageTests {
     private let uuid = "5F1C0E1A-0000-4000-8000-000000000001"
 
     /// A `diskutil` that remembers what it was asked, and a volume that opens with one key.
-    private final class Disk: @unchecked Sendable {
-        var place: String?
-        var isUnlocked = false
-        var asked: [[String]] = []
+    private final class Disk: Sendable {
+        private struct State: Sendable {
+            var place: String?
+            var isUnlocked = false
+            var asked: [[String]] = []
+        }
+
+        private let state = OSAllocatedUnfairLock(initialState: State())
         let key: String
+
+        var place: String? {
+            get { state.withLock { $0.place } }
+            set { state.withLock { $0.place = newValue } }
+        }
+
+        var isUnlocked: Bool {
+            get { state.withLock { $0.isUnlocked } }
+            set { state.withLock { $0.isUnlocked = newValue } }
+        }
+
+        var asked: [[String]] { state.withLock { $0.asked } }
+
         init(key: String) { self.key = key }
 
         func run(_ arguments: [String], _ input: String?) -> (code: Int32, out: Data) {
-            asked.append(arguments)
-            switch arguments[0] {
-            case "info":
-                let info = ["MountPoint": place ?? ""]
-                // A dictionary of strings always has a plist form.
-                let bytes = try? PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
-                return (0, bytes ?? Data())
-            case "unmount": place = nil
-            case "mount":
-                guard isUnlocked else { return (1, Data()) }
-                place = arguments[2]
-            default:
-                guard !isUnlocked, input == key else { return (1, Data()) }
-                isUnlocked = true
-                place = arguments[5]
+            state.withLock { state in
+                state.asked.append(arguments)
+                switch arguments[0] {
+                case "info":
+                    let info = ["MountPoint": state.place ?? ""]
+                    // A dictionary of strings always has a plist form.
+                    let bytes = try? PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+                    return (0, bytes ?? Data())
+                case "unmount": state.place = nil
+                case "mount":
+                    guard state.isUnlocked else { return (1, Data()) }
+                    state.place = arguments[2]
+                default:
+                    guard !state.isUnlocked, input == key else { return (1, Data()) }
+                    state.isUnlocked = true
+                    state.place = arguments[5]
+                }
+                return (0, Data())
             }
-            return (0, Data())
         }
     }
 
