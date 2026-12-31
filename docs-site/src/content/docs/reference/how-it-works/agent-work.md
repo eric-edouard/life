@@ -31,6 +31,8 @@ code:
   - apps/server/src/events/event-channels.ts
   - apps/server/src/events/wait-filters.ts
   - apps/server/src/records/registered-agent.ts
+  - apps/server/src/host/commands/browser-command.ts
+  - apps/server/src/host/platform/browser-sessions.ts
   - apps/server/src/host/platform/project-tools.ts
   - scripts/packaging/project-tools/package.json
   - apps/server/src/agent-service/peer-inbox.ts

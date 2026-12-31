@@ -9,6 +9,7 @@ code:
   - apps/ios/LifeWire/Sources/LifeWire/Models/OwnerRequestNotification.swift
   - apps/ios/NotificationService/NotificationService.swift
   - apps/ios/NotificationContent/NotificationChatMessageView.swift
+  - apps/ios/Shared/ChatNotificationPicture.swift
   - apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/SystemChatNotices.kt
   - apps/ios/Widgets/LifeActivityWidget.swift
   - apps/push-relay/WIRE.md
@@ -20,6 +21,7 @@ code:
   - apps/server/src/agent-service/store/thread-push-queue.ts
   - apps/server/src/core/push-id.ts
   - apps/server/src/host/http/live-activity-routes.ts
+  - apps/server/src/host/http/notification-sound-routes.ts
   - apps/server/src/host/http/tools/owner-request-tools.ts
   - apps/server/src/host/messaging/message-notify.ts
   - apps/server/src/host/messaging/chat-notification-read.ts
@@ -82,7 +84,7 @@ On iPhone, Live Activities for requests the owner started via “Hey Life” or 
 
    A draft is never shortened by Life, because the owner may approve it from the notification. The notification remembers the version it showed. If the draft changed since, its Send button is refused.
 
-   iOS stores the visible text with the notification until it is removed. For a draft to a chat, Life adds only ids and a digest to it, and reads the request again when the owner taps. See [Draft approval and sending](approved-send.md).
+   iOS stores the visible text with the notification until it is removed. For a draft to a chat, Life adds only ids and a digest to it, and reads the request again when the owner taps. A chat message notification shows the chat's picture in front, from the phone's copy or fetched over the encrypted link and not kept by Life, with an opaque chat id and nothing donated to Siri. Custom notification sounds are also fetched over the encrypted link (`GET /notification-sounds/<id>`) and applied on the phone; the push payload still names only the default sound, so the push relay, Apple and Google never see the chosen sound. See [Draft approval and sending](approved-send.md).
 
 9. **Notification dismissal** (Phone): Sends a silent push with the same opaque ID to clear the notification once answered elsewhere.
 

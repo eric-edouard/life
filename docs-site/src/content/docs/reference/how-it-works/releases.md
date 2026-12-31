@@ -67,7 +67,7 @@ The limits: Windows packages are not signed. A Mac file can be published by hand
 
    A public version ends in .0, such as v1.2.0. The first job checks that the tag points to a verified production commit and contains the exact notes and the line "Independent privacy audit: safe".
 
-   The protected jobs of a tag wait for approval. This keeps a new tag from reaching the signing keys without a person's decision. The job also selects which of Mac and Windows changed.
+   The protected jobs of a tag wait for approval. This keeps a new tag from reaching the signing keys without a person's decision. A release can ship all platforms, the computer apps alone, or the mobile apps alone, and the job selects which of Mac and Windows changed.
 
 5. **Mac build on GitHub** (GitHub): Builds the Mac app on a GitHub computer from the tagged commit, with pinned versions of build actions.
 
@@ -97,7 +97,7 @@ The limits: Windows packages are not signed. A Mac file can be published by hand
 
 9. **Public GitHub release** (GitHub): Publishes the downloads, update feeds and approved notes together after every selected build passed.
 
-   If only one computer platform changed, the other one's last files are copied from the previous release after their checksums are verified. Their original attestations still apply.
+   If a computer platform did not change (including in a mobile-only release), its last files are copied from the previous release after their checksums are verified, and their original attestations still apply. When a release leaves the Android app unchanged, it marks it so phones look back to the last release with an APK.
 
    A Mac release can also be published by hand on the maintainer's decision, after the same Mac checks. Its app is signed and notarized, but it has no GitHub attestation.
 

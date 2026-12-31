@@ -4,6 +4,7 @@ description: Adding plain-language rules for Life, which effects code enforces, 
 code:
   - apps/server/src/memory/matters/instructions.ts
   - apps/server/src/memory/matters/apply-instruction.ts
+  - apps/server/src/memory/matters/approvals-preference.ts
   - apps/server/src/memory/matters/interruption-level.ts
   - apps/server/src/host/http/tools/instruction-tools.ts
   - apps/server/src/memory/observer/learn-skills-writer.ts

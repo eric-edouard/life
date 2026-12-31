@@ -82,6 +82,7 @@ More controls live under **Alerts and wording**.
 | --- | --- |
 | **Interruptions** | Minimum importance needed for Life to notify you |
 | **Message notifications** | Which connected messaging apps notify you directly, and the **Group chats** default (**All**, **Quiet**, **Off**) |
+| **Sounds** | Sound played for each kind of notification, person, chat or messaging app |
 | **Low battery alert** | Pendant battery percentage that triggers a warning |
 | **Full storage alert** | Pendant storage percentage that triggers a warning |
 | **Upload reminder** | Minutes before reminding you to open Life to upload |

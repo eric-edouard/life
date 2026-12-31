@@ -21,6 +21,8 @@ Life writes a draft for one chat or email thread. You approve the exact version 
 2. Check the recipient and the text. Tap the pencil to edit it, the sparkle to ask Life for a change, or the trash to discard it.
 3. Tap **Send**.
 
+While a chat draft waits, the message field still sends your own message and removes the waiting draft once yours sends. Tapping the pencil or sparkle switches the field into draft-editing mode, where nothing you type goes directly to the person.
+
 ## Send outcomes
 
 <!-- visual: send-cases -->

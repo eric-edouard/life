@@ -42,7 +42,7 @@ Open **Settings**, **Security** and choose under **Whose voice counts**:
 | **Me saying “Hey Life”** (default) | Confirms your voice said "Hey Life" and removes speech confirmed as someone else. If any remaining word is unsure, outgoing messages wait for **Send** |
 | **Only my voice, every word** | Every word must be in at least 1.5 seconds of clear speech confirmed as yours. Unsure or shorter speech is refused |
 
-Follow-ups without a new "Hey Life" use the stricter every-word check.
+Follow-ups without a new "Hey Life" use the stricter every-word check. If Life refuses a "Hey Life" request because it could not confirm your voice, tapping **That was me** on that notice teaches that clip as your voice and runs the refused request once. Other speakers' words, deleted words and words already asked stay out.
 
 ## Dictate in a field
 

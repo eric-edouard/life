@@ -11,6 +11,8 @@ code:
   - apps/server/src/agent-service/registered-agent-tools/turn-refusal.ts
   - apps/server/src/agent-service/owner-requests/spending-stop.ts
   - apps/server/src/host/owner-requests/send-on-his-ask.ts
+  - apps/server/src/memory/matters/approvals-preference.ts
+  - prompts/approvals-preference.v1.md
 ---
 
 An agent can read your memory, search the web, write drafts and run programs on your computer without asking. It needs your approval to send a message through Life, unlock your Mac or sign in to a website.
@@ -75,7 +77,7 @@ If you tell Ask Life to send a message, that counts as approval. See [Approve an
 
 - Life treats a connected assistant, such as ChatGPT or Claude, as you. It can start agents with full access, approve drafts and change most settings (it cannot turn a plugin on or widen a plugin's allowed chats). For memory deletions, it can preview and ask, and you confirm the card in the Life app on your phone or Mac within 10 minutes. Life cannot check that you asked for its other actions. A malicious text in that chat could make the assistant do any of them.
 - When Life asks for Face ID, it trusts the app's report that the check passed.
-- When you sign an agent in to a website, Life keeps it on that site for up to 30 minutes. The site can still load content from other places.
+- When you sign an agent in to a website, Life keeps it on that site for up to 30 minutes. The site can still load content from other places. If you turned on **Stay signed in on your computer**, any agent with full access can read that site again later without asking until you sign out.
 - If you saved your Mac password for unlocking, malware running as you could capture it at the next unlock.
 
 Next: [Remote access and public links](remote-access-and-public-links.md).

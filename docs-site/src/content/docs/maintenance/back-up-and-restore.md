@@ -26,7 +26,7 @@ Without the recovery key, a backup cannot be opened.
 
 | Backed up (encrypted) | Left out |
 | --- | --- |
-| Memory, people, matters and local version history | Sign-in secrets, connection tokens, AI keys and plugin secrets |
+| Memory, people, matters and local version history | Sign-in secrets, kept website sign-ins, connection tokens, AI keys and plugin secrets |
 | Message archive, saved screen words and attachments | Running agents' state and AI sign-ins |
 | In a separate voice backup, the voice archive, transcripts, voiceprints and available recordings | Rebuilt caches, search indexes and temporary files |
 | Settings, agent notes and project work folders | Inside project folders: `.git`, `.env*`, `node_modules` and `.cache` |
