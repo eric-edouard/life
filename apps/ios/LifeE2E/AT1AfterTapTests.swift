@@ -146,7 +146,11 @@ import XCTest
         letSlowAnswersLand()
         vanishes(back, "the page goes back after the answer", within: 10)
 
-        openCard(Self.plainRef)
+        // By its row, as he does: a link may start the app afresh, and the answer it keeps would be gone.
+        let row = element(AID.askRow(Self.plainRef))
+        appears(row, "the answered card's row")
+        poll("the row, under his finger") { row.isHittable }
+        row.tap()
         appears(back, "the answered card, opened again")
         // Three times the second the page waits after an answer.
         Thread.sleep(forTimeInterval: 3)
