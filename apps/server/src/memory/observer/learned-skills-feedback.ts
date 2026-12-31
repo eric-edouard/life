@@ -20,12 +20,12 @@ import {
   readLatestChangedMatters,
   readMatterWithEvents,
 } from "../matters/matter-index-reads";
-import { readSentRefsOf } from "../owner-requests/owner-request-after-answer";
 import {
   readAgentCardIdsTouchedSince,
   readRequestClosureEvents,
 } from "../owner-requests/owner-request-store";
 import type { SubmittedRequestForOwner } from "../owner-requests/submitted-request-events";
+import { readSentRefsOf } from "../owner-requests/submitted-request-events";
 import {
   CARD_FOLD,
   cardActsOf,
