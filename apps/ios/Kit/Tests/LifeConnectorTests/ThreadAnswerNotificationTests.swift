@@ -11,19 +11,30 @@ private let question = """
     """
 
 /// Entry 50 as Life reads it for its push: `answer` its own, or shared from entry 49 (`holder`).
-private func read(answer: String?, error: String? = nil, holder: String? = nil) throws -> ThreadRead {
+private func read(
+    answer: String?, error: String? = nil, holder: String? = nil, sound: String? = nil
+) throws -> ThreadRead {
     func entry(_ id: Int, _ answer: String?, _ error: String? = nil, replyEntry: Int? = nil) -> [String: Any] {
         [
             "kind": "entry", "id": id, "at": "2026-12-16T10:00:00Z", "words": "Plan my Saturday",
             "answer": answer ?? NSNull(), "answeredAt": "2026-12-16T10:00:05Z", "error": error ?? NSNull(),
             "follows": NSNull(), "handed": [Any](), "reactions": [Any](), "refs": [Any](),
-            "replyEntry": replyEntry ?? NSNull(),
+            "replyEntry": replyEntry ?? NSNull(), "sound": sound ?? NSNull(),
         ]
     }
     let items =
         [entry(50, answer, error, replyEntry: holder == nil ? nil : 49)] + (holder.map { [entry(49, $0)] } ?? [])
     let page = try JSONSerialization.data(withJSONObject: ["matchedEntryId": 50, "items": items])
     return try ThreadRead.parsed(try #require(String(bytes: page, encoding: .utf8)))
+}
+
+@Test func anAnswerPlaysItsOwnSoundAndAFailureNone() throws {
+    let sound = "snd_0123456789abcdef"
+    func played(_ read: ThreadRead) -> String? { ThreadNotification.of(kind: "thread.answered", read: read)?.sound }
+    #expect(played(try read(answer: "Booked.", sound: sound)) == sound)
+    #expect(played(try read(answer: nil, holder: "Booked.", sound: sound)) == sound)
+    #expect(played(try read(answer: "Booked.")) == nil)
+    #expect(played(try read(answer: nil, error: "The site was down.", sound: sound)) == nil)
 }
 
 private func kept(_ answer: String) throws -> String? {

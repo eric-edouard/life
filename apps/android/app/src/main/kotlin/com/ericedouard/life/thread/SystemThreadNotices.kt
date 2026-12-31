@@ -66,7 +66,7 @@ class SystemThreadNotices(
         val notification = builder(
             isReminder = reminder != null,
             isAlarm = news.isAlarm,
-            sound = if (alerts) sounds?.soundOf(reminder?.sound, if (reminder == null) news.kind else NotificationSounds.REMINDER) else null,
+            sound = if (alerts) sounds?.soundOf(if (reminder == null) news.sound else reminder.sound, if (reminder == null) news.kind else NotificationSounds.REMINDER) else null,
             openLink = if (news.startsLiveVoice && news.entryId != null) "life://open?screen=entry/${news.entryId}" else ScreenLink.THREAD_LINK,
         )
             .setContentTitle(title)

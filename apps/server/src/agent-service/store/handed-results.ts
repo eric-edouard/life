@@ -27,11 +27,12 @@ import {
 import { currentSubjectOf } from "../../agent-service-reads/requested-work";
 import { clock } from "../../core/clock";
 import { parseJsonWith } from "../../core/json";
+import type { NotificationSound } from "../../core/notification-sound";
 import { ASK_TOLD, WORK_REPORTED } from "../../events/events";
 import { isPending } from "../../memory/owner-requests/draft-contest";
 import { readOpenSubmittedRequestsWithClosure } from "../../memory/owner-requests/submitted-requests";
 import { queue, runWrite, saveCursor } from "./agent-service-writes";
-import { oweThreadPush } from "./thread-push-queue";
+import { keepEntrySound, oweThreadPush } from "./thread-push-queue";
 import { insertLateReplyEntry } from "./thread-writes";
 
 // The result owed on work handed on from his thread: delivered once, to the conversation it came from or to the one
@@ -180,7 +181,7 @@ export interface DeliveredTo {
 /**
  * Delivers `text` for every handed ask `assignment` still owes (of `asks` alone, when named), once to each place it is owed: to every assignment
  * one reports to while that one can take it, and for the rest as one reply following the first of them, with a
- * notification owed unless `isQuiet`, without a sound when `isSoundless`. `openCards`, said by every caller: when they `stay`, the result one of them brings (`cardOfResult`) stays
+ * notification owed unless `isQuiet`, playing `sound` or, when `isSoundless`, nothing. `openCards`, said by every caller: when they `stay`, the result one of them brings (`cardOfResult`) stays
  * owed, with that card and the words kept, so exactly one of the two notifies him (`settleCardResults`).
  * Undefined when nothing was owed or written.
  */
@@ -195,6 +196,7 @@ export function deliverHandedWork(
     isSoundless,
     openCards,
     refs,
+    sound,
     text,
   }: {
     asks?: readonly string[] | undefined;
@@ -204,6 +206,7 @@ export function deliverHandedWork(
     isSoundless?: true | undefined;
     openCards: OpenCards;
     refs: readonly string[];
+    sound?: NotificationSound | undefined;
     text: string;
   }
 ): DeliveredTo | undefined {
@@ -297,6 +300,7 @@ export function deliverHandedWork(
           refs,
         });
   if (reply !== null) {
+    keepEntrySound(db, reply, sound);
     for (const { entry, record } of toHim) {
       saveRecord(db, { entry, record: { ...record, deliveredAt: at } });
     }
@@ -320,7 +324,7 @@ export function deliverHandedWork(
 /**
  * Posts a follow-up or recurring update to his thread on an owner-handed assignment whose initial ask was already
  * answered: requires a live (non-deleted) origin entry for the current subject, never reopens `deliveredAt`, and always
- * notifies him, without a sound when `isSoundless`. Returns the new entry id, or `null` when no live origin entry exists.
+ * notifies him, playing `sound` or, when `isSoundless`, nothing. Returns the new entry id, or `null` when no live origin entry exists.
  */
 export function postHandedThreadUpdate(
   db: Database,
@@ -329,11 +333,13 @@ export function postHandedThreadUpdate(
     asks,
     isSoundless,
     refs,
+    sound,
     text,
   }: {
     asks?: readonly string[] | undefined;
     isSoundless?: true | undefined;
     refs: readonly string[];
+    sound?: NotificationSound | undefined;
     text: string;
   }
 ): { reply: number } | { unknownAsk: string } | null {
@@ -365,6 +371,7 @@ export function postHandedThreadUpdate(
       refs,
     });
     if (reply !== null) {
+      keepEntrySound(db, reply, sound);
       oweThreadPush(db, "thread.answered", reply, clock(), undefined, {
         isSoundless,
         unsolicited: true,

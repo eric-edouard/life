@@ -727,7 +727,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   Include `{original}` to keep the usual text inside a custom line. Remove a field to restore its default.
   The paired iPhone applies the wording after reading settings. Requests keep their actual question or draft.
   A custom draft title follows the recipient’s name. Requests without previews have separate fallback wording. If iOS skips the extension, the generic Apple alert still appears.
-- A notification plays its own sound (a card's or reminder's), else its chat's, person's, network's or kind's (`phone.notificationSounds`), else the device's
+- A notification plays its own sound (a card's, a reminder's or one answer's), else its chat's, person's, network's or kind's (`phone.notificationSounds`), else the device's
   default. The owner asks Life for one in words, or picks one in Settings → Interruptions → Sounds (each kind, each messaging app, then who has their own; a tap plays it)
   or on the Sound row of a chat's info. "New sound" there opens an ask in his words. A silent notification stays silent, and a sound the phone can't get within 4 seconds
   (2 on Android) gives way to the default.
