@@ -673,6 +673,8 @@ export function updateLoopOf(
     const mine = { asset, cancel };
     ahead = mine;
     const isStillWanted = () => ahead === mine;
+    const mayStillStart = () =>
+      !downloading && offer?.state === "available" && isAheadOn();
     void (async () => {
       let run: Promise<void> | undefined;
       try {
@@ -681,12 +683,7 @@ export function updateLoopOf(
           return;
         }
         // Windows takes a while to say, and an accept never waits for it: his own download may be running, or done.
-        if (
-          !isAllowed ||
-          downloading ||
-          offer?.state !== "available" ||
-          !isAheadOn()
-        ) {
+        if (!isAllowed || !mayStillStart()) {
           ahead = undefined;
           aheadRestsUntil = isAllowed ? 0 : realTime() + AHEAD_REST_MS;
           return;

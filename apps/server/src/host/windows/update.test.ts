@@ -1035,7 +1035,7 @@ const aheadLoop = () => {
   };
   let arrive = Promise.withResolvers<string>();
   const loop = updateLoopOf(
-    { isIdle: () => true, quit: async (handoff) => await handoff() },
+    { isIdle: () => true, quit: (handoff) => void handoff() },
     {
       ahead: {
         enabled: () => now.isAheadOn,
@@ -1158,25 +1158,30 @@ test("windows-update-ahead: an accept never waits for Windows to say what the ne
   expect(loop.seen.handedOver).toEqual(["one.nupkg"]);
 });
 
-test("windows-update-ahead: a late word on the network starts nothing once his own try ended or the switch is off", async () => {
-  for (const isAccepted of [true, false]) {
-    const loop = aheadLoop();
-    const cost = Promise.withResolvers<boolean>();
-    loop.now.isFree = cost.promise;
-    await loop.look();
-    if (isAccepted) {
-      const accepted = loop.accept("0.2.0");
-      await Bun.sleep(5);
-      loop.fail();
-      await accepted;
-      expect(loop.trayUpdate()?.state).toBe("error");
-    } else {
-      loop.now.isAheadOn = false;
-    }
-    cost.resolve(true);
-    await Bun.sleep(5);
-    expect(loop.seen.downloads).toEqual(isAccepted ? ["0.2.0"] : []);
-  }
+test("windows-update-ahead: a late word on the network starts nothing once his own try ended", async () => {
+  const loop = aheadLoop();
+  const cost = Promise.withResolvers<boolean>();
+  loop.now.isFree = cost.promise;
+  await loop.look();
+  const accepted = loop.accept("0.2.0");
+  await Bun.sleep(5);
+  loop.fail();
+  await accepted;
+  expect(loop.trayUpdate()?.state).toBe("error");
+  cost.resolve(true);
+  await Bun.sleep(5);
+  expect(loop.seen.downloads).toEqual(["0.2.0"]);
+});
+
+test("windows-update-ahead: a late word on the network starts nothing once the switch is off", async () => {
+  const loop = aheadLoop();
+  const cost = Promise.withResolvers<boolean>();
+  loop.now.isFree = cost.promise;
+  await loop.look();
+  loop.now.isAheadOn = false;
+  cost.resolve(true);
+  await Bun.sleep(5);
+  expect(loop.seen.downloads).toEqual([]);
 });
 
 test("windows-update-ahead: a limited network waits, and switching off or a newer release removes the package", async () => {
