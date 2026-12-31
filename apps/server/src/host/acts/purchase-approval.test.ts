@@ -10,9 +10,11 @@ import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-reques
 import { withdrawAnswer } from "../../memory/owner-requests/owner-request-after-answer";
 import * as attempts from "../../memory/owner-requests/purchase-attempts";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
+import { expectWire } from "../../test-data/connector/wire-fixture";
 import * as link from "../connector/mac-link";
 import type { Admitted } from "../http/auth";
 import { purchaseRoutes } from "../http/purchase-routes";
+import { readLifeConversation } from "../life-thread/life-thread";
 import { readOpenRequestForOwner } from "../open-requests/open-requests";
 import * as browsers from "../platform/browser-sessions";
 import * as cardFields from "../platform/card-field";
@@ -273,6 +275,13 @@ test("a purchase requires its worker, current version, full power, phone, link a
   expect(filled).toBe(1);
   expect(clicks).toBe(1);
   expect(attempts.readPurchases().get(browser)?.outcome).toBe("paid");
+  const page = await readLifeConversation({ isHisPhone: true });
+  if (!("items" in page)) throw new Error("Missing purchase in thread");
+  const item = page.items.find((i) => "ref" in i && i.ref === ref);
+  expect(item).toMatchObject({
+    requestForOwner: { purchaseResult: { outcome: "paid" } },
+  });
+  expectWire("read_life_conversation_purchase", item, true);
   await expect(withdrawAnswer(ref)).rejects.toThrow();
   const disk = readFileSync(OWNER_REQUESTS, "utf8");
   for (const { value } of parts)

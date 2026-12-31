@@ -1,0 +1,122 @@
+{
+  "at": "2026-11-18T10:00:00.000Z",
+  "isOpen": false,
+  "kind": "ask",
+  "later": null,
+  "ref": "dec_000000000001",
+  "requestForOwner": {
+    "said": null,
+    "since": null,
+    "about": [],
+    "agent": null,
+    "asker": "planner",
+    "at": "2026-11-18T10:00:00.000Z",
+    "blockedBy": null,
+    "cardVersion": "0000000000000001",
+    "clips": [],
+    "context": "Delivery included.",
+    "deadline": "2026-11-18T10:00:00.000Z",
+    "draft": null,
+    "goal": null,
+    "group": "agent question",
+    "isPlan": false,
+    "kind": "agent question",
+    "likelyPeople": [],
+    "links": [],
+    "onMatters": [],
+    "onSilence": null,
+    "ask": "Buy one pencil",
+    "changed": null,
+    "doneSeen": null,
+    "doneSeenBy": "tap",
+    "edits": null,
+    "gathered": null,
+    "needs": [
+      {
+        "amount": 1230,
+        "currency": "EUR",
+        "browser": "web_1111111111111111",
+        "kind": "purchase",
+        "item": "Pencil",
+        "quantity": "Qty 1",
+        "row": "0-2",
+        "total": "EUR 12.30",
+        "button": "0-1",
+        "checkout": {
+          "seller": "shop.example",
+          "address": "https://shop.example/cart",
+          "amounts": ["EUR 12.30"],
+          "button": "Pay",
+          "picture": "YWJj",
+          "document": 1,
+          "path": "//button",
+          "rowPath": "//li",
+          "orderLine": "Pencil Qty 1"
+        },
+        "line": "Pencil · Qty 1 · shop.example · EUR 12.30"
+      }
+    ],
+    "notSent": null,
+    "options": [
+      {
+        "id": "pay",
+        "label": "Pay",
+        "pays": true,
+        "takes": null
+      },
+      {
+        "id": "no",
+        "label": "No",
+        "takes": null
+      },
+      {
+        "icon": "drop",
+        "id": "drop",
+        "label": "Drop",
+        "plainNo": true,
+        "takes": null
+      }
+    ],
+    "plan": null,
+    "recommended": null,
+    "replaces": null,
+    "revised": null,
+    "revision": null,
+    "visual": null,
+    "question": "Buy one pencil?",
+    "ref": "dec_000000000001",
+    "ridesOn": {
+      "matterIds": [],
+      "matters": 0,
+      "observations": 0,
+      "pages": 0
+    },
+    "subject": null,
+    "title": "One pencil",
+    "confirm": [],
+    "networkIdentity": null,
+    "lifeLinks": [],
+    "added": null,
+    "purchaseResult": {
+      "at": "2026-11-18T10:00:00.000Z",
+      "id": "dec_000000000001",
+      "kind": "purchase-result",
+      "outcome": "paid",
+      "schemaVersion": 3
+    },
+    "ran": null,
+    "answer": {
+      "at": "2026-11-18T10:00:00.000Z",
+      "note": null,
+      "options": ["pay"]
+    },
+    "rate": {
+      "mark": null
+    },
+    "sent": null,
+    "undo": null,
+    "withdrawn": null
+  },
+  "state": "settled",
+  "timeZone": "Africa/Lagos"
+}
