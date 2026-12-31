@@ -1497,8 +1497,8 @@ import Testing
         let wrappedNoSpace = NSError(
             domain: SUSparkleErrorDomain, code: 2001,
             userInfo: [NSUnderlyingErrorKey: NSError(domain: NSPOSIXErrorDomain, code: Int(ENOSPC))])
-        #expect(UpdateSession.failureReason(for: sigErr) == "unknown")
-        #expect(UpdateSession.failureReason(for: unarchiveErr) == "unknown")
+        #expect(UpdateSession.failureReason(for: sigErr) == "signature")
+        #expect(UpdateSession.failureReason(for: unarchiveErr) == "unpack")
         #expect(UpdateSession.failureReason(for: downloadErr) == "download")
         #expect(UpdateSession.failureReason(for: appcastErr) == "download")
         #expect(UpdateSession.failureReason(for: authErr) == "permission")
