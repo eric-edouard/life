@@ -446,12 +446,23 @@ internal struct StorageConversionTests {
         try verify(sound)
         #expect(remove() == nil)
         move.recordOpening(boot: boot)
+        let proof = try Data(contentsOf: file)
+        let values = try #require(JSONSerialization.jsonObject(with: proof) as? [String: Any])
+        for (field, bad) in [("uuid", UUID().uuidString), ("name", "Other"), ("inode", "0"), ("boot", boot)] {
+            var changed = values
+            changed[field] = bad
+            try JSONSerialization.data(withJSONObject: changed).write(to: file)
+            #expect(remove() == nil)
+        }
+        try proof.write(to: file)
         #expect(move.deleteOriginal(swappedAt: saved.swappedAt, hasVoice: true, boot: saved.boot) == nil)
         #expect(move.deleteOriginal(swappedAt: 0, hasVoice: true, boot: boot) == nil)
         for url in [backup, sound] {
             try verify(url, host: "elsewhere")
             #expect(remove() == nil)
             try verify(url, failed: true)
+            #expect(remove() == nil)
+            try verify(url, date: .distantFuture)
             #expect(remove() == nil)
             try verify(url, date: .distantPast)
             #expect(remove() == nil)

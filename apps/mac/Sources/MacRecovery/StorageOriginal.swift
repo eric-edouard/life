@@ -81,7 +81,7 @@ extension StorageConversion {
             !hasVoice || checked("voice/voice-backup.json", after: swappedAt),
             !isUnfinished, !machine.isUpdating(), saved.name == original.lastPathComponent, saved.inode == inode
         else { return nil }
-        do { try FolderCopy.removeTree(original) } catch { return nil }
+        do { try FolderCopy.removeTree(original, original: true) } catch { return nil }
         Files.remove(receipt)
         return max(0, machine.free(storage.control) - before)
     }

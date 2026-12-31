@@ -65,16 +65,7 @@ export function readEncryption() {
     return readStorageEncryptionStatus(readStorageEncryptionEligibility());
   const mac = true;
   const failure = controlRecord<Failure>("conversion-failed");
-  const pending = controlRecord<{ id: string; at: number; swappedAt?: number }>(
-    "request"
-  );
-  if (
-    existsSync(join(STORAGE_CONTROL_DIR, "conversion.json")) ||
-    (pending &&
-      pending.swappedAt === undefined &&
-      pending.id !== failure?.id &&
-      realTime() - pending.at < 15_000)
-  )
+  if (existsSync(join(STORAGE_CONTROL_DIR, "conversion.json")))
     return { mac, state: "encrypting" as const };
   const volume = controlRecord<{ uuid: string }>("volume");
   if (volume) {
