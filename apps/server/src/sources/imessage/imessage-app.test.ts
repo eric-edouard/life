@@ -210,6 +210,9 @@ test("a first iMessage: only a full number or a lower-case address opens, it goe
   ]) {
     expect(await p.opens?.(no)).toBeUndefined();
   }
+  // An old thread by SMS alone would take it by SMS: it opens nothing. One that is iMessage too opens.
+  expect(await p.opens?.("+15550101")).toBeUndefined();
+  expect(await p.opens?.("+15550100")).toBe("+15550100");
   const file = join(f.dir, "plan.pdf");
   writeFileSync(file, "pdf");
   expect(

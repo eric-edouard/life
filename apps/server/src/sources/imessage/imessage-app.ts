@@ -117,6 +117,17 @@ export function messagesApp({
           )
           .get(chat)?.guid
     );
+  /** Whether Messages holds `chat` and none of it is iMessage. */
+  const isSmsOnly = (chat: string): boolean =>
+    read(
+      (db) =>
+        db
+          .query<{ sms: number }, [string]>(
+            `select count(*) > 0 and sum(service_name = 'iMessage') = 0 as sms from chat
+              where chat_identifier = ? and guid is not null`
+          )
+          .get(chat)?.sms === 1
+    );
   /** `onShown` hears its row's guid once, as Messages writes it, before it is sent. */
   /** The message of mine in chat `guid` (or in the one Messages makes for a new handle), since `from`, that carries `text` or a file named `name`: waited for until Messages marks it sent (or reports an error). */
   const confirmed = async (
@@ -302,7 +313,11 @@ export function messagesApp({
         text
       );
     },
-    opens: (chat) => Promise.resolve(isNewChatHandle(chat) ? chat : undefined),
+    // A handle whose only chat is SMS opens nothing: its send would go into that chat, by SMS.
+    opens: (chat) =>
+      Promise.resolve(
+        isNewChatHandle(chat) && !isSmsOnly(chat) ? chat : undefined
+      ),
     opensHint:
       "a new person's number as +<digits> with its country code, or their Apple Account's email address (a new group can't be opened)",
     markRead: (chat) => markChatRead(targetOf(chat, "").guid, DONE),
