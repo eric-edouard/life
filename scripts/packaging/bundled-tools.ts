@@ -446,7 +446,7 @@ const OPUS_CONFIGURE = [
 const FFMPEG_CONFIGURE = [
   ...["./configure", "--disable-autodetect", "--disable-network"],
   ...["--disable-doc", "--disable-debug", "--disable-ffplay"],
-  ...["--disable-ffprobe", "--disable-x86asm", "--pkg-config=false"],
+  ...["--disable-ffprobe", "--disable-x86asm"],
   ...["--enable-libopus", "--enable-videotoolbox", "--enable-zlib"],
 ];
 
@@ -487,10 +487,18 @@ export async function bundleFfmpeg(tools: string, cache: string, sign: Sign) {
       ]);
     }
     await make(opus, [...OPUS_CONFIGURE, `--prefix=${installed}`], "install");
+    // ffmpeg finds Opus only through pkg-config, which a Mac has not: this one answers for the Opus just built.
+    const pkgConfig = join(partial, "pkg-config");
+    await writeFile(
+      pkgConfig,
+      '#!/bin/sh\n[ "$1" != --libs ] || echo "-lopus -lm"\n',
+      { mode: 0o755 }
+    );
     await make(
       src,
       [
         ...FFMPEG_CONFIGURE,
+        `--pkg-config=${pkgConfig}`,
         `--extra-cflags=-I${join(installed, "include")} -I${join(installed, "include", "opus")}`,
         `--extra-ldflags=-L${join(installed, "lib")}`,
       ],
