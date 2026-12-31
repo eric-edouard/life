@@ -45,6 +45,7 @@ data class StorageEncryption(
     val state: String,
     val mac: Boolean = false,
     val reason: String? = null,
+    val failed: Boolean = false,
     val missingBytes: Long? = null,
     val originalBytes: Long? = null,
     val swappedAt: Long? = null,
@@ -59,6 +60,7 @@ data class StorageEncryption(
         "on" -> "On"
         "off" -> "Off"
         "partial" -> "Partly encrypted"
+        "waiting" -> "Waiting for approval"
         "encrypting" -> "Encrypting"
         else -> "Unknown"
     }
@@ -85,7 +87,7 @@ data class StorageEncryption(
         LifecycleEventEffect(Lifecycle.Event.ON_STOP) { password = TextFieldState() }
         LaunchedEffect(status.state, busy) {
             repeat(1800) {
-                if (!busy && status.state != "encrypting") return@LaunchedEffect
+                if (!busy && status.state != "encrypting" && status.state != "waiting") return@LaunchedEffect
                 delay(2000)
                 refresh()
             }
@@ -114,7 +116,9 @@ data class StorageEncryption(
                                 else -> MacPassword.Verdict.NotAsked
                             }
                         }
-                        if (answer != MacPassword.Approval.Sent(MacPassword.Verdict.Accepted)) note = "Not approved"
+                        if (answer != MacPassword.Approval.Sent(MacPassword.Verdict.Accepted)) {
+                            note = if (answer == MacPassword.Approval.Sent(MacPassword.Verdict.Refused)) "Wrong password" else "Not approved"
+                        }
                     } else {
                         note = send(null).freedBytes?.let { "Freed ${size(it)}" } ?: "Not approved"
                     }
@@ -139,21 +143,22 @@ data class StorageEncryption(
                     if (status.swappedAt != null && !busy) Pill("Delete original", false, Modifier.inset.padding(top = 24.dp).fillMaxWidth()) { confirming = status.swappedAt }
                 }
             }
+            "waiting" -> PlainRow("Computer", status.words)
             "encrypting" -> PlainRow("Computer", "Encrypting. Life comes back by itself.")
             else -> {
-                if (status.reason == null && status.mac && status.state == "off") {
+                if (status.reason == null && note == null && status.mac && status.state == "off") {
                     StoragePicture(false)
                     Said("Life’s files on this computer can be read by anyone who copies them.", isLarge = true)
                     Said("Your computer asks once for its administrator. Life stops while it encrypts.")
                 } else {
-                    if (status.mac) Said("Nothing changed. Life is running as before.")
+                    if (status.failed || note != null) Said("Nothing changed. Life is running as before.")
                     PlainRow("Computer", status.words, detailColor = status.color)
-                    status.reason?.let { reason ->
+                    note?.let { Said(it, isEmphasized = true) } ?: status.reason?.let { reason ->
                         Said(when (reason) {
+                            "old_backup" -> "Your last backup is too old."
                             "space" -> "Free up ${size(status.missingBytes ?: 0)} on your computer first."
                             "key_not_saved" -> "Save your recovery key first."
                             "no_backup", "no_voice_backup", "key", "key_unreadable" -> "Turn on backup first."
-                            "busy" -> "Life was updating."
                             "approval" -> "Not approved"
                             "unsupported_os", "unsupported_filesystem" -> "Encryption isn’t available on this computer."
                             "pending_restart" -> "Restart your computer first."
@@ -179,7 +184,7 @@ data class StorageEncryption(
             }
         }
         if (busy) Said("Confirming…")
-        if (status.reason == null) note?.let { Said(it) }
+        if (status.state == "on") note?.let { Said(it) }
         confirming?.let { swap ->
             AlertDialog(onDismissRequest = { confirming = null }, title = { Text("Delete original? This can’t be undone.") },
                 confirmButton = { TextButton({ confirming = null; submit(swap) }) { Text("Delete original") } },

@@ -9,6 +9,8 @@ import org.junit.Test
 
 class EncryptionPictures : Pictures() {
     @Test fun off() = show("off", "Encrypt Life’s files")
+    @Test fun waiting() = show("waiting", "Waiting for approval")
+    @Test fun oldBackup() = show("old_backup", "Your last backup is too old.")
     @Test fun working() = show("encrypting", "Life comes back by itself")
     @Test fun original() = show("on", "Unencrypted original")
     @Test fun space() = show("space", "Free up")
@@ -17,13 +19,15 @@ class EncryptionPictures : Pictures() {
         val settings = Json.parseToJsonElement(MadeUpLife.fixture("read_settings")!!).jsonObject
         val status = buildJsonObject {
             put("mac", true)
-            put("state", if (state == "space") "off" else state)
+            put("state", if (state == "space" || state == "old_backup") "off" else state)
             put("canEncrypt", state == "off" || state == "space")
+            if (state == "old_backup") put("reason", state)
             if (state == "on") {
                 put("originalBytes", 69000000000L)
                 put("swappedAt", 1800000000000L)
             }
             if (state == "space") {
+                put("failed", true)
                 put("reason", "space")
                 put("missingBytes", 32000000000L)
             }
