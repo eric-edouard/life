@@ -1,4 +1,4 @@
-# Approved purchases, with payment cards in the Life Vault [DRAFTING]
+# Approved purchases, with payment cards in the Life Vault [IMPLEMENTING]
 
 Created: 2026-12-31
 Updated: 2026-12-31
@@ -26,6 +26,11 @@ One approval covers one purchase: that seller, that item, up to that total. The 
 - `actOnSite` may click anything on an interactive card. Nothing in code ties a click to an approved total.
 - `POST /admin/run` already has the shape needed: a secret from the phone over the Mac link, checks, his answer, one run, one outcome line that wakes the worker.
 
+## Order of delivery
+
+1. **Hand-over first.** The AI shops signed out, one purchase card, he opens the page on his phone, fills from the Vault, presses Pay himself, and says how it ended. Sections 1 to 4, 7 and the attempt record of section 5. This is an assisted purchase, not yet the goal.
+2. **Life pays after his one approval.** Sections 5 and 6, once the first purchase worked. This is the goal.
+
 ## Approach
 
 ### 1. Cards in the Vault (phone)
@@ -44,7 +49,7 @@ One approval covers one purchase: that seller, that item, up to that total. The 
 ### 3. The purchase card (server)
 
 - A `purchase` need and one `pays` option, asked only by a worker, on its own open assignment at full power, while it holds a shopping browser (section 4) at the shop's checkout.
-- The worker gives the item, variant and quantity, each as the exact words the order summary shows, the amount in minor units, its currency, the total exactly as the page writes it, and the pay button's reference. Life reads the rest itself. The seller is the page's host. The item's words must be visible on the shop's own page. That total must be visible on the shop's own page and read as exactly that amount and currency; a text Life cannot read one way only is refused. The button must be visible and enabled, and any amount on it must be the total.
+- The worker gives the item, variant and quantity, each as the exact words the order summary shows, the amount in minor units, its currency, the total exactly as the page writes it, and the pay button's reference. Life reads the rest itself. The seller is the page's host. The item, its chosen variant and its quantity must sit in one line of the order summary, the one the worker names; words found elsewhere on the page do not count. When Life cannot tie them together, it hands over. That total must be visible on the shop's own page and read as exactly that amount and currency; a text Life cannot read one way only is refused. The button must be visible and enabled, and any amount on it must be the total.
 - Life keeps the address, the total, the button's words, every amount of money the page shows, and its own picture of the checkout with field values hidden. All of it is part of the card's version.
 - The deadline is the browser's own end at the latest.
 - Answered only by `POST /purchase` from his phone's app over the Mac link. Never `answer_request_for_owner`, silence, words, an agent, the main session or a connected app.
@@ -75,7 +80,7 @@ After the first card value, no page text, address or picture leaves the browser.
 ### 6. Frames
 
 - Shopping browsers load frames of the listed payment companies from the start, since a checkout that failed to load does not recover. No card value exists in the browser then.
-- Any other site's frame or page, a bank's included, is never opened by code: it goes to his hands (section 7).
+- Any other site's frame or page, a bank's included, is never opened by code: before the click it goes to his hands (section 7), after it the attempt reads `unknown`.
 - Proven on 31 December 2026 in Life's own browser with a made-up card: typing into a nested frame of another site works over the pipe, with frames in their own process (attached sessions) and in the page's process (isolated worlds).
 
 ### 7. His hands, when checkout is hard
@@ -84,11 +89,11 @@ One way out for everything Life cannot do surely, instead of a rule per case: a 
 
 - A shopping browser starts with its window minimised instead of headless, so the same page can be brought forward. Proven on 31 December 2026 in Life's own browser: starting it did not take the front, typing worked while minimised, and the page and its typed text were kept when shown.
 - Life takes the browser from the worker, for good, brings it forward and opens the card on the page. From then on every tap is his: he checks the total and presses Pay himself. Life's code never presses Pay after a hand-over.
-- "Fill card" on that screen, after Face ID, types the number, expiry or code he chose into the field he tapped, through the view's existing `text` input. No new route. The card's values are in no clipboard.
+- "Fill card" on that screen, after Face ID, types the number, expiry or code he chose into the field he tapped. It goes to `POST /purchase/fill`, his phone's app over the Mac link only, and from there through the browser's own pipe into that page's focused field, checked right before and after. Never through the screen's keyboard, which types into whatever window is in front. The card's values are in no clipboard.
 - The worker can ask for the hand-over at any time before paying, by its own judgment. Code asks for it when a check in section 5 cannot be settled before the click.
 - While he holds it, https pages of any site may load there, the top page included, since a hosted checkout and a bank page live elsewhere. It ends with his Done, his closing it, or the browser's end.
 - The attempt is recorded before the hand-over. He says how it ended: paid, or not paid. With no answer it reads `unknown`, and blocks as in section 5.
-- After an automatic click, a hand-over serves the bank's check only, on the same attempt.
+- Never after an automatic click: a page that comes back may offer Pay again. Then only his bank's own app can finish it; anything else reads `unknown`. By hand or automatic is settled before any card value is released.
 - Needs his computer unlocked and `host.screenOnPhone` on. Locked: the card offers the unlock that exists. Off: the card says so.
 - Life's own browser joins the apps "Remember the screen" never reads, before any card is typed there.
 
@@ -102,6 +107,8 @@ One way out for everything Life cannot do surely, instead of a rule per case: a 
 Verdict: reshape. Taken: worker paying around the card, attempt recorded before the click, no trust in "refused", frames proven first, the worker kept away from the page after payment, the need in the card's version, minor units.
 
 Second review, same day: reshape, all four taken: no saved card within the worker's reach, the item checked again, the attempt recorded before the card is filled, a receipt made of fields. It agreed with the three refusals below.
+
+Third review, same day: reshape, all three taken with its own fixes: the item tied to its order line, the Vault filling through the browser's pipe, no hand-over after an automatic click. Its order of delivery is taken too.
 
 Not taken, with reasons:
 
@@ -131,9 +138,10 @@ Secrets: a made-up number, code, expiry and name appear in no response, error, l
 
 ## Milestones
 
-- [ ] Plan review · P01
+- [x] Plan review · P01
 - [ ] Screens picked by the owner · P02
 - [ ] Cards in the Vault and import when missing · P03
-- [ ] Purchase card and payment on the computer · P04
+- [ ] Shopping browser, purchase card, fill and hand-over on the computer · P04
 - [ ] Review and landing · P05
-- [ ] First real purchase, approved by him · P06
+- [ ] First real purchase, by hand-over, approved by him · P06
+- [ ] Life pays after his one approval · P07
