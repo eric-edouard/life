@@ -1,6 +1,7 @@
 # Live voice is part of Life [DRAFTING]
 
 Created: 2026-12-30
+Updated: 2026-12-31
 Branch: `t3/first-class-live-voice` (plan)
 Status: waiting for the owner's yes, then an independent plan review, then the build
 Work-Outcome: The owner starts, holds and ends a live conversation with his voice alone, with nothing to install and nothing lost from today.
@@ -28,6 +29,14 @@ Done when, on iPhone, the Mac app and Android, with either provider:
 - What a conversation costs is recorded nowhere: neither plugin reads the usage its provider reports.
 - With the phone locked, nothing on the Lock Screen shows or ends the conversation.
 
+## Landing beside this plan
+
+Checked 31 Dec 2026. The build starts from main with these in it, and the move keeps what they do.
+
+- #6798, merged: the bar says "Connecting" until the voice can hear, on three apps.
+- `t3/live-voice-reconnect`, in review (`plan/2026-12-31-live-voice-reconnect.md`): the host holds a lost conversation for 60 s, the phones show "Reconnecting" and take it up again with `GET /live-voice/conversation?resume=`. It changes the host manager, its routes and both phone sessions, so V01 and V03 start after it lands.
+- #6797, waiting for the owner's yes: prompt `live-voice.v4` (answers at once from what Life already said, goes on after an "OK"). The hang-up prompt is the next version after whichever is on main.
+
 ## Shape
 
 One conversation core and two thin adapters, inside the server. The phones keep the same routes and the same stream.
@@ -38,7 +47,7 @@ phone or Mac app  ⇄  host/http/live-voice-*   ⇄  models/live-voice/session  
 ```
 
 - `models/live-voice/contract.ts`: what an adapter does (open, hear, read, give context, answer a tool, cut, close, list voices, sample) and what it reports. `session.ts` holds everything the two plugins repeat. The host passes in Ask Life and the name lookup as functions, so `models/` never imports `host/`.
-- The manager in `host/http/live-voice-conversation.ts` keeps its rules (one conversation, idle and pairing checks, news, screen, end reasons) and loses the process, the JSON-RPC and the installation checks.
+- The manager in `host/http/live-voice-conversation.ts` keeps its rules (one conversation, holding and resuming a lost one, idle and pairing checks, news, screen, end reasons) and loses the process, the JSON-RPC and the installation checks.
 - **Failure stays contained.** Today a crash kills only the plugin's process. In the server, every adapter callback runs inside the session's own catch and ends that conversation with `failed`; every wait and buffer has a limit. Tests throw from each callback, stall the socket and send malformed messages, then check that the gateway still answers and a new conversation opens.
 - The `live_voice` plugin capability goes, with its protocol, card facts, docs and tests. Two real users of it are leaving; keeping it for a third nobody has would keep both paths alive. Every other plugin capability stays.
 
@@ -48,14 +57,15 @@ phone or Mac app  ⇄  host/http/live-voice-*   ⇄  models/live-voice/session  
 
 ## Hanging up and calling back
 
-- The model decides from meaning, in any language. No list of phrases in code. `live-voice.v4` and the tool's description say what the tool is for, that a clear wish to stop needs no question back, one or two words of goodbye, and that talk about ending something else is not that wish.
+- The model decides from meaning, in any language. No list of phrases in code. The next `live-voice` prompt version and the tool's description say what the tool is for, that a clear wish to stop needs no question back, one or two words of goodbye, and that talk about ending something else is not that wish.
 - If he speaks again before it has closed, the goodbye is cancelled and the conversation goes on.
+- A goodbye holds through a lost connection: a phone that reconnects after it is told the conversation ended, and never gets a new one with its microphone open.
 - A short sound says it is closed, on all three apps, so he knows with the phone in his pocket.
 - A question still being answered goes on. Its answer lands in the Life chat and notifies like any other.
 - The log keeps that the tool was called and what ended the conversation: `goodbye`, `end-button`, `phone-closed`, `quiet`. Never words.
 - After it ends the pendant is free at once, and "Hey Life, let's talk" starts the next one. The new conversation carries the recent chat, as today.
 
-**Measured before and after**, with spoken, made-up audio against both real providers: 12 ways to end (English and French, blunt and polite, over the voice, with a question in flight), 12 that must not end ("I hung up on him", "tell her goodbye from me", "all right", a long pause), 5 runs each. Pass: at least 58 of 60 endings, 0 wrong hang-ups. The present prompt runs first, for the baseline.
+**Measured before and after**, with spoken, made-up audio against both real providers: 12 ways to end (English and French, blunt and polite, over the voice, with a question in flight), 12 that must not end ("I hung up on him", "tell her goodbye from me", "all right", an "OK" in the middle of an answer, a long pause), 5 runs each. Pass: at least 58 of 60 endings, 0 wrong hang-ups. The present prompt runs first, for the baseline.
 
 ## Starting from the pocket
 
@@ -90,7 +100,8 @@ Checked on the old and the new with the same script, before the plugins go:
 - **Microphones:** the pendant's words go to no other ask while the phone listens, and are the pendant's again after.
 - **Voices:** every voice, filters, samples, each provider's own.
 - **Look:** bar, words, glass, margins, gear, on iPhone, iPhone Duo, Mac and Android.
-- **Ending:** button, 10 s without input, 5 min idle, replaced, unpaired, provider failure, each with today's message.
+- **Connection:** "Connecting" until it can hear; a lost connection taken up again within 60 s with the same conversation, a new one after that, five minutes of trying at most; typed words never sent twice.
+- **Ending:** button, 60 s without input, 5 min idle, replaced, unpaired, provider failure, each with today's message.
 - **Speed:** time from tap to ready, and from the end of his words to the first sound, no slower than today's median over 10 starts per provider.
 
 ## His data and what leaves
@@ -116,6 +127,6 @@ Strict: keys, what leaves the Mac, `host/http/**`, `prompts/**`, stored data. In
 
 ## The owner decides
 
-1. Build this plan, including prompt `live-voice.v4` and the one-time move of his keys and choices. Recommended: yes.
+1. Build this plan, including the next `live-voice` prompt version and the one-time move of his keys and choices. Recommended: yes.
 2. Remove the `live_voice` plugin capability, so nobody can add another voice as a plugin. Recommended: yes.
 3. Accept iOS's own talk control on his Lock Screen while pocket start is on, if the trial passes. Recommended: try it, then he decides on what he sees.
