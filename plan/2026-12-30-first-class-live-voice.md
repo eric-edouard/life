@@ -1,9 +1,9 @@
-# Live voice is part of Life [DRAFTING]
+# Live voice is part of Life [REVIEWING]
 
 Created: 2026-12-30
 Updated: 2026-12-31
 Branch: `t3/first-class-live-voice` (plan)
-Status: waiting for the owner's yes, then an independent plan review, then the build
+Status: approved by the owner on 31 Dec 2026, in independent plan review
 Work-Outcome: The owner starts, holds and ends a live conversation with his voice alone, with nothing to install and nothing lost from today.
 Replaces the plugin decision of `plan/2026-12-29-live-voice.md`. Keeps the behaviour of `2026-12-29-live-voice-thread.md`, `2026-12-29-plugin-card-and-voices.md` (its voice list) and `2026-12-30-smooth-live-voice.md`.
 
@@ -31,11 +31,15 @@ Done when, on iPhone, the Mac app and Android, with either provider:
 
 ## Landing beside this plan
 
-Checked 31 Dec 2026. The build starts from main with these in it, and the move keeps what they do.
+All on main on 31 Dec 2026. The build starts from there, and the move keeps what they do.
 
-- #6798, merged: the bar says "Connecting" until the voice can hear, on three apps.
-- #6799, in review (`plan/2026-12-31-live-voice-reconnect.md`): the host holds a lost conversation for 60 s, the phones show "Reconnecting" and take it up again with `GET /live-voice/conversation?resume=`. It changes the host manager, its routes and both phone sessions, so V01 and V03 start after it lands.
-- #6797, merged: prompt `live-voice.v4` (answers at once from what Life already said, goes on after an "OK"). The hang-up prompt is v5.
+- #6798: the bar says "Connecting" until the voice can hear.
+- #6799: the host holds a lost conversation for 60 s, the phones show "Reconnecting" and resume it. A resume of one that really ended (goodbye, End, idle, off, replaced) is told so and starts nothing.
+- #6800: a voice lost after 10 s of work is replaced by a new one with the latest exchanges; one that stops sooner says why. The 5 min idle limit carries over.
+- #6807: a stalled reader is a lost connection, and an update waits while `live-voice.lock` is held.
+- #6797: prompt `live-voice.v4`. The hang-up prompt is v5.
+
+An installed plugin is a copy that a Life update does not replace. What V01 changes must therefore live in the host, the prompt or the apps, never in a plugin.
 
 ## Shape
 
@@ -53,12 +57,13 @@ phone or Mac app  ⇄  host/http/live-voice-*   ⇄  models/live-voice/session  
 
 **Settings.** One page, "Live voice", in Pendant and voice: provider, voice, language, speed, soft ticks, key. The gear in the bar opens it. The voice picker with its filters and samples moves over as it is. Each provider keeps its own chosen voice. With no key there is one row, "Add a key", and no voice button anywhere, as today.
 
-**Keys.** In `SECRETS.signInKeys`, beside OpenRouter's, read by name by these adapters alone and never put in an agent's environment. Typed on the Mac, or on his phone over the Mac link as a plugin's secret is today.
+**Keys.** In `SECRETS.signInKeys`, beside OpenRouter's, read by name by these adapters alone and never put in an agent's environment. Moving Life to another computer (`move-handoff.ts`) carries only OpenRouter's today, so it gets these two as well. Typed on the Mac, or on his phone over the Mac link as a plugin's secret is today.
 
 ## Hanging up and calling back
 
 - The model decides from meaning, in any language. No list of phrases in code. The next `live-voice` prompt version and the tool's description say what the tool is for, that a clear wish to stop needs no question back, one or two words of goodbye, and that talk about ending something else is not that wish.
-- If he speaks again before it has closed, the goodbye is cancelled and the conversation goes on.
+- If he speaks again before it has closed, the goodbye is cancelled and the conversation goes on. Only words he said count, not a noise or the voice's own echo. Comes with the core (V03): it is inside the provider session.
+- A socket that closes while a goodbye is waiting ends as `goodbye`, never as a lost voice that starts again.
 - A goodbye holds through a lost connection (#6799 does this, the move keeps it): a phone that reconnects after it is told the conversation ended, and never gets a new one with its microphone open.
 - A short sound says it is closed, on all three apps, so he knows with the phone in his pocket.
 - A question still being answered goes on. Its answer lands in the Life chat and notifies like any other.
@@ -106,20 +111,28 @@ Checked on the old and the new with the same script, before the plugins go:
 
 ## His data and what leaves
 
-- Moved once, by the server, after a backup: his keys, and for each provider the voice, language, speed and ticks he chose. The provider that is on stays on. The two installed plugin copies, their saved settings and the open approval for Gemini Live are then removed. A second run changes nothing; a failed one leaves the plugins' files untouched.
+A category C step (`.claude/rules/memory.md`), run once by the server at start, never from a checkout. The owner approved it on 31 Dec 2026, with a backup taken and checked first.
+
+1. **Back up:** the two plugins' folders, saved settings, secrets, their entries in `state.json`, and today's settings and sign-in keys, to one dated folder on the same computer that only he can read. Read back and compared byte for byte. If that fails, nothing else happens and the plugins stay.
+2. **Write:** his two keys, and for each provider the voice, language, speed and ticks he chose. The provider that is on stays on. A key already in the sign-in keys is never overwritten.
+3. **Check:** read the new place back and compare it with the old. Only then remove the two plugins, their settings and secrets, and withdraw the open approval for Gemini Live.
+
+- Stopped at any point, the next start finishes it. A second run changes nothing. With no plugin installed it does nothing.
+- Nothing printed or logged holds a key: names and counts only.
+- Another plugin that declares `live_voice` is left on disk, off, and said so once.
 - Past conversations in the Life chat are not touched.
 - Nothing new goes to Google or OpenAI. `SECURITY.md`'s two entries change from "installs the plugin" to "adds a key and starts a conversation". Off until he adds a key. The end of a conversation still ends the sending.
 
 ## Milestones
 
-- [ ] Hang-up measured on today's voices, then the new prompt, cancel and closing sound · V01
+- [ ] Hang-up measured, prompt v5, closing sound, end reasons in the log · V01
 - [ ] Pocket start tried on a real iPhone and Android phone · V02
-- [ ] Core, two adapters, settings, keys, costs, move of his choices · V03
+- [ ] Core, two adapters, taking a goodbye back, settings, keys, costs, move of his choices · V03
 - [ ] Live voice settings page and gear on iPhone, Mac and Android · V04
 - [ ] Parity list run, plugins and `live_voice` removed, docs and gates · V05
 - [ ] Lock Screen, Dynamic Island and Android notification · V06
 
-V01 lands alone, on the plugins: hang-up reaches him before the move, and its test set then guards the move. V02 runs beside it. V03 to V05 land as one PR, because the server and the apps change together. V06 follows, designed first.
+V01 lands alone and works with the plugins he has installed: the prompt and the log are the host's, the sound is the apps'. Its test set then guards the move. If the prompt alone does not pass, the tool's description changes in V03 and the set runs again there. V02 runs beside it and needs him with his phone. V03 to V05 land as one PR, because the server and the apps change together. V06 follows, designed first.
 
 ## Review
 
@@ -127,6 +140,6 @@ Strict: keys, what leaves the Mac, `host/http/**`, `prompts/**`, stored data. In
 
 ## The owner decides
 
-1. Build this plan, including the next `live-voice` prompt version and the one-time move of his keys and choices. Recommended: yes.
-2. Remove the `live_voice` plugin capability, so nobody can add another voice as a plugin. Recommended: yes.
-3. Accept iOS's own talk control on his Lock Screen while pocket start is on, if the trial passes. Recommended: try it, then he decides on what he sees.
+1. Build this plan: "Live voice plan: Yes, build it" (31 Dec 2026).
+2. Remove the `live_voice` plugin capability: "Voice plugins: Yes, remove them" (31 Dec 2026).
+3. Open, only if the pocket trial passes: iOS's own talk control on his Lock Screen while pocket start is on. He decides on what he sees.
