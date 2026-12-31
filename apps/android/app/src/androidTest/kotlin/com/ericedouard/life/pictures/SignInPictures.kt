@@ -128,6 +128,7 @@ class SignInPictures : Pictures() {
         scrollTo("Your Vault")
         tap("Your Vault")
         scrollTo("Connect")
+        scrollDown()
         tap("Connect")
         see("Put the logins")
     }

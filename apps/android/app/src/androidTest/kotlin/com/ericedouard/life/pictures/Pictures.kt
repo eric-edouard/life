@@ -212,6 +212,12 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
         device.findObjects(By.clazz("android.widget.EditText")).dropLast(1).last().text = words
     }
 
+    /** Clear of the bar at the bottom, for what `scrollTo` found at its edge. */
+    fun scrollDown() {
+        device.run { swipe(displayWidth * 3 / 4, displayHeight * 6 / 10, displayWidth * 3 / 4, displayHeight * 3 / 10, 40) }
+        SystemClock.sleep(500)
+    }
+
     fun scrollUp() { device.run { swipe(displayWidth / 2, displayHeight / 3, displayWidth / 2, displayHeight * 2 / 3, 10) } }
 
     /** The toast that says `words`, put away with a swipe sideways. */
