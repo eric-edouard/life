@@ -63,8 +63,11 @@ const lap = (what: string) =>
 // What the build reads, as git sees it in this checkout (uncommitted and untracked files included, every kind of file):
 // the iOS app's tree, its fixtures and Life's fonts (`assets/fonts`). Built again when it changed since the last build.
 const builtKey = await sourceStamp();
+// Also when the project is gone: a cleaned checkout keeps its last build, and every flow then ran nothing.
+const PROJECT = join(IOS, "Life.xcodeproj/project.pbxproj");
 const stale = () =>
-  !existsSync(STAMP) || readFileSync(STAMP, "utf8") !== builtKey;
+  !(existsSync(STAMP) && existsSync(PROJECT)) ||
+  readFileSync(STAMP, "utf8") !== builtKey;
 
 const visible = parsed.values.udid ?? (await phoneTestSimulator());
 let recording: ReturnType<typeof Bun.spawn> | undefined;
@@ -96,7 +99,7 @@ const startBoot = async () => {
 let testRes: Awaited<ReturnType<typeof exec>>;
 try {
   if (stale()) {
-    if (!existsSync(join(IOS, "Life.xcodeproj/project.pbxproj"))) {
+    if (!existsSync(PROJECT)) {
       rmSync(XCODEGEN_CACHE, { force: true });
     }
     await execOk(

@@ -30,7 +30,7 @@ import XCTest
         launch("MS17")
         openTheChat()
         standsAtItsNewest(kept)
-        app.buttons["BackButton"].firstMatch.tap()
+        app.buttons["Back"].firstMatch.tap()
         appears(element(AID.chatRow), "the chat list again")
         step(1)
         app.descendants(matching: .any).matching(identifier: AID.chatRow).firstMatch.tap()
@@ -77,8 +77,8 @@ import XCTest
     }
 
     /// The way his chats open: the newest messages were read ahead, then the page's own read lands over them, with
-    /// messages in another language among them. Filmed: nothing on screen may move.
-    internal func testNothingMovesWhenTheWholePageLandsOverTheReadAhead() {
+    /// messages in another language among them. Nothing on screen may move, on any frame.
+    internal func testNothingMovesWhenTheWholePageLandsOverTheReadAhead() throws {
         launch("MS17Foreign")
         tap(AID.messagingTab)
         appears(element(AID.chatRow), "the chat list")
@@ -89,13 +89,9 @@ import XCTest
         tap(AID.chatRow)
         appears(text("In English: "), "a translation, there with its message")
         XCTAssertTrue(isInView(newestTranslation), "over the composer, not behind it")
-        var places: Set<Int> = []
-        let end: Date = .now.addingTimeInterval(8)
-        while Date.now < end { places.insert(Int(newestTranslation.frame.minY.rounded())) }
-        XCTAssertEqual(places.count, 1, "stood still, not at \(places.sorted())")
-        let shot: XCTAttachment = .init(screenshot: app.screenshot())
-        shot.lifetime = .keepAlways
-        add(shot)
+        // The page is open by then; its own read takes 2 s more.
+        Thread.sleep(forTimeInterval: 1)
+        try nothingMoves(during: 9) { /* the read lands by itself */ }
     }
 
     /// Animated, so a film shows how a message and a reaction land.
