@@ -1219,9 +1219,9 @@ describe("live-voice routes and conversation manager", () => {
     const { id, res } = await broken.openReady();
     await broken.say(id, 1, "LOSE_VOICE");
     const ended = {
-      kind: "ended",
+      kind: "ended" as const,
       message: "Session expired.",
-      reason: "failed",
+      reason: "failed" as const,
     };
     expect(await readNdjsonEvents(res, (e) => e.length === 1)).toEqual([ended]);
     expect((await broken.open(`?resume=${id}`)).first).toEqual(ended);
@@ -1231,7 +1231,10 @@ describe("live-voice routes and conversation manager", () => {
     const voice = heldVoice({ provenMs: 0 });
     const said = await voice.openReady();
     await voice.say(said.id, 1, "GOODBYE");
-    const goodbye = { kind: "ended", reason: "goodbye" };
+    const goodbye = {
+      kind: "ended" as const,
+      reason: "goodbye" as const,
+    };
     expect(await readNdjsonEvents(said.res, (e) => e.length === 1)).toEqual([
       goodbye,
     ]);
