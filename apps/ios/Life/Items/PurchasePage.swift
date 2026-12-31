@@ -53,6 +53,11 @@ struct PurchasePage: View {
         Text(verbatim: text).font(.threadBody).foregroundStyle(Palette.muted)
     }
 
+    private func caption(_ text: String) -> some View {
+        Text(verbatim: text).font(.line).foregroundStyle(Palette.muted)
+            .multilineTextAlignment(.center).frame(maxWidth: .infinity)
+    }
+
     private func detail(_ order: Purchase) -> some View {
         muted("\(order.quantity) \(order.item) · \(order.total) · \(order.checkout.seller)")
     }
@@ -74,7 +79,7 @@ struct PurchasePage: View {
                     cardPicker.disabled(busy)
                 }
             }
-            checkout(order)
+            if !isPhone || !choices.isEmpty { checkout(order) }
         }
         if !isPhone {
             muted("Answer on your iPhone.")
@@ -165,16 +170,23 @@ struct PurchasePage: View {
         case .paid:
             title("Paid \(order.total) to \(seller)")
             muted("\(order.quantity) \(order.item)")
-            HStack {
-                Glyph(.tick, size: Metrics.Spacing.l).foregroundStyle(Palette.ok)
-                let time = paidAt.map { " at " + $0.formatted(date: .omitted, time: .shortened) } ?? ""
-                let face = paidWith.map { " with " + $0 } ?? ""
-                Text("Paid\(time)\(face)").font(.threadBody)
-            }
+            Glyph(.tick, size: Metrics.Spacing.l)
+                .foregroundStyle(Palette.on)
+                .frame(maxWidth: .infinity, minHeight: PillStyle.Size.large.rawValue)
+                .background(Palette.ok, in: .capsule)
+                .accessibilityHidden(true)
+            let time = paidAt.map { " at " + $0.formatted(date: .omitted, time: .shortened) } ?? ""
+            let face = paidWith.map { " with " + $0 } ?? ""
+            caption("Paid\(time)\(face)")
         case .bankCheck:
             title("Your bank wants a yes from you")
             muted("Open your bank’s app and approve \(order.total) to \(seller). Life waits here.")
-            Text("Up to 10 minutes").font(.line)
+            Spinner()
+                .foregroundStyle(Palette.on)
+                .frame(maxWidth: .infinity, minHeight: PillStyle.Size.large.rawValue)
+                .background(Palette.fg, in: .capsule)
+                .accessibilityHidden(true)
+            caption("Up to 10 minutes")
         case .unknown:
             title("This may have been paid").foregroundStyle(Palette.flag)
             muted("The shop’s page stopped before it confirmed. Life won’t try again by itself.")
@@ -182,7 +194,7 @@ struct PurchasePage: View {
             if isPhone {
                 Button("Check my order") { act(.computer) }.buttonStyle(.pill(.filled))
             }
-            muted("Look in your bank’s app too.")
+            caption("Look in your bank’s app too.")
         case .hand:
             detail(order)
             if isPhone {
