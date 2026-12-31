@@ -53,9 +53,9 @@ bubbles of a typed set that went, the two shifts already on main (`MS17`, `C24`)
 
 ## Proof
 
-- A Kit test and its Android twin walk every transition, and that a rested remainder leaves the caption to its last
-  message, and that a rested send is never given as an active one.
-- The existing `ChatSends`, `DraftTaps` and `ChatPage` suites pass unchanged except for renamed reads.
+- The rest tests on both platforms also check that a rested send is never given as an active one, and that losing reach
+  leaves it where it stands.
+- The existing `ChatSends`, `DraftTaps` and `ChatPage` suites pass with nothing changed in them.
 - `MS23`, `MS11`, `MS21` and `AT1` flows pass.
 
 ## Milestones
