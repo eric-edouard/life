@@ -303,6 +303,11 @@
             case "connecting":
                 session.start(
                     greets: false, network: ScriptedLiveVoiceNetwork(events: []), audio: ScriptedLiveVoiceAudio())
+            case "reconnecting":
+                session.start(
+                    greets: false,
+                    network: ScriptedLiveVoiceNetwork(stepDelay: .milliseconds(50), losesConnection: true),
+                    audio: ScriptedLiveVoiceAudio())
             case "listening":
                 session.start(
                     greets: false,

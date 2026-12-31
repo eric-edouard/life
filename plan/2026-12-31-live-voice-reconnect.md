@@ -1,4 +1,4 @@
-# A live voice conversation survives a lost connection [DRAFTING]
+# A live voice conversation survives a lost connection [BUILDING]
 
 Created: 2026-12-31
 Updated: 2026-12-31
@@ -47,7 +47,7 @@ An app the system stops cannot open the microphone again from the background: th
 
 ## Milestones
 
-- [ ] Plan review · V01 (first round: reshape; its six points are taken up above)
+- [x] Plan review · V01 (second round passes at 8374e862)
 - [ ] Host holds and resumes · V02
 - [ ] iPhone and Mac reconnect · V03
 - [ ] Android reconnects · V04

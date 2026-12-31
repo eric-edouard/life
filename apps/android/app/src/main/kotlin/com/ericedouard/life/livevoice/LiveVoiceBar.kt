@@ -79,7 +79,7 @@ fun LiveVoiceBar(
     AnimatedVisibility(visible = state.isLive, enter = enter, exit = exit, modifier = modifier) {
         val brand = Brand.current
         val haptics = LocalHapticFeedback.current
-        val displayWords = liveVoiceDisplayWords(shown.words, shown.isMuted, shown.isConnecting)
+        val displayWords = liveVoiceDisplayWords(shown.words, shown.isMuted, shown.phase)
         val wordsColor = when {
             shown.words.isEmpty() -> brand.muted
             shown.speaker == LiveVoiceState.Speaker.Life -> brand.ai
@@ -258,16 +258,25 @@ internal data class FrozenLiveBar(
     val speaker: LiveVoiceState.Speaker = LiveVoiceState.Speaker.None,
     val words: String = "",
     val isMuted: Boolean = false,
-    val isConnecting: Boolean = false,
+    val phase: LiveVoiceState.Phase = LiveVoiceState.Phase.Active,
 ) {
     fun updated(state: LiveVoiceState): FrozenLiveBar =
         if (state.isLive) {
-            FrozenLiveBar(state.speaker, state.words, state.isMuted, isConnecting = state.phase == LiveVoiceState.Phase.Connecting)
+            // Reconnecting, no word stands: the bar says why the open microphone answers nothing.
+            val words = if (state.phase == LiveVoiceState.Phase.Reconnecting) "" else state.words
+            FrozenLiveBar(state.speaker, words, state.isMuted, state.phase)
         } else {
             this
         }
 }
 
-/** Words shown in the live voice bar: spoken words, else "Connecting" until the voice is there to hear him, "Muted", or "Listening". */
-internal fun liveVoiceDisplayWords(words: String, isMuted: Boolean, isConnecting: Boolean): String =
-    words.ifEmpty { if (isConnecting) "Connecting" else if (isMuted) "Muted" else "Listening" }
+/** Words shown in the live voice bar: spoken words, else "Connecting" until the voice is there to hear him, "Reconnecting" once lost, "Muted", or "Listening". */
+internal fun liveVoiceDisplayWords(words: String, isMuted: Boolean, phase: LiveVoiceState.Phase): String =
+    words.ifEmpty {
+        when {
+            phase == LiveVoiceState.Phase.Connecting -> "Connecting"
+            phase == LiveVoiceState.Phase.Reconnecting -> "Reconnecting"
+            isMuted -> "Muted"
+            else -> "Listening"
+        }
+    }

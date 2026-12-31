@@ -11,6 +11,7 @@ public final class ScriptedLiveVoiceNetwork: LiveVoiceNetwork {
 
     private let events: [LiveVoiceEvent]
     private let stepDelay: Duration
+    private let losesConnection: Bool
     private let state = Mutex(State())
 
     public static let defaultScript: [LiveVoiceEvent] = [
@@ -23,21 +24,29 @@ public final class ScriptedLiveVoiceNetwork: LiveVoiceNetwork {
         .said(text: "Yes, she did. She can do Tuesday or Thursday. Which one suits you?"),
     ]
 
-    public init(events: [LiveVoiceEvent] = defaultScript, stepDelay: Duration = .milliseconds(450)) {
+    /// `losesConnection`: after its events the connection is lost, and never comes back.
+    public init(
+        events: [LiveVoiceEvent] = defaultScript, stepDelay: Duration = .milliseconds(450),
+        losesConnection: Bool = false
+    ) {
+        self.losesConnection = losesConnection
         self.events = events
         self.stepDelay = stepDelay
     }
 
     @preconcurrency public func stream(
         greets: Bool,
+        resume: String?,
         receive: @MainActor @Sendable @escaping (LiveVoiceEvent) -> Void
     ) async throws {
+        if resume != nil { throw MCPError.unreachable }
         for event in events {
             try Task.checkCancellation()
             if isEnded() { return }
             await receive(event)
             try await Task.sleep(for: stepDelay)
         }
+        if losesConnection { throw MCPError.streamDropped }
         await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
             let alreadyEnded: Bool = state.withLock { s in
                 if s.ended { return true }

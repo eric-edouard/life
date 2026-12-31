@@ -31,6 +31,7 @@ public protocol LiveVoiceAudio: AnyObject {
 /// State machine for one live voice conversation.
 /// Owns pre-`ready` buffering, numbered serialized input posts (min 160 ms audio, 1 retry on lost reply),
 /// 3 s empty keepalive posts while muted, barge-in, goodbye playback drain (10 s cap),
+/// a lost connection taken up again by itself with the microphone still open (five minutes at most),
 /// acoustic speaking detection for the level bars, late sound suppression, and quiet-stretch cleanup.
 @preconcurrency @MainActor @Observable
 public final class LiveVoiceSession {
@@ -38,6 +39,8 @@ public final class LiveVoiceSession {
         case idle
         case starting
         case active
+        /// The connection was lost: the microphone stays open and the conversation is asked for again.
+        case reconnecting
         /// Microphone is closed after `ended(reason: .goodbye)`; waiting for queued playback to finish (max 10 s).
         case draining
         case ending
@@ -58,8 +61,8 @@ public final class LiveVoiceSession {
     public static let minAudioChunkBytes = 5_120
     /// Server wire limit per `POST /live-voice/input` PCM payload (`LIVE_VOICE_MAX_PCM_BYTES`).
     public static let maxAudioChunkBytes = 64 * 1024
-    /// Cap pre-ready buffered audio at 6 s (192 KiB) so memory stays bounded if `ready` is slow.
-    public static let maxPreReadyBytes = 192_000
+    /// Keeps the newest 6 s (192 KiB) of sound not sent yet, so memory stays bounded while the computer can't be reached.
+    public static let maxKeptBytes = 192_000
     /// RMS threshold (0...1) above which the owner's microphone counts as speaking for the level bars.
     public static let micNoiseFloor: Float = 0.035
     public static let connectionLostMessage = "The connection to your computer was lost."
@@ -69,16 +72,19 @@ public final class LiveVoiceSession {
     /// Who owns the words currently shown in the bar (`heard` -> `.you`, `said` -> `.ai`).
     public private(set) var speaker: Speaker = .idle
     /// Who is acoustically speaking right now (for the level bars): `.ai` while sound is actually playing,
-    /// `.you` while unmuted mic RMS is above `micNoiseFloor`, otherwise `.idle`. Always `.idle` before `ready`.
+    /// `.you` while unmuted mic RMS is above `micNoiseFloor`, otherwise `.idle`. Always `.idle` while not connected.
     public var speaking: Speaker {
-        if phase == .starting { return .idle }
+        if phase == .starting || phase == .reconnecting { return .idle }
         if pendingPlaybackCount > 0 { return .ai }
         if !isMuted, isMicAboveNoiseFloor { return .you }
         return .idle
     }
-    /// What the bar says while nobody has said a word: it listens only once the voice is there to hear him.
+    /// The words the bar shows: none while reconnecting, so `restingWords` explains the open microphone.
+    public var shownWords: String { phase == .reconnecting ? "" : words }
+    /// What the bar says when it shows no words: it listens only once the voice is there to hear him.
     public var restingWords: String {
         if phase == .starting { return "Connecting" }
+        if phase == .reconnecting { return "Reconnecting" }
         return isMuted ? "Muted" : "Listening"
     }
     public private(set) var words: String = ""
@@ -91,7 +97,9 @@ public final class LiveVoiceSession {
     public private(set) var isHearing = false
     @ObservationIgnored nonisolated public let hearing = LiveVoiceHearing()
 
-    public var isOpen: Bool { phase == .starting || phase == .active || phase == .draining }
+    public var isOpen: Bool { isTalking || phase == .draining }
+    /// He may talk and type, connected or not.
+    private var isTalking: Bool { phase == .starting || phase == .active || phase == .reconnecting }
 
     /// Called whenever `asked` or `answered` arrives so the thread refreshes.
     @ObservationIgnored public var onThreadChanged: (@MainActor () -> Void)?
@@ -104,6 +112,8 @@ public final class LiveVoiceSession {
     @ObservationIgnored private let muteHeartbeatInterval: Duration
     @ObservationIgnored private let goodbyeDrainCap: Duration
     @ObservationIgnored private let screenPollInterval: Duration
+    @ObservationIgnored private let reconnectDelays: [Duration]
+    @ObservationIgnored private let reconnectLimit: Duration
     @ObservationIgnored private var network: (any LiveVoiceNetwork)?
     @ObservationIgnored private var audio: (any LiveVoiceAudio)?
     @ObservationIgnored private var readScreen: (@MainActor () -> MainSessionScreen)?
@@ -117,6 +127,13 @@ public final class LiveVoiceSession {
     @ObservationIgnored private var pendingTexts: [String] = []
     @ObservationIgnored private var needsKeepalive = false
     @ObservationIgnored private var isPosting = false
+    /// The post on its way: sent again with its own number if the same conversation comes back.
+    @ObservationIgnored private var unanswered: LiveVoiceInputRequest?
+    /// Since when no post was answered over a lost connection, and how often it was asked for again.
+    @ObservationIgnored private var lostAt: ContinuousClock.Instant?
+    @ObservationIgnored private var reconnects = 0
+    /// Which stream is the newest: a late event or end of an older one changes nothing.
+    @ObservationIgnored private var streamAttempt = 0
     @ObservationIgnored private var streamTask: Task<Void, Never>?
     @ObservationIgnored private var postTask: Task<Void, Never>?
     @ObservationIgnored private var muteTask: Task<Void, Never>?
@@ -130,8 +147,12 @@ public final class LiveVoiceSession {
     public init(
         muteHeartbeatInterval: Duration = .seconds(3),
         goodbyeDrainCap: Duration = .seconds(10),
-        screenPollInterval: Duration = .seconds(1)
+        screenPollInterval: Duration = .seconds(1),
+        reconnectDelays: [Duration] = [.seconds(1), .seconds(2), .seconds(4)],
+        reconnectLimit: Duration = .seconds(300)
     ) {
+        self.reconnectDelays = reconnectDelays
+        self.reconnectLimit = reconnectLimit
         self.muteHeartbeatInterval = muteHeartbeatInterval
         self.goodbyeDrainCap = goodbyeDrainCap
         self.screenPollInterval = screenPollInterval
@@ -170,6 +191,9 @@ public final class LiveVoiceSession {
         pendingTexts = []
         needsKeepalive = false
         isPosting = false
+        unanswered = nil
+        lostAt = nil
+        reconnects = 0
         self.network = network
         self.audio = audio
         self.readScreen = readScreen
@@ -210,26 +234,70 @@ public final class LiveVoiceSession {
                 return
             }
             self.setHearing(true)
+            self.openStream(greets: greets, after: .zero, generation: gen)
+        }
+    }
+
+    // MARK: - Connection
+
+    private func openStream(greets: Bool, after delay: Duration, generation gen: Int) {
+        guard let network else { return }
+        streamAttempt += 1
+        let attempt = streamAttempt
+        let resume = conversationID
+        streamTask?.cancel()
+        streamTask = Task { [weak self] in
+            var failure: (any Error)?
             do {
-                try await network.stream(greets: greets) { [weak self] event in
-                    self?.handle(event, generation: gen)
-                }
-                if self.generation == gen, self.phase == .starting || self.phase == .active {
-                    self.teardown(
-                        generation: gen, notifyServer: false, problem: .ended(Self.connectionLostMessage))
+                if delay > .zero { try await Task.sleep(for: delay) }
+                try await network.stream(greets: greets, resume: resume) { [weak self] event in
+                    guard let self, self.streamAttempt == attempt else { return }
+                    self.handle(event, generation: gen)
                 }
             } catch {
-                if self.generation == gen, self.phase == .starting || self.phase == .active {
-                    self.teardown(
-                        generation: gen, notifyServer: false, problem: .ended(Self.connectionLostMessage))
-                }
+                failure = error
             }
+            guard let self, self.streamAttempt == attempt else { return }
+            self.connectionLost(failure, generation: gen)
         }
+    }
+
+    /// Takes the conversation up again by itself, unless it never began, this phone was signed out, or the limit passed.
+    private func connectionLost(_ error: (any Error)?, generation gen: Int) {
+        guard self.generation == gen, isTalking else { return }
+        let now = ContinuousClock.now
+        let since = lostAt ?? now
+        let reason = error.map { MCPError.of($0) }
+        guard phase != .starting, reason != .notPaired, reason != .unknownPhone, now - since < reconnectLimit else {
+            teardown(generation: gen, notifyServer: false, problem: .ended(Self.connectionLostMessage))
+            return
+        }
+        lostAt = since
+        phase = .reconnecting
+        postTask?.cancel()
+        postTask = nil
+        isPosting = false
+        screenTask?.cancel()
+        screenTask = nil
+        step = nil
+        isMicAboveNoiseFloor = false
+        dropPlayback()
+        level = 0
+        let delay = reconnectDelays.isEmpty ? .zero : reconnectDelays[min(reconnects, reconnectDelays.count - 1)]
+        reconnects += 1
+        openStream(greets: false, after: delay, generation: gen)
+    }
+
+    private func dropPlayback() {
+        playbackEpoch += 1
+        pendingPlaybackCount = 0
+        syncPlaybackQuiet()
+        audio?.interruptPlayback()
     }
 
     /// Toggles microphone mute. While muted, no PCM is sent and an empty input post runs every 3 s.
     public func toggleMute() {
-        guard phase == .starting || phase == .active else { return }
+        guard isTalking else { return }
         isMuted.toggle()
         if isMuted {
             pendingPCM.removeAll(keepingCapacity: true)
@@ -247,7 +315,7 @@ public final class LiveVoiceSession {
     @discardableResult
     public func sendText(_ text: String) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard phase == .starting || phase == .active, !trimmed.isEmpty else { return false }
+        guard isTalking, !trimmed.isEmpty else { return false }
         pendingTexts.append(trimmed)
         flushNextPost()
         return true
@@ -265,9 +333,10 @@ public final class LiveVoiceSession {
     // MARK: - Event handling
 
     private func handle(_ event: LiveVoiceEvent, generation gen: Int) {
-        guard self.generation == gen, phase == .starting || phase == .active else { return }
+        guard self.generation == gen, isTalking else { return }
         switch event {
         case .ready(let conversation, let speed):
+            if conversation != conversationID { startNumbering() }
             self.conversationID = conversation
             self.speed = min(max(speed, 0.7), 1.5)
             self.phase = .active
@@ -291,10 +360,7 @@ public final class LiveVoiceSession {
                 self?.playbackChunkFinished(generation: gen, epoch: epoch)
             }
         case .interrupted:
-            playbackEpoch += 1
-            pendingPlaybackCount = 0
-            syncPlaybackQuiet()
-            audio?.interruptPlayback()
+            dropPlayback()
             if !isMicAboveNoiseFloor { level = 0 }
         case .asked:
             onThreadChanged?()
@@ -343,8 +409,16 @@ public final class LiveVoiceSession {
         onPlaybackChanged?(active)
     }
 
+    /// A new conversation counts its posts from 1. Words the last one may have had go back to the field, never sent twice.
+    private func startNumbering() {
+        nextSequence = 1
+        let text = unanswered?.text
+        unanswered = nil
+        if let text { onRestoreUnsentTexts?([text]) }
+    }
+
     private func beginGoodbyeDrain(message: String?, generation gen: Int) {
-        guard self.generation == gen, phase == .starting || phase == .active else { return }
+        guard self.generation == gen, isTalking else { return }
         phase = .draining
         drainMessage = message
         isMicAboveNoiseFloor = false
@@ -377,17 +451,17 @@ public final class LiveVoiceSession {
     // MARK: - Audio input & serialized posting
 
     private func receiveMicPCM(_ chunk: Data, level rms: Float, generation gen: Int) {
-        guard self.generation == gen, phase == .starting || phase == .active, !isMuted, !chunk.isEmpty else { return }
+        guard self.generation == gen, isTalking, !isMuted, !chunk.isEmpty else { return }
         // While Life's sound plays, mic echo over the noise floor never turns the bars to him.
-        if pendingPlaybackCount > 0 {
+        if pendingPlaybackCount > 0 || phase == .reconnecting {
             isMicAboveNoiseFloor = false
         } else {
             isMicAboveNoiseFloor = rms > Self.micNoiseFloor
             level = isMicAboveNoiseFloor ? rms : 0
         }
         pendingPCM.append(chunk)
-        if conversationID == nil, pendingPCM.count > Self.maxPreReadyBytes {
-            pendingPCM.removeFirst(pendingPCM.count - Self.maxPreReadyBytes)
+        if pendingPCM.count > Self.maxKeptBytes {
+            pendingPCM.removeFirst(pendingPCM.count - Self.maxKeptBytes)
         }
         flushNextPost()
     }
@@ -399,9 +473,7 @@ public final class LiveVoiceSession {
         muteTask = Task { [weak self] in
             while !Task.isCancelled {
                 do { try await Task.sleep(for: interval) } catch { return }
-                guard let self, self.generation == gen, self.phase == .starting || self.phase == .active,
-                    self.isMuted
-                else { return }
+                guard let self, self.generation == gen, self.isTalking, self.isMuted else { return }
                 self.needsKeepalive = true
                 self.flushNextPost()
             }
@@ -409,10 +481,12 @@ public final class LiveVoiceSession {
     }
 
     private func flushNextPost() {
-        guard !isPosting, phase == .starting || phase == .active, let conversationID, let network else { return }
+        guard !isPosting, phase == .active, let conversationID, let network else { return }
 
         let request: LiveVoiceInputRequest
-        if !pendingTexts.isEmpty {
+        if let unanswered {
+            request = unanswered
+        } else if !pendingTexts.isEmpty {
             let text = pendingTexts.removeFirst()
             let seq = nextSequence
             nextSequence += 1
@@ -435,14 +509,18 @@ public final class LiveVoiceSession {
         }
 
         isPosting = true
+        unanswered = request
         let gen = generation
         postTask = Task { [weak self] in
             guard let self else { return }
             let outcome = await self.sendWithSingleRetry(request, via: network, generation: gen)
-            guard self.generation == gen else { return }
+            guard self.generation == gen, !Task.isCancelled else { return }
             self.isPosting = false
             switch outcome {
             case .ok:
+                self.unanswered = nil
+                self.lostAt = nil
+                self.reconnects = 0
                 self.flushNextPost()
             case .ended:
                 // 409 means the server did not take this text: put it back at the front so it returns to the field.
@@ -450,13 +528,19 @@ public final class LiveVoiceSession {
                     self.pendingTexts.insert(text, at: 0)
                 }
                 self.end(sendToServer: false, message: nil, generation: gen)
+            case .lost(let error):
+                self.connectionLost(error, generation: gen)
             case .failed:
                 self.end(sendToServer: false, message: Self.connectionLostMessage, generation: gen)
             }
         }
     }
 
-    private enum PostOutcome { case ok, ended, failed }
+    private enum PostOutcome {
+        case ok, ended, failed
+        /// It never got its answer for want of a connection.
+        case lost(MCPError)
+    }
 
     private func sendWithSingleRetry(
         _ request: LiveVoiceInputRequest, via network: any LiveVoiceNetwork, generation gen: Int
@@ -468,7 +552,10 @@ public final class LiveVoiceSession {
                 return status == .ended ? .ended : .ok
             } catch {
                 if attempt == 0 { continue }
-                return .failed
+                switch MCPError.of(error) {
+                case .unreachable, .offline, .streamDropped, .timedOut: return .lost(MCPError.of(error))
+                default: return .failed
+                }
             }
         }
         return .failed
@@ -540,8 +627,11 @@ public final class LiveVoiceSession {
         let net = network
         let aud = audio
         let notifyPlayback = onPlaybackChanged
-        let unsent = pendingTexts
+        var unsent = pendingTexts
+        // Lost on the way and never answered: his again, rather than gone.
+        if phase == .reconnecting, let text = unanswered?.text { unsent.insert(text, at: 0) }
 
+        unanswered = nil
         conversationID = nil
         network = nil
         audio = nil
