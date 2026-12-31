@@ -1515,7 +1515,7 @@ test.skipIf(!browser)(
         "Runs everything, no plan needed"
       );
       expect(await flash.textContent()).toContain(
-        "What you send isn’t normally stored unless the model is marked"
+        "What you send isn’t normally stored. Some models are marked “May keep a copy”"
       );
       await page.locator('[data-ai="codex"]').click();
       await page.locator(".steps li.bad").waitFor();

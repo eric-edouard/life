@@ -17,7 +17,7 @@ class OpenRouterPickerPictures : Pictures() {
     @Test fun list() = at(
         "openrouter-list",
         "OpenRouter model picker",
-        "What you send isn’t normally stored unless the model is marked, zero-retention first in each group, copy mark on retaining models.",
+        "What you send isn’t normally stored. Some models are marked “May keep a copy”. Zero-retention first in each group, copy mark on retaining models.",
         "engine",
         Light,
         Dark,
@@ -25,7 +25,7 @@ class OpenRouterPickerPictures : Pictures() {
     ) {
         scrollTo("Model")
         tap("Model")
-        see("What you send isn’t normally stored unless the model is marked.")
+        see("What you send isn’t normally stored. Some models are marked “May keep a copy”.")
         see("May keep a copy")
     }
 

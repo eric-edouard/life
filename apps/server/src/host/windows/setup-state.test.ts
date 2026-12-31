@@ -548,7 +548,7 @@ describe("windows-setup-claude", (): void => {
     );
     expect(html).toContain("runs your memory, voice, Ask Life and agents");
     expect(html).toContain(
-      "What you send isn’t normally stored unless the model is marked"
+      "What you send isn’t normally stored. Some models are marked “May keep a copy”"
     );
     S.ai = "codex";
     expect(aiCommand()).toStrictEqual(["ai", "codex"]);
@@ -556,7 +556,7 @@ describe("windows-setup-claude", (): void => {
     S.ai = "both";
     expect(aiCommand()).toStrictEqual(["ai", "both"]);
     expect(ui.ai()).toContain(
-      "On OpenRouter, what you send isn’t normally stored unless the model is marked"
+      "On OpenRouter, what you send isn’t normally stored. Some models are marked “May keep a copy”"
     );
   });
 

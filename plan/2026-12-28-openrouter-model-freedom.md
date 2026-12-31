@@ -58,10 +58,10 @@ an unmarked model never reaches a host without an explicit no-retention promise 
      (`presentPrePromptRefusal`, `isInterrupted`). A worker's claim already rolls back, so its wake stays due.
 6. **Agent choices offer only what Pi can run.** `agentChoicesOf` joins each T3 model of the `pi` instance with its `retention`, tier, price and maker from the
    catalog. The phones stop inventing slugs. A selected model missing from either list stays shown by its name with "Couldn't check", never as Flash.
-7. **Selector (28 Dec design, wording updated 31 Dec to reflect OpenRouter’s exception):** one line, "What you send isn’t normally stored unless the model is marked."; the mark is a copy glyph and
+7. **Selector (28 Dec design, wording updated 31 Dec to reflect OpenRouter’s exception):** one line, "What you send isn’t normally stored. Some models are marked “May keep a copy”."; the mark is a copy glyph and
    "May keep a copy" on the row; models that report no routine storage come first in each group. A model's page draws the same two made-up lines "While it works" and
    "After it answers": they fade for the usual zero-retention case, they stay otherwise. Marked: one row "Also strong, not normally stored", picked on the phone from the list it
-   already has (same maker, then nearest price, same tier). `flagged` says "Its safety checks can keep messages they flag."; `noPromise` says "The company running it
+   already has (same maker, then nearest price, same tier). `flagged` says "The company running it may keep any message to check for abuse."; `noPromise` says "The company running it
    can hold on to what Life sends." No retention time, since the API gives none. Tapping "Use <model>" is the acceptance. No second warning.
 8. **Claims:** "Not normally stored" for OpenRouter follows the chosen model in Memory AI, Data sharing, provider words and status words. `SECURITY.md`,
    `.claude/rules/models-and-prompts.md`, `docs/operations.md`, `docs/product.md`, `docs/glossary.md` and the setting's own info change in the same PR.

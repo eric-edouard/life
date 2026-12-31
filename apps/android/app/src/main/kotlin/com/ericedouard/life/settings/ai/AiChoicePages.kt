@@ -280,7 +280,7 @@ private fun AgentChoice(app: App, view: SettingsView) {
         if (askOpenRouter) {
             AreYouSure(
                 "Turn on OpenRouter?",
-                "Ask Life and your agents will use OpenRouter. You pay by use. What you send isn’t normally stored unless the model is marked.",
+                "Ask Life and your agents will use OpenRouter. You pay by use. What you send isn’t normally stored. Some models are marked “May keep a copy”.",
                 "Turn on",
                 isDestructive = false,
             ) { isYes ->

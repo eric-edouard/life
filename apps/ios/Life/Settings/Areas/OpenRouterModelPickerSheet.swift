@@ -96,7 +96,7 @@ struct OpenRouterModelPickerSheet: View {
                 )
             } else {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                    Text("What you send isn’t normally stored unless the model is marked.")
+                    Text("What you send isn’t normally stored. Some models are marked “May keep a copy”.")
                         .font(.body15).foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
                     searchField

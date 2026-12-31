@@ -85,7 +85,7 @@ struct AgentAIPage: View {
                 .init(
                     title: "Turn on OpenRouter?",
                     message:
-                        "Ask Life and your agents will use OpenRouter. You pay by use. What you send isn’t normally stored unless the model is marked.",
+                        "Ask Life and your agents will use OpenRouter. You pay by use. What you send isn’t normally stored. Some models are marked “May keep a copy”.",
                     action: "Turn on"
                 ) { Task { await turnOnOpenRouter() } }), zoom: .system)
     }

@@ -201,7 +201,7 @@ class OpenRouterModelPickerTest {
 
     @Test fun copyTalkBackAndAcceptsRetentionFollowContract() {
         assertEquals("Not normally stored" to "Prompts and replies aren’t normally stored after processing. Content flagged as possible child sexual abuse material may be kept for review, reporting or legal obligations.", retentionCopy(OpenRouterRetention.Nothing))
-        assertEquals("May keep a copy" to "Its safety checks can keep messages they flag.", retentionCopy(OpenRouterRetention.Flagged))
+        assertEquals("May keep a copy" to "The company running it may keep any message to check for abuse.", retentionCopy(OpenRouterRetention.Flagged))
         assertEquals("May keep a copy" to "The company running it can hold on to what Life sends.", retentionCopy(OpenRouterRetention.NoPromise))
         assertEquals("Couldn’t check", retentionCopy(OpenRouterRetention.Unknown).first)
 

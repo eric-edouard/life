@@ -37,6 +37,8 @@ Claude and ChatGPT apply the terms of your account. With OpenRouter, Life asks f
 
 Under [OpenRouter’s zero data retention policy](https://openrouter.ai/docs/guides/features/zdr), OpenRouter and the model host process your request. Prompts and replies aren’t normally stored afterward. OpenRouter may keep content flagged as possible child sexual abuse material for review, reporting or legal preservation.
 
+Models marked **May keep a copy** have different terms. A provider may keep even unflagged messages to check for abuse, or it may make no retention promise.
+
 ## Messages and accounts
 
 | Service | Receives | Default | Turn it off |

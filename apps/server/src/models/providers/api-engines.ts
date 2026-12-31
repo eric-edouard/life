@@ -60,7 +60,7 @@ export const openrouter: Provider = {
   models: OPENROUTER_MODELS,
   integration: {
     privacy:
-      "What Life reads goes to OpenRouter, paid from your credits. What you send isn’t normally stored unless the model is marked.",
+      "What Life reads goes to OpenRouter, paid from your credits. What you send isn’t normally stored. Some models are marked “May keep a copy”.",
     requirements: [{ kind: "credits", with: "openrouter" }],
     value: AI_VALUE,
   },

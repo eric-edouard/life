@@ -200,7 +200,7 @@ public enum OpenRouterPickerCatalog {
                 "Prompts and replies aren’t normally stored after processing. Content flagged as possible child sexual abuse material may be kept for review, reporting or legal obligations."
             )
         case .flagged:
-            ("May keep a copy", "Its safety checks can keep messages they flag.")
+            ("May keep a copy", "The company running it may keep any message to check for abuse.")
         case .noPromise:
             ("May keep a copy", "The company running it can hold on to what Life sends.")
         case .unknown:

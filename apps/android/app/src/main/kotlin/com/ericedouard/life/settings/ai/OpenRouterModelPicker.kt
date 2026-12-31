@@ -155,7 +155,7 @@ internal fun suggestedAlternative(
 /** Retention statement on a model's detail page. */
 internal fun retentionCopy(retention: OpenRouterRetention): Pair<String, String> = when (retention) {
     OpenRouterRetention.Nothing -> "Not normally stored" to "Prompts and replies aren’t normally stored after processing. Content flagged as possible child sexual abuse material may be kept for review, reporting or legal obligations."
-    OpenRouterRetention.Flagged -> "May keep a copy" to "Its safety checks can keep messages they flag."
+    OpenRouterRetention.Flagged -> "May keep a copy" to "The company running it may keep any message to check for abuse."
     OpenRouterRetention.NoPromise -> "May keep a copy" to "The company running it can hold on to what Life sends."
     OpenRouterRetention.Unknown -> "Couldn’t check" to "Life couldn’t check whether this model keeps a copy."
 }
@@ -301,7 +301,7 @@ internal fun OpenRouterModelPickerDialog(
                     RoundIconButton(R.drawable.ic_close, "Close", onDismiss)
                 }
                 BasicText(
-                    "What you send isn’t normally stored unless the model is marked.",
+                    "What you send isn’t normally stored. Some models are marked “May keep a copy”.",
                     Modifier.padding(start = 4.dp, top = 4.dp, bottom = 14.dp),
                     style = small(brand.muted).copy(fontSize = 15.sp),
                 )
