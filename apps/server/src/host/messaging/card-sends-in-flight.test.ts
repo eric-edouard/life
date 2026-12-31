@@ -356,7 +356,7 @@ describe("card-sends-in-flight on a chat page", () => {
     const { lands, state, tagsOf } = pageFixture({
       bubbles: ["Ok :)", "Ok :)", "Ok :)"],
     });
-    const draft = { ...WHERE, text: "Ok :) " };
+    const draft = { ...WHERE, text: "Ok :) ", to: "Ben" };
     // The same words from another phone, after his tap and before Life hands anything over.
     state.cards = [cardOf({ ...ANSWERED, draft })];
     lands(1);
@@ -391,7 +391,7 @@ describe("card-sends-in-flight on a chat page", () => {
       const { lands, state, tagsOf } = pageFixture({
         bubbles: [first, "Ha", "Ha"],
       });
-      const draft = { ...WHERE, bubbles: ["Ha", "Ha"] };
+      const draft = { ...WHERE, bubbles: ["Ha", "Ha"], to: "Ben" };
       state.cards = [startedCard("2026-12-09T12:00:00.500Z", { draft })];
       noteCardPartSent(CARD, draft, ["out1"]);
       lands(1);
@@ -423,6 +423,7 @@ describe("card-sends-in-flight on a chat page", () => {
           },
         ],
         ...(text === undefined ? {} : { text }),
+        to: "Ben",
       };
       state.cards = [startedCard("2026-12-09T12:00:00.500Z", { draft })];
       lands(1, true);
@@ -435,7 +436,7 @@ describe("card-sends-in-flight on a chat page", () => {
     const { lands, state, tagsOf } = pageFixture({
       bubbles: ["On my way", "On my way", "On my way"],
     });
-    const draft = { ...WHERE, text: "On my way" };
+    const draft = { ...WHERE, text: "On my way", to: "Ben" };
     lands(1);
     lands(3);
     state.cards = [
