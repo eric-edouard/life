@@ -47,7 +47,7 @@ import XCTest
         Thread.sleep(forTimeInterval: 0.6)  // Same minimum recording as the unsure-words case.
         tapAtRest(chatKey("Send"))
         poll("the dictated message was submitted") { self.submitted.count == 1 }
-        XCTAssertTrue("\(submitted)".contains(final), "his words, whole")
+        XCTAssertEqual(submitted.map { $0["text"] as? String }, [final], "his words, whole, once")
         poll("the field is empty again") { self.message.value as? String != final }
         XCTAssertTrue(app.keyboards.firstMatch.exists)
     }
