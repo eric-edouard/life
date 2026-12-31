@@ -6,7 +6,11 @@ import { OWNER_REQUESTS_VERSION } from "./submitted-request-events";
 test("a mail Mail.app sent is found by its own Message-ID; one known by a row, or an unread Gmail id, is not", () => {
   const sent = (eventId: string) =>
     readSentRefsOf({
-      draft: { channel: "mail", chat: "ana@example.com" },
+      draft: {
+        channel: "mail",
+        chat: "ana@example.com",
+        to: "ana@example.com",
+      },
       send: {
         at: "2026-12-31T18:00:00.000Z",
         eventId,
