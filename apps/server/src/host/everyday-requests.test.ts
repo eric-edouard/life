@@ -15,7 +15,6 @@ import * as readFiles from "../memory/units/read-files";
 import * as sources from "../memory/units/sources";
 import type { SourceEvent } from "../records/source";
 import { Unit } from "../records/unit";
-import type { Descriptor } from "../sources/shared/contract";
 import { rpc, token } from "../test-data/connector/mcp-test-harness";
 import { draftSourceLine, source } from "../test-data/draft-sources";
 import { unit } from "../test-data/record-fixtures";
@@ -58,8 +57,12 @@ const unitPath = join(UNITS, "2026-11-10.jsonl");
 beforeEach(() => {
   events = [mail()];
   bytes = Buffer.from(PDF);
-  const gmail: Descriptor = {
-    ...sources.sourceOf("gmail"),
+  const base = sources.sourceOf("gmail");
+  if (!sources.hasReader(base)) {
+    throw new Error("gmail has no reader");
+  }
+  const gmail = {
+    ...base,
     messageAt: (id: string) =>
       events.some((e) => e.id === id) ? { first: AT, last: AT } : undefined,
     read: () => events,
@@ -121,11 +124,11 @@ const call = async (
   args: object,
   over: Record<string, unknown> = {}
 ) => {
-  const { json } = await rpc(await token(over), "tools/call", {
+  const answered = await rpc(await token(over), "tools/call", {
     arguments: args,
     name,
   });
-  const { result } = Answer.parse(json);
+  const { result } = Answer.parse(answered.json);
   return { isError: result.isError, text: result.content[0]?.text ?? "" };
 };
 const open = async (id: string, over?: Record<string, unknown>) =>
