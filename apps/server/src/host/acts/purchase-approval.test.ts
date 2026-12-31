@@ -160,10 +160,22 @@ test("a purchase requires its worker, current version, full power, phone, link a
   using mac = spyOn(link, "isOverMacLink").mockReturnValue(false);
   await expect(submit(ask, false)).rejects.toThrow("worker");
   await expect(submit({ ...ask, onSilence: "pay" })).rejects.toThrow();
+  await expect(submit({ ...ask, sendAt: ask.deadline })).rejects.toThrow(
+    "sendAt"
+  );
   const { id: ref } = await submit(ask);
   const card = await readOpenRequestForOwner(ref);
   const { cardVersion } = card;
   const body = { cardVersion, parts, ref };
+  const pick = { cardVersion, options: ["pay"] };
+  await expect(
+    answerRequestForOwner(card, pick, "standing", { grant: "ins_test" })
+  ).rejects.toThrow();
+  for (const fromScheduled of ["fire", "send_at_once"] as const) {
+    await expect(
+      answerRequestForOwner(card, pick, "connector", { fromScheduled })
+    ).rejects.toThrow();
+  }
   for (const extra of [
     { agent: "worker" },
     {},
