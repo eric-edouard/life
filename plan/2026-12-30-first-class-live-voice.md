@@ -1,9 +1,9 @@
-# Live voice is part of Life [REVIEWING]
+# Live voice is part of Life [IMPLEMENTING]
 
 Created: 2026-12-30
 Updated: 2026-12-31
 Branch: `t3/first-class-live-voice` (plan)
-Status: approved by the owner on 31 Dec 2026, in independent plan review
+Status: approved by the owner on 31 Dec 2026; independent plan review passes at 020d783cc2
 Work-Outcome: The owner starts, holds and ends a live conversation with his voice alone, with nothing to install and nothing lost from today.
 Replaces the plugin decision of `plan/2026-12-29-live-voice.md`. Keeps the behaviour of `2026-12-29-live-voice-thread.md`, `2026-12-29-plugin-card-and-voices.md` (its voice list) and `2026-12-30-smooth-live-voice.md`.
 
@@ -40,7 +40,7 @@ All on main on 31 Dec 2026. The build starts from there, and the move keeps what
 - #6807: a stalled reader is a lost connection, and an update waits while `live-voice.lock` is held.
 - #6797: prompt `live-voice.v4`. It hangs up well (above), so this plan changes no prompt.
 
-An installed plugin is a copy that a Life update does not replace. What V01 changes must therefore live in the host or the apps, never in a plugin.
+An installed plugin is a copy that a Life update does not replace. What V01 changes must therefore live in the host, never in a plugin.
 
 ## Shape
 
@@ -66,7 +66,7 @@ phone or Mac app  ⇄  host/http/live-voice-*   ⇄  models/live-voice/session  
 - **Taking it back.** Today the conversation ends once the goodbye is sent, before it has been heard, and the phone closes the microphone. In the core, the session waits until the goodbye has played and 1.5 s more, microphone open. Speech starting in that time holds the end for up to 3 s; if the transcript has words, the goodbye is cancelled, else it ends. A cough or an echo with no words changes nothing.
 - A socket that closes while a goodbye is waiting ends as `goodbye`, never as a lost voice that starts again.
 - A goodbye holds through a lost connection (#6799, the move keeps it).
-- A short sound says it is closed, on all three apps, so he knows with the phone in his pocket. After a goodbye only: his own tap on End needs none.
+- A short sound says it is closed, on all three apps, so he knows with the phone in his pocket. The host puts it last in the stream: the apps already play what is queued before they close, so none of them changes. After a goodbye only: his own tap on End needs none.
 - A question still being answered goes on. Its answer lands in the Life chat and notifies like any other.
 - The log says what ended a conversation: goodbye, End button, never ready, unpaired, quiet, replaced, off, failed; and marks a lost voice that is being started again as such. From the core on, also that the tool was called. Never words.
 - After it ends the pendant is free at once, and "Hey Life, let's talk" starts the next one with the recent chat, as today.
