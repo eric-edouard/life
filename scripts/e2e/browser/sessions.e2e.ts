@@ -284,7 +284,10 @@ try {
   // One tap fills only a form he can see.
   for (const hidden of ["opacity:0", "position:absolute;left:-9999px"]) {
     await styled(hidden);
-    assert.deepEqual(await fillCard([number, expiry, code], false, () => true), []);
+    assert.deepEqual(
+      await fillCard([number, expiry, code], false, () => true),
+      []
+    );
     assert.equal(await held(), ",,");
   }
   await styled("");
@@ -294,10 +297,16 @@ try {
     frame,
     `void document.body.insertAdjacentHTML("beforeend", '<p id="cover" style="position:fixed;inset:0;margin:0;background:#fff">Sale</p>')`
   );
-  assert.deepEqual(await fillCard([number, expiry, code], false, () => true), []);
+  assert.deepEqual(
+    await fillCard([number, expiry, code], false, () => true),
+    []
+  );
   await inTab(frame, "cover.remove()");
   // Nor anything once he left the screen.
-  await assert.rejects(fillCard([number], false, () => false), /he left/u);
+  await assert.rejects(
+    fillCard([number], false, () => false),
+    /he left/u
+  );
   assert.equal(await held(), ",,");
   assert.deepEqual(await fillCard([number, expiry, code], false, () => true), [
     "number",

@@ -193,20 +193,18 @@ const fieldsBy = async (
   expression: string
 ): Promise<CardField[]> => {
   const found = await kept(
-    worlds.map(
-      async ({ contextId, ...where }): Promise<CardField[]> => {
-        const { result } = Found.parse(
-          await send(
-            "Runtime.evaluate",
-            { awaitPromise: true, contextId, expression },
-            where.sessionId
-          )
-        );
-        return result.objectId === undefined
-          ? []
-          : [{ ...where, objectId: result.objectId }];
-      }
-    )
+    worlds.map(async ({ contextId, ...where }): Promise<CardField[]> => {
+      const { result } = Found.parse(
+        await send(
+          "Runtime.evaluate",
+          { awaitPromise: true, contextId, expression },
+          where.sessionId
+        )
+      );
+      return result.objectId === undefined
+        ? []
+        : [{ ...where, objectId: result.objectId }];
+    })
   );
   return found.flat();
 };

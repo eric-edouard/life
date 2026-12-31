@@ -858,14 +858,14 @@ test("card: only the open view of an unlocked computer, whole valid parts, and n
   let isHis = false;
   let isBroken = false;
   let mayStillType = (): boolean => false;
-  let letGo: (() => void) | undefined;
+  const typing = Promise.withResolvers<null>();
+  const letGo = Promise.withResolvers<null>();
   const r = rig({
     fillCard: async (parts, isTapped, mayGoOn) => {
       mayStillType = mayGoOn;
       if (parts[0]?.part === "holder") {
-        await new Promise<void>((resolve) => {
-          letGo = resolve;
-        });
+        typing.resolve(null);
+        await letGo.promise;
       }
       if (isBroken) {
         throw new Error("the page went away");
@@ -934,15 +934,13 @@ test("card: only the open view of an unlocked computer, whole valid parts, and n
   // One at a time, and nothing more is typed once he closes the screen.
   [isBroken, isLocked] = [false, false];
   const slow = fill({ parts: [{ part: "holder", value: "Ines" }], view: id });
-  while (letGo === undefined) {
-    await Bun.sleep(5);
-  }
+  await typing.promise;
   expect(await fill({ parts: [number], view: id })).toEqual([409, "failed"]);
   expect(mayStillType()).toBe(true);
   expect(await r.post({ batch: 1, end: true, view: id })).toBe(200);
   expect(await view.why()).toBe("closed");
   expect(mayStillType()).toBe(false);
-  letGo();
+  letGo.resolve(null);
   expect(await slow).toEqual([200, '{"filled":["holder"]}']);
   await helperGone(r);
 });
