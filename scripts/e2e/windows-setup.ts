@@ -221,7 +221,11 @@ const expectProgressLine = async (page: Page, where: string): Promise<void> => {
 };
 
 /** Opens a deferred step from the closing screen, expanding "More settings" when the link lives inside it. */
-const openClosingStep = async (page: Page, selector: string): Promise<void> => {
+const openClosingStep = async (
+  page: Page,
+  selector: string,
+  expectedHeading?: string
+): Promise<void> => {
   const target = page.locator(selector).first();
   if (!(await target.isVisible())) {
     const more = page.locator("details.more-opts:not([open]) summary", {
@@ -233,6 +237,17 @@ const openClosingStep = async (page: Page, selector: string): Promise<void> => {
   }
   await target.waitFor({ state: "visible", timeout: STEP_MS });
   await target.click();
+  if (expectedHeading === undefined) {
+    return;
+  }
+  // A background poll can replace the closing screen's DOM between TestLocator's hit check and CDP's mouse event.
+  const next = page.locator("h2.q", { hasText: expectedHeading });
+  try {
+    await next.waitFor({ state: "visible", timeout: 3000 });
+  } catch {
+    await target.waitFor({ state: "visible", timeout: STEP_MS });
+    await target.click();
+  }
 };
 
 const isPairLinkResponse = (r: Response): boolean =>
@@ -707,7 +722,11 @@ try {
   await heading(tab, closingHeading);
 
   // 7d. Custom web address (Settings-only, reachable via Web address chip).
-  await openClosingStep(tab, '[data-web="open"], [data-open-step="address"]');
+  await openClosingStep(
+    tab,
+    '[data-web="open"], [data-open-step="address"]',
+    "Your Life’s web address"
+  );
   await heading(tab, "Your Life’s web address");
   await settle(tab, "10-address");
   // Its random name is kept and asked for; it comes by itself once a real phone confirms this PC, which none does here.
