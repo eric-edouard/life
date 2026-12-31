@@ -313,6 +313,7 @@ const ROLE_TOOL_SERVERS: Record<
       "request_owner_face_id",
       "revoke_paired_app",
       "save_owner_words_to_memory",
+      "set_reply_sound",
       "submit_request_for_owner",
       "take_down_web_page",
       "update_web_page_preferences",
@@ -323,7 +324,8 @@ const ROLE_TOOL_SERVERS: Record<
     // +190 for `ask_peer_life` and `list_peers` (25 Dec 2026);
     // +280 for `deliver_part` (#5141, 25 Dec 2026).
     // +950 for short help pages told in the line instead of behind a `fetch`, and the owner's name for "he" (28 Dec 2026).
-    total: 10_330,
+    // +140 for `set_reply_sound` (31 Dec 2026).
+    total: 10_470,
   },
   worker: {
     longest: 850,

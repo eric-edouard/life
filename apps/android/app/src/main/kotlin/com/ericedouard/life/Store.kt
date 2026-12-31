@@ -1194,7 +1194,7 @@ class Store(private val context: Context) {
 
     /** The sounds the notifications of `page` may play, here before they are posted: Android takes none afterwards. */
     private suspend fun fetchSounds(page: ThreadPage) =
-        sounds.fetch(page.cards.map { it.card?.sound } + page.entries.map { it.reminder?.sound })
+        sounds.fetch(page.cards.map { it.card?.sound } + page.entries.flatMap { listOf(it.sound, it.reminder?.sound) })
 
     /** Reads a pushed calendar appointment (C114) and posts its rich notification with Calendar & Remove actions. */
     suspend fun tellPushedAppointment(api: LifeAPI, push: Push): Boolean {

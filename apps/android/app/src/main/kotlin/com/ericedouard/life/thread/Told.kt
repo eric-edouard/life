@@ -159,6 +159,8 @@ data class Told(val entries: Set<String> = emptySet()) {
         val isHiddenRedacted: Boolean = false,
         /** Told without a sound (`WireEntry.isSoundless`). */
         val isSoundless: Boolean = false,
+        /** What its answer plays by itself (`WireEntry.sound`). */
+        val sound: String? = null,
         val entryId: Int? = null,
         val startsLiveVoice: Boolean = false,
     )
@@ -188,6 +190,7 @@ data class Told(val entries: Set<String> = emptySet()) {
             context = Composer.replying(AskedFrom(tab = THREAD_TAB), it.id, it.words.orEmpty(), it.ending!!),
             kind = if (isError) "thread.failed" else "thread.answered",
             isSoundless = it.isSoundless,
+            sound = it.sound.takeUnless { isError },
             entryId = it.id,
             startsLiveVoice = it.startsLiveVoice,
         )
@@ -213,6 +216,7 @@ data class Told(val entries: Set<String> = emptySet()) {
             kind = preview.kind,
             askKey = preview.askKey,
             isHiddenRedacted = preview.isHiddenRedacted,
+            sound = entry?.sound?.takeIf { preview.kind == "thread.answered" },
             entryId = preview.entryId,
             startsLiveVoice = entry?.startsLiveVoice == true,
         )

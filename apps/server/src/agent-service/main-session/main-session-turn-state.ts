@@ -4,6 +4,7 @@ import { isQuestionAskKey } from "../../agent-service-reads/open-questions";
 import { recentOwnerAsksBefore } from "../../agent-service-reads/thread-reads";
 import { digest } from "../../core/hash";
 import { oneAtATimePer } from "../../core/lock";
+import type { NotificationSound } from "../../core/notification-sound";
 import { notDone } from "../../core/refused";
 import { hasDeletedSince } from "../../memory/corrections/corrections";
 import {
@@ -69,6 +70,8 @@ export interface TurnState {
   isTap: boolean;
   /** The turn's ask was typed in his phone's Ask Life (`Ask.inApp`): its live answer can confirm Face ID inline. */
   isInApp?: boolean;
+  /** What the notification of its final reply plays (`setReplySound`). */
+  replySound?: NotificationSound;
   say: (l: MainSessionLine) => void;
   /**
    * His words of the ask, then of each ask steered into its turn, each with that ask's durable scope (`askScopeOf`) and
