@@ -22,7 +22,9 @@ export function notConnected(
   config: Pick<Settings, "appointmentsCalendar" | "sources"> = settings()
 ): NotConnected[] {
   const ready = readySources(
-    enabledSources(undefined, config.sources).filter(appHere)
+    enabledSources(undefined, config.sources).filter(
+      (s) => (s.messaging !== undefined || s.kind === "mail") && appHere(s)
+    )
   );
   return [
     ...(ready.some((s) => s.messaging !== undefined)
