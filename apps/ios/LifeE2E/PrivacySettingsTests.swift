@@ -36,6 +36,10 @@ import XCTest
         appears(text("Which Google address?"), "the address question")
         appears(app.textFields.firstMatch, "the address field")
         keepScreen("google-add")
+        // A link over what is open lands on its page, not on Settings' first screen.
+        openLink("life://open?screen=settings/privacy/google-accounts")
+        vanishes(text("Which Google address?"), "the address question")
+        appears(home, "the linked page")
     }
 
     private func keepScreen(_ name: String) {
