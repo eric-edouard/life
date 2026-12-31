@@ -172,6 +172,8 @@ interface Transaction {
   id: string;
   start?: number;
   since?: number;
+  shape?: string;
+  targetShape?: string;
   watcher: number;
 }
 function transaction(folder = dir) {
@@ -209,6 +211,8 @@ export function markRefused(
     ...(attemptId === undefined ? {} : { attemptId }),
     at: preservedAt,
     old: windowsVersion,
+    // The safety copy or the hand-over could not be made: no installer ran.
+    reason: "watcher",
     target: asset.Version,
   });
 }
@@ -220,6 +224,7 @@ export function outcome(folder = dir) {
       target: string;
       attemptId?: string;
       at?: number;
+      reason?: string;
     }>(join(folder, "refused.json"));
     if (failed?.old === windowsVersion && semver.test(failed.target)) {
       if (
@@ -234,6 +239,7 @@ export function outcome(folder = dir) {
           : { attemptId: failed.attemptId }),
         ...(typeof failed.at === "number" ? { at: failed.at } : {}),
         phase: "failed",
+        ...(failed.reason === "watcher" ? { reason: "watcher" as const } : {}),
         target: failed.target,
       };
     }
@@ -335,6 +341,43 @@ export function outcome(folder = dir) {
       return { ...meta, phase: "manual", target };
     }
   }
+}
+
+/**
+ * Whether the new version already works while the recovery script still watches it: every helper runs, the connector
+ * answers and no conversion is to come. For the phone's words alone: `outcome` keeps saying `checking`, which is what
+ * bars a new offer and keeps the script's evidence written.
+ */
+export function isServingUpdate(folder = dir, now = realTime()): boolean {
+  const t = transaction(folder);
+  if (!t || !("id" in t) || t.target !== windowsVersion) {
+    return false;
+  }
+  const isPastConversion =
+    t.phase === "validating" ||
+    (t.phase === "preflight" &&
+      t.targetShape === t.shape &&
+      !existsSync(join(folder, t.id, "migration.json")));
+  const helpers = readSmall<{
+    at?: number;
+    complete?: boolean;
+    helpers?: Record<string, number>;
+    id?: string;
+    version?: string;
+  }>(join(folder, "helpers.json"));
+  const serving = readSmall<{ at?: number; pid?: number }>(
+    join(folder, "serving.json")
+  );
+  return (
+    isPastConversion &&
+    helpers?.id === t.id &&
+    helpers.version === windowsVersion &&
+    helpers.complete === true &&
+    now - (helpers.at ?? 0) < 15 * SECOND &&
+    serving?.pid !== undefined &&
+    serving.pid === helpers.helpers?.gateway &&
+    now - (serving.at ?? 0) < 25 * SECOND
+  );
 }
 
 /** Whether the recovery script holds an update now, and so starts Life itself: a journal whose script died doesn't. */

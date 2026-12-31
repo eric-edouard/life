@@ -18,7 +18,7 @@ private struct Watch {
 
     mutating func transition(_ phase: Transaction.Phase) throws {
         let commitNow = Files.now
-        tx.phase = phase; tx.since = commitNow; observation = Observation(); quietSince = nil
+        tx.phase = phase; tx.since = commitNow; observation = Observation()
         if phase == .migrating, tx.writeBoundaryAt == nil {
             tx.writeBoundaryAt = commitNow
             tx.migrationHeartbeatAt = commitNow
@@ -115,9 +115,12 @@ private struct Watch {
         }
         let elapsed = tx.elapsed(now: now, installingSince: installingSince, downloadBeatAt: downloadBeatAt)
         if LifeProcesses.isInstalling { quietSince = nil } else if quietSince == nil { quietSince = now }
-        let quiet = now - (quietSince ?? now) >= 10000
+        let quietFor = now - (quietSince ?? now)
         let exists = FileManager.default.fileExists(atPath: Files.app.path)
-        let version = quiet && exists ? try Files.version(Files.app) : nil
+        // An app still being replaced may not read yet: it counts as unsafe only after the long quiet.
+        let early = quietFor >= 2000 && quietFor < 10000 && exists ? try? Files.version(Files.app) : nil
+        let quiet = quietFor >= tx.quietNeeded(installed: early)
+        let version = quiet && exists ? try early ?? Files.version(Files.app) : nil
         let running = version == tx.old && !lives.isEmpty
         if let migration, migration.attempt == tx.id, migration.version == tx.target,
             tx.phase == .migrating, migration.at > (tx.migrationHeartbeatAt ?? 0)
@@ -203,7 +206,9 @@ private func run() throws {
         }
         while !watch.tx.phase.terminal {
             try watch.tick()
-            RunLoop.current.run(until: Date(timeIntervalSinceNow: 2))
+            let handedOver = FileManager.default.fileExists(atPath: watch.tx.installFile.path)
+            let pause = watch.tx.looksOften(handedOver: handedOver) ? 0.5 : 2
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: pause))
         }
     } catch {
         HelperRead.log(error)

@@ -266,7 +266,7 @@ enum Helper {
             Thread.sleep(forTimeInterval: pollInterval)
         }
         if process.isRunning { process.terminate() }
-        throw RecoveryError.unsafe
+        throw RecoveryError.watcher
     }
 
     /// The helper's typed answers; a failed command is never decoded as a successful empty answer.
