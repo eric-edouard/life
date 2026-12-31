@@ -11,7 +11,7 @@ The owner, 31 Dec 2026: "Can life schedule send messages?", then, shown three st
 workers, a `sendAt` on cards, a narrow permission for unattended recurring sends): "i want it all".
 
 1. "Send Ana happy birthday tomorrow at 9" is approved now and goes at 9 by code, with no model running then.
-2. "Every Friday at 5, summarise X and send it to Rémi, no need to ask me" works, for that work and that chat alone.
+2. "Every Friday at 5, summarise X and send it to Marc, no need to ask me" works, for that work and that chat alone.
 3. He sees what is scheduled, can cancel, edit or send it now, and hears when one did not go.
 
 ## Already there
