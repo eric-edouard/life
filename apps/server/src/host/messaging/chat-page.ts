@@ -26,6 +26,7 @@ import { voiceServerMissing } from "../../voice-server/voice-server-call";
 import type { ChatMessage, MessageTranslation } from "../../wire/chat-message";
 import { ChatCursor, voiceNoteOf } from "../../wire/chat-message";
 import type { ChatEntry, ChatFoldNow } from "./chat-fold";
+import { withSendsShowing } from "./chat-fold";
 import {
   chatOpenLinkOf,
   chatPictureOf,
@@ -1051,6 +1052,20 @@ export function chatPageReader(
             direction,
             limit
           );
+    // What a send in flight already shows here is that card's, before its network said so.
+    const sent = members.reduce(
+      (known, x) => {
+        const keyOf = x.m.readChatKeyOf();
+        return withSendsShowing(
+          known,
+          x.source.name,
+          (chat) => keyOf(chat) === x.key,
+          page.taken.filter((r) => r.stream.key === x.ref).map((r) => r.m)
+        );
+      },
+      { sentBy: fold.sentBy, sentTranslations: fold.sentTranslations }
+    );
+    const shown = { ...fold, ...sent };
     const single = members.length === 1;
     const ends = endsOf(page, single, direction, Boolean(request.before));
     return {
@@ -1058,13 +1073,13 @@ export function chatPageReader(
       drafts: await pageDraftsOf(fold, members),
       ...ends,
       messages: shownOf(
-        fold,
+        shown,
         page.taken,
         members,
         fold.fileTexts(),
         await readFactsOf(page.taken),
         await readTranslations(
-          fold,
+          shown,
           members.map((x) => ({
             chat: x.ref,
             key: x.key,

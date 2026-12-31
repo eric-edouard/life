@@ -86,8 +86,6 @@ class ChatSends(
         val draft: ChatPageDraft,
         val words: List<String>,
         val sentAtMs: Long,
-        /** His messages the page showed as he tapped Send: never this draft's, whatever they say. */
-        val mineBefore: Set<String> = emptySet(),
     )
 
     /** Plain-language copy for a send refusal, stripping schema/wire jargon. */
@@ -111,12 +109,6 @@ class ChatSends(
 
     /** The card that sent the page's last message. */
     private var newestCard: String? = null
-
-    /** His messages on the page. */
-    private var mine: Set<String> = emptySet()
-
-    /** The messages of a draft going that came before Life could say whose they are (`sentByCard`), by their words. */
-    private var claimed: Map<String, String> = emptyMap()
 
     /** Draft cards currently being answered: double taps are fenced per card. */
     var answeringDrafts by mutableStateOf<Set<String>>(emptySet())
@@ -332,7 +324,7 @@ class ChatSends(
     fun isAllLanded(sent: ActiveDraftSend): Boolean = landed(sent.activeRef) >= sent.words.size
 
     private fun standingFor(message: ChatMessage): ActiveDraftSend? =
-        (message.sentByCard ?: claimed[message.id])?.let { ref -> (activeDrafts.values + listOfNotNull(rested)).firstOrNull { it.activeRef == ref } }
+        message.sentByCard?.let { ref -> (activeDrafts.values + listOfNotNull(rested)).firstOrNull { it.activeRef == ref } }
 
     /** Every message of `ref` shows and Life ended the answer: its row rests. The page calls it a beat (`ROW_RESTS_MILLIS`) after. */
     fun settle(ref: String) {
@@ -346,13 +338,6 @@ class ChatSends(
     fun endRest() {
         rested = null
     }
-
-    /** The draft going whose next words these are: a message can show a moment before Life ties it to its card, and drawn
-     * beside its own bubble it would push the chat up and back. */
-    private fun claim(message: ChatMessage, landed: Map<String, Int>): String? =
-        if (!message.fromMe) null
-        // Also one at rest: Life can tie its last message to it after its row settled.
-        else (activeDrafts.values + listOfNotNull(rested)).firstOrNull { message.id !in it.mineBefore && it.words.getOrNull(landed[it.activeRef] ?: 0) == message.text }?.activeRef
 
     /** Submits now or holds behind the active send. */
     suspend fun send(card: OwnerComposedMessage, id: String = UUID.randomUUID().toString()) {
@@ -395,7 +380,7 @@ class ChatSends(
             refusal = null
             val draft = shown?.draft
             if (answer is ChatAnswer.Card && shown != null && draft != null && draft.isWordsOnly) {
-                activeDrafts = activeDrafts + (ref to ActiveDraftSend(ref, ref, shown, draft.bubbleWords, sentAtMs = nowMs(), mineBefore = mine))
+                activeDrafts = activeDrafts + (ref to ActiveDraftSend(ref, ref, shown, draft.bubbleWords, sentAtMs = nowMs()))
                 rested = null
             }
             val draftChannel = if (draft?.isMail == true) null else (channel ?: draft?.channel)
@@ -498,6 +483,11 @@ class ChatSends(
     /** Reach lost or leaving the page: returns every held send in order and drops completed draft stand-ins. */
     fun stopHolding() {
         activeDrafts = activeDrafts.filterKeys { it in answeringDrafts }
+        returnHeld()
+    }
+
+    /** Every held send back to the composer: the one before it did not go. A draft's own bubbles are none of its business. */
+    private fun returnHeld() {
         val held = outgoing.filter { it.phase == Phase.Held }
         if (held.isEmpty()) return
         val heldIds = held.mapTo(mutableSetOf()) { it.id }
@@ -507,16 +497,14 @@ class ChatSends(
 
     /** Updates landed counts from the page's messages; a file without words counts only for a files-only send. */
     fun shown(messages: List<ChatMessage>) {
-        mine = messages.filter { it.fromMe }.mapTo(mutableSetOf()) { it.id }
         if (outgoing.isEmpty() && activeDrafts.isEmpty() && rested == null) return
-        val claims = mutableMapOf<String, String>()
         val filesOnly = outgoing.filter { it.card.words == listOf("") }.mapNotNull { it.ref }.toSet()
         val counts = mutableMapOf<String, Int>()
         val files = mutableMapOf<String, MutableList<String>>()
         val waiting = outgoing.mapNotNull { one -> one.ref?.let { it to one.card.draft.files.orEmpty().toMutableList() } }.toMap()
         val landed = mutableMapOf<String, String>()
         for (message in messages) {
-            val ref = message.sentByCard ?: claim(message, counts)?.also { claims[message.id] = it } ?: continue
+            val ref = message.sentByCard ?: continue
             val open = waiting[ref] ?: mutableListOf()
             for (file in message.files) {
                 // Its bytes say which one it is. Where they can't, the first still waiting stands for it, never lending
@@ -535,8 +523,7 @@ class ChatSends(
             }
         }
         uploads = landed
-        claimed = claims
-        newestCard = messages.lastOrNull()?.let { it.sentByCard ?: claims[it.id] }
+        newestCard = messages.lastOrNull()?.sentByCard
         if (rested != null && rested?.activeRef != newestCard) endRest()
         shown(counts, files)
     }
@@ -550,7 +537,15 @@ class ChatSends(
 
     private fun dropShown() {
         stood += outgoing.mapNotNull { it.ref } + activeDrafts.values.map { it.activeRef }
-        outgoing = outgoing.filterNot { it.phase == Phase.Sent && left(it).isEmpty() }
+        // One Life could not confirm went once all of it shows.
+        outgoing = outgoing.filterNot { one ->
+            val went = when (val phase = one.phase) {
+                Phase.Sent -> true
+                is Phase.Ended -> DraftDelivery.of(ActionState.Failed(phase.failure)) is DraftDelivery.MayHaveGone
+                Phase.Held, Phase.Going -> false
+            }
+            went && left(one).isEmpty()
+        }
     }
 
     private fun isLapsed(one: Outgoing): Boolean {
@@ -632,7 +627,7 @@ class ChatSends(
                             mayHaveHappened = true,
                         )).copy(isRetryAllowed = false, mayHaveHappened = true)
                         replace(id) { it.copy(phase = Phase.Ended(failure)) }
-                        stopHolding()
+                        returnHeld()
                     }
                     else -> {
                         val failure = failed ?: ActionFailure(
@@ -641,7 +636,7 @@ class ChatSends(
                             mayHaveHappened = true,
                         )
                         replace(id) { it.copy(phase = Phase.Ended(failure)) }
-                        stopHolding()
+                        returnHeld()
                     }
                 }
             }

@@ -484,6 +484,26 @@ private func agentDraft(
     #expect(sends.activeDraft("dec_b") == nil)
 }
 
+/// Regression case `failed-message-keeps-a-landing-draft`: his own message that did not go took away the bubbles of a
+/// draft still landing.
+@Test @MainActor func aMessageThatDoesNotGoLeavesALandingDraftAlone() async throws {
+    let entry = Entry()
+    let sends = sends(entry)
+    let shown = try agentDraft(["One", "Two"])
+    let draft = Task {
+        await sends.answerDraft(.card(AnswerRequest(ref: "dec_a", options: ["send"])), ref: "dec_a", shown: shown)
+    }
+    while entry.asked.isEmpty { await Task.yield() }
+    await entry.end(.answered(ref: "dec_a", try sent()))
+    _ = await draft.value
+    sends.shown(byCards: ["dec_a": 1])
+    let typed = Task { await sends.send(card("Also")) }
+    while entry.asked.count < 2 { await Task.yield() }
+    await entry.end(.answered(ref: "dec_1", notSent()))
+    await typed.value
+    #expect(sends.activeDraft("dec_a") != nil)
+}
+
 /// Case `bubble-run-stop-retries-remainder` (the Sends' half): Try again on a run that stopped answers its remainder.
 @Test @MainActor func tryAgainOnAStoppedRunAnswersItsRemainder() async throws {
     let entry = Entry()
@@ -1157,7 +1177,7 @@ private func landed(by ref: String?, as id: String? = nil) throws -> ChatMessage
 }
 
 /// Regression case `draft-send-moves-nothing-in-a-long-chat`: a sent draft's row closed as its last message landed, and
-/// the whole chat dropped by it. It rests until something comes after it; what came before Life knew whose it is, too.
+/// the whole chat dropped by it. It rests until something comes after it.
 @Test @MainActor func aSentDraftRestsUntilSomethingComesAfterIt() async throws {
     let entry = Entry()
     let sends = sends(entry)
@@ -1172,15 +1192,11 @@ private func landed(by ref: String?, as id: String? = nil) throws -> ChatMessage
     while entry.asked.isEmpty { await Task.yield() }
     sends.shown(messages: [before])
     #expect(sends.landed("dec_a") == 0)
-    let untagged = try landed(by: nil, as: mine.id.description)
-    sends.shown(messages: [before, untagged])
-    #expect(sends.landed("dec_a") == 1 && sends.holdsLine(over: untagged))
+    sends.shown(messages: [before, mine])
+    #expect(sends.landed("dec_a") == 1 && sends.holdsLine(over: mine))
     await entry.end(.answered(ref: "dec_a", try sent()))
     _ = await answer.value
     while sends.activeDraft("dec_a") != nil { await Task.yield() }
-    // Read once more before Life ties it to its card: still at rest.
-    sends.shown(messages: [before, untagged])
-    #expect(sends.rested?.activeRef == "dec_a" && sends.holdsLine(over: untagged))
     sends.shown(messages: [before, mine])
     #expect(sends.rested != nil && sends.holdsLine(over: mine) && sends.captioned(in: [before, mine]) == before.id)
     let after = try landed(by: "dec_z", as: "msg:whatsapp|after")
@@ -1193,7 +1209,7 @@ private func landed(by ref: String?, as id: String? = nil) throws -> ChatMessage
 @Test @MainActor func twoDraftsGoingKeepTheirOwnMessages() async throws {
     let entry = Entry()
     let sends = sends(entry)
-    let mine = try landed(by: nil)
+    let mine = try landed(by: "dec_a")
     let first = try agentDraft([mine.text])
     let second = try agentDraft(["Two"], ref: "dec_b")
     let one = Task {

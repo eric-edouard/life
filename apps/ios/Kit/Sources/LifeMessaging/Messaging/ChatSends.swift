@@ -69,8 +69,6 @@ public final class ChatSends {
         public let draft: ChatPage.DraftCard
         public let words: [String]
         public let sentAt: Date
-        /// His messages the page showed as he tapped Send: never this draft's, whatever they say.
-        var mineBefore: Set<MessageRef> = []
     }
     /// Confirmed sends are reloadable from Life; unfinished or uncertain work pins its composer.
     public var hasUnfinishedWork: Bool {
@@ -180,12 +178,8 @@ public final class ChatSends {
     /// the status of the message before it wait. Nothing moves for a send done, only as something new moves the chat
     /// anyway (the owner, 31 Dec 2026).
     public private(set) var rested: ActiveDraftSend?
-    /// His messages on the page.
-    @ObservationIgnored private var mine: Set<MessageRef> = []
     /// The card that sent the page's last message.
     @ObservationIgnored private var newestCard: String?
-    /// The messages of a draft going that came before Life could say whose they are (`sentByCard`), by their words.
-    @ObservationIgnored private var claimed: [MessageRef: String] = [:]
     /// The rise of a bubble from the field (`Motion.turn`), all but its last unseen settling.
     private static let riseTime = Duration.milliseconds(650)
     /// A Send reached its place: the page can show the messages it held back (`standsIn(for:)`).
@@ -411,8 +405,7 @@ public final class ChatSends {
         // Only words stand in as his sent bubbles; a file or a reaction stays its draft, which says where its send stands.
         if case .card = answer, let shown, let draft = shown.draft, draft.isWordsOnly {
             activeDrafts[ref] = ActiveDraftSend(
-                originalRef: ref, activeRef: ref, draft: shown, words: draft.bubbleWords, sentAt: now(),
-                mineBefore: mine)
+                originalRef: ref, activeRef: ref, draft: shown, words: draft.bubbleWords, sentAt: now())
             rested = nil
         }
         if case .card(let request) = answer {
@@ -474,6 +467,11 @@ public final class ChatSends {
     /// sent draft whose answer ended no longer stands in (the page shows its messages as they land).
     public func stopHolding() {
         activeDrafts = activeDrafts.filter { answeringDrafts.contains($0.key) }
+        returnHeld()
+    }
+
+    /// Every held Send back to the composer: the one before it did not go. A draft's own bubbles are none of its business.
+    private func returnHeld() {
         let held = outgoing.filter { $0.phase == .held }
         guard !held.isEmpty else { return }
         outgoing.removeAll { $0.phase == .held }
@@ -482,15 +480,13 @@ public final class ChatSends {
 
     /// A file can arrive before its caption. Only file-only sends count that as their bubble.
     func shown(messages: [ChatMessage]) {
-        mine = Set(messages.lazy.filter(\.fromMe).map(\.id))
         guard !outgoing.isEmpty || !activeDrafts.isEmpty || rested != nil else { return }
-        claimed = [:]
         let filesOnly = Set(outgoing.compactMap { $0.card.words == [""] ? $0.ref : nil })
         var (counts, files): ([String: Int], [String: [String]]) = ([:], [:])
         var waiting = Dictionary(
             outgoing.compactMap { one in one.ref.map { ($0, one.card.draft.files ?? []) } }, uniquingKeysWith: { $1 })
         for message in messages {
-            guard let ref = message.sentByCard ?? claim(message, landed: counts) else { continue }
+            guard let ref = message.sentByCard else { continue }
             for file in message.files {
                 // Its bytes say which one it is. Where they can't, the first still waiting stands for it, never lending
                 // its picture.
@@ -504,23 +500,9 @@ public final class ChatSends {
             }
             if message.hasWords || (filesOnly.contains(ref) && !message.files.isEmpty) { counts[ref, default: 0] += 1 }
         }
-        newestCard = messages.last.flatMap { $0.sentByCard ?? claimed[$0.id] }
+        newestCard = messages.last?.sentByCard
         if let rested, newestCard != rested.activeRef { endRest() }
         shown(byCards: counts, files: files)
-    }
-
-    /// The draft going whose next words these are: a message can show a moment before Life ties it to its card, and drawn
-    /// beside its own bubble it would push the chat up and back.
-    private func claim(_ message: ChatMessage, landed counts: [String: Int]) -> String? {
-        guard message.fromMe else { return nil }
-        // Also one at rest: Life can tie its last message to it after its row settled.
-        let ref = (activeDrafts.values + [rested].compactMap(\.self)).first { sent in
-            guard !sent.mineBefore.contains(message.id) else { return false }
-            let next = counts[sent.activeRef] ?? 0
-            return sent.words.indices.contains(next) && sent.words[next] == message.text
-        }?.activeRef
-        claimed[message.id] = ref
-        return ref
     }
 
     /// Something new stands under what he sent, or he left: its row's room goes, its line opens.
@@ -558,7 +540,7 @@ public final class ChatSends {
     /// Whether the draft that sent this message still stands: its date line waits for the row to close, so nothing moves
     /// from his tap to the last message (the owner, 30 Dec 2026), nor after it (`rested`).
     public func holdsLine(over message: ChatMessage) -> Bool {
-        (message.sentByCard ?? claimed[message.id]).map(isStanding) ?? false
+        message.sentByCard.map(isStanding) ?? false
     }
     private func isStanding(_ ref: String) -> Bool {
         rested?.activeRef == ref || activeDrafts.values.contains { $0.activeRef == ref }
@@ -685,7 +667,7 @@ public final class ChatSends {
                 outgoing[at].phase = .ended(failure)
                 dropShown()
                 rose()
-                stopHolding()
+                returnHeld()
             }
         }
     }

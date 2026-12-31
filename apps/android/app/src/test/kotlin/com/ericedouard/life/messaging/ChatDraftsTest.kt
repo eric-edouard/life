@@ -178,8 +178,7 @@ class ChatDraftsTest {
         typed.await()
     }
 
-    /** Regression case `draft-send-moves-nothing-in-a-long-chat`: a sent draft rests until something comes after it, and a
-     * message that shows before Life ties it to its card takes its bubble's place all the same. */
+    /** Regression case `draft-send-moves-nothing-in-a-long-chat`: a sent draft rests until something comes after it. */
     @Test fun aSentDraftRestsUntilSomethingComesAfterIt() = runBlocking {
         val door = DraftDoor()
         val sends = ChatSends(door)
@@ -189,15 +188,13 @@ class ChatDraftsTest {
         while (door.draftAsked.isEmpty()) yield()
         sends.shown(listOf(before))
         assertEquals("the same words he sent before are not this draft's", 0, sends.landed("dec_a"))
-        sends.shown(listOf(before, message("m1", "One")))
+        val mine = message("m1", "One", sentByCard = "dec_a")
+        sends.shown(listOf(before, mine))
         assertEquals(1, sends.landed("dec_a"))
-        assertTrue(sends.holdsLine(message("m1", "One")))
         door.endNext(ChatAnswerEnd.Answered("dec_a", sent()))
         job.await()
         sends.settle("dec_a")
-        sends.shown(listOf(before, message("m1", "One")))
-        assertEquals("read once more before Life ties it to its card", "dec_a", sends.rested?.activeRef)
-        val mine = message("m1", "One", sentByCard = "dec_a")
+        assertEquals("dec_a", sends.rested?.activeRef)
         sends.shown(listOf(before, mine))
         assertTrue(sends.holdsLine(mine))
         assertEquals("before", captionedMessageId(listOf(before, mine), sends))
@@ -205,6 +202,32 @@ class ChatDraftsTest {
         sends.shown(listOf(before, mine, after))
         assertNull(sends.rested)
         assertFalse(sends.holdsLine(mine))
+    }
+
+    /** Regression case `failed-message-keeps-a-landing-draft`: his own message that did not go took away the bubbles of a
+     * draft still landing. */
+    @Test fun aMessageThatDoesNotGoLeavesALandingDraftAlone() = runBlocking {
+        val door = DraftDoor()
+        val sends = ChatSends(door)
+        val draft = async { sends.answerDraft(ChatAnswer.Card(AnswerRequest("dec_a", listOf("send"), "v1")), ref = "dec_a", shown = draftCard(bubbles = listOf("One", "Two"))) }
+        while (door.draftAsked.isEmpty()) yield()
+        door.endNext(ChatAnswerEnd.Answered("dec_a", sent()))
+        draft.await()
+        sends.shown(mapOf("dec_a" to 1))
+        val typed = async {
+            sends.send(
+                OwnerComposedMessage.create(
+                    ben,
+                    listOf(ComposerBubble.Outgoing("Also", null)),
+                    listOf(ComposerBubble("Also")),
+                    emptyList(),
+                    seenUpTo = MessageRef("whatsapp", "whatsapp:${ben.key}/3"),
+                ),
+            )
+        }
+        door.endNext(ChatAnswerEnd.Answered("dec_1", notSent()))
+        typed.await()
+        assertEquals(setOf("dec_a"), sends.activeDrafts.keys)
     }
 
     /** Regression cases `set-says-sent-once` and `draft-send-moves-nothing`: no message of a set says how far it went, nor

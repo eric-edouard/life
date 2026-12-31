@@ -1,4 +1,4 @@
-import { clock, DAY } from "../../core/clock";
+import { byInstant, clock, DAY } from "../../core/clock";
 import { readFileStamp } from "../../core/file-stamp";
 import { oneAtATime } from "../../core/lock";
 import type { SourceName } from "../../core/source-name";
@@ -39,6 +39,7 @@ import type {
   ChatSummary,
   ReadThrough,
 } from "../../wire/chat-message";
+import type { SendInFlight } from "./card-sends-in-flight";
 import { cardSendsInFlight } from "./card-sends-in-flight";
 import type { SyncState } from "./chat-changes";
 import { readSyncState } from "./chat-changes";
@@ -286,6 +287,12 @@ export function sentTranslationsOf(
   return out;
 }
 
+const bubblesInFlight = (sent: SendInFlight): readonly string[] =>
+  sent.bubbles ?? (sent.text ? [sent.text] : []);
+const translationsInFlight = (sent: SendInFlight): readonly string[] =>
+  sent.translations ??
+  (sent.translation !== undefined ? [sent.translation] : []);
+
 const withSentTranslationsInFlight = (
   kept: ReadonlyMap<string, SentTranslation>,
   sources: readonly Pick<Descriptor, "name" | "send">[]
@@ -296,19 +303,14 @@ const withSentTranslationsInFlight = (
   }
   const all = new Map(kept);
   for (const sent of inFlight.values()) {
-    const bubbles =
-      sent.bubbles ?? (sent.text !== undefined ? [sent.text] : []);
-    const translations =
-      sent.translations ??
-      (sent.translation !== undefined ? [sent.translation] : []);
     putSentTranslations(
       all,
       sources,
       sent.channel,
       sent.chat,
       sent.ids,
-      bubbles,
-      translations
+      bubblesInFlight(sent),
+      translationsInFlight(sent)
     );
   }
   return all;
@@ -355,6 +357,68 @@ const withSendsInFlight = (
   }
   return all;
 };
+
+/** How far a network's clock, or its whole seconds, may put a message before the send it came from. */
+const SHOWN_BEFORE_MS = 2000;
+
+/**
+ * `sent` with the messages of a send in flight that chat `key` of `source` already shows, before the network gave Life
+ * their ids: his own, there since that send began, no card's yet, whose words (or file) are the next that card still has
+ * to show. So a page names a message's card from the first read that has it, and his phone never draws it twice.
+ */
+export function withSendsShowing(
+  sent: Pick<ChatFoldNow, "sentBy" | "sentTranslations">,
+  source: string,
+  isChat: (chat: string) => boolean,
+  messages: readonly ChatMessage[]
+): Pick<ChatFoldNow, "sentBy" | "sentTranslations"> {
+  const sending = [...cardSendsInFlight()].filter(
+    ([, s]) => s.channel === source && isChat(s.chat)
+  );
+  if (sending.length === 0) {
+    return sent;
+  }
+  const mine = messages
+    .filter((m) => m.fromMe && !m.deleted)
+    .toSorted((a, b) => byInstant(a.at, b.at));
+  const sentBy = new Map(sent.sentBy);
+  const sentTranslations = new Map(sent.sentTranslations);
+  for (const [card, s] of sending) {
+    const from = Date.parse(s.begunAt) - SHOWN_BEFORE_MS;
+    const left = bubblesInFlight(s).map((bubble, i) => ({
+      texts: sentTextsOf(bubble, null, source),
+      translation: translationsInFlight(s)[i]?.trim(),
+    }));
+    let files = s.files;
+    for (const m of mine) {
+      const key = `${source} ${m.id}`;
+      const by = sentBy.get(key);
+      if (by === undefined ? Date.parse(m.at) < from : by !== card) {
+        continue;
+      }
+      const words = m.text.trim();
+      const at = left.findIndex(({ texts }) =>
+        texts.some((t) => t.trim() === words)
+      );
+      const isFile = words === "" && m.files.length > 0 && files > 0;
+      if (at < 0 && !isFile) {
+        continue;
+      }
+      if (isFile) {
+        files -= 1;
+      }
+      const [part] = at < 0 ? [] : left.splice(at, 1);
+      sentBy.set(key, card);
+      if (part?.translation) {
+        sentTranslations.set(messageRefOf(source, m.id), {
+          texts: part.texts,
+          translation: part.translation,
+        });
+      }
+    }
+  }
+  return { sentBy, sentTranslations };
+}
 
 /** The fold kept per process, with what it was folded at. */
 interface Fold extends VisibleCards {
