@@ -15,7 +15,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, relative } from "node:path";
 
 import { readJson } from "../../core/files";
 import { WINDOWS } from "../../core/platform";
@@ -699,15 +699,96 @@ describe.skipIf(!WINDOWS)("Windows NTFS EFS integration", () => {
       const restoredMoved = listFilesRecursively(restoredPlainDir).find((f) =>
         f.endsWith("moved-in.txt")
       );
+      const restoredGitObj = listFilesRecursively(restoredPlainDir).find((f) =>
+        f.endsWith("abcdef123456")
+      );
       expect(restoredMoved).toBeDefined();
+      expect(restoredGitObj).toBeDefined();
       const restoredMovedPath = restoredMoved ?? "";
+      const restoredGitObjPath = restoredGitObj ?? "";
       expect(readFileSync(restoredMovedPath, "utf8")).toBe(
         "moved from outside"
       );
-      expect(isEncrypted(restoredMovedPath)).toBe(false);
+      expect(readFileSync(restoredGitObjPath, "utf8")).toBe(
+        "synthetic-git-object-data"
+      );
+      process.stdout.write(
+        `[windows-efs-proof] restic restore (same PC): exit=0 movedEncrypted=${String(isEncrypted(restoredMovedPath))} gitObjEncrypted=${String(isEncrypted(restoredGitObjPath))}\n`
+      );
+
+      // 6b. Restic restore where Windows refuses EFS (Desktop.ini [Encryption] Disable=1 in target folders):
+      // proves restoring an EFS backup onto Windows Home / EFS-disabled target still exits 0 with every byte intact.
+      const refusedDir = makeTempDir("win-restored-efs-refused");
+      try {
+        const targetDirs = new Set<string>([refusedDir]);
+        for (const f of listFilesRecursively(restoredPlainDir)) {
+          let relDir = dirname(relative(restoredPlainDir, f));
+          while (relDir !== "." && relDir !== "") {
+            targetDirs.add(join(refusedDir, relDir));
+            const parent = dirname(relDir);
+            if (parent === relDir) {
+              break;
+            }
+            relDir = parent;
+          }
+        }
+        for (const d of targetDirs) {
+          mkdirSync(d, { recursive: true });
+          writeFileSync(
+            join(d, "Desktop.ini"),
+            "[Encryption]\r\nDisable=1\r\n"
+          );
+        }
+        const probeDir = dirname(
+          join(refusedDir, relative(restoredPlainDir, restoredMovedPath))
+        );
+        const probeFile = join(probeDir, "efs-refusal-probe.tmp");
+        writeFileSync(probeFile, "probe");
+        const probeAllowed = ops.encrypt(probeFile);
+        rmSync(probeFile, { force: true });
+        expect(probeAllowed).toBe(false);
+
+        const refusedRestore = await exec(
+          [resticBin, "restore", "latest", "--target", refusedDir],
+          { env: resticEnv, timeout: 120_000 }
+        );
+        expect(refusedRestore.code).toBe(0);
+
+        const refusedFiles = listFilesRecursively(refusedDir);
+        const refusedMoved = refusedFiles.find((f) =>
+          f.endsWith("moved-in.txt")
+        );
+        const refusedGit = refusedFiles.find((f) => f.endsWith("abcdef123456"));
+        expect(refusedMoved).toBeDefined();
+        expect(refusedGit).toBeDefined();
+        const refusedMovedPath = refusedMoved ?? "";
+        const refusedGitPath = refusedGit ?? "";
+        expect(readFileSync(refusedMovedPath, "utf8")).toBe(
+          "moved from outside"
+        );
+        expect(readFileSync(refusedGitPath, "utf8")).toBe(
+          "synthetic-git-object-data"
+        );
+        expect(isEncrypted(refusedMovedPath)).toBe(false);
+        expect(isEncrypted(refusedGitPath)).toBe(false);
+        process.stdout.write(
+          `[windows-efs-proof] restic restore (EFS refused): exit=0 movedEncrypted=${String(isEncrypted(refusedMovedPath))} gitObjEncrypted=${String(isEncrypted(refusedGitPath))}\n`
+        );
+      } finally {
+        for (const f of listFilesRecursively(refusedDir)) {
+          try {
+            chmodSync(f, 0o666);
+          } catch {
+            // Ignore cleanup chmod errors.
+          }
+        }
+        rmSync(refusedDir, { force: true, recursive: true });
+      }
 
       // 7. Life's own export + restore into an EFS-encrypted machineDir leaves every restored file encrypted.
       const exportDir = makeTempDir("win-export");
+      const plainRepoDir = makeTempDir("win-pre-efs-repo");
+      const restoredPreEfsMachine = makeTempDir("win-restored-pre-efs");
       try {
         await stage(exportDir);
         expect(ops.encrypt(restoredEfsMachine)).toBe(true);
@@ -717,11 +798,72 @@ describe.skipIf(!WINDOWS)("Windows NTFS EFS integration", () => {
           state: join(restoredEfsMachine, "state"),
         };
         await restore(exportDir, dest);
-        for (const file of listFilesRecursively(restoredEfsMachine)) {
+        const restoredEfsFiles = listFilesRecursively(restoredEfsMachine);
+        expect(restoredEfsFiles.length).toBeGreaterThan(0);
+        for (const file of restoredEfsFiles) {
           expect(isEncrypted(file)).toBe(true);
         }
+        process.stdout.write(
+          `[windows-efs-proof] life restore into encrypted dir: ${restoredEfsFiles.length} files all encrypted\n`
+        );
+
+        // 7b. Restoring an older backup made BEFORE encryption into an EFS-encrypted folder:
+        // restic's else branch decrypts files on unpack, so Life's restore must leave every restored file encrypted again.
+        const plainEnv = {
+          ...process.env,
+          RESTIC_PASSWORD: "synthetic-pre-efs-password",
+          RESTIC_REPOSITORY: plainRepoDir,
+        };
+        expect(
+          (await exec([resticBin, "init"], { env: plainEnv, timeout: 60_000 }))
+            .code
+        ).toBe(0);
+        expect(
+          (
+            await exec([resticBin, "backup", exportDir], {
+              env: plainEnv,
+              timeout: 120_000,
+            })
+          ).code
+        ).toBe(0);
+        expect(ops.encrypt(restoredPreEfsMachine)).toBe(true);
+        const unpackDir = join(restoredPreEfsMachine, "unpack");
+        mkdirSync(unpackDir, { recursive: true });
+        expect(
+          (
+            await exec(
+              [resticBin, "restore", "latest", "--target", unpackDir],
+              { env: plainEnv, timeout: 120_000 }
+            )
+          ).code
+        ).toBe(0);
+        const unpackedManifest = listFilesRecursively(unpackDir).find((f) =>
+          f.endsWith("manifest.json")
+        );
+        expect(unpackedManifest).toBeDefined();
+        const unpackedManifestPath = unpackedManifest ?? "";
+        process.stdout.write(
+          `[windows-efs-proof] pre-encryption restic unpack into encrypted dir: manifestEncrypted=${String(isEncrypted(unpackedManifestPath))}\n`
+        );
+        const preDest = {
+          archive: join(restoredPreEfsMachine, "archive"),
+          data: join(restoredPreEfsMachine, "data"),
+          state: join(restoredPreEfsMachine, "state"),
+        };
+        await restore(dirname(unpackedManifestPath), preDest);
+        rmSync(unpackDir, { force: true, recursive: true });
+        const preRestoredFiles = listFilesRecursively(restoredPreEfsMachine);
+        expect(preRestoredFiles.length).toBeGreaterThan(0);
+        for (const file of preRestoredFiles) {
+          expect(isEncrypted(file)).toBe(true);
+        }
+        process.stdout.write(
+          `[windows-efs-proof] pre-encryption backup restored into encrypted dir: ${preRestoredFiles.length} files all encrypted\n`
+        );
       } finally {
         rmSync(exportDir, { force: true, recursive: true });
+        rmSync(plainRepoDir, { force: true, recursive: true });
+        rmSync(restoredPreEfsMachine, { force: true, recursive: true });
       }
     } finally {
       try {

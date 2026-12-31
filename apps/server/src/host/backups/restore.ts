@@ -587,7 +587,9 @@ export async function restore(
     }
     renameSync(side[p], to[p]);
   }
-  encryptPathsIfWindowsEncrypted([to.data, to.state, to.archive]);
+  encryptPathsIfWindowsEncrypted([to.data, to.state, to.archive], {
+    machineDir: to === HERE ? undefined : dirname(to.data),
+  });
   return {
     files: m.files.length,
     /** A kept archive is never written to: what the export held beyond it (its media too) stayed out. */
