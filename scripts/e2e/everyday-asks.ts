@@ -11,6 +11,11 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
+import {
+  answersForEntry,
+  hasOpenTurn,
+  hasReminder,
+} from "@life/server/src/agent-service-reads/agent-service-turn-reads";
 import { z } from "zod";
 
 import { exec, execOk } from "../../apps/server/src/core/proc";
@@ -66,15 +71,14 @@ const showsFile = (o: Outcome, name: RegExp, starts: string) =>
       name.test(f.name) &&
       f.bytes.subarray(0, starts.length).toString("latin1") === starts
   );
-const hasReminder = (o: Outcome) =>
-  o.db.query("select 1 from reminder").get() !== null;
+const hasAnyReminder = (o: Outcome) => hasReminder(o.db);
 const linksTo = (page: string) => (o: Outcome) =>
   o.answers.includes(`screen=settings/${page}`);
 
 const ASKS: Ask[] = [
   {
     id: "reminder",
-    isDone: hasReminder,
+    isDone: hasAnyReminder,
     words: "Remind me to call the bank tomorrow at 9.",
   },
   {
@@ -322,7 +326,7 @@ const openStore = () => new Database(store, { readonly: true });
 const isWorking = () => {
   const db = openStore();
   try {
-    return db.query("select 1 from turn where ended_at is null").get() !== null;
+    return hasOpenTurn(db);
   } finally {
     db.close();
   }
@@ -421,13 +425,7 @@ try {
   );
   const db = openStore();
   for (const { id, isDone } of asks) {
-    const answers = db
-      .query<{ answer: string | null }, [number, number]>(
-        "select answer from thread_entry where id = ? or follows = ? order by id"
-      )
-      .all(entries.get(id) ?? 0, entries.get(id) ?? 0)
-      .map((r) => r.answer ?? "")
-      .join("\n\n");
+    const answers = answersForEntry(db, entries.get(id) ?? 0).join("\n\n");
     const files = filesIn(answers).flatMap((f) => {
       const path = join(
         state,

@@ -40,10 +40,12 @@ import {
   readMatterWithEvents,
   readMergedInto,
 } from "../matters/matter-index-reads";
-import { readSentRefsOf } from "../owner-requests/owner-request-after-answer";
 import { readRequestClosureEvents } from "../owner-requests/owner-request-store";
 import type { SubmittedRequestForOwner } from "../owner-requests/submitted-request-events";
-import { OWNER_REQUESTS } from "../owner-requests/submitted-request-events";
+import {
+  OWNER_REQUESTS,
+  readSentRefsOf,
+} from "../owner-requests/submitted-request-events";
 import {
   CARD_FOLD,
   foldSubmittedRequestEvent,
