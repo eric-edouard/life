@@ -6,13 +6,14 @@ import Foundation
 enum OneFileServer {
     /// Nil when it can't open the file or listen. The file may be deleted as soon as this returns.
     static func start(_ file: URL, waitSeconds: Int = 60) -> URL? {
-        let source = open(file.path, O_RDONLY | O_NOFOLLOW)
+        let source = open(file.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
         guard source >= 0 else { return nil }
         let listener = socket(AF_INET, SOCK_STREAM, 0)
         guard listener >= 0 else {
             close(source)
             return nil
         }
+        _ = fcntl(listener, F_SETFD, FD_CLOEXEC)
         var address = sockaddr_in()
         address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
         address.sin_family = sa_family_t(AF_INET)
@@ -23,9 +24,10 @@ enum OneFileServer {
                 bind(listener, $0, length) == 0 && listen(listener, 4) == 0 && getsockname(listener, $0, &length) == 0
             }
         }
-        // The name stays the release's: Sparkle picks how to unpack a file by it.
+        // `localhost` is the one plain address the app may read (`NSExceptionDomains`). The name stays the release's:
+        // Sparkle picks how to unpack a file by it.
         let secret = UUID().uuidString.lowercased()
-        let base = URL(string: "http://127.0.0.1:\(UInt16(bigEndian: address.sin_port))/\(secret)")
+        let base = URL(string: "http://localhost:\(UInt16(bigEndian: address.sin_port))/\(secret)")
         guard isListening, let url = base?.appending(path: file.lastPathComponent) else {
             close(listener)
             close(source)
@@ -95,7 +97,8 @@ enum OneFileServer {
             var count = found.st_size - sent
             let result = sendfile(source, reader, sent, &count, nil, 0)
             sent += count
-            if result != 0, errno != EINTR, count == 0 { return false }
+            // Nothing more to read: the file got shorter.
+            if count == 0, result == 0 || errno != EINTR { return false }
         }
         return true
     }

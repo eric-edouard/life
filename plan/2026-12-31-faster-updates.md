@@ -77,7 +77,7 @@ The review proposed dropping this once deltas ship. The owner asked for it by na
    the release's EdDSA signature. One package at most: removed when superseded, skipped, installed or switched off.
 8. **Handing it over.** Sparkle refuses `file:` addresses. Its delegate's `willDownloadUpdate` points the request to a
    listener on 127.0.0.1 alone, with a 128-bit random path. A wrong path or method gets a 404 and changes nothing. It closes after
-   one complete download, or when the attempt ends. The app allows local plain HTTP explicitly (`NSAllowsLocalNetworking`). Sparkle verifies the signature again. Any
+   one complete download, or when the attempt ends. The app allows plain HTTP to `localhost` alone (`NSExceptionDomains`). Sparkle verifies the signature again. Any
    problem leaves the original address in place, so the update downloads as today.
 9. **Not unpacked ahead.** Sparkle installs an unpacked update when Life quits, which would install without his choice.
    Unpacking costs about 3 s. Windows downloads into `packages` ahead and checks the hash again on use.

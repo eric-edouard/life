@@ -51,7 +51,7 @@ import Testing
 
         #expect(ahead.handOver(try #require(URL(string: "https://example.test/other.zip"))) == nil)
         let local = try #require(ahead.handOver(package.url))
-        #expect(local.host() == "127.0.0.1" && local.lastPathComponent == "Life-1.9.0.zip")
+        #expect(local.host() == "localhost" && local.lastPathComponent == "Life-1.9.0.zip")
         #expect(!FileManager.default.fileExists(atPath: folder.path))
         let session = URLSession(configuration: .ephemeral)
         let guess = local.deletingLastPathComponent().appending(path: "guess.zip")

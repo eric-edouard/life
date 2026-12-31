@@ -1022,7 +1022,11 @@ test("once the new version serves, the phone hears updated while the watch goes 
 
 /** A loop with his `updateDownloads` switch, and a package that arrives when the test says. */
 const aheadLoop = () => {
-  const now = { isAheadOn: true, isFree: true, offered: asset() };
+  const now = {
+    isAheadOn: true,
+    isFree: true as boolean | Promise<boolean>,
+    offered: asset(),
+  };
   const seen = {
     downloads: [] as string[],
     handedOver: [] as string[],
@@ -1035,7 +1039,7 @@ const aheadLoop = () => {
     {
       ahead: {
         enabled: () => now.isAheadOn,
-        isFreeNetwork: () => Promise.resolve(now.isFree),
+        isFreeNetwork: async () => await now.isFree,
         remove: (file) => {
           seen.removed.push(file);
           return Promise.resolve();
@@ -1135,6 +1139,23 @@ test("windows-update-ahead: an accept while it still downloads waits for it, and
   await Bun.sleep(5);
   expect(failing.seen.downloads).toEqual(["0.2.0"]);
   expect(failing.trayUpdate()?.state).toBe("available");
+});
+
+test("windows-update-ahead: an accept never waits for Windows to say what the network costs", async () => {
+  const loop = aheadLoop();
+  const cost = Promise.withResolvers<boolean>();
+  loop.now.isFree = cost.promise;
+  await loop.look();
+  const accepted = loop.accept("0.2.0");
+  await Bun.sleep(5);
+  expect(loop.seen.downloads).toEqual(["0.2.0"]);
+  cost.resolve(true);
+  await Bun.sleep(5);
+  expect(loop.seen.downloads).toEqual(["0.2.0"]);
+  loop.land("one.nupkg");
+  await accepted;
+  await Bun.sleep(5);
+  expect(loop.seen.handedOver).toEqual(["one.nupkg"]);
 });
 
 test("windows-update-ahead: a limited network waits, and switching off or a newer release removes the package", async () => {

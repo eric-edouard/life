@@ -673,13 +673,29 @@ export function updateLoopOf(
     const mine = { asset, cancel };
     ahead = mine;
     const isStillWanted = () => ahead === mine;
-    const run = (async () => {
+    void (async () => {
+      let run: Promise<void> | undefined;
       try {
-        const file = (await isFree())
-          ? await machine.download(asset, cancel.signal)
-          : undefined;
+        const isAllowed = await isFree();
+        if (!isStillWanted()) {
+          return;
+        }
+        // Windows takes a while to say, and an accept never waits for it: his own download goes first.
+        if (!isAllowed || downloading) {
+          ahead = undefined;
+          aheadRestsUntil = isAllowed ? 0 : realTime() + AHEAD_REST_MS;
+          return;
+        }
+        const arriving = machine.download(asset, cancel.signal);
+        // An accept meanwhile waits for this one's end, then finds the file (`downloadUpdate`).
+        run = arriving.then(
+          () => undefined,
+          () => undefined
+        );
+        downloading = run;
+        const file = await arriving;
         if (isStillWanted()) {
-          ahead = file === undefined ? undefined : { ...mine, file };
+          ahead = { ...mine, file };
           aheadRestsUntil = realTime() + AHEAD_REST_MS;
         }
       } catch (error) {
@@ -691,13 +707,11 @@ export function updateLoopOf(
           aheadRestsUntil = realTime() + AHEAD_REST_MS;
         }
       } finally {
-        if (downloading === run) {
+        if (run && downloading === run) {
           downloading = undefined;
         }
       }
     })();
-    // An accept meanwhile waits for this one's end, then finds the file (`downloadUpdate`).
-    downloading = run;
   };
   const withdraw = () => {
     cancelDownload?.abort();
