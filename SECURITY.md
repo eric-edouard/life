@@ -183,6 +183,11 @@ the web relay. The services can see metadata and can delay or interrupt delivery
   `LIFE_STATE_DIR/sign-in-keys.json`, written by `life sign-in` alone. gog's keyring password is one of them: Life makes it at
   the first Connect Google (`bun life connect-google`), or keeps one from a shell with `bun life gog-keyring`. The app
   writes no Keychain item; one an older Life left there is still handed to the helper in its environment.
+- A copy of the old Gemini Live and ChatGPT Live plugins, their keys included, on a computer that had them: made once when
+  live voice became part of Life (`host/updates/convert-live-voice-plugins.ts`), under
+  `LIFE_STATE_DIR/migrations-backup/live-voice-plugins-*`, for his user only and in no export or backup. Removing a key in
+  Settings leaves this copy; Life deletes it at its first start after 30 days. To end it sooner, delete that folder or
+  revoke the key with Google or OpenAI.
 - Messaging's Life-only state under `LIFE_STATE_DIR`: `chat-marks.json`, `chat-read-through.json`, `portal-joins.json`,
   `imessage-automation.json` (what its live test proved, and the ids of the rows it made) and `imessage-cli/` (the pinned tool),
   `notification-sounds/` (sounds made or brought for his notifications),
@@ -1453,8 +1458,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   He can also bring logins from another password app (30 Dec 2026): that app sends them on his tap, through iOS's
   Credential Exchange (`LifeLoginImport` makes iOS list Life and answers no AutoFill request) or Android's Credential
   Transfer (its Google Play services part, on the phone), or he picks a file. They are parsed in memory on the phone,
-  shown without their passwords, and only the ones he saves are written, to the same store. Passkeys, codes, cards and
-  notes are dropped. Nothing goes to the Mac or any server.
+  shown without their passwords, and only the ones he saves are written, to the same store. Payment cards that app sends
+  are kept the same way, on that phone alone. Passkeys, codes and notes are dropped. Nothing goes to the Mac or any server.
 - A session in his own app (his token) asks a draft card (`submit_request_for_owner`, as `owner`) and answers it with
   `answer_request_for_owner` once he approved the exact text in its chat, which sends it (his word of 19 Nov 2026). A page or
   message the client reads could steer it into both: the gate is the client's honesty about his yes, policy not
