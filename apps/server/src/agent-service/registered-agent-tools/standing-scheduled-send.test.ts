@@ -230,6 +230,7 @@ const askWorkerCard = (
     () => Promise.resolve(resolvedDraft(opts.draftOverrides)),
     {
       prefer: opts.matter ?? MATTER_ID,
+      standingHeldUntil: new Date(clock().getTime() + MIN).toISOString(),
       ...(opts.reviewFiles
         ? { resolveReviewFiles: () => Promise.resolve(opts.reviewFiles ?? []) }
         : {}),
