@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { clock } from "../../core/clock";
 import type { Send } from "../platform/browser-pipe";
+import { fetchElsewhere } from "./file-elsewhere";
 
 // What a worker may do with his signed-in browser (the Vault plan): read the page it shows, open another page of the
 // card's exact origin by a GET, save one file of that origin, and — only when his sign-in card granted `interactive` —
@@ -15,6 +16,8 @@ interface SignedInPage {
   readonly origin: string;
   send: Send;
   readonly session: string;
+  /** Watches for `url` redirecting off the site: the browser refuses that hop, and the answer names its address. */
+  watchRedirect: (url: string) => () => string | undefined;
 }
 
 /** One visible interactive control stamped with `data-life-ref` on an interactive sign-in card (never a password or value). */
@@ -30,6 +33,8 @@ interface ShownElement {
 
 /** What the page shows: never a field's value, a script or a style. */
 interface ShownPage {
+  /** Links he could see to other https addresses, for `nameElsewhere`: a worker gets names, never these addresses. */
+  elsewhere?: { href: string; text: string }[] | undefined;
   elements?: ShownElement[] | undefined;
   links: { href: string; text: string }[];
   text: string;
@@ -56,6 +61,7 @@ class OffSite extends Error {}
 
 const TEXT_CHARS = 40_000;
 const LINK_COUNT = 200;
+const ELSEWHERE_COUNT = 40;
 const LINK_TEXT_CHARS = 200;
 const ELEMENT_COUNT = 200;
 const ELEMENT_LABEL_CHARS = 120;
@@ -78,7 +84,7 @@ const KEY_CODES: Record<
 };
 
 /**
- * The page's visible words and its visible links to its own https origin, in one walk from the body: inputs, scripts,
+ * The page's visible words and its visible links, those to its own https origin apart from those elsewhere, in one walk from the body: inputs, scripts,
  * styles, editable and hidden parts left out of both, a link's words being the walk's own words inside it.
  * When `includeElements` is true (interactive sign-in cards only), also stamps visible non-password interactive controls
  * with `data-life-ref` and returns their metadata without ever reading any field's value.
@@ -87,7 +93,13 @@ const readShownScript = (includeElements: boolean): string => `(() => {
   const skip = new Set(["INPUT", "TEXTAREA", "SELECT", "OPTION", "SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "IFRAME", "OBJECT", "EMBED", "CANVAS", "SVG"]);
   const own = location.origin;
   const isOwn = (href) => { try { const u = new URL(href); return u.protocol === "https:" && u.origin === own; } catch { return false; } };
+  const isElsewhere = (href) => { try { const u = new URL(href); return u.protocol === "https:" && u.origin !== own && u.port === "" && u.username === "" && u.password === ""; } catch { return false; } };
+  const isSeen = (n) => {
+    const r = n.getBoundingClientRect();
+    return n.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && r.width >= 1 && r.height >= 1 && r.right + scrollX > 0 && r.bottom + scrollY > 0 && r.left + scrollX < document.documentElement.scrollWidth;
+  };
   const links = [];
+  const elsewhere = [];
   let text = "";
   const walk = (n) => {
     if (text.length > ${TEXT_CHARS}) return;
@@ -100,11 +112,14 @@ const readShownScript = (includeElements: boolean): string => `(() => {
     if (n.tagName.toUpperCase() === "A" && n.href && isOwn(n.href) && links.length < ${LINK_COUNT}) {
       links.push({ href: n.href, text: text.slice(from).replace(/\\s+/g, " ").trim().slice(0, ${LINK_TEXT_CHARS}) });
     }
+    if (n.tagName.toUpperCase() === "A" && n.href && elsewhere.length < ${ELSEWHERE_COUNT} && isElsewhere(n.href) && isSeen(n)) {
+      elsewhere.push({ href: n.href, text: (text.slice(from).trim() || n.getAttribute("aria-label") || n.title || "").replace(/\\s+/g, " ").trim().slice(0, ${LINK_TEXT_CHARS}) });
+    }
     if (s.display !== "inline") text += "\\n";
   };
   if (document.body) walk(document.body);
   const clean = text.replace(/[ \\t]*\\n[\\s]*/g, "\\n").trim();
-  const base = { links, ready: document.readyState === "complete", text: clean.slice(0, ${TEXT_CHARS}), title: document.title, truncated: clean.length > ${TEXT_CHARS}, url: location.href };
+  const base = { elsewhere, links, ready: document.readyState === "complete", text: clean.slice(0, ${TEXT_CHARS}), title: document.title, truncated: clean.length > ${TEXT_CHARS}, url: location.href };
   if (!${includeElements ? "true" : "false"}) return base;
   for (const old of document.querySelectorAll("[data-life-ref]")) old.removeAttribute("data-life-ref");
   const roles = new Set(["button", "link", "checkbox", "radio", "tab", "menuitem", "option", "switch", "combobox"]);
@@ -149,6 +164,10 @@ const ShownElementSchema = z.object({
   type: z.string().optional(),
 });
 const Shown = z.object({
+  elsewhere: z
+    .array(z.object({ href: z.string(), text: z.string() }))
+    .max(ELSEWHERE_COUNT)
+    .optional(),
   elements: z.array(ShownElementSchema).optional(),
   links: z.array(z.object({ href: z.string(), text: z.string() })),
   ready: z.boolean(),
@@ -447,15 +466,27 @@ const chunkAt = (from: number): string => `(() => {
   return btoa(s);
 })()`;
 
-/** Fetches `url`, a file of the card's origin, in the page (its cookies, a GET), and reads it back in chunks. */
+/**
+ * Fetches `url`, a file of the card's origin, in the page (its cookies, a GET), and reads it back in chunks. One the site
+ * redirects to another address is fetched there by Life itself, with nothing of his (`fetchElsewhere`).
+ */
 const fetchOnSite = async (
   p: SignedInPage,
   url: string
 ): Promise<FetchedFile> => {
   await readNow(p, false);
-  const answer = FetchedResult.safeParse(
-    await evaluate(p, fetchInPage(url, p.origin), true)
-  );
+  const redirectedTo = p.watchRedirect(url);
+  let elsewhere: string | undefined;
+  let raw: unknown;
+  try {
+    raw = await evaluate(p, fetchInPage(url, p.origin), true);
+  } finally {
+    elsewhere = redirectedTo();
+  }
+  const answer = FetchedResult.safeParse(raw);
+  if (elsewhere !== undefined) {
+    return await fetchElsewhere(elsewhere);
+  }
   if (!answer.success) {
     throw new Error("the file could not be fetched from the card's site");
   }

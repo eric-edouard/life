@@ -15,6 +15,7 @@ const makePage = (
   origin: ORIGIN,
   send: (method, params) => Promise.resolve(handler(method, params)),
   session: "sess-1",
+  watchRedirect: () => () => undefined,
 });
 
 const okShown = (withElements: boolean) => ({
