@@ -27,8 +27,14 @@ A promoted version reaches the owner's Mac sooner. On 30 and 31 Dec 2026 the sig
    Windows entries are, instead of the commit. `plan-mac`, on Linux, looks that key up and starts no Mac when it exists.
    Inputs: `bundled-tools.ts`, `networks.ts`, `pinned.ts`, `browser-cft.ts`, the embedded T3 pin, script and patches, and
    `release-cache.yml` itself, which pins Xcode and Go.
-3. `release.yml` and the other readers keep their `release-mac-build-` prefix restore, so they take the newest entry. Their
-   exact-commit key goes where it can no longer match. `prune` still keeps the newest one.
+   `plan-mac` checks out `production` (no credentials kept, none of its code run) to hash those files. Today it has no
+   checkout and a test says so: that test changes to "production alone, and no `bun`". `warm-mac` still hashes its own
+   checkout before it saves.
+3. `release.yml` (`release`, `rehearse-recovery`) and `mac-recovery.yml` ask for the same hashed key first, then the
+   `release-mac-build-` prefix as now. The report says "hit for these inputs". `nightly-e2e.yml` and `portable.yml` only
+   use the prefix and stay. `prune` still keeps the newest entry.
+4. `docs/releasing.md`: the new key, and that an entry now lives until its inputs change instead of one promotion, so a
+   wrong entry written on `main` would too. The way to rule it out (delete the `release-*` keys) stays.
 
 ## What stays
 
