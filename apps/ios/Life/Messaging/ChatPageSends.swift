@@ -37,7 +37,7 @@ struct ChatPageSends: View {
                     .padding(.top, joins ? Metrics.Spacing.optical : Metrics.Spacing.row)
                     .appears(Self.launchThenGone, reduced: Self.fadeThenGone)
             }
-            ClosingRoom(share: slots.isEmpty ? 0 : 1) {
+            ClosingRoom(count: slots.count) {
                 VStack(spacing: Metrics.Spacing.zero) {
                     ForEach(slots) { slot in
                         let sent = slot.id == firstSent ? slot.active : nil
