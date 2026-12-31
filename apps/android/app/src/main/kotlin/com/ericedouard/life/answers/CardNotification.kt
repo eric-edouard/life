@@ -181,6 +181,8 @@ object CardNotification {
      * as does one that someone's message stopped (`blockedBy`, shown in the app alone). */
     private fun sendOption(card: RequestForOwner): Option? = card.options.firstOrNull {
         it.outgoing && it.takes == null && !card.isForTheCard && !card.isBrokenSetup && !it.showsComputer &&
+            // Its button could not say when it goes.
+            card.sendAt == null && card.scheduledFor == null &&
             !card.multiSelect && card.blockedBy == null && card.draft != null && card.draft.replacesMessage == null &&
             !card.requiresProofReview(it) && card.canSend(DRAWN)
     }

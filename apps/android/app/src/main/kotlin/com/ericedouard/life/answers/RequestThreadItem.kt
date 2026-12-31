@@ -28,7 +28,7 @@ data class RequestThreadItem(
 ) {
     @Serializable(with = State.Reader::class)
     enum class State(override val wire: String) : WireWord {
-        NEEDS_YOU("needs_you"), LATER("later"), UNDER_WAY("under_way"), WAITING_ON_SOMEONE("waiting_on_someone"),
+        NEEDS_YOU("needs_you"), LATER("later"), SCHEDULED("scheduled"), UNDER_WAY("under_way"), WAITING_ON_SOMEONE("waiting_on_someone"),
         SETTLED("settled"), OUTDATED("outdated"), UNKNOWN("unknown");
 
         object Reader : WireWordReader<State>("ThreadRequestState", entries, UNKNOWN)
@@ -115,6 +115,9 @@ data class RequestThreadItem(
             ?: card?.onMatters?.firstOrNull() ?: asked?.onMatters?.firstOrNull() ?: closed?.onMatters?.firstOrNull()
 
     val isAnswerable: Boolean get() = state == State.NEEDS_YOU && card != null
+
+    /** Its words are his to change: open, or approved and still waiting for its time. */
+    val takesHandEdit: Boolean get() = isAnswerable || (state == State.SCHEDULED && card != null)
 
     /** He answered it with its send, and Life never saw it go: said on the card wherever and whenever he looks. Words
      * beside the option go to the asker and send nothing. */

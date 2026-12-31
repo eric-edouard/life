@@ -17,6 +17,8 @@ public enum DraftBarState: Sendable, Equatable {
     case redrafting
     /// His Later holds it: when it comes back, and no answer until then.
     case later(until: Date?)
+    /// He approved it and it goes at its time: Cancel, or Send now. `failure`: why his Cancel didn't go through.
+    case scheduled(at: Date, isCancelling: Bool = false, failure: String? = nil)
     /// His tap on an answer that sends nothing, under way: its pill spins, the others wait.
     case busy(option: String)
     /// His Send, under way: the draft says each step (`DraftView`'s line); nothing to tap.
@@ -32,8 +34,18 @@ public enum DraftBarState: Sendable, Equatable {
     public static func of(
         action: ActionState<ActionProof>, tapped: String?, send: String?, isRedrafting: Bool,
         laterUntil: Date? = nil, isAnswerable: Bool = true, stopLine: String? = nil,
-        notSent: RequestForOwner.NotSent? = nil
+        notSent: RequestForOwner.NotSent? = nil, scheduledFor: Date? = nil
     ) -> Self {
+        let isCancel = tapped == AnswerRequest.unscheduleTap
+        if isCancel, let scheduledFor {
+            return switch action {
+            case .idle, .running: .scheduled(at: scheduledFor, isCancelling: true)
+            case .succeeded: .open(failure: nil)
+            case .failed(let failure, _): .scheduled(at: scheduledFor, failure: failure.reason)
+            }
+        }
+        // Cancelled, and Life's read says so: his tap has nothing more to say.
+        let tapped = isCancel ? nil : tapped
         let isSend = tapped != nil && tapped == send
         if let tapped {
             let delivery = DraftDelivery(action)
@@ -42,7 +54,8 @@ public enum DraftBarState: Sendable, Equatable {
                 if isSend, delivery == .sent { return .done }
                 return isSend ? .sending : .busy(option: tapped)
             case .idle: return isSend ? .sending : .busy(option: tapped)
-            case .succeeded:
+            case .succeeded(let proof, _):
+                if isSend, let at = proof.scheduledFor { return .scheduled(at: at) }
                 if isSend { return delivery == .sent ? .done : .mayHaveGone }
                 return tapped == OwnerRequestNotification.later ? .later(until: laterUntil) : .done
             case .failed(let failure, _):
@@ -59,6 +72,7 @@ public enum DraftBarState: Sendable, Equatable {
                 return isSend ? .notSent(failure.reason) : .open(failure: failure.reason)
             }
         }
+        if let scheduledFor { return .scheduled(at: scheduledFor) }
         if let laterUntil { return .later(until: laterUntil) }
         if !isAnswerable { return .done }
         if let stopLine { return .partlySent(stopLine, canSend: true) }
@@ -70,6 +84,7 @@ public enum DraftBarState: Sendable, Equatable {
     /// What the row under the draft offers, in order.
     public enum Control: Sendable, Hashable {
         case stop, discard, edit, change, send, tryAgain, check, dismiss, somethingElse
+        case unschedule, sendNow
     }
 
     public var controls: [Control] {
@@ -80,6 +95,7 @@ public enum DraftBarState: Sendable, Equatable {
         case .notSent: [.discard, .edit, .change, .tryAgain]
         case .partlySent(_, let canSend): canSend ? [.send] : []
         case .mayHaveGone: [.check]
+        case .scheduled: [.unschedule, .sendNow]
         case .later, .sending, .done: []
         }
     }
@@ -108,4 +124,21 @@ public enum LaterWords {
     ) -> String {
         "Back \(back(until, now: now, calendar: calendar, locale: locale))"
     }
+}
+
+/// When a message goes, in his words and on his phone's clock ("Send at 09:00", "Goes tomorrow at 09:00").
+public enum ScheduleWords {
+    /// "today", "tomorrow", else the day: "Fri 12 Jun".
+    private static func day(_ at: Date, now: Date) -> String {
+        let day = at.relativeDay(now: now)
+        return ["Today", "Tomorrow"].contains(day) ? day.lowercased() : day
+    }
+    /// Send's own word before he approves it.
+    public static func send(_ label: String, at: Date) -> String { "\(label) at \(at.clock)" }
+    /// The day under the draft, which its button leaves out; nil today.
+    public static func dayBefore(_ at: Date, now: Date) -> String? {
+        let day = at.relativeDay(now: now)
+        return day == "Today" ? nil : day
+    }
+    public static func goes(_ at: Date, now: Date) -> String { "Goes \(day(at, now: now)) at \(at.clock)" }
 }

@@ -29,6 +29,8 @@ struct DraftAnswerBar: View {
     /// Send names who it goes to: Life only guesses it, or nothing else on the page says it.
     var isMessageEdit = false
     var namesRecipient = false
+    /// When Send would have it go; nil: at once.
+    var sendAt: Date?
     /// Life did not take his last change or discard: why, the draft standing as it was.
     var notice: String?
     /// Why Send can't go now; nil: it can. Every other answer works all the same.
@@ -40,6 +42,8 @@ struct DraftAnswerBar: View {
     var whyNotOption: (RequestForOwner.Option) -> String? = { _ in nil }
     let now: Date
     let pick: (RequestForOwner.Option) -> Void
+    /// His Cancel of a scheduled message.
+    var unschedule: () -> Void = { /* nothing is scheduled */  }
     var later: () -> Void = { /* no Later in a chat */  }
     /// His hand edit; nil where the draft has no words to edit.
     var edit: (() -> Void)?
@@ -100,6 +104,13 @@ struct DraftAnswerBar: View {
 
     private var answersView: some View {
         VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
+            if let when {
+                Text(when).font(.line).foregroundStyle(Palette.muted)
+                    .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
+                    .contentTransition(.opacity)
+                    .accessibilityIdentifier(AID.draftWhen(ref))
+                    .appears(Motion.fade)
+            }
             if let blockedBy, showsBlock {
                 VStack(alignment: .trailing, spacing: Metrics.Spacing.xs) {
                     Text("\(blockedBy.by) wrote in the meantime").font(.lineStrong).foregroundStyle(Palette.flag)
@@ -164,7 +175,16 @@ struct DraftAnswerBar: View {
     private var showsBlock: Bool {
         switch state {
         case .open, .notSent, .busy: true
-        case .writing, .suggesting, .redrafting, .partlySent, .later, .sending, .done, .mayHaveGone: false
+        case .writing, .suggesting, .redrafting, .partlySent, .later, .sending, .done, .mayHaveGone, .scheduled:
+            false
+        }
+    }
+    /// When it goes: the day before he approves it (the button says the time), the whole of it after.
+    private var when: String? {
+        if case .scheduled(let at, _, _) = state { return ScheduleWords.goes(at, now: now) }
+        return switch row {
+        case .open, .busy: sendAt.flatMap { ScheduleWords.dayBefore($0, now: now) }
+        default: nil
         }
     }
     /// The state whose buttons are laid out.
@@ -198,6 +218,7 @@ struct DraftAnswerBar: View {
                 )
                 : (words: PhoneCopy.mayHaveGoneLine(destination.network ?? "Mail"), isTrouble: true)
         case .later(let until?): (words: LaterWords.backLine(until, now: now), isTrouble: false)
+        case .scheduled(_, _, let failure): failure.map { (words: $0, isTrouble: true) }
         case .open(nil), .busy: (notice ?? whyNotSend).map { (words: $0, isTrouble: notice != nil) }
         case .writing, .suggesting, .redrafting, .later(nil), .sending, .done: nil
         }
@@ -244,8 +265,20 @@ struct DraftAnswerBar: View {
                     ? "Send anyway"
                     : isMessageEdit
                         ? (namesRecipient ? "Approve edit · \(destination.name)" : "Approve edit")
-                        : (namesRecipient ? destination.sendLabel : "Send"))
+                        : scheduled(namesRecipient ? destination.sendLabel : "Send"))
         case .tryAgain: send(PhoneCopy.tryAgain)
+        case .unschedule:
+            Button("Cancel", action: unschedule).buttonStyle(DraftPill(isBusy: isCancelling))
+                .disabled(isCancelling || !canEdit)
+                .accessibilityLabel("Cancel the scheduled message")
+                .accessibilityIdentifier(AID.askAnswer(ref, AnswerRequest.unscheduleTap))
+        case .sendNow:
+            if let option = answers.send {
+                Button("Send now") { pick(option) }.buttonStyle(DraftPill())
+                    .disabled(isCancelling || whyNotSend != nil || isEditing)
+                    .accessibilityIdentifier(AID.askAnswer(ref, option.id))
+                    .accessibilityHint(destination.sentTo)
+            }
         case .check:
             if let check {
                 Button("Check in \(NetworkName.app(destination.network ?? "Mail"))", action: check)
@@ -253,6 +286,11 @@ struct DraftAnswerBar: View {
                     .accessibilityIdentifier(AID.askAnswer(ref, "check"))
             }
         }
+    }
+
+    private var isCancelling: Bool { if case .scheduled(_, true, _) = state { true } else { false } }
+    private func scheduled(_ label: String) -> String {
+        sendAt.map { ScheduleWords.send(label, at: $0) } ?? label
     }
 
     private func mark(
@@ -286,7 +324,7 @@ struct DraftAnswerBar: View {
         guard !isRemainder else { return false }
         return switch row {
         case .open, .notSent, .busy: answers.hasLater || answers.closes != nil || !more.isEmpty
-        case .writing, .suggesting, .redrafting, .later, .sending, .done, .mayHaveGone, .partlySent: false
+        case .writing, .suggesting, .redrafting, .later, .sending, .done, .mayHaveGone, .partlySent, .scheduled: false
         }
     }
 

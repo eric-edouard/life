@@ -253,7 +253,7 @@ class DraftComposerTest {
                     answers = DraftAnswers(listOf(RequestForOwner.Option("send", "Send", outgoing = true), RequestForOwner.Option("discard", "Discard", discards = true))),
                     barState = DraftBarState.Open(), whyNotSend = null, isBusy = false, isSavingEdit = false, isEditing = false, isLifeOutOfReach = false,
                     canEdit = true, isHeld = false, isFaded = isFaded, heardAt = null, appName = "WhatsApp", openUrl = null,
-                    onStop = {}, onDiscard = {}, onEdit = {}, onToggleChange = {}, onSend = { _, _ -> taps += "send" },
+                    onStop = {}, onDiscard = {}, onEdit = {}, onToggleChange = {}, onUnschedule = {}, onSend = { _, _ -> taps += "send" },
                 )
             }
         }

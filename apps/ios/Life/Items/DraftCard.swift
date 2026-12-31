@@ -52,6 +52,8 @@ struct DraftCard: View {
     @State private var stoppedVersion: String?
     /// 5 s with no news from Life while sending: shows "Still working" beside Send.
     @State private var isStillWorking = false
+    /// Its time came while it was on screen: Send means now.
+    @State private var isPastSendAt = false
     /// True when the page was opened with a send already under way from another device/before relaunch.
     var isBusyFromRelaunch = false
 
@@ -94,6 +96,13 @@ struct DraftCard: View {
         .motion(Motion.turn, value: isDiscarded)
         .task(id: isRedrafting) { await followSteps() }
         .task(id: life.runs.heardAt(.answer(ref: card.ref))) { await watchStillWorking() }
+        .task(id: card.sendAt) { await watchSendAt() }
+        // Life's read has his schedule or his Cancel: from here it says how it stands, whoever changes it next.
+        .onChange(of: card.scheduledFor) {
+            guard case .succeeded = life.state(of: .answer(ref: card.ref)) else { return }
+            taps.forget(card.ref)
+            life.forget(.answer(ref: card.ref))
+        }
         .onChange(of: confirmedCount) { old, new in
             let total = priorBubbles.count + (shownDraft?.bubbleWords.count ?? 0)
             guard new > old, total > 1 else { return }
@@ -163,7 +172,7 @@ struct DraftCard: View {
         switch barState {
         case .open, .notSent, .partlySent, .later, .redrafting:
             return composers.removes(draft, in: field) || isReplaced
-        case .writing, .suggesting, .busy, .sending, .done, .mayHaveGone: return false
+        case .writing, .suggesting, .busy, .sending, .done, .mayHaveGone, .scheduled: return false
         }
     }
     /// His own message, on its way or gone, took its place (its own page and Life's thread; the chat leaves it out).
@@ -267,7 +276,7 @@ struct DraftCard: View {
             action: action, tapped: tapped, send: answers.send?.id, isRedrafting: isRedrafting,
             laterUntil: card.laterUntil, isAnswerable: isAnswerable,
             stopLine: remainderChain?.stopLine(remaining: shownDraft?.bubbleWords.count ?? 0),
-            notSent: card.notSent)
+            notSent: card.notSent, scheduledFor: card.scheduledFor)
     }
     private var delivery: DraftDelivery {
         if isSent { return .sent }
@@ -306,7 +315,8 @@ struct DraftCard: View {
 
     private func draftView(_ draft: RequestForOwner.Draft, state: DraftBarState) -> DraftView {
         let isInChat: Bool = context == .chat
-        let isOpen: Bool = state.controls.contains(.edit)
+        // A scheduled one opens on a tap of its words, and stays scheduled.
+        let isOpen: Bool = state.controls.contains(.edit) || state.controls.contains(.unschedule)
         return DraftView(
             card: card.ref, draft: draft, recipient: card.recipient, context: context, delivery: delivery,
             note: card.note, isHandEdited: card.isHandEdited, isSending: state == .sending,
@@ -338,13 +348,15 @@ struct DraftCard: View {
             isRemainder: card.request?.remainderOf != nil, confirmed: confirmedCount, step: step,
             // The matter page draws no head: only Send says who it goes to.
             isMessageEdit: draft.replacesMessage != nil, namesRecipient: card.isGuessed || context == .matter,
+            sendAt: isPastSendAt ? nil : card.sendAt,
             notice: taps.refusal(of: card.ref, cardVersion: card.cardVersion) ?? (isNotChanged ? "Not changed" : nil),
             whyNotSend: whyNotSend(draft), blockedBy: blockedBy,
             whyNotOption: { option in
                 card.request?.unavailableProofReason(forOption: option.id, failedFileIDs: failedReviewFileIDs)
             },
             now: life.now(),
-            pick: { pick($0) }, later: { later() }, edit: card.canHandEdit ? { beginEdit(0) } : nil,
+            pick: { pick($0) }, unschedule: { unschedule() }, later: { later() },
+            edit: card.canHandEdit ? { beginEdit(0) } : nil,
             change: card.canRevise ? { beginChange() } : nil,
             canEdit: editing == nil && !life.isOutOfReach,
             // A discard names the version he sees: not while a save makes another.
@@ -408,6 +420,7 @@ struct DraftCard: View {
             var approval = request
             approval.approvedEdit = card.draft?.replacesMessage
             approval.isFromChat = context == .chat
+            if card.scheduledFor != nil { approval.sendAtOnce = true }
             send(approval)
             return
         }
@@ -450,6 +463,23 @@ struct DraftCard: View {
             await life.later(card.ref, for: target)
             return true
         }
+    }
+
+    /// His Cancel: it no longer goes by itself, and waits for him as before he sent it.
+    private func unschedule() {
+        life.forget(.answer(ref: card.ref))
+        answer(AnswerRequest.unscheduleTap) {
+            await messaging.answerSend(.sendsNothing(.unscheduling(card.ref)), in: card.chatTarget) != .outOfReach
+        }
+    }
+
+    private func watchSendAt() async {
+        guard let sendAt = card.sendAt else { return }
+        let left = sendAt.timeIntervalSince(life.now())
+        isPastSendAt = left <= 0
+        guard left > 0 else { return }
+        do { try await Task.sleep(for: .seconds(left)) } catch { return }
+        isPastSendAt = true
     }
 
     /// Stop: the draft Life writes goes, or the one it changes stays as it was.
@@ -633,6 +663,20 @@ extension DraftCard {
             case .writing: nil
             }
         }
+        var sendAt: Date? {
+            switch self {
+            case .request(let card): card.sendAt
+            case .page(let draft, _, _, _): draft.sendAt
+            case .writing: nil
+            }
+        }
+        var scheduledFor: Date? {
+            switch self {
+            case .request(let card): card.scheduledFor
+            case .page(let draft, _, _, _): draft.scheduledFor
+            case .writing: nil
+            }
+        }
         /// His last Send of it that did not go, as Life holds it.
         var notSent: RequestForOwner.NotSent? {
             switch self {
@@ -750,7 +794,8 @@ extension DraftCard {
                     handEditedAt: card.handEditedAt, askAgainAt: card.askAgainAt,
                     edits: card.edits ?? [], revision: card.revision,
                     isRevisable: card.draft != nil && !card.isLifesOwn,
-                    isRecipientGuessed: card.isRecipientGuessed, failedSend: card.notSent)
+                    isRecipientGuessed: card.isRecipientGuessed, failedSend: card.notSent, sendAt: card.sendAt,
+                    scheduledFor: card.scheduledFor)
             }
         }
     }

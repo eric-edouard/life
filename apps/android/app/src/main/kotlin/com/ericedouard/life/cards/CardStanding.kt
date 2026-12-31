@@ -306,7 +306,8 @@ fun liveLine(
     val isSend = card != null && given != null && card.isSend(given)
     if (state.isRunning) return CardLine(if (isSend) "Sending…" else "Confirming…")
     if (!isSend) return state.heldAnswerWords("Done", clock)?.takeIf { !it.isDone }?.let { CardLine(it.words, isProblem = true) }
-    val said = state.sendOutcome(card.draft?.to, card.title, card.draft?.channel, isTapMayBeLost = isTapMayBeLost)
+    val said = state.sendOutcome(card.draft?.to, card.title, card.draft?.channel, clock, isTapMayBeLost = isTapMayBeLost)
+    if (state.result?.scheduledFor != null) return CardLine(said.line)
     return when (DraftDelivery.of(state, isTapMayBeLost = isTapMayBeLost)) {
         DraftDelivery.Sent -> CardLine(said.line)
         // Its reason already says that nothing went.
@@ -382,7 +383,7 @@ private fun partLine(state: ActionState?): CardLine? {
 /** What a card he can no longer answer says. Life's own record of the send comes first: he may have sent it since from
  * another device. Only Life's answer to his tap tells how far a send that stopped partway went. Then why this phone's
  * tap did not do what he asked, then what Life saw come of it. */
-fun closedLine(ask: RequestThreadItem, state: ActionState?, given: AnswerRequest?, clock: HisClock): CardLine {
+fun closedLine(ask: RequestThreadItem, state: ActionState?, given: AnswerRequest?, clock: HisClock, now: Instant = Instant.now()): CardLine {
     ask.ownMessageLine?.let { return CardLine(it) }
     if (ask.closed?.sent == null) partLine(state)?.let { return it }
     // A read may land while his send runs: what runs speaks first.
@@ -399,6 +400,7 @@ fun closedLine(ask: RequestThreadItem, state: ActionState?, given: AnswerRequest
     return CardLine(
         when (ask.state) {
             State.LATER -> "Later"
+            State.SCHEDULED -> (ask.card?.scheduledFor)?.let { clock.goes(it, now) } ?: "Scheduled"
             State.UNDER_WAY -> "Under way"
             State.WAITING_ON_SOMEONE -> "Waiting on someone"
             State.SETTLED -> "Settled"

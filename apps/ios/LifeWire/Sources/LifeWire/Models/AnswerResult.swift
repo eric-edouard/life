@@ -126,6 +126,8 @@ public struct AnswerResult: Decodable, Sendable, Equatable {
     public let changed: Changed?
     /// Nothing to send: absent.
     public let send: Send?
+    /// His Send of a card with a time still ahead: when Life sends it. Nothing went yet.
+    public let scheduledFor: Date?
     /// His Send of a draft's messages that stopped partway. Anything else: absent.
     public let stopped: Stopped?
     public let asker: Asker?
@@ -147,8 +149,10 @@ public struct AnswerResult: Decodable, Sendable, Equatable {
     }
 
     /// Whether Life kept the ask open after it: a look that saw nothing sure, or a computer menu-bar handoff still
-    /// waiting on the computer (he reads its status and the card stays open until resolved).
-    public var leavesOpen: Bool { doneSeen.map { $0.state != .seen } ?? (computerHandoff != nil) }
+    /// waiting on the computer (he reads its status and the card stays open until resolved), or a message now scheduled.
+    public var leavesOpen: Bool {
+        scheduledFor != nil || doneSeen.map { $0.state != .seen } ?? (computerHandoff != nil)
+    }
     /// A retained result must not hide a draft when the server shows its ID again after Later or Undo.
     public var keepsDraftOpen: Bool { leavesOpen || changed?.answer == "later" || changed?.state == "open" }
 }

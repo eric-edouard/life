@@ -98,6 +98,7 @@ import com.ericedouard.life.blocks.LifeBlock
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.messaging.FadedDraft
 import com.ericedouard.life.messaging.RemovedByYours
+import com.ericedouard.life.messaging.aheadOrNull
 import com.ericedouard.life.screen.ComputerScreenLaunch
 import com.ericedouard.life.signin.AdminPart
 import com.ericedouard.life.signin.AdminRuns
@@ -184,8 +185,8 @@ fun RequestCard(
     val active = draftEdits?.answer?.takeIf { it.ref == ask.ref && it.cardVersion == card?.cardVersion }
     val activeComposerOption = active?.let { it.option ?: SOMETHING_ELSE_ID }
     val isPickingPerson = active?.naming == true
-    LaunchedEffect(ask.ref, card?.cardVersion, ask.isAnswerable) {
-        draftEdits?.cardVersionChanged(ask.ref, card?.cardVersion.takeIf { ask.isAnswerable })
+    LaunchedEffect(ask.ref, card?.cardVersion, ask.takesHandEdit) {
+        draftEdits?.cardVersionChanged(ask.ref, card?.cardVersion.takeIf { ask.takesHandEdit })
     }
     var earlierDraftState by remember { mutableStateOf(EarlierDraftState()) }
     val draftWordsKey = (ask.draft ?: card?.draft)?.bubbleWords
@@ -382,7 +383,7 @@ fun RequestCard(
         ask.draft?.let { draft ->
             val shownCard = card ?: ask.asked
             val editableCard = shownCard?.takeIf {
-                draftEdits != null && onCommitEdit != null && ask.isAnswerable && it.canHandEdit && !isOutOfReach && !isSavingEdit
+                draftEdits != null && onCommitEdit != null && ask.takesHandEdit && it.canHandEdit && !isOutOfReach && !isSavingEdit
             }
             LaunchedEffect(ask.ref, shownCard?.cardVersion, draft.bubbleWords) {
                 draftEdits?.draftShown(ask.ref, draft.bubbleWords, shownCard?.cardVersion)
@@ -479,6 +480,19 @@ fun RequestCard(
                 adminRuns?.left(ask.ref)
             }
             Line(closedLine(ask, state, given, clock))
+            val send = card?.takeIf { ask.state == RequestThreadItem.State.SCHEDULED }?.options?.firstOrNull { it.outgoing }
+            if (send != null) {
+                val isOff = isOutOfReach || state?.isRunning == true || isHoldingSend
+                FlowRow(
+                    Modifier.alpha(if (isOff) 0.45f else 1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Pill("Cancel", primary = false) { if (!isOff) answers.tell(AnswerRequest.unscheduling(ask.ref)) }
+                    Pill("Send now", primary = false) {
+                        if (!isOff) card.answer(send)?.let { answers.answer(it.copy(sendAtOnce = true), card, DRAWN_DRAFT_FIELDS, cardNow) }
+                    }
+                }
+            }
             return@Column
         }
         if (queued.any { it.request.ref == ask.ref }) {
@@ -528,6 +542,8 @@ fun RequestCard(
                 answers.answer(AnswerRequest.revising(ask.ref, UPDATE_WORDS, card.cardVersion), card, DRAWN_DRAFT_FIELDS, cardNow, failedReviewFileIDs, activeLoadedReviewIDs)
             }
         }
+        val sendAt = aheadOrNull(card.sendAt)
+        if (!isHeld) sendAt?.let { clock.sendDayBefore(it, now) }?.let { Line(CardLine(it)) }
         val isSendWaiting = isHoldingSend || block?.canSend == false
         val oneTap = card.oneTapOptions(failedReviewFileIDs, activeLoadedReviewIDs)
         val signIn = card.signInHere
@@ -608,6 +624,7 @@ fun RequestCard(
         }
         fun label(option: Option): String =
             card.buttonLabel(option, state, given, isTapMayBeLost = given?.let(answers::isTapMayBeLost) == true)
+                .let { said -> if (option.outgoing && said == option.label) sendAt?.let { clock.sendLabel(said, it) } ?: said else said }
         val isAnyBusy = (state?.isRunning == true || (isRelaunchBusy && !isOutOfReach)) && activeTappedId != null
         val isAnyConfirmed = doneTick != null && activeTappedId != null
         fun busyStatusFor(option: Option): String? = when {

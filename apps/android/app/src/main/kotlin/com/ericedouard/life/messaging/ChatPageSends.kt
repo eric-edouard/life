@@ -415,13 +415,20 @@ internal fun ChatPageSends(
                                 onToggleChange = {
                                     if (app.draftEdits.changingRef == ref) app.draftEdits.closeChange() else app.draftEdits.beginChange(ref)
                                 },
+                                onUnschedule = {
+                                    tappedByRef[ref] = AnswerRequest.UNSCHEDULE_TAP
+                                    app.draftEdits.closeChange()
+                                    app.store.scope.launch {
+                                        sends.answerDraft(ChatAnswer.SendsNothing(AnswerRequest.unscheduling(ref)), ref = ref)
+                                    }
+                                },
                                 onSend = { option, isRetry ->
                                     if (isSavingEdit || activeEdit != null ||
                                         whyNotSend != null ||
                                         shownCard.unavailableProofReason(option.id, failedReviewFileIDs) != null ||
                                         shownCard.isProofBlocked(option, failedReviewFileIDs, activeLoadedReviewIDs)
                                     ) return@DraftControlRow
-                                    val base = AnswerRequest(ref, listOf(option.id), draft.cardVersion, isFromChat = true)
+                                    val base = AnswerRequest(ref, listOf(option.id), draft.cardVersion, isFromChat = true, sendAtOnce = true.takeIf { barState is DraftBarState.Scheduled })
                                     val request = if (isRetry) base.retriedAfter(action) else base
                                     tappedByRef[ref] = option.id
                                     app.draftEdits.closeChange()
@@ -541,6 +548,18 @@ internal fun Modifier.keepsRoomOnly(isOn: Boolean): Modifier = if (!isOn) this e
     layout(placeable.width, placeable.height) {}
 }
 
+/** `at` while it is still ahead, dropped on the screen the moment it passes. */
+@Composable
+internal fun aheadOrNull(at: Instant?): Instant? {
+    var isPast by remember(at) { mutableStateOf(at != null && at <= Instant.now()) }
+    LaunchedEffect(at) {
+        if (at == null || isPast) return@LaunchedEffect
+        delay(Duration.between(Instant.now(), at).toMillis().coerceAtLeast(0))
+        isPast = true
+    }
+    return at?.takeUnless { isPast }
+}
+
 @Composable
 internal fun DraftControlRow(
     draft: ChatPageDraft,
@@ -566,17 +585,27 @@ internal fun DraftControlRow(
     onDiscard: (RequestForOwner.Option) -> Unit,
     onEdit: () -> Unit,
     onToggleChange: () -> Unit,
+    onUnschedule: () -> Unit,
     onSend: (RequestForOwner.Option, isRetry: Boolean) -> Unit,
 ) {
     val brand = Brand.current
     val uriHandler = LocalUriHandler.current
+    val clock = hisClock()
+    val sendAt = aheadOrNull(draft.sendAt)
     val line: Pair<String, Boolean>? = when (barState) {
         is DraftBarState.NotSent -> barState.why to true
         is DraftBarState.Open -> if (isSavingEdit) "Saving…" to false else barState.failure?.let { it to true } ?: whyNotSend?.let { it to false }
         is DraftBarState.Busy -> if (isSavingEdit) "Saving…" to false else whyNotSend?.let { it to false }
         DraftBarState.MayHaveGone -> "May have gone. Check in $appName." to true
         DraftBarState.Redrafting -> "Rewriting your draft…" to false
+        is DraftBarState.Scheduled -> barState.failure?.let { it to true } ?: (clock.goes(barState.at, Instant.now()) to false)
         DraftBarState.Writing, is DraftBarState.Later, DraftBarState.Sending, DraftBarState.Done -> null
+    }
+    // The day stands over the row, since its button says only the time.
+    if (!isHeld && (barState is DraftBarState.Open || barState is DraftBarState.Busy)) {
+        sendAt?.let { clock.sendDayBefore(it, Instant.now()) }?.let {
+            BasicText(it, Modifier.fillMaxWidth().keepsRoomOnly(isFaded), style = small(brand.muted).copy(textAlign = TextAlign.End))
+        }
     }
     line?.let { (words, isTrouble) ->
         BasicText(
@@ -641,13 +670,26 @@ internal fun DraftControlRow(
                         if (draft.isRecipientGuessed) "Approve edit · ${chat?.name.orEmpty()}" else "Approve edit"
                     } else if (draft.isRecipientGuessed && !chat?.name.isNullOrBlank()) {
                         "Send to ${chat?.name}"
-                    } else "Send"
+                    } else sendAt?.takeUnless { isHeld }?.let { clock.sendLabel("Send", it) } ?: "Send"
                     val enabled = whyNotSend == null && !isBusy && !isSavingEdit && !isEditing
                     Box(Modifier.alpha(if (enabled || isHeld) 1f else 0.45f)) {
                         OptionButton(
                             label, isPrimary = true, isBusy = isHeld && barState != DraftBarState.Done,
                             confirmedLabel = "".takeIf { isHeld && barState == DraftBarState.Done },
                         ) { if (enabled) onSend(send, false) }
+                    }
+                }
+                DraftBarState.Control.UNSCHEDULE -> {
+                    val isCancelling = (barState as? DraftBarState.Scheduled)?.isCancelling == true
+                    val enabled = !isBusy && !isSavingEdit && !isEditing && !isLifeOutOfReach
+                    Box(Modifier.alpha(if (enabled || isCancelling) 1f else 0.45f)) {
+                        OptionButton("Cancel", isPrimary = false, isBusy = isCancelling) { if (enabled && !isCancelling) onUnschedule() }
+                    }
+                }
+                DraftBarState.Control.SEND_NOW -> answers.send?.let { send ->
+                    val enabled = whyNotSend == null && !isBusy && !isSavingEdit && !isEditing
+                    Box(Modifier.alpha(if (enabled) 1f else 0.45f)) {
+                        Pill("Send now", primary = false) { if (enabled) onSend(send, false) }
                     }
                 }
                 DraftBarState.Control.TRY_AGAIN -> answers.send?.let { send ->

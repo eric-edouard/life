@@ -290,7 +290,7 @@ struct ChatComposer: View {
     /// Send's place while he has nothing here: a draft from Life. With one open, its own row has the sparkle. Once he has
     /// something Send stands there, ready or not, so he can always pick another app on it.
     private var sparkle: ComposerSparkle {
-        let hasDraft = ask != nil || !reply.openDrafts.isEmpty
+        let hasDraft = ask != nil || !reply.waitingDrafts.isEmpty
         let canDraft = reply.chat != nil && !reply.isDrafting && !hasDraft && !life.isOutOfReach
         return ComposerSparkle(
             label: DraftReplyAsk.words, isShown: draftEdit == nil && slot.isEmpty && !hasDraft,

@@ -969,7 +969,7 @@ struct CardFullScreenView: View {
         if cards.isQueued(ask.ref) { return .queued }
         return switch ask.state {
         case .needsYou, .unknown: .needsYou
-        case .later: .later
+        case .later, .scheduled: .later
         case .underWay: .underWay(progress: 0, estimate: nil)
         case .waitingOnSomeone: .waitingOnSomeone
         case .settled: .settled

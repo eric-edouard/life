@@ -33,18 +33,21 @@ import SwiftUI
         }
     }
 
+    /// Those that still wait on him: a scheduled one is dealt with, and stays whatever he writes meanwhile.
+    var waitingDrafts: [LifeWire.ChatPage.DraftCard] { openDrafts.filter { $0.scheduledFor == nil } }
+
     /// The drafts his message `card` takes the place of: Life withdraws each once it goes.
     func replaced(by card: OwnerComposedMessage) -> Set<String> {
         guard card.draft.replacesMessage == nil, card.draft.reaction == nil else { return [] }
         return Set(
-            openDrafts.filter { $0.draft?.isNewMessage == true && $0.draft?.channel == card.draft.channel }
+            waitingDrafts.filter { $0.draft?.isNewMessage == true && $0.draft?.channel == card.draft.channel }
                 .map(\.requestForOwner))
     }
 
     /// A draft he has not dealt with: not one he is sending, nor one open in the field, nor one that came after his Stop.
     var hasWaitingDraft: Bool {
         let editing = life.cards.draftEdit(in: target)?.ref
-        return openDrafts.contains {
+        return waitingDrafts.contains {
             sends.activeDraft($0.requestForOwner) == nil && $0.requestForOwner != editing
                 && !sends.lateDrafts.contains($0.requestForOwner)
         }
@@ -54,7 +57,7 @@ import SwiftUI
     var chat: ChatRef? {
         DraftReplyAsk.chatRef(
             target: target, newest: page.messages.last, hasLater: page.hasLater,
-            hasDraft: !openDrafts.isEmpty, hasOutgoing: !sends.outgoing.isEmpty)
+            hasDraft: !waitingDrafts.isEmpty, hasOutgoing: !sends.outgoing.isEmpty)
     }
 
     /// The ask in Life's thread: the one this page follows, else one for this chat still under way that it did not end.
