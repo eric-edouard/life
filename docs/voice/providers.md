@@ -173,7 +173,7 @@ UUIDs and first and last seen.
 
 **Installing.** `bun run install:phone` builds `origin/main` (or `-- <commit>`) in a temporary
 worktree, installs it on the iPhone and the Watch, and launches it. Before installing, it copies
-every dSYM of the build to `~/Library/Application Support/Life/voice/dsyms/<binary UUID>/`, with a
+every dSYM of the build to `~/Library/Application Support/Life Release/dsyms/<binary UUID>/`, with a
 `build.json` naming the commit. That folder is outside every worktree, so it survives them.
 Each new build deletes the ones archived over 24 hours ago; the last paragraph says how to get one back.
 `--no-install` only builds and keeps the dSYMs; `--no-watch` skips the Watch.
