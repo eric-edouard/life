@@ -71,6 +71,8 @@ export const voidedBy = (
     // The event his Undo removed is no outcome any more: a later `adds` writes again.
     ...(l.kind === "answer-withdrawn" && l.removed ? { added: undefined } : {}),
     answer: undefined,
+    // Its time passed unanswered (`failMissedScheduledSend`), else what its answer fired.
+    firedSchedule: d.schedule ?? d.firedSchedule,
     partsDeleted: undefined,
     schedule: undefined,
     send: undefined,
@@ -214,6 +216,11 @@ function withLine(
             ...withRetiredTakeOver(d, l),
             answer: l,
             doneSeen: d.doneSeen?.state === "seen" ? d.doneSeen : undefined,
+            // His Send now comes before its time.
+            firedSchedule:
+              d.schedule && Date.parse(l.at) >= Date.parse(d.schedule.sendAt)
+                ? d.schedule
+                : undefined,
             schedule: undefined,
           };
     case "send-scheduled":

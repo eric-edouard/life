@@ -1,4 +1,4 @@
-import { clock, HOUR, MIN } from "../../core/clock";
+import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { Refused } from "../../core/refused";
@@ -41,13 +41,14 @@ export const MISSED_SCHEDULED_SEND =
 /** A refusal the next tick may not meet: a send of his still running in that chat, or the cards' lock taken. */
 const PASSING = new Set([NEWER_STILL_GOING, OWNER_REQUESTS_BUSY]);
 
-/** Failures whose push was not accepted, each with when to try again. */
-const owedPushes = new Map<string, number>();
+/** When each failure's push may be tried again: what is owed is on the card (`firedSchedule`), so a restart loses none. */
+const nextPushAt = new Map<string, number>();
 
 /** Tells him scheduled card `id` did not go, once; tried again each minute until his phone's push is accepted. */
 async function pushFailure(id: string, now: Date, notify?: typeof notifyPhone) {
-  if ((await pushFailedScheduledSend(id, now, notify)) === "not_accepted") {
-    owedPushes.set(id, now.getTime() + MIN);
+  nextPushAt.set(id, now.getTime() + MIN);
+  if ((await pushFailedScheduledSend(id, now, notify)) !== "not_accepted") {
+    nextPushAt.set(id, Number.POSITIVE_INFINITY);
   }
 }
 
@@ -169,36 +170,44 @@ export async function sendScheduledCard(
 }
 
 /**
- * Starts firing every due scheduled card (`sendAt <= now`), un-awaited: never holds or fails the agent service's tick.
+ * Starts firing every due scheduled card (`sendAt <= now`) and telling him of each that did not go, un-awaited: never holds or fails the agent service's tick.
  */
-export function fireDueScheduledSends(now = clock()): void {
+export function fireDueScheduledSends(
+  now = clock(),
+  notify?: typeof notifyPhone
+): void {
   const { all } = readOpenSubmittedRequestsWithClosure(now, {
     includeOwnerComposedMessages: true,
   });
   const nowMs = now.getTime();
   const deleted = deletionsNow().refs;
-  for (const [id, at] of owedPushes) {
-    if (at <= nowMs) {
-      owedPushes.delete(id);
-      void pushFailure(id, now).catch((error: unknown) =>
-        log("run.error", { ...errorOf(error), id, step: "scheduled_sends" })
-      );
-    }
-  }
   for (const d of all) {
-    if (
+    const isDue =
       d.state === "scheduled" &&
       d.schedule !== undefined &&
-      Date.parse(d.schedule.sendAt) <= nowMs &&
-      !isHiddenByDeletion(deleted, d)
+      Date.parse(d.schedule.sendAt) <= nowMs;
+    const isOwedWord =
+      d.state === "open" &&
+      d.firedSchedule !== undefined &&
+      d.notSent !== undefined &&
+      Date.parse(d.notSent.at) + DAY >= nowMs &&
+      (nextPushAt.get(d.id) ?? 0) <= nowMs;
+    if (
+      !(isDue || isOwedWord) ||
+      firing.has(d.id) ||
+      isHiddenByDeletion(deleted, d)
     ) {
-      void sendScheduledCard(d.id).catch((error: unknown) =>
-        log("run.error", {
-          ...errorOf(error),
-          id: d.id,
-          step: "scheduled_sends",
-        })
-      );
+      continue;
     }
+    const doing = isDue
+      ? sendScheduledCard(d.id, { notify })
+      : pushFailure(d.id, now, notify);
+    void doing.catch((error: unknown) =>
+      log("run.error", {
+        ...errorOf(error),
+        id: d.id,
+        step: "scheduled_sends",
+      })
+    );
   }
 }

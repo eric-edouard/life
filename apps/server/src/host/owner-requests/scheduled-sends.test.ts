@@ -9,6 +9,7 @@ import * as clockMod from "../../core/clock";
 import { DAY, HOUR, MIN } from "../../core/clock";
 import { writeJson } from "../../core/files";
 import { sha256Hex } from "../../core/hash";
+import { appendJsonl } from "../../core/jsonl";
 import { OWNER_ASKER } from "../../core/life-names";
 import { pushIdOf } from "../../core/push-id";
 import { notSent } from "../../core/refused";
@@ -33,7 +34,11 @@ import {
   cardVersionOf,
   OwnerAnswerInput,
 } from "../../memory/owner-requests/owner-request-version";
-import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
+import {
+  OWNER_REQUESTS,
+  OWNER_REQUESTS_VERSION,
+  SubmittedRequestEvent,
+} from "../../memory/owner-requests/submitted-request-events";
 import {
   isSettledOf,
   readAll,
@@ -606,6 +611,51 @@ const scheduleOne = async () => {
   );
   return { cardVersion, id: asked.id };
 };
+
+test("a crash mid-fire, or a restart before the failure push was accepted: the next tick still tells him, once; a failed Send now tells no one", async () => {
+  const pushes: Push[] = [];
+  const tick = async (now: Date) => {
+    fakeNow = now;
+    fireDueScheduledSends(now, (p) => {
+      pushes.push(p);
+      return Promise.resolve(true);
+    });
+    await Bun.sleep(20);
+  };
+  const { id } = await scheduleOne();
+  // The process died right after `answered`: nothing in memory says it was ever scheduled.
+  const line = readAll().get(id)?.schedule;
+  appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
+    {
+      at: new Date(Date.parse(SEND_AT) + 1000).toISOString(),
+      draftVersion: line?.draftVersion,
+      id,
+      kind: "answered",
+      options: ["send"],
+      schemaVersion: OWNER_REQUESTS_VERSION,
+      via: "connector",
+    },
+  ]);
+  const later = new Date(Date.parse(SEND_AT) + HOUR);
+  await tick(later);
+  await tick(new Date(later.getTime() + 2 * MIN));
+  expect(pushes.map((p) => "pushId" in p && p.pushId)).toEqual([pushIdOf(id)]);
+
+  rmSync(OWNER_REQUESTS, { force: true });
+  fakeNow = BASE_NOW;
+  const now = await scheduleOne();
+  sends.mockImplementationOnce(() =>
+    Promise.reject(notSent("the bridge is down"))
+  );
+  await answerWithResult(
+    now.id,
+    { cardVersion: now.cardVersion, options: ["send"], sendAtOnce: true },
+    ownerAppCall,
+    "connector"
+  );
+  await tick(new Date(BASE_NOW.getTime() + MIN));
+  expect(pushes).toHaveLength(1);
+});
 
 test("a failure push not accepted stays owed until one is, then never again", async () => {
   const { id } = await scheduleOne();

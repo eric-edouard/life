@@ -523,6 +523,8 @@ export type SubmittedRequestForOwner = Omit<
   replaces?: string;
   /** His approved scheduled send (`send-scheduled`), cleared by `answered`, `withdrawn`, `send-unscheduled`, or a `not sent:`. */
   schedule?: SendScheduled;
+  /** The schedule its last answer fired, or whose time passed: with `notSent`, he is owed word that it did not go. */
+  firedSchedule?: SendScheduled;
   /** Its draft's send outcome, once the send ended. */
   send?: Send;
   /** The messages of its send his Undo deleted before it stopped (`parts-deleted`). */

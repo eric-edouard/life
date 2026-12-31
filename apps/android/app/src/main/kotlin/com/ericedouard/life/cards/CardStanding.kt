@@ -308,7 +308,14 @@ fun liveLine(
     val outcome = AnswerOutcome.of(state, given?.let { card?.picked(it) }?.firstOrNull(), card?.needs.orEmpty(), card?.doneSeenBy, clock = clock)
     if (outcome != null) return CardLine(outcome.line)
     val isSend = card != null && given != null && card.isSend(given)
-    if (state.isRunning) return CardLine(if (isSend) "Sending…" else "Confirming…")
+    if (state.isRunning) return CardLine(
+        when {
+            given?.unschedule == true -> "Cancelling…"
+            isSend && card?.sendAt != null -> "Scheduling…"
+            isSend -> "Sending…"
+            else -> "Confirming…"
+        },
+    )
     if (!isSend) return state.heldAnswerWords("Done", clock)?.takeIf { !it.isDone }?.let { CardLine(it.words, isProblem = true) }
     val said = state.sendOutcome(card.draft?.to, card.title, card.draft?.channel, clock, isTapMayBeLost = isTapMayBeLost)
     if (state.result?.scheduledFor != null) return CardLine(said.line)
