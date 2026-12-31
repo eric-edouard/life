@@ -418,7 +418,7 @@ extension Dictation {
     try await until { run.phase == .listening }
     run.send()
     try await until { run.phase == .rest }
-    #expect(run.landed == nil && run.problem == .notWrittenRetry(audio))
+    #expect(run.landed == nil && run.problem == .nothingHeard(audio))
 }
 
 /// Unsure words are marked where they landed, until he changes them or speaks again.

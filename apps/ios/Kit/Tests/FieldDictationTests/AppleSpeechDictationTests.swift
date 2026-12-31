@@ -73,11 +73,12 @@ internal struct AppleSpeechDictationTests {
     /// Thai has only the other recognizer, which made sure English 10 times slower beside it (measured 23 Dec 2026): it
     /// hears only what the better one is unsure of.
     @Test
-    internal func hisFirstThreeLanguagesAreHeardTheSlowerRecognizersOnlyInDoubt() async throws {
-        let list: [Locale] = Self.locales("en_FR", "en_US", "th_TH", "fr_FR", "de_DE")
+    internal func hisFirstFourLanguagesAreHeardTheSlowerRecognizersOnlyInDoubt() async throws {
+        let list: [Locale] = Self.locales("en_FR", "en_US", "th_TH", "fr_FR", "de_DE", "es_ES")
         let voice: Data = pcm([(6, -20)])
         let fast: [AppleSpeechDictation.Recognizer] = [
             .speech(Locale(identifier: "en_FR")), .speech(Locale(identifier: "fr_FR")),
+            .speech(Locale(identifier: "de_DE")),
         ]
         let sure: StubBackend = .init { $0.heard = [.init(text: "Hello", words: words(0, 6, sure: 0.95))] }
         #expect(try await AppleSpeechDictation(backend: sure).hear(pcm16kMono: voice, locales: list).text == "Hello")
