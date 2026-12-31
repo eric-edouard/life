@@ -63,7 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         },
         lift: { [weak self] in
             // A locked folder says nothing of the role, and nothing may write there.
-            guard self?.shouldLiftNeverSleep == true else { return }
+            guard await self?.shouldLiftNeverSleep == true else { return }
             _ = await Helper.run(["settings", "never-sleep", "lift"])
         }, terminate: { NSApp.terminate(nil) })
 
