@@ -19,9 +19,10 @@ extension StorageConversion {
         var bytes = [CChar](repeating: 0, count: 64)
         var size = bytes.count
         guard sysctlbyname("kern.bootsessionuuid", &bytes, &size, nil, 0) == 0 else { return nil }
-        return UUID(
-            uuidString: String(decoding: bytes.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self))?
-            .uuidString
+        guard let value = String(bytes: bytes.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, encoding: .utf8) else {
+            return nil
+        }
+        return UUID(uuidString: value)?.uuidString
     }
 
     private var inode: String? {

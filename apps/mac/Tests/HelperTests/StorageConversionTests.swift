@@ -419,7 +419,8 @@ internal struct StorageConversionTests {
         let sound = voice.appending(path: "voice-backup.json")
         func verify(_ url: URL, host: String = "here", failed: Bool = false, date: Date = .now) throws {
             var values = [
-                "verifiedHostId": host, "verifiedAt": date.ISO8601Format(.iso8601(includingFractionalSeconds: true)),
+                "verifiedHostId": host,
+                "verifiedAt": date.ISO8601Format(Date.ISO8601FormatStyle(includingFractionalSeconds: true)),
             ]
             if failed { values["verifyError"] = "failed" }
             try JSONEncoder().encode(values).write(to: url)

@@ -3,16 +3,9 @@ import { join } from "node:path";
 
 import { readJson } from "../../core/files";
 import { STORAGE_CONTROL_DIR } from "../../core/host-update-dir";
-import { LIFE_STATE_DIR } from "../../core/paths";
-import {
-  APP_FOLDERS,
-  APP_MACHINE_DIR,
-  MACHINE_DIR,
-  WINDOWS,
-  MOVE_PARKED_FILE,
-  isMoveSuppressedOnDisk,
-  MACOS,
-} from "../../core/platform";
+import { MACHINE_DIR } from "../../core/platform";
+import { canUseMacStorage } from "../platform/mac-storage";
+export { canUseMacStorage } from "../platform/mac-storage";
 import {
   readStorageEncryptionStatus,
   storageEncryptionEligibilityOf,
@@ -21,12 +14,6 @@ import { readStorageEncryptionEligibility } from "./storage-encryption-gate";
 
 export const controlRecord = <T>(name: string) =>
   readJson<T>(join(STORAGE_CONTROL_DIR, `${name}.json`));
-export const canUseMacStorage = () =>
-  MACOS &&
-  LIFE_STATE_DIR === APP_FOLDERS.state &&
-  MACHINE_DIR === APP_MACHINE_DIR &&
-  !existsSync(MOVE_PARKED_FILE) &&
-  !isMoveSuppressedOnDisk();
 export interface Failure {
   id: string;
   why: string;
@@ -61,7 +48,7 @@ export function originalMatches(folder: string, saved: Original, uuid: string) {
   }
 }
 export function readEncryption() {
-  if (WINDOWS || !canUseMacStorage())
+  if (!canUseMacStorage())
     return readStorageEncryptionStatus(readStorageEncryptionEligibility());
   const mac = true;
   const failure = controlRecord<Failure>("conversion-failed");

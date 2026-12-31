@@ -8,7 +8,9 @@ import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { canUseMacStorage, readEncryption } from "../health/storage-encryption";
 
 // The watcher's one offer. Only the request log remembers it, including a declined or expired offer.
-export async function offerEncryption(read = readEncryption) {
+export async function offerEncryption(
+  read: () => { state: string; canEncrypt?: boolean } = readEncryption
+) {
   const status = read();
   const previous = [...readAll().values()].find(
     (card) =>
@@ -16,14 +18,14 @@ export async function offerEncryption(read = readEncryption) {
       card.options.some((option) => option.id === "open_encryption")
   );
   if (previous) {
-    if (status.state === "on")
+    if (!previous.withdrawn && !previous.answer && status.state === "on")
       await withdrawRequestsByLife(
         [previous.id],
         "Life’s files are encrypted."
       );
     return;
   }
-  if (!("canEncrypt" in status) || status.canEncrypt !== true) return;
+  if (status.canEncrypt !== true) return;
   const now = clock();
   await submitOwnerRequest(
     LIFE_ASKER,
