@@ -171,7 +171,9 @@ doc named.
   named**, once, never retried, through its own bridges, Messages.app, or Gmail via gog; a typed card is his own card,
   answered by his Send; the main session's own card asked on his explicit ask in that turn (`sendNow`) is answered at
   once for him unless his `ask-before-send` holds there or Life can't tell exactly who it goes to (his ruling of 21 Dec
-  2026; never on Life's or an agent's own initiative); his chat acts (unreact, unsend, receipts, typing) only on his tap in his paired phone or Mac app through `actInChatByHisWord`;
+  2026); a full-power worker's plain text card on a clean scheduled deadline wake with a live `send-on-schedule` grant
+  on that matter and chat (`via: "standing"`, recording the grant id, at most one per wake, no `ask-before-send` in
+  force, him told each time; his ruling of 31 Dec 2026); his chat acts (unreact, unsend, receipts, typing) only on his tap in his paired phone or Mac app through `actInChatByHisWord`;
   iMessage automation's test only on his tap in either app. Only his phone can approve Unlock, run as administrator or control the screen and clipboard. His one mail
   with no card is the nightly report, from his Google account to itself, on once he taps it on (28 Dec 2026). `acts-and-sends.md`.
 - **Nothing leaves the Mac but what `docs/SECURITY.md` lists** ("What leaves the Mac"). Add nothing without him.

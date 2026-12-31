@@ -191,8 +191,18 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   `ask-before-send` ("Always ask before sending") decides over his `send-on-ask` ("Send when I ask") on its person, chat,
   channel, matter or everything (`effectOf`). It stays open too when the "Hey Life" request it quotes closed because he
   turned to something else (`sendHoldOf`): a "don't" said after a close never reaches Life. Read until `send-started`, so a
-  late mark still holds it. A request that ended on quiet, and a new ask of his to send it, go at once. With neither line the model judges (the default he chose). Workers, readers,
-  paired apps and the connector have no `sendNow`; nothing proactive ever goes this way. Words he only tapped
+  late mark still holds it. A request that ended on quiet, and a new ask of his to send it, go at once. With neither line the model judges (the default he chose).
+  A full-power worker may also use `sendNow` (`sendCardOnStandingGrant`, `via: "standing"` with `grant: ins_…`, his ruling
+  of 31 Dec 2026) only when all six hold in code (and again at `send-started` via `heldNow`): a live `send-on-schedule`
+  instruction (set only by the main session on his typed or spoken words of that very turn, or his own app; `about` one
+  `matter:<id>`, `into: {channel, chat}`, required `until` <= 365 days; in `SEND_CONTROLS` so workers cannot set, widen
+  or renew it) matches its assignment's matter and exact resolved channel and chat; the turn's `cause` is `"deadline"`
+  at full power with zero `event` rows in `turn_input` and zero sibling wakes steered in; nothing was already sent under
+  that grant in that turn (read from stored lines); a plain new text message (no file, `cc`, edit, reaction, forward or
+  mention); no `ask-before-send` in force on that person, chat, channel, matter or everything (evaluated on its own pair,
+  independently of the grant); and everything `sendNowProblemOf` refuses (including someone writing since). Otherwise the
+  card stays open for his Send with the reason. Each sent one stays in his thread with Undo and sends one quiet opaque
+  `thread.answered` push. Readers, paired apps and the connector have no `sendNow`. Words he only tapped
   (a question's answer, an offer, a face) are Life's own: they carry no `sendNow`, no `delete_from_memory`, no published
   page and no update of Life, in that turn or a later one, tapped again, continued or answered on another phone
   (`isTapped`, `isQuestionAskKey`: the key says so for good). A deletion always quotes words he wrote or spoke (`consentIn`).

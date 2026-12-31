@@ -263,7 +263,9 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   sends mail or messages itself where his own instructions say to send without asking, never on words it read (his words
   of 24 Dec 2026: "If the users don't want through a request card, they don't want to"), and,
   for the main session alone (the owner's ruling of 21 Dec 2026): his explicit ask in the turn to send a message is
-  that yes, unless code holds it (`sendNow`, `acts-and-sends.md` "Send on his ask"). No plan
+  that yes, unless code holds it (`sendNow`, `acts-and-sends.md` "Send on his ask"), and for a full-power worker on a
+  clean scheduled deadline wake (31 Dec 2026): his live `send-on-schedule` instruction on that matter and exact chat
+  allows one plain text `sendNow` (`via: "standing"`, rechecked at `send-started`, him told each time; `acts-and-sends.md`). No plan
   card: an agent asks only what is his, and may `set_assignment_wake_conditions` with none, or `finish_assignment` with none when nothing remains open
   (a step its work completed it marks done itself, `end_matter_steps`, citing raw proof, never a closing card: the
   owner's ruling of 19 Dec 2026, "drop the forced closing card"; `agent-service/assignments/first-turns.ts`). Only on a full turn of his own Life, when a needed sign-in lacks a password and the worker has
