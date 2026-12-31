@@ -766,7 +766,9 @@ private struct ModalLevel: ViewModifier {
                 answerRequest: { request, onState in
                     await life.answerOnComputerScreen(request, for: life.pairedLife, settled: onState)
                 },
-                refreshItems: { await life.refreshItemsChecked(onlyNews: true) }
+                refreshItems: { await life.refreshItemsChecked(onlyNews: true) },
+                savedCards: ComputerScreenSavedCards(
+                    saved: life.savedCards, additions: { life.vaultAdditions }, now: life.now)
             ) { door.closeModal(from: level) }
         case .messageVersions(let message):
             MessageVersionsSheet(message: message).fittedSheet()

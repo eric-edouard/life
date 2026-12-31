@@ -1,4 +1,4 @@
-# A file an agent makes opens on the phone [IMPLEMENTING]
+# A file an agent makes opens on the phone [DONE]
 
 Created: 2026-12-31
 Updated: 2026-12-31
@@ -47,6 +47,6 @@ Mac (hosted runners hold no key). The parts that need no model stay in `everyday
 
 ## Milestones
 
-- [ ] An answer carries a document his own apps can fetch · F01
-- [ ] iPhone, Mac and Android draw it and open it · F02
-- [ ] The everyday asks run before a release · F03
+- [x] An answer carries a document his own apps can fetch · F01
+- [x] iPhone, Mac and Android draw it and open it · F02
+- [x] The everyday asks run before a release · F03
