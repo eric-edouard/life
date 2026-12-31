@@ -974,6 +974,9 @@ describe("composer", () => {
   });
   test("a dictation is sent only as it landed", () => {
     expect(app("Dictation/DictationField")).toContain(
+      "let willSend = dictation.shouldSend(landed, to: target)"
+    );
+    expect(app("Dictation/DictationField")).toContain(
       "if willSend { send?(completed) }"
     );
     expect(phone("Kit/Sources/FieldDictation/Dictation.swift")).toContain(
