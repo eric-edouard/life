@@ -253,7 +253,10 @@ public final class ChatPageStore {
             })
         if mine == opening { isGoingToNewest = false }
         guard mine == opening, isOpen, later != nil, isAtNewest else { return }
-        guard let (answer, asked) = read, let page = parsed(answer) else { return await readLater() }
+        guard let (answer, asked) = read, let page = parsed(answer) else {
+            await readLater()
+            return
+        }
         if !showsHidden && !list.showsHiddenInLife() { capture?(page) }
         self.read.apply(.succeeded(page, asked))
         resume = page.resume
