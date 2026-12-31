@@ -42,6 +42,8 @@ data class ImportBatchResult(
     val updated: Int,
     val skipped: Int,
     val failed: Int,
+    /** The same counts for the payment cards brought with them; null when none were. */
+    val cards: ImportBatchResult? = null,
 )
 
 /** Reads website logins out of a password app's transfer (Android's Credential Transfer, FIDO's Credential Exchange
