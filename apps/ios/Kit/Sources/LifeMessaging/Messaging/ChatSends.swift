@@ -447,27 +447,32 @@ public final class ChatSends {
             taps.forget(ref)
         }
         let end = await answerSend(answer, channel ?? shown?.draft?.channel) { [weak self] newRef, _ in
-            self?.standIns[ref]?.activeRef = newRef
+            guard let self, activeDrafts[ref] != nil else { return }
+            standIns[ref]?.activeRef = newRef
         }
         answeringDrafts.remove(ref)
         switch end {
         case let .answered(sentRef, state):
-            if standIns[ref] != nil {
+            if activeDrafts[ref] != nil {
                 standIns[ref]?.activeRef = sentRef
                 // One that may have gone stays as he sent it: he looks in its app, never sends it again.
                 let delivery = DraftDelivery(state)
-                if delivery != .sent && !delivery.isMayHaveGone { standIns[ref] = nil }
+                if delivery != .sent && !delivery.isMayHaveGone { letGo(ref) }
             }
             dropShown()
         case .notAsked(let why):
-            (standIns[ref], refusal) = (nil, why)
+            letGo(ref)
+            refusal = why
             taps.forget(ref)
         case .outOfReach:
-            standIns[ref] = nil
+            letGo(ref)
             taps.forget(ref)
         }
         return end
     }
+
+    /// It did not go: nothing stands in for it. One at rest went, whatever becomes of another answer to its card.
+    private func letGo(_ ref: String) { if activeDrafts[ref] != nil { standIns[ref] = nil } }
 
     /// His change to one of the page's drafts, a quick edit's words or what he typed under "Change something…": the
     /// card's own `revise` (`answer_request_for_owner`), never Ask Life. It sends nothing, so it needs Life alone.

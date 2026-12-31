@@ -363,6 +363,11 @@ class ChatSends(
         standIns = if (newestCard == sent.activeRef) standIns + (ref to sent.copy(isRested = true)) else standIns - ref
     }
 
+    /** It did not go: nothing stands in for it. One at rest went, whatever becomes of another answer to its card. */
+    private fun letGo(ref: String) {
+        if (ref in activeDrafts) standIns = standIns - ref
+    }
+
     /** Something new stands under what he sent, or he left: its row's room goes, its line opens. */
     fun endRest() {
         rested?.let { standIns = standIns - it.originalRef }
@@ -423,7 +428,7 @@ class ChatSends(
             val end = door.answerDraft(answer, reach)
             when (end) {
                 is ChatAnswerEnd.Answered -> {
-                    standIns[ref]?.let { current ->
+                    activeDrafts[ref]?.let { current ->
                         val updated = current.copy(activeRef = end.ref)
                         val delivery = DraftDelivery.of(end.state)
                         // A send that may have gone stays drawn as sent: never cleared, never offers Try again.
@@ -436,11 +441,11 @@ class ChatSends(
                     dropShown()
                 }
                 is ChatAnswerEnd.NotAsked -> {
-                    standIns = standIns - ref
+                    letGo(ref)
                     refusal = end.reason
                 }
                 ChatAnswerEnd.OutOfReach -> {
-                    standIns = standIns - ref
+                    letGo(ref)
                 }
             }
             return end

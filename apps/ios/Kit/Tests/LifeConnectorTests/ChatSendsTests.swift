@@ -1268,6 +1268,12 @@ private func landed(by ref: String?, as id: String? = nil) throws -> ChatMessage
     #expect(sends.activeDrafts.isEmpty)
     sends.stopHolding()
     #expect(sends.rested?.stage == .rested && sends.holdsLine(over: mine))
+    // Nor does another answer to its card, from another page.
+    let again = Task { await sends.answerDraft(.card(AnswerRequest(ref: "dec_a", options: ["send"])), ref: "dec_a") }
+    while entry.asked.count < 2 { await Task.yield() }
+    await entry.end(.outOfReach)
+    _ = await again.value
+    #expect(sends.rested?.activeRef == "dec_a")
     let after = try landed(by: "dec_z", as: "msg:whatsapp|after")
     sends.shown(messages: [before, mine, after])
     #expect(sends.rested == nil && !sends.holdsLine(over: mine) && sends.captioned(in: [mine, after]) == after.id)
