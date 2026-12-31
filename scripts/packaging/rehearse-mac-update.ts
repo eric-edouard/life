@@ -731,7 +731,7 @@ try {
 // The same runner then times the four plain updates, each on a Life installed afresh.
 if (mode === "never") {
   for (const next of ["ahead", "plain", "busy", "stuck"]) {
-    const run = Bun.spawn([process.execPath, import.meta.path, next, builds], {
+    const run = Bun.spawn(["bun", import.meta.path, next, builds], {
       stderr: "inherit",
       stdout: "inherit",
     });
