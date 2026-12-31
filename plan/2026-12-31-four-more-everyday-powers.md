@@ -1,4 +1,4 @@
-# Four more everyday powers for every user [REVIEWING]
+# Four more everyday powers for every user [IMPLEMENTING]
 
 Created: 2026-12-31
 Updated: 2026-12-31
@@ -18,8 +18,11 @@ Today `changeDirectoryEntry` writes `truth/` alone. Contacts is opened read-only
 
 - After a person's `phone`, `whatsapp` or `email` is added by his words through `changeDirectoryEntry`, Life saves that handle in the Mac's
   Contacts through the permissions helper (`life-eventkit contacts save`, JSON on stdin, as `reminders` does). iCloud carries it to his phone.
-- Only what this change added. A handle any card already has (`contactKeyOf`): nothing. Exactly one card with the person's exact name: the
-  handle is added to it. Otherwise a new card with the name and the handle. No field is ever edited, replaced or removed, no card deleted.
+- Only what this change added to a person (what the entry holds after, less what it held before), never to `me` or an organization. A
+  `whatsapp` handle counts only when it is a phone number, never a network id (`…@s.whatsapp.net`, `@lid`).
+- A handle any card already has, by Contacts' own matching: nothing. Else the one card holding another handle this person already had. Else the one
+  card of exactly this full name, two words or more: a "Sam" is never added to some other Sam's card. Else a new card in the default account, the one that syncs.
+  No field is ever edited, replaced or removed, no card deleted.
 - The directory write never waits on it or fails with it. The receipt's words say "also in Contacts", or why not (no permission: an `access` card with `contacts` asks for it).
 - No new tool, setting or question: his words are the yes, as for `truth/`. The usage text macOS shows gains "and saves the ones you give it".
 - A Windows computer has no Contacts app, and Google's grant is read-only (`contacts.readonly`). Widening it changes the consent every user sees, so
@@ -31,10 +34,11 @@ Check: a fake helper records what it is asked for each case above; a real run on
 
 Today a draft to a handle with no chat is refused: `messagesApp` has no `opens`, and `send` needs a chat guid. WhatsApp's path has both.
 
-- `opens(to)`: a phone written with its `+`, or a mail address, gives itself as the name; anything else none. `opensHint` says so. The card then shows the number, as a new WhatsApp chat's does.
+- `opens(to)`: only the exact handle Messages files a chat under, `+` and digits or a lower-case mail address; `opensHint` says so. Any other spelling (`+33 6 …`) is refused at the ask, so the chat Messages makes is found by the same key. The card then shows the number, as a new WhatsApp chat's does.
+- The handle and the words reach the script as arguments, never as script text.
 - `send` with no chat: `send t to participant <handle> of (1st account whose service type = iMessage)`. Messages makes the chat; Life finds its guid by handle and waits for the row as today (`confirmed`).
 - Never SMS: a number not on iMessage ends as Messages' own error, `not sent`, and the card opens again. Whether it is on iMessage can't be known before the send, so the card doesn't claim it.
-- Files wait for the chat the first part made. Everything else on the card (one send, never retried, files hashed) is unchanged.
+- The first part, a file when there is one, makes the chat; the rest goes into the chat it made. Everything else on the card (one send, never retried, files hashed) is unchanged.
 
 Check: with a made-up `chat.db` and a fake `osascript`: a chat that appears after the hand-over, one that never does (`may have gone`), error 22 (`not sent`), a name with no number (refused). The script compiles against the real Messages dictionary (`osacompile`), sending nothing.
 A live first message is the owner's to send, on a card.
@@ -44,10 +48,12 @@ A live first message is the owner's to send, on a card.
 Today `mailSource` (Apple Mail's store, every account Mail has) sends through `gmailSend`, which refuses an address gog doesn't hold.
 
 - `mailSource.send` picks by `from`: an account gog holds goes by Gmail as now; any other account Apple Mail has goes by Mail.app, told by `osascript`, in one file, as Messages.app is.
-- The mail is what the card showed: sender, recipients, cc, subject, plain text, files. No signature, quote or tracking.
+- `from` must be one of the addresses Mail itself lists for an enabled account, asked again right before the send: Mail quietly uses its default account for one it doesn't know.
+- The mail is what the card showed: sender, recipients, cc, subject, plain text, files. No signature, quote or tracking. What the outgoing message holds is read back before it is sent; any difference and it is thrown away, `not sent`.
 - A reply: Mail's own `reply` keeps the thread, with its content replaced whole by the draft's text; found by Message-ID in the account's mailbox. If Mail can't find it, `not sent`.
-- Confirmed by the row in Mail's index in a Sent mailbox (sender, subject, time), else `may have gone`. Never retried.
-- Permission: Automation, Life → Mail, asked by macOS at the first send, as for Messages. Formatting is refused for now: Mail's script takes plain text.
+- Confirmed by a new row of Mail's index, stored after the hand-over, with that sender, subject and every recipient, in any mailbox: folder names differ by language. Else `may have gone`. Never retried.
+- A stored mail with no Message-ID can't be replied to this way: refused at the ask.
+- Permission: Automation, Life → Mail, asked by macOS at the first send, as for Messages. Mail's script takes plain text, so `takes` hears the draft's `from` and offers formatting for a Google address alone.
 - No password, SMTP or new sign-in, so nothing new leaves the Mac that Mail doesn't send itself.
 - Windows reads no other mail today, so it has nothing to send from.
 
@@ -59,13 +65,22 @@ Today `read_signed_in_site` `save` takes a file of the card's exact origin alone
 
 The danger: an agent, or words on the page, choosing an address that carries his data away, reaches his own network, or takes his sign-in along.
 
-- `save` also takes an address elsewhere only when it is an `href` on the page shown now, or where a file address of the site itself redirects. An address the agent made up is refused.
-- Life fetches it itself, outside the browser: no cookie, no referrer, no sign-in, GET, https on 443, every hop resolved to a public address and connected to that address (no private, loopback, link-local or metadata one), five hops at most, 10 MiB, 60 s.
-- Kept only when it is a document by its first bytes and type: PDF, an image, a spreadsheet or Word file, plain CSV. Never a page.
-- `shown` links elsewhere are given as file links with their host named, so an agent sees them. Opening a page elsewhere stays refused, and so does acting there.
+- `save` also takes an address elsewhere only when it is, character for character, a link of the last page Life read there (kept by Life, not the page; cleared by the next open, act or
+  close), or where a file address of the site itself redirects. The browser's guard already pauses every request, a redirect's included (`redirectedRequestId`), so it names that address. With a kept sign-in there is no page read before, so only the redirect.
+- Only links he could see count: not transparent, zero-sized or off the page. They are given with their host, apart from the site's own, 40 at most.
+- Life fetches it itself, outside the browser: no cookie, no referrer, no sign-in, GET, https on 443, no user or password in the address. One lookup per hop; every address
+  it gives must be public, and the connection goes to that same address with the certificate checked for the name, so a second lookup can't move it. Five hops, 60 s, 10 MiB counted on what is received, nothing decompressed (`accept-encoding: identity`, an encoded answer refused).
+- Public means none of the special ranges, IPv4 and IPv6: loopback, private, link-local, 100.64/10, 0/8, 192.0.0/24, 198.18/15, multicast and reserved; `::`, `::1`, fc00::/7, fe80::/10, ff00::/8, and any form carrying an IPv4 address (mapped, NAT64, 6to4).
+- Kept only when its first bytes say PDF, JPEG, PNG or an Office file (a zip holding `[Content_Types].xml`). Never a page, SVG, script or plain text.
+- Opening a page elsewhere stays refused, and so does acting there.
 - A file that needs the site's sign-in on its other address answers with a page or a refusal, and Life says so. Not solved here: sending his cookies to a second host.
 
-Check: a local https server pair: a signed link is saved with no cookie seen by the other host; refused: an address not on the page, one that redirects to a private address, a name that resolves to one, a page, over the size, http.
+Check: a local https server pair: a signed link is saved with no cookie seen by the other host; refused: an address not on the page, a link gone after the next open, a hidden link, one that redirects to a private address or to http, a name with one private address among public ones, each special range, a page or SVG named `.pdf`, over the size, an encoded answer.
+
+## Review
+
+A fresh reviewer read `34722f52f2` and said reshape. Taken: the wrong-card and network-id cases, the exact handle, the sender check, the confirmation without folder names, the redirect, the address ranges, the exact links and the file types above.
+Changed from its proposal: text before files for a new chat (not needed, whichever part goes first makes it).
 
 ## Rejected
 
