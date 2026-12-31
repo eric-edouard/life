@@ -362,7 +362,7 @@ def desk_surface(path):
         return "configs"
     if path.startswith("fixtures/"):
         return "fixtures"
-    if path.startswith("docs/") or path in {"AGENTS.md", "SECURITY.md", "README.md"}:
+    if path.startswith("docs/") or path in {"AGENTS.md", "SECURITY.md", "PRIVACYANDSECURITY.md", "README.md"}:
         return "docs"
     if path.startswith("tools/"):
         return "tools"

@@ -7,4 +7,4 @@ Links to the documentation for installing and building Life plugins.
 - Manifest schema, JSON-RPC methods, error codes and minimal examples: [Plugin API](../../docs-site/src/content/docs/reference/plugin-api.md)
 - Runnable reference plugin (`source`, `tools`, `actions`, `settings`, `secrets`): [`examples/plugins/github/`](../../examples/plugins/github/README.md)
 - Server implementation map: [`apps/server/src/plugins/README.md`](../../apps/server/src/plugins/README.md)
-- Security invariants: [`SECURITY.md`](../../SECURITY.md)
+- Security invariants: [`SECURITY.md`](../SECURITY.md)

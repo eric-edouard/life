@@ -2,7 +2,7 @@
 title: "Agent permissions"
 description: "Gives each turn full or read-only access, keeps agents from writing as the owner to Life, and states what it cannot prevent."
 code:
-  - SECURITY.md
+  - docs/SECURITY.md
   - apps/server/src/agent-service-reads/assignment-power.ts
   - apps/server/src/agent-service/owner-requests/spending-stop.ts
   - apps/server/src/agent-service/registered-agent-tools/agent-tool-server.ts
@@ -33,7 +33,7 @@ An agent is useful because it can work with the owner's files, programs and acco
 
 Life uses several separate limits. Work that rests only on a stranger's words gets read-only access. For full access, code checks each tool call and refuses writing to Life as the owner. A message in the owner's name is meant to go to the owner first, as a draft: the agent's instructions say so, and no code stops a send. Life's own tools stop answering when the turn ends.
 
-The check of tool calls is partial. An agent with full access runs with the owner's access to the computer, and nothing encloses it. It does not stop a message from being sent. SECURITY.md states this risk as accepted by the owner.
+The check of tool calls is partial. An agent with full access runs with the owner's access to the computer, and nothing encloses it. It does not stop a message from being sent. docs/SECURITY.md states this risk as accepted by the owner.
 
 ## Steps
 

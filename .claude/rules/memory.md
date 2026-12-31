@@ -166,7 +166,7 @@ and `histories/` never remove a file.
   unresolved: map them with `unitNow` before matching a page.
 - An appointment read from them is left out at read (`readStoredAppointments`, `readArrivalAppointments`); its calendar
   event follows `acts-and-sends.md`, "His calendar".
-- The words stay in their sources, backups and git history; no code purges them (`SECURITY.md`).
+- The words stay in their sources, backups and git history; no code purges them (`docs/SECURITY.md`).
 
 ## Hidden sources: read doors only
 
