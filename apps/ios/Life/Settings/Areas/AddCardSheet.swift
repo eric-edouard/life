@@ -47,8 +47,8 @@ struct AddCardSheet: View {
             .buttonStyle(.pill(.quiet))
             .frame(maxWidth: .infinity)
         }
-        // Out of the picture iOS keeps for the app switcher.
-        .opacity(scenePhase == .background ? 0 : 1)
+        // Out of the app switcher, and of the picture iOS keeps for it.
+        .opacity(scenePhase == .active ? 1 : 0)
         .onChange(of: expiry) { expiry = PaymentCard.Expiry.whileTyping(expiry) }
         .onChange(of: [number, holder, expiry, code]) { problem = nil }
         .onDisappear { (number, holder, expiry, code) = ("", "", "", "") }
