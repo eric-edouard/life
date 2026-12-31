@@ -132,8 +132,8 @@ files in unattended sends. Each falls back to a card or to asking Life.
 ## Milestones
 
 - [x] Plan review · D01
-- [ ] Server: sendAt · D02
-- [ ] Three apps: scheduled state · D03
-- [ ] Server: standing permission · D04
+- [x] Server: sendAt · D02 (#6862)
+- [x] Three apps: scheduled state · D03 (#6862)
+- [x] Server: standing permission · D04
 - [ ] Docs, rules, SECURITY, prompts · D05
 - [ ] Landed and proved live · D06
