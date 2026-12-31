@@ -57,7 +57,11 @@ Found by four hunters, each checked again in code or on a clean HOME and stock P
 6. Desktop control with no permission yet: the skill never says to ask with an access card · Fix 3.
 7. Workers are told to save a new password in 1Password, which few users have · needs the owner's yes (a prompt version).
 8. An invoice kept on another host than the site signed in to is refused · open: a security boundary, its own design.
-9. A PDF's or Word file's words on Windows · open.
+9. A PDF's or Word file's words on Windows · an agent reads them with the `files` skill (Fix 3); memory's own reading is open.
+10. "Show me my latest mails", "find that promo": no tool lists mail · Fix 3.
+11. A first message to a phone number on iMessage is refused when no chat exists; WhatsApp opens one · open.
+12. A new number is saved in Life's directory, never in the phone's contacts · open: a new kind of write, the owner's call.
+13. Mail from an address that is not Google's can be read, not sent · open.
 
 ## Fix 2: Life ships ffmpeg
 
@@ -72,10 +76,11 @@ Rejected: macOS's own converters (they can't write Ogg Opus, and leave Windows o
 
 ## Fix 3: agents know what Life ships
 
-- `life browser pdf <page or file> <out.pdf>`: the bundled browser prints a web address, or one local
-  self-contained HTML file served alone from loopback, so a page can't put other local files in it.
-- A built-in skill, `files`: read, make and convert documents, sound and video with what Life ships, never the system's `python3`.
-- `uv` on the agents' PATH on Windows, as on the Mac.
+- A built-in skill, `files`: read, make and convert documents, sound and video with what Life ships, never the system's `python3`. A PDF is made with the `typst` package:
+  no new command, no browser (tried on an empty home and a stock PATH: French and Thai, 6 s with Python's own download).
+- `uv` and `ffmpeg` last on the agents' PATH on both systems, so the owner's own copy wins.
+- `read_chat_history` with `chat: "mail"` lists his latest mail, newsletters too. No tool did: `search` needs words, leaves newsletters out and
+  finds nothing until its first index is built.
 - The hand-over text names a repeating time. The desktop skill names the access card and its checks.
 
 Settled after plan review (`Plan: reshape`, all four blockers folded in above).
@@ -83,11 +88,14 @@ Settled after plan review (`Plan: reshape`, all four blockers folded in above).
 ## Guard
 
 `everyday-requests.test.ts` acts out requests on a made-up owner with the developer's programs hidden, through the tools an agent gets.
-The outside-programs gate covers the code. Each package proves its own ffmpeg and PDF printing before it ships.
+The outside-programs gate covers the code. Each package proves its own ffmpeg and `uv` before it ships.
+
+A real model run (Claude Sonnet 5.6, in French, Life's tools alone, made-up mail, stock PATH): "send the last three rent receipts I got by
+mail to Ana on Telegram" ended in one open card with the three PDFs and nothing sent, in 17 s.
 
 ## Milestones
 
-- [ ] Attachment reaches a draft on a clean profile · E01
-- [ ] Hunters' findings verified and ranked · E02
+- [x] Attachment reaches a draft on a clean profile · E01
+- [x] Hunters' findings verified and ranked · E02
 - [ ] Confirmed top gaps fixed at the cause · E03
 - [ ] Clean-profile everyday requests in the release checks · E04

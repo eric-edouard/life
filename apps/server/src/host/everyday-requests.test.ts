@@ -77,6 +77,7 @@ beforeEach(() => {
     spyOn(sources, "sourceOf").mockImplementation((name) =>
       name === "gmail" ? gmail : name === "telegram" ? chat : sourceOf(name)
     ),
+    spyOn(sources, "tables").mockReturnValue(sources.tablesOf([gmail, chat])),
     spyOn(byteReaders, "isReadOnDemand").mockReturnValue(true),
     spyOn(byteReaders, "fileByteReadersNow").mockReturnValue([
       {
@@ -179,6 +180,16 @@ test("“send Ana the PDF from that mail”: the cited thread names its mail, th
     { mime: "application/pdf", name: "receipt-october.pdf" },
   ]);
   expect(sends).not.toHaveBeenCalled();
+});
+
+test("“show me my mails”: the list names each mail by the id that opens it, before any search index is built", async () => {
+  const listed = await call("read_chat_history", {
+    chat: "mail",
+    from: "2026-11-01",
+  });
+  expect(listed.text).toContain('"Rent receipt"');
+  const id = /\((msg:[^)]+)\)/u.exec(listed.text)?.[1] ?? "";
+  expect(basename(pathIn(await open(id)))).toBe("receipt-october.pdf");
 });
 
 test.if(proc.resolveBinary("osascript") !== null)(

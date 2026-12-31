@@ -29,9 +29,7 @@ const MAILS = [
     sender: "news@skyjet.example",
     text: "Winter sale everything half price",
   }),
-  mail("bill", ago(DAY), {
-    files: [{ mime: "application/pdf", name: "bill.pdf", ref: "x" }],
-  }),
+  mail("bill", ago(DAY)),
   mail("new", ago(MIN)),
 ];
 const gmail = (since: Date, before?: Date) =>
@@ -52,7 +50,7 @@ test("“show me my latest mails”: newest first, newsletters too, each with th
   const ids = [...text.matchAll(/\(msg:gmail\|(\w+)\)/gu)].map((m) => m[1]);
   expect(ids).toEqual(["new", "bill", "shop"]);
   expect(text).toContain('"Winter sale" [newsletter] everything half price');
-  expect(text).toContain('"Subject bill" [files: 1] the words of bill');
+  expect(text).toContain('"Subject bill" the words of bill');
 });
 
 test("“find that airline promo”: words in the sender or subject; a sender's list reaches further back", async () => {

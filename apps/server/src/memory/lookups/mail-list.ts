@@ -42,8 +42,7 @@ function lineOf(e: SourceEvent, people: People) {
   const text = redact(e.text).replaceAll(/\s+/gu, " ").trim();
   const words = text.startsWith(subject) ? text.slice(subject.length) : text;
   const newsletter = e.bulk === true ? " [newsletter]" : "";
-  const files = e.files?.length ? ` [files: ${e.files.length}]` : "";
-  return `- ${localTime(e.at)} ${namedSenderOf(e, people)}: "${subject}"${newsletter}${files} ${clip(words.trim(), SHOWN_CHARS)} (${messageRefOf(e.source, e.id)})`;
+  return `- ${localTime(e.at)} ${namedSenderOf(e, people)}: "${subject}"${newsletter} ${clip(words.trim(), SHOWN_CHARS)} (${messageRefOf(e.source, e.id)})`;
 }
 
 /** A page of his mail, newsletters included, as many whole lines as fit `budget`. */
