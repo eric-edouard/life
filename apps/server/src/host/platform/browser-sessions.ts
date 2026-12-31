@@ -9,12 +9,16 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { notDone } from "../../core/refused";
 import { isScreenOnPhone } from "../../core/settings";
+import type { Purchase } from "../../memory/asks/needs";
+import { recordHandOver } from "../../memory/owner-requests/owner-request-after-answer";
 import type { IsolatedBrowserSession } from "./browser-broker";
 import { launchIsolatedBrowser } from "./browser-broker";
 import type { BrowserUse, BrowserUseAnswer } from "./browser-use";
 import type { CardPart } from "./card-field";
-import { typeCard, typeTapped } from "./card-field";
+import { hasCardField, typeCard, typeTapped } from "./card-field";
+import { readCheckout, type CheckoutBrowser } from "./checkout";
 import { hostPlatform } from "./host-platform";
+import { sellerOf } from "./shopping-pages";
 
 // Life's isolated browser, kept open between an agent's `life browser` commands: a throwaway profile with no sign-in, one
 // per `start`, closed after `IDLE_MS` without a use. The agent is the one model here: it reads the page's accessibility
@@ -40,7 +44,7 @@ const TIMED_OUT = /timed out/iu;
 /** What a session needs of the browser it keeps. */
 type KeptBrowser = Pick<
   IsolatedBrowserSession,
-  "close" | "leaveDialogs" | "send" | "takeDialogs"
+  "shopping" | "close" | "leaveDialogs" | "send" | "takeDialogs"
 > & {
   browser: { context: Pick<BrowserContext, "activePage" | "pages"> };
 };
@@ -54,6 +58,8 @@ interface PageTree {
 }
 
 interface OpenBrowser {
+  assignment?: string;
+  paying?: boolean;
   browser: KeptBrowser;
   idle: ReturnType<typeof setTimeout>;
   isBusy: boolean;
@@ -190,7 +196,7 @@ const viewOf = async (
 };
 
 const act = async (
-  { browser, shown }: OpenBrowser,
+  { browser, shown, isShopping }: OpenBrowser,
   use: Exclude<
     BrowserUse,
     { kind: "close" | "hand" | "look" | "screenshot" | "start" }
@@ -204,6 +210,18 @@ const act = async (
   if (use.kind === "back") {
     await page.goBack();
     return;
+  }
+  if (isShopping && (use.kind === "click" || use.kind === "press")) {
+    const tree = await readTree(page);
+    const line = use.kind === "click" ? lineOf(tree.tree, use.ref) : tree.tree;
+    if (
+      !browser.shopping ||
+      browser.shopping.isBlocked() ||
+      /\p{Sc}|\b[A-Z]{3}\s*\d|\d\s*[A-Z]{3}\b/u.test(line ?? "") ||
+      (await hasCardField(browser.send))
+    ) {
+      throw notDone("Use a purchase card or hand this checkout to the owner.");
+    }
   }
   if (use.kind === "press") {
     await page.keyPress(use.key);
@@ -279,7 +297,8 @@ const watchHis = async (id: string, session: OpenBrowser): Promise<void> => {
 /** Brings the browser in front on the owner's computer and says where it stands on the screen, for the card's `computerFocus`. */
 const handToOwner = async (
   id: string,
-  session: OpenBrowser
+  session: OpenBrowser,
+  attempted = false
 ): Promise<{ text: string }> => {
   if (!session.isShopping) {
     throw notDone(
@@ -305,6 +324,34 @@ const handToOwner = async (
   const { windowId } = Window.parse(
     await send("Browser.getWindowForTarget", { targetId })
   );
+  if ((await hostPlatform.readIsLocked()) !== false)
+    throw notDone("Unlock your computer first.");
+  const { shopping } = session.browser;
+  if (
+    !shopping ||
+    session.assignment === undefined ||
+    targetId !== shopping.frameId
+  )
+    throw notDone(
+      "This shopping browser needs its own assignment and one shop tab."
+    );
+  const address = await page.url();
+  const seller = sellerOf(address, shopping.local);
+  if (!attempted)
+    await recordHandOver(
+      { kind: "hand", assignment: session.assignment, browser: id, seller },
+      () => open.get(id) === session && isScreenOnPhone()
+    );
+  if (
+    open.get(id) !== session ||
+    !isScreenOnPhone() ||
+    (await page.url()) !== address ||
+    (await hostPlatform.readIsLocked()) !== false
+  )
+    throw notDone(
+      "The hand-over stopped. Check the purchase before trying again."
+    );
+  shopping.hand();
   // First his, then shown: whatever fails from here, no agent reads what he types and Life answers no dialog of his.
   session.isHis = true;
   session.browser.leaveDialogs();
@@ -432,7 +479,8 @@ const withinLimit = async <T>(
 const startSession = async (
   { isShopping, url }: Extract<BrowserUse, { kind: "start" }>,
   launch: Launch,
-  limitMs?: number
+  limitMs?: number,
+  assignment?: string
 ): Promise<Exclude<BrowserUseAnswer, { error: string }>> => {
   const id = `web_${randomBytes(8).toString("hex")}`;
   let isLate = false;
@@ -443,6 +491,7 @@ const startSession = async (
       throw notDone("the browser came too late.");
     }
     open.set(id, {
+      assignment,
       browser,
       idle: idleTimerOf(id),
       isBusy: false,
@@ -450,7 +499,12 @@ const startSession = async (
       isShopping: isShopping === true,
     });
     try {
-      return await runBrowserUse({ id, kind: "goto", url });
+      return await runBrowserUse(
+        { id, kind: "goto", url },
+        launch,
+        undefined,
+        assignment
+      );
     } catch (error) {
       await closeSession(id);
       throw error;
@@ -470,7 +524,8 @@ const startSession = async (
 export const runBrowserUse = async (
   use: BrowserUse,
   launch: Launch = launchIsolatedBrowser,
-  startLimitMs?: number
+  startLimitMs?: number,
+  assignment?: string
 ): Promise<Exclude<BrowserUseAnswer, { error: string }>> => {
   if (use.kind === "start") {
     if (use.isShopping === true && !hostPlatform.handsBrowserToOwner) {
@@ -478,9 +533,21 @@ export const runBrowserUse = async (
         "a browser can't be handed to the owner on this computer yet."
       );
     }
-    return await startSession(use, launch, startLimitMs);
+    if (use.isShopping === true && assignment === undefined)
+      throw notDone("Start shopping from an open worker assignment.");
+    return await startSession(
+      use,
+      launch,
+      startLimitMs,
+      use.isShopping === true ? assignment : undefined
+    );
   }
   const session = open.get(use.id);
+  if (
+    session?.paying === true ||
+    (session?.isShopping === true && session.assignment !== assignment)
+  )
+    throw notDone("This browser is unavailable.");
   if (use.kind === "close") {
     await closeSession(use.id);
     return { text: session === undefined ? "Already closed." : "Closed." };
@@ -516,8 +583,107 @@ export const runBrowserUse = async (
     if (open.has(use.id)) {
       session.idle = idleTimerOf(
         use.id,
-        use.kind === "hand" ? HIS_MS : IDLE_MS
+        open.get(use.id)?.isHis === true ? HIS_MS : IDLE_MS
       );
     }
   }
 };
+
+function shoppingSession(id: string, assignment: string) {
+  const session = open.get(id);
+  if (
+    session?.isShopping !== true ||
+    session.assignment !== assignment ||
+    session.isHis ||
+    session.isBusy ||
+    session.paying === true ||
+    !session.browser.shopping
+  )
+    throw notDone(
+      "This checkout is closed, busy or belongs to another assignment."
+    );
+  const b = { send: session.browser.send, shopping: session.browser.shopping };
+  return { b, session };
+}
+
+/** Freeze the exact button the worker saw, in the gateway process that holds the live page. */
+export async function inspectPurchase(
+  need: Purchase,
+  assignment: string,
+  deadline: string
+) {
+  const id = need.browser;
+  const { session, b } = shoppingSession(id, assignment);
+  if (
+    !(
+      Date.parse(deadline) > clock().getTime() &&
+      Date.parse(deadline) <= clock().getTime() + IDLE_MS
+    )
+  )
+    throw notDone("Set the deadline within ten minutes.");
+  session.isBusy = true;
+  clearTimeout(session.idle);
+  try {
+    return await withinLimit(
+      (async () => {
+        const page = await frontPageOf(session.browser);
+        const now = await readTree(page);
+        const path = now.xpathMap[need.button];
+        if (
+          path === undefined ||
+          page.pageId !== b.shopping.frameId ||
+          now.document !== session.shown?.document ||
+          lineOf(now.tree, need.button) === undefined ||
+          lineOf(now.tree, need.button) !==
+            lineOf(session.shown.tree, need.button)
+        )
+          throw notDone("Look at this checkout again.");
+        return await readCheckout(b, need, path);
+      })(),
+      () => closeSession(id),
+      15000
+    );
+  } finally {
+    session.isBusy = false;
+    if (open.has(id)) session.idle = idleTimerOf(id);
+  }
+}
+
+/** Exclusive, one-way transfer. Only an untouched form may pass to the owner's hands. */
+export async function withPaymentBrowser<T>(
+  id: string,
+  assignment: string,
+  run: (
+    browser: CheckoutBrowser,
+    hand: () => Promise<string>,
+    alive: () => boolean
+  ) => Promise<T>
+) {
+  const { session, b } = shoppingSession(id, assignment);
+  session.paying = true;
+  clearTimeout(session.idle);
+  session.browser.leaveDialogs();
+  const alive = () => open.get(id) === session && session.paying === true;
+  try {
+    return await withinLimit(
+      run(
+        b,
+        async () => {
+          const { text } = await withinLimit(
+            handToOwner(id, session, true),
+            () => closeSession(id),
+            15000
+          );
+          session.paying = false;
+          session.idle = idleTimerOf(id, HIS_MS);
+          return text;
+        },
+        alive
+      ),
+      () => closeSession(id),
+      11 * MIN
+    );
+  } finally {
+    if (!session.isHis) await closeSession(id);
+  }
+}

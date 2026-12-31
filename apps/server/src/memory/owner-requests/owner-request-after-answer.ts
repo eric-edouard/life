@@ -167,6 +167,8 @@ function withdrawAnswerInTurn(
   if (!d?.answer) {
     throw notDone(`${id} has no answer to undo.`);
   }
+  if (d.answer.purchase || d.answer.purchaseReport)
+    throw notDone("A purchase answer cannot be undone.");
   const act = actDueOf(d);
   if (isActRunningOf(d, act)) {
     throw notDone(`the ${act} his answer started is still running.`);
@@ -202,3 +204,9 @@ function withdrawAnswerInTurn(
   });
   return line;
 }
+
+export {
+  recordHandOver,
+  recordPurchaseResult,
+  settleInterruptedPurchases,
+} from "./purchase-attempts";

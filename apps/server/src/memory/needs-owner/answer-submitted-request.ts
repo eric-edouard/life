@@ -36,6 +36,11 @@ import {
   STALE_WORDS,
 } from "../owner-requests/owner-request-version";
 import { inOwnerRequestsTurn } from "../owner-requests/owner-requests-lock";
+import {
+  flushPurchase,
+  refuseRepeatPurchase,
+  requireUnsettledPurchase,
+} from "../owner-requests/purchase-attempts";
 import { hasOptionMarkWhere } from "../owner-requests/request-submission";
 import type { HeldNow } from "../owner-requests/send-outcome";
 import { isNothingSentOf } from "../owner-requests/send-outcome";
@@ -99,6 +104,7 @@ function actProblemOf(
     add: !can.canAdd && `an event is added ${own}`,
     end: !can.canEnd && `a step is closed ${own}`,
     look: !can.canLook && `Life looks for a step done ${own}`,
+    pay: false, // The matching phone attempt is required under the lock below.
     run: !can.canRun && `an admin command runs ${own}`,
     send: via !== "connector" && via !== "ask" && `a draft is sent ${own}`,
   };
@@ -478,6 +484,8 @@ export async function answerSubmittedRequest(
     end,
     freshen,
     heldNow,
+    purchase,
+    isOwnerApp,
     isAdminApproved,
     isOwnerVerified,
     look,
@@ -497,6 +505,8 @@ export async function answerSubmittedRequest(
     heldNow?: HeldNow;
     /** Only from his phone's `POST /admin/run`, once macOS accepted the password, with `run`. */
     isAdminApproved?: true;
+    purchase?: Answered["purchase"];
+    isOwnerApp?: boolean;
     /** Runs an admin card's command: started once his answer is written, never awaited by the answer. */
     run?: RunAdminOnAnswer;
     /** Only from his paired phone app after Face ID, a fingerprint or the phone's lock passed (`isHisPhone` and `ownerVerified: true`). */
@@ -599,7 +609,49 @@ export async function answerSubmittedRequest(
           : "a newer message he sent into its chat is still going: answer again only if it ends not sent."
       );
     }
+    const picked = card.options.find((o) => options.includes(o.id));
+    const purchaseReport = picked?.purchaseReport;
+    if (
+      card.options.some(
+        (o) => o.pays === true || o.purchaseReport !== undefined
+      ) &&
+      (note !== undefined || options.length !== 1)
+    )
+      throw notDone("A purchase takes one pick and no words.");
+    if (Boolean(picked?.pays) !== Boolean(purchase))
+      throw notDone("Approve this purchase on your phone.");
+    if (purchase || purchaseReport) {
+      if (
+        via !== "connector" ||
+        version?.named === undefined ||
+        card.assignment === undefined ||
+        Date.parse(card.deadline) <= atNow.getTime()
+      )
+        throw notDone("Open the current purchase in Life.");
+      if (purchaseReport) {
+        if (isOwnerApp !== true)
+          throw notDone("Only your app can say how the purchase ended.");
+        requireUnsettledPurchase(purchaseReport.attempt, card.assignment);
+      }
+      if (purchase) {
+        const need = card.needs?.find((n) => n.kind === "purchase");
+        if (
+          !need?.checkout ||
+          purchase.assignment !== card.assignment ||
+          purchase.browser !== need.browser ||
+          purchase.seller !== need.checkout.seller ||
+          (purchase.kind === "automatic" &&
+            (purchase.item !== need.item ||
+              purchase.amount !== need.amount ||
+              purchase.currency !== need.currency))
+        )
+          throw notDone("The checkout changed.");
+        refuseRepeatPurchase(purchase);
+      }
+    }
     const answered: Answered = {
+      ...(purchase ? { purchase } : {}),
+      ...(purchaseReport ? { purchaseReport } : {}),
       at: atNow.toISOString(),
       ...(answerKey ? { answerKey } : {}),
       ...(version?.named === undefined ? {} : { cardVersion: version.named }),
@@ -615,6 +667,7 @@ export async function answerSubmittedRequest(
     };
     storeReadTimeVoid(card);
     appendJsonl(OWNER_REQUESTS, Answered, [answered]);
+    if (purchase || purchaseReport) flushPurchase();
     const after = readAll().get(id);
     if (!(after && isDeepStrictEqual(after.answer, answered))) {
       throw answeredAlready(`${id} was answered already.`);
@@ -693,6 +746,7 @@ async function actOnAnswer(
         : [],
     // The command outlives the call that answered it (`POST /admin/run` answers "started"): its outcome line, `ran`, is
     // written when it ends, and a failure to write it is logged, never with its words.
+    pay: () => Promise.resolve([]), // The gateway holds the browser and the card.
     run: () => {
       if (run) {
         void settleRunOnAnswer(stored, run).catch((e: unknown) =>

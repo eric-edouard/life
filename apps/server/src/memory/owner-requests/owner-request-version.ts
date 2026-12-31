@@ -124,6 +124,7 @@ export interface RequestVersionClosure {
 
 /** Act-only inputs outside `RequestForOwner`'s own fields that an acting answer reads (`cardVersionOf`). */
 export interface RequestVersionAction {
+  purchase?: import("../asks/purchase").Purchase;
   /** Persisted return time shown for `Not yet` / `Later`, when set and valid. */
   askAgainAt?: string | null;
   /** For `agent question`: the message that stopped its last send, read ids included (`sendBlockOf`). */
@@ -193,6 +194,7 @@ export function cardVersionOf(
     "sha256",
     JSON.stringify({
       about: d.about,
+      ...(act.purchase ? { purchase: canonicalOf(act.purchase) } : {}),
       ...(askAgainAt !== null && askAgainAt !== undefined && askAgainAt !== ""
         ? { askAgainAt }
         : {}),
@@ -216,6 +218,10 @@ export function cardVersionOf(
         id: o.id,
         ...(o.looks ? { looks: true } : {}),
         ...(o.outgoing ? { outgoing: true } : {}),
+        ...(o.pays ? { pays: true } : {}),
+        ...(o.purchaseReport
+          ? { purchaseReport: canonicalOf(o.purchaseReport) }
+          : {}),
         ...(o.runsAdmin ? { runsAdmin: true } : {}),
         ...(o.showsComputer ? { showsComputer: true } : {}),
         ...(o.computerFocus ? { computerFocus: o.computerFocus } : {}),

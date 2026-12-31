@@ -9,6 +9,7 @@ import { BLOCKS } from "../../wire/answer-blocks";
 import { AnswerIcon } from "../../wire/answer-icon";
 import { MessageDraft, oneLine } from "../asks/draft";
 import { RequestNeed } from "../asks/needs";
+import { PurchaseReport } from "../asks/purchase";
 import { ReviewFileInput } from "../asks/review-files";
 
 // What an asker gives for a card (`submitOwnerRequest`, `submit-owner-request.ts`): its shape (`Ask`, strict) and the tool's
@@ -62,6 +63,8 @@ export const Option = z
     /** Opens his computer's screen on his phone and answers nothing: the card waits for another option (`fetch("ask/options")`). */
     showsComputer: z.literal(true).optional(),
     /** The card's `admin` need's one option: answered only from his iPhone, with Face ID, over the Mac link (`POST /admin/run`), Life then running the command once; never taken on silence. */
+    pays: z.literal(true).optional(),
+    purchaseReport: PurchaseReport.optional(),
     runsAdmin: z.literal(true).optional(),
     /** The card's `signin` need's one option: answered only on his sign-in form (never `answer_request_for_owner`), Life then signs in once on the Mac; never taken on silence. */
     signsIn: z.literal(true).optional(),
@@ -80,6 +83,8 @@ export const OPTION_MARKS = [
   "ends",
   "looks",
   "outgoing",
+  "pays",
+  "purchaseReport",
   "runsAdmin",
   "showsComputer",
   "signsIn",
@@ -138,6 +143,20 @@ export const OPTION_MARK_RULES: Record<OptionMark, OptionMarkRule> = {
     forbidsNote: false,
     iconFree: true,
     undoPolicy: "if_unsent",
+  },
+  pays: {
+    allowsAutoSend: false,
+    allowsHeldAnswer: false,
+    forbidsNote: true,
+    iconFree: true,
+    undoPolicy: "never",
+  },
+  purchaseReport: {
+    allowsAutoSend: false,
+    allowsHeldAnswer: false,
+    forbidsNote: true,
+    iconFree: true,
+    undoPolicy: "never",
   },
   runsAdmin: {
     allowsAutoSend: false,

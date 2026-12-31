@@ -56,6 +56,7 @@ import {
 } from "../owner-requests/owner-request-problems";
 import { draftVersionOf } from "../owner-requests/owner-request-version";
 import { inOwnerRequestsTurn } from "../owner-requests/owner-requests-lock";
+import { requireUnsettledPurchase } from "../owner-requests/purchase-attempts";
 import {
   Ask,
   draftPartsRefusalOf,
@@ -281,6 +282,7 @@ export interface AgentChecks {
 }
 
 interface Held {
+  purchaseWorker?: true;
   /** Internally reserved for a plugin action saved before its card becomes visible. */
   requestId?: string;
   /** Agent acknowledged a recent-owner-mail warning and still wants to submit this mail draft. */
@@ -502,6 +504,7 @@ async function submitRequestForOwner(
   now: Date,
   readChat: typeof resolveDraft,
   {
+    purchaseWorker,
     acknowledgeRecentMail,
     alsoRefuses,
     assignment,
@@ -525,6 +528,19 @@ async function submitRequestForOwner(
     typed,
     verifiesOwner,
   });
+  const purchase = ask.needs?.find((n) => n.kind === "purchase");
+  const report = ask.options.find((o) => o.purchaseReport)?.purchaseReport;
+  if (purchase || report) {
+    if (
+      !purchaseWorker ||
+      assignment === undefined ||
+      (purchase && !purchase.checkout)
+    )
+      throw notDone(
+        "Only a worker on its own full-power assignment can ask a purchase card."
+      );
+    if (report) requireUnsettledPurchase(report.attempt, assignment);
+  }
   if (ask.answersAsk !== undefined && assignment === undefined) {
     throw notDone(
       "`answersAsk` is for an agent's card on work he handed it; leave it out."

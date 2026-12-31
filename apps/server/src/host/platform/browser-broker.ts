@@ -18,6 +18,7 @@ import { pipeOf } from "./browser-pipe";
 import { isolatedBrowserEnvOf, lockProfileDir } from "./browser-platform";
 import type { PipeBroker } from "./pipe-broker";
 import { createPipeBroker } from "./pipe-broker";
+import { guardShoppingPages, type ShoppingPages } from "./shopping-pages";
 import {
   deleteThrowawayProfile,
   makeThrowawayProfile,
@@ -47,6 +48,7 @@ export interface LaunchIsolatedBrowserOptions {
   executablePath?: string;
   /** Opens a real window, minimised, which can be brought forward with its page as it is; a headless browser never can. */
   hasWindow?: boolean;
+  localShop?: boolean;
   /** Test hook for temp profile directory creation. */
   makeTempDir?: () => Promise<string>;
   /** Test hook for browser process spawning. */
@@ -63,6 +65,7 @@ export interface LaunchIsolatedBrowserOptions {
 export interface IsolatedBrowserSession {
   readonly browser: Awaited<ReturnType<typeof localBrowser.connect>>;
   readonly send: Send;
+  readonly shopping?: ShoppingPages;
   readonly stagehand: Stagehand;
   close: () => Promise<void>;
   /** From now on a dialog of the page is the owner's: he sees it and answers it, and Life reads none. */
@@ -146,7 +149,12 @@ export async function launchIsolatedBrowser(
       "--no-default-browser-check",
       // Shaped like a phone: the owner sees it on one.
       ...(options.hasWindow === true
-        ? ["--no-startup-window", "--window-size=520,900"]
+        ? [
+            "--no-startup-window",
+            "--disable-backgrounding-occluded-windows",
+            "--disable-renderer-backgrounding",
+            "--window-size=520,900",
+          ]
         : ["--headless=new", "about:blank"]),
     ];
     const env = isolatedBrowserEnvOf(dir);
@@ -195,6 +203,10 @@ export async function launchIsolatedBrowser(
         windowState: "minimized",
       });
     }
+    const shopping =
+      options.hasWindow === true
+        ? await guardShoppingPages(send, listen, options.localShop)
+        : undefined;
     const deadline = clock().getTime() + EXTENSION_READY_MS;
     let extensionReady = false;
     while (clock().getTime() < deadline && !isGone()) {
@@ -236,6 +248,7 @@ export async function launchIsolatedBrowser(
         dialogs.length = 0;
       },
       send,
+      shopping,
       stagehand,
       takeDialogs: () => dialogs.splice(0),
     };

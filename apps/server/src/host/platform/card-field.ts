@@ -3,6 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 
 import type { Send } from "./browser-pipe";
+import { acceptsFrame } from "./shopping-pages";
 
 // The owner's payment card, typed into the page of a browser of Life's handed to him: into the fields the page itself names
 // as a card's (`autocomplete`), or one part into the field he tapped. It goes through the browser's own pipe into that
@@ -103,7 +104,9 @@ const NAMED = (part: CardPart["part"]): string => `(async () => {
   return seen.every(Boolean) ? field : null;
 })()`;
 /** What it holds is selected, so typing replaces it; still the one with the cursor after. Says whether it wants a long year. */
-const TAKE = `function () {
+const TAKE = `function (token) {
+  if(token && (!this.isConnected || this.getRootNode().activeElement!==this || !document.hasFocus() ||
+   !this.autocomplete.toLowerCase().split(/\\s+/).includes(token)))return "moved";
   this.select();
   if (!document.hasFocus() || this.getRootNode().activeElement !== this) return "moved";
   return /[ayj]{4}/i.test(this.placeholder) ? "long year" : "ready";
@@ -245,7 +248,8 @@ const withWorlds = async <T>(
 const typeCardPart = async (
   send: Send,
   { objectId, sessionId }: CardField,
-  { part, value }: CardPart
+  { part, value }: CardPart,
+  automatic = false
 ): Promise<boolean> => {
   const ask = async (
     functionDeclaration: string,
@@ -263,7 +267,7 @@ const typeCardPart = async (
         sessionId
       )
     ).result.value;
-  const state = await ask(TAKE);
+  const state = await ask(TAKE, automatic ? [TOKENS[part]] : []);
   if (state !== "ready" && state !== "long year") {
     return false;
   }
@@ -284,9 +288,30 @@ const ORDER = ["number", "expiry", "holder", "code"] as const;
 export const typeCard = async (
   bare: Send,
   parts: CardPart[],
-  mayGoOn: () => boolean
+  mayGoOn: () => boolean,
+  checkout?: {
+    origin: string;
+    local: boolean;
+    beforeValue: () => Promise<void>;
+  }
 ): Promise<CardPart["part"][]> =>
   await withWorlds(bare, mayGoOn, async (send, worlds) => {
+    if (checkout) {
+      if (
+        worlds.filter((w) => w.isInPage).length !== 1 ||
+        worlds.some((w) =>
+          w.isInPage
+            ? w.origin !== checkout.origin
+            : !acceptsFrame(checkout.origin, w.origin, checkout.local)
+        )
+      )
+        return [];
+      await Promise.all(
+        [...new Set(worlds.map((w) => w.sessionId))].map((id) =>
+          send("Emulation.setFocusEmulationEnabled", { enabled: true }, id)
+        )
+      );
+    }
     const numbers = await fieldsBy(send, worlds, NAMED("number"));
     const [number] = numbers;
     // An origin "null" is no one's in particular.
@@ -320,16 +345,17 @@ export const typeCard = async (
             { objectId: field.objectId },
             field.sessionId
           );
-          if (await typeCardPart(send, field, part)) {
+          if (checkout) await checkout.beforeValue();
+          if (await typeCardPart(send, field, part, checkout !== undefined)) {
             filled.push(name);
-          } else if (name === "number") {
+          } else if (checkout || name === "number") {
             return [];
           }
         }
       }
     } catch (error) {
       // What the page already holds is said, so he goes on from there.
-      if (filled.length === 0) {
+      if (checkout || filled.length === 0) {
         throw error;
       }
     }
@@ -353,3 +379,31 @@ export const typeTapped = async (
       ? [part.part]
       : [];
   });
+
+/** Fail closed if a page or frame cannot be inspected. */
+export const hasCardField = async (send: Send) =>
+  await withWorlds(
+    send,
+    () => true,
+    async (call, worlds) => {
+      if (!worlds.length) return true;
+      const found = await Promise.all(
+        worlds.map(
+          async (w) =>
+            Said.parse(
+              await call(
+                "Runtime.evaluate",
+                {
+                  contextId: w.contextId,
+                  expression:
+                    '!!document.querySelector("input[autocomplete*=cc-]")',
+                  returnByValue: true,
+                },
+                w.sessionId
+              )
+            ).result.value
+        )
+      );
+      return found.some((x) => x !== false);
+    }
+  );

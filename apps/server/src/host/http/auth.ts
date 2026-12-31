@@ -224,6 +224,7 @@ export const PUBLIC_PORT_ROUTES: Readonly<
     "/sign-in/sessions",
     "/sign-in/sessions/revoke",
     "/admin/run",
+    "/purchase",
     "/computer-screen",
     "/computer-screen/card",
     "/computer-screen/clipboard",

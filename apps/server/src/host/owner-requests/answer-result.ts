@@ -674,6 +674,7 @@ async function answer(
     endYourMove,
     freshen: freshenChannel,
     heldNow: call.heldNow,
+    isOwnerApp: via === "connector" && isOwnersApp(call),
     isOwnerVerified:
       via === "connector" && isOwnersApp(call) && a.ownerVerified === true
         ? true

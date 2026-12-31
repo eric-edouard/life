@@ -360,6 +360,16 @@ const OwnerRequestEventPayload = z.object({
     .object({ at: z.iso.datetime(), words: z.string() })
     .optional()
     .describe("His words asking to change its draft, as data"),
+  purchase: z
+    .object({
+      seller: z.string(),
+      item: z.string(),
+      amount: z.number(),
+      currency: z.string(),
+      outcome: z.enum(["paid", "unknown", "bankCheck"]),
+      order: z.string().optional(),
+    })
+    .optional(),
   ran: z
     .object({
       error: z.string().optional(),
@@ -411,7 +421,7 @@ const outcomesOf = (
   d: SubmittedRequestForOwner
 ): Pick<
   z.infer<typeof OwnerRequestEventPayload>,
-  "added" | "doneSeen" | "end" | "ran" | "send" | "slip"
+  "added" | "doneSeen" | "end" | "ran" | "send" | "slip" | "purchase"
 > => ({
   ...(isPaidRequestOf(d) ? { slip: slipRefOf(d.id) } : {}),
   ...(d.added
@@ -431,6 +441,18 @@ const outcomesOf = (
     : {}),
   ...(d.end ? { end: d.end.error ? { error: d.end.error } : {} } : {}),
   ...(d.send ? { send: sentShownOf(d.send) } : {}),
+  ...(d.answer?.purchase?.kind === "automatic"
+    ? {
+        purchase: {
+          seller: d.answer.purchase.seller,
+          item: d.answer.purchase.item,
+          amount: d.answer.purchase.amount,
+          currency: d.answer.purchase.currency,
+          outcome: d.purchaseResult?.outcome ?? "unknown",
+          order: d.purchaseResult?.order,
+        },
+      }
+    : {}),
   ...(d.ran ? { ran: ranShownOf(d.ran) } : {}),
 });
 

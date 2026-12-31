@@ -1,0 +1,299 @@
+import { test, expect, spyOn } from "bun:test";
+import { readFileSync } from "node:fs";
+
+import { Hono } from "hono";
+
+import * as work from "../../agent-service-reads/assignment-power";
+import { setSettings } from "../../core/settings";
+import { answerRequestForOwner } from "../../memory/needs-owner/answer-owner-request";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
+import { withdrawAnswer } from "../../memory/owner-requests/owner-request-after-answer";
+import * as attempts from "../../memory/owner-requests/purchase-attempts";
+import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
+import * as link from "../connector/mac-link";
+import type { Admitted } from "../http/auth";
+import { purchaseRoutes } from "../http/purchase-routes";
+import { readOpenRequestForOwner } from "../open-requests/open-requests";
+import * as browsers from "../platform/browser-sessions";
+import * as cardFields from "../platform/card-field";
+import * as checkout from "../platform/checkout";
+
+const assignment = "asg_test";
+const browser = "web_1111111111111111";
+const seller = "shop.example";
+const need = {
+  kind: "purchase",
+  amount: 1230,
+  currency: "EUR",
+  browser,
+  button: "0-1",
+  item: "Pencil",
+  quantity: "Qty 1",
+  orderLine: "Pencil Qty 1",
+  total: "EUR 12.30",
+  checkout: {
+    seller,
+    address: "https://shop.example/cart",
+    amounts: ["EUR 12.30"],
+    button: "Pay",
+    path: "//button",
+    document: 1,
+    picture: "YWJj",
+  },
+};
+const ask = {
+  ask: "Buy one pencil",
+  context: "Delivery included.",
+  deadline: new Date(Date.now() + 300000).toISOString(),
+  onSilence: null,
+  question: "Buy one pencil?",
+  title: "One pencil",
+  needs: [need],
+  options: [
+    { id: "pay", label: "Pay", pays: true },
+    { id: "no", label: "No" },
+  ],
+};
+const submit = (data: object, worker = true) =>
+  submitOwnerRequest(
+    "planner",
+    { ...data },
+    undefined,
+    undefined,
+    worker
+      ? {
+          assignment,
+          purchaseWorker: true,
+          claim: (_s, _m, _r, _merge, write) => write({ assignment }),
+        }
+      : undefined
+  );
+const parts = [
+  { part: "number", value: "4242424242424242" },
+  { part: "code", value: "913" },
+  { part: "holder", value: "Test Customer" },
+  { part: "expiry", value: "09/39" },
+];
+const phone = { phone: true };
+async function post(data: object, extra: Record<string, unknown> = phone) {
+  const app = new Hono<Admitted>()
+    .use(async (c, next) => {
+      c.set("auth", { clientId: "app", extra, token: "fake", scopes: [] });
+      return await next();
+    })
+    .route("/", purchaseRoutes());
+  const response = await app.request("/purchase", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+  const body = await response.text();
+  for (const { value } of parts) expect(body).not.toContain(value);
+  return response.status;
+}
+test("a purchase requires its worker, current version, full power, phone, link and durable answer", async () => {
+  using mac = spyOn(link, "isOverMacLink").mockReturnValue(false);
+  await expect(submit(ask, false)).rejects.toThrow("worker");
+  await expect(submit({ ...ask, onSilence: "pay" })).rejects.toThrow();
+  const { id: ref } = await submit(ask);
+  const card = await readOpenRequestForOwner(ref);
+  const { cardVersion } = card;
+  const body = { cardVersion, parts, ref };
+  for (const extra of [
+    { agent: "worker" },
+    {},
+    { macApp: true },
+    { agent: "main", phone: true },
+    phone,
+  ])
+    expect(await post(body, extra)).toBe(403);
+  mac.mockReturnValue(true);
+  for (const extra of [
+    { agent: "worker" },
+    {},
+    { macApp: true },
+    { agent: "main", phone: true },
+  ])
+    expect(await post(body, extra)).toBe(403);
+  await expect(
+    answerRequestForOwner(
+      card,
+      { cardVersion, options: ["pay"] },
+      "connector",
+      { isOwnerApp: true }
+    )
+  ).rejects.toThrow();
+  await expect(
+    answerRequestForOwner(
+      card,
+      { cardVersion, options: [], note: "Pay" },
+      "connector"
+    )
+  ).rejects.toThrow();
+  expect(await post({ ...body, cardVersion: "1234567890123456" })).toBe(409);
+  using power = spyOn(work, "readOpenAssignmentWork").mockResolvedValue({
+    matter: undefined,
+    power: "reads",
+  });
+  expect(await post(body)).toBe(409);
+  power.mockResolvedValue({ matter: undefined, power: "full" });
+  let clicks = 0;
+  let filled = 0;
+  using opened = spyOn(browsers, "withPaymentBrowser").mockImplementation(
+    async (_id, _assignment, run) =>
+      await run(
+        {
+          shopping: {
+            frameId: "f",
+            sessionId: "s",
+            local: true,
+            isBlocked: () => false,
+            hand: () => {},
+          },
+          send: () => Promise.resolve({}),
+        },
+        () => Promise.resolve(""),
+        () => true
+      )
+  );
+  using check = spyOn(checkout, "checkCheckout").mockImplementation(
+    (_b, _need, click) => {
+      if (click === true) clicks++;
+      return Promise.resolve();
+    }
+  );
+  using fill = spyOn(cardFields, "typeCard").mockImplementation(
+    async (_send, _parts, _alive, checkout) => {
+      await checkout?.beforeValue();
+      expect(readFileSync(OWNER_REQUESTS, "utf8")).toContain(
+        '"lastFour":"4242"'
+      );
+      filled++;
+
+      return ["number", "expiry", "code"];
+    }
+  );
+  using receipt = spyOn(checkout, "readReceipt").mockResolvedValue({
+    outcome: "paid",
+    order: "ORDER77",
+  });
+  const results = await Promise.all([post(body), post(body)]);
+  expect(results.sort()).toEqual([200, 409]);
+  expect(await post(body)).toBe(409);
+  expect(filled).toBe(1);
+  expect(clicks).toBe(1);
+  expect(attempts.readPurchases().get(browser)?.outcome).toBe("paid");
+  await expect(withdrawAnswer(ref)).rejects.toThrow();
+  const disk = readFileSync(OWNER_REQUESTS, "utf8");
+  for (const { value } of parts) expect(disk).not.toContain(value);
+});
+test("only an owner app pick settles the assignment's hand-over", async () => {
+  setSettings({ host: { screenOnPhone: true } });
+  const attempt = "web_2222222222222222";
+  await attempts.recordHandOver(
+    { browser: attempt, assignment, seller, kind: "hand" },
+    () => true
+  );
+  const report = {
+    ...ask,
+    needs: undefined,
+    options: [
+      { id: "see", label: "See my computer", showsComputer: true },
+      {
+        id: "yes",
+        label: "I paid",
+        purchaseReport: { attempt, outcome: "paid" },
+      },
+      {
+        id: "no",
+        label: "Didn't pay",
+        purchaseReport: { attempt, outcome: "notPaid" },
+      },
+    ],
+  };
+  await expect(submit(report, false)).rejects.toThrow();
+  const { id } = await submit(report);
+  const card = await readOpenRequestForOwner(id);
+  const answer = { options: ["no"], cardVersion: card.cardVersion };
+  await expect(
+    answerRequestForOwner(card, answer, "connector")
+  ).rejects.toThrow();
+  await expect(
+    answerRequestForOwner(card, { ...answer, note: "no" }, "connector", {
+      isOwnerApp: true,
+    })
+  ).rejects.toThrow();
+  expect(attempts.readPurchases().get(attempt)?.outcome).toBe("unknown");
+  await answerRequestForOwner(card, answer, "connector", { isOwnerApp: true });
+  expect(attempts.readPurchases().get(attempt)?.outcome).toBe("notPaid");
+  await expect(withdrawAnswer(id)).rejects.toThrow();
+});
+
+test("failed flush releases nothing, restart settles an interrupted attempt to unknown and guards every card", async () => {
+  using mac = spyOn(link, "isOverMacLink").mockReturnValue(true);
+  using power = spyOn(work, "readOpenAssignmentWork").mockResolvedValue({
+    matter: undefined,
+    power: "full",
+  });
+  const attempt = "web_3333333333333333";
+  const { id: ref } = await submit({
+    ...ask,
+    needs: [{ ...need, browser: attempt }],
+  });
+  const { cardVersion } = await readOpenRequestForOwner(ref);
+  let released = false;
+  using opened = spyOn(browsers, "withPaymentBrowser").mockImplementation(
+    async (_id, _assignment, run) =>
+      await run(
+        {
+          shopping: {
+            frameId: "f",
+            sessionId: "s",
+            local: true,
+            isBlocked: () => false,
+            hand: () => {},
+          },
+          send: () => Promise.resolve({}),
+        },
+        () => Promise.resolve(""),
+        () => true
+      )
+  );
+  using check = spyOn(checkout, "checkCheckout").mockResolvedValue(undefined);
+  using fill = spyOn(cardFields, "typeCard").mockImplementation(
+    async (_send, _parts, _alive, where) => {
+      await where?.beforeValue();
+      released = true;
+      return ["number", "expiry"];
+    }
+  );
+  using failed = spyOn(attempts, "flushPurchase").mockImplementationOnce(() => {
+    throw new Error("Write failed");
+  });
+  expect(await post({ cardVersion, parts, ref })).toBe(409);
+  expect(released).toBe(false);
+  expect(attempts.readPurchases().get(attempt)?.outcome).toBe("unknown");
+  await attempts.settleInterruptedPurchases();
+  const retry = {
+    browser: "web_4444444444444444",
+    assignment: "asg_other",
+    seller,
+    kind: "automatic",
+    amount: 1230,
+    currency: "EUR",
+    item: "Pencil",
+    lastFour: "9999",
+  } as const;
+  expect(() => attempts.refuseRepeatPurchase(retry)).toThrow(attempt);
+  expect(() =>
+    attempts.refuseRepeatPurchase({ ...retry, amount: 1231 })
+  ).not.toThrow();
+  await expect(
+    attempts.recordHandOver(
+      { kind: "hand", assignment, browser: retry.browser, seller },
+      () => true
+    )
+  ).rejects.toThrow(attempt);
+  expect(attempts.requireUnsettledPurchase(attempt, assignment).kind).toBe(
+    "automatic"
+  );
+});

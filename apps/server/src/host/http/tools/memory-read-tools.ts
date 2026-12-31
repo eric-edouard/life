@@ -184,6 +184,18 @@ const fetchedRequestOutcomeOf = (d: FetchedRequest) => ({
       }
     : null,
   matter: d.matter ?? null,
+  ...(d.answer?.purchase?.kind === "automatic"
+    ? {
+        purchase: {
+          seller: d.answer.purchase.seller,
+          item: d.answer.purchase.item,
+          amount: d.answer.purchase.amount,
+          currency: d.answer.purchase.currency,
+          outcome: d.purchaseResult?.outcome ?? "unknown",
+          order: d.purchaseResult?.order,
+        },
+      }
+    : {}),
   ran:
     d.answer && d.ran
       ? {

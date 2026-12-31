@@ -141,6 +141,8 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
       options.some(
         (o) =>
           o.outgoing === true ||
+          o.pays === true ||
+          o.purchaseReport !== undefined ||
           o.runsAdmin === true ||
           o.signsIn === true ||
           o.adds === true
