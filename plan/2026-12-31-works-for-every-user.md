@@ -1,4 +1,4 @@
-# Everyday requests work on every computer, not only the developer's [IMPLEMENTING]
+# Everyday requests work on every computer, not only the developer's [DONE]
 
 Created: 2026-12-31
 Updated: 2026-12-31
@@ -55,7 +55,7 @@ Found by four hunters, each checked again in code or on a clean HOME and stock P
    opens a dialog. Life ships what does it (`uv`, a browser) and no agent is told · Fix 3.
 5. "Do this every Monday": workers can, but the main session's hand-over text never says so · Fix 3.
 6. Desktop control with no permission yet: the skill never says to ask with an access card · Fix 3.
-7. Workers are told to save a new password in 1Password, which few users have · needs the owner's yes (a prompt version).
+7. Workers are told to save a new password in 1Password, which few users have · fixed: the owner approved the new wording on a Life card (31 Dec 2026).
 8. An invoice kept on another host than the site signed in to is refused · open: a security boundary, its own design.
 9. A PDF's or Word file's words on Windows · an agent reads them with the `files` skill (Fix 3); memory's own reading is open.
 10. "Show me my latest mails", "find that promo": no tool lists mail · Fix 3.
@@ -97,5 +97,5 @@ mail to Ana on Telegram" ended in one open card with the three PDFs and nothing 
 
 - [x] Attachment reaches a draft on a clean profile · E01
 - [x] Hunters' findings verified and ranked · E02
-- [ ] Confirmed top gaps fixed at the cause · E03
-- [ ] Clean-profile everyday requests in the release checks · E04
+- [x] Confirmed top gaps fixed at the cause · E03
+- [x] Clean-profile everyday requests in the release checks · E04
