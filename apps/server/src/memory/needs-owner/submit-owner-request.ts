@@ -323,8 +323,8 @@ interface Held {
   verifiesOwner: true;
   /** With `verifiesOwner`, asked while his phone's Ask Life shows it inline: held (no push, not in his thread) until this instant. */
   faceIdHeldUntil: string;
-  /** Whether this draft of a worker's is one Life sends at once under his standing permission: its push is then held a minute, in the same append, so no look of the gate comes between. */
-  isStandingSend: (draft: StoredDraft) => boolean;
+  /** Whether this card of a worker's, as it is stored, is one Life sends at once under his standing permission: its push is then held a minute, in the same append, so no look of the gate comes between. */
+  isStandingSend: (card: Omit<SubmittedRequestForOwner, "state">) => boolean;
 }
 
 /** Whose a card is (the agent service's claim): handed the subject Life will store, the matter it files the card under, the card's id, the asker's own card a merge withdraws and the card's write, which it runs at once inside its own writes (whose card it is, its matter's sources' stamp), or refuses by throwing. */
@@ -705,40 +705,41 @@ async function submitRequestForOwner(
           now
         )
       : null;
-    const write = (stamps: Pick<SubmittedRequestDetails, "assignment">) =>
+    const write = (stamps: Pick<SubmittedRequestDetails, "assignment">) => {
+      const asked = {
+        ...given,
+        ...(needs ? { needs } : {}),
+        ...stamps,
+        sourceVersions,
+        ...(matter ? { matter: matter.id } : {}),
+        ...(instructions.length > 0 ? { instructions } : {}),
+        ...(contests !== undefined && contests !== "" ? { contests } : {}),
+        ...(draft ? { draft } : {}),
+        ...(plugin ? { plugin } : {}),
+        ...(reviewFiles !== undefined && reviewFiles.length > 0
+          ? { reviewFiles }
+          : {}),
+        ...(sound === undefined ? {} : { sound }),
+        ...(subject !== undefined && subject !== "" ? { subject } : {}),
+        ...(typed ? { origin: "typed" as const } : {}),
+        ...(seenUpTo ? { seenUpTo } : {}),
+        ...(ask.sendAt !== undefined
+          ? { sendAt: new Date(ask.sendAt).toISOString() }
+          : {}),
+        ...(effectiveSince ? { since: effectiveSince } : {}),
+        ...(askAgainAt === null ? {} : { askAgainAt }),
+        asker,
+        at,
+        // In UTC, so deadlines sort as strings (`requestsForOwnerOf`).
+        deadline: deadlineIso,
+        id,
+        kind: "asked" as const,
+        schemaVersion: OWNER_REQUESTS_VERSION as typeof OWNER_REQUESTS_VERSION,
+      };
       appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
         // In the same append as its card.
         ...mergeWithdrawalsOf(merged, id, now, replacing, hisAsk?.yielding),
-        {
-          ...given,
-          ...(needs ? { needs } : {}),
-          ...stamps,
-          sourceVersions,
-          ...(matter ? { matter: matter.id } : {}),
-          ...(instructions.length > 0 ? { instructions } : {}),
-          ...(contests !== undefined && contests !== "" ? { contests } : {}),
-          ...(draft ? { draft } : {}),
-          ...(plugin ? { plugin } : {}),
-          ...(reviewFiles !== undefined && reviewFiles.length > 0
-            ? { reviewFiles }
-            : {}),
-          ...(sound === undefined ? {} : { sound }),
-          ...(subject !== undefined && subject !== "" ? { subject } : {}),
-          ...(typed ? { origin: "typed" as const } : {}),
-          ...(seenUpTo ? { seenUpTo } : {}),
-          ...(ask.sendAt !== undefined
-            ? { sendAt: new Date(ask.sendAt).toISOString() }
-            : {}),
-          ...(effectiveSince ? { since: effectiveSince } : {}),
-          ...(askAgainAt === null ? {} : { askAgainAt }),
-          asker,
-          at,
-          // In UTC, so deadlines sort as strings (`requestsForOwnerOf`).
-          deadline: deadlineIso,
-          id,
-          kind: "asked",
-          schemaVersion: OWNER_REQUESTS_VERSION,
-        },
+        asked,
         // His typed card is never pushed nor in the open requests: delivered silently in its own append, so no reader ever sees it undelivered.
         // So is the main session's card it sends at once on his ask (`silent`): he is in the conversation; and, under
         // his Only what I ask, one that is no agent's of Life (`isUnasked`): it waits quietly in Life.
@@ -748,10 +749,11 @@ async function submitRequestForOwner(
           ? [silentDeliveryOf(id, at)]
           : verifiesOwner && !isAgentsUnderOnlyAsked
             ? [faceIdDeliveryOf(id, at, faceIdHeldUntil)]
-            : draft && isStandingSend?.(draft) === true
+            : isStandingSend?.(asked) === true
               ? [holdOf(id, at, STANDING_SEND, iso(clock().getTime() + MIN))]
               : revisionDeliveryOf(revised, { agent: ask.agent, id }, now)),
       ]);
+    };
     claim(subject, matter?.id, id, claims, write);
     if (version !== undefined) {
       mainSession?.cards.set(version, id);

@@ -248,10 +248,10 @@ struct DraftAnswerBar: View {
     }
     /// When it goes: the day before he approves it (the button says the time), the whole of it after.
     private var when: String? {
-        if case .scheduled(let at, _, _) = state {
+        let scheduled: Date? = if case .scheduled(let at, _, _) = state { at } else { sendingScheduled }
+        if let at = scheduled {
             return isPast ? ScheduleWords.isDue : ScheduleWords.goes(at, now: now)
         }
-        if let at = sendingScheduled { return ScheduleWords.goes(at, now: now) }
         return switch row {
         case .open, .busy: isPast ? nil : sendAt.map { ScheduleWords.dayBefore($0, now: now) }
         default: nil

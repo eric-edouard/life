@@ -23,7 +23,7 @@ import { FACE_ID_INLINE_GRACE_MS } from "../../host/owner-requests/face-id-check
 import {
   sendCardOnHisAsk,
   sendCardOnStandingGrant,
-  standingGrantOf,
+  standingSendProblemOf,
   withAskedOutcomeOf,
 } from "../../host/owner-requests/send-on-his-ask";
 import { readMergedInto } from "../../memory/matters/matter-index-reads";
@@ -32,6 +32,7 @@ import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-reques
 import type { OwnerRequestSubmission } from "../../memory/owner-requests/request-submission";
 import { askedOrRecentMailWarningOf } from "../../memory/owner-requests/requests-for-owner";
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
+import { readPeople } from "../../memory/people/read-people";
 import { locate } from "../../memory/units/quote-check";
 import { activeTurnOf } from "../agent-turns/active-turns";
 import {
@@ -375,16 +376,19 @@ export function agentToolCallerOf(
                 }
                 return undefined;
               };
+              const ctx = {
+                matterId,
+                turnProblemNow,
+                turnStartedAt: turn?.started_at,
+              };
+              const people = await readPeople();
               // Its push is held while it goes; one that did not go reaches him once the hold ends (`gateCard`).
               const submitted = await askedOrRecentMailWarningOf(
                 submitAgentRequest(agentService, s, ask, undefined, {
                   power,
                   // Only one he let go by itself: any other is asked like every card of a worker's.
-                  isStandingSend: (draft) =>
-                    ask.sendAt === undefined &&
-                    matterId !== undefined &&
-                    turnProblemNow() === undefined &&
-                    standingGrantOf(draft, matterId) !== undefined,
+                  isStandingSend: (stored) =>
+                    !("why" in standingSendProblemOf(stored, ctx, people)),
                 })
               );
               if (!("id" in submitted) || typeof submitted.id !== "string") {
@@ -392,11 +396,7 @@ export function agentToolCallerOf(
               }
               const sent = await sendCardOnStandingGrant(
                 { id: submitted.id },
-                {
-                  matterId,
-                  turnProblemNow,
-                  turnStartedAt: turn?.started_at,
-                },
+                ctx,
                 call
               );
               return { ...submitted, ...sent };

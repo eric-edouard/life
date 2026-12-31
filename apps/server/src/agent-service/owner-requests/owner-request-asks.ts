@@ -389,7 +389,7 @@ export async function submitAgentRequest(
   isRecentMailAcknowledged?: boolean,
   /** Internal options: `verifiesOwner` for `request_owner_face_id`, `power` from the live turn credential. */
   options?: {
-    isStandingSend?: (draft: StoredDraft) => boolean;
+    isStandingSend?: (card: Omit<SubmittedRequestForOwner, "state">) => boolean;
     power?: "full" | "reads";
     requestId?: string;
     verifiesOwner?: true;

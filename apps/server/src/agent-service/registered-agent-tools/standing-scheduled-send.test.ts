@@ -665,6 +665,35 @@ describe("standing scheduled send (2a–2f)", () => {
       expect(JSON.stringify(pushPayload)).not.toContain(CHAT_NAME);
       expect(JSON.stringify(pushPayload)).not.toContain("Weekly summary");
 
+      // 5a. On a permission's own chat and wake, what it does not cover is an ordinary card too: no hold
+      const uncoveredCard = async (
+        card: Promise<z.infer<typeof SendNowResult>>
+      ) => {
+        const refused = await card;
+        expect(refused.answered).toBe(false);
+        expect(readAll().get(refused.id ?? "")?.delivered).toBeUndefined();
+      };
+      rmSync(OWNER_REQUESTS, { force: true });
+      resolveDraftSpy.mockResolvedValueOnce(
+        resolvedDraft({ mentions: [{ name: "Kit", sender: "1550001" }] })
+      );
+      await uncoveredCard(
+        runWorkerSendNow({ cause: "deadline", power: "full" })
+      );
+      rmSync(OWNER_REQUESTS, { force: true });
+      const alwaysAsk = readFileSync(INSTRUCTIONS, "utf-8");
+      appendOwnerInstruction({
+        about: "all",
+        effect: "ask-before-send",
+        said: "Always ask me before sending",
+        scope: "all",
+        text: "Always ask before sending",
+      });
+      await uncoveredCard(
+        runWorkerSendNow({ cause: "deadline", power: "full" })
+      );
+      writeFileSync(INSTRUCTIONS, alwaysAsk);
+
       // 5b. The same clean wake with no permission for that chat: an ordinary card, no hold
       rmSync(OWNER_REQUESTS, { force: true });
       const permissions = readFileSync(INSTRUCTIONS, "utf-8");
