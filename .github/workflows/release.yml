@@ -259,8 +259,8 @@ jobs:
           HOMEBREW_NO_AUTO_UPDATE=1 brew install librsvg
           rsvg-convert --version
 
-      # Unsigned intermediates from the warm-up of exactly this commit (release-cache.yml), else of an earlier production
-      # tip: app.ts rebuilds any entry whose pin or inputs differ, and re-hashes every pinned download before use.
+      # Unsigned intermediates from production's newest warm-up (release-cache.yml), found by prefix: app.ts rebuilds any
+      # entry whose pin or inputs differ, and re-hashes every pinned download before use.
       - id: build-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -270,12 +270,10 @@ jobs:
             release-mac-build-
       - name: Report the Mac build cache
         env:
-          EXACT: ${{ steps.build-cache.outputs.cache-hit }}
           MATCHED: ${{ steps.build-cache.outputs.cache-matched-key }}
         run: |
-          case "$EXACT:$MATCHED" in
-            true:*) line="Mac build cache: hit for this commit ($MATCHED)" ;;
-            *:release-mac-build-*) line="Mac build cache: earlier production tip ($MATCHED)" ;;
+          case "$MATCHED" in
+            release-mac-build-*) line="Mac build cache: production's newest ($MATCHED)" ;;
             *) line="Mac build cache: miss, cold build" ;;
           esac
           echo "$line"

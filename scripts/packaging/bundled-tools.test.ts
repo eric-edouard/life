@@ -164,6 +164,7 @@ const setupStubBridgeEnv = async (
     writeStub(stubs, "git", 'printf "abc\\nabc\\n"'),
     writeStub(stubs, "go", goBody),
     writeStub(stubs, "cc", 'echo "cc-stub-1"'),
+    writeStub(stubs, "xcrun", 'echo "25C58"'),
     writeStub(stubs, "otool", 'echo "    minos 14.0"'),
   ]);
   return { cache, calls, stubs };
@@ -214,6 +215,33 @@ describe("bundleBridges binary cache", () => {
       expect((await readFile(calls, "utf8")).trim().split("\n")).toHaveLength(
         NETWORKS.length * TWO_BUILDS
       );
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+
+  // Regression case: release-cache-any-mac (31 Dec 2026): `cc --version` names the runner's own macOS, so a release
+  // retried on GitHub's older Mac image restored the cache and built everything again, 27 minutes.
+  it("reuses a build made on another macOS by the same compiler, and builds again for another SDK", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "bridge-any-mac-"));
+    try {
+      const { cache, calls, stubs } = await setupStubBridgeEnv(dir);
+      const builds = async (name: string) => {
+        await runBundleWithStubs(stubs, join(dir, name), cache);
+        return (await readFile(calls, "utf8")).trim().split("\n").length;
+      };
+      const compilerOn = (darwin: string) =>
+        writeStub(
+          stubs,
+          "cc",
+          `echo "Apple clang version 17.0.0"\necho "Target: arm64-apple-darwin${darwin}"`
+        );
+      await compilerOn("25.6.0");
+      expect(await builds("d1")).toBe(NETWORKS.length);
+      await compilerOn("24.6.0");
+      expect(await builds("d2")).toBe(NETWORKS.length);
+      await writeStub(stubs, "xcrun", 'echo "26C57"');
+      expect(await builds("d3")).toBe(NETWORKS.length * TWO_BUILDS);
     } finally {
       await rm(dir, { force: true, recursive: true });
     }
