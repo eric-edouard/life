@@ -155,7 +155,7 @@ SECURITY.md lists what leaves, who receives it and how to turn it off. A test fa
 
    For each path, the list says what leaves, who receives it and how to turn it off. The test searches the program's code, scripts and configuration for host names and compares them with the list. Names that receive nothing are in a separate list with a reason.
 
-   The test finds missing hosts. It cannot judge whether a description is right. So a fresh agent also audits the code for privacy before each public release, and the release tag must record the answer "safe".
+   The test finds missing hosts. It cannot judge whether a description is right. A fresh agent audits the release commit independently. Only a “safe” verdict permits release.
 
 16. **Signed releases** (GitHub): Let the Mac refuse a changed update and let anyone check which code a GitHub build came from.
 
