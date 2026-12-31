@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { join } from "node:path";
 
 import { MIN, realTime } from "../../core/clock";
+import { hostUpdateDirOf } from "../../core/host-update-dir";
 import { CHAT_CHANGES, LIFE_STATE_DIR } from "../../core/paths";
 import { settings } from "../../core/settings";
 import type { Settings } from "../../core/settings";
@@ -51,7 +52,7 @@ let messaging: Reach[] = [];
 /** Only the existing agent-service poll reads local publications. An unreadable source goes quiet. */
 export function refreshMainSessionHealth(
   now = realTime(),
-  dir = join(LIFE_STATE_DIR, "host-update"),
+  dir = hostUpdateDirOf(),
   path = CHAT_CHANGES,
   config: Pick<Settings, "sources" | "updateChecks"> = settings()
 ) {

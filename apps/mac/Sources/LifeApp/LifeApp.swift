@@ -61,7 +61,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             supervisor.stop()
         },
         lift: {
-            guard MacRole.at(Helper.support) == .host else { return }
+            // A locked folder says nothing of the role, and nothing may write there.
+            guard LifeStorage.live.isReady, MacRole.at(Helper.support) == .host else { return }
             _ = await Helper.run(["settings", "never-sleep", "lift"])
         }, terminate: { NSApp.terminate(nil) })
 
@@ -94,18 +95,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSAppleEventManager.shared().currentAppleEvent, arguments: ProcessInfo.processInfo.arguments,
             updated: updated?.at)
         let reopens = updated?.hadWindow == true
-        guard RunningLife.takeLock() == .held else {
-            run(origin, reopens: reopens)
+        if RunningLife.mayRun(with: RunningLife.takeLock()) {
+            openThenRun(origin, reopens: reopens)
             return
         }
         Task {
             if await RunningLife.settle(showsLife: origin != .machine, links: { links }) {
-                run(origin, reopens: reopens)
+                openThenRun(origin, reopens: reopens)
             } else {
                 // The mark belongs to the Life an update opens, not to this one.
                 if let updated { LaunchOrigin.markUpdate(now: updated.at, hadWindow: updated.hadWindow) }
                 NSApp.terminate(nil)
             }
+        }
+    }
+
+    /// Life's folder first: which role this Mac has, and all of Life's state, is inside it.
+    private func openThenRun(_ origin: LaunchOrigin, reopens: Bool) {
+        guard !LifeStorage.live.isReady else {
+            run(origin, reopens: reopens)
+            return
+        }
+        Task {
+            guard await StorageOpening.open() else {
+                NSApp.terminate(nil)
+                return
+            }
+            run(origin, reopens: reopens)
         }
     }
 

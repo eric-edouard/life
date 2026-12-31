@@ -14,6 +14,7 @@ import {
 import { clock, realTime, SECOND } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { newId } from "../../core/hash";
+import { hostUpdateDirOf } from "../../core/host-update-dir";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
@@ -196,7 +197,7 @@ export function recordVerifiedHostUpdate(
 ): PendingHostUpdatedEvent | undefined {
   const now = options.now ?? realTime();
   const stateDir = options.stateDir ?? LIFE_STATE_DIR;
-  const hostUpdateDir = join(stateDir, "host-update");
+  const hostUpdateDir = hostUpdateDirOf(stateDir);
   const snapshot = readHostUpdateStatus(hostUpdateDir, now);
   if (!snapshot) {
     return undefined;

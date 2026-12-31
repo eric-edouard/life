@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { DAY, MIN, realTime, SECOND } from "../../core/clock";
 import { readJson, whileBusy, writeJson } from "../../core/files";
+import { hostUpdateDirOf } from "../../core/host-update-dir";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { isUpdateChecksAllowed } from "../health/update-checks-policy";
 
@@ -220,7 +221,7 @@ export function readHostUpdateStatus(dir: string, now: number) {
 }
 
 // A single local timestamp coalesces requests. The updater alone owns offers and decisions.
-const folder = join(LIFE_STATE_DIR, "host-update");
+const folder = hostUpdateDirOf();
 export function requestHostUpdate(
   dir = folder,
   now = realTime(),
