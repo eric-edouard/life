@@ -267,7 +267,7 @@ export async function keepSound(
   }
   if (!canReadFiles || !isAbsolute(input)) {
     throw notDone(
-      `no sound "${input}". Sounds: ${[DEFAULT_SOUND, ...sounds.map((s) => s.name)].join(", ")}${canReadFiles ? "; or give the absolute path of an audio file" : ""}.`
+      `no sound "${input}". Sounds: ${[DEFAULT_SOUND, ...sounds.map((s) => s.name)].join(", ")}${canReadFiles ? "; or give the absolute path of an audio file" : ". Only an agent on Life's computer can add one: `ask_life` for it"}.`
     );
   }
   const wav = await readSoundFile(input);

@@ -2,7 +2,7 @@
 
 Created: 2026-12-30
 Updated: 2026-12-31
-Branch: t3/notification-sounds-page
+Branch: t3/notification-sounds-closeout
 PRs: #6788, #6796
 
 ## Goal
@@ -88,3 +88,10 @@ without `ffmpeg`, and its output is stopped at a few MB.
 - [x] Android plays them · N3
 - [x] Screens, after his pick · N4
 - [ ] Released, heard on his iPhone, docs · N5
+
+Proof so far (31 Dec 2026):
+
+- Android 16, hosted emulator, a throwaway test: the system's own player opened the chosen file and still played its 8 s tone 5 s in, twice. Not heard on a real phone.
+- Agent asks over made-up data, plain words: "someone knocking on a door" set the built-in Knock for that person alone; "a little frog croaking twice" was made, kept (`afconvert`, no `ffmpeg`) and set for WhatsApp; an urgent card kept the default.
+  An outside assistant tried its file three times: the refusal now sends it to `ask_life`, and it went there at once.
+- iPhone: one card with Marimba was sent to the owner and accepted by Apple. His answer is awaited. Mac: a banner with a chosen sound is not yet heard.
