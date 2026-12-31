@@ -121,9 +121,9 @@ const PLACEMENTS: Record<
   phoneGlyph: { scale: GLYPH_L_HEIGHT / OUTLINE_HEIGHT, x: 3.337, y: 23 },
   /**
    * `life.mark`, the symbol iOS draws on its controls: at the brand's size the L stands exactly on the outer edges of
-   * the template's capital line and baseline, as a capital letter does.
+   * the Small template's capital line and baseline, as a capital letter does.
    */
-  phoneSymbol: { scale: 0.14556, x: 1411.319, y: 1136.258 },
+  phoneSymbol: { scale: 0.14556, x: 1411.319, y: 706.258 },
   /** The iPhone's Life tab, in its padded box (`-20 -20 532 665`). */
   tab: { scale: 1, x: 0, y: 625 },
   /** The Windows tray, on its 512 square. */
@@ -184,9 +184,31 @@ const swiftLinesOf = (path: string): string => {
   return lines.join("\n");
 };
 
-/** An SF Symbols template (v3) holding the L as its one drawn weight, for a place iOS takes only a symbol. */
-const symbolSvgOf =
-  (): string => `<svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="3300" height="2200">
+/**
+ * Variable SF Symbols v3 weight anchors (`Ultralight-S`, `Regular-S`, `Black-S`): ControlWidget on the Lock Screen
+ * and Control Center asks CoreUI for interpolated weights/scales and renders blank if only `Regular-M` is present.
+ */
+const SYMBOL_ANCHORS = [
+  { dx: -890, id: "Ultralight-S", left: 510, right: 606 },
+  { dx: 0, id: "Regular-S", left: 1400, right: 1496 },
+  { dx: 1484, id: "Black-S", left: 2884, right: 2980 },
+] as const;
+
+/** An SF Symbols variable template (v3) holding the L across the three weight anchors iOS needs for controls. */
+const symbolSvgOf = (): string => {
+  const margins = SYMBOL_ANCHORS.map(
+    ({ id, left, right }) =>
+      `  <line id="left-margin-${id}" x1="${left}" x2="${left}" y1="600.79" y2="720.12" stroke="#00AEEF" stroke-width="0.5"/>\n` +
+      `  <line id="right-margin-${id}" x1="${right}" x2="${right}" y1="600.79" y2="720.12" stroke="#00AEEF" stroke-width="0.5"/>`
+  ).join("\n");
+  const symbols = SYMBOL_ANCHORS.map(({ dx, id }) => {
+    const path = placedPathOf({
+      ...PLACEMENTS.phoneSymbol,
+      x: PLACEMENTS.phoneSymbol.x + dx,
+    });
+    return `  <g id="${id}">\n   <path d="${path}"/>\n  </g>`;
+  }).join("\n");
+  return `<svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="3300" height="2200">
  <!-- ${GENERATED} -->
  <g id="Notes">
   <text id="template-version" x="2950" y="1200">Template v.3.0</text>
@@ -198,16 +220,14 @@ const symbolSvgOf =
   <line id="Capline-M" x1="263" x2="3036" y1="1055.54" y2="1055.54" stroke="#27aae1" stroke-width="0.5"/>
   <line id="Baseline-L" x1="263" x2="3036" y1="1556" y2="1556" stroke="#27aae1" stroke-width="0.5"/>
   <line id="Capline-L" x1="263" x2="3036" y1="1485.54" y2="1485.54" stroke="#27aae1" stroke-width="0.5"/>
-  <line id="left-margin-Regular-M" x1="1400" x2="1400" y1="1030.79" y2="1150.12" stroke="#00AEEF" stroke-width="0.5"/>
-  <line id="right-margin-Regular-M" x1="1496" x2="1496" y1="1030.79" y2="1150.12" stroke="#00AEEF" stroke-width="0.5"/>
+${margins}
  </g>
  <g id="Symbols">
-  <g id="Regular-M">
-   <path d="${placedPathOf(PLACEMENTS.phoneSymbol)}"/>
-  </g>
+${symbols}
  </g>
 </svg>
 `;
+};
 
 /** Each text file the L is drawn in, by its path from the root, with its contents. */
 const markFilesOf = (): Record<string, string> => ({
