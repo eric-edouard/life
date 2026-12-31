@@ -388,7 +388,7 @@ export function messagingToolsOf(
       },
       says: [
         "A voice note's words with their times.",
-        "A chat voice note's words (`message`) and each word's times (`words`: [start, end, length] in ms from the note's start and UTF-16 units of `text`, with the spacing before it), for lighting them as it plays. The voice server reuses stored text. Older notes without timings return empty words and are never transcribed again. New notes follow the transcription switch and language mode. Cloud transcription uses Microsoft MAI on Azure via OpenRouter with zero data retention. A note {{owner}} deleted or cut words from, or not on this Mac: no words.",
+        "A chat voice note's words (`message`) and each word's times (`words`: [start, end, length] in ms from the note's start and UTF-16 units of `text`, with the spacing before it), for lighting them as it plays. The voice server reuses stored text. Older notes without timings return empty words and are never transcribed again. New notes follow the transcription switch and language mode. Cloud transcription uses Microsoft MAI on Azure via OpenRouter with zero data retention requested. A note {{owner}} deleted or cut words from, or not on this Mac: no words.",
       ],
       surfaces: ["connector"],
     }),

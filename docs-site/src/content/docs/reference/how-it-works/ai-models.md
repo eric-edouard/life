@@ -146,7 +146,7 @@ The default is Claude at the lightest level. Memory work on a subscription adds 
 
    The files of these two models come from Hugging Face, which sees only the download. Life compares each file with a fixed fingerprint before use.
 
-   Cloud speech is off by default. If the owner turns it on, the sound goes to Microsoft's MAI model on Azure through OpenRouter, with zero retention required. That can be only the parts in a language Parakeet does not know, or everything. See [Recording transcription](transcription.md).
+   Cloud speech is off by default. If the owner turns it on, the sound goes to Microsoft's MAI model on Azure through OpenRouter, with zero retention requested. That can be only the parts in a language Parakeet does not know, or everything. See [Recording transcription](transcription.md).
 
 Privacy and security: [AI models and spending](../../agents-and-ai/ai-models-and-spending.md#privacy-and-security).
 
