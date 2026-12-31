@@ -211,46 +211,53 @@ const act = async (
     await page.goBack();
     return;
   }
+  let xpath: string | null = null;
+  if (use.kind !== "press") {
+    const now = await readTree(page);
+    xpath = now.xpathMap[use.ref] ?? null;
+    const seen = lineOf(shown?.tree ?? "", use.ref);
+    if (
+      xpath === null ||
+      seen === undefined ||
+      seen !== lineOf(now.tree, use.ref) ||
+      now.document !== shown?.document
+    ) {
+      throw notDone(`${use.ref} is no longer what you saw: look again.`);
+    }
+  }
   if (isShopping && (use.kind === "click" || use.kind === "press")) {
     const shopping = browser.shopping;
-    const path =
-      use.kind === "click" ? (await readTree(page)).xpathMap[use.ref] : null;
+    const path = xpath;
     if (
       !shopping ||
       page.pageId !== shopping.frameId ||
-      path === undefined ||
-      (await inShop(
-        { shopping, send: browser.send },
-        `(()=>{
+      (await hasCardField(browser.send, shopping.sessions()))
+    )
+      throw notDone("Use a purchase card or hand this checkout to the owner.");
+    const action = await inShop(
+      { shopping, send: browser.send },
+      `(()=>{
         const path=${JSON.stringify(path)};
         const el=path===null?document.activeElement:document.evaluate(path,document,null,XPathResult.FIRST_ORDERED_NODE_TYPE,null).singleNodeValue;
         if(!el||el instanceof HTMLIFrameElement)return false;
         const link=el.closest("a[href]");
-        if(path && link && new URL(link.href).origin===location.origin)return true;
+        if(path && link instanceof HTMLAnchorElement && link.protocol===location.protocol && new URL(link.href).origin===location.origin)return link.href;
         const control=el.closest("button,[role=button],a,input")??el;
         const words=[control.innerText,control.getAttribute("aria-label"),control.type==="submit"?control.value:""].join(" ");
         return !/\\p{Sc}|\\b[A-Z]{3}\\s*\\d|\\d\\s*[A-Z]{3}\\b/u.test(words);
       })()`
-      )) !== true ||
-      (await hasCardField(browser.send, shopping.sessions()))
-    ) {
+    );
+    if (typeof action === "string") {
+      await page.goto(action);
+      return;
+    }
+    if (action !== true) {
       throw notDone("Use a purchase card or hand this checkout to the owner.");
     }
   }
   if (use.kind === "press") {
     await page.keyPress(use.key);
     return;
-  }
-  const now = await readTree(page);
-  const xpath = now.xpathMap[use.ref];
-  const seen = lineOf(shown?.tree ?? "", use.ref);
-  if (
-    xpath === undefined ||
-    seen === undefined ||
-    seen !== lineOf(now.tree, use.ref) ||
-    now.document !== shown?.document
-  ) {
-    throw notDone(`${use.ref} is no longer what you saw: look again.`);
   }
   const element = page.locator(`xpath=${xpath}`);
   if (use.kind === "click") {

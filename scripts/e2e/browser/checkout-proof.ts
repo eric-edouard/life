@@ -16,7 +16,7 @@ import {
 
 export async function proveCheckout(
   executablePath: string,
-  inFront: () => boolean
+  inFront?: () => boolean
 ) {
   const assignment = "asg_shop";
   const parts = [
@@ -82,7 +82,10 @@ export async function proveCheckout(
           {
             kind: "start",
             isShopping: true,
-            url: shop.url.href.replace("127.0.0.1", "localhost") + "catalog",
+            url: new URL("catalog", shop.url).href.replace(
+              "127.0.0.1",
+              "localhost"
+            ),
           },
           (opts) =>
             launchIsolatedBrowser({ ...opts, executablePath, localShop: true }),
@@ -335,7 +338,7 @@ export async function proveCheckout(
           return;
         }
         assert.deepEqual(filled, ["number", "expiry", "code"]);
-        assert.equal(inFront(), false);
+        if (inFront) assert.equal(inFront(), false);
         await checkCheckout(b, need, true);
         await Bun.sleep(400);
         assert.deepEqual(await readReceipt(b, need), {

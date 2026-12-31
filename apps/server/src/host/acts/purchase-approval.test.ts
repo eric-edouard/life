@@ -203,7 +203,9 @@ test("a purchase requires its worker, current version, full power, phone, link a
   let clicks = 0;
   let filled = 0;
   const opened = openBrowser();
-  onTestFinished(() => opened.mockRestore());
+  onTestFinished(() => {
+    opened.mockRestore();
+  });
   using check = spyOn(checkout, "checkCheckout").mockImplementation(
     (_b, _need, click) => {
       if (click === true) clicks++;
@@ -224,7 +226,9 @@ test("a purchase requires its worker, current version, full power, phone, link a
   const receipt = spyOn(checkout, "readReceipt").mockResolvedValue({
     outcome: "paid",
   });
-  onTestFinished(() => receipt.mockRestore());
+  onTestFinished(() => {
+    receipt.mockRestore();
+  });
   check.mockRejectedValueOnce(new Error(parts.map((p) => p.value).join(" ")));
   expect(await post(body)).toBe(409);
   expect(fill).not.toHaveBeenCalled();
@@ -287,12 +291,16 @@ test("only an owner app pick settles the assignment's hand-over", async () => {
 
 test("failed flush releases nothing, restart settles an interrupted attempt to unknown and guards every card", async () => {
   const mac = spyOn(link, "isOverMacLink").mockReturnValue(true);
-  onTestFinished(() => mac.mockRestore());
+  onTestFinished(() => {
+    mac.mockRestore();
+  });
   const power = spyOn(work, "readOpenAssignmentWork").mockResolvedValue({
     matter: undefined,
     power: "full",
   });
-  onTestFinished(() => power.mockRestore());
+  onTestFinished(() => {
+    power.mockRestore();
+  });
   const attempt = "web_3333333333333333";
   const { id: ref } = await submit({
     ...ask,
@@ -301,9 +309,13 @@ test("failed flush releases nothing, restart settles an interrupted attempt to u
   const { cardVersion } = await readOpenRequestForOwner(ref);
   let released = false;
   const opened = openBrowser();
-  onTestFinished(() => opened.mockRestore());
+  onTestFinished(() => {
+    opened.mockRestore();
+  });
   const check = spyOn(checkout, "checkCheckout").mockResolvedValue(undefined);
-  onTestFinished(() => check.mockRestore());
+  onTestFinished(() => {
+    check.mockRestore();
+  });
   const fill = spyOn(cardFields, "typeCard").mockImplementation(
     async (_send, _parts, _alive, where) => {
       await where?.beforeValue();
@@ -311,11 +323,15 @@ test("failed flush releases nothing, restart settles an interrupted attempt to u
       return ["number", "expiry"];
     }
   );
-  onTestFinished(() => fill.mockRestore());
+  onTestFinished(() => {
+    fill.mockRestore();
+  });
   const failed = spyOn(attempts, "flushPurchase").mockImplementationOnce(() => {
     throw new Error("Write failed");
   });
-  onTestFinished(() => failed.mockRestore());
+  onTestFinished(() => {
+    failed.mockRestore();
+  });
   expect(await post({ cardVersion, parts, ref })).toBe(409);
   expect(released).toBe(false);
   expect(attempts.readPurchases().get(attempt)?.outcome).toBe("unknown");
@@ -350,12 +366,16 @@ test("failed flush releases nothing, restart settles an interrupted attempt to u
 
 test("an untouched unsupported form goes to the owner once, without an amount, until the owner reports payment", async () => {
   const mac = spyOn(link, "isOverMacLink").mockReturnValue(true);
-  onTestFinished(() => mac.mockRestore());
+  onTestFinished(() => {
+    mac.mockRestore();
+  });
   const power = spyOn(work, "readOpenAssignmentWork").mockResolvedValue({
     matter: undefined,
     power: "full",
   });
-  onTestFinished(() => power.mockRestore());
+  onTestFinished(() => {
+    power.mockRestore();
+  });
   const attempt = "web_5555555555555555";
   const host = "other.example";
   const { id: ref } = await submit({
@@ -382,10 +402,14 @@ test("an untouched unsupported form goes to the owner once, without an amount, u
     hands++;
     return Promise.resolve("");
   });
-  onTestFinished(() => opened.mockRestore());
+  onTestFinished(() => {
+    opened.mockRestore();
+  });
   using check = spyOn(checkout, "checkCheckout").mockResolvedValue(undefined);
   const fill = spyOn(cardFields, "typeCard").mockResolvedValue([]);
-  onTestFinished(() => fill.mockRestore());
+  onTestFinished(() => {
+    fill.mockRestore();
+  });
   expect(await post({ cardVersion, parts, ref })).toBe(200);
   expect(hands).toBe(1);
   expect(check.mock.calls.some((args) => args[2] === true)).toBe(false);

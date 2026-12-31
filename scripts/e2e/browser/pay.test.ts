@@ -40,7 +40,7 @@ window.complete=()=>Object.values(state).every(Boolean);
 if (exe !== undefined && mode === "synthetic")
   test("checkout guards and bank navigation", async () => {
     try {
-      expect(await proveCheckout(exe, () => false)).toBeUndefined();
+      expect(await proveCheckout(exe)).toBeUndefined();
     } finally {
       await closeBrowserSessions();
     }
@@ -89,6 +89,15 @@ if (
           hasWindow: mode !== "headless",
           localShop: true,
         });
+        if (mode !== "headless" && mode !== "tapped") {
+          assert.ok(b.shopping);
+          assert.partialDeepStrictEqual(
+            await b.send("Browser.getWindowForTarget", {
+              targetId: b.shopping.frameId,
+            }),
+            { bounds: { windowState: "minimized" } }
+          );
+        }
         const page = (await b.browser.context.pages())[0];
         assert.ok(page);
         const start = await runBrowserUse(
