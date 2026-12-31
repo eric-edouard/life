@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -35,7 +36,7 @@ class PurchasePictures {
         check(Build.HARDWARE == "ranchu")
         val folder = File(InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: error("Run with Gradle"))
         folder.mkdirs()
-        val shop = Purchase.Checkout("harbour.example", "https://harbour.example", "Winter Concert", "", listOf("€24.50"), "Pay")
+        val shop = Purchase.Checkout("harbour.example", "https://harbour.example", "Winter Concert", "")
         val ticket = Purchase("browser", "ticket to Winter Concert", "1", "Sat 9 Jan, 20:00. Fees included.", "€24.50", 2450, "EUR", shop)
         var mode by mutableStateOf("asking")
         var dark by mutableStateOf(false)
@@ -68,6 +69,16 @@ class PurchasePictures {
                 rule.runOnIdle { dark = night; large = big; mode = state }
                 rule.waitForIdle()
                 when (state) {
+                    "Checking", "Paying" -> {
+                        rule.onNodeWithText("Visa ending 4242").assertExists()
+                        rule.onNodeWithText("See the checkout").assertExists()
+                        rule.onNodeWithText("Later").assertIsNotEnabled()
+                        rule.onNodeWithText("Drop it").assertIsNotEnabled()
+                        rule.onNodeWithText(if (state == "Checking") "Confirm it's you." else "Life is checking the total again.").assertExists()
+                    }
+                    "Hand" -> rule.onNodeWithText("Finish this on your computer").assertExists()
+                    "Refused" -> rule.onNodeWithText("Nothing was paid.").assertExists()
+                    "Unknown" -> rule.onNodeWithText("1 ticket to Winter Concert · €24.50 to harbour.example").assertExists()
                     "price" -> rule.onNodeWithText("The price changed, so Life paid nothing").assertExists()
                     "same" -> rule.onNodeWithText("Pay €24.50 to harbour.example for 1 ticket to Winter Concert?").assertExists()
                     "Changed" -> {

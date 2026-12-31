@@ -53,6 +53,17 @@ class PurchaseTest {
         assertEquals(CardLoadPhase.Ask(item.ref), cardLoadPhase(item, false, false, true))
     }
 
+    @Test fun realBrowserDocumentAndOnlyTheSecureShopOrigin() {
+        val raw = fixture("ask_needs.json").replace("\"document\": 1,", "\"document\": 1798753581739.723,")
+        assertTrue(raw.contains("1798753581739.723"))
+        val shop = requireNotNull(decoded<List<Need>>(raw).single { it.kind == Need.Kind.PURCHASE }.purchase).checkout
+        assertEquals("https://shop.example/", shop.origin)
+        assertEquals("https://shop.example:8443/", shop.copy(address = "https://shop.example:8443/cart?redirect=https://else.example/#secret").origin)
+        for (address in listOf("http://shop.example", "https://shop.example@else.example", "file:///test", "life://open", "//shop.example")) {
+            assertNull(shop.copy(address = address).origin)
+        }
+    }
+
     @Test fun priceChangedOnlyWithADifferentEarlierTotal() {
         val purchase = requireNotNull(need.purchase)
         assertEquals("EUR 11.00", purchase.earlierPrice)

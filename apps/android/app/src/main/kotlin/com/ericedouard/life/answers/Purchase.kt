@@ -13,8 +13,15 @@ import kotlinx.serialization.Serializable
 ) {
     @Serializable data class Checkout(
         val seller: String, val address: String, val orderLine: String, val picture: String,
-        val amounts: List<String>, val button: String, val earlierTotal: String? = null,
-    )
+        val earlierTotal: String? = null,
+    ) {
+        /** The shop's home page, never the signed checkout URL, its query, or a redirect in its text. */
+        val origin: String? get() {
+            val url = uriOf(address) ?: return null
+            if (httpsHost(address) == null || url.rawUserInfo != null || url.port > 65535) return null
+            return url.resolve("/").toASCIIString()
+        }
+    }
 
     val earlierPrice get() = checkout.earlierTotal?.takeUnless { it == total }
     val description get() = "$quantity $item"

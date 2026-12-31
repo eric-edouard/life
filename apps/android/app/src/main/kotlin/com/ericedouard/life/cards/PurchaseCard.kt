@@ -18,7 +18,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -33,6 +38,8 @@ import com.ericedouard.life.screen.ComputerScreen
 import com.ericedouard.life.screen.parts
 import com.ericedouard.life.signin.*
 import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.LocalOpenLink
+import com.ericedouard.life.ui.MIN_TOUCH_TARGET_DP
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.SecureWindow
 import com.ericedouard.life.ui.body
@@ -111,6 +118,7 @@ internal fun PurchaseCard(
         adding = false
         scope.launch { reload() }
     }
+    val openLink = LocalOpenLink.current
     val clock = hisClock()
     val at = result?.at ?: status?.at
     val receipt = listOfNotNull("Paid", at?.let { "at ${clock.time(it)}" }, status?.cardName?.let { "with $it" }).joinToString(" ")
@@ -146,7 +154,10 @@ internal fun PurchaseCard(
                         answers.answer(it, card, emptySet(), cardNow, queueIfOutOfReach = false)
                     }
                 },
-                check = { refresh(); note = "${purchase.description} · ${purchase.total} to ${purchase.checkout.seller}" },
+                check = {
+                    val origin = purchase.checkout.origin
+                    if (origin != null) openLink(origin) else note = "Life couldn’t open the shop’s website."
+                },
                 openComputer = openComputer,
             )
             DropdownMenu(expanded = picking, onDismissRequest = { picking = false }) {
@@ -175,75 +186,90 @@ internal fun PurchaseView(
     val cost = "${purchase.total} to ${shop.seller}"
     val earlier = purchase.earlierPrice
     var picture by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val working = step == PurchaseStep.Checking || step == PurchaseStep.Paying
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(24.dp)) {
         val headline = when (step) {
             PurchaseStep.Paid -> "Paid $cost"
             PurchaseStep.Bank -> "Your bank wants a yes from you"
             PurchaseStep.Unknown -> "This may have been paid"
-            PurchaseStep.Hand -> "Finish the purchase on your computer"
+            PurchaseStep.Hand -> "Finish this on your computer"
             PurchaseStep.Changed -> "The checkout changed, so Life paid nothing"
-            PurchaseStep.Refused -> "Life didn’t start the payment"
+            PurchaseStep.Refused -> "Life couldn't start this purchase."
             PurchaseStep.Closed -> "This purchase is closed"
             else -> if (earlier != null) "The price changed, so Life paid nothing" else "Pay $cost for ${purchase.description}?"
         }
-        BasicText(headline, style = title(if (step == PurchaseStep.Unknown) brand.flag else brand.ink).copy(lineHeight = 34.sp))
         val detail = when (step) {
             PurchaseStep.Bank -> "Open your bank's app and approve $cost. Life waits here."
             PurchaseStep.Unknown -> "The shop's page stopped before it confirmed. Life won't try again by itself."
             PurchaseStep.Changed -> "Life is looking at it again."
-            PurchaseStep.Refused -> "No card details were entered."
+            PurchaseStep.Refused -> "Nothing was paid."
             PurchaseStep.Paid, PurchaseStep.Hand, PurchaseStep.Closed -> purchase.description
             else -> earlier?.let { "You approved $it. The shop now asks ${purchase.total}.\n${purchase.description} · ${shop.seller}" }
         }
-        detail?.let { BasicText(it, style = body(brand.muted)) }
-        purchase.variant?.takeUnless { step == PurchaseStep.Changed }?.let { BasicText(it, style = body(brand.muted)) }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            BasicText(headline, style = title(if (step == PurchaseStep.Unknown) brand.flag else brand.ink).copy(lineHeight = 34.sp))
+            detail?.let { BasicText(it, style = body(brand.muted)) }
+            if (step == PurchaseStep.Unknown) BasicText("${purchase.description} · $cost", style = body(brand.ink))
+            if (step == null || working || step == PurchaseStep.Paid) {
+                purchase.variant?.let { BasicText(it, style = body(brand.muted)) }
+            }
+        }
         when (step) {
-            PurchaseStep.Paid -> BasicText("✓  $receipt", style = body(brand.ok))
-            PurchaseStep.Bank -> BasicText("Up to 10 minutes", style = small(brand.muted))
-            PurchaseStep.Unknown -> {
-                Pill("Check my order", true, Modifier.fillMaxWidth(), check)
-                BasicText("Look in your bank's app too.", style = small(brand.muted))
+            PurchaseStep.Paid, PurchaseStep.Bank, PurchaseStep.Unknown -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (step == PurchaseStep.Unknown) Pill("Check my order", true, Modifier.fillMaxWidth(), check)
+                else PurchaseProgress("Pay ${purchase.total}", paid = step == PurchaseStep.Paid)
+                PurchaseCaption(when (step) {
+                    PurchaseStep.Paid -> receipt
+                    PurchaseStep.Bank -> "Up to 10 minutes"
+                    else -> "Look in your bank's app too."
+                })
             }
             PurchaseStep.Hand -> Pill("See my computer", true, Modifier.fillMaxWidth(), openComputer)
-            PurchaseStep.Checking, PurchaseStep.Paying -> Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(24.dp), color = brand.ink)
-                BasicText(if (step == PurchaseStep.Paying) "Life is checking the total again." else "Confirm it’s you.", Modifier.padding(start = 12.dp), style = body(brand.ink))
-            }
             PurchaseStep.Closed, PurchaseStep.Changed, PurchaseStep.Refused -> Unit
-            null -> {
-                if (name != null) {
-                    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = change).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(42.dp, 29.dp).background(brand.ink, RoundedCornerShape(6.dp)).padding(5.dp)) {
-                            Box(Modifier.align(Alignment.BottomStart).size(12.dp, 4.dp).background(brand.page, RoundedCornerShape(2.dp)))
+            null, PurchaseStep.Checking, PurchaseStep.Paying -> {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (name != null) {
+                        Row(Modifier.fillMaxWidth().clickable(enabled = !working, role = Role.Button, onClick = change).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(42.dp, 29.dp).background(brand.ink, RoundedCornerShape(6.dp)).padding(5.dp)) {
+                                Box(Modifier.align(Alignment.BottomStart).size(12.dp, 4.dp).background(brand.page, RoundedCornerShape(2.dp)))
+                            }
+                            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                                BasicText(name, style = body(brand.ink))
+                                expires?.let { BasicText(it, style = small(brand.muted)) }
+                            }
+                            BasicText("Change", style = small(brand.ai))
                         }
-                        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                            BasicText(name, style = body(brand.ink))
-                            expires?.let { BasicText(it, style = small(brand.muted)) }
+                    } else if (ready) BasicText("You have no card in your Vault yet.", style = body(brand.ink))
+                    Row(Modifier.fillMaxWidth().clickable(enabled = !working, role = Role.Button) { picture = true }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(42.dp).background(brand.wash, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                            BasicText(shop.seller.take(1).uppercase(), style = body(brand.ink))
                         }
-                        BasicText("Change", style = small(brand.ai))
-                    }
-                } else if (ready) BasicText("You have no card in your Vault yet.", style = body(brand.ink))
-                Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { picture = true }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(42.dp).background(brand.wash, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                        BasicText(shop.seller.take(1).uppercase(), style = body(brand.ink))
-                    }
-                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                        BasicText("See the checkout", style = body(brand.ink))
-                        BasicText("Life's picture of the shop's page", style = small(brand.muted))
+                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                            BasicText("See the checkout", style = body(brand.ink))
+                            BasicText("Life's picture of the shop's page", style = small(brand.muted))
+                        }
                     }
                 }
-                if (ready) {
-                    if (name == null) Pill("Bring my card", true, Modifier.fillMaxWidth(), bring)
+                if (ready || working) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (working) PurchaseProgress("Pay ${purchase.total}")
+                    else if (name == null) Pill("Bring my card", true, Modifier.fillMaxWidth(), bring)
                     else Pill("Pay ${purchase.total}", true, Modifier.fillMaxWidth(), pay)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (name == null) Pill("Type it", false, Modifier.weight(1f), type)
-                        else Pill("Later", false, Modifier.weight(1f), later)
-                        Pill("Drop it", false, Modifier.weight(1f), drop)
+                        if (working) {
+                            InactiveChoice("Later", Modifier.weight(1f))
+                            InactiveChoice("Drop it", Modifier.weight(1f))
+                        } else {
+                            if (name == null) Pill("Type it", false, Modifier.weight(1f), type)
+                            else Pill("Later", false, Modifier.weight(1f), later)
+                            Pill("Drop it", false, Modifier.weight(1f), drop)
+                        }
                     }
-                    BasicText(
-                        if (name == null) "Bring it from your password app. It stays on this phone." else "Biometrics next. Life pays once.",
-                        Modifier.fillMaxWidth(), style = small(brand.muted).copy(textAlign = TextAlign.Center),
-                    )
+                    PurchaseCaption(when {
+                        step == PurchaseStep.Checking -> "Confirm it's you."
+                        step == PurchaseStep.Paying -> "Life is checking the total again."
+                        name == null -> "Bring it from your password app. It stays on this phone."
+                        else -> "Biometrics next. Life pays once."
+                    })
                 }
             }
         }
@@ -262,5 +288,37 @@ internal fun PurchaseView(
             else BasicText("Life couldn’t open the picture.", style = body(brand.flag))
             Pill("Close", false, Modifier.fillMaxWidth()) { picture = false }
         }
+    }
+}
+
+@Composable
+private fun PurchaseCaption(words: String) {
+    BasicText(words, Modifier.fillMaxWidth(), style = small(Brand.current.muted).copy(textAlign = TextAlign.Center))
+}
+
+@Composable
+private fun PurchaseProgress(label: String, paid: Boolean = false) {
+    val brand = Brand.current
+    Box(
+        Modifier.fillMaxWidth().background(if (paid) brand.ok else brand.ink, RoundedCornerShape(50))
+            .heightIn(min = MIN_TOUCH_TARGET_DP.dp).padding(horizontal = 20.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        // Keep the Pay label's height at any text scale without offering its action.
+        BasicText(label, Modifier.alpha(0f).clearAndSetSemantics {}, style = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold))
+        if (paid) BasicText("✓", style = body(brand.page))
+        else CircularProgressIndicator(Modifier.size(20.dp), color = brand.page, strokeWidth = 2.dp)
+    }
+}
+
+@Composable
+private fun InactiveChoice(label: String, modifier: Modifier) {
+    val brand = Brand.current
+    Box(
+        modifier.alpha(0.45f).background(brand.tint, RoundedCornerShape(50)).semantics(mergeDescendants = true) { disabled() }
+            .heightIn(min = MIN_TOUCH_TARGET_DP.dp).padding(horizontal = 20.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(label, style = androidx.compose.ui.text.TextStyle(color = brand.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center))
     }
 }
