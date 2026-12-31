@@ -16,17 +16,26 @@ public struct Purchase: Decodable, Equatable, Sendable {
         checkout.earlierTotal == total ? nil : checkout.earlierTotal
     }
 
+    /// Only the computer checks the DOM (document, path, rowPath), amounts and button.
+    /// In particular, its document timestamp can include fractional milliseconds.
     public struct Checkout: Decodable, Equatable, Sendable {
         public let seller: String
         public let address: String
-        public let rowPath: String?
-        public let path: String?
-        public let document: Int?
         public let orderLine: String
         public let picture: String
-        public let amounts: [String]
-        public let button: String
         public let earlierTotal: String?
+
+        /// Open the shop itself, without replaying a checkout URL or passing its session to the browser.
+        public var shopOrigin: URL? {
+            guard var url = URLComponents(string: address), url.scheme?.lowercased() == "https",
+                url.user == nil, url.password == nil, let host = url.host?.lowercased(), !host.isEmpty,
+                host == seller || host == seller + "."
+            else { return nil }
+            url.path = ""
+            url.query = nil
+            url.fragment = nil
+            return url.url
+        }
     }
 
     public struct Result: Decodable, Equatable, Sendable {

@@ -6,17 +6,29 @@ import MacLink
 import Testing
 import Wire
 
-private func purchaseCard(_ kind: String = "purchase", options: String = #"[{"id":"yes","label":"Pay","pays":true}]"#)
+private func purchaseCard(
+    _ kind: String = "purchase", address: String = "https://harbour.example/cart"
+)
     throws -> RequestForOwner
 {
     let json = """
         {"ref":"dec_1","cardVersion":"0000000000000000","group":"agent question","title":"t","question":"q","asker":"a",
-        "clips":[],"likelyPeople":[],"links":[],"deadline":600,"options":\(options),"needs":[{"kind":"\(kind)","line":"l",
+        "clips":[],"likelyPeople":[],"links":[],"deadline":600,"options":[{"id":"yes","label":"Pay","pays":true}],"needs":[{"kind":"\(kind)","line":"l",
         "browser":"web_1111111111111111","quantity":"1","item":"ticket","total":"€24.50","currency":"EUR","amount":2450,
         "checkout":{"seller":"harbour.example","picture":"YWJj","button":"Pay","orderLine":"1 ticket","amounts":["€24.50"],
-        "address":"https://harbour.example/cart"}}]}
+        "address":"\(address)","document":1798753581739.723}}]}
         """
     return try JSONDecoder().decode(RequestForOwner.self, from: Data(json.utf8))
+}
+
+@Test func purchaseFractionalBrowserTimestampAndShopOrigin() throws {
+    let card = try purchaseCard(address: "https://harbour.example:8443/cart/confirm?session=sample#item")
+    let order = try #require(card.purchase)
+    #expect(order.checkout.shopOrigin?.absoluteString == "https://harbour.example:8443")
+    for address in ["http://harbour.example", "https://other.example", "https://other@harbour.example", "/cart"] {
+        let invalid = try purchaseCard(address: address)
+        #expect(invalid.purchase?.checkout.shopOrigin == nil)
+    }
 }
 
 @Test func purchaseOnlyInApp() throws {

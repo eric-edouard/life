@@ -28,7 +28,7 @@ struct PurchasePage: View {
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
             if let order {
                 if let result {
                     outcome(result, order)
@@ -65,14 +65,16 @@ struct PurchasePage: View {
     }
 
     @ViewBuilder private func asking(_ order: Purchase) -> some View {
-        if let earlier = order.earlierPrice {
-            title("The price changed, so Life paid nothing")
-            muted("You approved \(earlier). The shop now asks \(order.total).")
-            detail(order)
-        } else {
-            title("Pay \(order.total) to \(order.checkout.seller) for \(order.quantity) \(order.item)?")
+        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            if let earlier = order.earlierPrice {
+                title("The price changed, so Life paid nothing")
+                muted("You approved \(earlier). The shop now asks \(order.total).")
+                detail(order)
+            } else {
+                title("Pay \(order.total) to \(order.checkout.seller) for \(order.quantity) \(order.item)?")
+            }
+            if let variant = order.variant { muted(variant) }
         }
-        if let variant = order.variant { muted(variant) }
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             if isPhone {
                 if choices.isEmpty {
@@ -98,6 +100,7 @@ struct PurchasePage: View {
         layout {
             HStack(spacing: Metrics.Spacing.m) {
                 Glyph(.card, size: Metrics.Spacing.xl)
+                    .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
                 VStack(alignment: .leading) {
                     Text(selected?.name ?? "Choose a card").font(.threadBody)
                     if let selected { Text(selected.expires).font(.line).foregroundStyle(Palette.muted) }
@@ -207,11 +210,12 @@ struct PurchasePage: View {
             title("This may have been paid").foregroundStyle(Palette.flag)
             muted("The shop’s page stopped before it confirmed. Life won’t try again by itself.")
             detail(order)
-            if isPhone {
-                Button("Check my order") { act(.computer) }.buttonStyle(.pill(.filled))
+            if isPhone, let origin = order.checkout.shopOrigin {
+                Link("Check my order", destination: origin).buttonStyle(.pill(.filled))
             }
             caption("Look in your bank’s app too.")
         case .hand:
+            title("Finish this on your computer")
             detail(order)
             if isPhone {
                 Button("See my computer") { act(.computer) }.buttonStyle(.pill(.filled))
@@ -223,6 +227,7 @@ struct PurchasePage: View {
             muted("Life is looking at it again.")
         case .refused:
             title("Life couldn’t start this purchase.")
+            muted("Nothing was paid.")
             detail(order)
         }
     }
