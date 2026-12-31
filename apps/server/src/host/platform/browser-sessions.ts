@@ -16,7 +16,7 @@ import { launchIsolatedBrowser } from "./browser-broker";
 import type { BrowserUse, BrowserUseAnswer } from "./browser-use";
 import type { CardPart } from "./card-field";
 import { hasCardField, typeCard, typeTapped } from "./card-field";
-import { readCheckout, type CheckoutBrowser } from "./checkout";
+import { inShop, readCheckout, type CheckoutBrowser } from "./checkout";
 import { hostPlatform } from "./host-platform";
 import { sellerOf } from "./shopping-pages";
 
@@ -212,12 +212,26 @@ const act = async (
     return;
   }
   if (isShopping && (use.kind === "click" || use.kind === "press")) {
-    const tree = await readTree(page);
-    const line = use.kind === "click" ? lineOf(tree.tree, use.ref) : tree.tree;
+    const shopping = browser.shopping;
+    const path =
+      use.kind === "click" ? (await readTree(page)).xpathMap[use.ref] : null;
     if (
-      !browser.shopping ||
-      browser.shopping.isBlocked() ||
-      /\p{Sc}|\b[A-Z]{3}\s*\d|\d\s*[A-Z]{3}\b/u.test(line ?? "") ||
+      !shopping ||
+      page.pageId !== shopping.frameId ||
+      path === undefined ||
+      (await inShop(
+        { shopping, send: browser.send },
+        `(()=>{
+        const path=${JSON.stringify(path)};
+        const el=path===null?document.activeElement:document.evaluate(path,document,null,XPathResult.FIRST_ORDERED_NODE_TYPE,null).singleNodeValue;
+        if(!el||el instanceof HTMLIFrameElement)return false;
+        const link=el.closest("a[href]");
+        if(path && link && new URL(link.href).origin===location.origin)return true;
+        const control=el.closest("button,[role=button],a,input")??el;
+        const words=[control.innerText,control.getAttribute("aria-label"),control.type==="submit"?control.value:""].join(" ");
+        return !/\\p{Sc}|\\b[A-Z]{3}\\s*\\d|\\d\\s*[A-Z]{3}\\b/u.test(words);
+      })()`
+      )) !== true ||
       (await hasCardField(browser.send))
     ) {
       throw notDone("Use a purchase card or hand this checkout to the owner.");

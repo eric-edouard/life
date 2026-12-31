@@ -104,12 +104,15 @@ const NAMED = (part: CardPart["part"]): string => `(async () => {
   return seen.every(Boolean) ? field : null;
 })()`;
 /** What it holds is selected, so typing replaces it; still the one with the cursor after. Says whether it wants a long year. */
-const TAKE = `function (token) {
-  if(token && (!this.isConnected || this.getRootNode().activeElement!==this || !document.hasFocus() ||
-   !this.autocomplete.toLowerCase().split(/\\s+/).includes(token)))return "moved";
+const TAKE = `function (token, value, long) {
+  const valid=()=>this.isConnected && (${TAKES_TEXT})(this) &&
+    (!token || this.autocomplete.toLowerCase().split(/\\s+/).includes(token));
+  if(!valid())return false;
+  if(token)this.focus();
+  if(this.getRootNode().activeElement!==this)return false;
   this.select();
-  if (!document.hasFocus() || this.getRootNode().activeElement !== this) return "moved";
-  return /[ayj]{4}/i.test(this.placeholder) ? "long year" : "ready";
+  if(!valid() || !document.hasFocus() || this.getRootNode().activeElement!==this)return false;
+  return document.execCommand("insertText",false,/[ayj]{4}/i.test(this.placeholder)?long:value);
 }`;
 const HOLDS = `function (wanted, isDigits) {
   const plain = (words) => isDigits ? words.replace(/\\D/g, "") : words.trim();
@@ -267,16 +270,12 @@ const typeCardPart = async (
         sessionId
       )
     ).result.value;
-  const state = await ask(TAKE, automatic ? [TOKENS[part]] : []);
-  if (state !== "ready" && state !== "long year") {
-    return false;
-  }
   const ways = part === "expiry" ? [value, value.replace("/", "/20")] : [value];
-  await send(
-    "Input.insertText",
-    { text: state === "long year" ? ways.at(-1) : value },
-    sessionId
-  );
+  if (
+    (await ask(TAKE, [automatic ? TOKENS[part] : null, value, ways.at(-1)])) !==
+    true
+  )
+    return false;
   await delay(SETTLE_MS);
   return (await ask(HOLDS, [ways, part !== "holder"])) === true;
 };
@@ -295,17 +294,19 @@ export const typeCard = async (
     beforeValue: () => Promise<void>;
   }
 ): Promise<CardPart["part"][]> =>
-  await withWorlds(bare, mayGoOn, async (send, worlds) => {
+  await withWorlds(bare, mayGoOn, async (send, all) => {
+    const worlds = checkout
+      ? all.filter((w) =>
+          acceptsFrame(checkout.origin, w.origin, checkout.local)
+        )
+      : all;
     if (checkout) {
       if (
-        worlds.filter((w) => w.isInPage).length !== 1 ||
-        worlds.some((w) =>
-          w.isInPage
-            ? w.origin !== checkout.origin
-            : !acceptsFrame(checkout.origin, w.origin, checkout.local)
-        )
+        all.filter((w) => w.isInPage).length !== 1 ||
+        !worlds.some((w) => w.isInPage && w.origin === checkout.origin)
       )
         return [];
+
       await Promise.all(
         [...new Set(worlds.map((w) => w.sessionId))].map((id) =>
           send("Emulation.setFocusEmulationEnabled", { enabled: true }, id)
@@ -340,13 +341,8 @@ export const typeCard = async (
               );
         const [field] = fields;
         if (part !== undefined && field !== undefined && fields.length === 1) {
-          await send(
-            "DOM.focus",
-            { objectId: field.objectId },
-            field.sessionId
-          );
           if (checkout) await checkout.beforeValue();
-          if (await typeCardPart(send, field, part, checkout !== undefined)) {
+          if (await typeCardPart(send, field, part, true)) {
             filled.push(name);
           } else if (checkout || name === "number") {
             return [];

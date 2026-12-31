@@ -368,7 +368,6 @@ const OwnerRequestEventPayload = z.object({
       amount: z.number(),
       currency: z.string(),
       outcome: z.enum(["paid", "unknown", "bankCheck"]),
-      order: z.string().optional(),
     })
     .optional(),
   ran: z
@@ -465,7 +464,6 @@ const outcomesOf = (
           amount: d.answer.purchase.amount,
           currency: d.answer.purchase.currency,
           outcome: d.purchaseResult?.outcome ?? "unknown",
-          order: d.purchaseResult?.order,
         },
       }
     : {}),

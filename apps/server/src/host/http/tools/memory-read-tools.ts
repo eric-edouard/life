@@ -192,7 +192,6 @@ const fetchedRequestOutcomeOf = (d: FetchedRequest) => ({
           amount: d.answer.purchase.amount,
           currency: d.answer.purchase.currency,
           outcome: d.purchaseResult?.outcome ?? "unknown",
-          order: d.purchaseResult?.order,
         },
       }
     : {}),

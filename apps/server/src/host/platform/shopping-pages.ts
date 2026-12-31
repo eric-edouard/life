@@ -46,6 +46,16 @@ export async function guardShoppingPages(
   const pages = new Set([frameId]);
   let shop = "";
   let his = false;
+  let clicked: Promise<boolean> | undefined;
+  let bank = false;
+  listen("Page.frameNavigated", (raw, session) => {
+    if (session !== sessionId || !clicked) return;
+    const event = z
+      .object({ frame: z.object({ id: z.string(), url: z.string() }) })
+      .safeParse(raw);
+    if (event.success && event.data.frame.id === frameId)
+      bank = URL.parse(event.data.frame.url)?.origin !== shop;
+  });
   let blocked = false;
   listen("Fetch.requestPaused", (raw, session) => {
     const event = Paused.safeParse(raw);
@@ -54,30 +64,36 @@ export async function guardShoppingPages(
       return;
     }
     const { requestId, request } = event.data;
-    let allowed = false;
-    try {
-      const url = new URL(request.url);
-      if (his)
-        allowed =
-          url.protocol === "https:" ||
-          (local && ["localhost", "127.0.0.1"].includes(url.hostname));
-      else if (pages.has(event.data.frameId)) {
-        sellerOf(url.href, local);
-        shop ||= url.origin;
-        allowed = shop === url.origin;
-      } else allowed = acceptsFrame(shop, url.origin, local);
-    } catch {
-      allowed = false;
-    }
-    if (!allowed) blocked = true;
-    const action = allowed
-      ? send("Fetch.continueRequest", { requestId }, session)
-      : send(
-          "Fetch.failRequest",
-          { requestId, errorReason: "BlockedByClient" },
-          session
-        );
-    action.catch(() => {
+    const resume = async () => {
+      const url = URL.parse(request.url);
+      const top = pages.has(event.data.frameId);
+      let allowed =
+        url !== null &&
+        (url.protocol === "https:" ||
+          (local &&
+            url.protocol === "http:" &&
+            ["localhost", "127.0.0.1"].includes(url.hostname)));
+      if (top && !his && allowed && url) {
+        if (!shop) {
+          try {
+            sellerOf(url.href, local);
+            shop = url.origin;
+          } catch {
+            allowed = false;
+          }
+        }
+        if (url.origin !== shop) allowed = !!clicked && (await clicked);
+      }
+      if (!allowed) blocked = true;
+      await (allowed
+        ? send("Fetch.continueRequest", { requestId }, session)
+        : send(
+            "Fetch.failRequest",
+            { requestId, errorReason: "BlockedByClient" },
+            session
+          ));
+    };
+    void resume().catch(() => {
       blocked = true;
     });
   });
@@ -126,6 +142,13 @@ export async function guardShoppingPages(
     sessionId,
     local,
     isBlocked: () => blocked,
+    afterClick: (result: Promise<unknown>) => {
+      clicked = result.then(
+        (value) => value === true,
+        () => false
+      );
+    },
+    atBank: () => bank,
     hand: () => {
       his = true;
     },

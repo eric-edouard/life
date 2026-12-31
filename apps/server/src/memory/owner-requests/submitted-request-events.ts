@@ -84,7 +84,6 @@ export const PurchaseResult = z.strictObject({
   id: SubmittedRequestId,
   kind: z.literal("purchase-result"),
   outcome: z.enum(["paid", "bankCheck", "unknown"]),
-  order: z.string().max(40).optional(),
   schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
 });
 export type PurchaseResult = z.infer<typeof PurchaseResult>;

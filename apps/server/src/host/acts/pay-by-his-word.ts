@@ -139,11 +139,12 @@ async function runPurchase(
             (parts.some((p) => p.part === "code") && !filled.includes("code"))
           )
             return unknown;
+          await delay(500);
           await check();
           if (!mayGoOn()) return unknown;
           await checkCheckout(b, need, true);
           const receipt = async () =>
-            await readReceipt(b, need, parts).catch(() => unknown);
+            await readReceipt(b, need).catch(() => unknown);
           const end = clock().getTime() + 8000;
           while (alive() && clock().getTime() < end) {
             await delay(250);
@@ -168,8 +169,7 @@ async function runPurchase(
         if (!attempt.recorded) throw notDone("The payment could not start.");
         await recordPurchaseResult(
           ref,
-          final.outcome === "hand" ? "unknown" : final.outcome,
-          "order" in final ? final.order : undefined
+          final.outcome === "hand" ? "unknown" : final.outcome
         );
         return final;
       }

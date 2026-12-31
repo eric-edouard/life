@@ -113,8 +113,7 @@ export function recordHandOver(
 
 export function recordPurchaseResult(
   id: string,
-  outcome: PurchaseResult["outcome"],
-  order?: string
+  outcome: PurchaseResult["outcome"]
 ) {
   return inOwnerRequestsTurn(() => {
     const card = readAll().get(id);
@@ -129,7 +128,6 @@ export function recordPurchaseResult(
         id,
         kind: "purchase-result",
         outcome,
-        ...(order !== undefined ? { order } : {}),
         schemaVersion: OWNER_REQUESTS_VERSION,
       },
     ]);

@@ -152,6 +152,8 @@ export async function launchIsolatedBrowser(
         ? [
             "--no-startup-window",
             "--disable-backgrounding-occluded-windows",
+            // Without display ticks on a locked Mac, Chrome never reports frame visibility.
+            "--disable-frame-rate-limit",
             "--disable-renderer-backgrounding",
             "--window-size=520,900",
           ]
@@ -204,7 +206,7 @@ export async function launchIsolatedBrowser(
       });
     }
     const shopping =
-      options.hasWindow === true
+      options.hasWindow === true || options.localShop === true
         ? await guardShoppingPages(send, listen, options.localShop)
         : undefined;
     const deadline = clock().getTime() + EXTENSION_READY_MS;

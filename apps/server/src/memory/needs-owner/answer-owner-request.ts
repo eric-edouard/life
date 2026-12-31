@@ -718,6 +718,7 @@ export async function answerRequestForOwner(
   );
   if (
     a.note !== undefined &&
+    check.group === "agent question" &&
     check.options.some((o) => o.pays === true || o.purchaseReport !== undefined)
   )
     throw notDone("A purchase takes no words.");

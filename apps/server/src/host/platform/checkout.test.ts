@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test";
 
-import { matchesPrice, safeReceipt } from "./checkout";
+import { matchesPrice } from "./checkout";
 import { acceptsFrame, sellerOf } from "./shopping-pages";
 
 test("the total has one currency, one amount and two minor digits", () => {
   const price = { amount: 1230, currency: "EUR" };
-  for (const text of ["EUR 12.30", "12,30 €", "€12.30"])
+  for (const text of ["EUR 12.30", "12,30 €", "€12.30", "12,30\u00a0€"])
     expect(matchesPrice(text, price)).toBe(true);
   for (const text of [
     "12.30",
@@ -48,22 +48,4 @@ test("https shops only, exact payment origins and no kept sign-in in the URL", (
     "http://127.0.0.1:1234",
   ])
     expect(acceptsFrame("https://shop.example", origin)).toBe(false);
-});
-test("receipt fields never repeat card values or free page text", () => {
-  const parts = [
-    { part: "number", value: "4242424242424242" },
-    { part: "expiry", value: "09/39" },
-    { part: "holder", value: "Synthetic" },
-    { part: "code", value: "731" },
-  ] as const;
-  for (const order of ["4242-4242-4242-4242", "AB0939", "XYZ731", "Synthetic"])
-    expect(safeReceipt({ order, outcome: "paid" }, [...parts])).toEqual({
-      outcome: "paid",
-    });
-  for (const bad of [
-    { order: "too long ".repeat(20), outcome: "paid" },
-    { outcome: "refused" },
-    { outcome: "paid", text: "Synthetic" },
-  ])
-    expect(safeReceipt(bad, [...parts])).toEqual({ outcome: "unknown" });
 });
