@@ -397,6 +397,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 - An answered card keeps the page it was asked on: its words, context and draft as he saw them, his pick ticked
   ("Sent" once Life saw it go) with the other answers off, and Undo only while its chat still allows it; no Edit,
   since no network lets Life change a sent message (his ask of 7 Dec 2026).
+- A draft his own message took the place of settles by itself, in the thread and on its page (his ask of 31 Dec 2026): "You
+  answered <name>", his message where the draft was (or the way to the chat, when he wrote it in the network's app), "Your
+  message may have gone" when Life can't tell. Another card about the same person stays as it is.
 - A card about who someone is (a person, a name, a voice) has Skip in Later's place: Skip goes to the next card and
   this one waits until he says; its field asks "Who is this person?" (his ask of 7 Dec 2026).
 - A card's buttons are its options. One that needs a person, a name or a note asks for it on tap; one this build
@@ -553,8 +556,10 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   - With a chat draft waiting, in its chat and on its own page, the composer says "Message <name>" and sends his own message
     (the owner's pick of 30 Dec 2026). While he writes one the draft fades, its Send leaves and its row says "Sending
     yours removes this draft", at the same height; emptied, the draft is back as it was. A tap on a faded message
-    still opens it to edit, his own words kept. Sent, his message takes the
-    draft's place, and from the draft's page the chat opens on it. A reaction, an edit of a sent message or a draft on
+    still opens it to edit, his own words kept. From his tap on Send his message takes the
+    draft's place: the draft leaves the chat and the chat list's row as his bubble rises, however slow the send, and its card and its
+    row in Life's chat say "Your message takes its place", with no Send. When nothing went the draft is back at once, with its Send; when it may have gone it is not.
+    From the draft's page the chat opens on his message. A reaction, an edit of a sent message or a draft on
     another network stays. A mail draft's page keeps Life's field.
   - Pencil or sparkle turns that composer into the draft's editor: a dashed outline, what is being edited, ✕, and a tick or a
     sparkle in Send's place. Nothing typed or said there can go to the person. His own words wait and are back once it closes.

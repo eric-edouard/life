@@ -25,11 +25,20 @@ import SwiftUI
     private var sends: ChatSends { life.messaging.sends(target) }
 
     /// The page's drafts as he has them: never one he discarded, whatever a read under way still says. The one list the
-    /// foot, the sparkle and the "Draft ready" pill read.
+    /// foot, the sparkle and the "Draft ready" pill read. One his own message takes the place of is out from his tap.
     var openDrafts: [LifeWire.ChatPage.DraftCard] {
         page.drafts.filter {
             !life.isDraftDiscarded($0.requestForOwner, cardVersion: $0.cardVersion, options: $0.options)
+                && !sends.takesPlace(of: $0.requestForOwner)
         }
+    }
+
+    /// The drafts his message `card` takes the place of: Life withdraws each once it goes.
+    func replaced(by card: OwnerComposedMessage) -> Set<String> {
+        guard card.draft.replacesMessage == nil, card.draft.reaction == nil else { return [] }
+        return Set(
+            openDrafts.filter { $0.draft?.isNewMessage == true && $0.draft?.channel == card.draft.channel }
+                .map(\.requestForOwner))
     }
 
     /// A draft he has not dealt with: not one he is sending, nor one open in the field, nor one that came after his Stop.

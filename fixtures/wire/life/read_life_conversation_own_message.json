@@ -1,0 +1,163 @@
+{
+  "earlier": null,
+  "items": [
+    {
+      "at": "2026-11-18T10:00:00.000Z",
+      "isOpen": false,
+      "kind": "ask",
+      "later": null,
+      "ref": "dec_000000000001",
+      "requestForOwner": {
+        "said": null,
+        "since": null,
+        "about": [],
+        "agent": null,
+        "asker": "planner",
+        "at": "2026-11-18T10:00:00.000Z",
+        "blockedBy": null,
+        "cardVersion": "0000000000000001",
+        "clips": [],
+        "context": "A made-up reason to ask.",
+        "deadline": "2026-11-18T10:00:00.000Z",
+        "draft": {
+          "channel": "whatsapp",
+          "text": "Can you come Friday?",
+          "to": "Kit Moreau",
+          "chat": "155@s.whatsapp.net",
+          "recent": [
+            {
+              "at": "2026-11-18T10:00:00.000Z",
+              "sender": {
+                "kind": "person",
+                "name": "Kit Moreau",
+                "ref": "person:inf_kit"
+              },
+              "text": "Are you around this week?",
+              "timeZone": "Africa/Lagos"
+            }
+          ]
+        },
+        "goal": null,
+        "group": "agent question",
+        "isPlan": false,
+        "kind": "agent question",
+        "likelyPeople": [],
+        "links": [],
+        "onMatters": [],
+        "onSilence": "wait",
+        "ask": null,
+        "changed": null,
+        "doneSeen": null,
+        "doneSeenBy": "tap",
+        "edits": null,
+        "gathered": null,
+        "needs": [],
+        "notSent": null,
+        "options": [
+          {
+            "id": "send",
+            "label": "Send it",
+            "outgoing": true,
+            "takes": null,
+            "icon": "send",
+            "role": "send"
+          },
+          {
+            "id": "wait",
+            "label": "Wait",
+            "takes": null,
+            "role": "put-off"
+          },
+          {
+            "discards": true,
+            "id": "discard",
+            "label": "Discard",
+            "takes": null,
+            "role": "discard"
+          },
+          {
+            "icon": "drop",
+            "id": "no-reply",
+            "label": "No reply needed",
+            "role": "no-reply",
+            "takes": null
+          }
+        ],
+        "plan": null,
+        "recommended": "send",
+        "replaces": null,
+        "revised": null,
+        "revision": null,
+        "visual": null,
+        "question": "Send Kit the message?",
+        "ref": "dec_000000000001",
+        "ridesOn": {
+          "matterIds": [],
+          "matters": 0,
+          "observations": 0,
+          "pages": 0
+        },
+        "subject": null,
+        "title": "Ask Kit",
+        "confirm": [],
+        "head": {
+          "name": "Kit Moreau",
+          "network": "WhatsApp"
+        },
+        "networkIdentity": {
+          "chat": "155@s.whatsapp.net",
+          "handle": "+155",
+          "network": "WhatsApp",
+          "newest": null,
+          "openUrl": null,
+          "shownName": "Kit Moreau",
+          "party": {
+            "kind": "person",
+            "name": "Kit Moreau",
+            "ref": "person:inf_kit"
+          }
+        },
+        "lifeLinks": [],
+        "added": null,
+        "ran": null,
+        "answer": null,
+        "rate": null,
+        "sent": null,
+        "undo": null,
+        "withdrawn": {
+          "ownMessage": {
+            "at": "2026-11-18T10:00:00.000Z",
+            "isSent": true,
+            "words": ["Can’t do Friday", "Saturday?"]
+          },
+          "replacedBy": "dec_000000000002",
+          "why": "he sent a newer draft instead"
+        }
+      },
+      "state": "outdated",
+      "timeZone": "Africa/Lagos"
+    }
+  ],
+  "openQuestions": [],
+  "setupTurnedOff": [
+    "fix:signed-out/instagram",
+    "fix:broken/source/instagram",
+    "fix:signed-out/messenger",
+    "fix:broken/source/messenger",
+    "fix:signed-out/telegram",
+    "fix:broken/source/telegram",
+    "fix:signed-out/linkedin",
+    "fix:broken/source/linkedin",
+    "fix:broken/google"
+  ],
+  "mainSession": {
+    "cache": {
+      "state": "new"
+    },
+    "compacting": false,
+    "providerName": "Claude",
+    "working": false
+  },
+  "askJoinGapMs": 15000,
+  "version": "fixed"
+}

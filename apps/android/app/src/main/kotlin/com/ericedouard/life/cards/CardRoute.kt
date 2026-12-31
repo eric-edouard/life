@@ -51,6 +51,8 @@ import com.ericedouard.life.connector.OutOfReachReason
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.CardNotification
+import com.ericedouard.life.answers.Draft
+import com.ericedouard.life.answers.DraftDelivery
 import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.answers.RatingMark
@@ -64,6 +66,7 @@ import com.ericedouard.life.thread.AskedFrom
 import com.ericedouard.life.evidence.Evidence
 import com.ericedouard.life.matters.MatterPage
 import com.ericedouard.life.messaging.ChatComposer
+import com.ericedouard.life.messaging.ChatPage
 import com.ericedouard.life.messaging.ChatTarget
 import com.ericedouard.life.messaging.Chats
 import com.ericedouard.life.messaging.DraftLandingPage
@@ -209,9 +212,10 @@ class CardPage(
                 delay(Chats.RETRY_MILLIS)
             }
         }
+        val isDraftReplaced = chatPage != null && activeRef in app.chats.replacedDrafts
         val isDraftFaded = chatPage != null && ask?.isAnswerable == true && states[activeRef]?.isRunning != true && confirmedTick == null &&
             app.draftEdits.activeEdit() == null && app.draftEdits.changingRef == null &&
-            app.isRemovedByHisOwn(draftCard?.draft, chatPage.effectiveTarget)
+            (isDraftReplaced || app.isRemovedByHisOwn(draftCard?.draft, chatPage.effectiveTarget))
         PageFrame(app, "From Life", field = { if (chatPage != null && app.draftEdits.answer?.ref != activeRef) ChatComposer(
             app, chatPage, app.chats.run { list.rows + archived.rows }.firstOrNull { it.target == chatPage.effectiveTarget }, ask,
         ) else AskField(
@@ -240,7 +244,25 @@ class CardPage(
                         QuietNote("Draft discarded")
                     }
                     CardLoadPhase.AlreadyHandled -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (autoReturnTick != null) {
+                        val own = ask?.ownMessage
+                        if (own != null) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                QuietNote(ask.ownMessageLine.orEmpty())
+                                matterLine?.invoke()
+                            }
+                            // His words as they went, or the way to them.
+                            val words = own.words
+                            val draft = draftCard?.draft
+                            if (words != null && draft != null) {
+                                DraftBlock(
+                                    Draft(to = draft.to, channel = draft.channel, bubbles = words, people = draft.people, formatting = draft.formatting),
+                                    draftCard.copy(replaces = null), hisClock(),
+                                    if (own.isSent) DraftDelivery.Sent else DraftDelivery.MayHaveGone(),
+                                )
+                            } else if (chatOfDraft != null) {
+                                Pill("See full chat", primary = false) { app.pages.open(ChatPage(chatOfDraft, draftCard?.head?.name)) }
+                            }
+                        } else if (autoReturnTick != null) {
                             if (matterLine != null) {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     QuietNote(autoReturnTick)
@@ -332,6 +354,7 @@ class CardPage(
                             onCommitEdit = { app.commitDraftEdit() },
                             editsInComposer = chatPage != null,
                             isFaded = isDraftFaded,
+                            isReplaced = isDraftReplaced,
                             dictationHost = app.dictationHost,
                             partyPicture = { party ->
                                 val id = party.picture?.id

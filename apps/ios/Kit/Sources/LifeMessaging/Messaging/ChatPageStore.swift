@@ -174,6 +174,8 @@ public final class ChatPageStore {
     private var positions: [MessageRef: Int] = [:]
 
     @ObservationIgnored var reconcileSends: ([ChatMessage]) -> Void = { _ in }
+    /// A read of the page's drafts landed, asked then.
+    @ObservationIgnored var draftsRead: (Date) -> Void = { _ in }
     /// His Send still rising from the field is this message (`ChatSends.standsIn(for:)`).
     @ObservationIgnored var isRising: (ChatMessage) -> Bool = { _ in false }
     func rebuildDisplay() {
@@ -402,6 +404,7 @@ public final class ChatPageStore {
         }
         if isOpen && !showsHidden && !list.showsHiddenInLife() { capture?(page) }
         read.apply(.succeeded(page, asked))
+        draftsRead(asked)
         resume = page.resume
         replace(with: page, isTouching: isTouching(page))
         receive(page.readThrough.theirs, page.readThrough.delivered, in: chats.first)
@@ -723,6 +726,7 @@ public final class ChatPageStore {
         if isOpen && !showsHidden && !list.showsHiddenInLife() { capture?(page) }
         self.resume = page.resume ?? self.resume
         read.apply(.succeeded(page, asked))
+        draftsRead(asked)
         // His settled tap gives way to the marks just read.
         if markRun?.isRunning != true {
             marked = nil

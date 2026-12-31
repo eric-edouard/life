@@ -78,6 +78,26 @@ public final class ChatSends {
     public private(set) var outgoing: [Outgoing] = []
     /// How many he sent from here: a new one rises from the field, and nothing moves as one becomes its message.
     public private(set) var launched = 0
+    /// The drafts each message of his takes the place of, by the message's id (`takesPlace(of:)`).
+    private struct InPlace {
+        let drafts: Set<String>
+        /// Nothing went: they are back until he tries again.
+        private(set) var isBack = false
+        /// When Life answered that it went, or may have.
+        private(set) var answered: Date?
+
+        mutating func goes() { (isBack, answered) = (false, nil) }
+        mutating func went(at now: Date) { (isBack, answered) = (false, now) }
+        mutating func didNotGo() { (isBack, answered) = (true, nil) }
+    }
+    private var inPlaceOf: [UUID: InPlace] = [:] {
+        didSet { replacedChanged() }
+    }
+    /// The drafts a message of his took the place of (`takesPlace(of:)`), by ref.
+    var replaced: Set<String> {
+        inPlaceOf.values.reduce(into: []) { if !$1.isBack { $0.formUnion($1.drafts) } }
+    }
+    @ObservationIgnored var replacedChanged: @MainActor () -> Void = {}
     /// Each draft card sending or sent, by its ref, until the page shows each of its messages.
     public private(set) var activeDrafts: [String: ActiveDraftSend] = [:]
     /// Edits waiting for the page to show their new words.
@@ -327,21 +347,21 @@ public final class ChatSends {
     /// Whether a Send is on its way: a failed one's Try again waits for it.
     public var isGoing: Bool { outgoing.contains { $0.phase == .going } }
 
-    /// Whether a new message of his on its way removes `draft` (`ComposerStore.removes`): the draft stays faded until it
-    /// goes, its Send never back meanwhile.
-    public func removes(_ draft: RequestForOwner.Draft) -> Bool {
-        guard draft.isNewMessage else { return false }
-        return outgoing.contains { one in
-            if case .ended = one.phase { return false }
-            let mine = one.card.draft
-            return mine.channel == draft.channel && mine.replacesMessage == nil && mine.reaction == nil
-        }
+    /// Whether a message of his took the place of draft `ref`: from his tap until a read of the page begun after Life
+    /// answered it, whose list is then the truth. It shows again at once when nothing went.
+    public func takesPlace(of ref: String) -> Bool { replaced.contains(ref) }
+
+    /// A read of the page asked at `asked` landed: it lists what his answered messages left open.
+    func readPage(asked: Date) {
+        guard !inPlaceOf.isEmpty else { return }
+        inPlaceOf = inPlaceOf.filter { $0.value.answered.map { $0 >= asked } ?? true }
     }
 
-    /// Submit now or hold behind the active send.
-    public func send(_ card: OwnerComposedMessage, id: UUID = UUID()) async {
+    /// Submit now or hold behind the active send. `drafts`: the ones it takes the place of, by ref.
+    public func send(_ card: OwnerComposedMessage, over drafts: Set<String> = [], id: UUID = UUID()) async {
         refusal = nil
         if let message = card.editedMessage { await edit(message, card); return }
+        if !drafts.isEmpty { inPlaceOf[id] = InPlace(drafts: drafts) }
         outgoing.append(Outgoing(id: id, card: card, sentAt: now(), phase: .held))
         launched += 1
         rising.insert(id)
@@ -357,10 +377,11 @@ public final class ChatSends {
     }
 
     /// Retry only on his tap, using the remainder after a partial send.
-    public func tryAgain(_ id: UUID) async {
+    public func tryAgain(_ id: UUID, over drafts: Set<String> = []) async {
         guard let one = outgoing.first(where: { $0.id == id }), case .ended(let failure) = one.phase,
             failure.canTryAgain, !isGoing
         else { return }
+        if !drafts.isEmpty { inPlaceOf[id] = InPlace(drafts: drafts) }
         // Some went: from here it is the rest alone, on its own card, whatever becomes of this try.
         if let stopped = failure.stopped, let remainder = stopped.remainder,
             let at = outgoing.firstIndex(where: { $0.id == id })
@@ -378,6 +399,7 @@ public final class ChatSends {
         outgoing.removeAll { one in
             if case .ended(let failure) = one.phase { one.id == id && !failure.mayHaveHappened } else { false }
         }
+        if inPlaceOf[id]?.isBack == true { inPlaceOf[id] = nil }
     }
 
     /// Fence double taps per card. An outgoing answer
@@ -463,6 +485,7 @@ public final class ChatSends {
         let held = outgoing.filter { $0.phase == .held }
         guard !held.isEmpty else { return }
         outgoing.removeAll { $0.phase == .held }
+        for one in held { inPlaceOf[one.id] = nil }
         giveBack(held.map(\.card.returned))
     }
 
@@ -606,6 +629,7 @@ public final class ChatSends {
     private func go(_ id: UUID) async {
         guard let at = outgoing.firstIndex(where: { $0.id == id }) else { return }
         outgoing[at].phase = .going
+        inPlaceOf[id]?.goes()
         let answer: ChatAnswer
         if let ref = outgoing[at].ref, !isLapsed(outgoing[at]) {
             answer = .card(
@@ -634,6 +658,7 @@ public final class ChatSends {
             outgoing[at].ref = ref
             if DraftDelivery(state) == .sent {
                 outgoing[at].phase = .sent
+                inPlaceOf[id]?.went(at: now())
                 dropShown()
                 if let next = outgoing.first(where: { $0.phase == .held }) { await go(next.id) }
             } else {
@@ -643,6 +668,12 @@ public final class ChatSends {
                         ActionFailure(reason: "It wasn’t confirmed", retry: .no, mayHaveHappened: true)
                     }
                 outgoing[at].phase = .ended(failure)
+                // Anything that went, or may have, withdrew them in Life.
+                if DraftDelivery(.failed(failure, steps: state.steps)) == .notSent {
+                    inPlaceOf[id]?.didNotGo()
+                } else {
+                    inPlaceOf[id]?.went(at: now())
+                }
                 dropShown()
                 rose()
                 stopHolding()
@@ -655,6 +686,7 @@ public final class ChatSends {
         let back = [outgoing[at]] + outgoing.filter { $0.phase == .held && $0.id != outgoing[at].id }
         let ids = Set(back.map(\.id))
         outgoing.removeAll { ids.contains($0.id) }
+        for id in ids { inPlaceOf[id] = nil }
         giveBack(back.map(\.card.returned))
     }
 }

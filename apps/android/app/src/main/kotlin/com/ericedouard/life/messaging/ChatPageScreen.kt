@@ -166,7 +166,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
     val gone by app.discards.gone.collectAsState()
     val answerStates by app.store.answers.states.collectAsState()
     val unsureSends by app.store.answers.unsureSends.collectAsState()
-    val openDrafts = remember(model.drafts, gone) { DraftReply.openDrafts(model.drafts, gone) }
+    val openDrafts = remember(model.drafts, gone, sends.replaced) { DraftReply.openDrafts(model.drafts, gone, sends.replaced) }
     val pageTarget = remember(activeTarget) { activeTarget.toPageTarget() }
     val newestMsg = model.messages.lastOrNull()
     val activeEntry = pageTarget?.let { DraftReply.findEntry(app.thread.entries, sends.draftAskID, it, newestMsg, sends.endedAsks) }

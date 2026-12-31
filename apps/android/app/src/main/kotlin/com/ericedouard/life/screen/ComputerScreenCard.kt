@@ -94,9 +94,10 @@ fun computerScreenFinish(
     // Closed in a shape this app can't read: never told as solved.
     val closed = ask.closed ?: return ComputerScreenFinish.Elsewhere
     val answer = closed.answer
-    val withdrawn = closed.withdrawn
+    val withdrawn = closed.withdrawn?.takeIf { it.ownMessage == null }
     return when {
         // A read may bring his own Done before its call ends.
+        closed.withdrawn?.ownMessage != null -> ComputerScreenFinish.Elsewhere
         answer != null -> if (saidHere && launch.doneOptionId in answer.options) ComputerScreenFinish.Done(launch.doneLabel) else ComputerScreenFinish.Elsewhere
         withdrawn?.replacedBy != null -> ComputerScreenFinish.Elsewhere
         withdrawn != null -> ComputerScreenFinish.Solved(withdrawn.why?.trim()?.takeIf { it.isNotEmpty() })

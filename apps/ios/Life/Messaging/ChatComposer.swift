@@ -463,8 +463,14 @@ struct ChatComposer: View {
         guard let card = card(isTranslated: isTranslated) else { return }
         sentInto = into
         slot.attachments.forEach { $0.keepPicture() }
+        // On a draft's own page that card is read, the chat's drafts maybe not.
+        let own = ask?.requestForOwner.flatMap { open in
+            open.draft.map { composers.removes($0, in: target) } == true ? open.ref : nil
+        }
+        let drafts = reply.replaced(by: card).union(own.map { [$0] } ?? [])
         composers[target].clear()
-        Task { await sends.send(card) }
+        // At once: the drafts leave in the frame his bubble rises.
+        Task.immediate { await sends.send(card, over: drafts) }
         guard ask != nil else { return }
         // Where it goes, fails or waits for Try again.
         isFocused = false

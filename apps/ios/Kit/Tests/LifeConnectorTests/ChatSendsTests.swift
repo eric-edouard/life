@@ -114,19 +114,64 @@ private typealias Flag = Box<Bool>
     #expect(sends.outgoing.isEmpty)
 }
 
-/// A draft his message removes stays aside until the message goes: back with its Send only if it did not.
-@Test @MainActor func aDraftStaysAsideWhileTheMessageThatRemovesItGoes() async {
+/// Regression case `own-message-over-draft`: a draft his own message takes the place of is out from his tap, held or
+/// going, and after it went until a page read begun since; one that came after his tap never was.
+@Test @MainActor func aDraftIsOutFromTheTapOnHisOwnMessage() async throws {
+    let entry = Entry()
+    let clock = Box(Date(timeIntervalSince1970: 100))
+    let sends = sends(entry, now: { clock.value })
+    let first = Task { await sends.send(card("On my way"), over: ["dec_draft"]) }
+    while entry.asked.isEmpty { await Task.yield() }
+    #expect(sends.takesPlace(of: "dec_draft"))
+    #expect(!sends.takesPlace(of: "dec_later"))
+    await sends.send(card("Five minutes"), over: ["dec_later"])
+    #expect(sends.takesPlace(of: "dec_later"), "held behind the one going")
+    // A read that lands while it goes still lists the draft: it changes nothing.
+    sends.readPage(asked: Date(timeIntervalSince1970: 101))
+    #expect(sends.takesPlace(of: "dec_draft"))
+    clock.value = Date(timeIntervalSince1970: 110)
+    await entry.end(.answered(ref: "dec_1", try sent()))
+    sends.shown(byCards: ["dec_1": 1])
+    sends.readPage(asked: Date(timeIntervalSince1970: 109))
+    #expect(sends.takesPlace(of: "dec_draft"), "asked before Life answered")
+    sends.readPage(asked: Date(timeIntervalSince1970: 111))
+    #expect(!sends.takesPlace(of: "dec_draft"), "Life's own list is the truth from here")
+    #expect(sends.takesPlace(of: "dec_later"))
+    await entry.end(.outOfReach)
+    await first.value
+    #expect(!sends.takesPlace(of: "dec_later"), "its words are back in the field")
+}
+
+/// The same: nothing went, so the draft is back at once, and out again on Try again.
+@Test @MainActor func aDraftIsBackWhenHisOwnMessageDidNotGo() async throws {
     let entry = Entry()
     let sends = sends(entry)
-    let draft = RequestForOwner.Draft(to: "Ben", channel: "whatsapp", words: ["Friday works"])
-    #expect(!sends.removes(draft))
-    let going = Task { await sends.send(card("On my way")) }
-    while entry.asked.isEmpty { await Task.yield() }
-    #expect(sends.removes(draft))
-    #expect(!sends.removes(RequestForOwner.Draft(to: "Ben", channel: "imessage", words: ["Friday works"])))
+    let going = Task { await sends.send(card("On my way"), over: ["dec_draft"]) }
     await entry.end(.answered(ref: "dec_1", notSent()))
     await going.value
-    #expect(!sends.removes(draft))
+    #expect(!sends.takesPlace(of: "dec_draft"))
+    let id = try #require(sends.outgoing.first?.id)
+    let again = Task { await sends.tryAgain(id, over: ["dec_draft"]) }
+    while entry.asked.count < 2 { await Task.yield() }
+    #expect(sends.takesPlace(of: "dec_draft"))
+    await entry.end(.answered(ref: "dec_1", notSent()))
+    await again.value
+    #expect(!sends.takesPlace(of: "dec_draft"))
+    sends.delete(id)
+    #expect(!sends.takesPlace(of: "dec_draft"))
+}
+
+/// The same: some of it went, or may have, so Life withdrew the draft and its Send never comes back.
+@Test(arguments: [true, false]) @MainActor func aDraftStaysOutWhenHisOwnMessageMayHaveGone(isPartly: Bool) async throws {
+    let entry = Entry()
+    let sends = sends(entry)
+    let going = Task { await sends.send(card("On my way", "Five minutes"), over: ["dec_draft"]) }
+    var failure = ActionFailure(reason: "It wasn’t confirmed", retry: isPartly ? .allowed : .no, mayHaveHappened: !isPartly)
+    if isPartly { failure.stopped = try result("answer_request_for_owner_stopped").stopped }
+    let end: ActionState<ActionProof> = .failed(failure, steps: [])
+    await entry.end(.answered(ref: "dec_1", end))
+    await going.value
+    #expect(sends.takesPlace(of: "dec_draft"))
 }
 
 @Test @MainActor func aSendThatDoesNotGoGivesEveryHeldOneBackInOrder() async {

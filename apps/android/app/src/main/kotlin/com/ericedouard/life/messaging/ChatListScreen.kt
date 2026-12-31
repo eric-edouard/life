@@ -178,7 +178,9 @@ internal fun ChatListScreen(
                         // Opaque: what the swipe does stands under it.
                         Box(Modifier.fillMaxWidth().background(Brand.current.page)) {
                             ChatRowView(
-                                row, rowTime, isMuted, row.typingLine(app.chats.typingIn(row)), row.target?.let { app.chats.notSaved(it) }?.words,
+                                // Out from his tap on Send of a message that takes its place, as in its chat.
+                                if (row.draft?.requestForOwner in app.chats.replacedDrafts) row.copy(draft = null) else row,
+                                rowTime, isMuted, row.typingLine(app.chats.typingIn(row)), row.target?.let { app.chats.notSaved(it) }?.words,
                                 app.chats.pictures, openMenu = { isMenuOpen = true },
                             ) { row.target?.let { app.pages.open(ChatPage(it, row.name)) } }
                             ChatMarksMenu(
