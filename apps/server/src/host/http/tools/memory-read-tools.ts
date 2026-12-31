@@ -309,6 +309,7 @@ async function readOwnerRequestFetch(
     closedCardOf(d, {
       access: readAccessStatuses(),
       offers: new Map(),
+      ownMessages: new Map(),
       people: await readPeople(),
     })
   );

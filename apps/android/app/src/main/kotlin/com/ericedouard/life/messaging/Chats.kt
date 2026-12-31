@@ -114,6 +114,11 @@ class Chats(
     /** Message-only `msg:` opens (#5134) keyed by `around` ref so distinct iMessage links never collide on empty `ChatTarget()`. */
     private val messagePages = mutableMapOf<String, ChatPageModel>()
     private val chatSends = mutableMapOf<ChatTarget, ChatSends>()
+
+    /** The drafts a message of his took the place of (`ChatSends.replaced`), over every chat: the chat list's row and the
+     * request's row in the thread read it with no chat opened. */
+    var replacedDrafts by mutableStateOf<Set<String>>(emptySet())
+        private set
     /** Per-chat composer state kept in memory only, dropped on unpair/pairing change. */
     val composers = ComposerStore<ThreadFile>()
     private var prefetchJob: Job? = null
@@ -298,7 +303,10 @@ class Chats(
 
     private fun newPageModel(target: ChatTarget) =
         ChatPageModel(api, target, showsHiddenInLife = showsHiddenInLife, hiddenEpoch = hiddenEpoch) { media.dropChat(chatTempKey(it)) }
-            .also { it.vaultCapture = { vaultSession?.capture() } }
+            .also { page ->
+                page.vaultCapture = { vaultSession?.capture() }
+                page.onDraftsRead = { chatSends[page.effectiveTarget]?.readPage(it) }
+            }
 
     fun page(target: ChatTarget, around: String? = null): ChatPageModel {
         if (target.chat == null && target.person == null) {
@@ -314,6 +322,7 @@ class Chats(
                 pages -= it.target
                 chatSends -= it.target
             }
+        readReplacedDrafts()
         return page
     }
 
@@ -354,7 +363,13 @@ class Chats(
             },
             isLifeReachable = { !isOutOfReach() },
             sameSecond = { ref -> ChatComposerRules.sameSecondOf(ref, heldPage(target)?.messages.orEmpty()) },
-        )
+        ).also { sends ->
+            sends.onReplaced = ::readReplacedDrafts
+        }
+    }
+
+    private fun readReplacedDrafts() {
+        replacedDrafts = chatSends.values.flatMapTo(mutableSetOf()) { it.replaced }
     }
 
     internal fun isHeldInMemory(target: ChatTarget): Boolean = target in pages
@@ -665,6 +680,7 @@ class Chats(
         messagePages.clear()
         chatSends.values.forEach(ChatSends::stopHolding)
         chatSends.clear()
+        replacedDrafts = emptySet()
         composers.startOver()
         typing.clear()
         refused.clear()

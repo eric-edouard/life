@@ -68,7 +68,7 @@ signing, publishing, or stopped once that job has died), and in plain words what
 An iPhone whose build is in Life's TestFlight receipts (`testflight.json`) is sent to TestFlight instead: iOS refuses this page over a
 TestFlight copy before any download, whatever the version or signature. Moving such a phone to this page means deleting Life there, with its pairing and unsent recordings.
 An open copy loads itself again when the Mac serves a newer page. Added to the Home Screen, it can notify him of each new build (`ota-push.ts`, web push, see
-`SECURITY.md`). Every phone build resolves `REQUIRED_HOST_PR` (`scripts/release/ota-host.ts` — raise it to the PR's own number in the same PR that breaks older hosts) to its first-parent squash commit and stamps that sha into `build.json`; the standalone OTA server reads `/Applications/Life.app/Contents/Info.plist` and checks git ancestry.
+`docs/SECURITY.md`). Every phone build resolves `REQUIRED_HOST_PR` (`scripts/release/ota-host.ts` — raise it to the PR's own number in the same PR that breaks older hosts) to its first-parent squash commit and stamps that sha into `build.json`; the standalone OTA server reads `/Applications/Life.app/Contents/Info.plist` and checks git ancestry.
 The publisher keeps the newest build for each distinct pending host requirement and the last compatible build together.
 The page, downloads and notifications use the newest compatible build as the Mac catches up. If none qualifies,
 the page holds the main install button and notifications wait. A phone update recommendation leaves the paired
@@ -468,7 +468,7 @@ installer that a Windows runner has not installed and driven end to end (the own
 Life's T3 patches stay Life's own and are not offered upstream (the owner's decision of 19 Dec 2026). To move the pin:
 
 1. Read the upstream diff for new defaults, outbound hosts, wire types and storage changes. A new host needs its
-   `SECURITY.md` "What leaves the Mac" line in the same PR.
+   `docs/SECURITY.md` "What leaves the Mac" line in the same PR.
 2. Rebase each patch in order on the new revision in a T3 checkout and regenerate the files in
    `scripts/packaging/embedded-t3-patches/`.
 3. In `scripts/packaging/embedded-t3-pin.json`, update `production`'s commit, source and lockfile digests and each

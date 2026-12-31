@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { appendFileSync, rmSync } from "node:fs";
 
 import { DAY } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
@@ -309,4 +309,123 @@ test("closed-card-keeps-outcome: a closed card carries what his answer added, ne
   const voided = JSON.stringify(await thread());
   expect(voided).toContain('"outdated"');
   expect(voided).toContain('"added":null');
+});
+
+/** When he sent it: a minute before its send ended. */
+const HIS_SEND = new Date(Date.now() - 60_000).toISOString();
+
+/** A made-up message he typed himself into the card's chat, and how its send ended. */
+const typedInto = (
+  id: string,
+  end: { eventId: string } | { error: string }
+) => {
+  const line = {
+    at: new Date().toISOString(),
+    id,
+    schemaVersion: OWNER_REQUESTS_VERSION,
+  } as const;
+  const lines = [
+    {
+      ...line,
+      asker: "owner",
+      context: "",
+      deadline: new Date(Date.now() + 3_600_000).toISOString(),
+      draft: {
+        bubbles: ["Can’t do Friday", "Saturday?"],
+        channel: "whatsapp",
+        chat: "155@s.whatsapp.net",
+        styleDigest: "none",
+        to: "Kit Moreau",
+      },
+      kind: "asked",
+      onSilence: "drop",
+      options: OPTIONS,
+      origin: "typed",
+      question: "Send it?",
+      recommended: "send",
+      title: "Your message",
+    },
+    {
+      ...line,
+      at: HIS_SEND,
+      kind: "answered",
+      options: ["send"],
+      via: "connector",
+    },
+    { ...line, ...end, kind: "error" in end ? "send-failed" : "sent" },
+  ];
+  appendFileSync(
+    OWNER_REQUESTS,
+    lines.map((l) => `${JSON.stringify(l)}\n`).join("")
+  );
+};
+
+test("own-message-over-draft: a draft his own message took the place of says so on his apps alone, with his words until he deletes them", async () => {
+  const expectOwn = async (ownMessage: object) => {
+    const { items } = await thread({ isHisPhone: true });
+    expect(items).toMatchObject([
+      { requestForOwner: { withdrawn: { ownMessage } } },
+    ]);
+  };
+  const instead = async (own: string, end: Parameters<typeof typedInto>[1]) => {
+    rmSync(OWNER_REQUESTS, { force: true });
+    const id = await card("whatsapp", "Ask Kit");
+    typedInto(own, end);
+    appendJsonl(OWNER_REQUESTS, Withdrawn, [
+      withdrawnOf(id, new Date(), "he sent a newer draft instead", {
+        replacedBy: own,
+      }),
+    ]);
+  };
+  const words = ["Can’t do Friday", "Saturday?"];
+  await instead("dec_00000000a001", { eventId: "$own1" });
+  await expectOwn({ isSent: true, words });
+  expectWire(
+    "read_life_conversation_own_message",
+    await thread({ isHisPhone: true }),
+    true
+  );
+  // Any other reader learns nothing of what he typed.
+  expect(JSON.stringify(await thread())).not.toContain("ownMessage");
+  expect(JSON.stringify(await thread())).not.toContain(words[0]);
+
+  const unsure = "dec_00000000a002";
+  await instead(unsure, { error: "may have gone: no answer from WhatsApp" });
+  await expectOwn({ isSent: false, words });
+  const corrections = await import("../../memory/corrections/corrections");
+  const real = corrections.deletionsNow();
+  const gone = spyOn(corrections, "deletionsNow").mockReturnValue({
+    ...real,
+    refs: new Set([unsure]),
+  });
+  await expectOwn({ words: null });
+  gone.mockRestore();
+  // It landed after all and he deleted it: Life never had its id, so any deletion since hides the words.
+  const since = spyOn(corrections, "hasDeletedSince").mockReturnValue(true);
+  await expectOwn({ isSent: false, words: null });
+  expect(since).toHaveBeenCalledWith(new Date(HIS_SEND));
+  since.mockReturnValue(false);
+  await expectOwn({ isSent: false, words });
+  since.mockRestore();
+
+  // Written in the network's own app: Life knows when, and has no words to show here.
+  rmSync(OWNER_REQUESTS, { force: true });
+  const answered = await card("whatsapp", "Ask Kit");
+  const at = new Date().toISOString();
+  appendJsonl(OWNER_REQUESTS, Withdrawn, [
+    withdrawnOf(answered, new Date(), "he answered in the chat himself", {
+      answeredInChatAt: at,
+    }),
+  ]);
+  await expectOwn({ at, isSent: true, words: null });
+  // A newer draft of an agent's is no message of his.
+  rmSync(OWNER_REQUESTS, { force: true });
+  const old = await card("whatsapp", "Ask Kit");
+  const newer = await card("imessage", "Ask Kit again");
+  appendJsonl(OWNER_REQUESTS, Withdrawn, [
+    withdrawnOf(old, new Date(), "a newer draft", { replacedBy: newer }),
+  ]);
+  expect(JSON.stringify(await thread({ isHisPhone: true }))).not.toContain(
+    "ownMessage"
+  );
 });

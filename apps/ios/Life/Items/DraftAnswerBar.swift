@@ -62,10 +62,15 @@ struct DraftAnswerBar: View {
     var isEditing = false
     /// The pencil or the sparkle, while the field does what it says: filled.
     var open: DraftBarState.Control?
-    /// He writes a message of his own, which takes this draft's place: the row says so where its answers stood.
-    var isFaded = false
+    /// A message of his own takes this draft's place: the row says so where its answers stood.
+    var aside: Aside?
 
-    static let removedByYours = "Sending yours removes this draft"
+    enum Aside: String {
+        /// He writes it.
+        case removedByYours = "Sending yours removes this draft"
+        /// It is on its way, or went.
+        case replaced = "Your message takes its place"
+    }
 
     struct BlockedBy: Equatable {
         let by: String
@@ -80,17 +85,17 @@ struct DraftAnswerBar: View {
 
     var body: some View {
         answersView
-            .heldOutOfSight(isFaded)
+            .heldOutOfSight(aside != nil)
             .overlay(alignment: .topTrailing) {
-                if isFaded {
-                    Text(Self.removedByYours).font(.line).foregroundStyle(Palette.muted)
+                if let aside {
+                    Text(aside.rawValue).font(.line).foregroundStyle(Palette.muted)
                         .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
                         .frame(minHeight: Metrics.tapTarget - 2 * DraftPill.margin)
                         .accessibilityIdentifier(AID.draftFaded(ref))
                         .appears(Motion.fade)
                 }
             }
-            .motion(Motion.standard, value: isFaded)
+            .motion(Motion.standard, value: aside)
     }
 
     private var answersView: some View {

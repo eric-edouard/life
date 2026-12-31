@@ -551,7 +551,8 @@ public final class ThreadRequests {
 
     /// Agents' questions and drafts in the thread at their own time: open requests wait inline, and once answered/sent
     /// they collapse in place into persistent receipt rows so the owner never loses track of what happened.
-    /// Resolves to one live revision per chain; drops superseded, withdrawn, broken-setup, and discarded cards.
+    /// Resolves to one live revision per chain; drops superseded, withdrawn, broken-setup, and discarded cards,
+    /// never a draft his own message took the place of: it settles as answered.
     public func threadRows(isDiscarded: (RequestForOwner) -> Bool) -> [RequestThreadItem] {
         var seen = Set<String>()
         let candidates = knownCards
@@ -567,9 +568,10 @@ public final class ThreadRequests {
                 else { return nil }
                 return item
             }
-            guard item.closed?.withdrawn == nil,
-                item.state == .settled || item.state == .later
-                    || item.state == .underWay || item.state == .waitingOnSomeone
+            guard
+                item.ownMessage != nil
+                    || (item.closed?.withdrawn == nil
+                        && [.settled, .later, .underWay, .waitingOnSomeone].contains(item.state))
             else { return nil }
             let source = item.asked ?? item.requestForOwner
             guard source?.isBrokenSetup != true, source?.group != .voice else { return nil }

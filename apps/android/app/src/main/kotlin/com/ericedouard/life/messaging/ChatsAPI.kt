@@ -161,7 +161,7 @@ const val PICTURES_AT_ONCE = 64
     }
 
     /** A message Life drafted for this chat, waiting on him. */
-    @Serializable data class Draft(val preview: String)
+    @Serializable data class Draft(val preview: String, val requestForOwner: String)
 
     /** Someone's reaction to a message of his, newer than `last`. */
     @Serializable data class Reaction(val at: WireInstant, val key: String, val senderName: String? = null, val onMessage: String)

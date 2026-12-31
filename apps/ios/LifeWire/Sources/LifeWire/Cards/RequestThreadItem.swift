@@ -25,6 +25,15 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
         public struct Withdrawn: Decodable, Sendable, Equatable {
             public let why: String?
             public let replacedBy: String?
+            /// His own message in the chat took the draft's place.
+            public let ownMessage: OwnMessage?
+        }
+        public struct OwnMessage: Decodable, Sendable, Equatable {
+            public let at: Date
+            /// False: it may have gone.
+            public let isSent: Bool
+            /// Its bubbles; nil when Life has none to show (written in the network's app, deleted, a file alone).
+            public let words: [String]?
         }
         /// That it was sent, and when.
         public struct Sent: Decodable, Sendable, Equatable {
@@ -127,6 +136,19 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
             ?? (isOpen ? (try? c.decodeIfPresent(PushIDOnly.self, forKey: .requestForOwner))?.pushId : nil)
         closed = isOpen ? nil : try? c.decodeIfPresent(Closed.self, forKey: .requestForOwner)
         asked = isOpen ? nil : try? c.decodeIfPresent(RequestForOwner.self, forKey: .requestForOwner)
+        // He dealt with it himself: settled like a draft he sent, never out of date.
+        if ownMessage?.isSent == true { state = .settled }
+    }
+
+    /// His own message that took the place of its draft.
+    public var ownMessage: Closed.OwnMessage? { closed?.withdrawn?.ownMessage }
+
+    /// "You answered Ben", or that his own message may have gone; nil when no message of his took its place.
+    public var ownMessageLine: String? {
+        guard let ownMessage else { return nil }
+        guard ownMessage.isSent else { return "Your message may have gone" }
+        let name = (asked?.head?.name ?? asked?.draft?.to)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return name.isEmpty ? "You answered" : "You answered \(name)"
     }
 
     /// How it stands once closed, in the words Life's record says over a reply to it (`lineOf`, `reply-about.ts`); nil
@@ -134,6 +156,7 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
     public var replyLine: String? {
         guard let closed else { return nil }
         if closed.sent != nil { return "Sent" }
+        if ownMessage != nil { return "Answered" }
         if closed.withdrawn != nil || state == .outdated { return "No longer needed" }
         guard let answer = closed.answer, asked?.doneSeen?.state != .seen else { return "Done" }
         let isDiscarded = closed.options?.contains { $0.discards == true && answer.options.contains($0.id) } == true
@@ -199,11 +222,12 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
     }
 
     /// The newest card standing in for `ref`: each `replacedBy` or `remainderOf` child, followed while `ask` knows it.
+    /// One his own message took the place of stands for itself.
     public static func latestRef(
         from ref: String, ask: (String) -> Self?, remainderChild: (String) -> String? = { _ in nil }
     ) -> String {
         var (current, seen) = (ref, Set([ref]))
-        while let item = ask(current),
+        while let item = ask(current), item.ownMessage == nil,
             let next = item.closed?.withdrawn?.replacedBy ?? item.requestForOwner?.replacedBy
                 ?? remainderChild(current),
             seen.insert(next).inserted, ask(next) != nil

@@ -413,6 +413,9 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func writeComputerClipboard(_ write: ComputerScreen.ClipboardWrite) async throws {
         try await computer.writeClipboard(write)
     }
+    func fillCard(_ write: ComputerScreen.CardWrite) async throws -> Set<ComputerScreen.CardPart.Kind> {
+        try await computer.fillCard(write)
+    }
     static var noOnePassword: VaultOnePassword.Status {
         VaultOnePassword.Status(connected: false, opFound: false, opSupported: false)
     }

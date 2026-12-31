@@ -2,7 +2,7 @@
 title: "AI accounts and models"
 description: "Routes model calls to the owner's chosen AI provider, enforces spending and usage limits, and handles provider failures."
 code:
-  - SECURITY.md
+  - docs/SECURITY.md
   - apps/server/src/agent-service/runtimes/t3/t3-provider-setup.ts
   - apps/server/src/agent-service/runtimes/t3/t3-runtime.ts
   - apps/server/src/agent-service/wakes/wake-due.ts

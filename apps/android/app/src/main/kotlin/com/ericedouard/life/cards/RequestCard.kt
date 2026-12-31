@@ -159,6 +159,8 @@ fun RequestCard(
     editsInComposer: Boolean = false,
     /** He writes a message of his own, which takes this draft's place: its answers give way to that. */
     isFaded: Boolean = false,
+    /** His own message is on its way, or went, in the draft's place. */
+    isReplaced: Boolean = false,
 ) {
     val brand = Brand.current
     val card = ask.card
@@ -486,7 +488,7 @@ fun RequestCard(
             return@Column
         }
         if (isFaded) {
-            RemovedByYours()
+            RemovedByYours(isReplaced)
             return@Column
         }
         val changing = card.changeUnderWay(state, given)

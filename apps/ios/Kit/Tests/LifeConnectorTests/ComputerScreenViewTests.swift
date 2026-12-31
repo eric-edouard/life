@@ -25,12 +25,25 @@ final class FakeComputer: Sendable {
         var clipboardRead: Result<ComputerScreen.ClipboardContent, MCPError> = .success(.init(kind: .empty))
         var clipboardWrites: [ComputerScreen.ClipboardWrite] = []
         var clipboardWriteError: MCPError?
+        var cardWrites: [ComputerScreen.CardWrite] = []
+        /// Answers for the next card writes, one each.
+        var cardAnswers: [Result<Set<ComputerScreen.CardPart.Kind>, MCPError>] = []
     }
     private let state = Mutex(State())
 
     var batches: [[String: any Sendable]] { state.withLock { $0.batches } }
     func resetBatches() { state.withLock { $0.batches = [] } }
     func failViews(_ failures: [MCPError?]) { state.withLock { $0.viewFailures = failures } }
+    var cardWrites: [ComputerScreen.CardWrite] { state.withLock { $0.cardWrites } }
+    func answerCards(_ answers: [Result<Set<ComputerScreen.CardPart.Kind>, MCPError>]) {
+        state.withLock { $0.cardAnswers = answers }
+    }
+    func fillCard(_ write: ComputerScreen.CardWrite) async throws -> Set<ComputerScreen.CardPart.Kind> {
+        try state.withLock { state in
+            state.cardWrites.append(write)
+            return state.cardAnswers.removeFirst()
+        }.get()
+    }
     var clipboardWrites: [ComputerScreen.ClipboardWrite] { state.withLock { $0.clipboardWrites } }
     func setClipboardRead(_ result: Result<ComputerScreen.ClipboardContent, MCPError>) {
         state.withLock { $0.clipboardRead = result }
@@ -566,6 +579,23 @@ private func picture(_ seq: UInt32, isKey: Bool = false) -> ComputerScreen.Heard
         #expect(await look.view.copyFromComputer() == .failed("Your computer is locked."))
         // Clipboard errors never end the live video stream.
         #expect(look.view.phase == .live)
+    }
+
+    @Test func fillsACardOnlyWhereAPageIsInHisHands() async throws {
+        let look = Look()
+        #expect(await look.view.fillCard([], isTapped: false) != .filled([]))
+        try await look.live()
+        #expect(!look.view.canFillCard)
+        look.computer.say(.fillsCard)
+        await look.until { look.view.canFillCard }
+        look.computer.answerCards([.success([.number]), .failure(.refused("Your computer is locked."))])
+        let number = ComputerScreen.CardPart(part: .number, value: "4242424242424242")
+        #expect(await look.view.fillCard([number], isTapped: true) == .filled([.number]))
+        #expect(look.computer.cardWrites == [.init(view: "view-1", parts: [number], isTapped: true)])
+        #expect(await look.view.fillCard([number], isTapped: false) == .failed("Your computer is locked."))
+        #expect(look.view.phase == .live)
+        await look.view.close()
+        #expect(!look.view.canFillCard)
     }
 
     @Test func readComputerClipboardSendsViewAsQueryItemOnActualURLRequest() async throws {
