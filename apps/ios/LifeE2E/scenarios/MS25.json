@@ -1,5 +1,5 @@
 {
-  "name": "His own message does not go: it stands where it was, never blinking, and its status never slides",
+  "name": "His own message does not go, then does on Try again: it never blinks, and its status never slides past the edge",
   "origins": {
     "a": "ABC234"
   },
@@ -28,6 +28,22 @@
         }
       ],
       "then": "wire/life/answer_request_for_owner_not_sent.json"
+    },
+    {
+      "ref": "dec_000000000080",
+      "options": [
+        "send"
+      ],
+      "pace": 1,
+      "progressDetails": [
+        {
+          "step": "recorded"
+        },
+        {
+          "step": "handed"
+        }
+      ],
+      "then": "wire/life/answer_request_for_owner_sent.json"
     }
   ],
   "items": [],

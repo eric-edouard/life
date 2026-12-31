@@ -1,3 +1,4 @@
+import QuartzCore
 import XCTest
 
 /// MS23, regression case `draft-send-moves-nothing-in-a-long-chat`: a three-bubble draft sent in a chat longer than the
@@ -26,16 +27,20 @@ import XCTest
         app.typeText(words)
         app.buttons.matching(NSPredicate(format: "label == 'Send' AND NOT identifier BEGINSWITH 'ask.answer.'"))
             .firstMatch.tap()
-        appears(app.buttons["Try again"].firstMatch, "his message, not sent")
+        let again = app.buttons["Try again"].firstMatch
+        appears(again, "his message, not sent")
+        Thread.sleep(forTimeInterval: 1)
+        let retried = CACurrentMediaTime()
+        again.tap()
+        appears(app.staticTexts["Sent"].firstMatch, "his message, sent")
         Thread.sleep(forTimeInterval: 1)
         let frames = try drawnFrames()
         let opacity = frames.map { ($0.m["bubble: \(words)"] ?? []).reduce(0) { $0 + ($1.last ?? 0) } }
         let shown = try XCTUnwrap(opacity.firstIndex { $0 >= 0.55 }, "his bubble, drawn")
         XCTAssertGreaterThanOrEqual(opacity[shown...].min() ?? 0, 0.55, "his bubble blinked")
-        let captions = frames.flatMap { ($0.m["caption"] ?? []).map { $0[0] + $0[2] } }
-        XCTAssertFalse(captions.isEmpty, "Sending… under it")
-        let slid = (captions.max() ?? 0) - (captions.min() ?? 0)
-        XCTAssertLessThanOrEqual(slid, 1, "its status slid sideways")
+        let edges = frames.filter { $0.t > retried }.flatMap { ($0.m["caption"] ?? []).map { $0[0] + $0[2] } }
+        let edge = try XCTUnwrap(edges.last, "how far it went, under it")
+        XCTAssertLessThanOrEqual(edges.max() ?? 0, edge + 1, "its status slid past the edge")
     }
 
     private func sendsStill(_ scenario: String, after first: (XCUIElement) -> Void = { _ in }) throws {

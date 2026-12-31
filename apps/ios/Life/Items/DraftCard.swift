@@ -146,7 +146,6 @@ struct DraftCard: View {
                 .appears(Motion.fade)
             } else {
                 answerBar(draft, state: state)
-                    .heldOutOfSight(rested != nil)
                     .overlay(alignment: .top) {
                         // Right under its last message, as the page's own caption.
                         if let rested {
@@ -370,7 +369,7 @@ struct DraftCard: View {
             // Only his edit open here: one left in a chat never dims this card's Send on its card or matter page. One on
             // its way holds Send everywhere: what goes is what Life has.
             isEditing: inField != nil || isSavingEdit, open: inField.map { $0.isByHand ? .edit : .change },
-            isFaded: isFaded)
+            isFaded: isFaded, isRested: rested != nil)
     }
 
     /// Who wrote before his Send could go, where he can't see the chat: he sends anyway, or Life updates the draft. Send

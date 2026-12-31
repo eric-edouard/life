@@ -64,6 +64,9 @@ struct DraftAnswerBar: View {
     var open: DraftBarState.Control?
     /// He writes a message of his own, which takes this draft's place: the row says so where its answers stood.
     var isFaded = false
+    /// Every message of it shows: the row only keeps its room. Hidden here, not from outside, which would draw a new bar
+    /// that no longer knows what stood in it.
+    var isRested = false
 
     /// What stood when he tapped Send: it keeps its room while that answer runs and once it landed.
     @State private var stood: Stood?
@@ -92,7 +95,7 @@ struct DraftAnswerBar: View {
 
     var body: some View {
         answersView
-            .heldOutOfSight(isFaded)
+            .heldOutOfSight(isFaded || isRested)
             .overlay(alignment: .topTrailing) {
                 if isFaded {
                     Text(Self.removedByYours).font(.line).foregroundStyle(Palette.muted)
