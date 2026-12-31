@@ -513,7 +513,10 @@ parallel warm jobs (`warm-mac`, `warm-windows-t3`, `warm-windows-pkg`), each che
 `production`'s tip, unsigned and with no secret, on the release jobs' own toolchains, from a cold start so no folder
 grows:
 
-- `warm-mac` (`macos-26`, `mac-slot-main`) saves `~/Library/Caches/app.life.build` as `release-mac-build-<commit>`.
+- `warm-mac` (`macos-26`, `mac-slot-main`) saves `~/Library/Caches/app.life.build` as
+  `release-mac-build-<hash of its inputs>-<UTC day>`. `plan-mac` looks that key up on Linux first, so a Mac builds it
+  only when an input changed and once a day, which also picks up a runner image with a new compiler. Its parts are keyed
+  on the compiler and SDK, not on the runner's own macOS, so a release retried on the other Mac image uses them too.
 - `warm-windows-t3` (`ubuntu-24.04`) saves the staged Windows
   T3 as `release-windows-t3-<hash>`.
 - `warm-windows-pkg` (`windows-latest`) saves `~/.dotnet/tools` (`vpk`), `dist/synapse-windows`,
@@ -521,17 +524,17 @@ grows:
   `dist/windows-cache/downloads`, so pinned downloads are always freshly fetched and hashed).
 
 `prune` runs after all three (`if: always()`) and keeps only the newest entry of each prefix on `refs/heads/main` (the
-repository's caches sit near GitHub's 10 GB cap). The release restores the Mac build cache and Windows package cache of
-its own commit/inputs, else the newest earlier `release-*` entry, before any signing keychain exists; `app.ts`,
+repository's caches sit near GitHub's 10 GB cap). The release restores the newest Mac build cache, and the Windows
+package cache of its own inputs, else the newest earlier one, before any signing keychain exists; `app.ts`,
 `windows-synapse.ts` and `windows-bridges.ts` rebuild any entry whose pin or inputs changed, and every pinned download
 is hashed again before use (`apps/server/src/core/pinned.ts`). On an exact Windows T3 hit `stage` is skipped. Each run's
-summary says hit, earlier tip or miss (the owner's "bounded cache" choice, 21 Dec 2026; parallel warming and Windows
+summary says what it restored (the owner's "bounded cache" choice, 21 Dec 2026; parallel warming and Windows
 package cache approved 28 Dec 2026).
 
 Residual risk: GitHub scopes caches by branch, not by workflow, and a key, once written, is never replaced. Any job
-running on `main` (where main may be red) could write a `release-*` key first, for example for a commit production is
-about to reach, or any newer `release-mac-build-` or `release-windows-pkg-` key at all, which the release's prefix
-fallback takes whenever its own commit has none (and which pushes the real key out of the prune). Downloaded pins are
+running on `main` (where main may be red) could write a `release-*` key first, or any newer `release-mac-build-` or
+`release-windows-pkg-` key at all, which the release's prefix fallback takes (and which pushes the real key out of the
+prune). A Mac entry serves every promotion until the next one is saved, usually a day. Downloaded pins are
 re-hashed, but built intermediates (the T3 build, git, the bridges, Synapse, `vpk` and the Windows screen target) and
 the Windows T3, whose record only checks itself, are trusted as restored, then packaged or signed. Whoever can push to
 main can already change what a later promotion builds; this widens that to code that was never promoted. To rule a

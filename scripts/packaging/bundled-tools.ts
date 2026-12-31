@@ -59,6 +59,18 @@ const MACOS_TARGET = {
   MACOSX_DEPLOYMENT_TARGET: MACOS_MINIMUM,
 };
 
+/**
+ * The C compiler and macOS SDK a build uses, for its cache key. Never `cc --version` whole: its `Target:` line names the
+ * build machine's own macOS, so a release retried on GitHub's other Mac image found none of its builds.
+ */
+const macCompiler = async (env?: Record<string, string | undefined>) => {
+  const [compiler, sdk] = await Promise.all([
+    execOk(["cc", "--version"], { env }),
+    execOk(["xcrun", "--sdk", "macosx", "--show-sdk-build-version"], { env }),
+  ]);
+  return [compiler.split("\n", 1)[0], sdk.trim()];
+};
+
 /** Throws when the program `file` needs a newer macOS than `maximum`, or does not say which it needs. */
 async function checkMacOSMinimum(file: string, maximum = MACOS_MINIMUM) {
   // One per chip in a universal file; `LC_VERSION_MIN_MACOSX` is how programs built for macOS 10.13 and older say it.
@@ -128,11 +140,11 @@ const GIT_MAKE = [
 ];
 
 /**
- * git's install, built from its pinned source once per source, make line, macOS target, chip and compiler, and kept in `cache`
+ * git's install, built from its pinned source once per source, make line, macOS target, chip, compiler and SDK, and kept in `cache`
  * (unsigned: a build signs its own copy). It lands whole or not at all.
  */
 async function builtGit(cache: string) {
-  const compiler = await execOk(["cc", "--version"]);
+  const compiler = await macCompiler();
   const key = digest(
     "sha256",
     JSON.stringify([
@@ -291,12 +303,7 @@ const MAC_BRIDGES: BridgeTarget = {
   key: async () => [
     MACOS_TARGET,
     process.arch,
-    ...(
-      await Promise.all([
-        execOk(["go", "version"]),
-        execOk(["cc", "--version"]),
-      ])
-    ).map((version) => version.trim()),
+    ...(await Promise.all([execOk(["go", "version"]), macCompiler()])),
   ],
   tools: () =>
     Promise.resolve({ env: { ...process.env, ...MACOS_TARGET }, go: "go" }),
@@ -384,11 +391,11 @@ const GOG_GO_BUILD = [
   `-ldflags=-s -w -X github.com/openclaw/gogcli/internal/cmd.version=v${GOG_VERSION}`,
 ];
 
-/** gog, from its pinned source, into `tools/bin`: its own release needs macOS 15. Built once per source, flags, macOS target, chip, Go and C compiler, as the bridges are. */
+/** gog, from its pinned source, into `tools/bin`: its own release needs macOS 15. Built once per source, flags, macOS target, chip, Go, C compiler and SDK, as the bridges are. */
 export async function bundleGog(tools: string, cache: string, sign: Sign) {
   const compilers = await Promise.all([
     execOk(["go", "version"]),
-    execOk(["cc", "--version"]),
+    macCompiler(),
   ]);
   const key = digest(
     "sha256",
@@ -445,7 +452,7 @@ const SYNAPSE_LIBRARY = "synapse/synapse_rust.abi3.so";
 
 /**
  * Synapse's wheel, unpacked in a folder of its own name, built from its pinned source with pinned tools (its crates are
- * checked against the source's own `Cargo.lock`) once per pin, build line, macOS target and C compiler, and kept in
+ * checked against the source's own `Cargo.lock`) once per pin, build line, macOS target, C compiler and SDK, and kept in
  * `cache` (unsigned). The tools go with the build: only the wheel is kept. It builds in the system's temporary folder: cargo
  * reads a `.cargo/config.toml` in every folder above the source, so under a home folder it would read that person's.
  */
@@ -460,7 +467,7 @@ async function builtSynapse(cache: string) {
       [SYNAPSE_SOURCE, MATURIN, ...RUST_PARTS],
       SYNAPSE_BUILD,
       env,
-      await execOk(["cc", "--version"], { env }),
+      await macCompiler(env),
     ]),
     16
   );

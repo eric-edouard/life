@@ -1,4 +1,4 @@
-# The release build cache works on both Mac images, and is rebuilt only when its inputs change [REVIEWING]
+# The release build cache works on both Mac images, and is rebuilt only when its inputs change [IMPLEMENTING]
 
 Created: 2026-12-31
 Branch: t3/release-cache-any-mac
@@ -47,7 +47,7 @@ A promoted version reaches the owner's Mac sooner. On 30 and 31 Dec 2026 the sig
 ## Checks
 
 - Compiler: the signing logs show Xcode 26.3 (17C529) and clang-1700.6.4.2 on both images. The probe (run 52928259005)
-  shows SDK 25C58 on `macos-26`; its `macos-15` half waits for a machine and must agree before this lands.
+  shows SDK 25C58 on both, and `Target:` darwin24.6.0 against darwin25.6.0.
 - Libraries: git's makefile reads Darwin's version and may pick Homebrew's libiconv from Darwin 24 on, so both kinds of
   build were read with `otool -L` as shipped: 1.8.3 (built cold on `macos-15`, run 52832538379) and 1.8.4
   (its cache built on `macos-26`, run 52850587057). git, gog, the six bridges and Synapse link only `/usr/lib` and `/System`. Every build already has to run on

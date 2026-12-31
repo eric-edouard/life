@@ -393,8 +393,40 @@ describe("release-cache-boundary", () => {
     const windowsPkgKey =
       "release-windows-pkg-$" +
       "{{ hashFiles('scripts/packaging/synapse-windows.patch', 'scripts/packaging/windows-synapse.ts', 'apps/server/src/core/pinned.ts', 'apps/server/src/sources/shared/networks.ts', 'scripts/packaging/bundled-tools.ts', 'scripts/packaging/windows-bridges.ts', 'apps/windows-screen/Cargo.lock', 'apps/windows-screen/Cargo.toml', 'apps/windows-screen/src/**', 'scripts/packaging/windows.ts') }}";
-    expect(macKeys).toContain("sha=$(git rev-parse HEAD)");
-    expect(macKeys).toContain("release-mac-build-$sha");
+    // Regression case: release-cache-any-mac (31 Dec 2026): keyed on the commit, every promotion rebuilt the same cache
+    // for 30 minutes on a Mac the signing run was waiting for. The day refreshes it when a runner image changes.
+    expect(macKeys).toMatch(
+      /^echo "mac=release-mac-build-\$\{\{ hashFiles\([^)]+\) \}\}-\$\(date -u \+%F\)" >> "\$GITHUB_OUTPUT"$/mu
+    );
+    for (const input of [
+      ".github/workflows/release-cache.yml",
+      "apps/server/src/core/pinned.ts",
+      "apps/server/src/sources/shared/networks.ts",
+      "scripts/packaging/app.ts",
+      "scripts/packaging/browser-cft.ts",
+      "scripts/packaging/bundled-tools.ts",
+      "scripts/packaging/catalyst.ts",
+      "scripts/packaging/embedded-t3-build.ts",
+      "scripts/packaging/embedded-t3-patches/**",
+      "scripts/packaging/embedded-t3-pin.json",
+      "scripts/packaging/embedded-t3-pin.ts",
+    ]) {
+      expect(macKeys).toContain(`'${input}'`);
+    }
+    // The Linux lookup asks for exactly what the Mac saves.
+    const lookup = parsed.jobs["plan-mac"].steps;
+    expect(lookup.find((s) => s.id === "keys")?.run).toBe(macKeys);
+    const macSaved = parsed.jobs["warm-mac"].steps.find(
+      (s) => s.id === "mac-saved"
+    );
+    expect(lookup.find((s) => s.id === "mac-saved")?.with).toStrictEqual(
+      macSaved?.with
+    );
+    expect(macSaved?.with).toStrictEqual({
+      key: "$" + "{{ steps.keys.outputs.mac }}",
+      "lookup-only": true,
+      path: "~/Library/Caches/app.life.build",
+    });
     expect(windowsT3Keys).toContain(windowsT3Key);
     expect(releaseWorkflow).toContain(windowsT3Key);
     expect(windowsPkgKeys).toContain(windowsPkgKey);
@@ -440,9 +472,9 @@ describe("release-cache-boundary", () => {
     );
     expect(restore).toBeGreaterThan(0);
     expect(restore).toBeLessThan(keychain);
-    expect(release.steps[restore]?.with?.key).toBe(
-      "release-mac-build-$" + "{{ github.sha }}"
-    );
+    expect(
+      z.string().parse(release.steps[restore]?.with?.["restore-keys"]).trim()
+    ).toBe("release-mac-build-");
     const winRestore = windows.steps.findIndex(
       (s) => s.id === "windows-pkg-cache"
     );
@@ -569,7 +601,7 @@ describe("release-cache-boundary", () => {
   });
 
   // Regression case: release-cache-mac-gate (29 Dec 2026): on v1.6.0, warm-mac ran on macos-26 concurrently with
-  // release.yml on the same production SHA. plan-mac gates warm-mac on Linux without checkout or write permissions.
+  // release.yml on the same production SHA. plan-mac gates warm-mac on Linux without write permissions.
   it("plan-mac gates warm-mac on active/succeeded release tag runs and fails open on API errors", async () => {
     const planMac = parsed.jobs["plan-mac"];
     expect(planMac["runs-on"]).toBe("ubuntu-24.04");
@@ -577,11 +609,24 @@ describe("release-cache-boundary", () => {
       actions: "read",
       contents: "read",
     });
+    // It reads production alone, to hash it, and runs none of it.
     expect(
-      planMac.steps.some((s) =>
-        stepUses(s.uses).startsWith("actions/checkout@")
-      )
-    ).toBe(false);
+      planMac.steps
+        .filter((s) => stepUses(s.uses).startsWith("actions/checkout@"))
+        .map((s) => s.with)
+    ).toStrictEqual([{ "persist-credentials": false, ref: "production" }]);
+    expect(planMac.steps.map((s) => s.id)).toStrictEqual([
+      undefined,
+      "keys",
+      "mac-saved",
+      "decide",
+    ]);
+    // Only an exact hit skips the Mac: a miss or a failed lookup leaves it to `decide`.
+    expect(planMac.outputs.run_mac).toBe(
+      "$" +
+        "{{ steps.mac-saved.outputs.cache-hit != 'true' && steps.decide.outputs.run_mac }}"
+    );
+    expect(warmer).toMatch(/id: mac-saved\n +continue-on-error: true/u);
     expect(parsed.jobs["warm-mac"].needs).toStrictEqual(["plan-mac"]);
     expect(parsed.jobs["warm-mac"].if).toContain(
       "needs.plan-mac.outputs.run_mac == 'true'"

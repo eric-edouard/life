@@ -1,6 +1,5 @@
 # The release's build cache: production's tip built unsigned, with no secret, on the release jobs' own toolchains, saved
-# under keys carrying that commit or its packaging inputs so release.yml restores the intermediates of exactly what it
-# ships. Only production's code runs here, never main's; main hosts the workflow only because a tag run can read only
+# under keys carrying its packaging inputs so release.yml restores intermediates it can use. Only production's code runs here, never main's; main hosts the workflow only because a tag run can read only
 # main's caches. A restored pinned download is hashed again before use (`apps/server/src/core/pinned.ts`); the residual
 # risk is in docs/releasing.md.
 name: Warm the release build cache
@@ -22,7 +21,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Fast Linux gate: skip warming Mac when release.yml already covers production's SHA (tag or Option B -rc.*).
+  # Fast Linux gate, so no Mac starts for nothing: skip warming when today's cache of the same inputs is saved, or when
+  # release.yml already covers production's SHA (tag or Option B -rc.*). The day in the key is the refresh: a new runner
+  # image can change the compiler with no input of ours changed.
   plan-mac:
     name: Check whether Mac release cache needs warming
     if: github.ref == 'refs/heads/main'
@@ -32,8 +33,24 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      run_mac: ${{ steps.decide.outputs.run_mac }}
+      run_mac: ${{ steps.mac-saved.outputs.cache-hit != 'true' && steps.decide.outputs.run_mac }}
     steps:
+      # Only read, for the hash: none of its code runs here.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: production
+          persist-credentials: false
+      - id: keys
+        run: |
+          echo "mac=release-mac-build-${{ hashFiles('.github/workflows/release-cache.yml', 'apps/server/src/core/pinned.ts', 'apps/server/src/sources/shared/networks.ts', 'scripts/packaging/app.ts', 'scripts/packaging/browser-cft.ts', 'scripts/packaging/bundled-tools.ts', 'scripts/packaging/catalyst.ts', 'scripts/packaging/embedded-t3-build.ts', 'scripts/packaging/embedded-t3-patches/**', 'scripts/packaging/embedded-t3-pin.json', 'scripts/packaging/embedded-t3-pin.ts') }}-$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      # A lookup that fails counts as a miss.
+      - id: mac-saved
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Caches/app.life.build
+          key: ${{ steps.keys.outputs.mac }}
+          lookup-only: true
       - id: decide
         name: Check release.yml runs on production SHA
         env:
@@ -95,8 +112,7 @@ jobs:
           persist-credentials: false
       - id: keys
         run: |
-          sha=$(git rev-parse HEAD)
-          echo "mac=release-mac-build-$sha" >> "$GITHUB_OUTPUT"
+          echo "mac=release-mac-build-${{ hashFiles('.github/workflows/release-cache.yml', 'apps/server/src/core/pinned.ts', 'apps/server/src/sources/shared/networks.ts', 'scripts/packaging/app.ts', 'scripts/packaging/browser-cft.ts', 'scripts/packaging/bundled-tools.ts', 'scripts/packaging/catalyst.ts', 'scripts/packaging/embedded-t3-build.ts', 'scripts/packaging/embedded-t3-patches/**', 'scripts/packaging/embedded-t3-pin.json', 'scripts/packaging/embedded-t3-pin.ts') }}-$(date -u +%F)" >> "$GITHUB_OUTPUT"
       - id: mac-saved
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
