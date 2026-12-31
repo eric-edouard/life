@@ -25,6 +25,9 @@
   /* The computer's load: working hard, then overloaded. Never "needs you": that is --flag. */
   --warn: light-dark(#b45f06, #f5a742);
   --critical: light-dark(#c4261a, #ff5f4a);
+  /* Each live voice's own colour, in both themes: its wave and its marks in Settings (`host/live-voice/setup.ts`). */
+  --live-voice-openai: #0285ff;
+  --live-voice-gemini: #8ab4f8;
   /* Text on a filled button. */
   --on: light-dark(#f3f4f5, #000000);
   /* On track for native iOS switches: warm slate so the white thumb stays legible in both themes. */

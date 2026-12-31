@@ -1,3 +1,4 @@
+import { realTime } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import type {
@@ -335,7 +336,7 @@ export abstract class LiveVoiceSession {
   }
 
   protected nowMs(): number {
-    return this.timings.now?.() ?? Date.now();
+    return this.timings.now?.() ?? realTime();
   }
 
   /** No tick until a moment after `fromMs`. */

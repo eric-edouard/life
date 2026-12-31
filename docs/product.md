@@ -324,27 +324,29 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   follow-up came stays above it, and what it says next comes under it, including on reload; the one activity line is under
   his newest message still open. New words fade in from left to right, and that line comes in after them the same way. Longer work can
   include brief public updates about its scope and findings. An unsuccessful read can say what failed to load.
-- When a `live_voice` plugin is enabled, the Life thread's composer shows a voice key in Send's slot while the field is
+- Once he added a key for ChatGPT or Gemini (Settings, Pendant, **Live voice**), the Life thread's composer shows a voice key in Send's slot while the field is
   empty (morphing into Send when text is entered, with a voice key appearing left of the microphone; hidden while
   dictating, editing a draft, or outside Life's thread). Starting a conversation shows a live voice bar with the words
-  as they are said, audio level, the plugin's settings (a gear), mute, and end. The words rest on their last line: new
+  as they are said, audio level, the Live voice settings (a gear), mute, and end. The words rest on their last line: new
   ones fade in after those that stand, which never move back, the first lines fade away at the top, and his words give
   way to Life's. The bar says "Connecting" until the voice can hear him, and "Reconnecting" once the connection to his
   computer is lost: the microphone stays open and the conversation goes on by itself when it is back, for five minutes at
   most. When he says he is done, the voice says goodbye, two soft falling notes say it is closed, and the bar goes: he hears it
-  with the phone in his pocket. In it, typed words go into the conversation, and files go as an ordinary
+  with the phone in his pocket. Words he says over that goodbye ("oh wait") keep the conversation going; a cough doesn't. In it, typed words go into the conversation, and files go as an ordinary
   message. It is one conversation with the Life chat: a question carries the screen in front of him, what lands in the
   chat meanwhile can be asked about aloud, and what the voice answers without asking Life shows as his words, its
   answer and one quiet line, "Answered by the voice" (`voiceExchange`). Asking Life to switch to voice starts it (`start_live_voice`, `startsLiveVoice: true` on the answer and its
   notification tap), once an ask. Asked through the pendant ("Hey Life, let's talk"), it starts on the phone whose app is in
   front, never on the Mac app; while that phone's microphone hears him, what the pendant hears goes to no other ask, and
   it is the pendant's again as soon as the conversation ends or the phone can't listen. A voice changed meanwhile is heard
-  from the next conversation. Settings includes a **Plugins** area listing each installed plugin with its icon and a manifest-driven
-  page (switch, voice picker with samples for `live_voice` plugins, and custom fields). The picker holds every voice of the provider:
+  from the next conversation. The Live voice page says who he talks with (ChatGPT, Gemini or Off), the voice, language, speed
+  and soft ticks of the one he chose, and its keys: adding one checks it with its company first, and the first of a company
+  picks its voice. A key is typed there and never shown again. The voice picker, with samples, holds every voice of the provider:
   the language first ("Any language" for those that speak them all), then women or men, pitch and place, each row titled
   by how the voice sounds. A plugin's approval card shows its own tile, "Add Gemini Live?", its one line and what it
-  receives, does and reaches in plain rows; in the chat it is one row, "New plugin". With no `live_voice` plugin
-  enabled, none of the voice UI or tool appears.
+  receives, does and reaches in plain rows; in the chat it is one row, "New plugin". Settings includes a **Plugins** area
+  listing each installed plugin with its icon and a manifest-driven page (switch and custom fields). With no key, or with Off
+  chosen, no voice key, bar or tool appears.
 - While any of Life's workers runs a turn (never the main session's own), the top pill (the model and effort) grows a
   second row, smaller and muted, and is exactly as tall as the buttons beside it: up to three small rings, then the one
   agent's step (else its title), or "N agents working", cut at its end. Nothing about agents stands over the composer. A

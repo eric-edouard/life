@@ -76,6 +76,8 @@ const RESERVED = [".test", ".example", ".invalid", ".localhost"];
 const NOT_CALLED: Record<string, string> = {
   "android.googleapis.com":
     "Google's published Android Key Attestation root list, cited in apps/web-relay/android-attest.ts; the roots are pinned offline and nothing is fetched at runtime",
+  "aistudio.google.com":
+    "where he makes a Google key for live voice, linked from Settings → Live voice and opened by his tap; Life sends nothing to it",
   "api.porkbun.com":
     "the web relay's CAA records, written from its own machine on Fly (apps/web-relay/dns.ts), never from a Mac",
   "apps.apple.com": "a bank app's App Store page, opened by his tap",
@@ -107,6 +109,8 @@ const NOT_CALLED: Record<string, string> = {
   "developers.openai.com": "a price's source, cited",
   "openai.com": "a price's source, cited",
   "platform.claude.com": "a price's source, cited",
+  "platform.openai.com":
+    "where he makes an OpenAI key for live voice, linked from Settings → Live voice and opened by his tap; Life sends nothing to it",
   "play.google.com": "a bank app's Google Play page, opened by his tap",
   "schemas.android.com":
     "the Android XML namespace in a vector drawable, written by scripts/gen/draw-life-l.ts; never fetched",

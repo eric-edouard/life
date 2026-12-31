@@ -21,7 +21,7 @@ import type {
   LiveVoiceIO,
   LiveVoiceSessionParams,
 } from "../live-voice/contract";
-import { readLiveVoiceNow } from "../live-voice/setup";
+import { LIVE_VOICE_PROVIDERS, readLiveVoiceNow } from "../live-voice/setup";
 import { isLiveVoiceRunning } from "../status/live-voice-running";
 import type { Admitted } from "./auth";
 import {
@@ -315,7 +315,10 @@ describe("live-voice routes and conversation manager", () => {
     const infoRes = await macApp.request("/live-voice");
     expect(infoRes.status).toBe(200);
     expect(await infoRes.json()).toEqual({
-      appearance: { accent: "#0285FF", symbol: "wave" },
+      appearance: {
+        accent: LIVE_VOICE_PROVIDERS.openai.accent,
+        symbol: "wave",
+      },
       id: "openai",
       name: "ChatGPT Live",
     });

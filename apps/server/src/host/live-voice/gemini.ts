@@ -240,6 +240,12 @@ export class GeminiLiveSession extends LiveVoiceSession {
       if (handle.length > 0) this.resumptionHandle = handle;
     }
     if ("goAway" in message) this.renews();
+    // His words come only once he stopped: until then this alone says he is speaking.
+    if (isRecord(message.voiceActivity)) {
+      if (message.voiceActivity.type === "ACTIVITY_START") {
+        this.goodbyeSpokenOver();
+      } else this.goodbyeSpeechStopped();
+    }
     this.tellUsage(message.usageMetadata);
     if (
       isRecord(message.toolCall) &&
@@ -282,9 +288,6 @@ export class GeminiLiveSession extends LiveVoiceSession {
     if (content.interrupted === true) {
       this.endTurn();
       this.cutPlayback();
-      // Google tells that he cut in, never that he stopped.
-      this.goodbyeSpokenOver();
-      this.goodbyeSpeechStopped();
     }
     const heard = isRecord(content.inputTranscription)
       ? textOf(content.inputTranscription.text)

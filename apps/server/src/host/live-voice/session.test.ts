@@ -131,12 +131,13 @@ const SAYS_GOODBYE: Record<Provider, unknown[]> = {
   ],
 };
 
-const CUTS_IN: Record<Provider, unknown[]> = {
-  gemini: [{ serverContent: { interrupted: true } }],
-  openai: [
-    { type: "input_audio_buffer.speech_started" },
-    { type: "input_audio_buffer.speech_stopped" },
-  ],
+const STARTS_SPEAKING: Record<Provider, unknown> = {
+  gemini: { voiceActivity: { type: "ACTIVITY_START" } },
+  openai: { type: "input_audio_buffer.speech_started" },
+};
+const STOPS_SPEAKING: Record<Provider, unknown> = {
+  gemini: { voiceActivity: { type: "ACTIVITY_END" } },
+  openai: { type: "input_audio_buffer.speech_stopped" },
 };
 
 const SAYS_WAIT: Record<Provider, unknown[]> = {
@@ -165,10 +166,10 @@ describe.each(PROVIDERS)("a %s conversation", (provider) => {
     const live = opened(provider);
     await live.session.start();
     await live.says(...SAYS_GOODBYE[provider]);
-    await live.says(...CUTS_IN[provider]);
-    // His words come later than the hang-up would have.
-    await Bun.sleep(60);
-    await live.says(...SAYS_WAIT[provider]);
+    await live.says(STARTS_SPEAKING[provider]);
+    // He speaks far longer than the hang-up would have waited, and his words come only once he stopped.
+    await Bun.sleep(200);
+    await live.says(STOPS_SPEAKING[provider], ...SAYS_WAIT[provider]);
     await Bun.sleep(200);
     expect(live.ended()).toEqual([]);
     // A second goodbye still ends it.
@@ -181,7 +182,7 @@ describe.each(PROVIDERS)("a %s conversation", (provider) => {
     const live = opened(provider);
     await live.session.start();
     await live.says(...SAYS_GOODBYE[provider]);
-    await live.says(...CUTS_IN[provider]);
+    await live.says(STARTS_SPEAKING[provider], STOPS_SPEAKING[provider]);
     expect(live.ended()).toEqual([]);
     await Bun.sleep(200);
     expect(live.ended()).toEqual([{ kind: "ended", reason: "goodbye" }]);
