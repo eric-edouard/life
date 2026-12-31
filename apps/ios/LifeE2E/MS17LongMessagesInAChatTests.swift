@@ -72,6 +72,8 @@ import XCTest
             app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Chat settings")).firstMatch
         appears(settings, "their page, with the chat's settings")
         for _ in 0..<4 where !settings.isHittable { app.swipeUp() }
+        // A tap on a page still gliding only stops it.
+        comesToRest(settings)
         settings.tap()
         appears(text("Show hidden messages"), "the chat's info")
     }
