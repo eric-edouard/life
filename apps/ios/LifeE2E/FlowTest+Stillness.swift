@@ -70,7 +70,8 @@ extension FlowTest {
             let tops = names.map { frame.m[$0] ?? [] }
             let shown = tops.compactMap { $0.first?[1] }
             guard tops.contains(where: { $0.count > 1 }) || shown != shown.sorted() else { continue }
-            return XCTFail("at \(frame.t): \(zip(names, tops).map { "\($0) \($1)" }.joined(separator: "\n"))")
+            XCTFail("at \(frame.t): \(zip(names, tops).map { "\($0) \($1)" }.joined(separator: "\n"))")
+            return
         }
     }
 

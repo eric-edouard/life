@@ -427,14 +427,14 @@ export function withSendsShowing(
       const same = left.findIndex(({ texts }) =>
         texts.some((t) => t.trim() === words)
       );
-      if (same < 0 && by === undefined) {
+      if (same === -1 && by === undefined) {
         continue;
       }
       // One of its own whose words the network changed is still one part fewer to show.
       const [part] = left.splice(Math.max(same, 0), 1);
       files -= m.files.length;
       sentBy.set(key, card);
-      if (same >= 0 && part && part.translation !== "") {
+      if (same !== -1 && part && part.translation !== "") {
         sentTranslations.set(messageRefOf(source, m.id), part);
       }
     }
