@@ -1,11 +1,4 @@
-import {
-  unlinkSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { unlinkSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
@@ -69,6 +62,7 @@ import {
   readParkedState,
   writeActiveHostLease,
   writeMoveGate,
+  makeMoveStaging,
 } from "./move-lease";
 import type { MoveReceipt } from "./move-receipt";
 import { writeMoveReceipt } from "./move-receipt";
@@ -409,7 +403,7 @@ export async function restoreFromMove(
     voiceSnap,
   } = await verifyRestoreAccess(options, hostId, repository, install, deps);
 
-  const restoreTmp = mkdtempSync(join(tmpdir(), "life-move-restore-"));
+  const restoreTmp = makeMoveStaging("restore", machineDir);
   let swap: MoveSwapHandle | undefined;
   let shouldDispose = true;
   let restoredLifeFiles = 0;
@@ -418,6 +412,7 @@ export async function restoreFromMove(
   // Nothing about the handoff may stop the restore.
   const handoff = await unpackMoveHandoffFromRepo({
     env: resticEnv,
+    machineDir,
     resticBin,
     runExec,
   }).catch((error: unknown): ReadHandoff => {

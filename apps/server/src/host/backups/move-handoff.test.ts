@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import type { MacRequest, RelayAnswer } from "@life/web-relay/wire";
 
@@ -144,10 +144,13 @@ describe("encrypted move-only handoff (relay transfer + OAuth + OpenRouter key)"
     expect(Object.keys(payload.oauth?.refresh ?? {})).toEqual(["hash-claude"]);
 
     // Fake restic round-trip for snapshotMoveHandoff -> unpackMoveHandoffFromRepo.
+    const machineDir = makeTemp("life-handoff-machine-");
+    const unpackedIn: string[] = [];
     const fakeExec: typeof exec = (cmd) => {
       const op = cmd[1];
       if (op === "backup") {
         const stagingDir = cmd.at(-1) ?? "";
+        unpackedIn.push(stagingDir);
         cpSync(stagingDir, join(repoStore, "snap-handoff-1"), {
           recursive: true,
         });
@@ -181,6 +184,7 @@ describe("encrypted move-only handoff (relay transfer + OAuth + OpenRouter key)"
       }
       if (op === "restore") {
         const target = cmd[cmd.indexOf("--target") + 1] ?? "";
+        unpackedIn.push(target);
         cpSync(
           join(repoStore, "snap-handoff-1"),
           join(target, "tmp", "handoff"),
@@ -205,6 +209,7 @@ describe("encrypted move-only handoff (relay transfer + OAuth + OpenRouter key)"
 
     const snapId = await snapshotMoveHandoff({
       env: { RESTIC_PASSWORD: "k", RESTIC_REPOSITORY: repoStore },
+      machineDir,
       payload,
       resticBin: "restic",
       runExec: fakeExec,
@@ -213,6 +218,7 @@ describe("encrypted move-only handoff (relay transfer + OAuth + OpenRouter key)"
 
     const unpacked = await unpackMoveHandoffFromRepo({
       env: { RESTIC_PASSWORD: "k", RESTIC_REPOSITORY: repoStore },
+      machineDir,
       resticBin: "restic",
       runExec: fakeExec,
     });
@@ -220,6 +226,11 @@ describe("encrypted move-only handoff (relay transfer + OAuth + OpenRouter key)"
       throw new Error("expected unpacked handoff payload");
     }
     expect(unpacked.payload).toEqual(payload);
+    // Sign-ins: in Life's own folder, never the system's temporary one, where a crash would leave them readable.
+    expect(unpackedIn.map((dir) => dirname(dir))).toEqual([
+      join(machineDir, "move-staging"),
+      join(machineDir, "move-staging"),
+    ]);
 
     // Destination host already has its own signing key and paired phone.
     writePrivate(

@@ -2,12 +2,10 @@ import { randomBytes } from "node:crypto";
 import {
   chmodSync,
   existsSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { MacRequest, RelayAnswer } from "@life/web-relay/wire";
@@ -50,6 +48,7 @@ import {
   MoveOAuthHandoff,
 } from "../connector/oauth-store";
 import { readOnePasswordConnection } from "../site-sign-in/one-password-vault";
+import { makeMoveStaging } from "./move-lease";
 import type { HandoffPart } from "./move-receipt";
 import { MoveUsed } from "./move-receipt";
 
@@ -301,19 +300,21 @@ export function collectMoveHandoff({
   };
 }
 
-/** Stages `payload` in a private temporary directory, snapshots it into restic, and removes the temp dir in `finally`. */
+/** Stages `payload` in a private folder of Life's own, snapshots it into restic, and removes the temp dir in `finally`. */
 export async function snapshotMoveHandoff({
   env,
+  machineDir,
   payload,
   resticBin,
   runExec,
 }: {
   env: Record<string, string | undefined>;
+  machineDir?: string;
   payload: MoveHandoffPayload;
   resticBin: string;
   runExec: typeof exec;
 }): Promise<string> {
-  const staging = mkdtempSync(join(tmpdir(), "life-move-handoff-"));
+  const staging = makeMoveStaging("handoff", machineDir);
   try {
     chmodSync(staging, 0o700);
     writePrivate(
@@ -399,10 +400,12 @@ const UNREADABLE = { state: "unreadable" } as const;
 /** Reads the latest encrypted `move-handoff` snapshot from restic. */
 export async function unpackMoveHandoffFromRepo({
   env,
+  machineDir,
   resticBin,
   runExec,
 }: {
   env: Record<string, string | undefined>;
+  machineDir?: string;
   resticBin: string;
   runExec: typeof exec;
 }): Promise<ReadHandoff> {
@@ -432,7 +435,7 @@ export async function unpackMoveHandoffFromRepo({
   if (!latest) {
     return { state: "none" };
   }
-  const targetDir = mkdtempSync(join(tmpdir(), "life-move-handoff-unpack-"));
+  const targetDir = makeMoveStaging("handoff-unpack", machineDir);
   try {
     chmodSync(targetDir, 0o700);
     const out = await runExec(
