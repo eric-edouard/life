@@ -27,7 +27,7 @@ struct MenuBar: View {
 
     @ViewBuilder var body: some View {
         // While its folder is locked, Life knows no role and starts nothing.
-        if StorageOpening.shared.isOpen { content } else { lockedContent }
+        if StorageState.shared.isOpen { content } else { lockedContent }
     }
 
     private var lockedContent: some View {

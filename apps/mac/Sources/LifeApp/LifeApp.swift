@@ -67,6 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }, terminate: { NSApp.terminate(nil) })
 
     override init() {
+        StorageState.shared.isOpen = LifeStorage.live.isReady
         supervisor = Supervisor(
             role: { MacRole.at(Helper.support) },
             admitStartup: { await Helper.runCancellable(["admit"], timeout: .seconds(60)).code },
@@ -122,7 +123,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         Task {
-            guard await StorageOpening.shared.open() else {
+            guard await StorageOpening.open() else {
                 NSApp.terminate(nil)
                 return
             }
@@ -135,7 +136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         isRunning = true
         syncActivationPolicy(showsNativeWindow: false)
         NSApp.disableRelaunchOnLogin()
-        StorageOpening.shared.isOpen = true
+        StorageState.shared.isOpen = true
         SetupWindow.openAfterSetup = { [weak self] in await self?.openOrFocusApp() == true }
         supervisor.onBecomingHost = { [weak self] in self?.activateHostWiring() }
         role.start(

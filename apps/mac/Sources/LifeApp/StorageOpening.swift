@@ -3,26 +3,21 @@ import MacRecovery
 
 /// Opens Life's encrypted folder at launch, before anything else of Life runs. It asks nothing: only when macOS has lost
 /// the key, or the disk won't open, does a person see anything, and Life goes on trying behind it.
-@MainActor @Observable internal final class StorageOpening {
-    internal static let shared: StorageOpening = .init()
-
+@MainActor internal enum StorageOpening {
     /// Right after a sign-in the Keychain or the disk may not answer yet.
     private static let quietFor: Duration = .seconds(60)
     private static let pause: Duration = .seconds(3)
-
-    /// Whether anything of Life may be shown or started.
-    internal var isOpen: Bool = LifeStorage.live.isReady
 
     private enum Problem { case noKey, notOpened, wrongKey }
     private enum Answer { case quit, tryAgain, useKey(String) }
 
     /// False when he quits instead.
-    internal func open(_ storage: LifeStorage = .live) async -> Bool {
-        let until = ContinuousClock.now + Self.quietFor
-        var problem = await Self.attempt(storage)
+    internal static func open(_ storage: LifeStorage = .live) async -> Bool {
+        let until = ContinuousClock.now + quietFor
+        var problem = await attempt(storage)
         while problem != nil, ContinuousClock.now < until {
-            do { try await Task.sleep(for: Self.pause) } catch { return false }
-            problem = await Self.attempt(storage)
+            do { try await Task.sleep(for: pause) } catch { return false }
+            problem = await attempt(storage)
         }
         while let now = problem {
             let answer = ask(now, storage)
@@ -30,8 +25,8 @@ import MacRecovery
             if storage.isReady { return true }
             switch answer {
             case .quit: return false
-            case .tryAgain: problem = await Self.attempt(storage)
-            case .useKey(let recoveryKey): problem = await Self.recover(with: recoveryKey, storage)
+            case .tryAgain: problem = await attempt(storage)
+            case .useKey(let recoveryKey): problem = await recover(with: recoveryKey, storage)
             }
         }
         return true
@@ -53,13 +48,13 @@ import MacRecovery
         return nil
     }
 
-    private func ask(_ problem: Problem, _ storage: LifeStorage) -> Answer {
+    private static func ask(_ problem: Problem, _ storage: LifeStorage) -> Answer {
         // What ends the alert when the disk answers late: nobody may be there to press a button.
         let retry = Task {
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(15)) } catch { return }
-                guard await Self.attempt(storage) == nil else { continue }
-                if !Task.isCancelled { Self.endAlert() }
+                guard await attempt(storage) == nil else { continue }
+                if !Task.isCancelled { endAlert() }
                 return
             }
         }
@@ -80,7 +75,7 @@ import MacRecovery
         if let nudge { NSApp.postEvent(nudge, atStart: true) }
     }
 
-    private func show(_ problem: Problem, _ field: NSTextField?) -> NSApplication.ModalResponse {
+    private static func show(_ problem: Problem, _ field: NSTextField?) -> NSApplication.ModalResponse {
         NSApp.activate()
         let alert = NSAlert()
         alert.messageText = "Life can't open its files"
