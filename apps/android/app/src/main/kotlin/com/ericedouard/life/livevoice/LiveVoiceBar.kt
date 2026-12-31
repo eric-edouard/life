@@ -57,7 +57,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * The live voice bar at the top of the composer pill: live transcript (owner in `ink`, Life in `ai`, idle "Listening" in `muted`),
+ * The live voice bar at the top of the composer pill: live transcript (owner in `ink`, Life in `ai`, idle "Connecting" then "Listening" in `muted`),
  * level bars that move only while someone speaks, the voice's own settings, Mute, and End. Opens and closes by height and fade (fade only under reduced motion).
  */
 @Composable
@@ -79,7 +79,7 @@ fun LiveVoiceBar(
     AnimatedVisibility(visible = state.isLive, enter = enter, exit = exit, modifier = modifier) {
         val brand = Brand.current
         val haptics = LocalHapticFeedback.current
-        val displayWords = liveVoiceDisplayWords(shown.words, shown.isMuted)
+        val displayWords = liveVoiceDisplayWords(shown.words, shown.isMuted, shown.isConnecting)
         val wordsColor = when {
             shown.words.isEmpty() -> brand.muted
             shown.speaker == LiveVoiceState.Speaker.Life -> brand.ai
@@ -258,11 +258,16 @@ internal data class FrozenLiveBar(
     val speaker: LiveVoiceState.Speaker = LiveVoiceState.Speaker.None,
     val words: String = "",
     val isMuted: Boolean = false,
+    val isConnecting: Boolean = false,
 ) {
     fun updated(state: LiveVoiceState): FrozenLiveBar =
-        if (state.isLive) FrozenLiveBar(speaker = state.speaker, words = state.words, isMuted = state.isMuted) else this
+        if (state.isLive) {
+            FrozenLiveBar(state.speaker, state.words, state.isMuted, isConnecting = state.phase == LiveVoiceState.Phase.Connecting)
+        } else {
+            this
+        }
 }
 
-/** Words shown in the live voice bar: spoken words, or "Muted" when muted with no words, else "Listening". */
-internal fun liveVoiceDisplayWords(words: String, isMuted: Boolean): String =
-    words.ifEmpty { if (isMuted) "Muted" else "Listening" }
+/** Words shown in the live voice bar: spoken words, else "Connecting" until the voice is there to hear him, "Muted", or "Listening". */
+internal fun liveVoiceDisplayWords(words: String, isMuted: Boolean, isConnecting: Boolean): String =
+    words.ifEmpty { if (isConnecting) "Connecting" else if (isMuted) "Muted" else "Listening" }

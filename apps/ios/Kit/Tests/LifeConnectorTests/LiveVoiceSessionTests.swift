@@ -292,6 +292,30 @@ struct LiveVoiceSessionTests {
         network.finishStream()
     }
 
+    @Test("the bar says Connecting, its level bars at rest, until the voice is ready to hear him")
+    @MainActor
+    func listensOnlyOnceReady() async {
+        let network = FakeLiveVoiceNetwork()
+        let audio = FakeLiveVoiceAudio()
+        let session = LiveVoiceSession()
+
+        session.start(greets: false, network: network, audio: audio)
+        #expect(session.restingWords == "Connecting")
+        await waitUntil { audio.started }
+        audio.pushMic(bytes: 640, level: 0.25)
+        await waitUntil { session.level > 0 }
+        #expect(session.restingWords == "Connecting")
+        #expect(session.speaking == .idle)
+
+        network.emit(.ready(conversation: "lv_ready", speed: 1.0))
+        await waitUntil { session.phase == .active }
+        #expect(session.restingWords == "Listening")
+        #expect(session.speaking == .you)
+        session.toggleMute()
+        #expect(session.restingWords == "Muted")
+        session.end()
+    }
+
     @Test("speaking for level bars tracks actual playback and mic noise floor, never line arrival alone")
     @MainActor
     func speakingTracksAudioNotLines() async {
