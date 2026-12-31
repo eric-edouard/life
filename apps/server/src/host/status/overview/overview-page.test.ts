@@ -891,9 +891,9 @@ inBrowser(
     await page.locator(".first button").click();
     const panel = page.locator(".panel");
     await panel.getByText("Connecting…").waitFor();
-    expect(
-      host.ran.map(([command, ...rest]) => [command, rest.length])
-    ).toEqual([["connect-google", 1]]);
+    await expect
+      .poll(() => host.ran.map(([command, ...rest]) => [command, rest.length]))
+      .toEqual([["connect-google", 1]]);
     const asked = host.asked.length;
     await page.waitForTimeout(400);
     expect(host.asked.length).toBeGreaterThan(asked);
@@ -954,7 +954,9 @@ inBrowser(
     // His choice, not the old one, and nothing else is pressed meanwhile.
     expect(await login.getAttribute("aria-checked")).toBe("false");
     expect(await login.isDisabled()).toBe(true);
-    expect(host.ran).toEqual([["settings", "choose", "login", "off"]]);
+    await expect
+      .poll(() => host.ran)
+      .toEqual([["settings", "choose", "login", "off"]]);
     const saved = structuredClone(before);
     for (const one of saved.computer.controls) {
       if (one.id === "login") {
@@ -990,13 +992,9 @@ inBrowser(
     await limit.selectOption("none");
     await dialog.getByRole("button", { name: "Remove the limit" }).click();
     await saving.waitFor();
-    expect(host.ran.at(-1)).toEqual([
-      "settings",
-      "choose",
-      "limit",
-      "none",
-      "--confirmed",
-    ]);
+    await expect
+      .poll(() => host.ran.at(-1))
+      .toEqual(["settings", "choose", "limit", "none", "--confirmed"]);
     end({ code: 2, error: "Not done: Life couldn’t do that." });
     await panel.getByText("Life couldn’t do that.").waitFor();
     expect(await limit.inputValue()).toBe("25");
