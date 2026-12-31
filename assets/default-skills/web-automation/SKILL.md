@@ -48,6 +48,7 @@ This is Life's editable default skill for web tasks. It is only a default: if th
    - **Always verify actual login success** on the first `read_signed_in_site` call: a lockout, CAPTCHA, or error page means the sign-in failed.
 3. **CAPTCHAs & human checks:**
    - Never attempt to solve or bypass a CAPTCHA yourself.
+   - On a `signin` card's page the owner solves it in that same card: ask nothing more.
    - Ask the owner to complete the check via a card, and wait for completion or withdraw the card once the challenge clears.
 
 ## 2. Declines, Cloud & Life Safety Boundaries

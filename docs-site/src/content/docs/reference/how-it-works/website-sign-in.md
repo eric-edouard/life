@@ -16,6 +16,7 @@ code:
   - apps/server/src/host/owner-requests/answer-undo.ts
   - apps/server/src/host/platform/browser-pipe.ts
   - apps/server/src/host/platform/browser-profiles.ts
+  - apps/server/src/host/platform/captcha.ts
   - apps/server/src/host/site-sign-in/kept-sign-ins.ts
   - apps/server/src/host/site-sign-in/one-password-op.ts
   - apps/server/src/host/site-sign-in/one-password-vault.ts
@@ -78,7 +79,7 @@ These limits apply to this route. An agent with full access can also use other p
 
    This has a cost: a site that signs in through a second address, such as a separate login service, does not work. WebSocket connections are outside this guard, as SECURITY.md states: only the site's own scripts can open one.
 
-7. **Sign-in result check** (Computer): Code reads the page for up to 8 seconds: signed in, code needed, refused or unclear.
+7. **Sign-in result check** (Computer): Code reads the page for up to 8 seconds: signed in, code needed, CAPTCHA shown, refused or unclear.
 
    “Signed in” means that the sign-in form is gone and the site showed no error. It is not proof, so the agent is told to check the first page itself. Only then is the card marked as answered and the agent woken.
 
@@ -103,6 +104,12 @@ These limits apply to this route. An agent with full access can also use other p
    The browser also closes if its page leaves the card's address. Life does not press “Sign out” on the website, so the site may list the session until it expires there.
 
 ## Other paths
+
+- **CAPTCHA** (Phone): If the sign-in page shows a CAPTCHA, the owner solves it in the card, and the same sign-in goes on.
+
+   Life sends the app a picture of the CAPTCHA only. Each press goes back to the same place in the browser on the computer. No agent or AI model sees the picture or solves it. The browser waits within the same 30 minutes, and closes if the card is answered another way.
+
+   To show it, the browser contacts the company behind it: Google reCAPTCHA, hCaptcha or Cloudflare Turnstile. That company receives the internet address, browser details, the page address and the presses. Life does not send it the password. A site can still refuse the browser after a solved CAPTCHA.
 
 - **Kept sign-in** (Computer): With **Stay signed in on your computer** on, Life keeps the browser profile, and agents read the site again without a card.
 
