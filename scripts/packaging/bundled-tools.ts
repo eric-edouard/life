@@ -450,6 +450,15 @@ const FFMPEG_CONFIGURE = [
   ...["--enable-libopus", "--enable-videotoolbox", "--enable-zlib"],
 ];
 
+/**
+ * ffmpeg finds Opus only through pkg-config, which a Mac has not: this one answers for the Opus just built. `configure`
+ * first asks its version, and takes a refusal for no pkg-config at all.
+ */
+export const OPUS_PKG_CONFIG = `#!/bin/sh
+case "$*" in --version | *opus*) ;; *) exit 1 ;; esac
+[ "$1" != --libs ] || echo "-lopus -lm"
+`;
+
 /** ffmpeg, from its pinned source, into `tools/bin`, and its licence with Opus's at `license`. Built once per source, configuration, macOS target, chip, C compiler and SDK. */
 export async function bundleFfmpeg(
   tools: string,
@@ -492,13 +501,8 @@ export async function bundleFfmpeg(
       ]);
     }
     await make(opus, [...OPUS_CONFIGURE, `--prefix=${installed}`], "install");
-    // ffmpeg finds Opus only through pkg-config, which a Mac has not: this one answers for the Opus just built.
     const pkgConfig = join(partial, "pkg-config");
-    await writeFile(
-      pkgConfig,
-      '#!/bin/sh\ncase "$*" in *opus*) ;; *) exit 1 ;; esac\n[ "$1" != --libs ] || echo "-lopus -lm"\n',
-      { mode: 0o755 }
-    );
+    await writeFile(pkgConfig, OPUS_PKG_CONFIG, { mode: 0o755 });
     await make(
       src,
       [
