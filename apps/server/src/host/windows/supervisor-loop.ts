@@ -10,6 +10,7 @@ import {
   NIGHTLY_EVERY_MINUTES,
   RESTART_AFTER_SECONDS,
 } from "../processes/supervised";
+import { isLiveVoiceRunning } from "../status/live-voice-running";
 import type { TrayFailure, TrayMenu } from "./tray";
 
 /** How long Quit lets a running nightly end on its own before stopping it: it may be writing memory. */
@@ -559,13 +560,14 @@ export function supervisorOf(machine: SupervisorMachine) {
   /** Whether a nightly still runs: an update waits for it (`update.ts`'s own loop). */
   const isNightlyRunning = () => nightly !== null;
   /**
-   * Whether an update may stop Life now: set up, with no nightly and no import (whoever started it) running. Life that
+   * Whether an update may stop Life now: set up, with no nightly, no import (whoever started it) and no live voice conversation running. Life that
    * can't start may too, between two tries: the update is what repairs it.
    */
   const isIdle = () =>
     (answer.started || (appFailure !== undefined && !isReconciling)) &&
     !isNightlyRunning() &&
-    runningImport() === null;
+    runningImport() === null &&
+    !isLiveVoiceRunning();
 
   /** Holds new nightly runs while an accepted update is active and runs a deferred nightly once the update ends or cancels. */
   function setUpdateActive(active: boolean) {

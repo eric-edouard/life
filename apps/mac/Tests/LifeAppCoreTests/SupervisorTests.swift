@@ -50,7 +50,7 @@ func answer(
     wanted: [[String]] = [["archive"]],
     fingerprint: String = "initial", gateway: String = "initial",
     fullDiskAccess: Bool? = true, backupKeyUnsaved: Bool = false, languages: [String]? = nil,
-    importRunning: Bool = false
+    importRunning: Bool = false, liveVoiceRunning: Bool = false
 ) throws -> Info {
     let commands = String(decoding: try JSONEncoder().encode(wanted), as: UTF8.self)
     // An array of plain words prints as JSON.
@@ -66,7 +66,7 @@ func answer(
                  "gatewayCommand":["gateway"],"nightlyCommand":["memory","nightly"],
                  "supervised":\(commands),"status":{"url":"http://invalid.test/","key":"made-up"},
                  "backupKeyUnsaved":\(backupKeyUnsaved),"owner":\(owner),
-                 "openAtLogin":\(login),"importRunning":\(importRunning),"updateChecks":\(checks),"settingsFingerprint":"\(fingerprint)","gatewayFingerprint":"\(gateway)",
+                 "openAtLogin":\(login),"importRunning":\(importRunning),"liveVoiceRunning":\(liveVoiceRunning),"updateChecks":\(checks),"settingsFingerprint":"\(fingerprint)","gatewayFingerprint":"\(gateway)",
                  "setup":\(setup)}
                 """.utf8))
 }
@@ -334,7 +334,7 @@ private func sleepingServices(_ args: [String]) -> Process {
     }
 
     // Regression case: update-waits-for-import.
-    @Test("an update waits for a running import, one begun since the last read included")
+    @Test("an update waits for a running import or live voice conversation, one begun since the last read included")
     func updateWaitsForImport() async throws {
         let info = TestValue(try answer(wanted: [["gateway"]], importRunning: true))
         let supervisor = Supervisor(
@@ -351,7 +351,13 @@ private func sleepingServices(_ args: [String]) -> Process {
         info.value = try answer(wanted: [["gateway"]], importRunning: true)
         #expect(await supervisor.drainForUpdate() == false)
         #expect(supervisor.updateWorkers != nil)
+        info.value = try answer(wanted: [["gateway"]], liveVoiceRunning: true)
+        #expect(await supervisor.drainForUpdate() == false)
+        await supervisor.refresh()
+        try await soon { supervisor.drainBlocker == "liveVoice" }
         info.value = try answer(wanted: [["gateway"]])
+        await supervisor.refresh()
+        try await soon { supervisor.canDrain }
         #expect(await supervisor.drainForUpdate())
     }
 

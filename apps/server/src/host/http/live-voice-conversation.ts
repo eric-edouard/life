@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { clock } from "../../core/clock";
+import { releasePath, takeOwned } from "../../core/lock";
 import { log } from "../../core/log";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { isObject } from "../../core/settings-schema";
@@ -39,6 +40,7 @@ import type {
   MainSessionScreen,
 } from "../../wire/main-session-wire";
 import { isPairedClient } from "../connector/oauth-store";
+import { LIVE_VOICE_LOCK } from "../status/live-voice-running";
 import {
   defaultIsOpenDraftCard,
   liveVoiceNewsReader,
@@ -348,6 +350,7 @@ export function createLiveVoiceManager(
     let lastN = 0;
     let askSeq = 0;
     let inFlightAsks = 0;
+    let runningLock: string | null = null;
     let lastInputAt = clock().getTime();
     const carriedActivityAt =
       resume === undefined ? undefined : lostActivityAt.get(auth.clientId);
@@ -357,7 +360,8 @@ export function createLiveVoiceManager(
     const emit = (event: LiveVoiceEvent) => {
       if (isEnded || controller === undefined) return;
       if ((controller.desiredSize ?? 1) <= 0) {
-        finish("failed", "The connection is too slow to talk.");
+        // Nobody reads it: a lost connection, which its phone takes up again.
+        detach();
         return;
       }
       try {
@@ -379,6 +383,7 @@ export function createLiveVoiceManager(
       if (active?.id === id) {
         active = null;
       }
+      if (runningLock !== null) releasePath(LIVE_VOICE_LOCK, runningLock);
       const endedEvent: LiveVoiceEvent = {
         kind: "ended",
         ...(message !== undefined && message.length > 0 ? { message } : {}),
@@ -531,6 +536,7 @@ export function createLiveVoiceManager(
       },
     };
     active = session;
+    runningLock = takeOwned(LIVE_VOICE_LOCK);
 
     const opened = attach();
     // From before `ready`: a phone that hears nothing for two of these takes the connection for lost.

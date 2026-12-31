@@ -20,6 +20,7 @@ import { LiveVoiceEvent } from "../../wire/live-voice";
 import type { LiveVoiceEvent as LiveVoiceEventType } from "../../wire/live-voice";
 import * as macLink from "../connector/mac-link";
 import * as lifeThread from "../life-thread/life-thread";
+import { isLiveVoiceRunning } from "../status/live-voice-running";
 import type { Admitted } from "./auth";
 import {
   liveVoiceNewsReader,
@@ -1338,7 +1339,7 @@ describe("live-voice routes and conversation manager", () => {
     expect(isHeld()).toBe(false);
   });
 
-  test("a phone that stops reading ends the conversation instead of filling memory", async () => {
+  test("a phone that stops reading loses its stream instead of filling memory, and can come back", async () => {
     const pluginsDir = makeTempDir();
     installFakeVoicePlugin(pluginsDir, true);
     const manager = createLiveVoiceManager({
@@ -1348,22 +1349,32 @@ describe("live-voice routes and conversation manager", () => {
       pluginsDir,
       readContext: () => Promise.resolve({ instructions: "" }),
     });
-    const { id } = manager.open({ clientId: "phone-1" }, false);
-    let state = "taken";
-    // An input sent before the plugin is ready also reads "ended", so one must be taken first.
-    let hasBeenTaken = false;
-    const deadline = Date.now() + 5000;
-    for (let n = 1; Date.now() < deadline; n += 1) {
-      state = await manager.input("phone-1", {
+    const { body, id } = manager.open({ clientId: "phone-1" }, false);
+    // An input sent before the plugin is ready reads "ended": wait for the first one taken.
+    let n = 0;
+    const post = async () => {
+      n += 1;
+      return await manager.input("phone-1", {
         conversation: id,
         n,
         pcm: PCM_ONE_SAMPLE,
       });
-      if (state === "taken") hasBeenTaken = true;
-      else if (hasBeenTaken) break;
+    };
+    const deadline = Date.now() + 4000;
+    while ((await post()) !== "taken" && Date.now() < deadline) {
       await Bun.sleep(20);
     }
-    expect(hasBeenTaken).toBe(true);
-    expect(state).toBe("ended");
+    for (let more = 0; more < 30; more += 1) {
+      expect(await post()).toBe("taken");
+      await Bun.sleep(5);
+    }
+    // Closed with no `ended`, long before all it had to say: a lost connection.
+    const unread = await new Response(body).text();
+    expect(unread).not.toContain('"ended"');
+    expect(unread.length).toBeLessThan(1200);
+    expect(manager.open({ clientId: "phone-1" }, false, id).id).toBe(id);
+    expect(isLiveVoiceRunning()).toBe(true);
+    manager.end("phone-1", id);
+    expect(isLiveVoiceRunning()).toBe(false);
   });
 });
