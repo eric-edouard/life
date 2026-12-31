@@ -1,10 +1,6 @@
 import { settings } from "../../core/settings";
 import type { Settings } from "../../core/settings";
-import {
-  appHere,
-  enabledSources,
-  readySources,
-} from "../../memory/units/sources";
+import { appHere, enabledSources, readySources } from "./sources";
 
 /** Something people ask Life for that no account or app here can answer yet, and the page of his Life app that connects it. */
 export interface NotConnected {

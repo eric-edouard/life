@@ -12,8 +12,6 @@ import { clock, MIN, realTime } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { wakePartsOf } from "../../core/wake-words";
 import { isGoneOf, spokenAsksOf } from "../../host/life-thread/life-thread";
-import type { NotConnected } from "../../host/status/not-connected";
-import { notConnected } from "../../host/status/not-connected";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { isGone } from "../../memory/corrections/deletions";
 import { isSourceHidden } from "../../memory/corrections/hidden-sources";
@@ -30,6 +28,8 @@ import {
 } from "../../memory/owner-requests/submitted-request-state";
 import { settleStoredRequests } from "../../memory/owner-requests/submitted-requests";
 import { localTime } from "../../memory/time/zone-store";
+import type { NotConnected } from "../../memory/units/not-connected";
+import { notConnected } from "../../memory/units/not-connected";
 import { listening } from "../../memory/units/sources";
 import { briefText } from "../../models/prompt-parts";
 import { latestLiveConversationBefore } from "../../voice-server/voice-server-conversations";

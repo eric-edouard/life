@@ -1,9 +1,9 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 
-import * as sources from "../../memory/units/sources";
 import { SETTING_DEFINITIONS } from "../../wire/settings/setting-definitions";
 import SETTINGS_LINKS from "../../wire/settings/settings-links.json" with { type: "json" };
 import { notConnected } from "./not-connected";
+import * as sources from "./sources";
 
 const spies: { mockRestore: () => void }[] = [];
 afterEach(() => {
