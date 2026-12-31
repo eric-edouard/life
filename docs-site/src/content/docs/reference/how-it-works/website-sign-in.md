@@ -7,7 +7,7 @@ code:
   - apps/ios/Life/Connector/LifeStore+SignIn.swift
   - apps/ios/Life/Items/AskActionsSection.swift
   - apps/ios/Life/Items/SignInForm.swift
-  - apps/ios/Life/Settings/Areas/SavedLoginsPage.swift
+  - apps/ios/Life/Settings/Areas/VaultPage.swift
   - apps/server/src/agent-service/registered-agent-tools/outside-work-tools.ts
   - apps/server/src/agent-service/registered-agent-tools/signed-in-site-read.ts
   - apps/server/src/core/chrome.ts

@@ -42,8 +42,9 @@ Regular backups leave out keys and sign-ins, and include any encrypted copies yo
 | --- | --- | --- |
 | Connection keys | Keychain, this device only | Encrypted with Android Keystore |
 | Saved website passwords | Keychain. Opens with Face ID, Touch ID or your passcode | Encrypted. Opens with biometrics or your screen lock |
+| Payment cards you add | Keychain. Opens with Face ID, Touch ID or your passcode | Encrypted. Opens with biometrics or your screen lock |
 | Mac password, if you save it | Keychain. Opens with Face ID or Touch ID only | Encrypted. Opens with strong biometrics only |
-| Site and account names of saved logins | Keychain | Readable in the app's storage |
+| Site and account names of saved logins, and the brand, last four digits and expiry of cards | Keychain | Readable in the app's storage |
 | Chat list | Encrypted | Readable in the app's storage, without message previews |
 | Recordings, places and health data waiting to upload | Encrypted until you first unlock after a restart | Readable in the app's storage |
 

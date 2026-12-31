@@ -34,8 +34,9 @@ One approval covers one purchase: that seller, that item, up to that total. The 
 ### State, 31 December 2026
 
 - Landed: the shopping browser and its hand-over (#6821, `af20d40c33`). Not tried yet: a real shop, a phone, a second display.
-- Branch `t3/vault-cards`: `PaymentCard` and `SavedCards` on iPhone, `PaymentCard` on Android, and both import parsers keep cards. Nothing shows them yet.
-- Next: Android's storage, sealed in the same one unlock as the imported logins (`SavedLogins.importBatch`); then Android's request may add `CREDENTIAL_TYPE_CREDIT_CARD`, never before, or cards would arrive and be dropped. The screens wait for his pick on `dec_2846ec8dff54`.
+- His pick on `dec_2846ec8dff54` (31 Dec 2026): A, "One sentence", with every other state drawn there. The words are in section 7.
+- Branch `t3/vault-cards`: cards kept on both phones, brought from a password app or typed, in Your Vault (`VaultPage`), and import offered on a sign-in card with no login. Nothing reads a whole card yet.
+- "Fill card" on the See my computer screen was not in that drawing: he sees it before it is built.
 
 ### What the first purchase uses
 
@@ -151,7 +152,7 @@ Secrets: a made-up number, code, expiry and name appear in no response, error, l
 ## Milestones
 
 - [x] Plan review · P01
-- [ ] Screens picked by the owner · P02
+- [x] Screens picked by the owner · P02
 - [ ] Cards in the Vault and import when missing · P03
 - [ ] Shopping browser, purchase card, fill and hand-over on the computer · P04
 - [ ] Review and landing · P05

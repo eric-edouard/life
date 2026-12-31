@@ -36,12 +36,20 @@ fun SignInPart(
     var tries by remember(card.ref) { mutableIntStateOf(0) }
     // Of this very card: another's logins are never offered on it.
     var found by remember(card.ref, card.cardVersion) { mutableStateOf(OnePasswordMatches()) }
+    var hasLooked by remember(card.ref, card.cardVersion) { mutableStateOf(false) }
     // Read again after a try that failed: the login may have changed in 1Password.
     LaunchedEffect(card.ref, card.cardVersion, isChoosing, tries, flow?.said) {
         if (isChoosing) signIns.matches(card.ref, refresh = tries > 0 || flow?.said != null)?.let { found = it }
+        hasLooked = true
     }
     var kept by remember(card.ref, card.cardVersion) { mutableStateOf(emptyList<SavedLogin>()) }
-    LaunchedEffect(card.ref, card.cardVersion, isChoosing, flow?.said) { if (isChoosing) kept = signIns.saved.matching(need.url) }
+    var imports by remember { mutableIntStateOf(0) }
+    var importSaid by remember(card.ref) { mutableStateOf<String?>(null) }
+    val bringLogins = rememberLoginImport(signIns.saved, onProblem = { importSaid = it }) { outcome, isFile ->
+        importSaid = loginImportSummary(outcome, isFile).toList().joinToString(". ")
+        imports++
+    }
+    LaunchedEffect(card.ref, card.cardVersion, isChoosing, flow?.said, imports) { if (isChoosing) kept = signIns.saved.matching(need.url) }
     val picks = found.matches.size + kept.size
     // A login he taps ends the one he was typing.
     var taps by remember(card.ref) { mutableIntStateOf(0) }
@@ -90,6 +98,9 @@ fun SignInPart(
             staySignedIn = staySignedIn,
             onStaySignedInChange = { staySignedIn = it },
         )
+        // Nothing saved for this site: his password app may have it. What he brings is offered above at once.
+        if (isChoosing && hasLooked && picks == 0) Pill("Bring it from your password app", primary = false, Modifier.fillMaxWidth(), bringLogins)
+        importSaid?.let { BasicText(it, style = small(Brand.current.muted)) }
     }
     else if (!isOutOfReach) {
         Pill(option.label, primary = isPick && picks == 0, Modifier.fillMaxWidth()) { signIns.open(card) }
