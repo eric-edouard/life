@@ -1,5 +1,5 @@
 // Privacy: with a key of his, asks generativelanguage.googleapis.com for the list of Gemini voices, sending the key alone.
-import type { LiveVoiceVoice } from "../../wire/live-voice";
+import type { LiveVoiceVoice } from "../../../wire/live-voice";
 import { isRecord } from "./session";
 
 const API_BASE = "https://generativelanguage.googleapis.com";

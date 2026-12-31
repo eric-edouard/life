@@ -5,6 +5,10 @@ import { join } from "node:path";
 import type { AuthInfo } from "@modelcontextprotocol/server";
 import { Hono } from "hono";
 
+import {
+  LIVE_VOICE_PROVIDERS,
+  readLiveVoiceNow,
+} from "../../core/live-voice-providers";
 import * as logs from "../../core/log";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { SECRETS } from "../../core/secret";
@@ -17,11 +21,6 @@ import { isValidPcmBase64, LiveVoiceEvent } from "../../wire/live-voice";
 import type { LiveVoiceEvent as LiveVoiceEventType } from "../../wire/live-voice";
 import * as macLink from "../connector/mac-link";
 import * as lifeThread from "../life-thread/life-thread";
-import type {
-  LiveVoiceIO,
-  LiveVoiceSessionParams,
-} from "../live-voice/contract";
-import { LIVE_VOICE_PROVIDERS, readLiveVoiceNow } from "../live-voice/setup";
 import { isLiveVoiceRunning } from "../status/live-voice-running";
 import type { Admitted } from "./auth";
 import {
@@ -34,6 +33,10 @@ import {
 import { createLiveVoiceManager } from "./live-voice-conversation";
 import type { LiveVoiceDeps } from "./live-voice-conversation";
 import { liveVoiceRoutes } from "./live-voice-routes";
+import type {
+  LiveVoiceIO,
+  LiveVoiceSessionParams,
+} from "./live-voice/contract";
 
 const PHONE = { phone: true };
 const MAC_APP = { macApp: true };

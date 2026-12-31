@@ -9,6 +9,7 @@ import {
 import { selectionOf } from "../../agent-service-reads/agent-service-read";
 import { clock } from "../../core/clock";
 import { gogJson } from "../../core/gog";
+import { readLiveVoiceProviders } from "../../core/live-voice-providers";
 import { listNotificationSounds } from "../../core/notification-sounds";
 import { isTodoListAvailable } from "../../core/outputs";
 import { readOpenRouterKey } from "../../core/secret";
@@ -62,7 +63,6 @@ import {
   connectorOrigin,
 } from "../connector/connector-http";
 import { readPairingCodeEnds, readPairedApps } from "../connector/oauth-store";
-import { readLiveVoiceProviders } from "../live-voice/setup";
 import { readNightlyReport } from "../outputs/report-delivery";
 import type { HostComputer } from "../platform/computer-facts";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";

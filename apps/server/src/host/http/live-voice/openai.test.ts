@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { LiveVoiceVoicesResponse } from "../../wire/live-voice";
+import { LiveVoiceVoicesResponse } from "../../../wire/live-voice";
 import type { LiveVoiceReport } from "./contract";
 import {
   OPENAI_VOICES,

@@ -1,11 +1,6 @@
 // What a live voice session needs from Life and tells it. The provider's socket and messages stay in its adapter.
 
-import type { LiveVoiceChoices as StoredChoices } from "../../core/settings-schema";
-
-export type LiveVoiceProvider = "gemini" | "openai";
-
-/** How he set one provider's voice, its defaults filled in. */
-export type LiveVoiceChoices = Required<StoredChoices>;
+import type { LiveVoiceChoices } from "../../../core/live-voice-providers";
 
 /** Tokens of one model the provider says it counted since its last report. The cached ones are part of the input. */
 export interface LiveVoiceUsage {

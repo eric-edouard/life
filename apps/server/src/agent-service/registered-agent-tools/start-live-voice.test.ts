@@ -2,8 +2,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { tmpdir } from "node:os";
 
 import { currentAssignmentOf } from "../../agent-service-reads/agent-service-read";
+import { writeLiveVoiceKeys } from "../../core/live-voice-providers";
 import { setSettings } from "../../core/settings";
-import { writeLiveVoiceKeys } from "../../host/live-voice/setup";
 import { startsLiveVoiceOfStored } from "../../wire/main-session-wire";
 import { register } from "../assignments/assignment-writes";
 import { turnsIn } from "../main-session/main-session-turn-state";

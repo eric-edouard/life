@@ -1,8 +1,8 @@
-import { realTime } from "../../core/clock";
-import { log } from "../../core/log";
-import { errorOf } from "../../core/log-line";
+import { realTime } from "../../../core/clock";
+import type { LiveVoiceChoices } from "../../../core/live-voice-providers";
+import { log } from "../../../core/log";
+import { errorOf } from "../../../core/log-line";
 import type {
-  LiveVoiceChoices,
   LiveVoiceIO,
   LiveVoiceReport,
   LiveVoiceSessionParams,
@@ -38,10 +38,10 @@ const messageOf = (error: unknown): string =>
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-export const textOf = (value: unknown): string =>
+export const stringOrEmpty = (value: unknown): string =>
   typeof value === "string" ? value : "";
 
-export const countOf = (value: unknown): number =>
+export const positiveNumberOf = (value: unknown): number =>
   typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
 
 /** 40 ms of a quiet 392 Hz tone, faded in and out: 24 kHz 16-bit mono PCM in base64. */
@@ -553,7 +553,7 @@ const SAMPLE_LINE =
 const SAMPLE_TIMEOUT_MS = 12_000;
 
 /** One line spoken by a voice, in `language`: 24 kHz PCM. */
-export async function sampleOf(
+export async function voiceSampleOf(
   open: (
     params: Pick<
       LiveVoiceSessionParams,

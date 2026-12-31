@@ -1,14 +1,15 @@
 // Privacy: with a key of his and a live voice conversation he starts (or a voice sample he plays), sends microphone
 // audio, the voice prompt, the last exchanges with Life, what lands in the Life chat meanwhile, the names a name said
 // aloud sounds like and Life's answers to api.openai.com. Off: remove the key or pick another voice in Settings.
-import type { LiveVoiceVoice } from "../../wire/live-voice";
-import type { LiveVoiceChoices, LiveVoiceSessionParams } from "./contract";
+import type { LiveVoiceChoices } from "../../../core/live-voice-providers";
+import type { LiveVoiceVoice } from "../../../wire/live-voice";
+import type { LiveVoiceSessionParams } from "./contract";
 import {
-  countOf,
+  positiveNumberOf,
   isRecord,
   LiveVoiceSession,
-  sampleOf,
-  textOf,
+  voiceSampleOf,
+  stringOrEmpty,
 } from "./session";
 
 const MODEL = "gpt-realtime-2.1";
@@ -220,7 +221,9 @@ export class OpenAILiveSession extends LiveVoiceSession {
     }
     if (message.type === "session.updated") return "ready" as const;
     if (message.type !== "error") return undefined;
-    const why = isRecord(message.error) ? textOf(message.error.message) : "";
+    const why = isRecord(message.error)
+      ? stringOrEmpty(message.error.message)
+      : "";
     return { failed: why.length > 0 ? why : "ChatGPT Live setup failed" };
   }
 
@@ -345,7 +348,7 @@ export class OpenAILiveSession extends LiveVoiceSession {
   protected handleMessage(message: Record<string, unknown>): void {
     const itemId =
       typeof message.item_id === "string" ? message.item_id : undefined;
-    const delta = textOf(message.delta);
+    const delta = stringOrEmpty(message.delta);
     switch (message.type) {
       case "input_audio_buffer.committed": {
         if (itemId === undefined || itemId === this.committedItemId) return;
@@ -371,7 +374,7 @@ export class OpenAILiveSession extends LiveVoiceSession {
       }
       case "conversation.item.input_audio_transcription.completed": {
         this.tellUsage(TRANSCRIBE_MODEL, message.usage);
-        const words = textOf(message.transcript).trim();
+        const words = stringOrEmpty(message.transcript).trim();
         if (words.length > 0) this.heardWhole(itemId, words);
         return;
       }
@@ -389,12 +392,16 @@ export class OpenAILiveSession extends LiveVoiceSession {
         return;
       }
       case "response.function_call_arguments.done": {
-        const callId = textOf(message.call_id);
-        const name = textOf(message.name);
+        const callId = stringOrEmpty(message.call_id);
+        const name = stringOrEmpty(message.name);
         if (callId === "" || name === "" || this.calls.length >= MAX_CALLS) {
           return;
         }
-        this.calls.push({ callId, name, rawArgs: textOf(message.arguments) });
+        this.calls.push({
+          callId,
+          name,
+          rawArgs: stringOrEmpty(message.arguments),
+        });
         return;
       }
       case "response.done": {
@@ -410,7 +417,7 @@ export class OpenAILiveSession extends LiveVoiceSession {
         ) {
           return;
         }
-        const why = textOf(error.message);
+        const why = stringOrEmpty(error.message);
         this.finish("failed", why.length > 0 ? why : "ChatGPT Live error.");
         break;
       }
@@ -505,7 +512,7 @@ export class OpenAILiveSession extends LiveVoiceSession {
   ): void {
     if (itemId !== undefined && itemId !== this.audioItemId) {
       this.audioItemId = itemId;
-      this.audioContentIndex = countOf(message.content_index);
+      this.audioContentIndex = positiveNumberOf(message.content_index);
       this.audioStartMs = Math.max(this.nowMs(), this.playbackEndMs);
       this.audioTotalMs = 0;
     }
@@ -584,7 +591,7 @@ export class OpenAILiveSession extends LiveVoiceSession {
     heard: string,
     heardItemId: string | undefined
   ): Promise<void> {
-    const modelWords = textOf(argOf(rawArgs, "words")).trim();
+    const modelWords = stringOrEmpty(argOf(rawArgs, "words")).trim();
     if (modelWords.length === 0) {
       this.answerAsk(callId, { error: "Invalid arguments for ask_life." });
       return;
@@ -610,16 +617,16 @@ export class OpenAILiveSession extends LiveVoiceSession {
     this.report({
       kind: "usage",
       usage: {
-        audioIn: countOf(input.audio_tokens),
-        audioOut: countOf(output.audio_tokens),
-        cachedAudioIn: countOf(cached.audio_tokens),
-        cachedTextIn: countOf(cached.text_tokens),
+        audioIn: positiveNumberOf(input.audio_tokens),
+        audioOut: positiveNumberOf(output.audio_tokens),
+        cachedAudioIn: positiveNumberOf(cached.audio_tokens),
+        cachedTextIn: positiveNumberOf(cached.text_tokens),
         model: `openai:${model}`,
-        textIn: countOf(input.text_tokens),
+        textIn: positiveNumberOf(input.text_tokens),
         // A transcription has text output alone, and no details of it.
         textOut: isRecord(usage.output_token_details)
-          ? countOf(output.text_tokens)
-          : countOf(usage.output_tokens),
+          ? positiveNumberOf(output.text_tokens)
+          : positiveNumberOf(usage.output_tokens),
       },
     });
   }
@@ -637,7 +644,7 @@ function argOf(rawArgs: string, name: string): unknown {
 export const sampleOpenAIVoice = (
   params: Pick<LiveVoiceSessionParams, "apiKey" | "choices" | "timings">
 ): Promise<Buffer> =>
-  sampleOf(
+  voiceSampleOf(
     (rest) => new OpenAILiveSession({ ...params, ...rest }),
     params.choices.language
   );

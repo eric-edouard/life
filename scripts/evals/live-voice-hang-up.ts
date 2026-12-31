@@ -10,9 +10,9 @@ import path from "node:path";
 import type {
   LiveVoiceReport,
   LiveVoiceSessionParams,
-} from "../../apps/server/src/host/live-voice/contract";
-import { GeminiLiveSession } from "../../apps/server/src/host/live-voice/gemini";
-import { OpenAILiveSession } from "../../apps/server/src/host/live-voice/openai";
+} from "../../apps/server/src/host/http/live-voice/contract";
+import { GeminiLiveSession } from "../../apps/server/src/host/http/live-voice/gemini";
+import { OpenAILiveSession } from "../../apps/server/src/host/http/live-voice/openai";
 
 type Language = "en" | "fr";
 /** When he says it: with nothing going on, over the voice, or while Life works on his question. */

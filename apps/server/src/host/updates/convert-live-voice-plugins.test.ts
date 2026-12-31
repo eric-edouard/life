@@ -173,6 +173,23 @@ test("stopped after any step, the next start goes on to the same end", () => {
     expect(read("settings.json")).toMatchObject({ liveVoice: CONVERTED });
     expect(needsLiveVoiceConversion(dir)).toBe(false);
   }
+  // Stopped with their folders gone and the rest still there: both read as off until the next start ends it.
+  const halfway = stateOf(BOTH);
+  expect(() => {
+    halfway.convert((now) => {
+      if (now === "folders") throw new Error("stopped");
+    });
+  }).toThrow("stopped");
+  expect(halfway.read("plugins/state.json")).toMatchObject({
+    disabled: ["chatgpt-live", "gemini-live"],
+  });
+  halfway.convert(undefined, () => 2000);
+  expect(halfway.read("settings.json")).toMatchObject({ liveVoice: CONVERTED });
+  expect(halfway.read("plugins/state.json")).toEqual({
+    disabled: [],
+    installs: { money: "c" },
+  });
+  expect(needsLiveVoiceConversion(halfway.dir)).toBe(false);
   // Stopped between the two removals.
   const { convert, dir, read } = stateOf(BOTH);
   convert();

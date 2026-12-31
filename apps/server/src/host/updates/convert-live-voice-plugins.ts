@@ -8,7 +8,18 @@ import {
 import { join, relative } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
+import { z } from "zod";
+
 import { DAY, realTime } from "../../core/clock";
+import { writeJson } from "../../core/files";
+import {
+  readLiveVoiceKeys,
+  writeLiveVoiceKeys,
+} from "../../core/live-voice-providers";
+import type {
+  LiveVoiceKeys,
+  LiveVoiceProvider,
+} from "../../core/live-voice-providers";
 import { withSyncLock } from "../../core/lock";
 import { log } from "../../core/log";
 import { isPathInAppState } from "../../core/platform";
@@ -20,13 +31,6 @@ import {
   Settings,
 } from "../../core/settings-schema";
 import { withdrawRequestsByLife } from "../../memory/needs-owner/submit-owner-request";
-import {
-  readPluginState,
-  removeInstalledPlugin,
-} from "../../plugins/plugin-state";
-import type { LiveVoiceProvider } from "../live-voice/contract";
-import { readLiveVoiceKeys, writeLiveVoiceKeys } from "../live-voice/setup";
-import type { LiveVoiceKeys } from "../live-voice/setup";
 
 // One-time (his yes of 31 Dec 2026): Gemini Live and ChatGPT Live were plugins. Their keys and how he set them become
 // Life's own, then the two plugins go. Life's start runs it (`startup-admission.ts`), on Life.app's own state alone.
@@ -41,6 +45,15 @@ const PROVIDERS: readonly LiveVoiceProvider[] = ["openai", "gemini"];
 const BACKUP_PREFIX = "live-voice-plugins-";
 /** The copy holds his keys: it goes once nobody would need it. */
 const BACKUP_KEPT_MS = 30 * DAY;
+
+/** The plugins' own state, as it was when they went. Whatever else it holds stays. */
+const PluginsState = z.looseObject({
+  disabled: z.array(z.string()),
+  installs: z.record(z.string(), z.string()).optional(),
+  pendingApproval: z
+    .record(z.string(), z.looseObject({ requestId: z.string() }))
+    .optional(),
+});
 
 const WITHDRAWN =
   "Gemini is now a choice in Life's own live voice settings, so there is no plugin to add.";
@@ -91,14 +104,52 @@ const choicesOf = (stored: Record<string, unknown>): LiveVoiceChoices =>
     })
   );
 
+function readState(plugins: string): z.infer<typeof PluginsState> {
+  const path = join(plugins, "state.json");
+  if (!existsSync(path)) return { disabled: [] };
+  const state = PluginsState.safeParse(readObject(path));
+  if (!state.success) throw new Error(`${path} can't be read`);
+  return state.data;
+}
+
+/** Marks the plugins off first, so a folder that can't be removed never runs again beside Life's own live voice. */
+function remove(
+  stateDir: string,
+  ids: readonly string[],
+  afterFolders: () => void
+): void {
+  const { plugins } = pathsOf(stateDir);
+  const path = join(plugins, "state.json");
+  const without = <T>(entries: Record<string, T> | undefined) => {
+    const kept = Object.entries(entries ?? {}).filter(
+      ([id]) => !ids.includes(id)
+    );
+    return kept.length === 0 ? undefined : Object.fromEntries(kept);
+  };
+  const deleteAt = (stored: string) => {
+    rmSync(stored, { force: true, maxRetries: 3, recursive: true });
+  };
+  withSyncLock(join(plugins, "state.lock"), () => {
+    const state = readState(plugins);
+    const others = state.disabled.filter((id) => !ids.includes(id));
+    writeJson(path, { ...state, disabled: [...others, ...ids] });
+    for (const id of ids) deleteAt(join(plugins, id));
+    afterFolders();
+    writeJson(path, {
+      ...state,
+      disabled: others,
+      installs: without(state.installs),
+      pendingApproval: without(state.pendingApproval),
+    });
+  });
+  for (const stored of ids.flatMap((id) => storedOf(stateDir, id))) {
+    deleteAt(stored);
+  }
+}
+
 function readOld(stateDir: string) {
   const { data, plugins, secrets } = pathsOf(stateDir);
-  let state: ReturnType<typeof readPluginState>;
-  try {
-    state = readPluginState(plugins);
-  } catch {
-    throw new Error(`${join(plugins, "state.json")} can't be read`);
-  }
+  const state = readState(plugins);
   return PROVIDERS.filter((p) => isStored(stateDir, OLD[p].id)).map(
     (provider) => {
       const { id, secret } = OLD[provider];
@@ -199,7 +250,9 @@ export function convertLiveVoicePlugins(
     after = () => undefined,
     withdraw = withdrawRequestsByLife,
   }: {
-    after?: (step: "backup" | "keys" | "settings" | "withdrawn") => void;
+    after?: (
+      step: "backup" | "keys" | "settings" | "withdrawn" | "folders"
+    ) => void;
     now?: () => number;
     withdraw?: (ids: readonly string[], why: string) => unknown;
   } = {}
@@ -207,13 +260,7 @@ export function convertLiveVoicePlugins(
   if (isPathInAppState(stateDir)) {
     throw new Error("a checkout never converts Life.app's live state");
   }
-  const {
-    data,
-    keys: keysPath,
-    plugins,
-    secrets,
-    settings,
-  } = pathsOf(stateDir);
+  const { keys: keysPath, settings } = pathsOf(stateDir);
   const olds = readOld(stateDir);
   if (olds.length === 0) return;
   const held = readLiveVoiceKeys(keysPath);
@@ -249,14 +296,13 @@ export function convertLiveVoicePlugins(
     WITHDRAWN
   );
   after("withdrawn");
-  for (const { id } of olds) {
-    removeInstalledPlugin(id, {
-      dataDir: data,
-      dir: plugins,
-      purgeData: true,
-      secretsDir: secrets,
-    });
-  }
+  remove(
+    stateDir,
+    olds.map((o) => o.id),
+    () => {
+      after("folders");
+    }
+  );
   log("live-voice.plugins-converted", {
     keys: olds.filter((o) => o.key !== null).length,
     plugins: olds.map((o) => o.id),

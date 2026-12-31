@@ -9,7 +9,6 @@ import {
   LiveVoiceScreenRequest,
 } from "../../wire/live-voice";
 import { HEADERS, liftIdleLimit, text } from "../connector/connector-http";
-import { addLiveVoiceKey, removeLiveVoiceKey } from "../live-voice/setup";
 import { changeSetting } from "../settings/settings-gate";
 import type { Admitted } from "./auth";
 import { requireOwnerRoute } from "./auth";
@@ -17,6 +16,7 @@ import {
   createLiveVoiceManager,
   type LiveVoiceManager,
 } from "./live-voice-conversation";
+import { addLiveVoiceKey, removeLiveVoiceKey } from "./live-voice/change-key";
 import { signInJsonOf, signInRefusalOf } from "./sign-in-routes";
 
 // Live voice routes (`plan/2026-12-29-live-voice.md`): owner's paired phone or Mac app over the Mac link only.

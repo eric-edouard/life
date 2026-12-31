@@ -1,6 +1,7 @@
 import { statSync } from "node:fs";
 
 import { clock, HOUR, MIN } from "../../core/clock";
+import { hasLiveVoiceKey } from "../../core/live-voice-providers";
 import { readOpenRouterKey, SECRETS } from "../../core/secret";
 import { readCredits } from "../../models/runtime-auth";
 import {
@@ -22,7 +23,6 @@ import {
 } from "../backups/move-receipt";
 import type { Integration } from "../integrations/integrations";
 import { integrationsNow } from "../integrations/integrations";
-import { hasLiveVoiceKey } from "../live-voice/setup";
 import {
   checkOnePasswordSignIn,
   readOnePasswordStatus,

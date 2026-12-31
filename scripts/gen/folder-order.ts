@@ -74,7 +74,6 @@ export const HOST_DIR = "apps/server/src/host/";
 export const HOST_FOLDERS = [
   "platform",
   "health",
-  "live-voice",
   "open-requests",
   "connector",
   "updates",
@@ -185,8 +184,7 @@ export const hostZones = (): Zone[] => [
       folder === "night" ||
       folder === "owner-requests" ||
       folder === "settings" ||
-      folder === "setup" ||
-      folder === "updates"
+      folder === "setup"
         ? ["plugins"]
         : []),
       ...HOST_FOLDERS.slice(0, at)

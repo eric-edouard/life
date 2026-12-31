@@ -2,14 +2,15 @@
 // audio, the voice prompt, the last exchanges with Life, what lands in the Life chat meanwhile, the names a name said
 // aloud sounds like and Life's answers to generativelanguage.googleapis.com. Off: remove the key or pick another voice
 // in Settings.
-import type { LiveVoiceChoices, LiveVoiceSessionParams } from "./contract";
+import type { LiveVoiceChoices } from "../../../core/live-voice-providers";
+import type { LiveVoiceSessionParams } from "./contract";
 import { languageOfVoice, voiceNameForGemini } from "./gemini-voices";
 import {
-  countOf,
+  positiveNumberOf,
   isRecord,
   LiveVoiceSession,
-  sampleOf,
-  textOf,
+  voiceSampleOf,
+  stringOrEmpty,
 } from "./session";
 
 const MODEL = "models/gemini-live-1";
@@ -236,7 +237,7 @@ export class GeminiLiveSession extends LiveVoiceSession {
   protected handleMessage(message: Record<string, unknown>): void {
     const resumption = message.sessionResumptionUpdate;
     if (isRecord(resumption) && resumption.resumable !== false) {
-      const handle = textOf(resumption.newHandle);
+      const handle = stringOrEmpty(resumption.newHandle);
       if (handle.length > 0) this.resumptionHandle = handle;
     }
     if ("goAway" in message) this.renews();
@@ -259,12 +260,12 @@ export class GeminiLiveSession extends LiveVoiceSession {
   }
 
   private called(call: Record<string, unknown>): void {
-    const id = textOf(call.id);
+    const id = stringOrEmpty(call.id);
     const args = isRecord(call.args) ? call.args : {};
     switch (call.name) {
       case "ask_life": {
         this.turnAsked = true;
-        this.running(this.ask(id, textOf(args.words).trim()));
+        this.running(this.ask(id, stringOrEmpty(args.words).trim()));
         return;
       }
       case "look_up_name": {
@@ -290,7 +291,7 @@ export class GeminiLiveSession extends LiveVoiceSession {
       this.cutPlayback();
     }
     const heard = isRecord(content.inputTranscription)
-      ? textOf(content.inputTranscription.text)
+      ? stringOrEmpty(content.inputTranscription.text)
       : "";
     if (heard.length > 0) {
       if (this.sawVoiceSinceHeard || this.isGoodbyeSpokenOver()) {
@@ -304,7 +305,7 @@ export class GeminiLiveSession extends LiveVoiceSession {
       this.tellHeard();
     }
     const said = isRecord(content.outputTranscription)
-      ? textOf(content.outputTranscription.text)
+      ? stringOrEmpty(content.outputTranscription.text)
       : "";
     if (said.length > 0) this.tellSaid(said);
     const turn = content.modelTurn;
@@ -312,7 +313,7 @@ export class GeminiLiveSession extends LiveVoiceSession {
       for (const part of turn.parts) {
         const pcm =
           isRecord(part) && isRecord(part.inlineData)
-            ? textOf(part.inlineData.data)
+            ? stringOrEmpty(part.inlineData.data)
             : "";
         if (pcm.length > 0) this.playVoice(pcm);
       }
@@ -345,7 +346,7 @@ export class GeminiLiveSession extends LiveVoiceSession {
         ? details.reduce<number>(
             (sum, d) =>
               isRecord(d) && d.modality === modality
-                ? sum + countOf(d.tokenCount)
+                ? sum + positiveNumberOf(d.tokenCount)
                 : sum,
             0
           )
@@ -362,7 +363,7 @@ export class GeminiLiveSession extends LiveVoiceSession {
         // Google bills what it thought as text.
         textOut:
           tokens(usage.responseTokensDetails, "TEXT") +
-          countOf(usage.thoughtsTokenCount),
+          positiveNumberOf(usage.thoughtsTokenCount),
       },
     });
   }
@@ -371,7 +372,7 @@ export class GeminiLiveSession extends LiveVoiceSession {
 export const sampleGeminiVoice = (
   params: Pick<LiveVoiceSessionParams, "apiKey" | "choices" | "timings">
 ): Promise<Buffer> =>
-  sampleOf(
+  voiceSampleOf(
     (rest) => new GeminiLiveSession({ ...params, ...rest }),
     // A voice made for one language is heard in it, whatever he set.
     languageOfVoice(params.choices.voice) ?? params.choices.language

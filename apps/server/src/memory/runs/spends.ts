@@ -63,9 +63,12 @@ const LOCAL: Record<string, BuiltinSpendProvider> = {
   foundation: "apple",
 };
 
+/** Prices change by day, read from the stamp as written. */
+const priceDayOf = (at: string) => at.slice(0, 10);
+
 const num = (v: unknown) => (typeof v === "number" ? v : undefined);
 const equivalentOf = (item: string, at: string, tokens: Tokens) => {
-  const usd = listUsdOf(item, at.slice(0, 10), tokens);
+  const usd = listUsdOf(item, priceDayOf(at), tokens);
   return usd === undefined
     ? { hasCompleteCostData: false }
     : { equivalentUsd: usd, hasCompleteCostData: true };
@@ -87,7 +90,7 @@ const LiveVoiceUsed = z.array(
 function spendsOfLiveVoice(at: string, usage: unknown): Spend[] {
   const used = LiveVoiceUsed.safeParse(usage);
   return (used.data ?? []).map((u, i) => {
-    const price = priceOn(LIVE_VOICE_PRICES, u.model, at.slice(0, 10));
+    const price = priceOn(LIVE_VOICE_PRICES, u.model, priceDayOf(at));
     const usd =
       price &&
       ((u.audioIn - u.cachedAudioIn) * price.audioIn +

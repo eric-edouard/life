@@ -3,6 +3,11 @@ import { randomUUID } from "node:crypto";
 import type { z } from "zod";
 
 import { clock } from "../../core/clock";
+import {
+  LIVE_VOICE_PROVIDERS,
+  readLiveVoiceNow,
+} from "../../core/live-voice-providers";
+import type { LiveVoiceNow } from "../../core/live-voice-providers";
 import { releasePath, takeOwned } from "../../core/lock";
 import { log } from "../../core/log";
 import {
@@ -24,22 +29,6 @@ import type {
   MainSessionScreen,
 } from "../../wire/main-session-wire";
 import { isPairedClient } from "../connector/oauth-store";
-import type {
-  LiveVoiceIO,
-  LiveVoiceReport,
-  LiveVoiceSessionParams,
-  LiveVoiceUsage,
-} from "../live-voice/contract";
-import { GeminiLiveSession, sampleGeminiVoice } from "../live-voice/gemini";
-import { fetchGeminiVoices } from "../live-voice/gemini-voices";
-import {
-  OPENAI_VOICES,
-  OpenAILiveSession,
-  sampleOpenAIVoice,
-} from "../live-voice/openai";
-import type { LiveVoiceSession } from "../live-voice/session";
-import { LIVE_VOICE_PROVIDERS, readLiveVoiceNow } from "../live-voice/setup";
-import type { LiveVoiceNow } from "../live-voice/setup";
 import { LIVE_VOICE_LOCK } from "../status/live-voice-running";
 import { closingSoundPcm } from "./live-voice-closing-sound";
 import {
@@ -50,6 +39,20 @@ import {
   speechWordsOf,
 } from "./live-voice-context";
 import type { LiveVoiceContext } from "./live-voice-context";
+import type {
+  LiveVoiceIO,
+  LiveVoiceReport,
+  LiveVoiceSessionParams,
+  LiveVoiceUsage,
+} from "./live-voice/contract";
+import { GeminiLiveSession, sampleGeminiVoice } from "./live-voice/gemini";
+import { fetchGeminiVoices } from "./live-voice/gemini-voices";
+import {
+  OPENAI_VOICES,
+  OpenAILiveSession,
+  sampleOpenAIVoice,
+} from "./live-voice/openai";
+import type { LiveVoiceSession } from "./live-voice/session";
 import { askLifeMainSession, keepVoiceExchange } from "./tools/agent-tools";
 
 // The one live voice conversation, owned by the gateway: who has it, when it ends, what Life tells it.

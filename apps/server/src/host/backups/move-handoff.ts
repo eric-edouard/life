@@ -16,6 +16,11 @@ import { z } from "zod";
 
 import { activeConnectedLifeNames } from "../../agent-service-reads/peer-reads";
 import { clock, HOUR } from "../../core/clock";
+import {
+  LiveVoiceKeys,
+  readLiveVoiceKeys,
+  writeLiveVoiceKeys,
+} from "../../core/live-voice-providers";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { pathInside } from "../../core/path-inside";
@@ -44,11 +49,6 @@ import {
   mergeMoveOAuthHandoff,
   MoveOAuthHandoff,
 } from "../connector/oauth-store";
-import {
-  LiveVoiceKeys,
-  readLiveVoiceKeys,
-  writeLiveVoiceKeys,
-} from "../live-voice/setup";
 import { readOnePasswordConnection } from "../site-sign-in/one-password-vault";
 import type { HandoffPart } from "./move-receipt";
 import { MoveUsed } from "./move-receipt";

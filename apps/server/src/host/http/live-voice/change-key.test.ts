@@ -1,15 +1,14 @@
 import { afterEach, expect, test } from "bun:test";
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 
-import { SECRETS } from "../../core/secret";
-import { setSettings } from "../../core/settings";
 import {
-  addLiveVoiceKey,
   hasLiveVoice,
   readLiveVoiceNow,
   readLiveVoiceProviders,
-  removeLiveVoiceKey,
-} from "./setup";
+} from "../../../core/live-voice-providers";
+import { SECRETS } from "../../../core/secret";
+import { setSettings } from "../../../core/settings";
+import { addLiveVoiceKey, removeLiveVoiceKey } from "./change-key";
 
 afterEach(() => {
   rmSync(SECRETS.liveVoiceKeys, { force: true });

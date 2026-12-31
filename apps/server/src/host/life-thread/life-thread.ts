@@ -51,6 +51,7 @@ import {
 } from "../../agent-service-reads/thread-reads";
 import { clock, DAY } from "../../core/clock";
 import { readChangeStamp } from "../../core/file-stamp";
+import { hasLiveVoice } from "../../core/live-voice-providers";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { ASK_JOIN_GAP_MS } from "../../core/quiet";
@@ -114,7 +115,6 @@ import { clippedLineOf, driverOfAssignment } from "../agents/agent-work";
 import type { Caller } from "../connector/tool-call";
 import { isOwnersApp } from "../connector/tool-call";
 import { turnedOffSetupOf } from "../integrations/integrations";
-import { hasLiveVoice } from "../live-voice/setup";
 import type {
   HiddenVisibilityNow,
   RequestVisibilityTarget,

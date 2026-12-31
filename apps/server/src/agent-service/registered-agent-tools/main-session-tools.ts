@@ -3,6 +3,7 @@ import { z } from "zod";
 import { HANDED_KINDS } from "../../agent-service-reads/agent-service-turn-reads";
 import { eventChannelsOf } from "../../agent-service-reads/owner-day";
 import { SECOND } from "../../core/clock";
+import { hasLiveVoice } from "../../core/live-voice-providers";
 import { keepSound } from "../../core/notification-sounds";
 import { notDone } from "../../core/refused";
 import {
@@ -14,7 +15,6 @@ import {
   HANDED_CONTEXT_SAYS,
   RegisteredAgentChange,
 } from "../../host/agents/change-registered-agent";
-import { hasLiveVoice } from "../../host/live-voice/setup";
 import { requestHostUpdate } from "../../host/updates/host-update-status";
 import { prepareWait } from "../assignments/assignment-writes";
 import {

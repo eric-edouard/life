@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import { join } from "node:path";
 
 import { repoFiles } from "@life/server/src/core/git";
+import { LIVE_VOICE_PROVIDERS } from "@life/server/src/core/live-voice-providers";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
-import { LIVE_VOICE_PROVIDERS } from "@life/server/src/host/live-voice/setup";
 import { C, RADIUS, SANS } from "@life/server/src/host/outputs/report-mail";
 
 const THREAD_GAP = /--thread-speaker-gap:\s*([\d.]+)px/u;
@@ -317,7 +317,7 @@ test("no colour is written anywhere else: every hex colour is in tokens.css or a
     "apps/server/src/host/commands/visual-shell.ts",
     "apps/server/src/host/outputs/report-mail.ts",
     // Each live voice's own colour, compared below.
-    "apps/server/src/host/live-voice/setup.ts",
+    "apps/server/src/core/live-voice-providers.ts",
     "apps/ios/Shared/Palette.swift",
   ]);
   const read = repoFiles(

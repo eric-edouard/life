@@ -47,11 +47,11 @@ An installed plugin is a copy that a Life update does not replace. What V01 chan
 One conversation core and two thin adapters, inside the server. The phones keep the same routes and the same stream.
 
 ```
-phone or Mac app  ⇄  host/http/live-voice-*   ⇄  host/live-voice/session    ⇄  openai.ts | gemini.ts
+phone or Mac app  ⇄  host/http/live-voice-*   ⇄  host/http/live-voice/session⇄  openai.ts | gemini.ts
 (unchanged)          who, when, news, screen     turns, ticks, asks, goodbye     socket and message format only
 ```
 
-- `host/live-voice/contract.ts`: what an adapter does (open, hear, read, give context, answer a tool, cut, close, list voices, sample) and what it reports. `session.ts` holds everything the two plugins repeat. The manager passes in Ask Life and the name lookup as functions. Not in `models/`, where a call to a model may hold no tools (`life/no-tools-in-model-calls`): a live voice needs three.
+- `host/http/live-voice/contract.ts`: what an adapter does (open, hear, read, give context, answer a tool, cut, close, list voices, sample) and what it reports. `session.ts` holds everything the two plugins repeat. The manager passes in Ask Life and the name lookup as functions. Not in `models/`, where a call to a model may hold no tools (`life/no-tools-in-model-calls`): a live voice needs three. Its keys and choices are in `core/live-voice-providers.ts`, which every folder may use, so no folder gained a new import permission.
 - The manager in `host/http/live-voice-conversation.ts` keeps its rules (one conversation, holding and resuming a lost one, idle and pairing checks, news, screen, end reasons) and loses the process, the JSON-RPC and the installation checks.
 - **Failure stays contained.** Today a crash kills only the plugin's process. In the server an error nobody catches ends the whole gateway (`cli.ts`, `uncaughtException` and `unhandledRejection`). So every way into the session goes through one guard that ends that conversation with `failed`: socket events, timers, and every promise not awaited. Every wait, buffer and queue has a limit, the waiting news included. Tests throw and reject from each entry, stall the socket and send malformed messages, then check that the gateway still answers and a new conversation opens.
 - The `live_voice` plugin capability goes, with its protocol, card facts, docs and tests. Two real users of it are leaving; keeping it for a third nobody has would keep both paths alive. Every other plugin capability stays.

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { z } from "zod";
 
-import { LiveVoiceVoicesResponse } from "../../wire/live-voice";
+import { LiveVoiceVoicesResponse } from "../../../wire/live-voice";
 import type { LiveVoiceReport } from "./contract";
 import { GeminiLiveSession, sampleGeminiVoice } from "./gemini";
 import { languageOfVoice, listGeminiVoices } from "./gemini-voices";
