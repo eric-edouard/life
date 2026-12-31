@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import type { z } from "zod";
 
-import { clock } from "../../core/clock";
+import { clock, DAY } from "../../core/clock";
 import { newId } from "../../core/hash";
 import { appendJsonl } from "../../core/jsonl";
 import { notDone } from "../../core/refused";
@@ -10,6 +10,7 @@ import { isModelPaused } from "../../models/runtime-auth";
 import type { MatterNow } from "../../records/matter-event";
 import { deletionsNow } from "../corrections/corrections";
 import { isGone } from "../corrections/deletions";
+import type { SendOnScheduleTarget } from "./instructions";
 import {
   INSTRUCTIONS,
   InstructionRequest,
@@ -17,6 +18,7 @@ import {
   instructionsNow,
   isLiveOf,
   isPreferenceScope,
+  MAX_STANDING_SEND_DAYS,
   OwnerInstruction,
   predecessorsOf,
   readInstructions,
@@ -147,7 +149,8 @@ export const DAILY_BATCH = ["09:00"];
 
 type RevisedControl = (
   r: Request,
-  source?: OwnerInstruction
+  source?: OwnerInstruction,
+  resolvedInto?: SendOnScheduleTarget
 ) => OwnerInstruction["effect"];
 
 const alertSpecOf = (r: Request, source?: OwnerInstruction) => {
@@ -182,9 +185,27 @@ const controlTimingOf = (r: Request, source?: OwnerInstruction) => {
   return { home, times };
 };
 
+const intoOf = (
+  r: Request,
+  source?: OwnerInstruction,
+  resolvedInto?: SendOnScheduleTarget
+): SendOnScheduleTarget | undefined => {
+  if (r.effect !== "send-on-schedule") {
+    return undefined;
+  }
+  const supplied =
+    r.restore === undefined ? (resolvedInto ?? r.into) : undefined;
+  const into = supplied ?? source?.effect?.into;
+  if (!into && r.until !== "now") {
+    throw notDone("`send-on-schedule` requires `into` (`{channel, chat}`).");
+  }
+  return into;
+};
+
 const revisedControlOf: RevisedControl = (
   r: Request,
-  source?: OwnerInstruction
+  source?: OwnerInstruction,
+  resolvedInto?: SendOnScheduleTarget
 ): OwnerInstruction["effect"] => {
   if (r.effect === undefined) {
     return source?.effect;
@@ -193,11 +214,13 @@ const revisedControlOf: RevisedControl = (
     return undefined;
   }
   const spec = alertSpecOf(r, source);
+  const into = intoOf(r, source, resolvedInto);
   const { home, times } = controlTimingOf(r, source);
   return {
     about: r.about ?? r.scope,
     kind: r.effect,
     ...(spec && { spec }),
+    ...(into && { into }),
     ...(times && { times }),
     ...(home && { home }),
   };
@@ -220,9 +243,10 @@ export type InstructionMatterOps = Parameters<
  */
 export async function applyInstruction(
   r: z.input<typeof InstructionRequest>,
-  apply: InstructionMatterOps
+  apply: InstructionMatterOps,
+  options?: { resolvedInto?: SendOnScheduleTarget }
 ) {
-  const line = appendOwnerInstruction(r);
+  const line = appendOwnerInstruction(r, options);
   const now = clock();
   if (!isLiveOf(line, new Set(), now)) {
     return { closed: [], line };
@@ -247,7 +271,10 @@ export async function applyInstruction(
 }
 
 /** Validate and append against one snapshot. Omitting the end preserves it on edits. */
-export function appendOwnerInstruction(r: z.input<typeof InstructionRequest>) {
+export function appendOwnerInstruction(
+  r: z.input<typeof InstructionRequest>,
+  options?: { resolvedInto?: SendOnScheduleTarget }
+) {
   const request = InstructionRequest.parse(r);
   return withInstructionLock(() => {
     const { until, restore, scope, text, via, said, replaces, alsoReplaces } =
@@ -255,7 +282,7 @@ export function appendOwnerInstruction(r: z.input<typeof InstructionRequest>) {
     const now = clock();
     const at = now.toISOString();
     const source = revisionSourceOf(request, now);
-    const effect = revisedControlOf(request, source);
+    const effect = revisedControlOf(request, source, options?.resolvedInto);
     if (
       isPreferenceScope(scope) ||
       (source && isPreferenceScope(source.scope))
@@ -301,6 +328,24 @@ export function appendOwnerInstruction(r: z.input<typeof InstructionRequest>) {
         : end === "now"
           ? at
           : end;
+    if (effect?.kind === "send-on-schedule" && end !== "now") {
+      if (!effect.about.startsWith("matter:") || effect.into === undefined) {
+        throw notDone(
+          "`send-on-schedule` requires `about` on one `matter:<id>` and `into` (`{channel, chat}`)."
+        );
+      }
+      if (expires === undefined) {
+        throw notDone(
+          "`send-on-schedule` requires an `until` timestamp (at most 365 days ahead)."
+        );
+      }
+      const ahead = Date.parse(expires) - now.getTime();
+      if (!(ahead > 0) || ahead > MAX_STANDING_SEND_DAYS * DAY) {
+        throw notDone(
+          "`send-on-schedule` `until` must be in the future and at most 365 days ahead."
+        );
+      }
+    }
     // A reading is of the whole line: dropped when its words, control or expiry change without a new one. Ending it
     // now changes none of what it meant.
     const isReadingKept =
