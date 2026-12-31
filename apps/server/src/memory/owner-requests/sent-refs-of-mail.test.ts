@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 
-import { readSentRefsOf } from "./owner-request-after-answer";
-import { OWNER_REQUESTS_VERSION } from "./submitted-request-events";
+import {
+  OWNER_REQUESTS_VERSION,
+  readSentRefsOf,
+} from "./submitted-request-events";
 
 test("a mail Mail.app sent is found by its own Message-ID; one known by a row, or an unread Gmail id, is not", () => {
   const sent = (eventId: string) =>

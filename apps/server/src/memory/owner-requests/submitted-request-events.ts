@@ -4,15 +4,18 @@ import { NotificationSound } from "../../core/notification-sound";
 import { permissionsHelperPath } from "../../core/platform";
 import { payments } from "../../payments/backend";
 import { InstructionId, isoDateTime } from "../../records/fields";
+import { messageIdOfMail } from "../../sources/shared/normalize";
 import { PluginCard } from "../../wire/plugin-card";
 import { computerHandoffShownLine } from "../asks/computer-handoff";
 import { Cursor, StoredDraft } from "../asks/draft";
 import type { RequestNeed } from "../asks/needs";
 import { accessOf, amountOf, isQrAskingOtherOf } from "../asks/needs";
 import { StoredReviewFile } from "../asks/review-files";
+import { sourceRefOf } from "../corrections/deletions";
 import { SubmittedRequestId } from "../refs/ref-kinds";
 import { time, wall } from "../time/zone-store";
 import { isDay, when } from "../time/zone-time";
+import { SOURCES } from "../units/sources";
 import type { DONE_SEEN_BY, Option } from "./request-submission";
 import { Ask } from "./request-submission";
 
@@ -20,6 +23,35 @@ import { Ask } from "./request-submission";
 // `asked` line and the lines after it, each kind's shape here.
 
 export { OWNER_REQUESTS } from "../store/memory-paths";
+
+/**
+ * The messages `card`'s send made, each by the ref a deletion of it records: its receipt read back as its source reads
+ * the message (`messageIdOf`; a mail sent from an Apple Mail account is Gmail's copy). `isTraced` is false when one
+ * can't be told, so deleting it could not reach what was learned from the card.
+ */
+export function readSentRefsOf(
+  card: Pick<SubmittedRequestForOwner, "draft" | "send">
+): { isTraced: boolean; refs: string[] } {
+  const channel = card.draft?.channel;
+  const source = SOURCES.find((s) => s.name === channel);
+  let isTraced = true;
+  const refs = (card.send ? eventIdsOf(card.send) : []).map((receipt) => {
+    const id =
+      source?.send?.messageIdOf?.(card.draft?.chat ?? "", receipt) ?? receipt;
+    // A mail Mail.app sent is named by its Message-ID already; Gmail's bare id must be read back.
+    if (
+      id.startsWith("$") ||
+      (source?.kind === "mail" &&
+        id === receipt &&
+        messageIdOfMail(id)?.includes("@") !== true)
+    ) {
+      isTraced = false;
+    }
+    const own = SOURCES.find((s) => id.startsWith(`${s.name}:`))?.name;
+    return sourceRefOf(own ?? channel, id);
+  });
+  return { isTraced, refs };
+}
 
 /** The version request records use. */
 export const OWNER_REQUESTS_VERSION = 3;
