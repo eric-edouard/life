@@ -141,7 +141,8 @@ The first days (bundle I2, wave 2, kept):
 ## 5. Trust: the audit test
 
 The repo is public. Any user may ask their own agent: "Audit this project: will any of my data leak? Is it safe?" A
-fresh agent's answer must be "safe" (the owner's rule of 28 Nov 2026). How:
+fresh agent audits the release independently. A “safe” verdict is required to release. See the
+[release audit](../../releasing.md#release-privacy-audit).
 
 - **Everything that leaves is named twice:** in SECURITY.md "What leaves the Mac" and at its code, as each
   integration's privacy line, both apps showing it beside the Connect button. A test fails when an integration has no

@@ -51,7 +51,7 @@ Each page describes one mechanism step by step: what goes in, where each step ru
 | --- | --- |
 | [Security and privacy](how-it-works/security.md) | Where the owner's data is stored, every kind of path out of the computer, and the protection on each path. |
 | [Agent permissions](how-it-works/agent-limits.md) | Gives each turn full or read-only access, keeps agents from writing as the owner to Life, and states what it cannot prevent. |
-| [Notification privacy](how-it-works/notification-privacy.md) | Sends only opaque IDs in standard pushes so the phone fetches text over an encrypted link; iPhone Live Activities send plain text. |
+| [Notification privacy](how-it-works/notification-privacy.md) | Uses opaque IDs for ordinary pushes and encrypts Live Activity content for each paired iPhone. |
 | [Screen text capture](how-it-works/screen-words.md) | Stores new text from the front window locally and skips private windows. Read only for the owner's own requests. Off by default. |
 | [Signed, verifiable releases](how-it-works/releases.md) | Builds, signs, attests and publishes releases from verified commits, and lets users or the app verify each file. |
 

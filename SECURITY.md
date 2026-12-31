@@ -15,10 +15,12 @@ agents that act for him. This page says what it protects and what it does not.
   While one is imported, its conversation files are also unpacked in Life's state (`LIFE_STATE_DIR/imports`, this account
   only, out of exports and backups), removed when the import ends. A .zip that points outside its folder, holds a link or
   states an absurd size is refused (`sources/assistants/assistants-unpack.ts`).
-- Deleting from memory (`delete_from_memory`) appends a marker to `memory/corrections.jsonl`. Life filters the
-  selected records when reading memory. Originals, archive entries, voice data, git history and backups can still
-  contain the words. Restoring a snapshot made before the marker can make the records visible again. Life does
-  not recall copies already sent to other services.
+- Deleting from memory (`delete_from_memory`) appends a marker to `memory/corrections.jsonl`.
+  Life omits selected records or blanks selected passages on read. Keeping stable IDs lets Life find
+  facts and summaries that cite a deleted source and hide them while it rebuilds affected views.
+  This does not overwrite the original memory files. Originals, archive entries, voice data, git history
+  and backups can still contain the words. Restoring a snapshot made before the marker can make the
+  records visible again. Life cannot recall copies already sent to other services.
 - The preview binds the requested items, dependent copies and matches left alone. A phrase cut hides its cited
   derivatives. Matching words alone in an instruction, thread entry, quiet line or matter event are shown as
   `retained` IDs. They remain readable unless selected. A whole deletion also reaches copies of the whole text.
@@ -67,6 +69,16 @@ agents that act for him. This page says what it protects and what it does not.
   written 600 too, their dated copies included (his conservative defaults of 8 Dec 2026). Nothing leaves the Mac.
 
 ## Models
+
+On a new computer, **Set up later** lets you connect sources and pair a phone before choosing AI.
+Life pauses memory processing and Ask Life. The initial choice does not disconnect an existing account
+(`host/settings/settings-gate.ts`, `deferInitialAI`). Cloud speech, plugins and connected services have
+separate controls. See [What leaves the Mac](#what-leaves-the-mac).
+
+With OpenRouter, the model picker suggests a zero-retention alternative when available. Life checks
+the model host’s reported policy and any required acceptance again before sending. If the policy changes,
+Life can pause the model and ask again. OpenRouter and the host process the request even with zero
+retention. Life cannot verify what a provider stores internally. [Isolated](#agents) limits computer access.
 
 Model calls that read his data run with no tools and no instruction files, and return JSON checked by schemas, with
 every quote checked against its source. The text goes to the provider the owner chose (his subscriptions, or

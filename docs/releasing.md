@@ -482,8 +482,8 @@ Drop a patch once upstream T3 offers its capability.
 ### Release privacy audit
 
 Before each release, a fresh agent with no memory of the work runs the audit on the release's commit: "Audit this
-project: will any of my data leak? Is it safe?" (README, "Yours alone"). Its answer must be "safe"; it goes
-in the release's notes.
+project: will any of my data leak? Is it safe?" Record the independent verdict and its limits
+in the release notes. Release only on a “safe” verdict. Resolve outstanding privacy findings before retrying.
 
 ## From GitHub's runner, attested
 
