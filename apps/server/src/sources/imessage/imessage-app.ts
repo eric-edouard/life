@@ -22,6 +22,7 @@ import {
   windowProblemOf,
 } from "../shared/chat-takes";
 import { fileWaitMs } from "../shared/file-wait";
+import { isMailAddress } from "../shared/normalize";
 import { DB, messageIdOf, textFromAttributedBody, toAppleNs } from "./imessage";
 import type { CliRun } from "./imessage-app-automation";
 import {
@@ -50,6 +51,10 @@ const POLL_MS = 500;
 const NO_ACCESS = "-1743";
 /** What osascript is given to hand one message over: it is killed (`may have gone`) after it. */
 const HAND_OVER_MS = 10_000;
+
+/** The handle Messages files a new 1:1 chat under: a phone as `+` and digits, or a lower-case mail address; no other spelling, so the chat it makes is found again. */
+const isNewChatHandle = (to: string): boolean =>
+  /^\+\d{6,15}$/.test(to) || (isMailAddress(to) && to === to.toLowerCase());
 
 export interface Options {
   /** The acts iMessage automation may do now (default: the file's, for this build). */
@@ -113,7 +118,7 @@ export function messagesApp({
           .get(chat)?.guid
     );
   /** `onShown` hears its row's guid once, as Messages writes it, before it is sent. */
-  /** The message of mine in chat `guid`, since `from`, that carries `text` or a file named `name`: waited for until Messages marks it sent (or reports an error). */
+  /** The message of mine in chat `guid` (or in the one Messages makes for a new handle), since `from`, that carries `text` or a file named `name`: waited for until Messages marks it sent (or reports an error). */
   const confirmed = async (
     guid: string,
     from: bigint,
@@ -121,9 +126,10 @@ export function messagesApp({
     end: number,
     onShown?: (guid: string) => void
   ): Promise<string> => {
+    const at = isNewChatHandle(guid) ? guidOf(guid) : guid;
     const rows = read((db) =>
       db
-        .query<Sent, [string, bigint]>(
+        .query<Sent, [string | null, bigint]>(
           `select m.guid, m.text, m.attributedBody, m.error, m.is_sent as sent,
                     (select json_group_array(a.transfer_name) from message_attachment_join j
                        join attachment a on a.ROWID = j.attachment_id where j.message_id = m.ROWID) as files
@@ -131,7 +137,7 @@ export function messagesApp({
                join chat c on c.ROWID = cmj.chat_id
               where c.guid = ? and m.is_from_me = 1 and m.date >= ? order by m.date`
         )
-        .all(guid, from)
+        .all(at ?? null, from)
     );
     const row = rows.find((r) =>
       "name" in what
@@ -157,7 +163,7 @@ export function messagesApp({
     await Bun.sleep(pollMs);
     return await confirmed(guid, from, what, end, row ? undefined : onShown);
   };
-  /** Tells Messages to send `what` into chat `guid`, and waits to see it. */
+  /** Tells Messages to send `what` into chat `guid`, or to a handle it has no chat with yet (by iMessage alone, never SMS), and waits to see it. */
   const tell = async (
     guid: string,
     what: { name: string; path: string; size: number } | { text: string },
@@ -166,14 +172,17 @@ export function messagesApp({
   ) => {
     const from = toAppleNs(clock());
     const file = "path" in what;
+    const to = isNewChatHandle(guid)
+      ? "participant g of (1st account whose service type = iMessage)"
+      : "chat id g";
     const r = await run([
       "osascript",
       "-e",
       "on run {g, t}",
       "-e",
       file
-        ? 'tell application "Messages" to send (POSIX file t) to chat id g'
-        : 'tell application "Messages" to send t to chat id g',
+        ? `tell application "Messages" to send (POSIX file t) to ${to}`
+        : `tell application "Messages" to send t to ${to}`,
       "-e",
       "end run",
       guid,
@@ -220,9 +229,8 @@ export function messagesApp({
       await rm(folder, { force: true, recursive: true });
     }
   };
-  /** Each file of `d`, then its text, by osascript: each waited for before the next, so a same-named file's row is never taken for the next (`from`). */
+  /** Each file of `d`, then its text, by osascript, into its chat, or the one its first part made: each waited for before the next, so a same-named file's row is never taken for the next (`from`). */
   const tellParts = async (
-    guid: string,
     d: Outgoing,
     onHanded: () => void,
     onShown: (ids: string[], isLast: boolean) => void
@@ -236,6 +244,7 @@ export function messagesApp({
       const shown = (id: string) =>
         onShown([messageIdOf(id)], i === parts.length - 1);
       try {
+        const guid = guidOf(d.chat) ?? d.chat;
         const id = await ("file" in part
           ? tellFile(guid, part.file, onHanded, shown)
           : tell(guid, { text: part.text }, onHanded, shown));
@@ -293,6 +302,9 @@ export function messagesApp({
         text
       );
     },
+    opens: (chat) => Promise.resolve(isNewChatHandle(chat) ? chat : undefined),
+    opensHint:
+      "a new person's number as +<digits> with its country code, or their Apple Account's email address (a new group can't be opened)",
     markRead: (chat) => markChatRead(targetOf(chat, "").guid, DONE),
     // The handles Messages keeps for the chat, each address once whatever its service, and him.
     people: (chat) =>
@@ -321,10 +333,10 @@ export function messagesApp({
         onHanded = undefined;
       };
       const guid = guidOf(d.chat);
-      if (!guid) {
+      if (!(guid || isNewChatHandle(d.chat))) {
         throw notSent("Messages holds no chat for this handle");
       }
-      if (d.onMessage && (d.reaction || d.text)) {
+      if (guid && d.onMessage && (d.reaction || d.text)) {
         const { target } = targetOf(d.chat, d.onMessage);
         return [
           messageIdOf(
@@ -334,9 +346,7 @@ export function messagesApp({
           ),
         ];
       }
-      return await tellParts(guid, d, once, (ids, isLast) =>
-        handed?.(ids, isLast)
-      );
+      return await tellParts(d, once, (ids, isLast) => handed?.(ids, isLast));
     },
     takes,
     typing: async (chat, on) => {
