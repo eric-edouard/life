@@ -42,37 +42,60 @@ One approval covers one purchase: that seller, that item, up to that total. The 
 
 ### 3. The purchase card (server)
 
-- A `purchase` need and one `pays` option, asked only by a worker, on its own open assignment at full power, while it holds an interactive signed-in browser at the shop's checkout.
-- The worker gives the item, the total, its currency, and the page's own elements showing the total and the pay button. Life reads the rest itself: the seller is the page's host, the total element must read as exactly that amount, the button must be visible and enabled. Life keeps the address, both texts and its own picture of the checkout, taken with every field's value hidden. The card shows Life's reading, not the worker's words, except the item.
+- A `purchase` need and one `pays` option, asked only by a worker, on its own open assignment at full power, while it holds an interactive signed-in browser at the shop's checkout. Refused on a sign-in he chose to keep, so no card value reaches a kept profile.
+- The worker gives the item, the amount in minor units, its currency, the total exactly as the page writes it, and the pay button's reference. Life reads the rest itself. The seller is the page's host. That total must be visible on the shop's own page and read as exactly that amount and currency; a text Life cannot read one way only is refused. The button must be visible and enabled, and any amount on it must be the total.
+- Life keeps the address, the total, the button's words, every amount of money the page shows, and its own picture of the checkout with field values hidden. All of it is part of the card's version.
 - The deadline is the browser's own end at the latest.
-- Answered only by `POST /purchase` from his phone's app over the Mac link. Never `answer_request_for_owner`, never with words, never by an agent, the main session or a connected app.
+- Answered only by `POST /purchase` from his phone's app over the Mac link. Never `answer_request_for_owner`, silence, words, an agent, the main session or a connected app.
 
-### 4. Paying (server, `pay-by-his-word.ts`)
+### 4. No paying around the card
 
-1. One at a time per card. Take the browser from the worker: reads and acts are refused from here.
-2. Check again: card version, deadline, assignment, power, origin, address, total text, button text. Any difference: nothing is filled, the card says why, the worker may ask a new one.
-3. Record his answer.
-4. Fill the card in fields marked by the standard `autocomplete` names or by known field names, only in the shop's own page or a frame of a payment host on a short list in code. The top page and focus are checked right before each value.
-5. Read the total and button again after filling. Changed: clear the fields and stop.
+- On an interactive card, code refuses a worker's click or Enter while the page shows a card field, a payment company's frame, or on any control whose words hold an amount of money. The refusal says to ask a `purchase` card. Building the cart and reaching checkout stay open.
+- Known limit, stated in `SECURITY.md`: a shop's one-tap purchase with a card saved there and no amount on the button is not recognised by code. The agent's instructions forbid it. An agent with his computer's own browser is outside this guard, as today.
+
+### 5. Paying (server, `pay-by-his-word.ts`)
+
+1. One payment at a time on the computer. Take the browser from the worker, for good: it never reads or acts in it again.
+2. Check again: card version, deadline, assignment, power, address, total, button and the page's amounts. Any difference: nothing is filled, the card says why, the worker may ask a new one.
+3. Fill the card, in the shop's own page or a frame of a payment company on a short list in code. Frame, address and focus are checked before each value and the value's place after it.
+4. Check step 2 again. A difference clears the fields and closes the browser.
+5. Record his answer and the attempt (shop, amount, currency, time, card's last four digits), flushed to disk, before the click. If that write fails, nothing is clicked.
 6. Click pay once. Never again, whatever happens.
-7. Outcome, one line on the card: `paid` (the page left checkout and shows a confirmation the worker can read), `refused` (the page says so and shows the form again), `bankCheck` (waiting for his bank app, up to ten minutes), `unknown` ("May have been paid. Check before trying again."). Only `refused` allows a new card without his word.
+7. Outcomes: `paid` only when the checkout is gone and the shop shows a confirmation; `bankCheck` while his bank app is asked, up to ten minutes, the browser kept open for it; everything else `unknown` ("May have been paid"), a page that says the card was refused included, with the page's words shown.
+8. On a restart, an attempt with no outcome reads `unknown`.
 
-While paying, the browser guard also lets frames load over https, and lets those frames send. The top page stays on the shop's origin. Outside paying, the guard does not change.
+An `unknown` attempt blocks another purchase of the same amount at that shop, on any card or assignment, until he says on the card that it was not paid. The page's words never free it.
 
-The worker then reads the final page, with any card number removed, and reports the proof. After a payment starts, no act is ever allowed again in that browser.
+The worker gets a receipt, never the browser: the final page's words with every card value taken out, its address without its query, and Life's picture of it.
 
-### 5. Not in this change
+### 6. Frames
 
-- Checkout pages hosted on the payment company's own site, guest checkout without a sign-in, bank codes typed into a page, Apple Pay, wallets, recurring payments and card details on the Mac app. Each is refused with its reason.
-- A kept sign-in stays read only, so a purchase at a shop starts with a sign-in card and then the purchase card. Making it one card for a known shop needs his ruling on acting in a kept sign-in.
+- Cards of `interactive` sign-ins load frames of the listed payment companies from the start, since a checkout that failed to load does not recover. No card value exists in the browser then.
+- From the click to the outcome, frames of any https site may load and send, for bank checks. The top page stays on the shop's origin throughout.
+- Proven on 31 December 2026 in Life's own browser with a made-up card: typing into a nested frame of another site works over the pipe, with frames in their own process (attached sessions) and in the page's process (isolated worlds).
+
+### 7. Not in this change
+
+- Checkout pages on the payment company's own site, guest checkout, codes typed into a bank page, wallets, recurring payments, card files. Each is refused with its reason.
+- One card for a shop he already stays signed in to: it needs his ruling on acting in a kept sign-in. Until then a purchase starts with a sign-in card.
+
+## Review of 31 December 2026
+
+Verdict: reshape. Taken: worker paying around the card, attempt recorded before the click, no trust in "refused", frames proven first, the worker kept away from the page after payment, the need in the card's version, minor units.
+
+Not taken, with reasons:
+
+- "Only shops with a verifiable order contract and provider idempotency." Shops offer a buyer none, so no purchase could pass. A shop that shows one total and charges another can do so to any buyer. The bank's own check shows him the amount, and he is told to use a low-limit card.
+- "Tokenize on the phone." A shop's checkout takes a card number, not Life's token. He was told the card goes from his phone to his computer to the checkout, and said yes.
+- "Never keep the security code." It is his own vault, behind Face ID on each use, and checkout needs the code.
 
 ## Input classes, each with a test
 
 Allowed: his phone over the Mac link, the open card at its version, the asking worker's live checkout, unchanged total.
 
-Refused: an agent, main session, connector or Mac link absent; a card asked by anyone but a worker; a read-only turn; a changed version, address, total or button; a hidden or disabled button; a total that reads as another amount or currency, or as two amounts; a second submit, a second device, a retry after `unknown`; a frame of a host not on the list; focus moved to another field; a top page that leaves the shop; a worker's read or act during payment and its act after; a deadline passed; the browser closed.
+Refused: an agent, main session, connector or Mac link absent; a card asked by anyone but a worker; a read-only turn; a changed version, address, total or button; a hidden or disabled button; a total that reads as another amount or currency, or as two amounts; a second submit, a second device, a retry after `unknown` on this or another card, assignment or restart; the attempt's write failing; a note, silence, Undo and a generic answer; the Mac app; zero and three decimal currencies and an amount readable two ways; a worker's click or Enter at a checkout; a kept sign-in; a page that claims refusal; a frame of a host not on the list; focus moved to another field; a top page that leaves the shop; a worker's read or act during payment and its act after; a deadline passed; the browser closed.
 
-Secrets: a made-up card number appears in no response, error, log, record or read of the page.
+Secrets: a made-up number, code, expiry and name appear in no response, error, log, record or read of the page.
 
 ## Proof
 
