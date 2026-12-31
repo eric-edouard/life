@@ -5,9 +5,10 @@ import Testing
 
 /// A published test number.
 private func card(code: String? = "123", holder: String = "Sam Made-Up") throws -> PaymentCard {
-    try #require(
+    let expiry = try #require(PaymentCard.Expiry(year: 2029, month: 8))
+    return try #require(
         PaymentCard(
-            number: "4242424242424242", holder: holder, expiry: try #require(.init(year: 2029, month: 8)), code: code,
+            number: "4242424242424242", holder: holder, expiry: expiry, code: code,
             now: Date(timeIntervalSince1970: 1_798_000_000)))
 }
 
