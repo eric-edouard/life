@@ -64,6 +64,7 @@ import {
   isPlainNoOf,
   isRevisingOf,
   readAll,
+  sendAtAheadOf,
 } from "../owner-requests/submitted-request-state";
 import {
   agentQuestionsNow,
@@ -460,6 +461,10 @@ export const storeReadTimeVoid = (
   }
 };
 
+/** Why a Send waits for his newer one still running into the same chat. */
+export const NEWER_STILL_GOING =
+  "a newer message he sent into its chat is still going: answer again only if it ends not sent.";
+
 /**
  * Records his answer to an open request: option ids, or none with his words. The first answer stands; a second is
  * refused, unless its send ended `not sent:` (then the card is open and the next answer is the first). When it is a
@@ -589,20 +594,14 @@ export async function answerSubmittedRequest(
       if (problem) {
         throw notDone(problem);
       }
-      const isScheduling =
+      const sendAt =
         fromScheduled === undefined &&
         actOf(card, options, note) === "send" &&
-        card.draft !== undefined &&
-        card.sendAt !== undefined &&
-        Date.parse(card.sendAt) > atNow.getTime() &&
-        (via === "ask" || via === "connector");
-      const scheduledOption = options[0];
-      if (
-        isScheduling &&
-        card.draft !== undefined &&
-        card.sendAt !== undefined &&
-        scheduledOption !== undefined
-      ) {
+        (via === "ask" || via === "connector")
+          ? sendAtAheadOf(card, atNow)
+          : undefined;
+      const [scheduledOption] = options;
+      if (sendAt !== undefined && card.draft && scheduledOption !== undefined) {
         const scheduled: SendScheduled = {
           ...(answerKey !== undefined && answerKey !== "" ? { answerKey } : {}),
           at: atNow.toISOString(),
@@ -611,7 +610,7 @@ export async function answerSubmittedRequest(
           kind: "send-scheduled",
           option: scheduledOption,
           schemaVersion: OWNER_REQUESTS_VERSION,
-          sendAt: card.sendAt,
+          sendAt,
           via,
         };
         storeReadTimeVoid(card);
@@ -637,7 +636,10 @@ export async function answerSubmittedRequest(
                 actDueOf(x) === "send" &&
                 isNewMessageDraft(x.draft) &&
                 isSameChat(x, card) &&
-                (!x.send || isReplacedBySendOf(x, card)) &&
+                // A scheduled one he approved for its own time: only a send still running there holds it.
+                (!x.send ||
+                  (fromScheduled === undefined &&
+                    isReplacedBySendOf(x, card))) &&
                 Date.parse(card.at) < Date.parse(x.answer?.at ?? "")
             )
           : undefined;
@@ -645,7 +647,7 @@ export async function answerSubmittedRequest(
         throw notDone(
           newer.send
             ? "a newer message he sent into its chat went, or may have: this older draft can't go, so drop it."
-            : "a newer message he sent into its chat is still going: answer again only if it ends not sent."
+            : NEWER_STILL_GOING
         );
       }
       const answered: Answered = {

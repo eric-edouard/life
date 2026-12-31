@@ -1,9 +1,10 @@
-import { clock, HOUR } from "../../core/clock";
+import { clock, HOUR, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { Refused } from "../../core/refused";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { effectOf } from "../../memory/matters/instructions";
+import { NEWER_STILL_GOING } from "../../memory/needs-owner/answer-submitted-request";
 import {
   agentQuestionCheckOf,
   readVersionClosures,
@@ -13,6 +14,7 @@ import {
   requestInstructionsOf,
   withDraftPerson,
 } from "../../memory/owner-requests/owner-request-problems";
+import { OWNER_REQUESTS_BUSY } from "../../memory/owner-requests/owner-requests-lock";
 import { failMissedScheduledSend } from "../../memory/owner-requests/requests-for-owner";
 import { isHiddenByDeletion } from "../../memory/owner-requests/submitted-request-state";
 import {
@@ -32,9 +34,22 @@ import { pushFailedScheduledSend } from "./owner-request-push";
 /** How long past `sendAt` a scheduled card may still fire before expiring as missed. */
 export const SCHEDULED_SEND_WINDOW_MS = 2 * HOUR;
 
-/** Exact `not sent:` reason written when a scheduled card's 2 h window passed while the computer was off or asleep. */
+/** The `not sent:` reason of a scheduled card whose 2 h window passed: the computer was off or asleep, or its chat stayed busy. */
 export const MISSED_SCHEDULED_SEND =
-  "not sent: its time passed while your computer was off";
+  "not sent: its time passed before your computer could send it";
+
+/** A refusal the next tick may not meet: a send of his still running in that chat, or the cards' lock taken. */
+const PASSING = new Set([NEWER_STILL_GOING, OWNER_REQUESTS_BUSY]);
+
+/** Failures whose push was not accepted, each with when to try again. */
+const owedPushes = new Map<string, number>();
+
+/** Tells him scheduled card `id` did not go, once; tried again each minute until his phone's push is accepted. */
+async function pushFailure(id: string, now: Date, notify?: typeof notifyPhone) {
+  if ((await pushFailedScheduledSend(id, now, notify)) === "not_accepted") {
+    owedPushes.set(id, now.getTime() + MIN);
+  }
+}
 
 /** Cards currently firing in this process: one in flight per card, while the `answered` line under lock guards across processes. */
 const firing = new Set<string>();
@@ -85,7 +100,7 @@ export async function sendScheduledCard(
         now
       );
       if (failed !== undefined) {
-        await pushFailedScheduledSend(id, now, opts.notify);
+        await pushFailure(id, now, opts.notify);
       }
       return;
     }
@@ -100,7 +115,7 @@ export async function sendScheduledCard(
           opts.now ?? clock()
         );
         if (effectOf(inForce, "send-on-ask", "ask-before-send") === false) {
-          return "he asked to approve each message here himself (Always ask before sending).";
+          return '"Always ask before sending" was turned on here since.';
         }
       }
       return undefined;
@@ -128,21 +143,25 @@ export async function sendScheduledCard(
         schedule.via
       );
     } catch (error) {
-      if (
-        error instanceof Refused &&
-        (error.kind === "card_moved" ||
-          error.kind === "no_longer_open" ||
-          error.kind === "not_done")
-      ) {
+      if (!(error instanceof Refused)) {
+        throw error;
+      }
+      if (error.kind !== "not_done" || PASSING.has(error.words ?? "")) {
+        // Moved, answered or cancelled under it, or a passing hold: the next tick reads it again.
         return;
       }
-      throw error;
+      // Refused for good before its answer was written: the card opens again and says why.
+      await failMissedScheduledSend(
+        id,
+        `not sent: ${error.words ?? error.message}`,
+        now
+      );
     }
     const after = readSubmittedRequestById(id, opts.now ?? clock(), {
       includeOwnerComposedMessages: true,
     });
     if (after?.state === "open" && after.notSent !== undefined) {
-      await pushFailedScheduledSend(id, opts.now ?? clock(), opts.notify);
+      await pushFailure(id, opts.now ?? clock(), opts.notify);
     }
   } finally {
     firing.delete(id);
@@ -158,6 +177,14 @@ export function fireDueScheduledSends(now = clock()): void {
   });
   const nowMs = now.getTime();
   const deleted = deletionsNow().refs;
+  for (const [id, at] of owedPushes) {
+    if (at <= nowMs) {
+      owedPushes.delete(id);
+      void pushFailure(id, now).catch((error: unknown) =>
+        log("run.error", { ...errorOf(error), id, step: "scheduled_sends" })
+      );
+    }
+  }
   for (const d of all) {
     if (
       d.state === "scheduled" &&

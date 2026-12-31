@@ -29,6 +29,7 @@ import {
   isRevisingOf,
   openNotSentOf,
   readAll,
+  sendAtAheadOf,
 } from "../owner-requests/submitted-request-state";
 import type { MatterId } from "./owner-request-context";
 import {
@@ -100,12 +101,7 @@ export const submittedRequestOf = (
   d.answer === undefined &&
   d.withdrawn === undefined
     ? { scheduledFor: d.schedule.sendAt }
-    : d.answer === undefined &&
-        d.withdrawn === undefined &&
-        d.sendAt !== undefined &&
-        Date.parse(d.sendAt) > clock().getTime()
-      ? { sendAt: d.sendAt }
-      : {}),
+    : { sendAt: sendAtAheadOf(d, clock()) }),
   visual: d.visual ?? readCachedAskVisual(d),
 });
 

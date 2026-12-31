@@ -564,6 +564,23 @@ export const stateOf = (
   return "open";
 };
 
+/**
+ * When his Send of open card `d` would schedule it: its `sendAt` while ahead, else none (his Send goes at once). None
+ * after a "Send now" that did not go: he chose now, so Try again sends, never schedules.
+ */
+export const sendAtAheadOf = (
+  d: Pick<
+    SubmittedRequestForOwner,
+    "answer" | "notSent" | "schedule" | "sendAt" | "withdrawn"
+  >,
+  now: Date
+) =>
+  d.sendAt !== undefined &&
+  Date.parse(d.sendAt) > now.getTime() &&
+  !(d.answer ?? d.notSent ?? d.schedule ?? d.withdrawn)
+    ? d.sendAt
+    : undefined;
+
 /** Whether `d` is past its deadline unanswered: its asker took its silence, though it stays his to answer. */
 const isPastDeadlineOf = (
   d: Pick<SubmittedRequestForOwner, "deadline" | "state">,

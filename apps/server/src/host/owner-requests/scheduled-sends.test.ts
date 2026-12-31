@@ -37,6 +37,7 @@ import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-ev
 import {
   isSettledOf,
   readAll,
+  sendAtAheadOf,
 } from "../../memory/owner-requests/submitted-request-state";
 import { lapsedAtOf } from "../../memory/owner-requests/submitted-request-windows";
 import {
@@ -553,7 +554,7 @@ test("stops: someone wrote before firing (always chat-checked from approval, eve
     pushes2.push(p);
     return Promise.resolve(true);
   });
-  expect(pushedAgain).toBe(false);
+  expect(pushedAgain).toBe("not_owed");
   expect(pushes2).toHaveLength(1);
 });
 
@@ -592,6 +593,63 @@ test("slept past 2 h appends one durable send-failed line and pushes once even i
       pushId: pushIdOf(asked.id),
     },
   ]);
+});
+
+const scheduleOne = async () => {
+  const asked = await submitScheduledDraft();
+  const cardVersion = storedCardVersionNow(asked.id);
+  await answerWithResult(
+    asked.id,
+    { cardVersion, options: ["send"] },
+    ownerAppCall,
+    "connector"
+  );
+  return { cardVersion, id: asked.id };
+};
+
+test("a failure push not accepted stays owed until one is, then never again", async () => {
+  const { id } = await scheduleOne();
+  const dueNow = new Date(Date.parse(SEND_AT) + MIN);
+  fakeNow = dueNow;
+  sends.mockImplementationOnce(() =>
+    Promise.reject(notSent("the bridge is down"))
+  );
+  await sendScheduledCard(id, {
+    notify: () => Promise.resolve(false),
+    now: dueNow,
+  });
+  expect(readSubmittedRequestById(id, dueNow)?.notSent?.error).toBe(
+    "not sent: the bridge is down"
+  );
+  const pushWith = (accepted: boolean) =>
+    pushFailedScheduledSend(id, dueNow, () => Promise.resolve(accepted));
+  expect(await pushWith(false)).toBe("not_accepted");
+  expect(await pushWith(true)).toBe("pushed");
+  expect(await pushWith(true)).toBe("not_owed");
+});
+
+test("a Send now that did not go sends on Try again, never schedules again", async () => {
+  const { cardVersion, id } = await scheduleOne();
+  sends.mockImplementationOnce(() =>
+    Promise.reject(notSent("the bridge is down"))
+  );
+  await answerWithResult(
+    id,
+    { cardVersion, options: ["send"], sendAtOnce: true },
+    { ...ownerAppCall, answerKey: "now" },
+    "connector"
+  );
+  const failed = readSubmittedRequestById(id, BASE_NOW);
+  expect(failed?.state).toBe("open");
+  expect(failed && sendAtAheadOf(failed, BASE_NOW)).toBeUndefined();
+  const again = await answerWithResult(
+    id,
+    { cardVersion: storedCardVersionNow(id), options: ["send"] },
+    { ...ownerAppCall, answerKey: "again" },
+    "connector"
+  );
+  expect(again.send).toMatchObject({ state: "sent" });
+  expect(sends).toHaveBeenCalledTimes(2);
 });
 
 test("Cancel (unschedule), Send now (sendAtOnce), repeat-tap separation, and hand edit racing the fire", async () => {

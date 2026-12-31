@@ -10,6 +10,7 @@ import { isDraftRecipientGuessOf } from "../../memory/owner-requests/requests-fo
 import {
   isPlainNoOf,
   openNotSentOf,
+  sendAtAheadOf,
 } from "../../memory/owner-requests/submitted-request-state";
 import { annotationsForEntities } from "../../plugins/plugin-annotations";
 import {
@@ -102,11 +103,7 @@ export const pageDraftsOf = (fold: ChatFoldNow, members: { ref: string }[]) => {
         ...(card.state === "scheduled" && card.schedule !== undefined
           ? { scheduledFor: card.schedule.sendAt }
           : {}),
-        ...(card.state === "open" &&
-        card.sendAt !== undefined &&
-        Date.parse(card.sendAt) > clock().getTime()
-          ? { sendAt: card.sendAt }
-          : {}),
+        sendAt: sendAtAheadOf(card, clock()),
         title: card.title,
       };
     })

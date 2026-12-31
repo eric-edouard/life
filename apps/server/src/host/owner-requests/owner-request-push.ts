@@ -659,13 +659,14 @@ export const OWNER_REQUESTS_TRIGGER = {
 /**
  * Pushes a failed scheduled send once (`requestForOwner.new`, opaque `pushId` only), even if the card was delivered
  * silent (such as `via: "ask"`), hand-edited, or already pushed before approval. Records the failure's `notSent.at` in
- * `SEEN` so neither a repeat call nor a regular `pushNew` pass pushes it a second time.
+ * `SEEN` so neither a repeat call nor a regular `pushNew` pass pushes it a second time. `not_accepted`: still owed (the
+ * network is often not back yet when a computer wakes); owed for a day at most.
  */
 export async function pushFailedScheduledSend(
   id: string,
   now = clock(),
   notify = notifyPhone
-): Promise<boolean> {
+): Promise<"not_accepted" | "not_owed" | "pushed"> {
   const card = readSubmittedRequestById(id, now, {
     includeOwnerComposedMessages: true,
   });
@@ -673,14 +674,14 @@ export async function pushFailedScheduledSend(
     !card ||
     card.state !== "open" ||
     card.notSent === undefined ||
+    Date.parse(card.notSent.at) + DAY < now.getTime() ||
     isHiddenByDeletion(deletionsNow().refs, card)
   ) {
-    return false;
+    return "not_owed";
   }
   const pushId = pushIdOf(id);
-  const before = readJson<Seen>(SEEN);
-  if (before?.failedScheduled?.[pushId] === card.notSent.at) {
-    return false;
+  if (readJson<Seen>(SEEN)?.failedScheduled?.[pushId] === card.notSent.at) {
+    return "not_owed";
   }
   const push: CardPush = {
     kind: "requestForOwner.new",
@@ -690,7 +691,7 @@ export async function pushFailedScheduledSend(
   const started = performance.now();
   const accepted = await notify(push);
   if (!accepted) {
-    return false;
+    return "not_accepted";
   }
   log("requestForOwner.push_accepted", {
     loudness: push.level,
@@ -699,6 +700,8 @@ export async function pushFailedScheduledSend(
     ref: id,
     scheduledFailed: true,
   });
+  // Read after the push: the regular look may have written meanwhile.
+  const before = readJson<Seen>(SEEN);
   const today = dayNow(now);
   const subject = requestSubjectOf(id);
   const subjectId = subject === id ? pushId : pushIdOf(subject);
@@ -727,7 +730,7 @@ export async function pushFailedScheduledSend(
       failedScheduled
     )
   );
-  return true;
+  return "pushed";
 }
 
 /**
