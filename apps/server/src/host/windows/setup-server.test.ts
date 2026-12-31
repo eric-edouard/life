@@ -123,6 +123,7 @@ test("the app's answer and the settings come back as JSON, with the key", async 
     "started",
     "startupRegistration",
     "status",
+    "storageEncryption",
     "supervised",
     "transcriptionStatus",
     "unlockFromPhone",

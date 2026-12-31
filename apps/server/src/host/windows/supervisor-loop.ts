@@ -34,6 +34,8 @@ export interface SupervisorAnswer {
 
 /** What the supervisor does to this computer, and what it starts: a test gives its own, with its own clock. */
 export interface SupervisorMachine {
+  /** Optional storage preparation child (e.g. Windows EFS pass) run once before any child starts; stopped on Quit/Update, failures never block startup. */
+  prepareStorage?: () => Child | undefined;
   /** Optional exclusive startup admission barrier run before any `app()` read or non-gateway worker launch. */
   admit?: () => Promise<void>;
   /** `life app`'s answer, read in process (`appAnswer`). */
@@ -49,6 +51,8 @@ export interface SupervisorMachine {
   menu: () => Promise<TrayMenu>;
   /** What `failures` answers may have changed: the tray's menu is told again. */
   onFailures?: () => void;
+  /** Called when `prepareStorage` starts or finishes so the tray can show/clear its encrypting status row. */
+  onStorageStateChange?: () => void;
   /** Now in ms, for how long a child ran: the wall clock, or a test's own. */
   now: () => number;
   /** Starts `args` as the child `name`, as a child of this same program; `fingerprint`: the launch it is started as. */
@@ -127,10 +131,12 @@ export function supervisorOf(machine: SupervisorMachine) {
     supervised: [],
   };
   let nightly: Child | null = null;
+  let storageChild: Child | null = null;
   let minutes = 0;
   let queue: Promise<unknown> = Promise.resolve();
   /** Quit began: no read of `life app` starts anything again. */
   let isQuitting = false;
+  let storagePrepared = false;
   let admitted = false;
   /** Startup admission or a read of `life app` is under way. */
   let isReconciling = false;
@@ -242,7 +248,42 @@ export function supervisorOf(machine: SupervisorMachine) {
     }
   }
 
+  async function runStoragePreparation(): Promise<void> {
+    if (!machine.prepareStorage || storagePrepared) {
+      return;
+    }
+    storagePrepared = true;
+    let child: Child | undefined;
+    try {
+      child = machine.prepareStorage();
+    } catch (error) {
+      log("run.error", { ...errorOf(error), step: "supervisor.storage" });
+      return;
+    }
+    if (!child) {
+      return;
+    }
+    storageChild = child;
+    machine.onStorageStateChange?.();
+    try {
+      await child.exited;
+    } catch (error) {
+      log("run.error", { ...errorOf(error), step: "supervisor.storage" });
+    } finally {
+      if (storageChild === child) {
+        storageChild = null;
+        machine.onStorageStateChange?.();
+      }
+    }
+  }
+
+  const hasQuit = () => isQuitting;
+
   async function readAndApply(): Promise<SupervisorAnswer> {
+    await runStoragePreparation();
+    if (hasQuit()) {
+      return answer;
+    }
     if (machine.admit && !admitted) {
       // Keep authenticated minimal gateway alive throughout preflight, migration, and diagnostic failure recovery.
       if (!wanted.has("gateway")) {
@@ -524,6 +565,14 @@ export function supervisorOf(machine: SupervisorMachine) {
   async function stop() {
     isQuitting = true;
     let stopError: { value: unknown } | undefined;
+    if (storageChild !== null) {
+      try {
+        machine.stop(storageChild);
+      } catch (error) {
+        stopError ??= { value: error };
+      }
+      storageChild = null;
+    }
     for (const [name, child] of [...children]) {
       try {
         stopNamed(name, child);
@@ -588,6 +637,7 @@ export function supervisorOf(machine: SupervisorMachine) {
     isAdmitted: () => admitted || !machine.admit,
     isIdle,
     isNightlyRunning,
+    isPreparingStorage: () => storageChild !== null,
     isUpdateActive: () => isUpdateActive,
     latestAnswer: () => answer,
     menu,

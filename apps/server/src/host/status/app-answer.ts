@@ -22,6 +22,7 @@ import {
 } from "../connector/connector-http";
 import { localKey } from "../connector/local-key";
 import { hasPairedPhone } from "../connector/oauth-store";
+import { readStorageEncryptionEligibility } from "../health/storage-encryption-gate";
 import {
   isUpdateChecksAllowed,
   isUpdateDownloadsAllowed,
@@ -32,6 +33,7 @@ import { setupLanguageNamesOf } from "../platform/computer";
 import { speechModeOf } from "../platform/computer-facts";
 import { hostPlatform } from "../platform/host-platform";
 import { readFullDiskAccessBootstrap } from "../platform/mac-access";
+import { readStorageEncryptionStatus } from "../platform/storage-encryption-windows";
 import {
   isEmbedderModelDisabled,
   readEmbedderModelStatus,
@@ -184,6 +186,9 @@ export function appAnswer() {
     showTeachVoice: false,
     started: isSetUp(),
     status: { key: localKey(), url: `http://127.0.0.1:${LOCAL_PORT}/` },
+    storageEncryption: readStorageEncryptionStatus(
+      readStorageEncryptionEligibility()
+    ),
     supervised: moveSuppressed
       ? []
       : supervisedOf({

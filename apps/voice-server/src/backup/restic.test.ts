@@ -15,16 +15,25 @@ import { resticFor } from "./restic";
 
 let env: ReturnType<typeof testDb>;
 let dir: string;
+let prevMachineDirEnv: string | undefined;
 beforeAll(async () => {
   env = testDb();
   // A space, as in "Application Support".
   dir = await mkdtemp(join(tmpdir(), "voice-restic-"));
+  prevMachineDirEnv = process.env.LIFE_MACHINE_DIR;
+  process.env.LIFE_MACHINE_DIR = dir;
+  await writeFile(join(dir, "host-id"), "voice-test-host-1234\n");
   const fake = join(import.meta.dir, "../../fixtures/fake-restic.ts");
   await $`${process.execPath} build --compile ${fake} --outfile ${join(dir, "restic")}`.quiet();
   await mkdir(join(dir, "audio/blocks"), { recursive: true });
   await writeFile(join(dir, "audio/blocks/1-a.ogg"), "speech");
 });
 afterAll(async () => {
+  if (prevMachineDirEnv === undefined) {
+    delete process.env.LIFE_MACHINE_DIR;
+  } else {
+    process.env.LIFE_MACHINE_DIR = prevMachineDirEnv;
+  }
   env.drop();
   await rm(dir, { force: true, recursive: true });
 });
@@ -71,6 +80,14 @@ test("voice-restic-round-trip: a snapshot a day, the repository made once, Sunda
   // Monday 19 October 2026, noon.
   const monday = new Date(2026, 9, 19, 12);
   expect(await restic.daily(monday)).toBe(true);
+  const voiceBackup: unknown = JSON.parse(
+    await Bun.file(join(dir, "voice-backup.json")).text()
+  );
+  expect(voiceBackup).toEqual({
+    verifiedAt: monday.toISOString(),
+    verifiedHostId: "voice-test-host-1234",
+    verifiedSnapshot: "5f2d0e1c9a",
+  });
   const log = await Bun.file(join(dir, "calls")).text();
   expect(log).toContain("pw=hunter2");
   expect(log).toContain(

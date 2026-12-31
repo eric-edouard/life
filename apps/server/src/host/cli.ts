@@ -69,6 +69,7 @@ import {
 import { macLinkAddress } from "./connector/mac-link";
 import { pair, pairPhone } from "./connector/oauth-store";
 import { gateway } from "./gateway";
+import { readStorageEncryptionEligibility } from "./health/storage-encryption-gate";
 import { waitForEvents } from "./http/event-poll";
 import { askLifeMainSession } from "./http/tools/agent-tools";
 import {
@@ -79,6 +80,7 @@ import { duration } from "./outputs/report";
 import { hostPlatform } from "./platform/host-platform";
 import type { NonHostRole } from "./platform/host-role";
 import { nonHostRole } from "./platform/host-role";
+import { runWindowsStorageEncryption } from "./platform/storage-encryption-windows";
 import {
   mintVoiceSecrets,
   pairLinkOf,
@@ -266,6 +268,7 @@ const BEFORE_WRITE_BOUNDARY = new Set([
   "admit",
   "agent-service migrate",
   "app",
+  "encrypt-storage",
   "gateway",
   "supervise",
 ]);
@@ -689,6 +692,13 @@ export function buildProgram(
       console.error((error as Error).message);
       return 1;
     }
+  });
+
+  addSub(program, "encrypt-storage", slot, () => {
+    runWindowsStorageEncryption({
+      eligibility: readStorageEncryptionEligibility(),
+    });
+    return 0;
   });
 
   addSub(program, "supervise", slot, async () => {
