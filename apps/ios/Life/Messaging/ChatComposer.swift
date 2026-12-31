@@ -174,7 +174,10 @@ struct ChatComposer: View {
             // Nothing waits on reach: held Sends go back to the field, never asked later on their own.
             .onChange(of: canSend) { _, can in if !can { sends.stopHolding() } }
             .onChange(of: scenePhase) { _, phase in if phase == .background { typing?.stop() } }
-            .onChange(of: slot.isEmpty && !isDictating, initial: true) { _, isFree in begunIn = isFree ? nil : into }
+            .onChange(of: slot.isEmpty && !isDictating, initial: true) { _, isFree in
+                // The page not read yet, the network he sees on Send is the list row's.
+                begunIn = isFree ? nil : into ?? messaging.heldRow(target)?.sendVia?.into
+            }
             .onChange(of: into, initial: true) { _, into in composers.destinations[target] = into }
             // He picked Reply or Edit: the keyboard comes with it.
             .onChange(of: slot.target) { _, target in if target != nil, isTopLayer { isFocused = true } }

@@ -896,6 +896,30 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     #expect(page.messages.map(\.id) == [msg(20), msg(21)] && page.isAtNewest)
 }
 
+/// The chat closed and opened again while the arrow still reads: the next arrow goes, and the old answer changes nothing.
+@Test @MainActor func anArrowLeftBehindNeverHoldsTheNextOne() async throws {
+    let life = FakeLife()
+    let slow = Held<String>()
+    let isSlow = Mutex(true)
+    life.paged = { ask in
+        if ask.after != nil { return try pageText([6, 7], later: "l2") }
+        if ask.around != nil { return try pageText([4, 5], earlier: "c0", later: "l1") }
+        return isSlow.withLock({ $0 }) ? try await slow.wait() : try pageText([20, 21], earlier: "c9")
+    }
+    let page = quietMessaging(life).page(.chat(ben))
+    await page.open(around: msg(4))
+    page.goToFoot()
+    try await until { slow.waiting == 1 }
+    page.close()
+    #expect(!page.isGoingToNewest)
+    isSlow.withLock { $0 = false }
+    await page.open(around: msg(4))
+    page.goToFoot()
+    try await until { !page.hasLater }
+    slow.give(.success(try pageText([1, 2])))
+    #expect(page.messages.map(\.id) == [msg(20), msg(21)] && !page.isGoingToNewest)
+}
+
 /// A long chat read to its start and left keeps only its newest page, which is not the chat's start.
 @Test @MainActor func aCloseAfterReadingToTheStartForgetsTheStart() async throws {
     let life = FakeLife()

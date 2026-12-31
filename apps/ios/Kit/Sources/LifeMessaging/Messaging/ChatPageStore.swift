@@ -251,7 +251,7 @@ public final class ChatPageStore {
                 try await api.readMessagingChatPage(
                     target, before: nil, after: nil, around: nil, limit: nil, includeHidden: includeHidden)
             })
-        isGoingToNewest = false
+        if mine == opening { isGoingToNewest = false }
         guard mine == opening, isOpen, later != nil, isAtNewest else { return }
         guard let (answer, asked) = read, let page = parsed(answer) else { return await readLater() }
         if !showsHidden && !list.showsHiddenInLife() { capture?(page) }
@@ -393,6 +393,7 @@ public final class ChatPageStore {
     /// into it; `isJump`: from a page he is reading, which stays until the messages around `message` are here.
     public func open(around message: MessageRef? = nil, isJump: Bool = false) async {
         opening += 1
+        isGoingToNewest = false
         if let trimming {
             trimming.cancel()
             self.trimming = nil
@@ -576,6 +577,7 @@ public final class ChatPageStore {
     public func close() {
         opening += 1
         (isOpen, isOpening, onScreen, isReadingEarlier, isReadingLater) = (false, false, [], false, false)
+        isGoingToNewest = false
         isAtNewest = true  // the next open starts at the bottom, wherever he left
         window?.cancel()
         window = nil

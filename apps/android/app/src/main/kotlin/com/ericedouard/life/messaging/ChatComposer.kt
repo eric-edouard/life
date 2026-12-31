@@ -370,7 +370,7 @@ internal fun ChatComposer(
             consumeTray = { app.tray.asked(fileSubject, keepsCopy = false) },
         ) ?: return
         typing.stop()
-        app.chats.composers.setNetwork(pageTarget, app.chats.composers.network(pageTarget).afterSend(targetChat))
+        app.chats.composers.setNetwork(pageTarget, app.chats.composers.network(pageTarget).afterSend(targetChat, app.chats.composers[pageTarget].isEmpty && app.tray.of(fileSubject).isEmpty()))
         app.store.scope.launch { sends.send(card) }
         showWhereItGoes()
     }
@@ -435,7 +435,7 @@ internal fun ChatComposer(
         review = null
         if (card == null) return
         typing.stop()
-        app.chats.composers.setNetwork(pageTarget, app.chats.composers.network(pageTarget).afterSend(targetChat))
+        app.chats.composers.setNetwork(pageTarget, app.chats.composers.network(pageTarget).afterSend(targetChat, app.chats.composers[pageTarget].isEmpty && app.tray.of(fileSubject).isEmpty()))
         app.store.scope.launch { sends.send(card) }
         showWhereItGoes()
     }

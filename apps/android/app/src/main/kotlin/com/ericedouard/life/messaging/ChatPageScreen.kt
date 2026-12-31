@@ -83,6 +83,7 @@ import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.small
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -121,6 +122,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
     var hasLanded by rememberSaveable { mutableStateOf(around == null) }
     var jumpTo by remember { mutableStateOf(around.takeUnless { hasLanded }) }
     var flashed by remember { mutableStateOf<String?>(null) }
+    var jumpToNewest by remember { mutableStateOf<Job?>(null) }
     var selectedAnnotation by remember { mutableStateOf<PluginAnnotation?>(null) }
     var edited by remember { mutableStateOf<ChatMessage?>(null) }
     var focusedMessage by remember { mutableStateOf<ChatMessage?>(null) }
@@ -177,6 +179,8 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
     LaunchedEffect(state.interactionSource) {
         state.interactionSource.interactions.collect { interaction ->
             if (interaction is DragInteraction.Start) {
+                // His finger wins over an arrow still reading.
+                jumpToNewest?.cancel()
                 draftReveal = draftReveal.noteUserScroll()
             }
         }
@@ -455,8 +459,9 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                     } else {
                         if (shownPill is WaitingPill.Draft) draftReveal = draftReveal.notePillJump()
                         isAtNewest = true
-                        scope.launch {
+                        jumpToNewest = scope.launch {
                             try {
+                                // Not read, he still gets to the foot of what is held, where Try again is.
                                 if (model.hasLater) model.goToNewest()
                                 state.animateScrollToItem(0)
                             } finally {
