@@ -16,15 +16,20 @@ import { join, resolve } from "node:path";
 import { digest, sha256Hasher } from "@life/server/src/core/hash";
 import {
   cachedDownload,
+  FFMPEG_SOURCE,
+  FFMPEG_VERSION,
   GIT_SOURCE,
   GIT_VERSION,
   GOG_SOURCE,
   GOG_VERSION,
   MATURIN,
+  OPUS_SOURCE,
+  OPUS_VERSION,
   RUST_PARTS,
   SYNAPSE_SOURCE,
   SYNAPSE_VERSION,
 } from "@life/server/src/core/pinned";
+import { H264_ENCODER, LOCAL_FILES_ONLY } from "@life/server/src/core/platform";
 import { allowlistEnv, exec, execOk } from "@life/server/src/core/proc";
 import { NETWORKS } from "@life/server/src/sources/shared/networks";
 
@@ -37,12 +42,12 @@ import {
 } from "./catalyst";
 
 // The programs Life runs that a new Mac does not have, built at a pinned version for Life.app (scripts/packaging/app.ts):
-// git (macOS has none until the developer tools are installed, #1515) and gog in `Helpers/tools/bin`, one folder on the
+// git (macOS has none until the developer tools are installed, #1515) gog and ffmpeg in `Helpers/tools/bin`, one folder on the
 // PATH of the helper and its agents (`apps/mac/Sources/LifeApp/Helper.swift`), and each messaging bridge in
 // `Helpers/bridges/<network>` (`bundledBridge`, `host/bridges/bridges.ts`), so nothing is built with `go` on the user's Mac.
 // The bridges' homeserver, Synapse, is a wheel in `Resources/life/synapse` (`bundleSynapse`), which uv installs from there.
 // Each is for the build machine's chip. A bridge's pinned git ref is in `NETWORKS` (`ref`, a release tag or full commit SHA): bump one there to ship a newer
-// bridge. Built binaries are cached unsigned under `<cache>` (`git-*`, `gog-*`, `bridges-bin/*`, `synapse-*`) so repeat builds only copy and sign.
+// bridge. Built binaries are cached unsigned under `<cache>` (`git-*`, `gog-*`, `ffmpeg-*`, `bridges-bin/*`, `synapse-*`) so repeat builds only copy and sign.
 // A checkout builds the bridges and Synapse alone: `bun scripts/packaging/bundled-tools.ts <folder>`, then
 // `LIFE_BRIDGES_DIR=<folder>` and `UV_FIND_LINKS=<folder>`.
 
@@ -429,6 +434,142 @@ export async function bundleGog(tools: string, cache: string, sign: Sign) {
   await sign(join(tools, "bin", "gog"));
 }
 
+/** Opus as a static library alone. */
+const OPUS_CONFIGURE = [
+  ...["./configure", "--disable-shared", "--enable-static"],
+  ...["--disable-doc", "--disable-extra-programs"],
+];
+/**
+ * ffmpeg alone, for local files: its own decoders, Opus, and macOS's H.264 encoder and zlib. No GPL part, no library found
+ * by chance on the build machine, no network.
+ */
+const FFMPEG_CONFIGURE = [
+  ...["./configure", "--disable-autodetect", "--disable-network"],
+  ...["--disable-doc", "--disable-debug", "--disable-ffplay"],
+  ...["--disable-ffprobe", "--disable-x86asm"],
+  ...["--enable-libopus", "--enable-videotoolbox", "--enable-zlib"],
+];
+
+/** ffmpeg, from its pinned source, into `tools/bin`, and its licence with Opus's at `license`. Built once per source, configuration, macOS target, chip, C compiler and SDK. */
+export async function bundleFfmpeg(
+  tools: string,
+  license: string,
+  cache: string,
+  sign: Sign
+) {
+  const key = digest(
+    "sha256",
+    JSON.stringify([
+      [FFMPEG_SOURCE, OPUS_SOURCE],
+      [OPUS_CONFIGURE, FFMPEG_CONFIGURE],
+      MACOS_TARGET,
+      process.arch,
+      await macCompiler(),
+    ]),
+    16
+  );
+  const built = join(cache, `ffmpeg-${FFMPEG_VERSION}-${key}`);
+  if (!existsSync(built)) {
+    const partial = `${built}.partial`;
+    const opus = join(partial, "opus");
+    const src = join(partial, "src");
+    const installed = join(partial, "installed");
+    await rm(partial, { force: true, recursive: true });
+    await Promise.all([opus, src].map((d) => mkdir(d, { recursive: true })));
+    const env = { ...process.env, ...MACOS_TARGET };
+    const make = async (cwd: string, configure: string[], target: string) => {
+      const o = { cwd, env, timeout: 1_800_000 };
+      await execOk(configure, o);
+      await execOk(["make", "-j", "6", target], o);
+    };
+    for (const [pin, dir] of [
+      [OPUS_SOURCE, opus],
+      [FFMPEG_SOURCE, src],
+    ] as const) {
+      await execOk([
+        ...["tar", "-xf", await cachedDownload(pin, cache)],
+        ...["-C", dir, "--strip-components", "1"],
+      ]);
+    }
+    await make(opus, [...OPUS_CONFIGURE, `--prefix=${installed}`], "install");
+    // ffmpeg finds Opus only through pkg-config, which a Mac has not: this one answers for the Opus just built.
+    const pkgConfig = join(partial, "pkg-config");
+    await writeFile(
+      pkgConfig,
+      '#!/bin/sh\ncase "$*" in *opus*) ;; *) exit 1 ;; esac\n[ "$1" != --libs ] || echo "-lopus -lm"\n',
+      { mode: 0o755 }
+    );
+    await make(
+      src,
+      [
+        ...FFMPEG_CONFIGURE,
+        `--pkg-config=${pkgConfig}`,
+        `--extra-cflags=-I${join(installed, "include")} -I${join(installed, "include", "opus")}`,
+        `--extra-ldflags=-L${join(installed, "lib")}`,
+      ],
+      "ffmpeg"
+    );
+    const program = join(src, "ffmpeg");
+    await checkMacOSMinimum(program);
+    await checkConverts(program);
+    const licenses = [join(src, "COPYING.LGPLv2.1"), join(opus, "COPYING")];
+    const texts = await Promise.all(licenses.map((f) => readFile(f, "utf8")));
+    await writeFile(`${built}-LICENSE`, texts.join("\n\n"));
+    await rename(program, built);
+    await rm(partial, { force: true, recursive: true });
+  }
+  await mkdir(join(tools, "bin"), { recursive: true });
+  await copyFile(built, join(tools, "bin", "ffmpeg"));
+  await copyFile(`${built}-LICENSE`, license);
+  await sign(join(tools, "bin", "ffmpeg"));
+}
+
+/** Throws unless `ffmpeg` makes what Life asks of it: Ogg Opus, AAC, a JPEG and H.264, from made-up sound and picture. */
+export async function checkConverts(ffmpeg: string) {
+  const dir = await mkdtemp(join(tmpdir(), "life-ffmpeg-"));
+  const make = (args: string[], out: string) =>
+    execOk([ffmpeg, "-loglevel", "error", "-y", ...args, join(dir, out)]);
+  try {
+    await make(
+      ["-f", "lavfi", "-i", "sine=duration=1", "-c:a", "aac"],
+      "a.m4a"
+    );
+    await make(
+      [
+        ...LOCAL_FILES_ONLY,
+        "-i",
+        join(dir, "a.m4a"),
+        "-c:a",
+        "libopus",
+        "-b:a",
+        "32k",
+      ],
+      "a.ogg"
+    );
+    await make(
+      [
+        ...["-f", "lavfi", "-i", "testsrc=duration=1:size=640x480"],
+        ...["-c:v", ...H264_ENCODER, "-pix_fmt", "yuv420p"],
+      ],
+      "v.mp4"
+    );
+    await make(
+      [
+        ...LOCAL_FILES_ONLY,
+        "-i",
+        join(dir, "v.mp4"),
+        "-frames:v",
+        "1",
+        "-c:v",
+        "mjpeg",
+      ],
+      "v.jpg"
+    );
+  } finally {
+    await rm(dir, { force: true, recursive: true });
+  }
+}
+
 /** maturin's arguments. */
 const SYNAPSE_BUILD = [
   "build",
@@ -577,6 +718,7 @@ export const bundledNotice = () =>
   [
     `git ${GIT_VERSION}, GPL v2: built unchanged from ${GIT_SOURCE.url}`,
     `gog ${GOG_VERSION}, MIT: built unchanged from ${GOG_SOURCE.url}/tree/${GOG_SOURCE.commit}`,
+    `ffmpeg ${FFMPEG_VERSION}, LGPL v2.1 or later: built unchanged from ${FFMPEG_SOURCE.url}, with Opus ${OPUS_VERSION}, BSD: ${OPUS_SOURCE.url}`,
     `Synapse ${SYNAPSE_VERSION}, AGPL v3: built unchanged from ${SYNAPSE_SOURCE.url}`,
     ...bridgeNotices(),
     "",

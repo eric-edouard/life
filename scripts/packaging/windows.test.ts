@@ -23,6 +23,7 @@ import {
   renameRestic,
   REQUIRED_BUNDLED_GIT_FILES,
   stageLocalSpeech,
+  stageWindowsFfmpeg,
   stageWindowsLlama,
   vpkArgs,
 } from "./windows";
@@ -108,6 +109,39 @@ test("restic's rename fails loudly when the zip gave none or several exes", asyn
   await writeFile(join(dir, "restic_1_windows_amd64.exe"), "");
   await writeFile(join(dir, "restic_2_windows_amd64.exe"), "");
   await expect(renameRestic(dir)).rejects.toThrow("expected one restic_*.exe");
+});
+
+test("stageWindowsFfmpeg keeps ffmpeg.exe, the DLLs beside it and its licence, and fails without ffmpeg.exe", async () => {
+  const app = await mkdtemp(join(tmpdir(), "life-win-ffmpeg-"));
+  const unpackOf =
+    (files: string[]) =>
+    async (_pin: unknown, dest: string): Promise<void> => {
+      await mkdir(join(dest, "ffmpeg-n9", "bin"), { recursive: true });
+      await writeFile(join(dest, "ffmpeg-n9", "LICENSE.txt"), "LGPL");
+      for (const file of files) {
+        await writeFile(join(dest, "ffmpeg-n9", "bin", file), "");
+      }
+    };
+  try {
+    await stageWindowsFfmpeg(
+      app,
+      unpackOf(["avcodec-63.dll", "ffmpeg.exe", "ffplay.exe", "ffprobe.exe"])
+    );
+    expect((await readdir(join(app, "tools", "bin"))).toSorted()).toEqual([
+      "avcodec-63.dll",
+      "ffmpeg.exe",
+    ]);
+    expect(await readdir(join(app, "licenses"))).toEqual([
+      "ffmpeg-LICENSE.txt",
+    ]);
+    const broken = join(app, "broken");
+    await expect(stageWindowsFfmpeg(broken, unpackOf([]))).rejects.toThrow(
+      "no ffmpeg.exe"
+    );
+    expect(await readdir(broken)).not.toContain(".ffmpeg-staging");
+  } finally {
+    await rm(app, { force: true, recursive: true });
+  }
 });
 
 test("stageWindowsLlama keeps llama-server.exe, its runtime DLLs and OpenMP license, drops unrelated tools, and fails when llama-server.exe is missing", async () => {
