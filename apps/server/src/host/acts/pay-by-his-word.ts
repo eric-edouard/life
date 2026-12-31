@@ -47,6 +47,7 @@ async function runPurchase(
 ) {
   if (running) throw notDone("Another purchase is in progress.");
   running = true;
+  const attempt = { recorded: false };
   try {
     const card = await readOpenRequestForOwner(ref);
     const stored = readAll().get(ref);
@@ -94,7 +95,6 @@ async function runPurchase(
           currency: need.currency,
           lastFour: number.value.slice(-4),
         };
-        const attempt = { recorded: false };
         const record = async (kind: "automatic" | "hand") => {
           await check();
           await answerRequestForOwner(
@@ -102,6 +102,9 @@ async function runPurchase(
             { cardVersion, options: [option.id] },
             "connector",
             {
+              onStep: (step) => {
+                if (step === "recorded") attempt.recorded = true;
+              },
               purchase:
                 kind === "automatic"
                   ? purchase
@@ -113,7 +116,7 @@ async function runPurchase(
                     },
             }
           );
-          attempt.recorded = true;
+          if (!attempt.recorded) throw notDone("The payment could not start.");
           await check();
         };
         const result = async () => {
@@ -180,6 +183,10 @@ async function runPurchase(
         return final;
       }
     );
+  } catch (error) {
+    // Once the attempt is durable, even a failed result write or browser shutdown cannot prove nonpayment.
+    if (attempt.recorded) return unknown;
+    throw error;
   } finally {
     running = false;
   }
