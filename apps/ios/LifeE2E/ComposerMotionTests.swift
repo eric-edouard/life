@@ -37,7 +37,8 @@ import XCTest
         XCTAssertEqual(message.frame.height, life.height, accuracy: 2)
     }
 
-    func testMessagingDictationKeepsUnseenWordsForReview() {
+    /// As in Life's thread: Send ends the recording and its words go (the owner, 31 Dec 2026).
+    func testSendDuringAMessagingDictationSendsIt() {
         let final = "Meet me there"
         app.launchEnvironment["E2E_COMPOSER_WORDS"] = final
         focusChat()
@@ -45,9 +46,27 @@ import XCTest
         appears(chatKey("Stop dictating"), "stop key")
         Thread.sleep(forTimeInterval: 0.6)  // Same minimum recording as the unsure-words case.
         tapAtRest(chatKey("Send"))
-        poll("the transcript stays visible for review") { self.message.value as? String == final }
-        XCTAssertFalse(calls().contains { $0["tool"] as? String == "submit_request_for_owner" })
+        poll("the dictated message was submitted") { self.submitted.count == 1 }
+        XCTAssertTrue("\(submitted)".contains(final), "his words, whole")
+        poll("the field is empty again") { self.message.value as? String != final }
         XCTAssertTrue(app.keyboards.firstMatch.exists)
+    }
+
+    /// Stop is how he reads it first: the words wait in the field.
+    func testStopDuringAMessagingDictationKeepsIt() {
+        let final = "Meet me there"
+        app.launchEnvironment["E2E_COMPOSER_WORDS"] = final
+        focusChat()
+        tapAtRest(chatKey("Dictate"))
+        appears(chatKey("Stop dictating"), "stop key")
+        Thread.sleep(forTimeInterval: 0.6)
+        tapAtRest(chatKey("Stop dictating"))
+        poll("the words wait in the field") { self.message.value as? String == final }
+        XCTAssertTrue(submitted.isEmpty)
+    }
+
+    private var submitted: [[String: Any]] {
+        calls().filter { $0["tool"] as? String == "submit_request_for_owner" }
     }
 
     func testMessagingKeepsKeyboardForNextMessage() {

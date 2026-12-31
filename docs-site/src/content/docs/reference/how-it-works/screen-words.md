@@ -2,7 +2,7 @@
 title: "Screen text capture"
 description: "Stores new text from the front window locally and skips private windows. Read only for the owner's own requests. Off by default."
 code:
-  - SECURITY.md
+  - docs/SECURITY.md
   - apps/mac/Sources/LifeApp/SetupSteps/SatelliteHelperView.swift
   - apps/mac/Sources/LifeAppCore/SetupComputerScreen.swift
   - apps/mac/Sources/LifeScreen/FrontWindow.swift

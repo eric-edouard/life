@@ -86,7 +86,7 @@ Life’s [agent service](architecture.md#who-runs-an-agent) owns assignments, wa
 Losing those records can strand unfinished work. T3 owns sessions and tool execution. Its private
 runtime directory stays out of Life exports. The [web relay](../apps/web-relay/store.ts) stores
 routing information and signup state. It has no copy of personal memory.
-See [what leaves the host](../SECURITY.md) for model and connection boundaries.
+See [what leaves the host](SECURITY.md) for model and connection boundaries.
 
 ## What survives a restore
 

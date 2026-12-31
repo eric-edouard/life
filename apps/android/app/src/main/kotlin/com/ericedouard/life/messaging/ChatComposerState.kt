@@ -57,8 +57,8 @@ data class ComposerNetworkState(
     /** User explicitly picked `picked` from the network menu. */
     fun picked(picked: ChatRef): ComposerNetworkState = copy(via = picked)
 
-    /** Records the chat a send just left for. */
-    fun afterSend(into: ChatRef): ComposerNetworkState = copy(sentInto = into)
+    /** Records the chat a send just left for; with nothing left in the field, its next words choose anew. */
+    fun afterSend(into: ChatRef, isSlotEmpty: Boolean): ComposerNetworkState = syncedWithSlot(isSlotEmpty, into).copy(sentInto = into)
 
     /** When sends return to an empty field, restore `via` to `sentInto` so they stay on the same network. */
     fun onGiveBack(isFieldEmpty: Boolean): ComposerNetworkState =

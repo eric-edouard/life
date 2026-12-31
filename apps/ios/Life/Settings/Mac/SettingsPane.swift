@@ -53,7 +53,7 @@ struct SettingsPane<StackView: View>: View {
                     Glyph(.sidebar, size: 18)
                         .foregroundStyle(Palette.fg)
                         .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
-                        .glassEffect(.regular.interactive(), in: .circle)
+                        .glassEffect(.bar.interactive(), in: .circle)
                         .contentShape(.circle)
                 }
                 .buttonStyle(.plain)

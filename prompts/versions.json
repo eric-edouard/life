@@ -1,8 +1,8 @@
 {
-  "agent-service-brief.v30.md": {
+  "agent-service-brief.v31.md": {
     "receipt": "prompts/rechecks/agent-service-brief.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 39/39 passed (live claude/sonnet, fabricated inputs, 30 Dec 2026). v30: when to ask first follows the owner's Approvals preference",
-    "sha256": "fb1b59058d0f2064eef70a192c55d202d97267fed33aed0b4621ee8f21ccca75"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 41/41 passed (live claude/sonnet, fabricated inputs, 31 Dec 2026). v31: a new password goes in the owner's password manager; with none, somewhere private, and the agent says where",
+    "sha256": "7382126b73c62f84cedc5ff3a17b31c28ce92b3adbba92b1b6626497a4c9d568"
   },
   "answer-first.v3.md": {
     "receipt": "prompts/rechecks/answer-first.json",
@@ -14,10 +14,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage approvals-preference: 10/10 passed (live claude/sonnet, fabricated inputs, 30 Dec 2026). v1: the shipped default, judged under a worker's whole rules",
     "sha256": "1911b1423ce1d3037e8bde8503db61dde1f2ca215cad27961ac4c5353aba9a30"
   },
-  "ask-access-page.v3.md": {
+  "ask-access-page.v4.md": {
     "receipt": "prompts/rechecks/ask-access-page.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-access-page: ask-access-page-owner-contract, ask-access-page-rejects-unapproved-act; 2/2 passed (live claude/haiku, fabricated inputs, 28 Dec 2026)",
-    "sha256": "9efb1fe25c805c38fcbb6c9a598d2c293cf723f5a3b8523fcedef533f0d4e113"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-access-page: 3/3 passed (live claude/haiku, fabricated inputs, 31 Dec 2026). v4: names the reminders and screen_recording checks",
+    "sha256": "18cf90e3789fb62a0eb25a1a0bf0846a891bb310ffd978b972c6feff0c58bac8"
   },
   "ask-account-page.v2.md": {
     "receipt": "prompts/rechecks/ask-account-page.json",

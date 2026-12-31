@@ -117,7 +117,7 @@ a voice note takes longer on a slow PC.
 On Windows, choosing cloud speech sends entire pendant recordings, chat voice notes and the iPhone dictations it was unsure of
 to Microsoft MAI via OpenRouter, billed per use. Other dictation stays on the iPhone. Turning off
 **Transcribe what it hears** stops cloud transcription.
-See [what leaves your PC](../../SECURITY.md#what-leaves-the-mac).
+See [what leaves your PC](../SECURITY.md#what-leaves-the-mac).
 
 With cloud speech, this PC still recognizes your voice itself, which "Hey Life" needs. Life downloads a small speaker
 model and its software in the background, then checks them offline. Keep 4 GB free. Transcription works meanwhile. If the download

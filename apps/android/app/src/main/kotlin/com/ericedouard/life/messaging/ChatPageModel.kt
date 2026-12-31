@@ -174,10 +174,13 @@ class ChatPageModel(
     /** Reads the newest page, or the one he came for; whether nothing is left to read again. */
     suspend fun refresh(): Boolean = reading.withLock { readAgain() }
 
-    private suspend fun readAgain(): Boolean {
+    /** From an older message to the newest page itself, in one read however far; not read, the page stays as it is. */
+    suspend fun goToNewest() = reading.withLock { if (isOpen && later != null && wanted == null) readAgain(isToNewest = true) }
+
+    private suspend fun readAgain(isToNewest: Boolean = false): Boolean {
         val around = wanted
         // The later pages bring the rest.
-        if (around == null && later != null) {
+        if (around == null && later != null && !isToNewest) {
             problem = null
             return true
         }
@@ -411,6 +414,8 @@ class ChatPageModel(
             replace(page)
         } else {
             pages = kept.dropLast(1) + kept.last().run { copy(messages = messages + page.messages.reversed()) }
+            later = page.later
+            isLaterMissing = false
         }
         detectOutOfSightReaction(prevById, page.messages)
     }

@@ -532,7 +532,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   message says how far it is ("Sending…", "Sent", "Delivered", "Read") under it. His own bubble rises from the field, up and a little to the right; theirs drops straight down, the same motion. A message that lands while
   he is at the newest drops into place as the chat slides up; scrolled up, nothing moves and one glass pill says
   what waits: "2 new messages", "❤️ to your message" for a reaction out of view, or "Draft ready", and past a screen with
-  nothing new it is an arrow down. A reaction to a message he is looking at pops onto it with a light tap; the chat's
+  nothing new it is an arrow down. His own messages from another device never count. Send during a dictation sends the words as
+  they land, as in Life's thread; Stop keeps them in the field. A reaction to a message he is looking at pops onto it with a light tap; the chat's
   row says "Reacted ❤️ to your message" until something newer comes. A street address or a phone number in a
   message is underlined: a tap opens the address in his maps app (he picks when the phone has several) or offers the call. A message in another language carries its
   translation inside its bubble, in its own inset, made on his computer as the message arrives; one still being made holds

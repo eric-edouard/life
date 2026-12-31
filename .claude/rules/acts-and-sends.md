@@ -25,7 +25,7 @@ paths:
 
 # What Life writes and sends, and the connector
 
-`docs/tasks.md` ("The only sends", "The connector") and `SECURITY.md` ("What leaves the Mac") are the reference;
+`docs/tasks.md` ("The only sends", "The connector") and `docs/SECURITY.md` ("What leaves the Mac") are the reference;
 `scripts/gates/imports.test.ts` checks the one send path and the one to-do writer.
 
 ## Only the owner writes `truth/`
@@ -231,7 +231,7 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   "At my Mac" from an owner app, `isOwnersApp`), only into his note-to-self chat, a fixed text, every message unsent after (SECURITY.md S14), one test
   at a time on this Mac (a lock file); its rows leave memory by id (`testRows`, merged into the file as it is now, never
   dropped), and a test where nothing passed leaves the proof as it was.
-- A file he approved leaves the Mac for its network (`SECURITY.md`). Notifications go to him alone.
+- A file he approved leaves the Mac for its network (`docs/SECURITY.md`). Notifications go to him alone.
 - Life's only other mail is the nightly report, from his own Google account to that same address (`mailNightlyReport`,
   `sources/mail/mail-nightly-report-send.ts`; his yes of 28 Dec 2026). `nightlyReportAccount` names an account, never a recipient; only his tap
   in a paired app sets it (`assertNightlyReportAccount`), anything else can only turn it off. The account is read afresh at each send,
@@ -279,7 +279,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   words), through `applyInstruction` alone, the one way in for every door (`bun life instructions` too)
 - Messaging's reads, `read_chat_list`, `read_messaging_chat_page`, `read_message_versions`, `search_chat_messages`,
   `adapt_message_to_chat_language` and `read_voice_note_transcript` (his token:
-  any of his apps, a model's connector included, never a paired agent; `SECURITY.md`, "What leaves the Mac"; his registered
+  any of his apps, a model's connector included, never a paired agent; `docs/SECURITY.md`, "What leaves the Mac"; his registered
   agents have `search_chat_messages` and budgeted, redacted `read_chat_list` (never their `includeHidden`, excluded from
   narrow roles) and `read_calendar`), and
   `change_local_chat_state`, a write of Life-only state (`changeLocalChatState`, `host/messaging/chat-marks.ts`), his token, the main
