@@ -9,6 +9,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -109,6 +110,42 @@ class PhoneThenComputerTest {
             val before = asked
             delay(60L)
             assertEquals(before, asked)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun lifeStopsTryingAndSaysHowItEnded() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            var asked = 0
+            var away: () -> Dictation.Written = { throw DictationHostFailure(ConnectException("away")) }
+            val settled = mutableListOf<Dictation.Settled>()
+            val dictation = Dictation(
+                scope = scope,
+                begin = { DictationRun(level = { 0.2f }, finish = { pcm }) },
+                transcribe = { asked++; away() },
+                isPermissionRefused = { false },
+                sampleEveryMs = Long.MAX_VALUE,
+                retryWaitMs = { 1L },
+            )
+            dictation.settled = { settled += it }
+            suspend fun ends() = withTimeout(5_000L) { while (settled.size < 2) delay(5L) }
+            dictation.start()
+            dictation.pause()
+            ends()
+            assertEquals(1 + Dictation.OWN_TRIES, asked)
+            assertEquals(Dictation.Problem.NotWrittenRetry(pcm), dictation.state.value.problem)
+            assertEquals(listOf(Dictation.Settled.Failed, Dictation.Settled.RetryFailed), settled)
+
+            // A try that ends in a failure that doesn't pass is reported too.
+            settled.clear()
+            dictation.start()
+            dictation.pause()
+            away = { throw DictationHostFailure(DictationServerError(503, "transcription_off", "off")) }
+            ends()
+            assertEquals(Dictation.Problem.HostOff(pcm), dictation.state.value.problem)
+            assertEquals(listOf(Dictation.Settled.Failed, Dictation.Settled.RetryFailed), settled)
         } finally {
             scope.cancel()
         }

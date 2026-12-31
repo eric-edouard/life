@@ -230,7 +230,7 @@ class DictationCapture(
  * computer hears it too (`POST /dictation/composer`).
  */
 object OnDeviceSpeech {
-    private val mainHandler = Handler(Looper.getMainLooper())
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
 
     fun isAvailable(context: Context): Boolean =
         runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(context) }.getOrDefault(false)

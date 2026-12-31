@@ -176,7 +176,7 @@ import os
             }
             // One already on its way is left alone: this runs for every stretch heard while he speaks. In a task of its
             // own: a dictation that ends never stops the download.
-            for recognizer in missing where await !isDownloading(recognizer) {
+            for recognizer in missing where await !isDownloading(recognizer) && Self.mayAsk(for: recognizer) {
                 Task {
                     do { try await install(recognizer) } catch {
                         Self.log.notice("speech model not here yet: \(String(describing: error), privacy: .public)")
@@ -184,6 +184,18 @@ import os
                 }
             }
             return installed
+        }
+
+        /// When each model was last asked for. Out of reach the request fails at once, and a wait looks every second.
+        private static let askedAt: OSAllocatedUnfairLock<[AppleSpeechDictation.Recognizer: ContinuousClock.Instant]> =
+            .init(initialState: [:])
+
+        private static func mayAsk(for recognizer: AppleSpeechDictation.Recognizer) -> Bool {
+            askedAt.withLock { asked in
+                if let last = asked[recognizer], last.duration(to: .now) < .seconds(15) { return false }
+                asked[recognizer] = .now
+                return true
+            }
         }
 
         private func isDownloading(_ recognizer: AppleSpeechDictation.Recognizer) async -> Bool {

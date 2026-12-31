@@ -164,7 +164,9 @@ extension LifeStore {
             for (sent, report) in reports.enumerated() {
                 guard pairedClientID == client, errorPeriod.version == version else { return }
                 do { try await api.reportToDeveloper(report) } catch {
-                    guard pairedClientID == client, errorPeriod.version == version, isOutOfReach else { continue }
+                    guard pairedClientID == client, errorPeriod.version == version,
+                        let error = error as? MCPError, [.unreachable, .offline, .timedOut].contains(error)
+                    else { continue }
                     held.add(Array(reports[sent...]), for: client)
                     return
                 }

@@ -563,21 +563,21 @@ class Dictation(
 
     /**
      * While his line says Life keeps trying, it does: the same recording goes again, less and less often, and its words
-     * land without a Send. Leaving the field, a new recording, Try again or Discard ends it.
+     * land without a Send. Leaving the field, a new recording, Try again or Discard ends it, or `OWN_TRIES` without
+     * words: the recording then waits for Try again.
      */
     private fun keepTrying(problem: Problem.Saved, current: Int) {
         fun isStillTrying() = run == current && _state.value.phase == Phase.Rest && _state.value.problem === problem
         retrying = scope.launch {
-            var attempt = 0
-            while (true) {
-                delay(retryWaitMs(attempt++))
+            for (attempt in 0 until OWN_TRIES) {
+                delay(retryWaitMs(attempt))
                 if (!isStillTrying()) return@launch
                 try {
                     val written = withTimeout(answerTimeoutMs) { transcribe(problem.audio) }
                     if (!isStillTrying()) return@launch
                     recordingTarget = problemTarget
                     land(written, problem.audio, isRetry = true)
-                    if (_state.value.problem !is Problem.Saved) settled?.invoke(Settled.RecoveredByItself)
+                    settled?.invoke(if (_state.value.problem is Problem.Saved) Settled.RetryFailed else Settled.RecoveredByItself)
                     return@launch
                 } catch (_: TimeoutCancellationException) {
                     currentCoroutineContext().ensureActive()
@@ -588,10 +588,14 @@ class Dictation(
                     val next = Problem.forFailure(e, problem.audio)
                     if (!next.passesByItself) {
                         fail(next)
+                        settled?.invoke(Settled.RetryFailed)
                         return@launch
                     }
                 }
             }
+            if (!isStillTrying()) return@launch
+            fail(Problem.NotWrittenRetry(problem.audio))
+            settled?.invoke(Settled.RetryFailed)
         }
     }
 
@@ -714,6 +718,8 @@ class Dictation(
         const val AHEAD_EVERY_MS = 4_000L
         const val ANSWER_TIMEOUT_MS = 120_000L
         const val SAMPLES_KEPT = 120
+        /** How many times a saved recording goes again by itself: about 17 minutes of them. */
+        const val OWN_TRIES = 20
         const val SHORTEST_MS = 500L
         private const val QUIETLY_DROPPED_BYTES = 16_000
 

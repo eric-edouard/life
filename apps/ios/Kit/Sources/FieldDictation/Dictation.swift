@@ -95,6 +95,8 @@ public final class Dictation {
     var waitForRetry: @Sendable (Int) async throws -> Void = { attempt in
         try await Task.sleep(for: .seconds(min(5 << min(attempt, 4), 60)))
     }
+    /// How many times a saved recording goes again by itself: about 17 minutes of them.
+    static let ownTries: Int = 20
     static let samplesKept: Int = 120
     /// A run he stops sooner than this holds no word: it closes at once, with nothing to transcribe.
     static let shortest: TimeInterval = 0.5

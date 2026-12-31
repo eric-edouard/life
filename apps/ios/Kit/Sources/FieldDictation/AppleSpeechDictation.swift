@@ -33,7 +33,7 @@ import Foundation
         }
 
         /// Which of Apple's two recognizers hears a language: `SpeechTranscriber` is the better one and has fewer.
-        internal enum Recognizer: Equatable, Sendable {
+        internal enum Recognizer: Hashable, Sendable {
             case dictation(Locale)
             case speech(Locale)
 

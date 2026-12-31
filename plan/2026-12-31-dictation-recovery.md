@@ -21,10 +21,13 @@ itself, and says why in words that fit. The next failure can be diagnosed withou
 
 - D01 · Nothing waits on a download: the installed models hear it at once; a missing one is fetched in a task no dictation ends.
 - D02 · In doubt, the computer (existing `POST /dictation/composer`, interactive priority) and the phone's late model race. With a
-  model missing the computer gets the recording from the start, as it already did from the first doubtful stretch.
+  model missing the computer gets the recording from the start, as it already did from the first doubtful stretch
+  (Android always sends it from the start).
 - D03 · Languages: the first three of the phone's list, then its keyboards', four at most.
-- D04 · Sound-alikes never land while a language is missing: the recording is kept.
-- D05 · Failures that pass by themselves are tried again while their line shows (5 s doubling to 60 s). Never a Send, never after a relaunch.
+- D04 · Strongly doubtful words (sound-alikes) never land while a language is missing: the recording is kept. Mildly
+  doubtful ones land marked, as do those of an Android phone whose recognizer gives no confidence.
+- D05 · Failures that pass by themselves are tried again while their line shows (5 s doubling to 60 s), 20 times
+  (about 17 minutes), then wait for Try again. Never a Send, never after a relaunch.
 - D06 · A computer with no speech service answers `transcription_off`, not `identity_busy`.
 - D07 · `dictation_failure` under Share error reports: closed causes and language codes. The phone holds the newest 20 until
   its computer answers, since these fail most out of reach; consent is still the computer's live answer, checked again by the computer.

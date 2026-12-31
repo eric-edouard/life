@@ -3,26 +3,34 @@ import ServerAPI
 
 extension Dictation {
     /// While his line says Life keeps trying, it does: the same recording goes again, less and less often, and its words
-    /// land without a Send. Leaving the field, a new recording, Try again or Discard ends it.
+    /// land without a Send. Leaving the field, a new recording, Try again or Discard ends it, or `ownTries` without
+    /// words: the recording then waits for Try again.
     func keepTrying(_ problem: Problem, _ current: Int) {
         guard problem.passesByItself, let audio = problem.savedAudio else { return }
         let (words, waitForRetry) = (words, waitForRetry)
         retrying = Task { [weak self] in
-            for attempt in 0... {
+            for attempt in 0..<Self.ownTries {
                 do { try await waitForRetry(attempt) } catch { return }
                 guard let self, self.isStillTrying(problem, current) else { return }
                 do {
                     let written = try await self.bounded { try await words(audio) }
                     guard self.isStillTrying(problem, current) else { return }
                     self.land(written, audio: audio, isRetry: true)
-                    if self.problem == nil { self.settled?(.recoveredByItself) }
+                    self.settled?(self.problem == nil ? .recoveredByItself : .retryFailed)
                     return
                 } catch {
                     guard self.isStillTrying(problem, current) else { return }
                     let next = Problem.forFailure(error, audio: audio)
-                    guard next.passesByItself else { return self.fail(next) }
+                    guard next.passesByItself else {
+                        self.fail(next)
+                        self.settled?(.retryFailed)
+                        return
+                    }
                 }
             }
+            guard let self, self.isStillTrying(problem, current) else { return }
+            self.fail(.notWrittenRetry(audio))
+            self.settled?(.retryFailed)
         }
     }
 

@@ -65,6 +65,29 @@ internal struct DictationKeepsTryingTests {
     }
 
     @Test
+    internal func lifeStopsTryingAndSaysSo() async throws {
+        let rig: Rig = .init([Self.away])
+        try await rig.say()
+        try await until { rig.settled.count == 2 }
+        #expect(rig.asked.count == 1 + Dictation.ownTries)
+        #expect(rig.dictation.problem == .notWrittenRetry(Self.audio))
+        #expect(rig.settled == [.failed, .retryFailed])
+    }
+
+    @Test
+    internal func aTryThatFindsALastingFailureIsReported() async throws {
+        let off: Answer = {
+            throw AppleThenHost.HostFailure(
+                ServerClient.ClientError.server(status: 503, code: "transcription_off", message: "off"))
+        }
+        let rig: Rig = .init([Self.away, off])
+        try await rig.say()
+        try await until { rig.settled.count == 2 }
+        #expect(rig.dictation.problem == .hostOff(Self.audio) && rig.asked.count == 2)
+        #expect(rig.settled == [.failed, .retryFailed])
+    }
+
+    @Test
     internal func discardEndsTheTries() async throws {
         let rig: Rig = .init([Self.away])
         try await rig.say()

@@ -255,7 +255,7 @@ class DictationCoreTest {
             engine.configure(Dictation.Target.Composer, suspending = false)
             engine.start()
             engine.send("thread")
-            assertEquals(Dictation.Problem.NotWrittenRetry(encoded), engine.state.value.problem)
+            assertEquals(Dictation.Problem.NothingHeard(encoded), engine.state.value.problem)
             assertTrue(clip.pcmFile.exists())
             val host = DictationHost(engine, scope)
             host.onPairingChanged()
