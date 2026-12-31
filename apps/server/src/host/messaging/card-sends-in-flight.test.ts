@@ -113,6 +113,14 @@ const WHATSAPP_SEND: NonNullable<MessagingSource["send"]> = {
     formatting: ["bold", "italic", "strikethrough", "unordered_list"],
   }),
 };
+/** A made-up photo, as a message carries it. */
+const PHOTO = {
+  kind: "photo",
+  mime: "image/jpeg",
+  name: "shelves.jpg",
+  present: true,
+  ref: "f-shelves",
+} as const;
 /** His three parts' ids, as the network gives them back. */
 const PART_IDS: readonly string[] = ["out1", "out2", "out3"];
 
@@ -188,8 +196,8 @@ type Page = Awaited<ReturnType<ReturnType<typeof chatPageReader>>>;
 interface PageFixture {
   /** His chat list as his phone reads it now (his phone's token: it may send from here). */
   chatsNow: () => Promise<ChatListAnswer>;
-  /** His part `n` (from 1) lands in the chat, as the network gives it back. */
-  lands: (n: number) => void;
+  /** His part `n` (from 1) lands in the chat, as the network gives it back, on a photo or not. */
+  lands: (n: number, hasPhoto?: boolean) => void;
   /** Ben's chat page as his phone reads it now, as it goes on the wire. */
   pageNow: () => Promise<Page>;
   state: { cards: SubmittedRequestForOwner[]; stamp: string };
@@ -266,9 +274,10 @@ const pageFixture = ({
   return {
     chatsNow: async (): Promise<ChatListAnswer> =>
       JSON.parse(JSON.stringify(await list({}, true))),
-    lands: (n: number): void =>
+    lands: (n: number, hasPhoto = false): void =>
       wa.add(CHAT, {
         at: `2026-12-09T12:00:0${n}.000Z`,
+        files: hasPhoto ? [PHOTO] : [],
         fromMe: true,
         id: PART_IDS[n - 1] ?? "",
         sender: "me",
@@ -394,6 +403,31 @@ describe("card-sends-in-flight on a chat page", () => {
         CARD,
       ]);
       endCardSendInFlight(CARD);
+    }
+  });
+
+  it("own-photo-shown-before-its-id: a draft's photo is its card's, with its caption or alone, and the next one is not", async () => {
+    for (const text of ["All up!", undefined]) {
+      const { lands, state, tagsOf } = pageFixture({
+        bubbles: [text ?? "", ""],
+      });
+      const draft = {
+        ...WHERE,
+        files: [
+          {
+            mime: "image/jpeg",
+            name: "shelves.jpg",
+            path: "/made-up/shelves.jpg",
+            sha256: "0".repeat(64),
+            size: 1,
+          },
+        ],
+        ...(text === undefined ? {} : { text }),
+      };
+      state.cards = [startedCard("2026-12-09T12:00:00.500Z", { draft })];
+      lands(1, true);
+      lands(2, true);
+      expect((await tagsOf()).map(([, by]) => by)).toStrictEqual([NONE, CARD]);
     }
   });
 

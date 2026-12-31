@@ -419,7 +419,7 @@ export function withSendsShowing(
       const words = m.text.trim();
       if (words === "") {
         if (m.files.length > 0 && files > 0) {
-          files -= 1;
+          files -= m.files.length;
           sentBy.set(key, card);
         }
         continue;
@@ -432,6 +432,7 @@ export function withSendsShowing(
       }
       // One of its own whose words the network changed is still one part fewer to show.
       const [part] = left.splice(Math.max(same, 0), 1);
+      files -= m.files.length;
       sentBy.set(key, card);
       if (same >= 0 && part && part.translation !== "") {
         sentTranslations.set(messageRefOf(source, m.id), part);
