@@ -10,6 +10,7 @@ import path from "node:path";
 import { realTime } from "@life/server/src/core/clock";
 import { execOk } from "@life/server/src/core/proc";
 
+import { LIVE_VOICE_PROMPT } from "../../apps/server/src/host/http/live-voice-context";
 import type {
   LiveVoiceReport,
   LiveVoiceSessionParams,
@@ -224,9 +225,12 @@ Life: Four things tomorrow. The dentist at 9:15 on Mill Street, bring the insura
 const CHUNK_BYTES = 3200;
 const BYTES_PER_MS = 32;
 const AT_ONCE = 20;
-const AUDIO = path.join(tmpdir(), "life-live-voice-hang-up");
+export const AUDIO = path.join(tmpdir(), "life-live-voice-hang-up");
 
-async function spoken(text: string, language: Language): Promise<Buffer> {
+export async function spoken(
+  text: string,
+  language: Language
+): Promise<Buffer> {
   if (text === "") return Buffer.alloc(0);
   const file = path.join(
     AUDIO,
@@ -433,7 +437,7 @@ if (import.meta.main) {
     throw new Error(`${name} is not set`);
   const Session = provider === "openai" ? OpenAILiveSession : GeminiLiveSession;
   const prompt = await Bun.file(
-    path.join(import.meta.dir, "../../prompts/live-voice.v4.md")
+    path.join(import.meta.dir, `../../prompts/${LIVE_VOICE_PROMPT}.md`)
   ).text();
   const instructions = `${prompt.replaceAll("{{owner}}", "Sam")}\n\n${BACKGROUND}`;
   const open = (params: Omit<LiveVoiceSessionParams, "apiKey" | "choices">) =>

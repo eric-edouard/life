@@ -233,6 +233,9 @@ export class OpenAILiveSession extends LiveVoiceSession {
         audio: {
           input: {
             format: { rate: 24_000, type: "audio/pcm" },
+            // Off unless asked for. Without it, what a phone's echo cancelling lets through counts as his voice: it cuts
+            // the voice off and is answered, over and over (scripts/evals/live-voice-noise.ts).
+            noise_reduction: { type: "far_field" },
             // No `prompt`: on near silence the transcriber returns it as his words.
             transcription: {
               model: LIVE_VOICE_MODELS.hearing,
