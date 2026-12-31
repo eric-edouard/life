@@ -73,6 +73,7 @@ const populateArtifacts = (
   writeFileSync(join(macDir, `Life-${VERSION}.zip`), "mac-zip-bytes");
   writeFileSync(join(macDir, `Life-${VERSION}.dmg`), "mac-dmg-bytes");
   writeFileSync(join(macDir, "updates/appcast.xml"), "<rss/>");
+  writeFileSync(join(macDir, `updates/Life${VERSION}-0.24.0.delta`), "changes");
   writeFileSync(join(windowsDir, "releases.win.json"), '{"Releases":[]}');
   writeFileSync(join(windowsDir, "assets.win.json"), "[]");
   writeFileSync(

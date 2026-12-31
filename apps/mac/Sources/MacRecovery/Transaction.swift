@@ -169,7 +169,8 @@ extension Transaction {
             HelperRead.log(error)
             return false
         }
-        guard UInt64(space) > 4 * size + (2 << 30) else { return false }
+        // A small download still becomes a whole app, and Sparkle can fall back to the whole package.
+        guard UInt64(space) > 4 * max(size, 640 << 20) + (2 << 30) else { return false }
         if FileManager.default.fileExists(atPath: Self.file.path) {
             guard let prior = Self.active, prior.phase.terminal, prior.phase != .manual,
                 prior.target != target || prior.phase == .failed

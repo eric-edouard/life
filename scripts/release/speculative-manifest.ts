@@ -17,7 +17,7 @@ import {
   parseScriptArgs,
   withScratchDir,
 } from "../shared/script-cli";
-import { expectedPlatformArtifactFiles } from "./release-assets";
+import { expectedPlatformArtifactFiles, isMacDelta } from "./release-assets";
 
 const RELEASE_WORKFLOW_PATH = ".github/workflows/release.yml";
 const SHA256_RE = /^[0-9a-f]{64}$/u;
@@ -270,7 +270,13 @@ const checkRequiredPlatformAssets = (
     return `${artifact} missing expected assets: ${missing.join(", ")}`;
   }
   const expectedSet = new Set(expected);
-  const unexpected = actual.filter((name) => !expectedSet.has(name));
+  const unexpected = actual.filter(
+    (name) =>
+      !(
+        expectedSet.has(name) ||
+        (platform === "mac" && isMacDelta(name, manifest.intendedVersion))
+      )
+  );
   if (unexpected.length > 0) {
     return `${artifact} contains unexpected unlisted assets: ${unexpected.join(", ")}`;
   }
