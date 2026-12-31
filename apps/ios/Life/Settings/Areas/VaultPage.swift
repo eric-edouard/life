@@ -24,8 +24,10 @@ struct VaultPage: View {
 
     var body: some View {
         let count = shown?.count ?? life.savedLogins.list().count
-        SettingsPageScaffold(title: "Your Vault", question: "What can Life use for you?", ask: .security) {
-            SettingsNoteLine(text: "On this \(DestinationCopy.device), behind \(behind). You approve each use.")
+        SettingsPageScaffold(
+            title: "Your Vault", question: "On this \(DestinationCopy.device), behind \(behind). You approve each use.",
+            ask: .security
+        ) {
             SettingsGroupTitle(title: "Cards")
             ForEach(cards, content: cardRow)
             SettingsRowButton(

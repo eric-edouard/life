@@ -40,9 +40,6 @@ import XCTest
         appears(app.staticTexts["Visa ending 4242"], "the card in the Vault")
         XCTAssertTrue(app.staticTexts["Expires 08/29"].exists)
         keep("vault-card")
-        XCUIDevice.shared.appearance = .light
-        keep("vault-card-light")
-        XCUIDevice.shared.appearance = .dark
         app.buttons["Delete Visa ending 4242"].tap()
         app.buttons["Delete"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Visa ending 4242"].waitForNonExistence(timeout: 10), "the deleted card is gone")
