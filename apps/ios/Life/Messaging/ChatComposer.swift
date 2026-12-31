@@ -342,23 +342,27 @@ struct ChatComposer: View {
                 get: { draftEdit == nil ? slot.rows : [] }, set: { composers[target].rows = $0 }),
             send: { completed, input in
                 guard draftEdit?.composerKey == shown else { return }
-                // A recording can finish with words he hasn't seen. Keep them for review instead
-                // of losing the transcript or sending a different draft from the one on screen.
-                guard text.wrappedValue == completed else {
-                    if input == .dictated { text.wrappedValue = completed }
-                    return
+                if text.wrappedValue != completed {
+                    // Words typed over since are never sent for him. Dictated ones reach the field only here: his Send
+                    // ended the recording, so they go as in Life's thread (the owner, 31 Dec 2026); Stop keeps them.
+                    guard input == .dictated else { return }
+                    text.wrappedValue = completed
                 }
+                // Send is lit all through a recording: what can't go now stays in the field.
+                guard isSendReady else { return }
                 send()
             }, stop: {},
             cancelDraftEdit: cancelDraftEdit,
             messageTarget: messageTarget, cancelMessageTarget: cancelMessageTarget,
-            isSendReady: draftEdit != nil
-                ? isDraftEditReady(reviewed: false)
-                : (canSend && card(isTranslated: false) != nil),
+            isSendReady: isSendReady,
             network: network, sparkle: sparkle, translation: translation, reviewsFirst: goesTranslated,
             pickQuickEdit: quickEdit
         )
         .accessibilityIdentifier(AID.chatComposer)
+    }
+
+    private var isSendReady: Bool {
+        draftEdit != nil ? isDraftEditReady(reviewed: false) : canSend && card(isTranslated: false) != nil
     }
 
     /// ✕ over the field: the message is as it was. Others he changed are saved, as Done would; while they can't be, he

@@ -33,7 +33,7 @@ struct NewMessagesPill: View {
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
-        .glassEffect((words == nil ? Glass.bar : .overWords).interactive(), in: .capsule)
+        .glassEffect(.bar.interactive(), in: .capsule)
         .accessibilityLabel(words ?? "Scroll to bottom")
         .accessibilityHint(hint)
     }

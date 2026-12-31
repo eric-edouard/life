@@ -267,7 +267,13 @@ public final class ChatPageStore {
         }
     }
 
-    /// Count messages below the visible anchor for the new messages pill. A missing anchor counts as zero.
+    /// Others' messages below the visible anchor, for the new messages pill: his own, sent from another device, are not
+    /// new to him.
+    public func newCount(after id: MessageRef) -> Int {
+        shown.suffix(shownCount(after: id)).count { !$0.message.fromMe }
+    }
+
+    /// Count messages below the visible anchor. A missing anchor counts as zero.
     public func shownCount(after id: MessageRef) -> Int {
         let ids = shown.map(\.message.id)
         return ids.firstIndex(of: id).map { ids.count - $0 - 1 } ?? 0

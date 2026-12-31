@@ -292,6 +292,10 @@ struct ChatPage: View {
             leftAt = isAtNewest || page.hasLater ? nil : page.shown.last?.message.id
             if isAtNewest { place.clearAnchors() }
         }
+        .onChange(of: page.hasLater) { _, hasLater in
+            // Opened further up, all of it now read in: what comes from here on is new.
+            if !hasLater, !page.isAtNewest { leftAt = page.shown.last?.message.id }
+        }
         .onChange(of: page.shown.last?.message.id) { previousLast, newLast in
             // Grow the mounted window as live messages append at the foot while scrolled up, so the oldest
             // mounted row at the top isn't evicted above the viewport.
@@ -584,7 +588,7 @@ struct ChatPage: View {
     /// What waits out of his sight: arrivals first (a draft stands right under them), then a reaction to a message of
     /// his, then a draft; a screen up with nothing new, the way back down. Nil: nothing to say.
     private var waiting: NewMessagesPill.Waiting? {
-        let count = page.isAtNewest ? 0 : leftAt.map(page.shownCount(after:)) ?? 0
+        let count = page.isAtNewest ? 0 : leftAt.map(page.newCount(after:)) ?? 0
         switch ChatDraftReveal.waitingPill(
             newMessagesCount: count,
             reactionKey: page.reactionOutOfSight?.key,

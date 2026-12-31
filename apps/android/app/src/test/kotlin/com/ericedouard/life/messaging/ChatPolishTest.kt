@@ -2,6 +2,7 @@ package com.ericedouard.life.messaging
 
 import com.ericedouard.life.answers.ChatAnswerEnd
 import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.ui.isFarUp
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -147,6 +148,23 @@ class ChatPolishTest {
                 showsSends = false, isAtFoot = false, isAtNewest = true, isHeadedToFoot = false, isFarUp = true,
             ),
         )
+    }
+
+    @Test fun newCountLeavesOutHisOwnMessagesFromAnotherDevice() {
+        val newestFirst = listOf(msg("4", 4), msg("3", 3, fromMe = true), msg("2", 2), msg("1", 1))
+        assertEquals(2, newCount(newestFirst, "1"))
+        assertEquals(1, newCount(newestFirst, "2"))
+        assertEquals(0, newCount(newestFirst, "4"))
+        assertEquals(0, newCount(newestFirst, "gone"))
+        assertEquals(0, newCount(newestFirst, null))
+    }
+
+    @Test fun theArrowComesPastAScreenAndLeavesWellUnderOne() {
+        assertFalse(isFarUp(wasFarUp = false, belowPx = 1000, screenPx = 1000))
+        assertTrue(isFarUp(wasFarUp = false, belowPx = 1001, screenPx = 1000))
+        assertTrue(isFarUp(wasFarUp = true, belowPx = 800, screenPx = 1000))
+        assertFalse(isFarUp(wasFarUp = true, belowPx = 750, screenPx = 1000))
+        assertFalse(isFarUp(wasFarUp = true, belowPx = 500, screenPx = 0))
     }
 
     @Test fun mentionRunsSplitsAndRespectsWordBoundaries() {

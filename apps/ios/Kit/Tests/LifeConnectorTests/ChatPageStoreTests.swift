@@ -714,6 +714,16 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     #expect(page.shownCount(after: msg(4)) == 0)
 }
 
+@Test @MainActor func hisOwnMessagesFromAnotherDeviceAreNotNewToHim() async throws {
+    let life = FakeLife()
+    life.paged = { _ in try pageText([1, 2, 3, 4], fromMe: [3]) }
+    let page = quietMessaging(life).page(.chat(ben))
+    await page.open()
+    #expect(page.newCount(after: msg(1)) == 2)
+    #expect(page.newCount(after: msg(2)) == 1)
+    #expect(page.newCount(after: msg(4)) == 0)
+}
+
 /// Case `marks-changed-elsewhere-show-on-open-page`: a mark changed elsewhere after his tap here settled shows on the
 /// open page; one read while his tap runs keeps it.
 @Test @MainActor func marksReadAfterATapShow() async throws {
