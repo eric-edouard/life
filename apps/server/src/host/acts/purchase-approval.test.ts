@@ -5,11 +5,13 @@ import { Hono } from "hono";
 
 import * as work from "../../agent-service-reads/assignment-power";
 import { setSettings } from "../../core/settings";
+import * as answers from "../../memory/needs-owner/answer-owner-request";
 import { answerRequestForOwner } from "../../memory/needs-owner/answer-owner-request";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { withdrawAnswer } from "../../memory/owner-requests/owner-request-after-answer";
 import * as attempts from "../../memory/owner-requests/purchase-attempts";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
+import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import * as link from "../connector/mac-link";
 import type { Admitted } from "../http/auth";
@@ -41,7 +43,7 @@ const need = {
     path: "//button",
     rowPath: "//li",
     orderLine: "Pencil Qty 1",
-    document: 1,
+    document: 1798753581739.723,
     picture: "YWJj",
   },
 };
@@ -139,7 +141,10 @@ const reportFor = (attempt: string) => ({
   ],
 });
 const phone = { phone: true };
-async function post(
+async function post(...args: Parameters<typeof postResponse>) {
+  return (await postResponse(...args)).status;
+}
+async function postResponse(
   data: object,
   extra: Record<string, unknown> = phone,
   clientId = "app"
@@ -156,7 +161,7 @@ async function post(
   });
   const body = await response.text();
   for (const { value } of parts) expect(body).not.toContain(value);
-  return response.status;
+  return { status: response.status, body };
 }
 test("a purchase requires its worker, current version, full power, phone, link and durable answer", async () => {
   using mac = spyOn(link, "isOverMacLink").mockReturnValue(false);
@@ -481,3 +486,75 @@ test("an untouched unsupported form goes to the owner once, without an amount, u
   expect(attempts.readPurchases().get(attempt)?.outcome).toBe("paid");
   await expect(submit(reportFor(attempt))).rejects.toThrow("settled");
 });
+
+for (const stage of ["answer", "result"] as const) {
+  test(`a failure after the purchase ${stage === "answer" ? "was recorded" : "was clicked"} returns unknown`, async () => {
+    using mac = spyOn(link, "isOverMacLink").mockReturnValue(true);
+    using power = spyOn(work, "readOpenAssignmentWork").mockResolvedValue({
+      matter: undefined,
+      power: "full",
+    });
+    using opened = openBrowser();
+    const id =
+      stage === "answer" ? "web_6666666666666666" : "web_7777777777777777";
+    const host = `${stage}.example`;
+    const { id: ref } = await submit({
+      ...ask,
+      needs: [
+        {
+          ...need,
+          browser: id,
+          checkout: {
+            ...need.checkout,
+            seller: host,
+            address: `https://${host}/cart`,
+          },
+        },
+      ],
+    });
+    const { cardVersion } = await readOpenRequestForOwner(ref);
+    const answer = answers.answerRequestForOwner;
+    using save = spyOn(answers, "answerRequestForOwner");
+    if (stage === "answer")
+      save.mockImplementationOnce(async (...args) => {
+        await answer(...args);
+        throw new Error("After recording");
+      });
+    using check = spyOn(checkout, "checkCheckout").mockResolvedValue(undefined);
+    using fill = spyOn(cardFields, "typeCard").mockImplementation(
+      async (_send, _parts, _alive, where) => {
+        await where?.beforeValue();
+        return ["number", "expiry", "code"];
+      }
+    );
+    using receipt = spyOn(checkout, "readReceipt").mockResolvedValue({
+      outcome: "paid",
+    });
+    using write = spyOn(attempts, "recordPurchaseResult");
+    if (stage === "result")
+      write.mockRejectedValueOnce(new Error("Result write failed"));
+    const response = await postResponse({ ref, parts, cardVersion });
+    expect(response.status).toBe(200);
+    expect(JSON.parse(response.body)).toEqual({ outcome: "unknown" });
+    expect(check.mock.calls.filter((call) => call[2] === true)).toHaveLength(
+      stage === "answer" ? 0 : 1
+    );
+    expect(attempts.readPurchases().get(id)?.outcome).toBe("unknown");
+    const page = await readLifeConversation({ isHisPhone: true });
+    if (!("items" in page)) throw new Error("Missing purchase in thread");
+    expect(page.items.find((i) => "ref" in i && i.ref === ref)).toMatchObject({
+      requestForOwner: { purchaseResult: { outcome: "unknown" } },
+    });
+    expect(mac).toHaveBeenCalled();
+    expect(power).toHaveBeenCalled();
+    expect(opened).toHaveBeenCalled();
+    expect(fill).toHaveBeenCalledTimes(1);
+    expect(receipt).toHaveBeenCalledTimes(stage === "answer" ? 0 : 1);
+    expect(write.mock.calls).toEqual([
+      [ref, stage === "result" ? "paid" : "unknown"],
+    ]);
+    expect(readAll().get(ref)?.purchaseResult?.outcome).toBe(
+      stage === "result" ? undefined : "unknown"
+    );
+  });
+}
