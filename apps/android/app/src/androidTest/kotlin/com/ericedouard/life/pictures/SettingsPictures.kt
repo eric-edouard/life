@@ -294,7 +294,7 @@ class SettingsPictures : Pictures() {
 
     @Test fun sound() = at("settings-sound", "Settings, one person’s sound", "Every sound to pick, each with its play button.", "interruptions/sounds", Light, Dark, life = ::withSounds) {
         scrollTo("Nora")
-        tap("Nora")
+        tap("Nora Lindqvist")
         see("Same as other messages")
     }
 
