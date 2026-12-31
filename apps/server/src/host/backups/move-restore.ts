@@ -12,8 +12,10 @@ import type { exec } from "../../core/proc";
 import { writePrivate } from "../../core/secret";
 import { ARCHIVE } from "../../sources/archive/archived";
 import { MOVE_STAGES } from "../../wire/settings/mac-step-catalog";
-import { hostPlatform } from "../platform/host-platform";
-import { encryptPathsIfWindowsEncrypted } from "../platform/host-platform";
+import {
+  encryptPathsIfWindowsEncrypted,
+  hostPlatform,
+} from "../platform/host-platform";
 import type { VoicePaths } from "../processes/voice";
 import { voicePathsHere, voiceStart } from "../processes/voice";
 import { runVoiceRecordings } from "../processes/voice-recordings-export";
