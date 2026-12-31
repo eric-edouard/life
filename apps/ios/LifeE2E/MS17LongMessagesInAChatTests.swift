@@ -71,11 +71,9 @@ import XCTest
         let settings: XCUIElement =
             app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Chat settings")).firstMatch
         appears(settings, "their page, with the chat's settings")
-        // By its place: asked whether it can be tapped, a row below the screen can fail the flow.
-        for _ in 0..<4 where settings.frame.maxY > app.frame.height * 0.8 { app.swipeUp() }
-        // A tap on a page still gliding only stops it.
-        comesToRest(settings)
-        settings.tap()
+        clearOfTheTabs(settings)
+        // At its place: `tap()` on the row itself may scroll first, and leave it under the tabs.
+        settings.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         appears(text("Show hidden messages"), "the chat's info")
     }
 

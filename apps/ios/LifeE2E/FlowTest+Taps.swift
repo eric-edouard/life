@@ -13,6 +13,20 @@ extension FlowTest {
         }
     }
 
+    /// Drags the page up until `element` stands between the header and the floating tabs. Each drag holds before it lets
+    /// go, so nothing glides. XCUITest only brings a row to the screen's edge, where a tap on it lands on a tab.
+    internal func clearOfTheTabs(_ element: XCUIElement) {
+        let height: CGFloat = app.frame.height
+        let isClear: () -> Bool = { element.frame.minY > height * 0.15 && element.frame.maxY < height * 0.9 }
+        for _ in 0..<12 where !isClear() {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.7)).press(
+                forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.35)),
+                withVelocity: .fast, thenHoldForDuration: 0.2)
+        }
+        comesToRest(element)
+        XCTAssertTrue(isClear(), "\(element) between the header and the tabs")
+    }
+
     /// The composer's microphone: iOS's own key under the keyboard carries the same label.
     internal var dictate: XCUIElement {
         app.buttons.matching(NSPredicate(format: "label == 'Dictate' AND identifier != 'dictation'")).firstMatch
