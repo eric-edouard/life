@@ -248,19 +248,6 @@ test("a purchase requires its worker, current version, full power, phone, link a
   onTestFinished(() => {
     receipt.mockRestore();
   });
-  const changed = await submit({
-    ...ask,
-    title: "A different review",
-    question: "Buy this pencil?",
-    needs: [{ ...need, browser: "web_3333333333333333" }],
-  });
-  const old = await readOpenRequestForOwner(changed.id);
-  const review = { ...body, ref: changed.id, cardVersion: old.cardVersion };
-  check.mockRejectedValueOnce(new Error(parts.map((p) => p.value).join(" ")));
-  expect(await post(review)).toBe(412);
-  expect(await post(review)).toBe(409);
-  expect(attempts.readPurchases().has("web_3333333333333333")).toBe(false);
-  expect(fill).not.toHaveBeenCalled();
   expect(attempts.readPurchases().has(browser)).toBe(false);
   const results = await Promise.all([post(body), post(body, phone, "second")]);
   expect(results.sort()).toEqual([200, 409]);
@@ -275,14 +262,40 @@ test("a purchase requires its worker, current version, full power, phone, link a
   expect(filled).toBe(1);
   expect(clicks).toBe(1);
   expect(attempts.readPurchases().get(browser)?.outcome).toBe("paid");
+  setSettings({
+    agentService: {
+      defaultSelection: { instanceId: "claude", model: "default" },
+    },
+  });
+  onTestFinished(() => setSettings({ agentService: null }));
   const page = await readLifeConversation({ isHisPhone: true });
   if (!("items" in page)) throw new Error("Missing purchase in thread");
-  const item = page.items.find((i) => "ref" in i && i.ref === ref);
-  expect(item).toMatchObject({
-    requestForOwner: { purchaseResult: { outcome: "paid" } },
-  });
-  expectWire("read_life_conversation_purchase", item, true);
+  expect(page.items).toMatchObject([
+    {
+      ref,
+      state: "settled",
+      requestForOwner: { purchaseResult: { outcome: "paid" } },
+    },
+  ]);
+  expectWire(
+    "read_life_conversation_purchase",
+    { ...page, version: "fixed" },
+    true
+  );
   await expect(withdrawAnswer(ref)).rejects.toThrow();
+  const changed = await submit({
+    ...ask,
+    title: "A different review",
+    question: "Buy this pencil?",
+    needs: [{ ...need, browser: "web_3333333333333333" }],
+  });
+  const old = await readOpenRequestForOwner(changed.id);
+  const review = { ...body, ref: changed.id, cardVersion: old.cardVersion };
+  check.mockRejectedValueOnce(new Error(parts.map((p) => p.value).join(" ")));
+  expect(await post(review)).toBe(412);
+  expect(await post(review)).toBe(409);
+  expect(attempts.readPurchases().has("web_3333333333333333")).toBe(false);
+  expect(fill).toHaveBeenCalledTimes(1);
   const disk = readFileSync(OWNER_REQUESTS, "utf8");
   for (const { value } of parts)
     expect(disk).not.toContain(JSON.stringify(value));
