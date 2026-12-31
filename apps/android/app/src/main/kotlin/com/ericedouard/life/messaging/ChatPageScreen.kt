@@ -460,6 +460,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                     } else {
                         if (shownPill is WaitingPill.Draft) draftReveal = draftReveal.notePillJump()
                         isAtNewest = true
+                        jumpToNewest?.cancel()
                         jumpToNewest = scope.launch {
                             try {
                                 // Not read, he still gets to the foot of what is held, where Try again is.
