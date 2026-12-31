@@ -8,8 +8,10 @@ import {
   requestAssignmentsOf,
 } from "../../agent-service-reads/owner-request-assignment-reads";
 import { isClosedMatter } from "../../agent-service-reads/requested-work";
+import { hasNoticeOn } from "../../agent-service-reads/thread-reads";
 import type { WakeEventName } from "../../agent-service-reads/wake-policy";
 import { isWakeEventName } from "../../agent-service-reads/wake-policy";
+import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { initiativeSince, ownerWorkSince } from "../../core/settings";
 import {
@@ -22,12 +24,14 @@ import {
   pollOwnerRequests,
   requestAnswerEventIdOf,
 } from "../../events/events";
+import { shownRecipientOf } from "../../memory/asks/draft";
 import { readMergedInto } from "../../memory/matters/matter-index-reads";
 import { readScopeOfMatter } from "../../memory/matters/matter-scope";
 import {
   CONTEST_WAIT,
   ownerRequestsHearingOf,
 } from "../../memory/owner-requests/draft-contest";
+import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { answerRevisionOf } from "../../memory/owner-requests/submitted-request-events";
 import { draftReplyOutcomeOf } from "../../memory/owner-requests/submitted-request-state";
 import { readAgentQuestionsSnapshot } from "../../memory/owner-requests/submitted-requests";
@@ -39,6 +43,8 @@ import {
   saveCursor,
 } from "../store/agent-service-writes";
 import { claimStandingWorkerForMatter } from "../store/agent-session-writes";
+import { oweThreadPush } from "../store/thread-push-queue";
+import { insertNoticeEntry } from "../store/thread-writes";
 
 /** The request events, each with its row in the wake policy: one without a row fails as this file loads, never at a poll. */
 const REQUEST_WAKES = OWNER_REQUEST_EVENTS.map((name) => {
@@ -114,6 +120,32 @@ const canClaimForCard = (
   return (
     since === undefined || Date.parse(action?.at ?? "") >= Date.parse(since)
   );
+};
+
+/**
+ * Tells him of a worker's send that went without his Send (`via: "standing"`), once: a line on his thread and one quiet
+ * push, owed in the transaction that saves the poll's cursor, so no restart loses or repeats it.
+ */
+const tellStandingSend = (
+  db: AgentService["db"],
+  card: SubmittedRequestForOwner
+): void => {
+  if (hasNoticeOn(db, card.id)) {
+    return;
+  }
+  const at = clock();
+  const to = card.draft ? shownRecipientOf(card.draft) : card.title;
+  const entry = insertNoticeEntry(db, {
+    answer:
+      card.send?.kind === "sent"
+        ? `Sent to ${to} on schedule.`
+        : `Your scheduled message to ${to} may have gone. Check the chat.`,
+    at: at.toISOString(),
+    refs: [card.id],
+  });
+  oweThreadPush(db, "thread.answered", entry, at, undefined, {
+    isSoundless: true,
+  });
 };
 
 // His answers to the agents' cards, polled into their queues each tick (`agent-service-cycle.ts`).
@@ -253,11 +285,12 @@ export async function pollAnswers(agentService: AgentService) {
         name,
         read.events.flatMap((e) => {
           const card = cards.get(e.data.id);
-          // A worker's own standing send returned its outcome synchronously in that turn: don't wake it again (and keep his Undo open).
+          // Its worker read the outcome in its own turn, so it is not woken; he is told.
           if (
             name === OWNER_REQUEST_ANSWERED &&
             card?.answer?.via === "standing"
           ) {
+            tellStandingSend(db, card);
             return [];
           }
           const deliveryId =

@@ -201,8 +201,10 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   that grant in that turn (read from stored lines); a plain new text message (no file, `cc`, edit, reaction, forward or
   mention); no `ask-before-send` in force on that person, chat, channel, matter or everything (evaluated on its own pair,
   independently of the grant); and everything `sendNowProblemOf` refuses (including someone writing since). Otherwise the
-  card stays open for his Send with the reason. Each sent one stays in his thread with Undo and sends one quiet opaque
-  `thread.answered` push. Readers, paired apps and the connector have no `sendNow`. Words he only tapped
+  card stays open for his Send with the reason. Its card is always asked `push: now`, held a minute while it goes, so
+  one left open or `not sent:` reaches him by the gate. Each sent one stays in his thread with Undo and is told once, a line and
+  one quiet opaque `thread.answered` push, by the answers' poll from its stored outcome (`tellStandingSend`; `may have gone:` says so).
+  Words that would hold a `sendNow` (`sendHoldOf`: unconfirmed, live voice, turned away, deleted since) set no permission. Readers, paired apps and the connector have no `sendNow`. Words he only tapped
   (a question's answer, an offer, a face) are Life's own: they carry no `sendNow`, no `delete_from_memory`, no published
   page and no update of Life, in that turn or a later one, tapped again, continued or answered on another phone
   (`isTapped`, `isQuestionAskKey`: the key says so for good). A deletion always quotes words he wrote or spoke (`consentIn`).

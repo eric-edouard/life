@@ -46,10 +46,12 @@ const held = (why: string) => ({ answered: false as const, why });
  */
 export function sendNowProblemOf(
   d: Omit<SubmittedRequestForOwner, "state">,
-  people: Pick<People, "isGuess" | "resolve">
+  people: Pick<People, "isGuess" | "resolve">,
+  // Read again once its answer is written, as its send's turn comes: it is no longer open.
+  isAnswered = false
 ): { why: string } | { option: string } {
   const draft = d.draft ?? undefined;
-  if (stateOf(d, clock()) !== "open" || !isSendable(draft)) {
+  if ((!isAnswered && stateOf(d, clock()) !== "open") || !isSendable(draft)) {
     return { why: "this card has no draft Life can send from this Mac now." };
   }
   if (draft.replacesMessage !== undefined)
@@ -273,30 +275,7 @@ export function standingSendProblemOf(
 ): { why: string } | { grant: string; option: string } {
   const now = clock();
   // 2f (includes 2e `ask-before-send` evaluated on its own pair via `effectOf(inForce, "send-on-ask", "ask-before-send")`).
-  const base =
-    excludeCardId === undefined
-      ? sendNowProblemOf(d, people)
-      : (() => {
-          const draft = d.draft ?? undefined;
-          if (!isSendable(draft)) {
-            return {
-              why: "this card has no draft Life can send from this Mac now.",
-            };
-          }
-          const inForce = requestInstructionsOf(
-            withDraftPerson(people, { draft, matter: d.matter }),
-            now
-          );
-          if (effectOf(inForce, "send-on-ask", "ask-before-send") === false) {
-            return {
-              why: "he asked to approve each message here himself (Always ask before sending).",
-            };
-          }
-          const only = d.options.find((o) => o.outgoing);
-          return only
-            ? { option: only.id }
-            : { why: "this card has no single outgoing send option." };
-        })();
+  const base = sendNowProblemOf(d, people, excludeCardId !== undefined);
   if ("why" in base) {
     return base;
   }
@@ -367,27 +346,14 @@ export async function sendCardOnStandingGrant(
   asked: { id: string },
   ctx: StandingSendContext,
   call: AnswerCall,
-  readPeopleNow: () => Promise<
-    Pick<People, "isGuess" | "resolve">
-  > = readPeople,
-  onSent?: (d: Omit<SubmittedRequestForOwner, "state">) => void
+  readPeopleNow: () => Promise<Pick<People, "isGuess" | "resolve">> = readPeople
 ) {
   const d = readAll().get(asked.id);
   if (!d) {
     return held("the card was not kept.");
   }
-  const people = await readPeopleNow();
-  const check = standingSendProblemOf(d, ctx, people);
-  if ("why" in check) {
-    return held(check.why);
-  }
-  if (d.handEditedAt !== undefined) {
-    return held(
-      `he edited ${asked.id} by hand: those words wait for his own Send.`
-    );
-  }
-  // In his open requests from now, its push held while it goes: sent, it is answered and never pushes; refused, held or
-  // cut by a restart, the hold ends and the gate decides its push like any card's.
+  // In his open requests from now, its push held while it goes: sent, it is answered and never pushes; refused, failed or
+  // cut by a restart, the hold ends and the gate decides its push (asked as `now`) like any card's.
   const askedAt = clock();
   await recordDeliveredIfPending(
     asked.id,
@@ -398,6 +364,16 @@ export async function sendCardOnStandingGrant(
     },
     askedAt
   );
+  const people = await readPeopleNow();
+  const check = standingSendProblemOf(d, ctx, people);
+  if ("why" in check) {
+    return held(check.why);
+  }
+  if (d.handEditedAt !== undefined) {
+    return held(
+      `he edited ${asked.id} by hand: those words wait for his own Send.`
+    );
+  }
   const open = await readOpenRequestForOwner(asked.id);
   if (open.confirm.length > 0) {
     return held(
@@ -424,21 +400,5 @@ export async function sendCardOnStandingGrant(
     { ...call, grant: check.grant, heldNow },
     "standing"
   );
-  const sendState =
-    typeof result.send === "object" &&
-    result.send !== null &&
-    "state" in result.send
-      ? result.send.state
-      : undefined;
-  if (sendState === "not_sent") {
-    // He expected it to go by itself: he hears now, whatever `push` its worker asked for.
-    await recordDeliveredIfPending(
-      asked.id,
-      { rules: ["standing_send_failed"], verdict: "deliver" },
-      clock()
-    );
-  } else if (sendState === "sent" || sendState === "may_have_gone") {
-    onSent?.(d);
-  }
   return { answered: true as const, grant: check.grant, ...result };
 }

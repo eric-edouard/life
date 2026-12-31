@@ -9,11 +9,13 @@ import { z } from "zod";
 import {
   agentOf,
   assignmentOf,
+  readCursor,
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
 import * as clockMod from "../../core/clock";
-import { DAY, HOUR, SECOND } from "../../core/clock";
+import { DAY, HOUR, MIN, SECOND } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
+import { OWNER_REQUEST_ANSWERED } from "../../events/events";
 import { runCommander } from "../../host/commands/cli-output";
 import { buildInstructionsCommand } from "../../host/commands/instructions-command";
 import { APPLY_OWNER_INSTRUCTION } from "../../host/http/tools/instruction-tools";
@@ -27,6 +29,10 @@ import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitte
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import * as draftAsk from "../../memory/owner-requests/draft-ask";
 import * as draftSend from "../../memory/owner-requests/draft-send";
+import {
+  deliveryOf,
+  isPushToCome,
+} from "../../memory/owner-requests/owner-request-delivery";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import * as readPeopleMod from "../../memory/people/read-people";
@@ -38,8 +44,14 @@ import { seedMatterEvents } from "../../test-data/test-matters";
 import { activeTurnOf, trackActiveTurn } from "../agent-turns/active-turns";
 import { register } from "../assignments/assignment-writes";
 import { turnsIn } from "../main-session/main-session-turn-state";
-import { openAgentServiceStore, writing } from "../store/agent-service-writes";
-import { readUnsentThreadPushes } from "../store/thread-push-queue";
+import { openEntry } from "../main-session/thread-entries";
+import { startThreadPushRetries } from "../main-session/thread-pushes";
+import { pollAnswers } from "../owner-requests/answer-poll";
+import {
+  openAgentServiceStore,
+  saveCursor,
+  writing,
+} from "../store/agent-service-writes";
 import { claimTurn, recordTurnInputEvents } from "../store/turn-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import { agentToolCallerOf } from "./agent-tool-caller";
@@ -122,6 +134,14 @@ const requireAssignment = (id: string) => {
   }
   return row;
 };
+
+const noticesOn = (ref: string | undefined) =>
+  agentService.db
+    .query<{ answer: string }, [string]>(
+      "select answer from thread_entry where refs ->> 0 = ?"
+    )
+    .all(ref ?? "")
+    .map((x) => x.answer);
 
 const seedMatter = (id = MATTER_ID, title = "Friday summary") =>
   seedMatterEvents([
@@ -281,20 +301,15 @@ describe("standing scheduled send (2a–2f)", () => {
   test("allowed case: sends via standing, records grant ins_id, silent card in thread, quiet opaque push", async () => {
     const grant = grantStanding();
     const asked = await askWorkerCard();
-    let notifiedCardId: string | undefined;
     const res = await sendCardOnStandingGrant(
       asked,
       cleanCtx(),
       call,
-      peopleOf(),
-      (d) => {
-        notifiedCardId = d.id;
-      }
+      peopleOf()
     );
     expect(res.answered).toBe(true);
     expect(sends).toHaveBeenCalledTimes(1);
     expect(sends.mock.calls[0]?.[2]).toMatchObject({ isChatChecked: true });
-    expect(notifiedCardId).toBe(asked.id);
     const stored = readAll().get(asked.id);
     expect(stored?.answer).toMatchObject({
       grant: grant.id,
@@ -604,14 +619,30 @@ describe("standing scheduled send (2a–2f)", () => {
 
       // 5. Clean deadline wake at full power -> sends AND queues quiet opaque push!
       rmSync(OWNER_REQUESTS, { force: true });
+      await pollAnswers(agentService);
+      const before = readCursor(agentService.db, OWNER_REQUEST_ANSWERED);
+      setNow(new Date(clock().getTime() + SECOND));
       const clean = await runWorkerSendNow({
         cause: "deadline",
         power: "full",
       });
       expect(clean.answered).toBe(true);
       expect(sends).toHaveBeenCalledTimes(1);
-      const owed = readUnsentThreadPushes(agentService.db);
-      expect(owed.length).toBeLessThanOrEqual(1);
+      expect(readAll().get(clean.id ?? "")?.push).toBe("now");
+      // Told by the poll, from the stored outcome: a restart between the send and this tick loses nothing.
+      expect(pushes).not.toHaveBeenCalled();
+      setNow(new Date(clock().getTime() + SECOND));
+      await pollAnswers(agentService);
+      expect(noticesOn(clean.id)).toEqual([
+        `Sent to ${CHAT_NAME} on schedule.`,
+      ]);
+      // The same outcome read again (its cursor kept for a worker still to come) tells nothing twice.
+      writing(agentService.db, () => {
+        saveCursor(agentService.db, OWNER_REQUEST_ANSWERED, before);
+      });
+      await pollAnswers(agentService);
+      expect(noticesOn(clean.id)).toHaveLength(1);
+      startThreadPushRetries(agentService.db);
       await Bun.sleep(20);
       expect(pushes).toHaveBeenCalledTimes(1);
       const [pushPayload] = pushes.mock.calls[0] ?? [];
@@ -630,6 +661,24 @@ describe("standing scheduled send (2a–2f)", () => {
       expect(parsedPush.pushId).toMatch(PUSH_ID);
       expect(JSON.stringify(pushPayload)).not.toContain(CHAT_NAME);
       expect(JSON.stringify(pushPayload)).not.toContain("Weekly summary");
+
+      // 6. One the network never confirmed is never told as sent
+      rmSync(OWNER_REQUESTS, { force: true });
+      sends.mockImplementationOnce(async (_draft, _txn, steps) => {
+        await steps.beforeHandOff?.();
+        throw new Error("may have gone: no answer");
+      });
+      setNow(new Date(clock().getTime() + MIN));
+      const unsure = await runWorkerSendNow({
+        cause: "deadline",
+        power: "full",
+      });
+      expect(unsure.send?.state).toBe("may_have_gone");
+      setNow(new Date(clock().getTime() + SECOND));
+      await pollAnswers(agentService);
+      expect(noticesOn(unsure.id)).toEqual([
+        `Your scheduled message to ${CHAT_NAME} may have gone. Check the chat.`,
+      ]);
     } finally {
       readPeopleSpy.mockRestore();
       resolveDraftSpy.mockRestore();
@@ -798,10 +847,12 @@ describe("standing scheduled send (2a–2f)", () => {
     expect(sends).not.toHaveBeenCalled();
     expect(r1.send?.state).toBe("not_sent");
     expect(readAll().get(c1.id)?.answer).toBeUndefined();
-    // He expected it to go by itself: its card is delivered aloud, so it pushes.
+    // Its push was only held while it went: a minute later the gate decides it, as for any card asked `now`.
     const failed = readAll().get(c1.id);
-    expect(failed?.delivered).toMatchObject({ verdict: "deliver" });
-    expect(failed?.delivered?.silent).toBeUndefined();
+    expect(failed && isPushToCome(failed, clock())).toBe(true);
+    expect(
+      failed && deliveryOf(failed, new Date(clock().getTime() + MIN)).state
+    ).toBe("pending");
 
     setNow(BASE_TIME);
     rmSync(INSTRUCTIONS, { force: true });
@@ -996,22 +1047,49 @@ describe("setting and reading send-on-schedule & authorization boundaries", () =
       )
     ).rejects.toThrow("words of this ask alone");
 
-    // 3. Valid typed words of this turn -> allowed, resolves chat name, visible in readInstructionsView
-    turnsIn(agentService.db).set(mainTurnId, {
-      acts: [],
-      entry: 3,
-      followUps: new Map(),
-      isTap: false,
-      say: () => undefined,
-      words: [
+    // 2b. Words someone near him may have said, for the whole request, allow nothing
+    const standingWords =
+      "Every Friday at 5, send the summary to Kit without asking me";
+    const askedAs = (isPartlyUnconfirmed: boolean) => {
+      const entry = openEntry(agentService.db, {
+        ...(isPartlyUnconfirmed ? { isPartlyUnconfirmed } : {}),
+        key: `standing-${isPartlyUnconfirmed}`,
+        words: standingWords,
+      });
+      turnsIn(agentService.db).set(mainTurnId, {
+        acts: [],
+        entry,
+        followUps: new Map(),
+        isTap: false,
+        say: () => undefined,
+        words: [
+          {
+            ask: `entry:${entry}`,
+            isSpoken: isPartlyUnconfirmed,
+            screen: "null",
+            text: standingWords,
+          },
+        ],
+      });
+    };
+    askedAs(true);
+    await expect(
+      APPLY_OWNER_INSTRUCTION.run(
         {
-          ask: "ask:typed",
-          isSpoken: false,
-          screen: "null",
-          text: "Every Friday at 5, send the summary to Kit without asking me",
+          about: `matter:${MATTER_ID}`,
+          effect: "send-on-schedule",
+          into: { channel: "whatsapp", chat: CHAT_KEY },
+          said: standingWords,
+          scope: `matter:${MATTER_ID}`,
+          text: "Send weekly summary to Kit",
+          until: new Date(BASE_TIME.getTime() + 30 * DAY).toISOString(),
         },
-      ],
-    });
+        makeMainCaller()
+      )
+    ).rejects.toThrow("can't be sure");
+
+    // 3. Valid typed words of this turn -> allowed, resolves chat name, visible in readInstructionsView
+    askedAs(false);
     const until = new Date(BASE_TIME.getTime() + 60 * DAY).toISOString();
     const res = z
       .object({ line: z.object({ effect: z.unknown() }).loose() })

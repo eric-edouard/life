@@ -8,14 +8,13 @@ import type {
 import {
   agentInRole,
   agentOf,
+  hasEventInput,
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
 import { readAssignmentPower } from "../../agent-service-reads/assignment-power";
 import { shortNameOf } from "../../agent-service-reads/move-read";
 import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID, OWNER_ASKER } from "../../core/life-names";
-import { log } from "../../core/log";
-import { errorOf } from "../../core/log-line";
 import { notDone } from "../../core/refused";
 import type { Caller } from "../../host/connector/tool-call";
 import type { WriteCaller } from "../../host/http/tools/shared-write";
@@ -26,7 +25,6 @@ import {
   sendCardOnStandingGrant,
   withAskedOutcomeOf,
 } from "../../host/owner-requests/send-on-his-ask";
-import { shownRecipientOf } from "../../memory/asks/draft";
 import { readMergedInto } from "../../memory/matters/matter-index-reads";
 import { agentQuestionVersionOf } from "../../memory/needs-owner/owner-request-model";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
@@ -49,12 +47,10 @@ import {
   sendHoldOf,
   toldAskRefOf,
 } from "../main-session/main-session-turn-state";
-import { startThreadPushRetries } from "../main-session/thread-pushes";
 import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import { resolveReviewFilesForTurn } from "../owner-requests/owner-request-review-files";
 import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
-import { runAgentServiceTransaction } from "../store/agent-service-writes";
 import {
   askIdsReceivedBy,
   forwardedOwnerAskOrNone,
@@ -62,8 +58,6 @@ import {
   isPressEntry,
   isTappedEntry,
 } from "../store/forwarded-ask-reads";
-import { oweThreadPush } from "../store/thread-push-queue";
-import { insertNoticeEntry } from "../store/thread-writes";
 import { agentToolCapabilitiesOf } from "./registered-agent-tool";
 
 /**
@@ -281,8 +275,19 @@ export function agentToolCallerOf(
     // with a live `send-on-schedule` grant on its assignment's matter and that exact chat.
     ...(word === "his"
       ? {
-          hisWordsOfThisTurn: (said: string | undefined) =>
-            hisWordsOfThisTurn(agentService, turn?.id, said),
+          hisWordsOfThisTurn: (said: string | undefined) => {
+            const words = hisWordsOfThisTurn(agentService, turn?.id, said);
+            // What holds one send for his own tap (an unconfirmed voice, a live call, an ask he turned away from, a
+            // deletion since) grants none unattended.
+            if (
+              sendHoldOf(agentService, turn?.id, said ?? "")() !== undefined
+            ) {
+              throw notDone(
+                "Life can't be sure these are his own words as they stand now, so nothing was allowed: he can type it in Ask Life."
+              );
+            }
+            return words;
+          },
           sendOnHisAsk: (card, said): Promise<Record<string, unknown>> =>
             askCardInTurn(agentService, turn?.id, async (cards) => {
               hisWordsOfThisTurn(agentService, turn?.id, said);
@@ -331,17 +336,24 @@ export function agentToolCallerOf(
                   "`sendNow` asks one new card: no `keep`, `withdraw` or `typed`."
                 );
               }
-              const submitted = await askedOrRecentMailWarningOf(
-                submitAgentRequest(agentService, s, ask, undefined, { power })
-              );
-              if (!("id" in submitted) || typeof submitted.id !== "string") {
-                return submitted;
-              }
               const livePower = await readAssignmentPower(
                 agentService.db,
                 s,
                 []
               );
+              // `now`: he expects it to go by itself, so one left open reaches him whatever its worker asked.
+              const submitted = await askedOrRecentMailWarningOf(
+                submitAgentRequest(
+                  agentService,
+                  s,
+                  { ...ask, push: "now" },
+                  undefined,
+                  { power }
+                )
+              );
+              if (!("id" in submitted) || typeof submitted.id !== "string") {
+                return submitted;
+              }
               const matterId =
                 s.matter_id !== null && s.matter_id !== ""
                   ? readMergedInto()(s.matter_id)
@@ -364,13 +376,7 @@ export function agentToolCallerOf(
                 ) {
                   return "standing scheduled sends require full power.";
                 }
-                const eventInputs =
-                  agentService.db
-                    .query<{ n: number }, [number]>(
-                      "select count(*) as n from turn_input where turn_id = ? and source = 'event'"
-                    )
-                    .get(turn.id)?.n ?? 0;
-                if (eventInputs > 0) {
+                if (hasEventInput(agentService.db, turn.id)) {
                   return "another event arrived for this wake, so the card waits for his Send.";
                 }
                 if (
@@ -381,47 +387,6 @@ export function agentToolCallerOf(
                 }
                 return undefined;
               };
-              const onSent = (
-                d: Parameters<
-                  NonNullable<Parameters<typeof sendCardOnStandingGrant>[4]>
-                >[0]
-              ) => {
-                try {
-                  const now = clock();
-                  const to = d.draft ? shownRecipientOf(d.draft) : d.title;
-                  const entryId = runAgentServiceTransaction(
-                    agentService.db,
-                    () => {
-                      const id = insertNoticeEntry(agentService.db, {
-                        answer: `Sent to ${to} on schedule.`,
-                        at: now.toISOString(),
-                        refs: [
-                          d.id,
-                          ...(matterId !== undefined && matterId !== ""
-                            ? [matterId]
-                            : []),
-                        ],
-                      });
-                      oweThreadPush(
-                        agentService.db,
-                        "thread.answered",
-                        id,
-                        now,
-                        undefined,
-                        { isSoundless: true }
-                      );
-                      return id;
-                    }
-                  );
-                  startThreadPushRetries(agentService.db, entryId);
-                } catch (error) {
-                  log("run.error", {
-                    ...errorOf(error),
-                    id: d.id,
-                    step: "standing-send.notify",
-                  });
-                }
-              };
               const sent = await sendCardOnStandingGrant(
                 { id: submitted.id },
                 {
@@ -429,9 +394,7 @@ export function agentToolCallerOf(
                   turnProblemNow,
                   turnStartedAt: turn?.started_at,
                 },
-                call,
-                undefined,
-                onSent
+                call
               );
               return { ...submitted, ...sent };
             },

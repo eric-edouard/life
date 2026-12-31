@@ -485,6 +485,14 @@ export const readWaitSchedule = (
       );
 };
 
+/** Whether turn `id` was handed any event (`turn_input`): its wake was not its own time alone. */
+export const hasEventInput = (db: Database, id: number) =>
+  db
+    .query(
+      "select 1 from turn_input where turn_id = ? and source = 'event' limit 1"
+    )
+    .get(id) !== null;
+
 /** How many turns event row alias `e` was handed (`turn_input`), as SQL. */
 export const handedCountOf = (e: string) =>
   `(select count(*) from turn_input i join turn t on t.id = i.turn_id where i.source = 'event' and i.ref = ${eventRefOf(e)} and t.assignment_id = ${e}.assignment_id)`;
