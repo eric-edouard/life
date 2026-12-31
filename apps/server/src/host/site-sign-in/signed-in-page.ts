@@ -3,6 +3,7 @@ import { z } from "zod";
 import { clock } from "../../core/clock";
 import type { Send } from "../platform/browser-pipe";
 import { fetchElsewhere } from "./file-elsewhere";
+import type { FetchedFile, ShownPage } from "./shown-page";
 
 // What a worker may do with his signed-in browser (the Vault plan): read the page it shows, open another page of the
 // card's exact origin by a GET, save one file of that origin, and — only when his sign-in card granted `interactive` —
@@ -20,41 +21,12 @@ interface SignedInPage {
   watchRedirect: (url: string) => () => string | undefined;
 }
 
-/** One visible interactive control stamped with `data-life-ref` on an interactive sign-in card (never a password or value). */
-interface ShownElement {
-  checked?: boolean | undefined;
-  disabled?: boolean | undefined;
-  label: string;
-  ref: string;
-  role?: string | undefined;
-  tag: string;
-  type?: string | undefined;
-}
-
-/** What the page shows: never a field's value, a script or a style. */
-interface ShownPage {
-  /** Links he could see to other https addresses, for `nameElsewhere`: a worker gets names, never these addresses. */
-  elsewhere?: { href: string; text: string }[] | undefined;
-  elements?: ShownElement[] | undefined;
-  links: { href: string; text: string }[];
-  text: string;
-  title: string;
-  truncated: boolean;
-  url: string;
-}
-
 /** One bounded interactive action on an interactive sign-in browser. */
 type SiteAct =
   | { kind: "click"; ref: string }
   | { key: "Enter" | "Escape" | "Tab"; kind: "press" }
   | { kind: "select"; ref: string; value: string }
   | { kind: "type"; ref: string; text: string };
-
-/** A file the page fetched from its own origin. */
-interface FetchedFile {
-  bytes: Uint8Array;
-  type: string;
-}
 
 /** The page is no longer on the card's origin: its browser must close. */
 class OffSite extends Error {}
@@ -520,5 +492,5 @@ const fetchOnSite = async (
   }
 };
 
-export type { FetchedFile, ShownElement, ShownPage, SignedInPage, SiteAct };
+export type { SignedInPage, SiteAct };
 export { actOnSite, fetchOnSite, isOnOrigin, OffSite, openOnSite, readShown };

@@ -35,9 +35,10 @@ import {
   listOnePasswordMatchesForOrigin,
   onePasswordGeneration,
 } from "./one-password-vault";
+import type { ShownPage } from "./shown-page";
 import type { SavedFile } from "./sign-in-files";
 import { forgetSignInFiles, keepFile } from "./sign-in-files";
-import type { ShownPage, SiteAct } from "./signed-in-page";
+import type { SiteAct } from "./signed-in-page";
 import {
   actOnSite,
   fetchOnSite,

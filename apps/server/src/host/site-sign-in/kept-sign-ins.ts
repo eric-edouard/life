@@ -30,9 +30,10 @@ import {
   linkElsewhereOf,
   nameElsewhere,
 } from "./file-elsewhere";
+import type { FetchedFile, ShownPage } from "./shown-page";
 import type { SavedFile } from "./sign-in-files";
 import { forgetSignInFiles, keepFile } from "./sign-in-files";
-import type { FetchedFile, ShownPage, SignedInPage } from "./signed-in-page";
+import type { SignedInPage } from "./signed-in-page";
 import { fetchOnSite, OffSite, openOnSite } from "./signed-in-page";
 import type { SiteBrowserOptions } from "./site-browser";
 import { launchSiteBrowser } from "./site-browser";
