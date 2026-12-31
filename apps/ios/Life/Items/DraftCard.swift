@@ -413,7 +413,6 @@ struct DraftCard: View {
         }
         answered?(option.id)
         let request = DraftAnswers.answer(option, ref: card.ref, cardVersion: card.cardVersion)
-        life.forget(.answer(ref: request.ref))
         if option.outgoing == true {
             var approval = request
             approval.approvedEdit = card.draft?.replacesMessage
@@ -421,6 +420,7 @@ struct DraftCard: View {
             send(approval)
             return
         }
+        life.forget(.answer(ref: request.ref))
         let (target, shown) = (life.pairedLife, card.request)
         answer(option.id) { await life.answerTapped(request, on: shown, for: target) }
     }
@@ -442,10 +442,13 @@ struct DraftCard: View {
         if let sends {
             let shown = ChatSends.standIn(card.pageDraft, isOnChatPage: context == .chat)
             Task {
+                // In the step that starts the new one: a frame between them would show a draft nothing was tapped on.
+                life.forget(.answer(ref: request.ref))
                 _ = await sends.answerDraft(
                     .card(request), ref: request.ref, shown: shown, channel: channel)
             }
         } else {
+            life.forget(.answer(ref: request.ref))
             answer(request.options.first ?? OwnerComposedMessage.send) {
                 await messaging.answerSend(.card(request), in: nil, channel: channel) != .outOfReach
             }
