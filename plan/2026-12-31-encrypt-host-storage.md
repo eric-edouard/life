@@ -131,21 +131,32 @@ Needs the owner's yes on evidence from a copy, because it moves the only live ar
 The owner's pick, 31 Dec 2026: `docs/design/2026-12-31-encryption/visual.html`, with Life asking once. One **Encryption** row
 under Backup on the Computer page, its sheet, and one request from Life. Same on iPhone, Mac and Android.
 
-- **One status, read and never guessed:** `storageEncryption` from #6876, also in `read_settings`. On a Mac it comes from
-  `volume.json`, the journal and the last failure in the control folder. States: `off` with its reason, `encrypting`, `on`, and `on`
-  with the size of the original still there. Windows keeps its own states and never shows a button: it encrypts by itself.
-- **The tap:** the owner's paired app or Mac window asks the server, over the Mac link only. The server checks that this is a Mac
-  host with a proven recovery key and writes one request into the control folder, as `host-update` decisions are. Life.app picks it up,
-  runs `prepare` while Life still works, then starts itself again, and that launch copies and swaps.
-- **The one approval, where the owner is:** on the iPhone, Face ID and the computer's password through the same checks and `sudo` runner as an
-  administrator card. The server adds Life's fixed `fstab` line and nothing a caller can name. The password stays in memory until
-  that ends. On the Mac, macOS's own dialog. Whichever comes first ends the other.
-- **While it copies** Life answers nothing. The app that asked keeps the last state it read and says "Encrypting", never "Not connected".
-  After an hour without an answer it says so again.
-- **Life asks once:** one request when a Mac could encrypt and has not, never again after any answer. It opens the sheet.
-- **Delete original:** only the owner's tap, and only once Life.app saw a restart since the swap, memory and voice backups made and verified after
-  it, and no update under way. Life.app deletes exactly the renamed original, never a mounted or current folder. It says how much space came back.
-- A refusal shows its one reason in plain words and Try again. Nothing of this is a connector tool: agents can read the status only.
+- **One status, read and never guessed:** `storageEncryption` from #6876, also in `read_settings` and never cached there. On a Mac
+  it comes from the control folder: `off` with its reason (and the bytes missing, when it is space), `encrypting`, `on`, and `on` with the
+  original's size, recorded at the swap. Windows keeps its own states and shows no button: it encrypts by itself.
+- **The tap.** Only the owner's paired phone or this Mac's window may ask. Life never does it alone, and no connector tool can. The server
+  checks that this is a Mac host with a proven recovery key, then writes one request with a fresh `id` and `approval: "phone" | "mac"`
+  into the control folder. Life.app picks it up and runs `prepare` while Life still works, puts the `id` in the journal, then starts itself
+  again, and that launch copies and swaps.
+- **The one approval, where the owner is.** One way per tap, never both:
+  - *On the phone:* Face ID or fingerprint and the computer's password, over the Mac link only. The server takes the same single-run lock as an
+    administrator card and checks `adminRunProblem` and the password before it writes the request. It waits at most 60 s for the journal
+    with that `id`, checks that the volume exists and has a valid UUID, and adds Life's fixed `fstab` line through `run-admin-command.ts`. Nothing in
+    that command comes from a caller. The password is dropped however it ends. Life.app shows no dialog and waits for the line, two minutes at most.
+  - *On the Mac:* macOS's own dialog. The window never sends a password.
+  - `.claude/rules/acts-and-sends.md` and `docs/SECURITY.md` name this second user of the administrator runner in the same PR.
+- **Nothing else moves meanwhile.** `prepare` refuses while an update is active, and no update starts while it runs. Quitting ends it and its dialog. If
+  Life.app can't start itself again after `ready`, it undoes the empty volume and records why, so no journal waits for a surprise launch.
+- **While it copies** Life answers nothing. An app says "Encrypting" in place of "Not connected" only after it has read `encrypting`, for an
+  hour at most, and stops at the first fresh answer that says otherwise. A refused tap shows its reason at once.
+- **Life asks once:** a fixed card only the server can make, when a Mac could encrypt and has not. "Encrypt" opens the sheet and
+  answers nothing by itself; "Not now", or encrypting, settles it for good. The request log is the only memory of it.
+- **Delete original** cannot be undone, and it is the only other copy of the archive. The swap records `swappedAt` and the Mac's boot session. The
+  server offers it only when a memory backup and, where recordings exist, a voice backup were both verified by this computer after
+  `swappedAt` with no error since, read by the same gate as Windows. Then only the owner's tap, confirmed once. Life.app itself, right before deleting, checks again: another boot
+  session in which it opened the volume, the volume mounted at Life's folder with the recorded UUID, no unfinished journal, no update, the
+  original a real folder (not a link, not a mount point) at exactly the recorded path. It deletes that folder only and reports the space that came back.
+- A refusal shows its one reason in plain words and Try again.
 
 ## Build notes
 
