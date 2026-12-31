@@ -5,11 +5,11 @@ import { z } from "zod";
 
 import { STORAGE_CONTROL_DIR } from "../../core/host-update-dir";
 import {
-  canUseMacStorage,
   controlRecord,
   readEncryption,
   type Failure,
 } from "../health/storage-encryption";
+import { canUseMacStorage } from "../platform/mac-storage";
 import { withAdminLock } from "./admin-by-his-word";
 import { adminRunProblem } from "./admin-readiness";
 import {

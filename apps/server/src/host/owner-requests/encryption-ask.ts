@@ -5,7 +5,8 @@ import {
   withdrawRequestsByLife,
 } from "../../memory/needs-owner/submit-owner-request";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
-import { canUseMacStorage, readEncryption } from "../health/storage-encryption";
+import { readEncryption } from "../health/storage-encryption";
+import { canUseMacStorage } from "../platform/mac-storage";
 
 // The watcher's one offer. Only the request log remembers it, including a declined or expired offer.
 export async function offerEncryption(

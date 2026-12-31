@@ -484,6 +484,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for observer in workspaceObservers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
         workspaceObservers = []
         storageLoop?.cancel()
+        StorageConverting.endApproval()
         helperLoop?.cancel()
         if isRunning {
             launcher.quit(NSWorkspace.shared.runningApplications, location: \.bundleURL) { _ = $0.terminate() }

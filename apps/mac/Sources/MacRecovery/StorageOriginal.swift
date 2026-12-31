@@ -11,6 +11,7 @@ extension StorageConversion {
         let swappedAt: Int64
         let boot: String
         var opened: String?
+        var device: Int32?
     }
 
     private var receipt: URL { storage.control.appending(path: "original.json") }
@@ -49,6 +50,9 @@ extension StorageConversion {
         guard let boot, var saved = Files.read(Original.self, receipt), boot != saved.boot,
             saved.uuid == storage.volume?.uuid, machine.mounted(storage.folder) == saved.uuid
         else { return }
+        var mounted = stat()
+        guard lstat(storage.folder.path, &mounted) == 0 else { return }
+        saved.device = mounted.st_dev
         saved.opened = boot
         do { try Files.saveDurably(saved, receipt) } catch { HelperRead.log(error) }
     }

@@ -4,8 +4,7 @@ import { join } from "node:path";
 import { readJson } from "../../core/files";
 import { STORAGE_CONTROL_DIR } from "../../core/host-update-dir";
 import { MACHINE_DIR } from "../../core/platform";
-import { canUseMacStorage } from "../platform/mac-storage";
-export { canUseMacStorage } from "../platform/mac-storage";
+import { canUseMacStorage, currentBoot } from "../platform/mac-storage";
 import {
   readStorageEncryptionStatus,
   storageEncryptionEligibilityOf,
@@ -22,17 +21,31 @@ export interface Failure {
 interface Original {
   boot: string;
   opened?: string;
+  device?: number;
   name: string;
   inode: string;
   uuid: string;
   swappedAt: number;
   bytes: number;
 }
-export function originalMatches(folder: string, saved: Original, uuid: string) {
+export function originalMatches(
+  folder: string,
+  saved: Original,
+  uuid: string,
+  boot: string | undefined,
+  phase: string | undefined
+) {
   try {
     const path = `${folder} Before Encryption`;
     const original = lstatSync(path, { bigint: true });
     return (
+      boot !== undefined &&
+      saved.opened === boot &&
+      phase !== undefined &&
+      ["current", "desktop", "updated", "rolledBack", "failed"].includes(
+        phase
+      ) &&
+      saved.device === lstatSync(folder).dev &&
       saved.uuid === uuid &&
       saved.name === "Life Before Encryption" &&
       saved.inode === String(original.ino) &&
@@ -71,8 +84,13 @@ export function readEncryption() {
       after: original.swappedAt,
     });
     const canDelete =
-      originalMatches(MACHINE_DIR, original, volume.uuid) &&
-      storageEncryptionEligibilityOf(gate).eligible;
+      originalMatches(
+        MACHINE_DIR,
+        original,
+        volume.uuid,
+        currentBoot(),
+        controlRecord<{ phase: string }>("host-update/status")?.phase
+      ) && storageEncryptionEligibilityOf(gate).eligible;
     return {
       mac,
       state: "on" as const,

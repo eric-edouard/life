@@ -1,0 +1,72 @@
+import { expect, test } from "bun:test";
+import {
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { originalMatches } from "./storage-encryption";
+
+test("the server offers only the recorded original on this later boot and mounted device, outside updates", () => {
+  const home = mkdtempSync(join(tmpdir(), "storage-original-"));
+  try {
+    const folder = join(home, "Life");
+    const path = join(home, "Life Before Encryption");
+    mkdirSync(folder);
+    mkdirSync(path);
+    const saved = {
+      boot: "before",
+      opened: "after",
+      device: lstatSync(folder).dev,
+      uuid: crypto.randomUUID(),
+      bytes: 123,
+      name: "Life Before Encryption",
+      inode: String(lstatSync(path, { bigint: true }).ino),
+      swappedAt: 123,
+    };
+    const matches = (change: Partial<typeof saved> = {}) =>
+      originalMatches(
+        folder,
+        { ...saved, ...change },
+        saved.uuid,
+        "after",
+        "current"
+      );
+    expect(matches()).toBe(true);
+    for (const change of [
+      { boot: "after" },
+      { opened: "old" },
+      { device: -1 },
+      { uuid: "other" },
+      { name: "elsewhere" },
+      { inode: "other" },
+      { swappedAt: 0 },
+    ])
+      expect(matches(change)).toBe(false);
+    for (const phase of [
+      undefined,
+      "installing",
+      "checking",
+      "waiting",
+      "downloading",
+    ])
+      expect(originalMatches(folder, saved, saved.uuid, "after", phase)).toBe(
+        false
+      );
+    expect(
+      originalMatches(folder, saved, saved.uuid, undefined, "current")
+    ).toBe(false);
+    const moved = join(home, "moved");
+    renameSync(path, moved);
+    expect(matches()).toBe(false);
+    symlinkSync(moved, path);
+    expect(matches()).toBe(false);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});

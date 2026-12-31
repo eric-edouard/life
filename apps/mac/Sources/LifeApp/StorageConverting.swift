@@ -2,9 +2,15 @@ import AppKit
 import LifeAppCore
 import LifeAppWire
 import MacRecovery
+import os
 
 /// The conversion of Life's folder on this very Mac (`StorageConversion`): its Keychain, its administrator and its lock.
 internal enum StorageConverting {
+    private static let dialog = OSAllocatedUnfairLock<Process?>(initialState: nil)
+    static func endApproval() {
+        dialog.withLock { if $0?.isRunning == true { $0?.terminate() } }
+    }
+
     private static let approvalTime: TimeInterval = 30 * 60
 
     internal static let live: StorageConversion = .init(
@@ -40,6 +46,7 @@ internal enum StorageConverting {
                 let busy = updates?.storageBusy == true || MacRole.at(Helper.support) != .host
                 StorageState.shared.isPreparing = true
                 let ready = await handle(tap, busy: busy)
+                if ready && Task.isCancelled { await cancel(tap.id); return }
                 if ready {
                     let started = await RunningLife.requestRelaunch {
                         let config = NSWorkspace.OpenConfiguration()
@@ -150,7 +157,14 @@ internal enum StorageConverting {
                 "-e",
                 "do shell script \"\(add)\" with administrator privileges with prompt \"Allow Life to encrypt its files on this Mac. macOS asks once.\"",
             ])
-        do { try ask.run() } catch {
+        defer { dialog.withLock { $0 = nil } }
+        do {
+            try dialog.withLock {
+                try Task.checkCancellation()
+                try ask.run()
+                $0 = ask
+            }
+        } catch {
             HelperRead.log(error)
             return false
         }

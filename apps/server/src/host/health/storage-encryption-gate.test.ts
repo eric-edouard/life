@@ -26,9 +26,10 @@ describe("readStorageEncryptionEligibility", () => {
     const voiceFile = voiceBackupStatusFileOf(machineDir);
     const hostId = readOrCreateHostId(machineDir);
     const repo = join(machineDir, "repo");
-    const read = (hasVoice = false) =>
+    const read = (hasVoice = false, after?: number) =>
       storageEncryptionEligibilityOf(
         readStorageEncryptionEligibility({
+          after,
           backupKeyPath: keyPath,
           hasVoiceRecordings: () => hasVoice,
           machineDir,
@@ -96,6 +97,27 @@ describe("readStorageEncryptionEligibility", () => {
         verifiedSnapshot: "abc12345",
       });
       expect(read(true)).toEqual({ eligible: true });
+      const swap = Date.now() - 10_000;
+      const verified = {
+        verifiedHostId: hostId,
+        verifiedAt: new Date(swap + 5000).toISOString(),
+      };
+      writeJson(prevBackup, verified);
+      writeJson(voiceFile, verified);
+      expect(read(true, swap).eligible).toBe(true);
+      for (const path of [prevBackup, voiceFile]) {
+        for (const issue of [
+          { verifiedAt: new Date(swap).toISOString() },
+          { verifiedAt: new Date(Date.now() + 60_000).toISOString() },
+          { verifiedHostId: "other" },
+          { error: "backup failed" },
+          { verifyError: "check failed" },
+        ]) {
+          writeJson(path, { ...verified, ...issue });
+          expect(read(true, swap).eligible).toBe(false);
+        }
+        writeJson(path, verified);
+      }
     } finally {
       setSettings({ backup: prevSettings.backup ?? null });
       rmSync(prevBackup, { force: true });
