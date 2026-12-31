@@ -1,4 +1,4 @@
-# Four more everyday powers for every user [IMPLEMENTING]
+# Four more everyday powers for every user [DONE]
 
 Created: 2026-12-31
 Updated: 2026-12-31
@@ -98,5 +98,5 @@ Changed from its proposal: text before files for a new chat (not needed, whichev
 
 - [x] A number he gives also goes into Contacts · P01
 - [x] A first iMessage to a new number · P02
-- [ ] Mail from an account that is not Google's · P03
+- [x] Mail from an account that is not Google's · P03
 - [x] A file kept on another address · P04

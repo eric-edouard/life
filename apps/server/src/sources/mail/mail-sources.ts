@@ -25,6 +25,7 @@ import {
   readOwnMailAddresses,
   readSentMailDates,
 } from "./mail";
+import { eitherMailSend, mailAppSend } from "./mail-app-send";
 import {
   isMailStoreAbsent,
   mailIndexFileOf,
@@ -34,7 +35,7 @@ import {
 } from "./mail-lookup";
 import { emlxPart } from "./mail-mime";
 
-// Mail's two sources: the Mail app's store, read in place, and Gmail, archived from its API. Both send through Gmail.
+// Mail's two sources: the Mail app's store, read in place, and Gmail, archived from its API. A Google address sends through Gmail, any other by the Mail app.
 
 export const mailSource: Descriptor = {
   capturesOnItsOwn: true,
@@ -105,7 +106,7 @@ export const mailSource: Descriptor = {
       path?.endsWith(".emlx") ? emlxPart(path, ref) : undefined,
   },
   readSentTo: (addresses, since) => readMailSentTo(addresses, since),
-  send: gmailSend(),
+  send: eitherMailSend(gmailSend(), mailAppSend()),
   silentAfter: 12 * HOUR,
   zoneSamples: (since, before) =>
     readSentMailDates(since, before).map((s) => ({
