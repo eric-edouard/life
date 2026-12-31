@@ -83,9 +83,6 @@ const SEND_CONTROLS: ReadonlySet<unknown> = new Set<Effect>([
   "send-on-schedule",
 ]);
 
-/** Most days ahead a `send-on-schedule` standing grant may run. */
-const MAX_STANDING_SEND_DAYS = 365;
-
 /** Refuses a worker's write that sets, or touches in lines `ids`, what holds agents back: a send control, or his Approvals preference (`scope`). Those change through the main session or his own app. */
 export function refuseSendControl(
   ids: readonly string[],
@@ -410,12 +407,6 @@ export const instructionHistoryOf: (
     };
   };
 };
-
-/** `i` on the matters it names as they are now, after the deletions `d` (`onMattersNow` with `readMergedInto`). */
-const readOnMattersNow = (
-  i: OwnerInstruction,
-  d: Deletions
-): OwnerInstruction => onMattersNow(i, readMergedInto(d));
 
 /** What was in force at any instant, oldest first, the files read once: none he said later, and one he deleted (a `deleted` correction naming its id) is none. */
 export function readInstructionsAt(): (now: Date) => OwnerInstruction[] {

@@ -65,10 +65,10 @@ import {
 } from "./answer-result";
 import { DRAFT_FILES_DIR, sweepDraftFiles } from "./draft-files";
 import { SEEN } from "./owner-request-push";
-import { pushFailedScheduledSend } from "./scheduled-sends";
 import {
   fireDueScheduledSends,
   MISSED_SCHEDULED_SEND,
+  pushFailedScheduledSend,
   sendScheduledCard,
 } from "./scheduled-sends";
 import { sendCardOnHisAsk } from "./send-on-his-ask";

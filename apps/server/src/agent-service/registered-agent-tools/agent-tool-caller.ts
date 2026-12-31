@@ -332,7 +332,7 @@ export function agentToolCallerOf(
               };
             }),
         }
-      : agentToolRoleOf(a) === "worker" && power === "full"
+      : a !== null && agentToolRoleOf(a) === "worker" && power === "full"
         ? {
             sendOnHisAsk: async (card): Promise<Record<string, unknown>> => {
               const { keep, withdraw, typed, ...ask } = card;
