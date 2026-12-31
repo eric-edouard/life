@@ -91,11 +91,10 @@ extension View {
             }
             guard now != last else { return }
             last = now
-            guard var line = try? JSONSerialization.data(withJSONObject: ["t": link.timestamp, "m": now]) else {
-                return
-            }
-            line.append(0x0A)
-            try? file.write(contentsOf: line)
+            do {
+                try file.write(
+                    contentsOf: JSONSerialization.data(withJSONObject: ["t": link.timestamp, "m": now]) + [0x0A])
+            } catch { assertionFailure("frame not recorded: \(error)") }
         }
     }
 #endif

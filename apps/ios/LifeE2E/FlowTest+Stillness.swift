@@ -11,22 +11,22 @@ extension FlowTest {
     }
 
     /// Every frame drawn since the launch, in order.
-    internal func drawnFrames() -> [DrawnFrame] {
-        let text = (try? String(contentsOf: dir.appending(path: "frames.jsonl"), encoding: .utf8)) ?? ""
-        return text.split(separator: "\n").compactMap {
-            try? JSONDecoder().decode(DrawnFrame.self, from: Data($0.utf8))
-        }
+    internal func drawnFrames() throws -> [DrawnFrame] {
+        let text = try String(contentsOf: dir.appending(path: "frames.jsonl"), encoding: .utf8)
+        // The last line may still be being written.
+        return try text.split(separator: "\n", omittingEmptySubsequences: false).dropLast()
+            .map { try JSONDecoder().decode(DrawnFrame.self, from: Data($0.utf8)) }
     }
 
     /// Runs `action`, watches `seconds` of what follows, and fails on the first thing on screen before it that moved,
     /// changed size, went or dimmed on any frame. `mayGo`: what the action itself takes away (its buttons), which may
     /// fade where it stands but never move.
-    internal func nothingMoves(during seconds: Double, mayGo: [String] = [], _ action: () -> Void) {
+    internal func nothingMoves(during seconds: Double, mayGo: [String] = [], _ action: () -> Void) throws {
         let start = CACurrentMediaTime()
         action()
         Thread.sleep(forTimeInterval: max(0, seconds - (CACurrentMediaTime() - start)))
-        let frames = drawnFrames()
-        guard let before = frames.last(where: { $0.t <= start }) else { return XCTFail("no frame drawn before it") }
+        let frames = try drawnFrames()
+        let before = try XCTUnwrap(frames.last { $0.t <= start }, "no frame drawn before it")
         XCTAssertFalse(before.m.isEmpty, "nothing on screen has a name (`stands(as:)`)")
         let after = frames.filter { $0.t > start }
         XCTAssertFalse(after.isEmpty, "no frame drawn after it")
@@ -61,7 +61,9 @@ extension FlowTest {
         let file = dir.appending(path: "step")
         for (i, time) in times.enumerated() {
             DispatchQueue.global().asyncAfter(deadline: .now() + time) {
-                try? String(i + 1).write(to: file, atomically: true, encoding: .utf8)
+                do { try String(i + 1).write(to: file, atomically: true, encoding: .utf8) } catch {
+                    XCTFail("step \(i + 1) not written: \(error)")
+                }
             }
         }
     }

@@ -142,11 +142,13 @@ struct DraftAnswerBar: View {
                                 .appears(Motion.fade)
                         }
                         // "Still working" takes the room of the ones out of sight, so Send stays where it is.
-                        ForEach(saysStillWorking ? row.controls.filter(\.isSend) : row.controls, id: \.self) { item in
-                            control(for: item)
-                                .stands(as: "answer: \(item)")
-                                .heldOutOfSight(isHeld && !item.isSend)
-                                .appears(Motion.fade)
+                        ForEach(row.controls, id: \.self) { item in
+                            if item.isSend || !saysStillWorking {
+                                control(for: item)
+                                    .stands(as: "answer: \(item)")
+                                    .heldOutOfSight(isHeld && !item.isSend)
+                                    .appears(Motion.fade)
+                            }
                         }
                     }
                 }

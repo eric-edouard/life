@@ -464,31 +464,33 @@ describe("draft-send-in-place on the wire", () => {
     const { chatsNow, lands, pageNow, state } = pageFixture({
       hasHistory: true,
     });
-    const step = async (name: string): Promise<Page> => {
-      const page = await pageNow();
-      expectWire(`read_messaging_chat_page_draft_full_${name}`, page);
-      return page;
-    };
     state.cards = [cardOf()];
     expectWire("read_chat_list_draft_full", await chatsNow());
-    const open = await step("open");
+    const open = await pageNow();
+    expectWire("read_messaging_chat_page_draft_full_open", open);
     expect(open.messages.length).toBe(HISTORY.length + 1);
     expect(open.readThrough.mine).toBe(`msg:whatsapp|old${HISTORY.length - 1}`);
     state.cards = [cardOf(ANSWERED)];
     state.stamp = "d1";
-    await step("answered");
+    expectWire("read_messaging_chat_page_draft_full_answered", await pageNow());
     noteCardPartSent(CARD, WHERE, ["out1"]);
     lands(1);
-    await step("sending_1");
+    expectWire(
+      "read_messaging_chat_page_draft_full_sending_1",
+      await pageNow()
+    );
     noteCardPartSent(CARD, WHERE, ["out2"]);
     lands(2);
-    await step("sending_2");
+    expectWire(
+      "read_messaging_chat_page_draft_full_sending_2",
+      await pageNow()
+    );
     noteCardPartSent(CARD, WHERE, ["out3"]);
     endCardSendInFlight(CARD);
     lands(BUBBLES.length);
     state.cards = [sentCard()];
     state.stamp = "d2";
-    await step("sent");
+    expectWire("read_messaging_chat_page_draft_full_sent", await pageNow());
   });
 
   // The chat was quiet for more than an hour before it: its first message opens a date line.
