@@ -31,6 +31,12 @@ One approval covers one purchase: that seller, that item, up to that total. The 
 1. **Hand-over first.** The AI shops signed out, one purchase card, he opens the page on his phone, fills from the Vault, presses Pay himself, and says how it ended. Sections 1 to 4, 7 and the attempt record of section 5. This is an assisted purchase, not yet the goal.
 2. **Life pays after his one approval.** Sections 5 and 6, once the first purchase worked. This is the goal.
 
+### What the first purchase uses
+
+`life browser` (#6765) already is the signed-out browser of section 4, so the first purchase adds only `start --shop` (a hidden window), `hand` (one way to him) and the agent's instructions. The card is an ordinary "See my computer" card with "I paid" and "Didn't pay", and he types or pastes his card on that screen.
+
+Left for the next pieces: cards in the Vault and import when missing, "Fill card" through `POST /purchase/fill`, his picked purchase card and Life's own reading of seller, item and total, the durable attempt that code enforces. Until then "never buy it twice" is an instruction, not code. Windows waits: there "Remember the screen" can't tell this browser from his own Chrome.
+
 ## Approach
 
 ### 1. Cards in the Vault (phone)

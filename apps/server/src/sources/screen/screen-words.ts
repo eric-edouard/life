@@ -28,6 +28,8 @@ const NEVER_LOOKED_AT = [
   "life.exe",
   "com.apple.ScreenContinuity",
   "PhoneExperienceHost.exe",
+  // Life's own browser, where the owner types his card.
+  "com.google.chrome.for.testing",
   "com.1password",
   "com.agilebits",
   "com.apple.Passwords",

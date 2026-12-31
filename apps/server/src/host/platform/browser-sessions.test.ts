@@ -17,6 +17,7 @@ test("a browser that never opened its page is closed, and an unknown one is refu
       closed += 1;
       return Promise.resolve();
     },
+    send: () => Promise.reject(new Error("no page")),
     takeDialogs: () => [],
   };
   await expect(
@@ -40,6 +41,7 @@ test("a browser that starts too late is refused, and closed once it is there", a
       };
     };
     close: () => Promise<void>;
+    send: () => Promise<never>;
     takeDialogs: () => string[];
   }>();
   await expect(
@@ -56,6 +58,7 @@ test("a browser that starts too late is refused, and closed once it is there", a
       closed.resolve("closed");
       return Promise.resolve();
     },
+    send: never,
     takeDialogs: () => [],
   });
   expect(await closed.promise).toBe("closed");

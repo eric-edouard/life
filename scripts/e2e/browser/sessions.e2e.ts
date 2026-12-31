@@ -1,6 +1,7 @@
 // The real isolated browser, launched as Life launches it and driven as an agent drives it, on made-up local pages.
 // Run: bun run e2e:browser-sessions <absolute path of Life's Chrome for Testing>.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -31,6 +32,7 @@ const PAGES: Record<string, string> = {
     <label>Size <select name="s"><option value="s">Small</option><option value="m">Medium</option></select></label><button>Go</button></form>
     <a href="/late">Late</a> <a href="/popup" target="_blank">Popup</a>
     <button onclick="this.remove()">Vanish</button><button onclick="document.title='said '+confirm('Delete it?')">Ask</button>`,
+  "/checkout": "<title>Checkout</title><label>Card <input></label>",
   "/found": "<title>Found</title><h1>Results</h1>",
   "/hangs": `<title>Hangs</title><button onclick="setTimeout(()=>{while(true){}},50)">Hang</button>`,
   "/late": `<title>Late</title><p>shell</p><script>setTimeout(()=>{document.body.innerHTML="<button>Ready</button>"},200)</script>`,
@@ -53,8 +55,8 @@ const server = Bun.serve({
 const words = async (
   use: Parameters<typeof runBrowserUse>[0]
 ): Promise<string> => {
-  const answer = await runBrowserUse(use, () =>
-    launchIsolatedBrowser({ executablePath })
+  const answer = await runBrowserUse(use, (options) =>
+    launchIsolatedBrowser({ executablePath, ...options })
   );
   assert.ok("text" in answer);
   return answer.text;
@@ -66,6 +68,22 @@ const refOf = (text: string, name: string): string => {
   assert.ok(ref !== undefined, `no ${name} in ${text}`);
   return ref;
 };
+
+/** Whether Life's browser is the app in front on this Mac. */
+const isBrowserInFront = (): boolean => {
+  const front = execFileSync("/usr/bin/lsappinfo", ["front"]).toString().trim();
+  return execFileSync("/usr/bin/lsappinfo", ["info", "-only", "name", front])
+    .toString()
+    .includes("Chrome for Testing");
+};
+const startedOn = async (url: string, isShopping?: true): Promise<string> =>
+  /session: (\S+)/u.exec(
+    await words({
+      kind: "start",
+      ...(isShopping === true ? { isShopping } : {}),
+      url,
+    })
+  )?.[1] ?? "";
 
 try {
   await provePageLoads({ executablePath });
@@ -131,6 +149,40 @@ try {
   assert.deepEqual([first.status, second.status], ["fulfilled", "rejected"]);
   assert.equal(await words({ id, kind: "close" }), "Closed.");
   await assert.rejects(words({ id, kind: "look" }), /start again/u);
+  // Shopping: hidden and usable, then his alone.
+  await assert.rejects(
+    words({ id: await startedOn(at("/")), kind: "hand" }),
+    /--shop/u
+  );
+  let cameInFront = false;
+  const watch = setInterval(() => {
+    cameInFront ||= isBrowserInFront();
+  }, 100);
+  const shop = await startedOn(at("/checkout"), true);
+  page = await words({ id: shop, kind: "look" });
+  await words({
+    id: shop,
+    kind: "type",
+    ref: refOf(page, "textbox: Card"),
+    text: "kept",
+  });
+  clearInterval(watch);
+  assert.equal(cameInFront, false, "shopping came in front of him");
+  assert.match(
+    await words({ id: shop, kind: "hand" }),
+    /owner has this browser[\s\S]*computerFocus: \{"height":0\.\d+/u
+  );
+  assert.equal(isBrowserInFront(), true);
+  for (const use of [
+    { id: shop, kind: "look" },
+    { id: shop, kind: "screenshot" },
+    { id: shop, kind: "goto", url: at("/") },
+    { id: shop, key: "Enter", kind: "press" },
+    { id: shop, kind: "hand" },
+  ] as const) {
+    await assert.rejects(runBrowserUse(use), /owner has this browser/u);
+  }
+  assert.equal(await words({ id: shop, kind: "close" }), "Closed.");
   // A page that never answers again can't hold the close, nor the gateway's own stop.
   page = await words({ kind: "start", url: at("/hangs") });
   const hung = /session: (\S+)/u.exec(page)?.[1] ?? "";

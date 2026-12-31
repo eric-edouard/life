@@ -45,6 +45,8 @@ const EXTENSION_POLL_MS = 100;
 export interface LaunchIsolatedBrowserOptions {
   /** Override executable path (still passes publisher verification). */
   executablePath?: string;
+  /** Opens a real window, minimised, which can be brought forward with its page as it is; a headless browser never can. */
+  hasWindow?: boolean;
   /** Test hook for temp profile directory creation. */
   makeTempDir?: () => Promise<string>;
   /** Test hook for browser process spawning. */
@@ -139,8 +141,10 @@ export async function launchIsolatedBrowser(
       "--disable-sync",
       "--disable-background-networking",
       "--no-default-browser-check",
-      "--headless=new",
-      "about:blank",
+      // Shaped like a phone: the owner sees it on one.
+      ...(options.hasWindow === true
+        ? ["--no-startup-window", "--window-size=520,900"]
+        : ["--headless=new", "about:blank"]),
     ];
     const env = isolatedBrowserEnvOf(dir);
     child = options.spawnBrowser
@@ -176,6 +180,15 @@ export async function launchIsolatedBrowser(
       ).catch((error: unknown) => warnClose("dialog", error));
     });
 
+    if (options.hasWindow === true) {
+      // Opened here, not at the start: a start-up window would come in front of what he is doing.
+      await send("Target.createTarget", {
+        background: true,
+        newWindow: true,
+        url: "about:blank",
+        windowState: "minimized",
+      });
+    }
     const deadline = clock().getTime() + EXTENSION_READY_MS;
     let extensionReady = false;
     while (clock().getTime() < deadline && !isGone()) {
