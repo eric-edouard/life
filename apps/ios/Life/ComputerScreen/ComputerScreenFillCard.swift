@@ -3,13 +3,21 @@ import LifeUI
 import MacLink
 import SwiftUI
 
+/// The cards kept on this phone, as his computer's screen needs them.
+struct ComputerScreenSavedCards {
+    let saved: SavedCards
+    /// Grows with each card saved: the key reads them again.
+    let additions: @MainActor () -> Int
+    let now: @Sendable () -> Date
+}
+
 /// "Fill card" under his computer's screen, while a shop's page is in his hands there: Face ID, then his card is in the
 /// page. With several cards he picks one, with none he adds one.
 struct ComputerScreenFillCard: View {
     let view: ComputerScreenView
     let fill: ComputerScreenCardFill
+    let savedCards: ComputerScreenSavedCards
     @State private var cards: [SavedCard] = []
-    @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(Toasts.self) private var toasts
 
@@ -38,7 +46,7 @@ struct ComputerScreenFillCard: View {
         .disabled(fill.step == .filling)
         .accessibilityIdentifier(AID.computerScreenFillCard)
         .motion(Motion.standard, value: fill.step)
-        .onChange(of: life.vaultAdditions, initial: true) { cards = life.savedCards.list() }
+        .onChange(of: savedCards.additions(), initial: true) { cards = savedCards.saved.list() }
     }
 
     private var isNext: Bool { fill.step == .ready || fill.step == .filling }
@@ -63,7 +71,8 @@ struct ComputerScreenFillCard: View {
     private func use(_ saved: SavedCard) {
         Task {
             let words = await fill.fill {
-                await life.savedCards.card(saved, reason: "Fill \(saved.face.name) on this page", now: life.now())
+                await savedCards.saved.card(
+                    saved, reason: "Fill \(saved.face.name) on this page", now: savedCards.now())
             } with: {
                 await view.fillCard($0, isTapped: $1)
             }
