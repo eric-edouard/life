@@ -55,6 +55,31 @@ export async function writeLaunchers(bin: string, windows: boolean) {
   }
 }
 
+/** `uv` and `ffmpeg` as Life ships them, in a folder of their own that comes last on the agents' PATH (`t3LaunchOf`). */
+export async function writeFallbackLaunchers(dir: string, windows: boolean) {
+  const bin = join(dir, "fallback-bin");
+  await mkdir(bin, { recursive: true });
+  const helpers = windows ? "../.." : "../../../Helpers";
+  const ext = windows ? ".exe" : "";
+  for (const [name, at] of [
+    ["uv", "uv"],
+    ["ffmpeg", "tools/bin/ffmpeg"],
+  ] as const) {
+    const target = `${helpers}/${at}${ext}`;
+    await writeFile(
+      join(bin, name),
+      `#!/bin/sh\nexec "\${0%/*}/${target}" "$@"\n`,
+      { mode: 0o755 }
+    );
+    if (windows) {
+      await writeFile(
+        join(bin, `${name}.cmd`),
+        `@echo off\r\n"%~dp0${target.replaceAll("/", "\\")}" %*\r\n`
+      );
+    }
+  }
+}
+
 /** Stage after the pinned T3 copy. Never mutate the verified cache or install into the builder's workspace. */
 export async function stageProjectTools(dir: string, windows: boolean) {
   const temp = await mkdtemp(join(tmpdir(), "life-project-tools-"));
@@ -103,6 +128,7 @@ export async function stageProjectTools(dir: string, windows: boolean) {
     await mkdir(dest, { recursive: true });
     await cp(modules, join(dest, "node_modules"), { recursive: true });
     await writeLaunchers(bin, windows);
+    await writeFallbackLaunchers(dir, windows);
     await stageIsolatedRuntime(dir, windows);
   } finally {
     await rm(temp, { recursive: true, force: true });
@@ -112,6 +138,7 @@ export async function stageProjectTools(dir: string, windows: boolean) {
 /** Run after both the helper and bundled Git have landed, before sealing the installer. */
 export async function smokeProjectTools(dir: string, helper: string) {
   const bin = join(dir, "bin");
+  const fallback = join(dir, "fallback-bin");
   const git = join(dir, "..", "tools", "git");
   const scratch = await mkdtemp(join(tmpdir(), "life-smoke-tools-"));
   const env = {
@@ -121,8 +148,8 @@ export async function smokeProjectTools(dir: string, helper: string) {
     LIFE_OWNER_DATA_DIR: join(scratch, "data"),
     LIFE_STATE_DIR: join(scratch, "state"),
     PATH: WINDOWS
-      ? [bin, join(git, "usr", "bin"), WINDOWS_SYSTEM].join(";")
-      : `${bin}:/usr/bin:/bin`,
+      ? [bin, join(git, "usr", "bin"), WINDOWS_SYSTEM, fallback].join(";")
+      : `${bin}:/usr/bin:/bin:${fallback}`,
     ...(WINDOWS && {
       LOCALAPPDATA: scratch,
       PATHEXT: ".EXE;.CMD",
@@ -134,6 +161,7 @@ export async function smokeProjectTools(dir: string, helper: string) {
     "node",
     ...Object.keys(scripts).filter((name) => name !== "life"),
     "agent-desktop",
+    "uv",
   ];
   const commands = [
     ...names.map((name) => `${name} --version`),

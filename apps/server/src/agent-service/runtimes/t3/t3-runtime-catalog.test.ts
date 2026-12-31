@@ -325,7 +325,7 @@ test.each(["Windows", "macOS"])(
     expect(words).toContain("Check what is there; never assume it is");
     // Life's skills are files an agent can open, on every provider.
     const skills = [...words.matchAll(/`([^`]+SKILL\.md)`/gu)].map((m) => m[1]);
-    expect(skills).toHaveLength(4);
+    expect(skills).toHaveLength(5);
     expect(words).toContain("project-work");
     expect(words).toContain("desktop-use");
     expect(skills.filter((file) => !existsSync(file ?? ""))).toEqual([]);

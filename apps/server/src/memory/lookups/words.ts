@@ -70,6 +70,7 @@ import {
   scopedChatTargetOf,
 } from "./chat-events";
 import { findTurn, findUnit } from "./find-refs";
+import { MAIL_LIST, mailListPage } from "./mail-list";
 import type { Candidate } from "./open-items";
 import { owed } from "./open-items";
 
@@ -883,9 +884,12 @@ export async function readChatsPage(
   if (!(o.who || o.chat)) {
     return null;
   }
+  const people = await readPeople();
+  if (o.chat === MAIL_LIST) {
+    return mailListPage(o, tables().SEARCHED_MAIL, people, budget);
+  }
   const target = scopedChatTargetOf(o.chat, sources);
   const query = { ...o, chat: target.chat };
-  const people = await readPeople();
   const before = o.before ? new Date(o.before).toISOString() : undefined;
   const known = o.who ? meant(o.who, people).known : undefined;
   const ref = known ? `person:${known}` : `${UNKNOWN}${o.who}`;
