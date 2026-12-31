@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { clock } from "../../core/clock";
 import { notDone } from "../../core/refused";
 import { Purchase } from "../../memory/asks/needs";
 import type { Send } from "./browser-pipe";
@@ -217,7 +218,7 @@ export async function checkCheckout(
   mayClick: () => Promise<boolean> = () => Promise.resolve(true)
 ) {
   if (!need.checkout) throw bad();
-  const until = Date.now() + 4000;
+  const until = clock().getTime() + 4000;
   for (;;) {
     if (click && !(await mayClick())) throw bad();
     const result = inShop(
@@ -228,7 +229,7 @@ export async function checkCheckout(
     const state = await result;
     if (b.shopping.isBlocked()) throw bad();
     if (state === true) return;
-    if (state !== "waiting" || Date.now() >= until) throw bad();
+    if (state !== "waiting" || clock().getTime() >= until) throw bad();
     await Bun.sleep(200);
   }
 }
