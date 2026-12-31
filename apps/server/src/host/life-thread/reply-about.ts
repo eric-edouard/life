@@ -85,6 +85,9 @@ const lineOf = (
   if (d?.draft && sentAtOf(d)) {
     return "Sent";
   }
+  if (d?.state === "scheduled") {
+    return "Scheduled";
+  }
   if (d?.state === "withdrawn" || d?.state === "lapsed") {
     return "No longer needed";
   }

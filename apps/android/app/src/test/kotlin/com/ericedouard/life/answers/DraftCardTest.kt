@@ -1,5 +1,7 @@
 package com.ericedouard.life.answers
 
+import com.ericedouard.life.messaging.ChatPageDraft
+import com.ericedouard.life.messaging.DraftReply
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -221,5 +223,65 @@ class DraftCardTest {
         val guessedMail = DraftDestination.of(mail, "nora@example.test", null, isGuessed = true)
         assertEquals("Send to ~ nora@example.test + 1" to "To ~ nora@example.test", guessedMail.sendLabel to guessedMail.sentTo)
         assertEquals("~ nora@example.test", mail.mailSheet(isRecipientGuessed = true)?.fields?.first { it.label == "To" }?.value)
+    }
+
+    // Scheduled sends: approved now, sent by Life at its time, with Cancel and Send now until then.
+
+    private fun scheduledBar(action: ActionState = ActionState.Idle, tapped: String? = null, at: Instant? = thursday) =
+        DraftBarState.of(action, tapped, send = "send", isRedrafting = false, scheduledFor = at)
+
+    @Test fun aSendWithATimeAheadIsScheduledNeverSent() {
+        val result = decoded<AnswerResult>("""{"ref":"dec_1","kind":"agent question","scheduledFor":"2025-12-18T08:00:00Z"}""")
+        val state = succeeded(result)
+        assertEquals(DraftBarState.Scheduled(thursday), scheduledBar(state, "send", at = null))
+        assertEquals("UNSCHEDULE SEND_NOW", DraftBarState.Scheduled(thursday).controls.joinToString(" "))
+        assertEquals(DraftDelivery.NotSent, DraftDelivery.of(state))
+        assertTrue(result.leavesOpen)
+        assertEquals("Scheduled.", state.sendOutcome("Ana", "Reply", "whatsapp", clock24).word)
+    }
+
+    @Test fun aScheduledDraftOffersCancelAndSendNow() {
+        val cancel = AnswerRequest.UNSCHEDULE_TAP
+        assertEquals(DraftBarState.Scheduled(thursday), scheduledBar())
+        assertEquals(DraftBarState.Scheduled(thursday, isCancelling = true), scheduledBar(ActionState.Running(), cancel))
+        val late = ActionState.Failed(ActionFailure("It is being sent", isRetryAllowed = false))
+        assertEquals(DraftBarState.Scheduled(thursday, failure = "It is being sent"), scheduledBar(late, cancel))
+        assertEquals(DraftBarState.Open(), scheduledBar(recorded, cancel))
+        // Life's read caught up with his Cancel.
+        assertEquals(DraftBarState.Open(), scheduledBar(recorded, cancel, at = null))
+        assertEquals(DraftBarState.Sending, scheduledBar(ActionState.Running(), "send"))
+        assertEquals("""{"ref":"dec_1","options":[],"unschedule":true}""", AnswerRequest.unscheduling("dec_1").arguments.toString())
+    }
+
+    @Test fun aScheduledCardKeepsItsWordsHisToEditAndWaitsOnNothing() {
+        val item = RequestThreadItem.of(
+            decoded(
+                """{"ref":"dec_1","isOpen":true,"state":"scheduled","requestForOwner":{"ref":"dec_1","cardVersion":"v1","group":"agent question",
+                "title":"Reply","question":"Send?","asker":"owner","options":[$send],"clips":[],"likelyPeople":[],"links":[],
+                "scheduledFor":"2025-12-18T08:00:00Z"}}""",
+            ),
+        )!!
+        assertTrue(!item.isAnswerable && item.takesHandEdit && item.card?.scheduledFor == thursday)
+        val page = ChatPageDraft.decode(
+            decoded("""{"requestForOwner":"dec_1","cardVersion":"v","scheduledFor":"2025-12-18T08:00:00Z","sendAt":"2025-12-18T08:00:00Z"}"""),
+        )
+        assertEquals(listOf(thursday, thursday), listOf(page.scheduledFor, page.sendAt))
+        assertTrue(DraftReply.waitingDrafts(listOf(page)).isEmpty())
+    }
+
+    @Test fun aNotificationNeverSendsAMessageWithATimeAhead() {
+        val now = card("[$send]").copy(draft = Draft("Ana", "whatsapp", "Hi"))
+        assertNotNull(CardNotification.answer(CardNotification.SEND, null, now))
+        assertNull(CardNotification.answer(CardNotification.SEND, null, now.copy(sendAt = thursday)))
+        assertNull(CardNotification.answer(CardNotification.SEND, null, now.copy(scheduledFor = thursday)))
+    }
+
+    @Test fun theWordsSayWhenItGoes() {
+        val tomorrow = thursday.plusSeconds(3600 * 25)
+        assertEquals("Goes tomorrow at 09:00", clock24.goes(tomorrow, thursday))
+        assertEquals("Goes Sun 21 Dec at 08:00", clock24.goes(thursday.plusSeconds(3600 * 72), thursday))
+        assertEquals("Tomorrow" to "Today", clock24.sendDayBefore(tomorrow, thursday) to clock24.sendDayBefore(thursday.plusSeconds(60), thursday))
+        assertEquals("Goes as soon as your computer is ready", clock24.goes(thursday, thursday))
+        assertEquals("Send at 09:00", clock24.sendLabel("Send", tomorrow))
     }
 }

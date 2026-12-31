@@ -17,6 +17,8 @@ sealed interface DraftBarState {
     data class NotSent(val why: String) : DraftBarState
     data object Redrafting : DraftBarState
     data class Later(val until: Instant?) : DraftBarState
+    /** He approved it and it goes at its time: Cancel, or Send now. `failure`: why his Cancel did not go through. */
+    data class Scheduled(val at: Instant, val isCancelling: Boolean = false, val failure: String? = null) : DraftBarState
     /** His tap on an answer that sends nothing, under way. */
     data class Busy(val option: String) : DraftBarState
     data object Sending : DraftBarState
@@ -24,7 +26,7 @@ sealed interface DraftBarState {
     /** His Send may have gone: never a second one, only looking in its app. */
     data object MayHaveGone : DraftBarState
 
-    enum class Control { STOP, DISCARD, EDIT, CHANGE, SEND, TRY_AGAIN, CHECK }
+    enum class Control { STOP, DISCARD, EDIT, CHANGE, SEND, TRY_AGAIN, CHECK, UNSCHEDULE, SEND_NOW }
 
     /** What the row under the draft offers, in order. */
     val controls: List<Control> get() = when (this) {
@@ -32,6 +34,7 @@ sealed interface DraftBarState {
         is Open, is Busy -> listOf(Control.DISCARD, Control.EDIT, Control.CHANGE, Control.SEND)
         is NotSent -> listOf(Control.DISCARD, Control.EDIT, Control.CHANGE, Control.TRY_AGAIN)
         MayHaveGone -> listOf(Control.CHECK)
+        is Scheduled -> listOf(Control.UNSCHEDULE, Control.SEND_NOW)
         is Later, Sending, Done -> emptyList()
     }
 
@@ -40,8 +43,17 @@ sealed interface DraftBarState {
         fun of(
             action: ActionState, tapped: String?, send: String?, isRedrafting: Boolean, laterUntil: Instant? = null,
             isAnswerable: Boolean = true, notSent: RequestForOwner.NotSent? = null,
+            scheduledFor: Instant? = null,
         ): DraftBarState {
-            if (tapped == null) return when {
+            val isCancel = tapped == AnswerRequest.UNSCHEDULE_TAP
+            if (isCancel && scheduledFor != null) return when (action) {
+                ActionState.Idle, is ActionState.Running -> Scheduled(scheduledFor, isCancelling = true)
+                is ActionState.Succeeded -> Open()
+                is ActionState.Failed -> Scheduled(scheduledFor, failure = action.failure.reason)
+            }
+            // Cancelled, and Life's read says so: his tap has nothing more to say.
+            if (tapped == null || isCancel) return when {
+                scheduledFor != null -> Scheduled(scheduledFor)
                 laterUntil != null -> Later(laterUntil)
                 !isAnswerable -> Done
                 isRedrafting -> Redrafting
@@ -57,7 +69,7 @@ sealed interface DraftBarState {
                     else -> Busy(tapped)
                 }
                 is ActionState.Succeeded -> when {
-                    isSend -> if (delivery == DraftDelivery.Sent) Done else MayHaveGone
+                    isSend -> action.result?.scheduledFor?.let { Scheduled(it) } ?: if (delivery == DraftDelivery.Sent) Done else MayHaveGone
                     tapped == AnswerRequest.LATER -> Later(laterUntil)
                     else -> Done
                 }

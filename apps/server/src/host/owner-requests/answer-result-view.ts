@@ -199,6 +199,25 @@ export async function readOwnerRequestResult(
   ref: string,
   key?: string
 ) {
+  if (d.state === "scheduled" && d.schedule !== undefined) {
+    return {
+      asker: askerOf(d),
+      changed: {
+        added: undefined,
+        ended: undefined,
+        options: [d.schedule.option],
+        requestForOwner: ref,
+        state: d.state,
+      },
+      done: [d.schedule],
+      doneSeen: null,
+      kind: "agent question",
+      ref,
+      scheduledFor: d.schedule.sendAt,
+      send: null,
+      start: null,
+    };
+  }
   const tap = tapOf(d, key);
   // An end belongs to the answer that stands: one a `not sent:` outcome voided ended nothing.
   const ended = tap.answer === d.answer ? d.end : undefined;

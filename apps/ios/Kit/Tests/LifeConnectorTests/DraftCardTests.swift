@@ -772,3 +772,89 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
         """
     #expect(try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(unlockJson.utf8)).takesSomethingElse == false)
 }
+
+// Scheduled sends (plan 2026-12-31): approved now, sent by Life at its time, with Cancel and Send now until then.
+
+private func answered(_ json: String) throws -> ActionState<ActionProof> {
+    .succeeded(.answered(try JSONDecoder.wire.decode(AnswerResult.self, from: Data(json.utf8))), steps: [])
+}
+
+@Test func aSendWithATimeAheadIsScheduledNeverSent() throws {
+    let at = try #require(try? Date("2027-01-01T08:00:00Z", strategy: .iso8601))
+    let state = try answered(
+        #"{"ref":"dec_1","kind":"agent question","scheduledFor":"2027-01-01T08:00:00.000Z"}"#)
+    let bar = DraftBarState.of(action: state, tapped: "send", send: "send", isRedrafting: false)
+    #expect(bar == .scheduled(at: at) && bar.controls == [.unschedule, .sendNow])
+    // Nothing went: its bubble stays a draft, and its row never settles as sent.
+    #expect(DraftDelivery(state) == .notSent)
+    #expect(!ThreadRequests.settles(by: AnswerRequest(ref: "dec_1", options: ["send"]), as: state))
+    #expect(state.sendOutcome(to: "Ana", title: "Reply", channel: "whatsapp").word == "Scheduled.")
+}
+
+@Test func aScheduledDraftOffersCancelAndSendNow() throws {
+    let at = Date(timeIntervalSince1970: 1_800_000_000)
+    func bar(_ action: ActionState<ActionProof>, tapped: String?, scheduledFor: Date?) -> DraftBarState {
+        DraftBarState.of(
+            action: action, tapped: tapped, send: "send", isRedrafting: false, isAnswerable: false,
+            scheduledFor: scheduledFor)
+    }
+    let cancel = AnswerRequest.unscheduleTap
+    #expect(bar(.idle, tapped: nil, scheduledFor: at) == .scheduled(at: at))
+    #expect(
+        bar(.running(steps: [], limit: nil), tapped: cancel, scheduledFor: at) == .scheduled(at: at, isCancelling: true)
+    )
+    // Too late: it says so and stays as Life holds it.
+    let late = ActionFailure(reason: "It is being sent", retry: .no)
+    #expect(
+        bar(.failed(late, steps: []), tapped: cancel, scheduledFor: at)
+            == .scheduled(at: at, failure: "It is being sent"))
+    #expect(bar(.running(steps: [], limit: nil), tapped: "send", scheduledFor: at) == .sending)
+}
+
+@Test func cancelAndSendNowNameWhatTheyDoOnTheWire() throws {
+    func wire(_ request: AnswerRequest) throws -> [String: Any] {
+        try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any])
+    }
+    let cancel = try wire(.unscheduling("dec_1"))
+    #expect(cancel["unschedule"] as? Bool == true && cancel["sendAtOnce"] == nil)
+    #expect((cancel["options"] as? [String])?.isEmpty == true)
+    #expect(AnswerRequest.unscheduling("dec_1").changesDraft)
+    var now = AnswerRequest(ref: "dec_1", options: ["send"], cardVersion: "v1")
+    now.sendAtOnce = true
+    #expect(try wire(now)["sendAtOnce"] as? Bool == true)
+}
+
+@Test func aNotificationNeverSendsAMessageWithATimeAhead() throws {
+    func card(_ more: String) throws -> RequestForOwner {
+        let json =
+            #"{"ref":"dec_1","cardVersion":"v1","group":"agent question","title":"Reply","question":"Send?","#
+            + #""asker":"owner","options":[{"id":"send","label":"Send","outgoing":true}],"clips":[],"#
+            + #""likelyPeople":[],"links":[],"draft":{"to":"Ana","channel":"whatsapp","text":"Hi"}\#(more)}"#
+        return try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(json.utf8))
+    }
+    let send = OwnerRequestNotification.send
+    #expect(OwnerRequestNotification.answer(send, typed: nil, to: try card("")) != nil)
+    let timed = try card(#","sendAt":"2027-01-01T08:00:00.000Z""#)
+    #expect(OwnerRequestNotification.answer(send, typed: nil, to: timed) == nil)
+    #expect(!WatchSnapshotBuilder.canSendOnWatch(timed))
+}
+
+@Test func aScheduledItemIsNoLongerWaitingOnHim() throws {
+    let json =
+        #"{"ref":"dec_1","isOpen":true,"state":"scheduled","requestForOwner":{"ref":"dec_1","cardVersion":"v1","#
+        + #""group":"agent question","title":"Reply","question":"Send?","asker":"owner","options":[],"clips":[],"#
+        + #""likelyPeople":[],"links":[],"scheduledFor":"2027-01-01T08:00:00.000Z"}}"#
+    let item = try JSONDecoder.wire.decode(RequestThreadItem.self, from: Data(json.utf8))
+    #expect(item.state == .scheduled && !item.isAnswerable && item.requestForOwner?.scheduledFor != nil)
+    #expect(item.marker(isQueued: false) == .later)
+}
+
+@Test func theWordsSayWhenItGoes() throws {
+    let calendar = Calendar.current
+    let now = try #require(calendar.date(from: DateComponents(year: 2027, month: 3, day: 3, hour: 12)))
+    let tomorrow = try #require(calendar.date(from: DateComponents(year: 2027, month: 3, day: 4, hour: 9)))
+    #expect(ScheduleWords.goes(tomorrow, now: now) == "Goes tomorrow at 09:00")
+    #expect(ScheduleWords.send("Send", at: tomorrow) == "Send at 09:00")
+    #expect(ScheduleWords.dayBefore(tomorrow, now: now) == "Tomorrow")
+    #expect(ScheduleWords.dayBefore(now.addingTimeInterval(3600), now: now) == "Today")
+}

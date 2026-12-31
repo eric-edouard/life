@@ -38,12 +38,15 @@ object DraftReply {
     fun openDrafts(drafts: List<ChatPageDraft>, gone: Map<String, AnswerRequest>, replaced: Set<String>): List<ChatPageDraft> =
         drafts.filterNot { it.isDiscarded(gone) || it.requestForOwner in replaced }
 
+    /** Those that still wait on him: one he scheduled goes by itself, and what he types never takes its place. */
+    fun waitingDrafts(openDrafts: List<ChatPageDraft>): List<ChatPageDraft> = openDrafts.filter { it.scheduledFor == null }
+
     /** The drafts his message `card` takes the place of, by ref: Life withdraws each once it goes. `ask`: the draft whose
      * own page he wrote it on, where the chat's drafts may not be read yet. */
     fun replacedBy(card: OwnerComposedMessage, openDrafts: List<ChatPageDraft>, ask: RequestThreadItem? = null): Set<String> {
         if (card.draft.replacesMessage != null || card.draft.reaction != null) return emptySet()
         fun isReplaced(draft: Draft?) = draft != null && draft.isNewMessage && draft.channel == card.draft.channel
-        return openDrafts.filter { isReplaced(it.draft) }.mapTo(mutableSetOf()) { it.requestForOwner }
+        return waitingDrafts(openDrafts).filter { isReplaced(it.draft) }.mapTo(mutableSetOf()) { it.requestForOwner }
             .apply { ask?.takeIf { it.isAnswerable && isReplaced(it.draft) }?.let { add(it.ref) } }
     }
 
@@ -52,7 +55,7 @@ object DraftReply {
      * post-Stop arrival.
      */
     fun hasWaitingDraft(openDrafts: List<ChatPageDraft>, sends: ChatSends): Boolean =
-        openDrafts.any { draft ->
+        waitingDrafts(openDrafts).any { draft ->
             sends.activeDraft(draft.requestForOwner) == null && draft.requestForOwner !in sends.lateDrafts
         }
 
@@ -67,7 +70,7 @@ object DraftReply {
         target = target,
         newest = newest,
         hasLater = hasLater,
-        hasDraft = openDrafts.isNotEmpty(),
+        hasDraft = waitingDrafts(openDrafts).isNotEmpty(),
         hasOutgoing = hasOutgoing,
     )
 
@@ -173,6 +176,8 @@ fun ChatPageDraft.toRequestForOwner(chatName: String): RequestForOwner = Request
     handEditedAt = handEditedAt,
     bubblesByOwner = bubblesByOwner,
     laterUntil = laterUntil,
+    sendAt = sendAt,
+    scheduledFor = scheduledFor,
     reviewFiles = reviewFiles,
 )
 
@@ -305,6 +310,7 @@ fun chatDraftBarState(
         laterUntil = draft.laterUntil,
         isAnswerable = true,
         notSent = draft.failedSend,
+        scheduledFor = draft.scheduledFor,
     )
 }
 

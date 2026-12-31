@@ -103,7 +103,7 @@ class DraftSendStillTest {
                     ChatPageDraft("dec_a", "1", draft = draft, isRevisable = true), chat = null, answers = answers, barState = bar,
                     whyNotSend = null, isBusy = bar == DraftBarState.Sending, isSavingEdit = false, isEditing = false, isLifeOutOfReach = false,
                     canEdit = true, isHeld = bar == DraftBarState.Sending || bar == DraftBarState.Done, heardAt = null, appName = "Instagram", openUrl = null,
-                    onStop = {}, onDiscard = {}, onEdit = {}, onToggleChange = {}, onSend = { _, _ -> },
+                    onStop = {}, onDiscard = {}, onEdit = {}, onToggleChange = {}, onUnschedule = {}, onSend = { _, _ -> },
                 ) }
             }
         }

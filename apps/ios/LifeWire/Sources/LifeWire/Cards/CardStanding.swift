@@ -9,7 +9,8 @@ extension RequestThreadItem {
                 .joined(separator: " · ")
         }
         return switch state {
-        case .needsYou, .unknown: nil
+        // A scheduled one says when under its own draft.
+        case .needsYou, .scheduled, .unknown: nil
         case .later: later.map { LaterWords.backLine($0, now: now) } ?? "Later"
         case .waitingOnSomeone:
             [waitingOn.map { "Waiting on \($0)" } ?? "Waiting for a reply", at.map { $0.relativeDay(now: now) }]

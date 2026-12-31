@@ -5,6 +5,8 @@ import com.ericedouard.life.pictures.Look.LargeText
 import com.ericedouard.life.pictures.Look.Light
 import com.ericedouard.life.pictures.Look.Wide
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.Test
 
@@ -69,6 +71,19 @@ class DraftPictures : Pictures() {
         draft = THREE, more = """"askAgainAt":"2026-12-18T09:00:00Z","edits":["Shorter","Warmer","Ask when"]""",
     )
 
+    @Test fun toSchedule() = drawn(
+        "draft-to-schedule", "A draft that asks to go tomorrow: the day over its answers, and the time on Send.", "Send it at 09:00", Light, Dark, LargeText,
+        draft = THREE, more = """"sendAt":"2026-12-18T09:00:00.000Z"""",
+    )
+
+    @Test fun scheduled() = picture(
+        "draft-scheduled", "A card", "He approved it: when it goes, Cancel, and Send now.", Light, Dark, LargeText,
+        life = { withDraft(THREE, """"scheduledFor":"2026-12-18T09:00:00.000Z"""", null, state = "scheduled") },
+    ) {
+        tap(TITLE)
+        scrollTo("Send now")
+    }
+
     @Test fun changing() = drawn(
         "draft-changing", "Life changes it on his words: the old draft stands, Send waits, and Stop.", "Stop", Light, LargeText,
         draft = THREE, more = """"revision":{"at":"2026-12-17T09:40:00Z","words":"Shorter","state":"redoing"}""",
@@ -104,11 +119,11 @@ class DraftPictures : Pictures() {
         }
     }
 
-    private fun withDraft(draft: String, more: String?, answer: String?): MadeUpLife {
+    private fun withDraft(draft: String, more: String?, answer: String?, state: String? = null): MadeUpLife {
         val card = MadeUpDay.card(
             "dec_made_up_draft", "09:30", TITLE, "Send this?", "Asked for an answer today.", options = null, recommended = "send",
             draft = Json.parseToJsonElement(draft).jsonObject, more = Json.parseToJsonElement("{${more.orEmpty()}}").jsonObject,
-        )
+        ).let { if (state == null) it else JsonObject(it + ("state" to JsonPrimitive(state))) }
         val said = answer?.let { MadeUpLife.fixture("answer_request_for_owner_$it")!!.replace("dec_000000000001", "dec_made_up_draft") }
         return MadeUpLife(
             mapOf("read_life_conversation" to MadeUpDay.thread(listOf(card))) +

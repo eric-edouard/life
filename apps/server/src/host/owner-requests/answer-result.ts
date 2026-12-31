@@ -28,6 +28,7 @@ import {
   readVersionClosures,
 } from "../../memory/needs-owner/owner-request-model";
 import { STALE_WORDS } from "../../memory/owner-requests/defer-owner-request";
+import { unscheduleSubmittedRequest } from "../../memory/owner-requests/owner-request-after-answer";
 import { STEP } from "../../memory/owner-requests/owner-request-delivery";
 import type { HeldNow } from "../../memory/owner-requests/owner-request-delivery";
 import { hasOptionMarkWhere } from "../../memory/owner-requests/request-submission";
@@ -106,12 +107,22 @@ import { addEventByHisWord } from "./owner-request-event-calendar";
 type PhoneAnswer = OwnerAnswer & {
   /** The sent message whose edit he approved, as his phone showed it. */
   approvedEdit?: string;
+  /** Owner apps only: send a scheduled draft now instead of waiting for `scheduledFor`. */
+  sendAtOnce?: true;
 };
 
 type AnswerCall = ToolCall &
   Pick<Caller, "isHisPhone" | "isMacApp"> & {
-    /** Read again as the send's turn comes: why it waits for his own Send after all (`sendCardOnHisAsk`). */
+    deliver?: Parameters<typeof answerRequestForOwner>[3] extends
+      | { deliver?: infer D }
+      | undefined
+      ? D
+      : never;
+    expectedDraftVersion?: string;
+    fromScheduled?: "fire" | "send_at_once";
+    /** Read again as the send's turn comes: why it waits for his own Send after all (`sendCardOnHisAsk`, scheduled sends). */
     heldNow?: HeldNow;
+    scheduledAt?: string;
   };
 
 // Read proof from stored answers and events. Return after recording the outcome, without waiting
@@ -234,7 +245,9 @@ async function resolveOwnerRequestAct(
   report: ToolCall["report"]
 ) {
   const act =
-    known?.state === "open" ? actOf(known, a.options, a.note) : undefined;
+    known?.state === "open" || known?.state === "scheduled"
+      ? actOf(known, a.options, a.note)
+      : undefined;
   const { closeWhole, closing, closure, matterId, problem } =
     known && act === "end"
       ? await readClosingSummary(
@@ -299,9 +312,16 @@ const isNonDeferredSubmittedRequestAnswer = (
 /** What an answer says, and the card's version it named, to tell a repeat of it from another answer: a tap from another read of the card is another answer. */
 const saidOf = (
   a: Pick<
-    OwnerAnswer,
-    "cardVersion" | "name" | "note" | "options" | "person" | "until"
-  >
+    PhoneAnswer,
+    | "cardVersion"
+    | "name"
+    | "note"
+    | "options"
+    | "person"
+    | "sendAtOnce"
+    | "until"
+  >,
+  fromScheduled?: "fire" | "send_at_once"
 ) =>
   JSON.stringify([
     a.cardVersion ?? null,
@@ -310,33 +330,71 @@ const saidOf = (
     a.person ?? null,
     a.name ?? null,
     a.until ?? null,
+    ...(a.sendAtOnce === true ? ["sendAtOnce"] : []),
+    ...(fromScheduled !== undefined ? [fromScheduled] : []),
   ]);
 
 /**
- * The open request `ref` his answer goes to: his open typed card and a Face ID check (held off the open requests while his
- * phone's Ask Life confirms it inline) from the card itself (`agentQuestionsNow`'s default), any other from the open requests.
+ * The open request `ref` his answer goes to: his open typed card, a scheduled card (for `sendAtOnce`, firing or hand edit),
+ * and a Face ID check (held off the open requests while his phone's Ask Life confirms it inline) from the card itself,
+ * any other from the open requests.
  */
-const readRequestForAnswer = (ref: string, known?: SubmittedRequestForOwner) =>
-  known &&
-  ((isOwnerComposedMessage(known) && known.state === "open") ||
-    (hasOptionMarkWhere(known.options, (rule) => rule.allowsHeldAnswer) &&
-      (known.state === "open" || known.state === "held")))
-    ? {
-        ...agentQuestionCheckOf(known, readAccessStatuses()),
-        confirm: [],
-        lifeLinks: [],
-        matter: null,
-      }
-    : readOpenRequestForOwner(ref);
+const readRequestForAnswer = async (
+  ref: string,
+  known?: SubmittedRequestForOwner,
+  allowScheduled = false
+) => {
+  if (
+    known &&
+    ((isOwnerComposedMessage(known) && known.state === "open") ||
+      (allowScheduled && known.state === "scheduled") ||
+      (hasOptionMarkWhere(known.options, (rule) => rule.allowsHeldAnswer) &&
+        (known.state === "open" || known.state === "held")))
+  ) {
+    const closures =
+      allowScheduled && known.state === "scheduled"
+        ? await readVersionClosures(known)
+        : undefined;
+    return {
+      ...agentQuestionCheckOf(
+        known,
+        readAccessStatuses(),
+        undefined,
+        [],
+        closures
+      ),
+      confirm: [],
+      lifeLinks: [],
+      matter: null,
+    };
+  }
+  return await readOpenRequestForOwner(ref);
+};
 
-/** The stored result of a repeat, or undefined: the same answer again to an answered request (under any key: nothing written, nothing sent; another answer is refused as before), or a tap a `not sent:` outcome voided. */
+/** The stored result of a repeat, or undefined: the same answer again to an answered request (under any key: nothing written, nothing sent; another answer is refused as before), a repeat of a scheduling tap (never for `sendAtOnce`), or a tap a `not sent:` outcome voided. */
 function repeatOf(
   known: SubmittedRequestForOwner | undefined,
   ref: string,
-  a: OwnerAnswer,
-  answerKey?: string
+  a: PhoneAnswer,
+  answerKey?: string,
+  fromScheduled?: "fire" | "send_at_once"
 ) {
-  if (known?.answer && saidOf(known.answer) === saidOf(a)) {
+  if (fromScheduled === "fire") {
+    return undefined;
+  }
+  if (
+    known?.state === "scheduled" &&
+    known.schedule !== undefined &&
+    a.sendAtOnce !== true &&
+    known.schedule.option === a.options[0] &&
+    a.options.length === 1 &&
+    (a.note ?? "") === "" &&
+    (answerKey === undefined || known.schedule.answerKey === answerKey)
+  ) {
+    return ownerRequestResult(ref, known.schedule.answerKey);
+  }
+  const baseAnswer = { ...a, sendAtOnce: undefined };
+  if (known?.answer && saidOf(known.answer) === saidOf(baseAnswer)) {
     return ownerRequestResult(ref, known.answer.answerKey);
   }
   return answerKey &&
@@ -577,19 +635,28 @@ async function answer(
       "Review the original and approve this edit in Life on your phone or Mac."
     );
   }
-  const repeated = repeatOf(known, ref, a, answerKey);
+  const fromScheduled =
+    call.fromScheduled ?? (a.sendAtOnce === true ? "send_at_once" : undefined);
+  const repeated = repeatOf(known, ref, a, answerKey, fromScheduled);
   if (repeated) {
     return await repeated;
   }
+  if (fromScheduled !== undefined && known?.state !== "scheduled") {
+    throw notDone(`${ref} is not scheduled.`);
+  }
   // One press is its key when his app gives one (a fresh press on a card that came back is a new answer), else what it says.
-  const tapKey = `${ref}|${answerKey ?? saidOf(a)}`;
+  const tapKey = `${ref}|${fromScheduled === undefined ? "" : `${fromScheduled}|`}${answerKey ?? saidOf(a, fromScheduled)}`;
   const remembered = rememberedTap(tapKey);
   if (remembered) {
     return remembered;
   }
   // Before its words are read: a deletion from here on hides them on his settled card.
   const wordsReadAt = at();
-  const open = await readRequestForAnswer(ref, known);
+  const open = await readRequestForAnswer(
+    ref,
+    known,
+    fromScheduled !== undefined
+  );
   const {
     act,
     closing,
@@ -669,16 +736,20 @@ async function answer(
     showMessagesAutomationOnComputer: isOwnersApp(call)
       ? showMessagesAutomationOnComputer
       : undefined,
+    deliver: call.deliver,
     end,
     endEnding,
     endYourMove,
+    expectedDraftVersion: call.expectedDraftVersion,
     freshen: freshenChannel,
+    fromScheduled,
     heldNow: call.heldNow,
     isOwnerVerified:
       via === "connector" && isOwnersApp(call) && a.ownerVerified === true
         ? true
         : undefined,
     look: lookForDone,
+    scheduledAt: call.scheduledAt,
     sentFrom: sentFromOf(call, via),
     startAgent,
   }).finally(() => endCardSendInFlight(ref, answerId));
@@ -817,9 +888,47 @@ export const answerWithResult = (
   ref: string,
   a: PhoneAnswer,
   call: AnswerCall,
-  // `ask`: the main session's own card sent at once on his explicit ask (`sendOnHisAsk`), its one caller.
+  // `ask`: the main session's own card sent at once on his explicit ask (`sendOnHisAsk`), or fired from a `via: "ask"` schedule (`scheduled-sends.ts`).
   via: Extract<Answered["via"], "ask" | "connector"> = "connector"
-) => oneAnswerAtATime(ref, saidOf(a), () => answer(ref, a, call, via));
+) =>
+  oneAnswerAtATime(
+    ref,
+    saidOf(
+      a,
+      call.fromScheduled ?? (a.sendAtOnce === true ? "send_at_once" : undefined)
+    ),
+    () => answer(ref, a, call, via)
+  );
+
+/** Cancels a scheduled send (`send-unscheduled`) inside `oneAnswerAtATime`, reopening the draft. */
+export const unscheduleWithResult = (ref: string) =>
+  oneAnswerAtATime(ref, "unschedule", async () => {
+    const line = await unscheduleSubmittedRequest(ref, undefined, () => {
+      forgetTaps(ref);
+      forgetInFlight(ref, "unschedule");
+    });
+    const committed = readAll().get(ref);
+    const closures =
+      committed === undefined
+        ? undefined
+        : await readVersionClosures(committed);
+    return {
+      cardVersion:
+        committed === undefined
+          ? ""
+          : agentQuestionCheckOf(
+              committed,
+              readAccessStatuses(),
+              undefined,
+              [],
+              closures
+            ).cardVersion,
+      changed: { requestForOwner: ref, state: "open" },
+      done: [line],
+      kind: "agent question",
+      ref,
+    };
+  });
 
 /**
  * His change to card `ref`'s draft (`revise`), checked against the `cardVersion` he saw in the change's own turn
@@ -854,7 +963,7 @@ export const editDraftWithVersion = (
   const said = editSaidOf(edit, cardVersion);
   return oneAnswerAtATime(ref, said, async () => {
     const known = questionOf(ref);
-    const open = await readRequestForAnswer(ref, known);
+    const open = await readRequestForAnswer(ref, known, true);
     if (!cardVersion || cardVersion !== open.cardVersion) {
       throw cardMoved(STALE_WORDS);
     }
@@ -880,7 +989,7 @@ export const editDraftWithVersion = (
     );
     return {
       cardVersion: next.cardVersion,
-      changed: { state: "open" },
+      changed: { state: next.state },
       kind: "edited",
       ref: next.id,
     };

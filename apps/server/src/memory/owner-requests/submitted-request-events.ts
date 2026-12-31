@@ -219,6 +219,29 @@ export const SendStarted = z
     schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
   })
   .strict();
+/** His approval of a draft with a future `sendAt` (`answerSubmittedRequest`): held as `scheduled` until code fires it at `sendAt`, never answered early. */
+export const SendScheduled = z
+  .object({
+    answerKey: z.string().min(1).max(100).optional(),
+    at: isoDateTime,
+    draftVersion: z.string().regex(/^[0-9a-f]{16}$/),
+    id: SubmittedRequestId,
+    kind: z.literal("send-scheduled"),
+    option: z.string().min(1).max(40),
+    schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
+    sendAt: isoDateTime,
+    via: z.enum(["ask", "connector"]),
+  })
+  .strict();
+/** His Cancel of a scheduled send (`unscheduleSubmittedRequest`): clears `schedule`, reopening the draft. */
+export const SendUnscheduled = z
+  .object({
+    at: isoDateTime,
+    id: SubmittedRequestId,
+    kind: z.literal("send-unscheduled"),
+    schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
+  })
+  .strict();
 /** What his answer's `adds` option did (`addEventByHisWord`): the calendar event written (`eventId`, in `calendar` of `account`, where his Undo removes it), or `error` when it failed or never finished. Written once, never retried. */
 export const Added = z
   .object({
@@ -383,6 +406,8 @@ export const SubmittedRequestEvent = z.discriminatedUnion("kind", [
   Sent,
   SendFailed,
   SendStarted,
+  SendScheduled,
+  SendUnscheduled,
   Ended,
   Added,
   Ran,
@@ -409,6 +434,7 @@ const NOT_COPIED = new Set([
   "merges",
   "revises",
   "seenUpTo",
+  "sendAt",
   "since",
 ]);
 /** Card `d`'s own `asked` fields a copy of it keeps (never its contest, merge, old drafts, cursors, or read-time synthesized options): the copy sets the rest. */
@@ -442,6 +468,8 @@ export const withdrawnOf = (
   why,
 });
 export type SendFailed = z.infer<typeof SendFailed>;
+export type SendScheduled = z.infer<typeof SendScheduled>;
+export type SendUnscheduled = z.infer<typeof SendUnscheduled>;
 type Send = z.infer<typeof Sent> | SendFailed;
 export type Ran = z.infer<typeof Ran>;
 export type Ended = z.infer<typeof Ended>;
@@ -455,6 +483,7 @@ export type SubmittedRequestState =
   | "answered"
   | "held"
   | "lapsed"
+  | "scheduled"
   | "sent_back"
   | "open"
   | "seen"
@@ -499,6 +528,10 @@ export type SubmittedRequestForOwner = Omit<
   notSent?: SendFailed;
   /** The older card this one replaces, once asked after `CONTEST_WAIT` while that one is still open: his Send withdraws it. */
   replaces?: string;
+  /** His approved scheduled send (`send-scheduled`), cleared by `answered`, `withdrawn`, `send-unscheduled`, or a `not sent:`. */
+  schedule?: SendScheduled;
+  /** The schedule its last answer fired, or whose time passed: with `notSent`, he is owed word that it did not go. */
+  firedSchedule?: SendScheduled;
   /** Its draft's send outcome, once the send ended. */
   send?: Send;
   /** The messages of its send his Undo deleted before it stopped (`parts-deleted`). */

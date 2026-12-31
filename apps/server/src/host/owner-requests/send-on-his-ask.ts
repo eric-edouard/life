@@ -106,7 +106,7 @@ async function readAskedOutcome(id: string) {
   return {
     alreadyAsked: true as const,
     state: d?.state,
-    ...(d && (d.answer || (d.voided ?? []).length > 0)
+    ...(d && (d.answer || d.schedule || (d.voided ?? []).length > 0)
       ? await readOwnerRequestResult(d, id)
       : {}),
     ...(d?.withdrawn

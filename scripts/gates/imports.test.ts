@@ -191,6 +191,10 @@ test("only his answer to a decision sends: answerSubmittedRequest alone calls se
       )
       .map(([f]) => f)
   ).toEqual(["apps/server/src/host/owner-requests/send-on-his-ask.ts"]);
+  // Scheduled sends (31 Dec 2026): code-only tick firing of already-approved cards (`send-scheduled`), pinned to the tick alone.
+  expect(
+    importers(["fireDueScheduledSends", "sendScheduledCard"], "scheduled-sends")
+  ).toEqual(["apps/server/src/agent-service/agent-service-cycle.ts"]);
   expect(importers(["matrixSend"], "matrix-send")).toEqual([
     "apps/server/src/sources/bridges/bridged.ts",
     "apps/server/src/sources/whatsapp/whatsapp-source.ts",

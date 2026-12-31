@@ -315,7 +315,7 @@ outside the lock, schemaVersion 3, by `kind`:
   recommended one first; `outgoing: true` when it acts outside Life (sends, pays, books, deletes or changes something);
   `ends` (`step` or `matter`, never with `outgoing`) when his pick of it alone is his word that the subject step, or
   its whole matter, is done (on a matter's id, stored as its newest open step); lines before it have none), `context` (4,000 chars), `links`, `deadline` (in the future
-  when asked, in UTC), `onSilence` (an option id, never an outgoing or `ends` one, or null), `contests` (Life's stamp:
+  when asked, in UTC), `sendAt` (optional, since 31 Dec 2026: future UTC instant at most 365 days ahead, only beside a `draft`, never with `replacesMessage` or `reviewFiles`; bound in `cardVersion`), `onSilence` (an option id, never an outgoing or `ends` one, or null), `contests` (Life's stamp:
   the open card of another asker that held the draft's chat when asked, which this one waits on, `memory/owner-requests/draft-contest.ts`),
   `merges` (the waiting card this one, the holder's, asks for both: that card is withdrawn for it, worked out when read),
   `answersAsk` (an agent's card since 23 Dec 2026, optional: the told ask of his it answers, checked when asked and at each look of the gate),
@@ -344,6 +344,12 @@ outside the lock, schemaVersion 3, by `kind`:
 - `send-started` (`sendOnAnswer`, since 9 Dec 2026: one send per chat): `id`, `at`, written when his answered send's turn
   in its chat came, just before it goes; its limit counts from it. An answered send without one waits its turn behind
   the send ahead in its chat; past that one's end with none, nothing of it went (`not sent:`, worked out when read).
+- `send-scheduled` (`answerSubmittedRequest`, `editDraftByHand`, since 31 Dec 2026): `id`, `at`, `sendAt`, `option`,
+  `draftVersion`, `via` (`connector` or `ask`), optional `answerKey`. Written when he approves a draft whose `sendAt` is
+  ahead (or edits a scheduled draft by hand), putting the card in state `scheduled` without writing `answered` early.
+  Cleared by `answered`, `withdrawn`, `send-unscheduled` or a `not sent:`.
+- `send-unscheduled` (`unscheduleSubmittedRequest`, since 31 Dec 2026): `id`, `at`, written when he cancels a scheduled
+  send from an owner app (`unschedule: true`), reopening the card.
 - `seenUpTo` and `since` on an `asked` line (since 9 Dec 2026): a send cursor, `{at, id, sameSecond}`: his typed card's
   newest message his page showed (optional since 27 Dec 2026, and it stops nothing), and a remainder's (or, before 18 Dec 2026, a hand-edit copy's) carried cursor (a remainder's: the second that
   stopped its original). A remainder card's `asked` line has `remainderOf`, the card whose bubbles stopped, and a silent

@@ -61,6 +61,23 @@ data class HisClock(val zone: ZoneId, val is24Hour: Boolean) {
         return "Back $near ${time(until)}"
     }
 
+    private fun sendDay(at: Instant, now: Instant): String =
+        when (ChronoUnit.DAYS.between(now.atZone(zone).toLocalDate(), at.atZone(zone).toLocalDate())) {
+            0L -> "today"
+            1L -> "tomorrow"
+            else -> day(at)
+        }
+
+    /** When a message he approved goes: "Goes tomorrow at 09:00". */
+    fun goes(at: Instant, now: Instant): String = 
+        if (at <= now) "Goes as soon as your computer is ready" else "Goes ${sendDay(at, now)} at ${time(at)}"
+
+    /** The day over a draft's answers, which its button leaves out ("Tomorrow"); its room is where `goes` then stands. */
+    fun sendDayBefore(at: Instant, now: Instant): String = sendDay(at, now).replaceFirstChar(Char::uppercase)
+
+    /** Send's own word before he approves it: "Send at 09:00". */
+    fun sendLabel(label: String, at: Instant): String = "$label at ${time(at)}"
+
     /** An instant, or a day (`2026-11-14`, read at noon where he is), as Life writes `until` and `at`. */
     internal fun parse(text: String): Pair<Instant, Boolean>? =
         if (text.length == 10) runCatching { LocalDate.parse(text) }.getOrNull()?.let { it.atTime(12, 0).atZone(zone).toInstant() to true }
