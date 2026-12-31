@@ -532,44 +532,61 @@ export async function prepareVerifiedHeyLife(
   }
 }
 
-/** The check under way of each ask, by its `from`. */
-const underWay = new Map<number, { dropped: AbortController; to: number }>();
+/** The checks of each ask in order of arrival, by its `from`: the first is under way, the others wait for it. */
+const inLine = new Map<
+  number,
+  { done: Promise<void>; isReplaced: boolean; to: number }[]
+>();
 
 /**
  * His words from the pendant's `from`..`to` (epoch ms), heard and checked on this computer alone, at interactive
  * priority; never MAI. `{ text }` only when verified as his. Quiet ranges are checked again before any voice
  * leaves for the identity service (`quietIn`). Logs carry counts, a reason and times, never words.
  *
- * A check of more of the same ask drops the one before it: the phone checks at each short pause and waits for its newest
- * alone, but its hang-up doesn't cross the Mac link once the audio is sent.
+ * One check of an ask at a time. The phone checks at each short pause and waits for its newest alone, but its hang-up
+ * doesn't cross the Mac link once the audio is sent: so a check still waiting gives way to one of more of the ask. The
+ * one under way ends: the speech service keeps the voices it compared for the next.
  */
 export async function hearVerifiedHeyLife(
-  ...[at, bytes, span, signal, ...rest]: Parameters<typeof checkVerifiedHeyLife>
+  ...check: Parameters<typeof checkVerifiedHeyLife>
 ): ReturnType<typeof checkVerifiedHeyLife> {
-  const [from, to] = span;
+  const [{ db }, , [from, to], signal] = check;
+  const start = performance.now();
+  const line = inLine.get(from) ?? [];
+  inLine.set(from, line);
+  for (const waiting of line.slice(1)) {
+    waiting.isReplaced ||= waiting.to < to;
+  }
+  const { promise: done, resolve: end } = Promise.withResolvers<void>();
+  const mine = { done, isReplaced: false, to };
+  const before = line.at(-1);
+  line.push(mine);
   finalChecks += 1;
   // Whatever is still being compared early is left: this check compares what it needs itself.
   early?.abort();
-  const running = { dropped: new AbortController(), to };
-  const before = underWay.get(from);
-  // One that arrives late, with less of the ask, drops nothing.
-  if (!before || before.to < to) {
-    before?.dropped.abort();
-    underWay.set(from, running);
-  }
   try {
-    return await checkVerifiedHeyLife(
-      at,
-      bytes,
-      span,
-      AbortSignal.any([running.dropped.signal, ...(signal ? [signal] : [])]),
-      ...rest
-    );
+    await before?.done;
+    if (mine.isReplaced || signal?.aborted) {
+      record(db, "hey_life.verified", {
+        dropped: true,
+        from,
+        ms: Math.round(performance.now() - start),
+        to,
+        verified: false,
+      });
+      return {
+        error: "identity_unavailable",
+        message: "The caller left, or asked again with more",
+      };
+    }
+    return await checkVerifiedHeyLife(...check);
   } finally {
     finalChecks -= 1;
-    if (underWay.get(from) === running) {
-      underWay.delete(from);
+    line.shift();
+    if (line.length === 0) {
+      inLine.delete(from);
     }
+    end();
   }
 }
 
@@ -650,9 +667,7 @@ async function checkVerifiedHeyLife(
           }
         : "why" in answer
           ? { verified: false, why: answer.why }
-          : signal?.aborted
-            ? { dropped: true, verified: false }
-            : { error: answer.error, verified: false }),
+          : { error: answer.error, verified: false }),
       ...extra,
       // The stretch checked, to set beside his wake and speech end: a clipped greeting or a long tail shows here.
       from,

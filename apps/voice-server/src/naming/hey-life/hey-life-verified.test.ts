@@ -1273,8 +1273,8 @@ describe("hey-life-verified: comparing voices while he still talks", () => {
     }
   });
 
-  // Regression (30 Dec 2026): none of 516 checks was ever dropped, and a long ask's piled up to 24 s each.
-  it("drops a check for one of more of the same ask, never for less of it or another ask", async () => {
+  // Regression (30 Dec 2026): a long ask's checks all ran at once, up to 24 s each.
+  it("runs one check of an ask at a time, and the waiting ones give way to one of more of it", async () => {
     const { at, env, speech } = world();
     try {
       let release = () => {};
@@ -1282,49 +1282,47 @@ describe("hey-life-verified: comparing voices while he still talks", () => {
         release = resolve;
       });
       speech.meanwhile = () => held;
-      const checked = async (from: number, seconds: number) => {
-        const { blocks } = speech;
-        const answer = hearVerifiedHeyLife(
+      speech.cut = (range) => ({
+        durationSeconds: range[1] - range[0],
+        embedding: HIS,
+      });
+      const check = (from: number, seconds: number) =>
+        hearVerifiedHeyLife(
           at,
           pendantOgg(20),
           [from, from + seconds * 1000],
           undefined,
           () => voices("him and clara")
         );
-        while (speech.blocks === blocks) {
-          await Bun.sleep(5);
-        }
-        return { answer };
-      };
-      const other = await checked(FROM + 8, 20);
-      const older = await checked(FROM + 9, 18);
-      const newest = await checked(FROM + 9, 20);
-      // Answered while the service still holds the others.
-      expect(await older.answer).toMatchObject({
-        error: "identity_unavailable",
-      });
-      const late = await checked(FROM + 9, 19);
-      speech.cut = (range) => ({
-        durationSeconds: range[1] - range[0],
-        embedding: HIS,
-      });
+      const running = check(FROM + 9, 16);
+      const replaced = [check(FROM + 9, 17), check(FROM + 9, 18)];
+      const newest = check(FROM + 9, 20);
+      // Less of the ask replaces nothing, and is answered: he may have turned to something else.
+      const less = check(FROM + 9, 19);
+      const another = check(FROM + 8, 20);
+      while (speech.blocks < 2) {
+        await Bun.sleep(5);
+      }
+      await Bun.sleep(20);
+      // Each ask's first alone.
+      expect(speech.blocks).toBe(2);
       release();
-      for (const { answer } of [other, newest, late]) {
+      for (const answer of [running, newest, less, another]) {
         expect(await answer).toEqual({
           text: "Hey Life, add oat milk and the bread",
         });
       }
-      const logged = env.db.$client
-        .query<{ dropped: number | null }, []>(
-          "select fields ->> 'dropped' as dropped from events where name = 'hey_life.verified' order by rowid"
-        )
-        .all();
-      expect(logged.map(({ dropped }) => dropped)).toEqual([
-        1,
-        null,
-        null,
-        null,
-      ]);
+      for (const answer of replaced) {
+        expect(await answer).toMatchObject({ error: "identity_unavailable" });
+      }
+      expect(speech.blocks).toBe(4);
+      expect(
+        env.db.$client
+          .query<{ n: number }, []>(
+            "select count(*) as n from events where name = 'hey_life.verified' and fields ->> 'dropped' = 1"
+          )
+          .get()?.n
+      ).toBe(2);
     } finally {
       await speech.server.stop(true);
     }

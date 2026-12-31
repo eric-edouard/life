@@ -811,7 +811,6 @@ class CallerGone(Exception):
 
 
 def stop_if(gone):
-    """Asked again once a model's lock is held: a caller may hang up while its work waits there."""
     if gone():
         raise CallerGone
 
@@ -834,7 +833,6 @@ def parakeet_tokens_sliced(
     if total_samples <= slice_samples or slice_samples <= overlap_samples:
         pause()
         with parakeet_lock:
-            stop_if(gone)
             tokens = models.parakeet.tokens(samples)
             _touch(models, "parakeet")
             return tokens
@@ -845,7 +843,6 @@ def parakeet_tokens_sliced(
         end = min(start + slice_samples, total_samples)
         pause()
         with parakeet_lock:
-            stop_if(gone)
             raw = models.parakeet.tokens(samples[start:end])
             _touch(models, "parakeet")
         offset = start / SAMPLE_RATE
@@ -1076,7 +1073,6 @@ def speaker_segments(models, samples, preemptible=True, yield_to_dictation=False
         wait_for_interactive_clear(dictation_only=not preemptible)
     stop_if(gone)
     with nemotron_lock, torch.inference_mode():
-        stop_if(gone)
         processor = models.processor
         nemotron = models.nemotron
         inputs = processor(samples, sampling_rate=SAMPLE_RATE)
@@ -1578,9 +1574,8 @@ class Handler(BaseHTTPRequestHandler):
             out = []
             for c in kept:
                 wait_for_interactive_clear(dictation_only=dictation_only)
-                with speaker_lock:  # held over the lookup too: a voice being compared now is known when this gets it
-                    stop_if(self.caller_gone)
-                    out.append(embed_once(models, c, keep=keep))
+                stop_if(self.caller_gone)
+                out.append(embed_once(models, c, keep=keep))
             return out
 
         if priority == "interactive":

@@ -947,53 +947,6 @@ class VoicesAlreadyCompared(unittest.TestCase):
                 app.transcribe(None, b"x" * 64_000, gone=lambda: bool(left))
         self.assertEqual(steps, ["turns"])
 
-    def test_work_whose_caller_left_while_it_waited_for_a_model_never_uses_it(self):
-        """Regression (30 Dec 2026): each dropped "Hey Life" check still compared one voice ahead of the last check."""
-        from http.server import ThreadingHTTPServer
-
-        used, asked = [], threading.Event()
-
-        class Clip:
-            size = 16_000
-
-        server = ThreadingHTTPServer(("127.0.0.1", 0), app.Handler)
-        self.addCleanup(server.shutdown)
-        self.addCleanup(server.server_close)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        request = (b"POST /embed-ranges HTTP/1.1\r\nHost: x\r\nX-Identity-Secret: s\r\nX-Priority: interactive\r\n"
-                   b"X-Ranges: [[0,1]]\r\nContent-Length: 1\r\n\r\nx")
-        with (patch.object(app, "read_audio", lambda _body: "audio"),
-              patch.object(app, "clips_of", lambda _samples, _ranges: [Clip()]),
-              patch.object(app, "wait_for_interactive_clear", lambda **_k: asked.set()),
-              patch.object(app, "embed_once", lambda *_a, **_k: used.append("speaker")),
-              patch.object(app.Handler, "secret", b"s"), patch.object(app.Handler, "models", object())):
-            with app.speaker_lock:
-                caller = socket.create_connection(("127.0.0.1", server.server_port))
-                caller.sendall(request)
-                self.assertTrue(asked.wait(5))
-                time.sleep(0.1)  # at the lock
-                caller.close()
-                time.sleep(0.1)  # its hang-up arrives
-            for _ in range(100):
-                if app.interactive_active == 0:
-                    break
-                time.sleep(0.02)
-        self.assertEqual(app.interactive_active, 0)
-
-        left = []
-
-        class Lock:
-            def __enter__(self):
-                left.append(True)
-
-            def __exit__(self, *_exc):
-                pass
-
-        models = type("Models", (), {"parakeet": property(lambda _s: used.append("parakeet"))})()
-        with patch.object(app, "parakeet_lock", Lock()), self.assertRaises(app.CallerGone):
-            app.parakeet_tokens_sliced(models, b"x" * 64_000, gone=lambda: bool(left))
-        self.assertEqual(used, [])
-
 
 class IdleUnload(unittest.TestCase):
     def setUp(self):
