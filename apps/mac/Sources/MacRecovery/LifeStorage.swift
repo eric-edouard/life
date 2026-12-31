@@ -6,10 +6,7 @@ import LifeAppWire
 /// Life's folder on this Mac. Once encrypted it is a volume of its own mounted there, which only Life.app opens. What
 /// must be read while it is locked is in the control folder beside it, and none of that is personal.
 public struct LifeStorage: Sendable {
-    public struct Volume: Codable, Equatable, Sendable {
-        public let uuid: String
-        public init(uuid: String) { self.uuid = uuid }
-    }
+    public typealias Volume = LifeStorageVolume
 
     public enum Problem: Error, Equatable, Sendable {
         /// `volume.json` is there and says nothing: encrypted, but which volume is unknown.
@@ -109,29 +106,7 @@ public struct LifeStorage: Sendable {
 
     /// Ended after 30 seconds, where an open takes about two: a disk that never answers must not hold Life's start.
     public static let diskutil: Disks = { arguments, input in
-        let process = Process()
-        process.executableURL = URL(filePath: "/usr/sbin/diskutil")
-        process.arguments = arguments
-        let out = Pipe()
-        let stdin = Pipe()
-        process.standardOutput = out
-        process.standardError = FileHandle.nullDevice
-        process.standardInput = stdin
-        do { try process.run() } catch {
-            HelperRead.log(error)
-            return (-1, Data())
-        }
-        let limit = DispatchWorkItem { kill(process.processIdentifier, SIGKILL) }
-        DispatchQueue.global().asyncAfter(deadline: .now() + 30, execute: limit)
-        defer { limit.cancel() }
-        _ = fcntl(stdin.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
-        do {
-            if let input { try stdin.fileHandleForWriting.write(contentsOf: Data(input.utf8)) }
-            try stdin.fileHandleForWriting.close()
-        } catch { HelperRead.log(error) }
-        let bytes = out.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        return (process.terminationStatus, bytes)
+        LifeProcesses.run(URL(filePath: "/usr/sbin/diskutil"), arguments: arguments, input: input, timeout: 30)
     }
 }
 
