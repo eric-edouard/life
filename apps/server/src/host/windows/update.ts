@@ -667,7 +667,7 @@ export function updateLoopOf(
     ) {
       return;
     }
-    const { isFreeNetwork: isFree } = machine.ahead;
+    const { enabled: isAheadOn, isFreeNetwork: isFree } = machine.ahead;
     const { asset } = offer;
     const cancel = new AbortController();
     const mine = { asset, cancel };
@@ -680,8 +680,13 @@ export function updateLoopOf(
         if (!isStillWanted()) {
           return;
         }
-        // Windows takes a while to say, and an accept never waits for it: his own download goes first.
-        if (!isAllowed || downloading) {
+        // Windows takes a while to say, and an accept never waits for it: his own download may be running, or done.
+        if (
+          !isAllowed ||
+          downloading ||
+          offer?.state !== "available" ||
+          !isAheadOn()
+        ) {
           ahead = undefined;
           aheadRestsUntil = isAllowed ? 0 : realTime() + AHEAD_REST_MS;
           return;
