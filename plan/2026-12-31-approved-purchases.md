@@ -2,7 +2,7 @@
 
 Created: 2026-12-31
 Updated: 2026-12-31
-Branch: t3/purchase-card
+Branch: t3/life-pays
 Work-Outcome: The owner approves one purchase on his phone and Life pays that seller that total once, with proof back in Life.
 
 ## Goal

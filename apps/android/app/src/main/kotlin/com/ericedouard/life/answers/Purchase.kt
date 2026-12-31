@@ -18,7 +18,7 @@ import kotlinx.serialization.Serializable
         /** The shop's home page, never the signed checkout URL, its query, or a redirect in its text. */
         val origin: String? get() {
             val url = uriOf(address) ?: return null
-            if (httpsHost(address) == null || url.rawUserInfo != null || url.port > 65535) return null
+            if (httpsHost(address)?.removeSuffix(".")?.equals(seller, ignoreCase = true) != true || url.rawUserInfo != null || url.port > 65535) return null
             return url.resolve("/").toASCIIString()
         }
     }
@@ -63,7 +63,7 @@ internal fun purchaseReply(code: Int, text: String, browser: String): PurchaseSt
     else -> PurchaseStep.Unknown
 }
 
-/** Shared by every rendering of the same request. Persist only a spent marker before releasing a single value.
+/** Shared by every rendering of the same request. Persist a spent marker before releasing a single value, then its outcome.
  * A killed process or disconnected phone can read the result, never repeat the approval. */
 internal class Purchases(private val records: AnswerRecords) {
     data class Status(val step: PurchaseStep, val cardName: String? = null, val at: Instant? = null)
@@ -71,7 +71,7 @@ internal class Purchases(private val records: AnswerRecords) {
     private val attempts = mutableMapOf<String, MutableStateFlow<Status?>>()
 
     fun status(key: String) = attempts.getOrPut(key) {
-        MutableStateFlow(if (records.read(key) == null) null else Status(PurchaseStep.Unknown))
+        MutableStateFlow(records.read(key)?.let { held -> Status(PurchaseStep.entries.find { it.name == held } ?: PurchaseStep.Unknown) })
     }
 
     suspend fun <T : Any> approve(
@@ -95,6 +95,7 @@ internal class Purchases(private val records: AnswerRecords) {
                 } catch (_: Exception) {
                     PurchaseStep.Unknown
                 }
+                records.write(key, result.name)
                 state.value = Status(result, cardName, Instant.now())
                 result
             }

@@ -59,7 +59,7 @@ class PurchaseTest {
         val shop = requireNotNull(decoded<List<Need>>(raw).single { it.kind == Need.Kind.PURCHASE }.purchase).checkout
         assertEquals("https://shop.example/", shop.origin)
         assertEquals("https://shop.example:8443/", shop.copy(address = "https://shop.example:8443/cart?redirect=https://else.example/#secret").origin)
-        for (address in listOf("http://shop.example", "https://shop.example@else.example", "file:///test", "life://open", "//shop.example")) {
+        for (address in listOf("http://shop.example", "https://shop.example@else.example", "file:///test", "life://open", "//shop.example", "https://else.example/")) {
             assertNull(shop.copy(address = address).origin)
         }
     }
@@ -143,6 +143,16 @@ class PurchaseTest {
         assertNull(press(restarted))
         assertEquals(1, reads)
         assertEquals(1, posts)
+    }
+
+    @Test fun eachOutcomeStaysTrueAfterRestart() = runBlocking {
+        for (step in listOf(PurchaseStep.Changed, PurchaseStep.Refused, PurchaseStep.Hand, PurchaseStep.Paid, PurchaseStep.Bank)) {
+            val records = MemoryRecords()
+            Purchases(records).approve("key", { true }, { value }) { step }
+            val restarted = Purchases(records)
+            assertEquals(step, restarted.status("key").value?.step)
+            assertNull(restarted.approve("key", { true }, { value }) { error("cannot pay twice") })
+        }
     }
 
     @Test fun noCardOrVersionChangedDuringBiometrics() = runBlocking {
