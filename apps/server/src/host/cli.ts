@@ -78,9 +78,9 @@ import {
 } from "./messaging/plugin-host-reader";
 import { duration } from "./outputs/report";
 import { hostPlatform } from "./platform/host-platform";
+import { runWindowsStorageEncryption } from "./platform/host-platform";
 import type { NonHostRole } from "./platform/host-role";
 import { nonHostRole } from "./platform/host-role";
-import { runWindowsStorageEncryption } from "./platform/storage-encryption-windows";
 import {
   mintVoiceSecrets,
   pairLinkOf,

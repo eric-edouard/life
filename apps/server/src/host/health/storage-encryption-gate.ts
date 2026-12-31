@@ -10,7 +10,7 @@ import { settings } from "../../core/settings";
 import { readStore, storeFiles } from "../../voice-server/voice-store";
 import { conversationsHeldIn } from "../../voice-server/voice-turns";
 import { isBackupKeyUnsaved } from "../platform/backup-target";
-import type { StorageEncryptionEligibilityInput } from "../platform/storage-encryption-windows";
+import type { StorageEncryptionEligibilityInput } from "../platform/host-platform";
 import { readBackup } from "./backup-status";
 
 // Single recovery-key gate for host storage encryption, used everywhere (`appAnswer`, Windows supervisor, CLI).
