@@ -1,4 +1,4 @@
-import { afterEach, expect, setSystemTime, test } from "bun:test";
+import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { MIN } from "../../core/clock";
 import { openChatChanges, reachPass } from "../../host/messaging/chat-sync";
 import type { NetworkReach } from "../../host/messaging/network-reach";
+import * as connections from "../../memory/units/not-connected";
 import { refreshAgentChoices } from "../runtimes/t3/t3-catalog";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import {
@@ -88,6 +89,8 @@ test("only newer actionable releases disclose where to confirm, never approval o
 
 test("background evidence reaches ordinary asks, voice and steers as data only, then disappears", async () => {
   setSystemTime(at);
+  // Everything connected: only what a check found is said.
+  using _connected = spyOn(connections, "notConnected").mockReturnValue([]);
   const db = openAgentServiceStore(join(dir, "service.sqlite"));
   const chat = openChatChanges(path);
   const ask = { words: "Please update Life" };
