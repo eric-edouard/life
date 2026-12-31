@@ -124,7 +124,6 @@ const ESCAPES: Record<string, number> = {
   "apps/ios/NotificationService/NotificationService.swift": 1,
   "apps/ios/Shared/AppGroup.swift": 1,
   "apps/ios/Watch/App/PhoneLink.swift": 2,
-  "apps/mac/Tests/HelperTests/LifeStorageTests.swift": 1,
 };
 
 /** The escapes of one file with no reason: no `//` on its line, nor in the comment right above it (lines holding an
@@ -179,9 +178,6 @@ const MAC_EXCEPTIONS: Record<string, RegExp> = {
   "apps/mac/Sources/LifeApp/Helper.swift": RUNS_A_PROCESS,
   // `launchctl` for Life's own jobs: the recovery program uses it too, with no app or helper to go through.
   "apps/mac/Sources/MacRecovery/LifeProcesses.swift": /\bProcess\(\)/,
-  // `volume.json` is the encrypted-volume metadata beside the locked folder (not a server answer), and `diskutil`
-  // unlocks/mounts it before Life or its helper can run.
-  "apps/mac/Sources/MacRecovery/LifeStorage.swift": /\b(?:Codable|Process\(\))/,
 };
 
 /** A Mac source's broken rules: Life's answers are decoded only in `LifeAppWire` (each shape pinned by a fixture), and
