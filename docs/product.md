@@ -377,6 +377,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   them, never goes away on its own, and a send or calendar add that may have gone is never offered again.
   A send that did not go says "Not sent" and why on its row too, before its due day, and on its card with Try again, on
   every device and after the app starts again.
+  A draft with a future `sendAt` approves into state `scheduled` (`scheduledFor`), leaving open requests, the badge and
+  pushes while staying on its chat page, card page, matter and thread row with Cancel, Send now and hand edit; if it
+  fails or misses its 2-hour window, it reopens and notifies once.
   Every button that waits on Life shows it at once: its own spinner, the others faded and off, then its result or
   its failure in words, never a silent tap (his ask of 6 Dec 2026).
 - Voices to name open on their list: each waiting voice with Life's question and its reason, or where and when it was
