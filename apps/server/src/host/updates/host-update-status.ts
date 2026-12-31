@@ -1,9 +1,9 @@
-import { lstatSync, rmSync, statSync, unlinkSync } from "node:fs";
+import { lstatSync, readdirSync, rmSync, statSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 
 import { z } from "zod";
 
-import { DAY, MIN, realTime } from "../../core/clock";
+import { DAY, MIN, realTime, SECOND } from "../../core/clock";
 import { readJson, whileBusy, writeJson } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { isUpdateChecksAllowed } from "../health/update-checks-policy";
@@ -233,6 +233,14 @@ export function requestHostUpdate(
   if (!current) {
     return { error: "The installed updater is not responding." };
   }
+  if (
+    current.phase === "updated" &&
+    current.capabilities?.includes("check") === false
+  ) {
+    return {
+      error: "Life is finishing the last update. Ask again in a minute.",
+    };
+  }
   if (current.phase === "manual") {
     return { error: "Recovery needs attention on this computer." };
   }
@@ -257,6 +265,20 @@ export function requestHostUpdate(
     state: "check_queued",
     confirmOn: isAtComputer ? "computer" : "phone or computer",
   };
+}
+
+/** Whether a phone's tap or check came in the last seconds: the updater then looks at once instead of at its next turn. */
+export function hasNewHostUpdateRequest(dir = folder, now = realTime()) {
+  try {
+    return readdirSync(dir).some(
+      (name) =>
+        (name === "check.json" || /^decision-.*\.json$/.test(name)) &&
+        now - lstatSync(join(dir, name)).mtimeMs < 5 * SECOND
+    );
+  } catch {
+    // No folder yet, or a file taken as it was read.
+    return false;
+  }
 }
 
 export function takeHostUpdateCheck(dir = folder, now = realTime()) {

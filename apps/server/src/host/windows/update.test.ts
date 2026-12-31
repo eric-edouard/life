@@ -972,3 +972,50 @@ test("pr1-windows-older-updated-preserves-newer-failure: heartbeat passes result
   loop.heartbeat();
   expect(clearedCalls).toEqual([olderAt]);
 });
+
+test("once the new version serves, the phone hears updated while the watch goes on, and a check stays unread", () => {
+  const published: object[] = [];
+  let checksTaken = 0;
+  let isServing = false;
+  let phase: "checking" | "rolledBack" = "checking";
+  const loop = updateLoopOf(
+    { isIdle: () => true, quit: () => undefined },
+    {
+      check: () => Promise.resolve(undefined),
+      download: () => Promise.reject(new Error("unused")),
+      handoffOf: () => undefined,
+      phone: {
+        arm: () => Promise.resolve(() => true),
+        eligible: () => true,
+        enabled: () => true,
+        isServing: () => isServing,
+        publish: (status) => {
+          published.push(status);
+        },
+        refused: () => undefined,
+        result: () => ({
+          attemptId: crypto.randomUUID(),
+          phase,
+          target: "1.3.0",
+        }),
+        take: () => undefined,
+      },
+      takeCheck: () => {
+        checksTaken += 1;
+        return true;
+      },
+    }
+  );
+  loop.heartbeat();
+  expect(published.at(-1)).toMatchObject({ phase: "checking" });
+  isServing = true;
+  loop.heartbeat();
+  expect(published.at(-1)).toMatchObject({
+    capabilities: [],
+    phase: "updated",
+  });
+  expect(checksTaken).toBe(0);
+  phase = "rolledBack";
+  loop.heartbeat();
+  expect(published.at(-1)).toMatchObject({ phase: "rolledBack" });
+});

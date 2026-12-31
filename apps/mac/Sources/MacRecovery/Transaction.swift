@@ -2,7 +2,7 @@ import Foundation
 import LifeAppWire
 import Security
 
-public enum RecoveryError: Error { case unsafe }
+public enum RecoveryError: Error { case unsafe, watcher }
 
 public enum Files {
     public static let root = FileManager.default.homeDirectoryForCurrentUser
@@ -179,17 +179,22 @@ extension Transaction {
         return true
     }
 
-    public func canRelaunch() -> Bool {
-        guard Files.shape(Files.app) == shape, Files.shape(backup) == shape,
-            let watcher = Files.read(Int32.self, folder.appending(path: "watcher")), watcher > 1, kill(watcher, 0) == 0
-        else { return false }
+    /// Why Life may not hand over to the installer, or nil: nothing watches (`watcher`), or the installed app or its
+    /// copy isn't the one it was (`check_failed`).
+    public func relaunchRefusal() -> String? {
+        guard let watcher = Files.read(Int32.self, folder.appending(path: "watcher")), watcher > 1,
+            kill(watcher, 0) == 0
+        else { return "watcher" }
         do {
-            guard try Files.version(Files.app) == old, try Files.version(backup) == old else { return false }
+            guard Files.shape(Files.app) == shape, Files.shape(backup) == shape,
+                try Files.version(Files.app) == old, try Files.version(backup) == old
+            else { return "check_failed" }
             let team = try Files.team(Files.app, app: true)
-            return try Files.team(backup, app: true) == team && Files.team(executable, app: false) == team
+            let isSame = try Files.team(backup, app: true) == team && Files.team(executable, app: false) == team
+            return isSame ? nil : "check_failed"
         } catch {
             HelperRead.log(error)
-            return false
+            return "check_failed"
         }
     }
 

@@ -183,14 +183,17 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "draftVe
 /// his words, never as out of date nor with Life's own reason for closing it.
 @Test @MainActor func aDraftHisOwnMessageReplacedSettlesAsAnswered() throws {
     let text = try wireText("life/read_life_conversation_own_message.json")
-    func read(_ text: String) throws -> ThreadRead { try JSONDecoder.wire.decode(ThreadRead.self, from: Data(text.utf8)) }
+    func read(_ text: String) throws -> ThreadRead {
+        try JSONDecoder.wire.decode(ThreadRead.self, from: Data(text.utf8))
+    }
     let ask = try #require(read(text).cards.first)
     #expect(ask.state == .settled)
     #expect(ask.ownMessageLine == "You answered Kit Moreau")
     #expect(ask.ownMessage?.words == ["Can’t do Friday", "Saturday?"])
     #expect(ThreadRequestPresentation.settledSummary(for: ask) == "You answered Kit Moreau")
-    #expect(ask.standingLine(now: ask.ownMessage?.at ?? .now, recipient: nil, waitingOn: nil)?
-        .hasPrefix("You answered Kit Moreau · ") == true)
+    #expect(
+        ask.standingLine(now: ask.ownMessage?.at ?? .now, recipient: nil, waitingOn: nil)?
+            .hasPrefix("You answered Kit Moreau · ") == true)
     #expect(ask.ended(now: .now) == nil && ask.replyLine == "Answered")
     let own = try #require(ask.asked?.withOwnMessage(["Can’t do Friday", "Saturday?"]))
     let draft = try #require(own.draft)
@@ -206,7 +209,8 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "draftVe
         read(text.replacingOccurrences(of: #""isSent": true"#, with: #""isSent": false"#)).cards.first)
     #expect(unsure.state != .settled && unsure.ownMessageLine == "Your message may have gone")
     let other = ThreadRequests(cache: nil)
-    other.read.apply(.succeeded(try read(text.replacingOccurrences(of: #""isSent": true"#, with: #""isSent": false"#)), .now))
+    other.read.apply(
+        .succeeded(try read(text.replacingOccurrences(of: #""isSent": true"#, with: #""isSent": false"#)), .now))
     #expect(other.threadRows { _ in false }.map(\.ref) == [ask.ref])
 }
 

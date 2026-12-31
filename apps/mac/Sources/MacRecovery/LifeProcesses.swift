@@ -150,24 +150,31 @@ public enum LifeProcesses {
         return false
     }
 
-    /// Life's helpers have stopped: unloads its jobs, then waits for the rest. False when something of the old version
-    /// keeps running, which could still write in its own format once the new one has converted the data. Only the
-    /// leftovers of `isLentTool` and every `isEventWait` are asked to end: they outlast any wait, and would fail every
-    /// update.
-    public static func clear() -> Bool {
-        guard stopJobs() else { return false }
+    /// What of the old version would not end, by the reason the phone is told.
+    public enum Leftover: String, Sendable {
+        case job = "job_stuck"
+        case command = "still_running"
+    }
+
+    /// Life's helpers have stopped: unloads its jobs, then waits for the rest. What still runs when it gives up could
+    /// write in its own format once the new version has converted the data. The leftovers of `isLentTool` and every
+    /// `isEventWait` are asked to end at once, as they outlast any wait. Anything else has 20 seconds to finish, then is
+    /// asked too, never killed. An import, the nightly and a conversation were ruled out before Life stopped.
+    public static func clear() -> Leftover? {
+        guard stopJobs() else { return .job }
         for process in readable()
         where isLentTool(executable: process.executable) || isEmbeddedClient(executable: process.executable) {
             kill(process.pid, SIGTERM)
         }
-        for _ in 0..<100 {
+        for turn in 0..<150 {
             let left = running()
-            if left.isEmpty { return true }
-            for pid in left where isEventWait(executable: path(pid) ?? "", arguments: arguments(pid)) {
+            if left.isEmpty { return nil }
+            for pid in left
+            where turn == 100 || isEventWait(executable: path(pid) ?? "", arguments: arguments(pid)) {
                 kill(pid, SIGTERM)
             }
             Thread.sleep(forTimeInterval: 0.2)
         }
-        return false
+        return .command
     }
 }

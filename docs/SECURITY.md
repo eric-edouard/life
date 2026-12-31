@@ -849,7 +849,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   computer answers, sends them only once that answer says the switch is on, and deletes them when it is off or the pairing ends. Ask Life distinguishes failure to start, provider
   failure, lost reply stream, stopped agent host, an empty reply and other interruptions.
   A computer update that failed, rolled back or needs help, and a data migration that failed, are fixed categories of
-  their own, with no reason, path or data.
+  their own, with no path or data. An update that failed or rolled back adds one fixed word for why (`updateCause`: for
+  example `still_running`, `disk_space` or `signature`, and `other` for anything else), never an error's text.
   Under Share error reports, fixed AI failure categories distinguish Codex, Claude or other, a
   confirmed plan limit, a limit of unknown kind, other provider errors, failed backup
   attempts, sign-ins and updates, and fixed pre-prompt Ask Life refusal reasons (`ask_refused_*`:

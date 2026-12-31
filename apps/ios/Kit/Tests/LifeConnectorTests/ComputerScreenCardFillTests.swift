@@ -58,10 +58,12 @@ private func card(code: String? = "123", holder: String = "Sam Made-Up") throws 
     }
 
     @Test func aCancelledFaceIDSendsNothing() async {
-        let words = await fill.fill({ nil }, with: { _, _ in
-            Issue.record("sent without a card")
-            return .filled([])
-        })
+        let words = await fill.fill(
+            { nil },
+            with: { _, _ in
+                Issue.record("sent without a card")
+                return .filled([])
+            })
         #expect(fill.step == .ready && words == "Card not filled")
     }
 
