@@ -13,6 +13,7 @@ import { writePrivate } from "../../core/secret";
 import { ARCHIVE } from "../../sources/archive/archived";
 import { MOVE_STAGES } from "../../wire/settings/mac-step-catalog";
 import { hostPlatform } from "../platform/host-platform";
+import { encryptPathsIfWindowsEncrypted } from "../platform/storage-encryption-windows";
 import type { VoicePaths } from "../processes/voice";
 import { voicePathsHere, voiceStart } from "../processes/voice";
 import { runVoiceRecordings } from "../processes/voice-recordings-export";
@@ -125,13 +126,15 @@ async function importVoiceForMove(
   voicePaths: VoicePaths,
   swap: MoveSwapHandle,
   parked: boolean,
-  deps: MoveDeps
+  deps: MoveDeps,
+  machineDir: string
 ): Promise<void> {
   await swap.parkVoice(voicePaths.support);
   const replaceBootstrap = !parked;
   if (deps.voiceImport) {
     await deps.voiceImport(voiceRoot, { replaceBootstrap });
     swap.markVoiceImported();
+    encryptPathsIfWindowsEncrypted([voicePaths.support], { machineDir });
     return;
   }
   const imported = await runVoiceRecordings(
@@ -147,6 +150,7 @@ async function importVoiceForMove(
     );
   }
   swap.markVoiceImported();
+  encryptPathsIfWindowsEncrypted([voicePaths.support], { machineDir });
 }
 
 async function verifyRestoreAccess(
@@ -469,7 +473,8 @@ export async function restoreFromMove(
         voicePaths,
         swap,
         Boolean(parked),
-        deps
+        deps,
+        machineDir
       );
     }
 

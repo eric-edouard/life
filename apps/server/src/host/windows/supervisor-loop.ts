@@ -51,6 +51,8 @@ export interface SupervisorMachine {
   menu: () => Promise<TrayMenu>;
   /** What `failures` answers may have changed: the tray's menu is told again. */
   onFailures?: () => void;
+  /** Called when `prepareStorage` starts or finishes so the tray can show/clear its encrypting status row. */
+  onStorageStateChange?: () => void;
   /** Now in ms, for how long a child ran: the wall clock, or a test's own. */
   now: () => number;
   /** Starts `args` as the child `name`, as a child of this same program; `fingerprint`: the launch it is started as. */
@@ -262,6 +264,7 @@ export function supervisorOf(machine: SupervisorMachine) {
       return;
     }
     storageChild = child;
+    machine.onStorageStateChange?.();
     try {
       await child.exited;
     } catch (error) {
@@ -269,6 +272,7 @@ export function supervisorOf(machine: SupervisorMachine) {
     } finally {
       if (storageChild === child) {
         storageChild = null;
+        machine.onStorageStateChange?.();
       }
     }
   }
@@ -633,6 +637,7 @@ export function supervisorOf(machine: SupervisorMachine) {
     isAdmitted: () => admitted || !machine.admit,
     isIdle,
     isNightlyRunning,
+    isPreparingStorage: () => storageChild !== null,
     isUpdateActive: () => isUpdateActive,
     latestAnswer: () => answer,
     menu,
