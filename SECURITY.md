@@ -39,9 +39,9 @@ agents that act for him. This page says what it protects and what it does not.
   never included in unencrypted exports or regular nightly snapshots) carrying only: (1) a 14-day Ed25519-signed web-relay
   transfer voucher (cryptographically invalidated by `transfer-cancel` if the parked host resumes), (2) authorized non-phone
   OAuth clients and active refresh hashes (never the host's OAuth signing key, pairing codes, phone, satellite or Mac app clients, their refresh hashes or their endpoint ids),
-  (3) Life's dedicated `OPENROUTER_API_KEY`, and (4) plain facts of what must be signed in again, no key: whether 1Password,
+  (3) Life's dedicated `OPENROUTER_API_KEY` and his live voice keys (`live-voice-keys.json`: OpenAI, Google), and (4) plain facts of what must be signed in again, no key: whether 1Password,
   Connected Lives and a phone were used, and the names of the plugins that held a key and of those keys, never their values. On `restoreFromMove()`, the receiving host merges those non-phone OAuth
-  records under its own signing key, restores `OPENROUTER_API_KEY` mode 600, and claims the relay address under its own fresh
+  records under its own signing key, restores `OPENROUTER_API_KEY` and the live voice keys mode 600, and claims the relay address under its own fresh
   iroh key and ACME account. The sign-in keys are
   `LIFE_STATE_DIR/sign-in-keys.json`, written by `life sign-in` alone. gog's keyring password is one of them: Life makes it at
   the first Connect Google (`bun life connect-google`), or keeps one from a shell with `bun life gog-keyring`. The app
@@ -1056,7 +1056,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 - The backup, only when he picked a cloud folder at setup (off otherwise): one restic repository, encrypted on the Mac
   with the password in `LIFE_STATE_DIR/backup.key` (mode 600), written into that folder; his cloud provider holds only
   ciphertext. Regular daily snapshots contain no secrets; only an explicit `move prepare` writes an encrypted `move-handoff`
-  snapshot carrying the signed relay transfer voucher, authorized non-phone OAuth grants, `OPENROUTER_API_KEY` and what must be signed in again (see "Where the data is").
+  snapshot carrying the signed relay transfer voucher, authorized non-phone OAuth grants, `OPENROUTER_API_KEY`, his live voice keys and what must be signed in again (see "Where the data is").
   If Move preparation fails, Life leaves writers stopped while the local parked marker remains, even if damaged.
   Move rejects a link or non-file at the backup key path before unpacking and checks again before publication.
   During Move, Life keeps any previous local backup key in memory while it claims the host lease and clears the parked

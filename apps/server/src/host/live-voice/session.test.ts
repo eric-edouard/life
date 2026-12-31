@@ -131,6 +131,12 @@ const SAYS_GOODBYE: Record<Provider, unknown[]> = {
   ],
 };
 
+/** The voice hangs up before it says a word of its goodbye. */
+const HANGS_UP_FIRST: Record<Provider, unknown[]> = {
+  gemini: SAYS_GOODBYE.gemini.slice(0, 2),
+  openai: SAYS_GOODBYE.openai.filter((_, i) => i !== 2),
+};
+
 const STARTS_SPEAKING: Record<Provider, unknown> = {
   gemini: { voiceActivity: { type: "ACTIVITY_START" } },
   openai: { type: "input_audio_buffer.speech_started" },
@@ -138,6 +144,18 @@ const STARTS_SPEAKING: Record<Provider, unknown> = {
 const STOPS_SPEAKING: Record<Provider, unknown> = {
   gemini: { voiceActivity: { type: "ACTIVITY_END" } },
   openai: { type: "input_audio_buffer.speech_stopped" },
+};
+
+/** The rest of the words he said goodbye with. */
+const LATE_GOODBYE: Record<Provider, unknown[]> = {
+  gemini: [{ serverContent: { inputTranscription: { text: " Bye." } } }],
+  openai: [
+    {
+      item_id: "i1",
+      transcript: "Okay, goodbye.",
+      type: "conversation.item.input_audio_transcription.completed",
+    },
+  ],
 };
 
 const SAYS_WAIT: Record<Provider, unknown[]> = {
@@ -174,6 +192,29 @@ describe.each(PROVIDERS)("a %s conversation", (provider) => {
     expect(live.ended()).toEqual([]);
     // A second goodbye still ends it.
     await live.says(...SAYS_GOODBYE[provider]);
+    await Bun.sleep(150);
+    expect(live.ended()).toEqual([{ kind: "ended", reason: "goodbye" }]);
+  });
+
+  test("goes on when he speaks again before the voice said its goodbye", async () => {
+    const live = opened(provider, { timings: { goodbyeDrainMs: 100 } });
+    await live.session.start();
+    await live.says(...HANGS_UP_FIRST[provider]);
+    await live.says(STARTS_SPEAKING[provider], STOPS_SPEAKING[provider]);
+    await live.says(...SAYS_WAIT[provider]);
+    await Bun.sleep(200);
+    expect(live.ended()).toEqual([]);
+    expect(live.reports.findLast((r) => r.kind === "heard")).toEqual({
+      kind: "heard",
+      text: "Oh wait.",
+    });
+  });
+
+  test("a goodbye transcribed late still hangs up", async () => {
+    const live = opened(provider, { timings: { goodbyeDrainMs: 100 } });
+    await live.session.start();
+    await live.says(...HANGS_UP_FIRST[provider]);
+    await live.says(...LATE_GOODBYE[provider]);
     await Bun.sleep(150);
     expect(live.ended()).toEqual([{ kind: "ended", reason: "goodbye" }]);
   });

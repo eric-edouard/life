@@ -450,8 +450,13 @@ export abstract class LiveVoiceSession {
     this.closeIn(0);
   }
 
+  /** Whether he began to speak after the goodbye: words that come now are new ones, not the goodbye's own. */
+  protected isGoodbyeSpokenOver(): boolean {
+    return this.goodbyeHeldUntil !== 0;
+  }
+
   protected goodbyeSpeechStopped(): void {
-    if (!this.pendingGoodbye || this.goodbyeHeldUntil === 0) return;
+    if (!this.pendingGoodbye || !this.isGoodbyeSpokenOver()) return;
     const holdMs = this.timings.goodbyeHoldMs ?? GOODBYE_HOLD_MS;
     this.goodbyeHeldUntil = this.nowMs() + holdMs;
     this.closeIn(0);

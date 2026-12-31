@@ -293,8 +293,8 @@ export class GeminiLiveSession extends LiveVoiceSession {
       ? textOf(content.inputTranscription.text)
       : "";
     if (heard.length > 0) {
-      if (this.sawVoiceSinceHeard) {
-        // Words after the voice spoke are new ones: said over a goodbye, they take it back.
+      if (this.sawVoiceSinceHeard || this.isGoodbyeSpokenOver()) {
+        // Words after the voice spoke, or begun after its goodbye, are new ones: they take a goodbye back.
         if (heard.trim().length > 0) this.cancelGoodbye();
         this.currentHeard = "";
         this.heardConsumedLen = 0;
