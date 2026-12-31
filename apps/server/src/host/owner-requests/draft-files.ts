@@ -16,6 +16,7 @@ import { basename, extname, join } from "node:path";
 import { z } from "zod";
 
 import { askFilePathOf } from "../../agent-service-reads/ask-files";
+import { sliceWellFormedOf } from "../../core/clip-words";
 import { clock, DAY, HOUR } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { LIFE_STATE_DIR } from "../../core/paths";
@@ -77,17 +78,14 @@ const WINDOWS_REFUSED = /[<>:"|?*]/g;
 /** The bytes a disk takes in one name. */
 const NAME_BYTES = 255;
 
-/** `name` within `NAME_BYTES`, its extension kept: a whole character is dropped at a time. */
+/** `name` within `NAME_BYTES`, its extension kept. */
 function shortNameOf(name: string) {
   const extension = extname(name);
-  const stem = [...name.slice(0, name.length - extension.length)];
-  while (
-    stem.length > 1 &&
-    Buffer.byteLength(stem.join("") + extension) > NAME_BYTES
-  ) {
-    stem.pop();
+  let stem = name.slice(0, name.length - extension.length);
+  while (stem.length > 1 && Buffer.byteLength(stem + extension) > NAME_BYTES) {
+    stem = sliceWellFormedOf(stem, stem.length - 1);
   }
-  return stem.join("") + extension;
+  return stem + extension;
 }
 
 /** A name safe on disk that keeps his file's own: its last part, no control character, no leading dot, short enough, an extension from `type` when it has none (the send reads the type from it). */

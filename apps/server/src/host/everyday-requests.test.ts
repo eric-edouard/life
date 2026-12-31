@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { existsSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 
+import { z } from "zod";
+
 import { appendJsonl } from "../core/jsonl";
 import * as proc from "../core/proc";
 import * as draftSend from "../memory/owner-requests/draft-send";
@@ -49,19 +51,19 @@ const mail = (over: Partial<SourceEvent> = {}): SourceEvent => ({
 
 let events: SourceEvent[];
 let bytes: Buffer | undefined;
-let sends: ReturnType<typeof spyOn>;
+let sends: ReturnType<typeof spyOn<typeof draftSend, "sendDraft">>;
 const spies: { mockRestore: () => void }[] = [];
 const unitPath = join(UNITS, "2026-11-10.jsonl");
 
 beforeEach(() => {
   events = [mail()];
   bytes = Buffer.from(PDF);
-  const gmail = {
+  const gmail: Descriptor = {
     ...sources.sourceOf("gmail"),
     messageAt: (id: string) =>
       events.some((e) => e.id === id) ? { first: AT, last: AT } : undefined,
     read: () => events,
-  } as Descriptor;
+  };
   const chat = source("telegram", [draftSourceLine(ROOM, "Test Ana")]);
   const { resolveBinary } = proc;
   const { sourceOf } = sources;
@@ -108,15 +110,23 @@ afterEach(() => {
   rmSync(DRAFT_FILES_DIR, { force: true, recursive: true });
 });
 
+const Answer = z.object({
+  result: z.object({
+    content: z.array(z.object({ text: z.string() })),
+    isError: z.boolean().optional(),
+  }),
+});
 const call = async (
   name: string,
   args: object,
   over: Record<string, unknown> = {}
 ) => {
-  const { result } = (
-    await rpc(await token(over), "tools/call", { arguments: args, name })
-  ).json;
-  return { isError: result.isError, text: String(result.content[0]?.text) };
+  const { json } = await rpc(await token(over), "tools/call", {
+    arguments: args,
+    name,
+  });
+  const { result } = Answer.parse(json);
+  return { isError: result.isError, text: result.content[0]?.text ?? "" };
 };
 const open = async (id: string, over?: Record<string, unknown>) =>
   (await call("fetch", { id }, over)).text;

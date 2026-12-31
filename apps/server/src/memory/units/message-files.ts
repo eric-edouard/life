@@ -259,8 +259,8 @@ export async function readDocumentText(
   }
   return DOCUMENT.test(mime)
     ? await run([binaryPathOf("textutil"), "-convert", "txt", "-stdout", src], {
-        ...(signal && { signal }),
-        ...(timeoutMs && { timeout: timeoutMs }),
+        signal,
+        timeout: timeoutMs,
       })
     : undefined;
 }

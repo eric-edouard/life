@@ -350,7 +350,8 @@ const openFetched = async (
   >
 ) => {
   const { server } = caller;
-  const isForAgent = !isOwnersApp(caller);
+  // A plugin's chat can only look things up: it has no draft to answer a mail with or put a file in.
+  const isForDrafter = !isOwnersApp(caller) && server.onlyLifeLookups !== true;
   if (id === "guide:personal") {
     return standingInstructionsFor({ step: "main" });
   }
@@ -389,17 +390,12 @@ const openFetched = async (
       spokenEvidence: server.spokenEvidence,
       until,
       waitSeconds,
-      withMessageRefs: isForAgent,
+      withMessageRefs: isForDrafter,
     },
     // A page names him as he is called now (`namingOwner`).
     new Map([...server.pages].map(([name, page]) => [name, namingOwner(page)]))
   );
-  // A plugin's chat can only look things up: it has no draft to put a file in.
-  if (
-    isForAgent &&
-    server.onlyLifeLookups !== true &&
-    typeof opened === "string"
-  ) {
+  if (isForDrafter && typeof opened === "string") {
     const files = await messageFilesForAgent(id, {
       room:
         caller.wordsBudget === undefined

@@ -38,12 +38,12 @@ async function fileLinesOf(
 ) {
   const name = shownRecentFileNameOf(f.name, fileKindOf(f.mime));
   const label = `[${redact(name)}] ${f.mime}`;
-  if (f.path && Bun.file(f.path).size > COPY_MAX_BYTES) {
+  if (f.path !== undefined && Bun.file(f.path).size > COPY_MAX_BYTES) {
     return [`${label}: over 100 MB, more than a draft can carry`];
   }
   const bytes = await readFileBytes(f);
-  // Deleted while its bytes came: never kept.
-  if (isFileDeleted(f.ref)) {
+  // Deleted, or its caller gone, while its bytes came: never kept.
+  if (isFileDeleted(f.ref) || signal?.aborted === true) {
     return [];
   }
   if (!bytes) {
@@ -53,13 +53,13 @@ async function fileLinesOf(
     name: f.name ?? "",
     type: f.mime,
   });
-  if (room === undefined) {
+  if (room === undefined || room <= 0) {
     return [`${label}: ${path}`];
   }
   const text = redact(
     (await readDocumentText(path, f.mime, { signal, timeoutMs: READ_MS })) ?? ""
   ).trim();
-  const words = sliceWellFormedOf(text, Math.max(0, room));
+  const words = sliceWellFormedOf(text, room);
   return [
     `${label}: ${path}`,
     ...(words ? [words] : []),
@@ -86,7 +86,7 @@ export async function messageFilesForAgent(
     return [];
   }
   const found = readMessageById(r);
-  if (!found.found || found.event.deleted) {
+  if (!found.found || found.event.deleted === true) {
     return [];
   }
   const files = found.event.files ?? [];
@@ -94,7 +94,7 @@ export async function messageFilesForAgent(
   let left = Math.min(WORDS_MAX, room - FRAME * files.length);
   // One at a time: a mail's files share one download.
   for (const f of files) {
-    if (signal?.aborted || isFileDeleted(f.ref)) {
+    if (signal?.aborted === true || isFileDeleted(f.ref)) {
       continue;
     }
     const its = await fileLinesOf(f, withWords ? left : undefined, signal);
