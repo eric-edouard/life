@@ -10,7 +10,9 @@ import Sparkle
     static let phonePreviewLimit = 2000
 
     let started = Files.now
-    let root: URL
+    /// Read each time: it moves when Life's folder is encrypted while this Life runs.
+    var root: URL { fixedRoot ?? Files.root }
+    private let fixedRoot: URL?
     var status: UpdateStatus
     private(set) var issued: Int64 = 0
     /// The offer on screen is being looked up again, and Sparkle's own session for it is over or ending.
@@ -36,8 +38,8 @@ import Sparkle
     var onActiveChanged: ((Bool) -> Void)?
     private var lastReportedActive = false
 
-    init(root: URL = Files.root) {
-        self.root = root
+    init(root: URL? = nil) {
+        fixedRoot = root
         status = UpdateStatus(
             current: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
     }

@@ -49,21 +49,33 @@ import MacRecovery
     }
 
     private static func ask(_ problem: Problem, _ storage: LifeStorage) -> Answer {
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        let answer = show(problem, storage.hasSealedKey ? field : nil) { await attempt(storage) == nil }
+        guard answer == .alertFirstButtonReturn else { return .quit }
+        let typed = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        return typed.isEmpty ? .tryAgain : .useKey(typed)
+    }
+
+    /// Says that Life's files can't be opened while `isOver` goes on trying behind it. False when he quits instead.
+    internal static func keepTrying(until isOver: @escaping @Sendable () async -> Bool) -> Bool {
+        show(.notOpened, nil, until: isOver) != .alertSecondButtonReturn
+    }
+
+    private static func show(
+        _ problem: Problem, _ field: NSTextField?, until isOver: @escaping @Sendable () async -> Bool
+    ) -> NSApplication.ModalResponse {
         // What ends the alert when the disk answers late: nobody may be there to press a button.
         let retry = Task {
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(15)) } catch { return }
-                guard await attempt(storage) == nil else { continue }
+                guard await isOver() else { continue }
                 if !Task.isCancelled { endAlert() }
                 return
             }
         }
         // Never waited for: the disk may be what doesn't answer.
         defer { retry.cancel() }
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
-        guard show(problem, storage.hasSealedKey ? field : nil) == .alertFirstButtonReturn else { return .quit }
-        let typed = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        return typed.isEmpty ? .tryAgain : .useKey(typed)
+        return show(problem, field)
     }
 
     /// `stopModal` is looked at after the next event, and nobody may be there to make one.
@@ -82,7 +94,9 @@ import MacRecovery
         alert.informativeText =
             switch problem {
             case .noKey: "This Mac lost the key to them. Your recovery key opens them again."
-            case .notOpened: "They are safe on this Mac, and Life keeps trying. Your recovery key can open them too."
+            case .notOpened:
+                "They are safe on this Mac, and Life keeps trying."
+                    + (field == nil ? "" : " Your recovery key can open them too.")
             case .wrongKey: "That isn't the recovery key for these files. Check it and try again."
             }
         if let field {

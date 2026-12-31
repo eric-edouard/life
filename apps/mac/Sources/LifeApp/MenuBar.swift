@@ -32,7 +32,8 @@ struct MenuBar: View {
 
     private var lockedContent: some View {
         VStack(alignment: .leading, spacing: Brand.Spacing.none) {
-            Text("Opening Life’s files…").foregroundStyle(Brand.muted).menuRow()
+            Text(StorageState.shared.isConverting ? "Encrypting Life’s files…" : "Opening Life’s files…")
+                .foregroundStyle(Brand.muted).menuRow()
             Button("Quit Life", action: quit).buttonStyle(.plain).menuRow()
         }
         .padding(Brand.Spacing.compact)

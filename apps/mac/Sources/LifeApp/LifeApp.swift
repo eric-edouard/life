@@ -118,12 +118,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self, ask.showsLife else { return }
             if isRunning { showLife() } else { NSApp.activate() }
         }
-        guard !LifeStorage.live.isReady else {
+        guard !LifeStorage.live.isReady || StorageConverting.isDue else {
             run(origin, reopens: reopens)
             return
         }
+        StorageState.shared.isOpen = false
         Task {
-            guard await StorageOpening.open() else {
+            guard await StorageConverting.finish(), RunningLife.keepsLock(), await StorageOpening.open() else {
                 NSApp.terminate(nil)
                 return
             }
@@ -159,6 +160,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             helperLoop = Task { [weak self] in
                 while !Task.isCancelled {
                     await self?.helperMac.tick()
+                    await StorageConverting.reseal()
                     do { try await Task.sleep(for: .seconds(60)) } catch { return }
                 }
             }

@@ -150,6 +150,70 @@ public enum LifeProcesses {
         return false
     }
 
+    /// Every job of Life that launchd has loaded, those that run outside Life.app too.
+    public static func loadedJobs() -> [String] {
+        launchAgents(prefix: jobPrefix).map { $0.deletingPathExtension().lastPathComponent }
+            .filter { launchctl("print", "gui/\(getuid())/" + $0) == 0 }
+    }
+
+    /// Stops the jobs so that no restart starts them, then whatever still runs from Life.app. True once nothing is left.
+    public static func pause(_ jobs: [String]) -> Bool {
+        let domain = "gui/\(getuid())/"
+        for job in jobs {
+            _ = launchctl("disable", domain + job)
+            _ = launchctl("bootout", domain + job)
+        }
+        for _ in 0..<150 {
+            if jobs.allSatisfy({ launchctl("print", domain + $0) != 0 }) { return clear() == nil }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        return false
+    }
+
+    public static func resume(_ jobs: [String]) {
+        let domain = "gui/\(getuid())"
+        for job in jobs {
+            _ = launchctl("enable", domain + "/" + job)
+            _ = launchctl("bootstrap", domain, agents.appending(path: job + ".plist").path)
+        }
+    }
+
+    /// Whether an update could still move Life's files or bring an older app back.
+    public static func isUpdating() -> Bool {
+        let isUnsettled = access(Transaction.file.path, F_OK) == 0 && Transaction.active?.phase.terminal != true
+        return isUnsettled || isInstalling || !launchAgents(prefix: "app.life.mac.recovery.").isEmpty
+    }
+
+    /// Whether a program of this user has something under `folder` open, a terminal standing in it too. When `lsof` can't
+    /// say, it counts as yes.
+    public static func isInUse(_ folder: URL) -> Bool {
+        let process = Process()
+        process.executableURL = URL(filePath: "/usr/sbin/lsof")
+        process.arguments = ["-n", "-P", "-w", "-u", "\(getuid())", "-F", "pn"]
+        let out = Pipe()
+        process.standardOutput = out
+        process.standardError = FileHandle.nullDevice
+        do { try process.run() } catch {
+            HelperRead.log(error)
+            return true
+        }
+        let bytes = out.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return isInUse(folder, lsof: bytes, by: getpid())
+    }
+
+    /// `lsof -F pn`: a line `p<process>`, then a line `n<file>` for each it has open.
+    static func isInUse(_ folder: URL, lsof: Data, by own: Int32) -> Bool {
+        var process: Int32?
+        for line in lsof.split(separator: UInt8(ascii: "\n")) {
+            let value = String(bytes: line.dropFirst(), encoding: .utf8) ?? ""
+            if line.first == UInt8(ascii: "p") { process = Int32(value) }
+            let isUnder = value == folder.path || value.hasPrefix(folder.path + "/")
+            if line.first == UInt8(ascii: "n"), isUnder, process != own { return true }
+        }
+        return process == nil
+    }
+
     /// What of the old version would not end, by the reason the phone is told.
     public enum Leftover: String, Sendable {
         case job = "job_stuck"

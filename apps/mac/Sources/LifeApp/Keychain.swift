@@ -39,6 +39,14 @@ enum Keychain {
         return SecItemAdd(added as CFDictionary, nil) == errSecSuccess && storageKey(of: volume) == key
     }
 
+    static func forgetStorageKey(of volume: String) {
+        SecItemDelete(
+            [
+                kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: storageService,
+                kSecAttrAccount as String: volume,
+            ] as CFDictionary)
+    }
+
     static func read(_ name: String, service: String = service) -> String? {
         let q: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,

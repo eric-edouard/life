@@ -6,4 +6,6 @@ import Observation
 
     /// Whether anything of Life may be shown or started.
     internal var isOpen: Bool = true
+    /// Whether its files are being moved to an encrypted volume.
+    internal var isConverting: Bool = false
 }

@@ -5,7 +5,8 @@ import Security
 public enum RecoveryError: Error { case unsafe, watcher }
 
 public enum Files {
-    public static let root = LifeStorage.live.updates
+    /// Read each time: a conversion moves it while the app runs.
+    public static var root: URL { LifeStorage.live.updates }
     public static let app = URL(filePath: "/Applications/Life.app", directoryHint: .isDirectory)
     public static var now: Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
 
@@ -103,7 +104,7 @@ extension Health {
 }
 
 extension RefusedRelease {
-    public static let file = Files.root.appending(path: "refused.json")
+    public static var file: URL { Files.root.appending(path: "refused.json") }
 
     /// The release `current` may not be updated to from the phone.
     public static func target(for current: String, root: URL = Files.root) -> String? {
@@ -114,7 +115,7 @@ extension RefusedRelease {
 }
 
 extension Transaction {
-    public static let file = Files.root.appending(path: "transaction.json")
+    public static var file: URL { Files.root.appending(path: "transaction.json") }
     public static var active: Self? { Files.read(Self.self, file) }
 
     public var folder: URL { Files.root.appending(path: id.uuidString) }
