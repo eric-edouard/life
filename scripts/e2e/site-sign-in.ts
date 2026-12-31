@@ -95,12 +95,15 @@ const EMAIL_STEP = `<form method="post" action="/email"><input name="email" type
 const PASSWORD_STEP = `<form method="post" action="/pw"><input name="pw" type="password"><button>Go</button></form>`;
 // A signed-in page with a field whose name holds "code" but asks none (the 19 Dec 2026 audit): still signed in.
 const INVOICES = `<p>Invoices</p><form><input name="zipcode" type="text"></form>`;
+/** A bill the site keeps on a storage host's address, which nothing here ever reaches. */
+const STORED = "https://files.storage.example/march.pdf?signature=made-up";
 const SLOW_MS = 1500;
 const HUGE_BYTES = 11 * 1024 * 1024;
 const SERVER_ERROR = 500;
 const TEMPORARY_REDIRECT = 307;
 
 interface Site {
+  gets: string[];
   posts: string[];
   stop: () => void;
   url: string;
@@ -241,7 +244,7 @@ const getsOf = (
     // The signed-in task's pages: a bill with what he typed in its fields, its own file, a file and pages that go elsewhere.
     "/bills": (): Response =>
       page(
-        `<h1>Bills</h1><p>Bill total 42</p><input value="typed-secret"><textarea>typed-note</textarea><script>const hidden = "script-words";</script><a href="/bills/1.pdf">PDF<script>const inLink = "link-script";</script><textarea>link-typed</textarea><span style="display:none">link-hidden</span></a><a href="/hidden" style="display:none">hidden-link</a><a href="${elsewhere}/x">Away</a><script>const b = document.createElement("a"); b.href = URL.createObjectURL(new Blob(["x"])); b.textContent = "Blob"; document.body.append(b);</script>`
+        `<h1>Bills</h1><p>Bill total 42</p><input value="typed-secret"><textarea>typed-note</textarea><script>const hidden = "script-words";</script><a href="/bills/1.pdf">PDF<script>const inLink = "link-script";</script><textarea>link-typed</textarea><span style="display:none">link-hidden</span></a><a href="/hidden" style="display:none">hidden-link</a><a href="${elsewhere}/x">Away</a><a href="${STORED}">Stored</a><span style="opacity:0"><a href="${STORED}2">Clear</a></span><a href="${STORED}3" style="position:absolute;left:-999px">Off</a><a href="${STORED}4"></a><script>const b = document.createElement("a"); b.href = URL.createObjectURL(new Blob(["x"])); b.textContent = "Blob"; document.body.append(b);</script>`
       ),
     "/bills/1.pdf": (): Response =>
       new Response("%PDF-1.4 made up", {
@@ -251,6 +254,11 @@ const getsOf = (
     "/bills/away.pdf": (): Response =>
       new Response(undefined, {
         headers: { location: `${elsewhere}/bills/1.pdf` },
+        status: FOUND,
+      }),
+    "/bills/hop-away.pdf": (): Response =>
+      new Response(undefined, {
+        headers: { location: "/bills/away.pdf" },
         status: FOUND,
       }),
     "/bills/cors-away.pdf": (): Response =>
@@ -291,6 +299,7 @@ const getsOf = (
  * and `/bounce-form` try to send the browser, or the form, to `elsewhere` or plain http.
  */
 const serveSite = (tls: Tls, elsewhere = ""): Site => {
+  const gets: string[] = [];
   const posts: string[] = [];
   let isAskingCode = false;
   let port = 0;
@@ -306,6 +315,7 @@ const serveSite = (tls: Tls, elsewhere = ""): Site => {
           (await answers[pathname]?.(new URLSearchParams(body))) ?? page(LOGIN)
         );
       }
+      gets.push(pathname);
       if (pathname === "/login" || pathname === "/coded") {
         isAskingCode = pathname === "/coded";
       }
@@ -317,6 +327,7 @@ const serveSite = (tls: Tls, elsewhere = ""): Site => {
   });
   port = server.port ?? 0;
   return {
+    gets,
     posts,
     stop: (): void => {
       server.stop(true);
@@ -462,6 +473,9 @@ const proveTaskReads = async (tls: Tls): Promise<void> => {
   const corsAway = await failureOf(
     fetchOnSite(p, `${site.url}/bills/cors-away.pdf`)
   );
+  const hopAway = await failureOf(
+    fetchOnSite(p, `${site.url}/bills/hop-away.pdf`)
+  );
   const huge = await failureOf(fetchOnSite(p, `${site.url}/bills/huge`));
   const redirect = await failureOf(openOnSite(p, `${site.url}/away`));
   const http = await failureOf(openOnSite(p, `${site.url}/go-http`));
@@ -486,6 +500,9 @@ const proveTaskReads = async (tls: Tls): Promise<void> => {
   expectSame("the bill's links, its own site's only", bills.links, [
     { href: `${site.url}/bills/1.pdf`, text: "PDF" },
   ]);
+  expectSame("the links elsewhere he could see", bills.elsewhere, [
+    { href: STORED, text: "Stored" },
+  ]);
   expectSame(
     "its own file",
     [new TextDecoder().decode(pdf.bytes), pdf.type],
@@ -498,13 +515,11 @@ const proveTaskReads = async (tls: Tls): Promise<void> => {
   );
   expectSame("over 10 MiB", huge.includes("10 MiB"), true);
   expectSame(
-    "a file redirected elsewhere: not fetched; with CORS allowing it, refused as another site's",
-    [
-      away.includes("could not be fetched"),
-      corsAway === "the file is on another site",
-    ],
-    [true, true]
+    "a file redirected elsewhere: the browser never goes there, and Life refuses this computer's address",
+    [away, corsAway, hopAway].map((w) => w.includes("doesn't fetch from")),
+    [true, true, true]
   );
+  expectSame("no file asked elsewhere", elsewhere.gets, []);
   expectSame(
     "a page whose script wanders elsewhere: refused there, the browser kept for the site",
     [wanders.includes("refused"), after.includes("refused"), again.url],

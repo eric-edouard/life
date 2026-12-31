@@ -11,7 +11,20 @@ import {
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
 import { readOpenRequestForOwner } from "../open-requests/open-requests";
 import type { ProfileLease } from "../platform/browser-profiles";
-import { keptProfiles, readWithKept, signOutOfCard } from "./kept-sign-ins";
+import type { WorkerPage } from "./file-elsewhere";
+import {
+  fetchElsewhere,
+  forgetElsewhere,
+  isLinkElsewhere,
+  linkElsewhereOf,
+  nameElsewhere,
+} from "./file-elsewhere";
+import {
+  keptProfiles,
+  readKeptSite,
+  readWithKept,
+  signOutOfCard,
+} from "./kept-sign-ins";
 import type { OpRunner, SignInMatch } from "./one-password-op";
 import { defaultOpRunner, scrubOpText } from "./one-password-op";
 import type { OnePasswordStatus } from "./one-password-vault";
@@ -104,6 +117,7 @@ const closeSignInSession = async (
 ): Promise<void> => {
   const held = sessions.get(ref);
   sessions.delete(ref);
+  forgetElsewhere(ref);
   await held?.session.close();
   if (options.signOut === true) {
     landedAt.delete(ref);
@@ -554,7 +568,7 @@ const readSignedInSite = async ({
   open,
   ref,
   save,
-}: SiteRead): Promise<SavedFile | ShownPage> => {
+}: SiteRead): Promise<SavedFile | WorkerPage> => {
   if ([act, open, save].filter((v) => v !== undefined).length > 1) {
     throw notDone("at most one of open, save, or act.");
   }
@@ -568,6 +582,9 @@ const readSignedInSite = async ({
       "assignment" in check &&
       check.assignment !== undefined
     ) {
+      if (save !== undefined && isLinkElsewhere(save)) {
+        return await readKeptSite({ assignment: check.assignment, save });
+      }
       const target = open ?? save ?? landedAt.get(ref) ?? kept.origin;
       if (!isOnOrigin(target, kept.origin)) {
         throw notDone(`only pages of ${kept.origin} itself.`);
@@ -601,26 +618,42 @@ const readSignedInSite = async ({
         "this sign-in card is read-only: it does not allow acting on the site."
       );
     }
-    for (const target of [open, save]) {
+    const link =
+      save !== undefined && isLinkElsewhere(save)
+        ? linkElsewhereOf(ref, save).href
+        : undefined;
+    for (const target of [open, link === undefined ? save : undefined]) {
       if (target !== undefined && !isOnOrigin(target, page.origin)) {
         throw notDone(`only pages of ${page.origin} itself.`);
       }
     }
     return await onHeldPage(ref, held, async () => {
+      const shown = (now: ShownPage): WorkerPage =>
+        nameElsewhere(ref, { origin: page.origin }, now);
+      if (save === undefined) {
+        forgetElsewhere(ref);
+      }
       if (act !== undefined) {
-        return await actOnSite(page, act);
+        return shown(await actOnSite(page, act));
       }
       if (save !== undefined) {
-        const file = await keepFile(ref, await fetchOnSite(page, save));
+        const file = await keepFile(
+          ref,
+          link === undefined
+            ? await fetchOnSite(page, save)
+            : await fetchElsewhere(link)
+        );
         if (page.isClosed()) {
           await forgetSignInFiles(ref);
           throw notDone("the browser closed while saving.");
         }
         return file;
       }
-      return open === undefined
-        ? await readShown(page, check.interactive)
-        : await openOnSite(page, open, check.interactive);
+      return shown(
+        open === undefined
+          ? await readShown(page, check.interactive)
+          : await openOnSite(page, open, check.interactive)
+      );
     });
   } finally {
     using.delete(ref);

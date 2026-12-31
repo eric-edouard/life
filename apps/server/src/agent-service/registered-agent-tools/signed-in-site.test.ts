@@ -58,6 +58,7 @@ import {
 
 const PASSWORD = "synthetic-site-marker-5c1e";
 const SITE = "https://portal.example.com";
+const STORED = "https://files.storage.example/march.pdf?signature=made-up";
 const closed: string[] = [];
 const opened: string[] = [];
 const acted: unknown[] = [];
@@ -125,6 +126,22 @@ void mock.module("../../host/site-sign-in/site-browser", () => ({
   },
 }));
 
+/** The addresses Life fetched a file from, outside the site. */
+const fetchedElsewhere: string[] = [];
+const realElsewhere = {
+  ...(await import("../../host/site-sign-in/file-elsewhere")),
+};
+void mock.module("../../host/site-sign-in/file-elsewhere", () => ({
+  ...realElsewhere,
+  fetchElsewhere: (href: string): Promise<unknown> => {
+    fetchedElsewhere.push(href);
+    return Promise.resolve({
+      bytes: new TextEncoder().encode("%PDF elsewhere"),
+      type: "application/pdf",
+    });
+  },
+}));
+
 class MadeUpOffSite extends Error {}
 mock.module("../../host/site-sign-in/signed-in-page", () => ({
   actOnSite: (_p: unknown, act: unknown): Promise<unknown> => {
@@ -164,6 +181,9 @@ mock.module("../../host/site-sign-in/signed-in-page", () => ({
       ...(includeElements
         ? { elements: [{ label: "Pay", ref: "e1", tag: "button" }] }
         : {}),
+      ...(url.endsWith("/stored")
+        ? { elsewhere: [{ href: STORED, text: "March" }] }
+        : {}),
       links: [],
       text: "Invoice",
       title: "Bills",
@@ -198,6 +218,8 @@ const VIEWS = [
   "nine",
   "ten",
   "eleven",
+  "twelve",
+  "stored",
   "keeps",
   "again",
   "declines",
@@ -277,6 +299,15 @@ const turnOn = (s: AssignmentRow): Turn => ({
   agent_id: s.agent_id,
   assignment_id: s.id,
 });
+const Listed = z.object({
+  elsewhere: z.tuple([
+    z.strictObject({
+      host: z.literal("files.storage.example"),
+      save: z.string(),
+      text: z.literal("March"),
+    }),
+  ]),
+});
 const Saved = z.object({
   path: z.string(),
   size: z.number(),
@@ -355,6 +386,27 @@ describe("the worker's use of his signed-in site", () => {
     expect(readFileSync(saved.path, "utf8")).toBe("%PDF made up");
     expect(statSync(saved.path).mode % 0o1000).toBe(0o600);
     expect(JSON.stringify([read, page, saved])).not.toContain(PASSWORD);
+  });
+
+  test("saves a file its page links elsewhere, by the name it was given and until the page moves on", async () => {
+    const asked = await askedSignIn("twelve");
+    await signIn(asked.id);
+    const on = turnOn(asked.worker);
+    const {
+      elsewhere: [{ save }],
+    } = Listed.parse(await use(asked, on, { open: `${SITE}/stored` }));
+    const saved = Saved.parse(await use(asked, on, { save }));
+    expect(readFileSync(saved.path, "utf8")).toBe("%PDF elsewhere");
+    expect(fetchedElsewhere).toEqual([STORED]);
+    // Its address, even when guessed right, is still refused.
+    expect(await refusalOf(use(asked, on, { save: STORED }))).toContain(
+      `only pages of ${SITE}`
+    );
+    await use(asked, on, { open: `${SITE}/bills` });
+    expect(await refusalOf(use(asked, on, { save }))).toContain(
+      "not on the last page"
+    );
+    expect(fetchedElsewhere).toHaveLength(1);
   });
 
   test("another assignment of the same worker, a closed one, or read-only work is refused", async () => {
@@ -663,6 +715,33 @@ describe("a sign-in he chose to keep", () => {
     expect(
       await refusalOf(readKept(other, { open: `${SITE}/bills` }))
     ).toContain("Kept now: none");
+  });
+
+  test("a file its page links elsewhere is saved by name, until he signs out", async () => {
+    const asked = await askedSignIn("stored");
+    gatewaySees(asked.agentService);
+    await signIn(asked.id, true);
+    const {
+      elsewhere: [{ save }],
+    } = Listed.parse(
+      await use(asked, turnOn(asked.worker), { open: `${SITE}/stored` })
+    );
+    const read = { assignment: asked.worker.id, save };
+    const saved = Saved.parse(
+      await withMatters(VIEWS, () => readKeptSite(read))
+    );
+    expect(readFileSync(saved.path, "utf8")).toBe("%PDF elsewhere");
+    expect(
+      Saved.parse(await use(asked, turnOn(asked.worker), { save })).size
+    ).toBe(saved.size);
+    const before = fetchedElsewhere.length;
+    for (const { id } of await listRetainedSessions()) {
+      await revokeRetainedSession(id);
+    }
+    expect(
+      await refusalOf(withMatters(VIEWS, () => readKeptSite(read)))
+    ).toContain("no sign-in is kept");
+    expect(fetchedElsewhere).toHaveLength(before);
   });
 
   test("a sign-out during a read hands nothing over", async () => {

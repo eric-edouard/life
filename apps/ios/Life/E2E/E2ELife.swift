@@ -1005,8 +1005,11 @@ import SwiftUI
             case "submit_request_for_owner":
                 let scripted: E2EReplay.SubmitReply? = E2EReplay.nextSubmit()
                 let typed = arguments["typed"] as? [String: Any]
-                let channel = (typed?["draft"] as? [String: Any])?["channel"] as? String
-                log(["tool": tool, "outcome": scripted?.outcome ?? "blocked", "channel": channel ?? ""])
+                let draft = typed?["draft"] as? [String: Any]
+                log([
+                    "tool": tool, "outcome": scripted?.outcome ?? "blocked",
+                    "channel": draft?["channel"] as? String ?? "", "text": draft?["text"] as? String ?? "",
+                ])
                 guard let scripted else { return ended("Blocked in inert E2E mode.", isError: true) }
                 return ended(scripted.text, isError: scripted.isError)
             case "answer_request_for_owner":

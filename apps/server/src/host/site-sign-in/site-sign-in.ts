@@ -374,6 +374,7 @@ const signInOnSite = async ({
       origin,
       send: b.send,
       session: b.session,
+      watchRedirect: b.watchRedirect,
     };
     return { ...result, session: { close: b.close, enterCode, origin, page } };
   } catch (error: unknown) {
