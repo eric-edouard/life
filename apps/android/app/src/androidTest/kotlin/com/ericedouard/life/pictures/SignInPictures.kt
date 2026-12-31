@@ -78,7 +78,7 @@ class SignInPictures : Pictures() {
             vault(NO_VAULT)
         }) {
             scrollTo("Your Vault")
-        tap("Your Vault")
+            tap("Your Vault")
             see("Your saved logins and cards are gone")
         }
     }
@@ -91,7 +91,7 @@ class SignInPictures : Pictures() {
             scrollTo("Security")
             tap("Security")
             scrollTo("Your Vault")
-        tap("Your Vault")
+            tap("Your Vault")
             tap("Show logins")
             enterPin()
             see("ines@example.com")
@@ -127,6 +127,7 @@ class SignInPictures : Pictures() {
     }) {
         scrollTo("Your Vault")
         tap("Your Vault")
+        scrollTo("Connect")
         tap("Connect")
         see("Put the logins")
     }
