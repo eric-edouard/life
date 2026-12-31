@@ -72,6 +72,7 @@ export const voidedBy = (
     ...(l.kind === "answer-withdrawn" && l.removed ? { added: undefined } : {}),
     answer: undefined,
     partsDeleted: undefined,
+    schedule: undefined,
     send: undefined,
     sendStarted: undefined,
     voided: [
@@ -199,6 +200,7 @@ function withLine(
     return LATEST.has(l.kind) || !d[field]
       ? {
           ...(l.kind === "delivered" ? withDeliveryTimes(d, l) : d),
+          ...(l.kind === "withdrawn" ? { schedule: undefined } : {}),
           [field]: l,
         }
       : d;
@@ -212,7 +214,16 @@ function withLine(
             ...withRetiredTakeOver(d, l),
             answer: l,
             doneSeen: d.doneSeen?.state === "seen" ? d.doneSeen : undefined,
+            schedule: undefined,
           };
+    case "send-scheduled":
+      return d.answer || d.withdrawn
+        ? d
+        : { ...d, notSent: undefined, schedule: l };
+    case "send-unscheduled": {
+      const { schedule: _cleared, ...rest } = d;
+      return rest;
+    }
     case "done-seen":
       return withDoneSeen(d, l);
     case "send-failed":
@@ -538,6 +549,9 @@ export const stateOf = (
   }
   if (d.withdrawn) {
     return "withdrawn";
+  }
+  if (d.schedule) {
+    return "scheduled";
   }
   const delivery = deliveryOf(d, now);
   if (

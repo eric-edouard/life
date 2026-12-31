@@ -23,6 +23,7 @@ import {
   OWNER_REQUESTS_VERSION,
   PartsDeleted,
   Rated,
+  SendUnscheduled,
 } from "./submitted-request-events";
 import { actDueOf, actOutcomeOf, readAll } from "./submitted-request-state";
 
@@ -227,4 +228,31 @@ function withdrawAnswerInTurn(
     unsent: Boolean(unsent),
   });
   return line;
+}
+
+/** Cancels a scheduled send (`send-unscheduled`), reopening the draft. Refused once answered or no longer scheduled. */
+export function unscheduleSubmittedRequest(
+  id: string,
+  now = clock(),
+  onCommitted?: () => void
+) {
+  return inOwnerRequestsTurn(() => {
+    const d = readAll().get(id);
+    if (!d) {
+      throw notDone(`no request ${id}.`);
+    }
+    if (d.answer || d.withdrawn || !d.schedule) {
+      throw notDone(`${id} is not scheduled.`);
+    }
+    const line: z.infer<typeof SendUnscheduled> = {
+      at: now.toISOString(),
+      id,
+      kind: "send-unscheduled",
+      schemaVersion: OWNER_REQUESTS_VERSION,
+    };
+    appendJsonl(OWNER_REQUESTS, SendUnscheduled, [line]);
+    onCommitted?.();
+    log("requestForOwner.unscheduled", { id });
+    return line;
+  });
 }

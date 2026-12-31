@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { clock } from "../../core/clock";
+import { clock, DAY } from "../../core/clock";
 import { isOn } from "../../core/outputs";
 import { permissionsHelperPath } from "../../core/platform";
 import { isScreenOnPhone } from "../../core/settings";
@@ -185,6 +185,33 @@ function optionRulesProblemsOf(part: OptionsPart): string[] {
   ].filter((p): p is string => typeof p === "string" && p !== "");
 }
 
+/** Maximum horizon for `Ask.sendAt`: 365 days ahead. */
+const SEND_AT_MAX_DAYS = 365;
+
+/** What breaks a card's `sendAt` rules: only beside a draft, future, at most 365 days ahead, never with `replacesMessage` or `reviewFiles`. */
+function sendAtProblemOf(ask: z.infer<typeof Ask>, now: Date) {
+  if (ask.sendAt === undefined) {
+    return false;
+  }
+  if (ask.draft === undefined) {
+    return "`sendAt` goes only with a `draft`";
+  }
+  if (ask.draft.replacesMessage !== undefined) {
+    return "`sendAt` cannot be used with `replacesMessage`";
+  }
+  if (ask.reviewFiles !== undefined && ask.reviewFiles.length > 0) {
+    return "`sendAt` cannot be used with `reviewFiles`";
+  }
+  const ahead = Date.parse(ask.sendAt) - now.getTime();
+  if (!(ahead > 0)) {
+    return "`sendAt` must be in the future";
+  }
+  if (ahead > SEND_AT_MAX_DAYS * DAY) {
+    return `\`sendAt\` can be at most ${SEND_AT_MAX_DAYS} days ahead`;
+  }
+  return false;
+}
+
 /** Every break of the card's rules beyond its shape, in words the agent can fix, all at once (one refusal, one retry); none when nothing breaks. */
 export function requestSubmissionProblemsOf(
   ask: z.infer<typeof Ask>,
@@ -193,6 +220,7 @@ export function requestSubmissionProblemsOf(
   const silence = ask.options.find((o) => o.id === ask.onSilence);
   return [
     draftRulesProblemOf(ask),
+    sendAtProblemOf(ask, now),
     silenceProblemOf(ask, silence),
     lookProblemOf(ask, silence),
     optionNeedProblemOf(ask, silence, "adds", "event", "is added"),

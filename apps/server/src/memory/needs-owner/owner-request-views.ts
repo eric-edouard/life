@@ -115,6 +115,7 @@ export const ownerRequestsKeyOf = (
       d.draft ? draftVersionOf(d.draft) : "",
       d.handEditedAt ?? "",
       d.askAgainAt ?? "",
+      d.sendAt ?? "",
       d.reviewFiles?.map((f) => [
         f.id,
         f.sha256,

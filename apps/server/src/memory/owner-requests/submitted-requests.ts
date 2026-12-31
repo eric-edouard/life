@@ -115,6 +115,9 @@ function questionsNextTransitionOf(
     if (d.revision) {
       transitions.push(Date.parse(d.revision.at) + REVISION_WAIT);
     }
+    if (d.sendAt !== undefined && d.sendAt !== "") {
+      transitions.push(Date.parse(d.sendAt));
+    }
     for (const next of transitions) {
       if (next !== undefined && next > time) {
         until = Math.min(until, next);
@@ -466,6 +469,7 @@ export function readOpenSubmittedRequest(
   now: Date,
   {
     isHeldToo = false,
+    isScheduledToo = false,
     isWaitingToo = false,
     includeOwnerComposedMessages = false,
   } = {}
@@ -481,7 +485,8 @@ export function readOpenSubmittedRequest(
     !(
       d.state === "open" ||
       (isWaitingToo && d.state === "waiting") ||
-      (isHeldToo && d.state === "held")
+      (isHeldToo && d.state === "held") ||
+      (isScheduledToo && d.state === "scheduled")
     )
   ) {
     throw noLongerOpen(

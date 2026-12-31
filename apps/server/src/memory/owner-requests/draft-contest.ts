@@ -155,7 +155,7 @@ export function openCardsByChat(list: readonly SubmittedRequestForOwner[]) {
   const byChat = new Map<string, SubmittedRequestForOwner[]>();
   for (const d of list) {
     const key = chatKeyOf(d);
-    if (key && isPending(d)) {
+    if (key && (isPending(d) || d.state === "scheduled")) {
       byChat.set(key, [...(byChat.get(key) ?? []), d]);
     }
   }
@@ -545,7 +545,7 @@ function ownRevisedOf(list: SubmittedRequestForOwner[], id: string) {
   if (d.options.some((o) => o.verifiesOwner === true)) {
     throw notDone(`${id} is a Face ID check and cannot be revised.`);
   }
-  if (!(isPending(d) || d.state === "held")) {
+  if (!(isPending(d) || d.state === "held" || d.state === "scheduled")) {
     throw notDone(
       `${id} is ${d.state}, no longer open; ask a new card without \`revises\` if a message is still needed.`
     );

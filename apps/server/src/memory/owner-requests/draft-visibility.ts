@@ -13,6 +13,8 @@ import { isHiddenByDeletion } from "./submitted-request-state";
 export type DraftHiddenBy =
   /** Answered, withdrawn, lapsed or ended: nothing left to answer. */
   | { why: "not open" }
+  /** Approved and scheduled to send later (`send-scheduled`). */
+  | { why: "scheduled" }
   /** Waiting on another asker's card that holds its chat (`contests`). */
   | { why: "waiting" }
   /** Not read by the gate yet (an agent's card, within its first minutes): past them it shows, pushed or not. */
@@ -59,6 +61,8 @@ export function draftVisibilityOf(
   // A card the gate holds or sent back is not open either: its delivery below says which.
   if (d.state === "waiting") {
     hiddenBy.push({ why: "waiting" });
+  } else if (d.state === "scheduled") {
+    hiddenBy.push({ why: "scheduled" });
   } else if (
     d.state !== "open" &&
     d.state !== "held" &&
@@ -114,6 +118,7 @@ export const DRAFT_READERS = {
   /** What Life may bring up first when he opens the app (`host/life-thread/first-message.ts`): only a card his screens show now, never one he put off. */
   firstMessage: [
     "not open",
+    "scheduled",
     "waiting",
     "pending",
     "held",
@@ -122,10 +127,18 @@ export const DRAFT_READERS = {
     "deleted",
     "unsafe",
   ],
-  /** `read_matter`'s `requestsForOwner` (`matter-tools.ts`): a card the gate has not read yet shows; Later cards stay, with `laterUntil`. */
+  /** `read_matter`'s `requestsForOwner` (`matter-tools.ts`): a card the gate has not read yet shows; Later and scheduled cards stay. */
   readMatter: ["not open", "waiting", "held", "sent back", "deleted", "unsafe"],
   /** A matter's row in his list (`openAgentQuestions` → `nextStepNow`, "waits on his answer"): what its page shows, so a row never says he owes a card its page doesn't have. */
-  matterRow: ["not open", "waiting", "held", "sent back", "deleted", "unsafe"],
+  matterRow: [
+    "not open",
+    "scheduled",
+    "waiting",
+    "held",
+    "sent back",
+    "deleted",
+    "unsafe",
+  ],
   /**
    * The open requests (`readOpenRequests`: the badge, the status's `left`, the nightly, the thread's open asks): what he owes an
    * answer, so a card he put off stays, with when it comes back, and one the gate has not read yet counts (its asker
@@ -133,6 +146,7 @@ export const DRAFT_READERS = {
    */
   openRequests: [
     "not open",
+    "scheduled",
     "waiting",
     "held",
     "sent back",
@@ -146,6 +160,7 @@ export const DRAFT_READERS = {
    */
   push: [
     "not open",
+    "scheduled",
     "waiting",
     "pending",
     "held",
