@@ -829,7 +829,7 @@ const isUsingClaudeSdk = (text: string) =>
 // scripts/packaging/rehearse-mac-update.ts only re-runs itself with `[process.execPath, import.meta.path, next, builds]`.
 const KNOWN_SELF_RUN: Record<string, RegExp> = {
   "scripts/packaging/rehearse-mac-update.ts":
-    /\[\s*process\.execPath,\s*import\.meta\.path,\s*next,\s*builds\s*\]/g,
+    /\[\s*process\.execPath,\s*import\.meta\.path,\s*next,\s*builds,?\s*\]/g,
 };
 test("only Life's providers and voice start the model CLIs", async () => {
   const code = repoFiles(

@@ -15,7 +15,7 @@ import { realTime } from "../../apps/server/src/core/clock";
 import { sha256Hasher } from "../../apps/server/src/core/hash";
 import type { PairedPhone } from "../e2e/pair-fixture";
 import { pairPhone, readGateway } from "../e2e/pair-fixture";
-import { parseScriptArgs } from "../shared/script-cli";
+import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
 import {
   AGENTS,
   answerOf,
@@ -691,7 +691,12 @@ try {
 // The same runner then times the three plain updates, each on a Life installed afresh.
 if (mode === "never") {
   for (const next of ["plain", "busy", "stuck"]) {
-    const done = run([process.execPath, import.meta.path, next, builds]);
+    const done = execSyncResult([
+      process.execPath,
+      import.meta.path,
+      next,
+      builds,
+    ]);
     if (done.stdout) {
       process.stdout.write(done.stdout);
     }

@@ -57,7 +57,7 @@ const KNOWN_BUN_CHILDREN: Record<string, RegExp> = {
   "apps/server/src/agent-service/runtimes/send-guard-env.ts":
     /\[\s*process\.execPath,\s*script\s*\]/g,
   "scripts/packaging/rehearse-mac-update.ts":
-    /\[\s*process\.execPath,\s*import\.meta\.path,\s*next,\s*builds\s*\]/g,
+    /\[\s*process\.execPath,\s*import\.meta\.path,\s*next,\s*builds,?\s*\]/g,
   "scripts/release/install-phone-ota.ts":
     /\[\s*process\.execPath,\s*"run",\s*scriptPath\s*\]/g,
 };
