@@ -114,6 +114,7 @@ import { clippedLineOf, driverOfAssignment } from "../agents/agent-work";
 import type { Caller } from "../connector/tool-call";
 import { isOwnersApp } from "../connector/tool-call";
 import { turnedOffSetupOf } from "../integrations/integrations";
+import { hasLiveVoice } from "../live-voice/setup";
 import type {
   HiddenVisibilityNow,
   RequestVisibilityTarget,
@@ -132,7 +133,6 @@ import {
 } from "../open-requests/open-requests";
 import { withRequestChatFiles } from "../open-requests/owner-request-chat-files";
 import { cardPushLevelsNow } from "../owner-requests/owner-request-push";
-import { hasLiveVoicePlugin } from "../settings/settings-gate";
 import type { ClosedCardReads } from "./life-thread-items";
 import { closedCardOf, endedMoveItemsOf } from "./life-thread-items";
 import { withPeopleLinked } from "./link-people";
@@ -347,7 +347,7 @@ function wireThreadEntryOf(
       ? {}
       : { voiceExchange: { heard: e.heardByVoice } }),
     spoken: isHisPhone === true ? e.spoken : undefined,
-    ...(startsLiveVoiceOfStored(e.acts) && hasLiveVoicePlugin()
+    ...(startsLiveVoiceOfStored(e.acts) && hasLiveVoice()
       ? { startsLiveVoice: true }
       : {}),
     ...(wakeStart !== undefined ? { wakeStart } : {}),

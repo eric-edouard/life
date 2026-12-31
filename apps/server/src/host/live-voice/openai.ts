@@ -1,7 +1,8 @@
 // Privacy: with a key of his and a live voice conversation he starts (or a voice sample he plays), sends microphone
 // audio, the voice prompt, the last exchanges with Life, what lands in the Life chat meanwhile, the names a name said
 // aloud sounds like and Life's answers to api.openai.com. Off: remove the key or pick another voice in Settings.
-import type { ListedVoice, LiveVoiceSessionParams } from "./contract";
+import type { LiveVoiceVoice } from "../../wire/live-voice";
+import type { LiveVoiceChoices, LiveVoiceSessionParams } from "./contract";
 import {
   countOf,
   isRecord,
@@ -13,10 +14,21 @@ import {
 const MODEL = "gpt-realtime-2.1";
 const TRANSCRIBE_MODEL = "gpt-4o-mini-transcribe";
 const WS_BASE = "wss://api.openai.com";
+
+/** Asks for the model alone: whether the key is taken. */
+export const OPENAI_KEY_CHECK = (key: string) => ({
+  headers: { Authorization: `Bearer ${key}` },
+  url: `https://api.openai.com/v1/models/${MODEL}`,
+});
+
 const MAX_CALLS = 32;
 const MAX_TRANSCRIPTS = 16;
 
-const TRANSCRIPT_LANGUAGES: Record<string, string> = {
+const TRANSCRIPT_LANGUAGES: Record<
+  LiveVoiceChoices["language"],
+  string | undefined
+> = {
+  Automatic: undefined,
   Arabic: "ar",
   Dutch: "nl",
   "English (UK)": "en",
@@ -39,7 +51,7 @@ const TRANSCRIPT_LANGUAGES: Record<string, string> = {
 };
 
 /** OpenAI names no genders: these are how each voice sounds, judged from its own samples. */
-export const OPENAI_VOICES: readonly ListedVoice[] = [
+export const OPENAI_VOICES: readonly LiveVoiceVoice[] = [
   {
     detail: "Natural and expressive (recommended)",
     gender: "female",
@@ -280,17 +292,14 @@ export class OpenAILiveSession extends LiveVoiceSession {
     return this.isModelSpeaking || this.isResponding;
   }
 
-  hear(pcm: string): void {
-    if (this.closed) return;
+  protected sendSound(pcm: string): void {
     const { lastSample, pcm24kBase64 } = upsample16kTo24k(pcm, this.lastSample);
     this.lastSample = lastSample;
     if (pcm24kBase64.length === 0) return;
     this.send({ audio: pcm24kBase64, type: "input_audio_buffer.append" });
   }
 
-  read(text: string): void {
-    if (this.closed) return;
-    this.noteTyped(text);
+  protected sendTyped(text: string): void {
     this.committedItemId = undefined;
     this.heardItemId = undefined;
     this.addText(text);
@@ -361,6 +370,7 @@ export class OpenAILiveSession extends LiveVoiceSession {
         return;
       }
       case "conversation.item.input_audio_transcription.completed": {
+        this.tellUsage(TRANSCRIBE_MODEL, message.usage);
         const words = textOf(message.transcript).trim();
         if (words.length > 0) this.heardWhole(itemId, words);
         return;
@@ -503,7 +513,7 @@ export class OpenAILiveSession extends LiveVoiceSession {
   }
 
   private responseDone(response: Record<string, unknown>): void {
-    this.tellUsage(response.usage);
+    this.tellUsage(MODEL, response.usage);
     const isCompleted = (response.status ?? "completed") === "completed";
     const calls = this.calls.splice(0);
     const spoke = this.isModelSpeaking || this.currentSaid.trim().length > 0;
@@ -586,7 +596,7 @@ export class OpenAILiveSession extends LiveVoiceSession {
     await this.askLife(callId, late ?? heard, modelWords);
   }
 
-  private tellUsage(usage: unknown): void {
+  private tellUsage(model: string, usage: unknown): void {
     if (!isRecord(usage)) return;
     const input = isRecord(usage.input_token_details)
       ? usage.input_token_details
@@ -604,8 +614,12 @@ export class OpenAILiveSession extends LiveVoiceSession {
         audioOut: countOf(output.audio_tokens),
         cachedAudioIn: countOf(cached.audio_tokens),
         cachedTextIn: countOf(cached.text_tokens),
+        model: `openai:${model}`,
         textIn: countOf(input.text_tokens),
-        textOut: countOf(output.text_tokens),
+        // A transcription has text output alone, and no details of it.
+        textOut: isRecord(usage.output_token_details)
+          ? countOf(output.text_tokens)
+          : countOf(usage.output_tokens),
       },
     });
   }

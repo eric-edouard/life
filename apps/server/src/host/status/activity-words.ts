@@ -370,7 +370,6 @@ const WORD_OF_KIND: Record<LogKind, Word> = {
       ? `Described ${countWordsOf(line.described, "photo")}`
       : quietly("Looked for photos to describe"),
   "live-voice.context-read-error": upkeep("Could not read live voice context"),
-  "live-voice.end-notify-error": upkeep("Could not notify live voice end"),
   "live-voice.detached": upkeep(
     "Lost the connection of a live voice conversation"
   ),
@@ -386,6 +385,7 @@ const WORD_OF_KIND: Record<LogKind, Word> = {
   "live-voice.news-error": upkeep("Could not tell a voice what is new"),
   "live-voice.people-unread": upkeep("Could not look up a name for a voice"),
   "live-voice.session-error": upkeep("A live voice stopped on an error"),
+  "live-voice.spent": upkeep("Counted what a live voice conversation used"),
   "live-voice.start-failed": upkeep("Could not start live voice"),
   "plugins.event-error": upkeep("A plugin event failed"),
   "plugins.host-reply-error": upkeep("A plugin reply failed"),

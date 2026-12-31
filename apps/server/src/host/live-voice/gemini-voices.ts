@@ -1,10 +1,10 @@
 // Privacy: with a key of his, asks generativelanguage.googleapis.com for the list of Gemini voices, sending the key alone.
-import type { ListedVoice } from "./contract";
+import type { LiveVoiceVoice } from "../../wire/live-voice";
 import { isRecord } from "./session";
 
 const API_BASE = "https://generativelanguage.googleapis.com";
 
-const FALLBACK_VOICES: readonly ListedVoice[] = [
+const FALLBACK_VOICES: readonly LiveVoiceVoice[] = [
   { detail: "Breezy and light", id: "aoede", name: "Aoede" },
   { detail: "Bright and upbeat", id: "puck", name: "Puck" },
   { detail: "Informative and calm", id: "charon", name: "Charon" },
@@ -44,7 +44,7 @@ const PITCHES = ["high", "low", "medium"] as const;
  */
 export function listGeminiVoices(
   rawVoices: readonly RawGeminiVoice[]
-): ListedVoice[] {
+): LiveVoiceVoice[] {
   const seen = new Set<string>();
   return rawVoices.flatMap((item) => {
     const rawId = (item.id ?? item.name ?? "").replace(/^voices\//, "").trim();
@@ -110,7 +110,7 @@ export function voiceNameForGemini(voiceId: string): string {
 export async function fetchGeminiVoices(
   apiKey: string,
   apiBase = API_BASE
-): Promise<readonly ListedVoice[]> {
+): Promise<readonly LiveVoiceVoice[]> {
   if (apiKey.length === 0) return FALLBACK_VOICES;
   try {
     const rawVoices: RawGeminiVoice[] = [];

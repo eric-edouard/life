@@ -220,6 +220,16 @@ describe.each(PROVIDERS)("a %s conversation", (provider) => {
     ]);
   });
 
+  test("a provider that never answers gives up", async () => {
+    const live = opened(provider, {
+      answers: false,
+      timings: { setupTimeoutMs: 50 },
+    });
+    await expect(live.session.start()).rejects.toThrow("setup timed out");
+    await Bun.sleep(100);
+    expect(live.ended()).toEqual([]);
+  });
+
   test("a socket that closes ends it once, and one closed while opening never starts", async () => {
     const live = opened(provider);
     await live.session.start();

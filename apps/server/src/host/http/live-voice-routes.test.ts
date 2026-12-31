@@ -1,6 +1,5 @@
-import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { AuthInfo } from "@modelcontextprotocol/server";
@@ -12,16 +11,14 @@ import * as recentSleep from "../../memory/pages/recent-sleep";
 import * as situationReads from "../../memory/pages/situation-reads";
 import { nameable, readPeople } from "../../memory/people/read-people";
 import { dispatchPluginHostCall } from "../../plugins/host-rpc";
-import { isValidPcmBase64 } from "../../plugins/plugin-process";
-import { writePluginSetting } from "../../plugins/plugin-settings";
-import {
-  installPluginFromDir,
-  setPluginEnabled,
-} from "../../plugins/plugin-state";
-import { LiveVoiceEvent } from "../../wire/live-voice";
+import { isValidPcmBase64, LiveVoiceEvent } from "../../wire/live-voice";
 import type { LiveVoiceEvent as LiveVoiceEventType } from "../../wire/live-voice";
 import * as macLink from "../connector/mac-link";
 import * as lifeThread from "../life-thread/life-thread";
+import type {
+  LiveVoiceIO,
+  LiveVoiceSessionParams,
+} from "../live-voice/contract";
 import { isLiveVoiceRunning } from "../status/live-voice-running";
 import type { Admitted } from "./auth";
 import {
@@ -35,8 +32,6 @@ import { createLiveVoiceManager } from "./live-voice-conversation";
 import type { LiveVoiceDeps } from "./live-voice-conversation";
 import { liveVoiceRoutes } from "./live-voice-routes";
 
-const ACCENT = ["#", "8A", "B4", "F8"].join("");
-
 const PHONE = { phone: true };
 const MAC_APP = { macApp: true };
 const PCM_ONE_SAMPLE = Buffer.from([1, 0, 2, 0]).toString("base64");
@@ -49,187 +44,146 @@ const entryOf = (
   answeredAt: string | null = "2026-12-01T10:00:00.000Z"
 ) => ({ answer, answeredAt, id, kind: "entry" as const, words });
 
-const FAKE_PLUGIN_SCRIPT = `
-const readline = require("node:readline");
-const rl = readline.createInterface({ input: process.stdin });
-let mode = "normal";
-let settings = {};
-let nextReqId = 1;
-const pending = new Map();
+type Mode =
+  | "crash-on-hear"
+  | "normal"
+  | "raw-error"
+  | "refuses-to-start"
+  | "slow-start";
 
-function send(msg) {
-  process.stdout.write(JSON.stringify(msg) + "\\n");
+/** A provider whose voice does what the typed words say, and how he set it. */
+class FakeVoice {
+  isOn = true;
+  mode: Mode = "normal";
+  speed = 1;
+  /** The conversations opened with it, and whether each was closed. */
+  readonly opened: { isClosed: boolean }[] = [];
+
+  readonly deps: Pick<LiveVoiceDeps, "openSession" | "readVoice"> = {
+    openSession: (_provider, params) => this.open(params),
+    readVoice: () =>
+      this.isOn
+        ? {
+            apiKey: "test-key",
+            choices: {
+              language: "Automatic",
+              softTicks: true,
+              speed: "Normal",
+              voice: "marin",
+            },
+            provider: "openai",
+          }
+        : undefined,
+  };
+
+  private open({ greets, io }: LiveVoiceSessionParams) {
+    const { mode, speed } = this;
+    const state = { isClosed: false };
+    this.opened.push(state);
+    const said = (text: string) => {
+      io.report({ kind: "said", text });
+    };
+    return {
+      context: (text: string) => {
+        said(`NEWS:${text}`);
+      },
+      end: () => {
+        state.isClosed = true;
+      },
+      hear: () => {
+        if (mode === "crash-on-hear") {
+          io.report({ kind: "ended", reason: "failed" });
+          return;
+        }
+        io.report({ kind: "heard", text: "Heard audio" });
+        io.report({ kind: "sound", pcm: PCM_ONE_SAMPLE });
+      },
+      read: (text: string) => {
+        void answered(io, text).catch((error: unknown) => {
+          said(`ERR:${String(error)}`);
+        });
+      },
+      start: async () => {
+        if (mode === "slow-start") await Bun.sleep(400);
+        if (mode === "refuses-to-start") throw new Error("socket closed");
+        if (mode === "raw-error") {
+          throw new Error("wrong key test-key: secret internal trace");
+        }
+        if (greets) said("Hello!");
+        return { speed };
+      },
+    };
+  }
 }
 
-function callHost(method, params) {
-  const id = "p_" + (nextReqId++);
-  return new Promise((resolve, reject) => {
-    pending.set(id, { resolve, reject });
-    send({ jsonrpc: "2.0", id, method, params });
-  });
-}
-
-rl.on("line", async (line) => {
-  if (!line.trim()) return;
-  const msg = JSON.parse(line);
-  if (msg.id !== undefined && msg.method === undefined) {
-    const p = pending.get(msg.id);
-    if (p) {
-      pending.delete(msg.id);
-      if (msg.error) p.reject(new Error(msg.error.message));
-      else p.resolve(msg.result);
-    }
-    return;
-  }
-  if (msg.method === "initialize") {
-    settings = msg.params?.settings ?? {};
-    mode = settings.mode ?? "normal";
-    send({ jsonrpc: "2.0", id: msg.id, result: { id: msg.params.id, name: "Fake Voice" } });
-    return;
-  }
-  if (msg.method === "liveVoice.voices") {
-    send({
-      jsonrpc: "2.0",
-      id: msg.id,
-      result: { voices: [{ id: "aoede", name: "Aoede", detail: "Light" }] },
+async function answered(io: LiveVoiceIO, text: string): Promise<void> {
+  const said = (words: string) => {
+    io.report({ kind: "said", text: words });
+  };
+  const ask = async (words: string, reading?: string) => {
+    const answer = await io.askLife({
+      ...(reading === undefined ? {} : { reading }),
+      words,
     });
-    return;
-  }
-  if (msg.method === "liveVoice.sample") {
-    send({
-      jsonrpc: "2.0",
-      id: msg.id,
-      result: { pcm: ${JSON.stringify(PCM_ONE_SAMPLE)}, sampleRate: 24000 },
-    });
-    return;
-  }
-  if (msg.method === "liveVoice.start") {
-    if (mode === "hang") return;
-    if (mode === "slow-start") await new Promise((r) => setTimeout(r, 400));
-    if (mode === "crash-on-start") process.exit(1);
-    if (mode === "missing-key") {
-      send({ jsonrpc: "2.0", id: msg.id, error: { code: -32000, message: "PROVIDER_API_KEY is not set." } });
-      return;
-    }
-    if (mode === "raw-error") {
-      send({ jsonrpc: "2.0", id: msg.id, error: { code: -32000, message: "upstream 500 secret internal trace" } });
-      return;
-    }
-    const speed = typeof settings.speed === "number" ? settings.speed : 1.0;
-    send({ jsonrpc: "2.0", id: msg.id, result: { speed } });
-    if (msg.params?.greets) {
-      send({ jsonrpc: "2.0", method: "liveVoice.said", params: { conversation: msg.params.conversation, text: "Hello!" } });
-    }
-    return;
-  }
-  if (msg.method === "liveVoice.hear") {
-    if (mode === "crash-on-hear") process.exit(1);
-    send({ jsonrpc: "2.0", method: "liveVoice.heard", params: { conversation: msg.params.conversation, text: "Heard audio" } });
-    send({ jsonrpc: "2.0", method: "liveVoice.sound", params: { conversation: msg.params.conversation, pcm: ${JSON.stringify(PCM_ONE_SAMPLE)} } });
-    return;
-  }
-  if (msg.method === "liveVoice.context") {
-    send({ jsonrpc: "2.0", method: "liveVoice.said", params: { conversation: msg.params.conversation, text: "NEWS:" + msg.params.text } });
-    return;
-  }
-  if (msg.method === "liveVoice.read") {
-    const conv = msg.params.conversation;
-    const text = msg.params.text;
-    if (text === "LOSE_VOICE") {
-      send({ jsonrpc: "2.0", method: "liveVoice.ended", params: { conversation: conv, message: "Session expired.", reason: "failed" } });
-      return;
-    }
-    if (text === "GOODBYE") {
-      send({ jsonrpc: "2.0", method: "liveVoice.ended", params: { conversation: msg.params.conversation, reason: "goodbye" } });
-      return;
-    }
-    if (text === "ASK") {
-      try {
-        const res = await callHost("host.askLife", { conversation: conv, words: "Did Nora reply?" });
-        send({ jsonrpc: "2.0", method: "liveVoice.said", params: { conversation: conv, text: res.text ?? res.error ?? "" } });
-      } catch (err) {
-        send({ jsonrpc: "2.0", method: "liveVoice.said", params: { conversation: conv, text: "ERR:" + err.message } });
-      }
-      return;
-    }
-    if (text.startsWith("LOOK_UP ")) {
-      const [, conversation, name] = text.split(" ");
-      try {
-        const res = await callHost("host.lookUpName", { conversation, name });
-        send({ jsonrpc: "2.0", method: "liveVoice.said", params: { conversation: conv, text: res.names.join(", ") } });
-      } catch (err) {
-        send({ jsonrpc: "2.0", method: "liveVoice.said", params: { conversation: conv, text: "ERR:" + err.message } });
-      }
-      return;
-    }
-    if (text === "ASK_READING") {
-      await callHost("host.askLife", { conversation: conv, reading: "Did Nora reply?", words: "Ask Leif did Nora reply" });
-      return;
-    }
-    if (text === "EXCHANGES") {
-      const exchanged = (heard, said) => send({ jsonrpc: "2.0", method: "liveVoice.exchanged", params: { conversation: conv, heard, said } });
-      exchanged("Thanks", "");
-      for (let i = 0; i < 220; i += 1) exchanged("Thanks", "Any time.");
-      send({ jsonrpc: "2.0", method: "liveVoice.said", params: { conversation: conv, text: "done" } });
-      return;
-    }
-    if (text === "ASK_TWO") {
-      Promise.all([
-        callHost("host.askLife", { conversation: conv, words: "First question" }),
-        callHost("host.askLife", { conversation: conv, words: "Second question" }),
-      ]).then(([r1, r2]) => {
-        send({ jsonrpc: "2.0", method: "liveVoice.said", params: { conversation: conv, text: JSON.stringify([r1.text, r2.text]) } });
+    return answer.text ?? answer.error;
+  };
+  switch (text) {
+    case "LOSE_VOICE": {
+      io.report({
+        kind: "ended",
+        message: "Session expired.",
+        reason: "failed",
       });
       return;
     }
-    if (text === "BYE") {
-      send({ jsonrpc: "2.0", method: "liveVoice.ended", params: { conversation: conv, reason: "goodbye" } });
+    case "GOODBYE": {
+      io.report({ kind: "ended", reason: "goodbye" });
       return;
     }
-    if (text === "INTERRUPT") {
-      send({ jsonrpc: "2.0", method: "liveVoice.interrupted", params: { conversation: conv } });
+    case "SPENDS": {
+      const usage = {
+        audioIn: 100,
+        audioOut: 10,
+        cachedAudioIn: 0,
+        cachedTextIn: 5,
+        model: "openai:gpt-realtime-2.1",
+        textIn: 20,
+        textOut: 1,
+      };
+      io.report({ kind: "usage", usage });
+      io.report({ kind: "usage", usage });
       return;
     }
-    send({ jsonrpc: "2.0", method: "liveVoice.said", params: { conversation: conv, text: "Echo: " + text } });
-    return;
+    case "ASK": {
+      said(String(await ask("Did Nora reply?")));
+      return;
+    }
+    case "ASK_READING": {
+      await ask("Ask Leif did Nora reply", "Did Nora reply?");
+      return;
+    }
+    case "ASK_TWO": {
+      said(
+        JSON.stringify(
+          await Promise.all([ask("First question"), ask("Second question")])
+        )
+      );
+      return;
+    }
+    case "EXCHANGES": {
+      io.report({ heard: "Thanks", kind: "exchanged", said: "" });
+      for (let i = 0; i < 220; i += 1) {
+        io.report({ heard: "Thanks", kind: "exchanged", said: "Any time." });
+      }
+      said("done");
+      return;
+    }
+    default: {
+      if (text.startsWith("LOOK_UP ")) {
+        said(JSON.stringify(await io.lookUpName(text.slice(8))));
+      } else said(`Echo: ${text}`);
+    }
   }
-  if (msg.method === "liveVoice.end") {
-    return;
-  }
-});
-`;
-
-const tempDirs: string[] = [];
-function makeTempDir(prefix = "life-lv-route-"): string {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
-  tempDirs.push(dir);
-  return dir;
-}
-
-function installFakeVoicePlugin(
-  pluginsDir: string,
-  enabled = true,
-  id = "fake-voice"
-) {
-  const src = makeTempDir("life-lv-src-");
-  writeFileSync(
-    join(src, "plugin.json"),
-    JSON.stringify({
-      appearance: { accent: ACCENT, symbol: "wave" },
-      capabilities: ["live_voice"],
-      command: ["bun", "plugin.mjs"],
-      description: "Fake live voice plugin.",
-      id,
-      name: "Fake Voice",
-      settings: [
-        { default: "normal", key: "mode", label: "Mode", type: "string" },
-        { default: 1, key: "speed", label: "Speed", type: "number" },
-        { default: "aoede", key: "voice", label: "Voice", type: "voice" },
-      ],
-    })
-  );
-  writeFileSync(join(src, "plugin.mjs"), FAKE_PLUGIN_SCRIPT);
-  return installPluginFromDir(src, { dir: pluginsDir, enabled });
 }
 
 function makeApp(
@@ -305,21 +259,12 @@ beforeEach(() => {
   link.mockReturnValue(true);
 });
 
-afterEach(() => {
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop();
-    if (dir !== undefined) rmSync(dir, { force: true, recursive: true });
-  }
-});
-
 describe("live-voice routes and conversation manager", () => {
   test("refuses non-owner apps, agents, and calls outside the Mac link; allows phone and Mac app", async () => {
-    const pluginsDir = makeTempDir();
-    const dataRoot = makeTempDir();
-    installFakeVoicePlugin(pluginsDir, true);
+    const voice = new FakeVoice();
 
     const checkAll = async (extra: Record<string, unknown>) => {
-      const { app } = makeApp({ dataRoot, pluginsDir }, extra);
+      const { app } = makeApp(voice.deps, extra);
       const responses = await Promise.all([
         app.request("/live-voice"),
         app.request("/live-voice/conversation"),
@@ -357,20 +302,20 @@ describe("live-voice routes and conversation manager", () => {
     ]);
 
     link.mockReturnValue(true);
-    const { app: macApp } = makeApp({ dataRoot, pluginsDir }, MAC_APP);
+    const { app: macApp } = makeApp(voice.deps, MAC_APP);
     const infoRes = await macApp.request("/live-voice");
     expect(infoRes.status).toBe(200);
     expect(await infoRes.json()).toEqual({
-      appearance: { accent: ACCENT, symbol: "wave" },
-      id: "fake-voice",
-      name: "Fake Voice",
+      appearance: { accent: "#0285FF", symbol: "wave" },
+      id: "openai",
+      name: "ChatGPT Live",
     });
   });
 
-  test("returns 204/409/ended-off when no plugin is installed or enabled, and refuses host.askLife outside a conversation", async () => {
-    const pluginsDir = makeTempDir();
-    const dataRoot = makeTempDir();
-    const { app } = makeApp({ dataRoot, pluginsDir }, PHONE);
+  test("returns 204/409/ended-off when live voice is off, and a plugin still can't ask Life through it", async () => {
+    const voice = new FakeVoice();
+    voice.isOn = false;
+    const { app } = makeApp(voice.deps, PHONE);
 
     expect((await app.request("/live-voice")).status).toBe(204);
     expect((await app.request("/live-voice/voices")).status).toBe(409);
@@ -385,7 +330,7 @@ describe("live-voice routes and conversation manager", () => {
     expect(events).toEqual([
       {
         kind: "ended",
-        message: "Live voice plugin is not enabled.",
+        message: "Live voice is turned off.",
         reason: "off",
       },
     ]);
@@ -441,10 +386,8 @@ describe("live-voice routes and conversation manager", () => {
     }
   });
 
-  test("streams conversation, handles input deduplication, host.askLife steps, voices, sample WAV, and end", async () => {
-    const pluginsDir = makeTempDir();
-    const dataRoot = makeTempDir();
-    installFakeVoicePlugin(pluginsDir, true);
+  test("streams conversation, handles input deduplication, a question's steps, voices, and end", async () => {
+    const voice = new FakeVoice();
 
     const askedInputs: unknown[] = [];
     const lookedUp: string[] = [];
@@ -464,22 +407,17 @@ describe("live-voice routes and conversation manager", () => {
           text: "Nora said yes to dinner.",
         });
       },
-      dataRoot,
-      pluginsDir,
+      ...voice.deps,
     });
 
-    // Voices and WAV sample.
+    // Its voices.
     const voicesRes = await app.request("/live-voice/voices");
     expect(voicesRes.status).toBe(200);
-    expect(await voicesRes.json()).toEqual({
-      voices: [{ detail: "Light", id: "aoede", name: "Aoede" }],
+    expect(await voicesRes.json()).toMatchObject({
+      voices: expect.arrayContaining([
+        expect.objectContaining({ id: "marin", name: "Marin" }),
+      ]),
     });
-    const sampleRes = await app.request("/live-voice/voices/aoede/sample");
-    expect(sampleRes.status).toBe(200);
-    expect(sampleRes.headers.get("content-type")).toBe("audio/wav");
-    const wavBytes = new Uint8Array(await sampleRes.arrayBuffer());
-    expect(Buffer.from(wavBytes.slice(0, 4)).toString("ascii")).toBe("RIFF");
-    expect(Buffer.from(wavBytes.slice(8, 12)).toString("ascii")).toBe("WAVE");
 
     // Start conversation with greets=1.
     const convRes = await app.request("/live-voice/conversation?greets=1");
@@ -542,7 +480,7 @@ describe("live-voice routes and conversation manager", () => {
     });
     expect(badPcm.status).toBe(400);
 
-    // Trigger host.askLife via text input.
+    // The voice asks Life.
     const inAsk = await app.request("/live-voice/input", {
       body: JSON.stringify({ conversation: convId, n: 2, text: "ASK" }),
       method: "POST",
@@ -571,7 +509,7 @@ describe("live-voice routes and conversation manager", () => {
       },
     ]);
 
-    // A name is looked up inside its own conversation alone, and never counts as an ask.
+    // A name is looked up inside the conversation, and never counts as an ask.
     const lookUp = async (n: number, text: string) => {
       await app.request("/live-voice/input", {
         body: JSON.stringify({ conversation: convId, n, text }),
@@ -579,13 +517,14 @@ describe("live-voice routes and conversation manager", () => {
       });
       return await nextEvent();
     };
-    expect(await lookUp(3, `LOOK_UP ${convId} Norah`)).toEqual({
+    expect(await lookUp(3, "LOOK_UP Norah")).toEqual({
       kind: "said",
-      text: "Nora Lind",
+      text: '{"names":["Nora Lind"]}',
     });
-    expect(JSON.stringify(await lookUp(4, "LOOK_UP lv_other Norah"))).toContain(
-      "only inside its own open conversation"
-    );
+    expect(await lookUp(4, `LOOK_UP ${"a".repeat(101)}`)).toEqual({
+      kind: "said",
+      text: '{"error":"Say one name."}',
+    });
     expect(lookedUp).toEqual(["Norah"]);
     expect(askedInputs).toHaveLength(1);
 
@@ -604,84 +543,44 @@ describe("live-voice routes and conversation manager", () => {
     expect(afterEnd.status).toBe(409);
   });
 
-  test("crash, hang, setting change during conversation, and plugin disable each behave as specified", async () => {
-    const pluginsDir = makeTempDir();
-    const dataRoot = makeTempDir();
-    const installed = installFakeVoicePlugin(pluginsDir, true);
-    const fields = installed.settings ?? [];
-
-    // 1. Hang on start times out and frees the slot.
-    writePluginSetting("fake-voice", fields, "mode", "hang", dataRoot);
-    const { app: hangApp } = makeApp({
-      aliveMs: 100,
-      checkMs: 50,
-      dataRoot,
-      noInputMs: 500,
-      pluginsDir,
-      startTimeoutMs: 250,
-    });
-    const hangRes = await hangApp.request("/live-voice/conversation");
-    const hangEvents = await readNdjsonEvents(hangRes, (e) =>
-      e.some((x) => x.kind === "ended")
+  test("a voice that can't start frees its place; a new setting waits for the next conversation; off ends the one that runs", async () => {
+    const voice = new FakeVoice();
+    const { app } = makeApp({ ...voice.deps, checkMs: 50 });
+    voice.mode = "refuses-to-start";
+    const failed = await readNdjsonEvents(
+      await app.request("/live-voice/conversation"),
+      (e) => e.some((x) => x.kind === "ended")
     );
-    expect(hangEvents.at(-1)?.kind).toBe("ended");
+    expect(failed.at(-1)?.kind).toBe("ended");
+    expect(voice.opened).toEqual([{ isClosed: true }]);
 
-    // 2. Crash on start frees the slot (use default startTimeoutMs so CI load never flakes step 3).
-    const { app } = makeApp({
-      aliveMs: 100,
-      checkMs: 50,
-      dataRoot,
-      noInputMs: 500,
-      pluginsDir,
-    });
-    writePluginSetting(
-      "fake-voice",
-      fields,
-      "mode",
-      "crash-on-start",
-      dataRoot
-    );
-    const crashRes = await app.request("/live-voice/conversation");
-    const crashEvents = await readNdjsonEvents(crashRes, (e) =>
-      e.some((x) => x.kind === "ended")
-    );
-    expect(crashEvents.at(-1)?.kind).toBe("ended");
-
-    // 3. Normal start -> setting changed mid-conversation keeps it running, next conversation sees new speed.
-    writePluginSetting("fake-voice", fields, "mode", "normal", dataRoot);
-    writePluginSetting("fake-voice", fields, "speed", 1, dataRoot);
-    const res1 = await app.request("/live-voice/conversation");
-    const ev1 = await readNdjsonEvents(res1, (e) =>
-      e.some((x) => x.kind === "ready")
-    );
-    const ready1 = ev1.find((e) => e.kind === "ready");
-    expect(ready1?.kind === "ready" && ready1.speed).toBe(1);
-    if (ready1?.kind !== "ready") throw new Error("expected ready");
-
-    // Change speed mid-conversation: still accepts input!
-    writePluginSetting("fake-voice", fields, "speed", 1.3, dataRoot);
-    const aliveInput = await app.request("/live-voice/input", {
-      body: JSON.stringify({ conversation: ready1.conversation, n: 1 }),
+    voice.mode = "normal";
+    const readyOf = async (res: Response) => {
+      const ready = (
+        await readNdjsonEvents(res, (e) => e.some((x) => x.kind === "ready"))
+      ).find((e) => e.kind === "ready");
+      if (ready?.kind !== "ready") throw new Error("expected ready");
+      return ready;
+    };
+    const first = await readyOf(await app.request("/live-voice/conversation"));
+    expect(first.speed).toBe(1);
+    voice.speed = 1.3;
+    const still = await app.request("/live-voice/input", {
+      body: JSON.stringify({ conversation: first.conversation, n: 1 }),
       method: "POST",
     });
-    expect(aliveInput.status).toBe(200);
+    expect(still.status).toBe(200);
 
-    // Opening a second conversation replaces the first and picks up speed 1.3.
-    const res2 = await app.request("/live-voice/conversation");
-    const ev2 = await readNdjsonEvents(res2, (e) =>
-      e.some((x) => x.kind === "ready")
-    );
-    const ready2 = ev2.find((e) => e.kind === "ready");
-    expect(ready2?.kind === "ready" && ready2.speed).toBe(1.3);
+    const res = await app.request("/live-voice/conversation");
+    expect((await readyOf(res)).speed).toBe(1.3);
+    expect(voice.opened.map((o) => o.isClosed)).toEqual([true, true, false]);
 
-    // Disabling the plugin ends the running conversation with reason "off".
-    await setPluginEnabled("fake-voice", false, pluginsDir);
-    const endEvents = await readNdjsonEvents(res2, (e) =>
+    voice.isOn = false;
+    const ended = await readNdjsonEvents(res, (e) =>
       e.some((x) => x.kind === "ended")
     );
-    expect(
-      endEvents.some((e) => e.kind === "ended" && e.reason === "off")
-    ).toBe(true);
+    expect(ended.at(-1)).toEqual({ kind: "ended", reason: "off" });
+    expect(voice.opened.at(-1)).toEqual({ isClosed: true });
   });
 
   test("speechWordsOf strips life blocks, converts Markdown links to plain words, and appends open draft note", () => {
@@ -715,11 +614,8 @@ describe("live-voice routes and conversation manager", () => {
     );
   });
 
-  test("overlapping live asks, fixed start errors, readContext failure cleanup, and dead process never respawns on notify", async () => {
-    const pluginsDir = makeTempDir();
-    const dataRoot = makeTempDir();
-    const installed = installFakeVoicePlugin(pluginsDir, true);
-    const fields = installed.settings ?? [];
+  test("overlapping live asks, start errors with no word of the provider's or its key, a context that can't be read, and a dead voice that never comes back on input", async () => {
+    const voice = new FakeVoice();
 
     // 1. Overlapping live asks: one with no words of its own names the ask holding the answer.
     let callCount = 0;
@@ -748,8 +644,7 @@ describe("live-voice routes and conversation manager", () => {
           text: "",
         };
       },
-      dataRoot,
-      pluginsDir,
+      ...voice.deps,
     });
     const convRes = await overlapApp.request("/live-voice/conversation");
     const firstBatch = await readNdjsonEvents(convRes, (e) =>
@@ -779,22 +674,10 @@ describe("live-voice routes and conversation manager", () => {
       method: "POST",
     });
 
-    // 2. Missing provider key maps to exact user-facing message.
-    writePluginSetting("fake-voice", fields, "mode", "missing-key", dataRoot);
-    const { app: keyApp } = makeApp({ dataRoot, pluginsDir });
-    const keyRes = await keyApp.request("/live-voice/conversation");
-    const keyEvents = await readNdjsonEvents(keyRes, (e) =>
-      e.some((x) => x.kind === "ended")
-    );
-    expect(keyEvents.at(-1)).toEqual({
-      kind: "ended",
-      message: "This plugin needs its API key.",
-      reason: "failed",
-    });
-
-    // 3. Raw provider errors never leak raw text.
-    writePluginSetting("fake-voice", fields, "mode", "raw-error", dataRoot);
-    const { app: rawApp } = makeApp({ dataRoot, pluginsDir });
+    // 2. A provider's own words reach neither him nor, with his key in them, the log.
+    voice.mode = "raw-error";
+    const { app: rawApp } = makeApp(voice.deps);
+    const lines = spyOn(logs, "log");
     const rawRes = await rawApp.request("/live-voice/conversation");
     const rawEvents = await readNdjsonEvents(rawRes, (e) =>
       e.some((x) => x.kind === "ended")
@@ -805,11 +688,15 @@ describe("live-voice routes and conversation manager", () => {
       reason: "failed",
     });
 
-    // 4. readContext rejection closes the spawned process cleanly and ends conversation.
-    writePluginSetting("fake-voice", fields, "mode", "normal", dataRoot);
+    const logged = JSON.stringify(lines.mock.calls);
+    lines.mockRestore();
+    expect(logged).toContain("live-voice.start-failed");
+    expect(logged).not.toContain("test-key");
+
+    // 3. His recent chat can't be read: no voice is opened without it.
+    voice.mode = "normal";
     const { app: ctxFailApp } = makeApp({
-      dataRoot,
-      pluginsDir,
+      ...voice.deps,
       readContext: () => Promise.reject(new Error("boom")),
     });
     const ctxRes = await ctxFailApp.request("/live-voice/conversation");
@@ -822,9 +709,9 @@ describe("live-voice routes and conversation manager", () => {
       reason: "failed",
     });
 
-    // 5. Dead conversation process ends conversation on crash-on-hear and never respawns on subsequent input.
-    writePluginSetting("fake-voice", fields, "mode", "crash-on-hear", dataRoot);
-    const { app: crashHearApp } = makeApp({ dataRoot, pluginsDir });
+    // 4. A voice that dies on what it hears ends, and input never opens another.
+    voice.mode = "crash-on-hear";
+    const { app: crashHearApp } = makeApp(voice.deps);
     const crashRes = await crashHearApp.request("/live-voice/conversation");
     const crashReady = (
       await readNdjsonEvents(crashRes, (e) => e.some((x) => x.kind === "ready"))
@@ -945,10 +832,8 @@ describe("live-voice routes and conversation manager", () => {
     expect(reads).toBe(4);
   });
 
-  test("a question carries the voice's reading and his latest screen; what the voice answered by itself is kept, bounded; news reach the plugin", async () => {
-    const pluginsDir = makeTempDir();
-    const dataRoot = makeTempDir();
-    installFakeVoicePlugin(pluginsDir, true);
+  test("a question carries the voice's reading and his latest screen; what the voice answered by itself is kept, bounded; news reach the voice", async () => {
+    const voice = new FakeVoice();
     const asked: unknown[] = [];
     const kept: unknown[] = [];
     let news: string | undefined = "Answered: The report is ready.";
@@ -963,13 +848,12 @@ describe("live-voice routes and conversation manager", () => {
           text: "Yes.",
         });
       },
-      dataRoot,
+      ...voice.deps,
       keepExchange: (exchange) => {
         kept.push(exchange);
         return Promise.reject(new Error("the agent service is off"));
       },
       newsMs: 20,
-      pluginsDir,
       readNews: () => () => {
         const now = news;
         news = undefined;
@@ -1027,15 +911,13 @@ describe("live-voice routes and conversation manager", () => {
     expect(await status({ conversation, screen })).toBe(409);
   });
 
-  test("a plugin switched off, or a client unpaired, while it starts never gets a conversation", async () => {
-    const pluginsDir = makeTempDir();
-    const dataRoot = makeTempDir();
-    const { settings = [] } = installFakeVoicePlugin(pluginsDir, true);
-    writePluginSetting("fake-voice", settings, "mode", "slow-start", dataRoot);
+  test("a voice switched off, or a client unpaired, while it starts never gets a conversation", async () => {
+    const voice = new FakeVoice();
+    voice.mode = "slow-start";
     const hasEnded = (e: LiveVoiceEventType[]) =>
       e.some((x) => x.kind === "ended");
 
-    const unpaired = makeApp({ dataRoot, isPaired: () => false, pluginsDir });
+    const unpaired = makeApp({ ...voice.deps, isPaired: () => false });
     const unpairedEvents = await readNdjsonEvents(
       await unpaired.app.request("/live-voice/conversation"),
       hasEnded
@@ -1043,11 +925,11 @@ describe("live-voice routes and conversation manager", () => {
     expect(unpairedEvents).toEqual([{ kind: "ended", reason: "owner" }]);
 
     // It says it is alive while the voice starts, so a slow start never reads as a lost connection.
-    const { app } = makeApp({ aliveMs: 50, dataRoot, pluginsDir });
+    const { app } = makeApp({ ...voice.deps, aliveMs: 50 });
     const res = await app.request("/live-voice/conversation");
     const starting = await readNdjsonEvents(res, (e) => e.length > 0);
     expect(starting[0]).toEqual({ kind: "alive" });
-    await setPluginEnabled("fake-voice", false, pluginsDir);
+    voice.isOn = false;
     const events = await readNdjsonEvents(res, hasEnded);
     expect(events.some((e) => e.kind === "ready")).toBe(false);
     expect(events.at(-1)).toMatchObject({ kind: "ended", reason: "off" });
@@ -1055,15 +937,13 @@ describe("live-voice routes and conversation manager", () => {
 
   /** One manager behind several paired clients, each with its own requests. */
   const heldVoice = (deps: Partial<LiveVoiceDeps> = {}) => {
-    const pluginsDir = makeTempDir();
-    const { settings = [] } = installFakeVoicePlugin(pluginsDir, true);
+    const voice = new FakeVoice();
     let paired = true;
     const manager = createLiveVoiceManager({
       checkMs: 10,
-      dataRoot: makeTempDir(),
       isPaired: () => paired,
-      pluginsDir,
       readContext: () => Promise.resolve({ instructions: "" }),
+      ...voice.deps,
       ...deps,
     });
     const appOf = (clientId: string) =>
@@ -1101,18 +981,17 @@ describe("live-voice routes and conversation manager", () => {
       if (opened.first?.kind !== "ready") throw new Error("expected ready");
       return { ...opened, id: opened.first.conversation };
     };
-    const say = async (conversation: string, n: number, words: string) =>
-      await manager.input("phone-1", { conversation, n, text: words });
+    const say = (conversation: string, n: number, words: string) =>
+      manager.input("phone-1", { conversation, n, text: words });
     return {
       manager,
       open,
       openReady,
-      pluginsDir,
       say,
-      settings,
       unpair: () => {
         paired = false;
       },
+      voice,
     };
   };
 
@@ -1120,12 +999,10 @@ describe("live-voice routes and conversation manager", () => {
     // Lines past the unread limit while nobody reads must end nothing.
     const { openReady, manager, say } = heldVoice({ maxUnreadBytes: 400 });
     const first = await openReady();
-    expect(await say(first.id, 1, "one")).toBe("taken");
+    expect(say(first.id, 1, "one")).toBe("taken");
     first.lose();
     for (let n = 2; n < 12; n += 1) {
-      expect(await say(first.id, n, "a line nobody reads".repeat(9))).toBe(
-        "taken"
-      );
+      expect(say(first.id, n, "a line nobody reads".repeat(9))).toBe("taken");
     }
     await Bun.sleep(100);
 
@@ -1136,8 +1013,8 @@ describe("live-voice routes and conversation manager", () => {
     expect(third.id).toBe(first.id);
     second.lose();
     await Bun.sleep(30);
-    expect(await say(first.id, 11, "sent twice")).toBe("repeated");
-    expect(await say(first.id, 12, "back")).toBe("taken");
+    expect(say(first.id, 11, "sent twice")).toBe("repeated");
+    expect(say(first.id, 12, "back")).toBe("taken");
     expect(await readNdjsonEvents(third.res, (e) => e.length === 1)).toEqual([
       { kind: "said", text: "Echo: back" },
     ]);
@@ -1155,7 +1032,7 @@ describe("live-voice routes and conversation manager", () => {
     const again = await openReady(`?resume=${first.id}`);
     expect(again.id).toBe(first.id);
     await Bun.sleep(700);
-    expect(await say(first.id, 1, "late")).toBe("ended");
+    expect(say(first.id, 1, "late")).toBe("ended");
     const fresh = await openReady(`?resume=${first.id}`);
     expect(fresh.id).not.toBe(first.id);
     expect((await open("?resume=nonsense")).res.status).toBe(400);
@@ -1166,16 +1043,16 @@ describe("live-voice routes and conversation manager", () => {
     const phone = await openReady();
     const other = await open(`?resume=${phone.id}`, "mac-1");
     expect(other.first).toEqual({ kind: "ended", reason: "replaced" });
-    expect(await say(phone.id, 1, "still here")).toBe("taken");
+    expect(say(phone.id, 1, "still here")).toBe("taken");
     expect((await open("", "mac-1")).first?.kind).toBe("ready");
-    expect(await say(phone.id, 2, "gone")).toBe("ended");
+    expect(say(phone.id, 2, "gone")).toBe("ended");
   });
 
   test("a conversation that ended while its phone was away is not started again by its coming back", async () => {
     const goodbye = heldVoice();
     const first = await goodbye.openReady();
     first.lose();
-    await goodbye.say(first.id, 1, "GOODBYE");
+    goodbye.say(first.id, 1, "GOODBYE");
     await Bun.sleep(100);
     const back = await goodbye.open(`?resume=${first.id}`);
     expect(back.first).toEqual({ kind: "ended", reason: "goodbye" });
@@ -1196,29 +1073,19 @@ describe("live-voice routes and conversation manager", () => {
   });
 
   test("a voice that stops by itself after working is started again; one that never worked says why", async () => {
-    const dataRoot = makeTempDir();
-    const working = heldVoice({ dataRoot, provenMs: 0 });
-    const setMode = (mode: string) => {
-      writePluginSetting(
-        "fake-voice",
-        working.settings,
-        "mode",
-        mode,
-        dataRoot
-      );
-    };
+    const working = heldVoice({ provenMs: 0 });
     const first = await working.openReady();
-    await working.say(first.id, 1, "LOSE_VOICE");
+    working.say(first.id, 1, "LOSE_VOICE");
     // The stream closes with no `ended`: its phone takes it for a lost connection.
     expect(await readNdjsonEvents(first.res, () => false, 2000)).toEqual([]);
 
     // Its provider is still out of reach: the phone hears no end either, and tries again.
-    setMode("crash-on-start");
+    working.voice.mode = "refuses-to-start";
     expect((await working.open(`?resume=${first.id}`)).first).toBeUndefined();
-    setMode("crash-on-hear");
+    working.voice.mode = "crash-on-hear";
     const second = await working.openReady(`?resume=${first.id}`);
     expect(second.id).not.toBe(first.id);
-    await working.manager.input("phone-1", {
+    working.manager.input("phone-1", {
       conversation: second.id,
       n: 1,
       pcm: PCM_ONE_SAMPLE,
@@ -1227,7 +1094,7 @@ describe("live-voice routes and conversation manager", () => {
 
     const broken = heldVoice();
     const { id, res } = await broken.openReady();
-    await broken.say(id, 1, "LOSE_VOICE");
+    broken.say(id, 1, "LOSE_VOICE");
     const ended = {
       kind: "ended" as const,
       message: "Session expired.",
@@ -1240,7 +1107,7 @@ describe("live-voice routes and conversation manager", () => {
   test("a real end stays an end: goodbye after working, and End while a post is on its way", async () => {
     const voice = heldVoice({ provenMs: 0 });
     const said = await voice.openReady();
-    await voice.say(said.id, 1, "GOODBYE");
+    voice.say(said.id, 1, "GOODBYE");
     const goodbye = {
       kind: "ended" as const,
       reason: "goodbye" as const,
@@ -1262,22 +1129,15 @@ describe("live-voice routes and conversation manager", () => {
     expect((await voice.open(`?resume=${said.id}`)).first).toEqual(goodbye);
 
     const cut = await voice.openReady();
-    // Two writes to the voice: End closes it between them, so the second fails.
-    const post = voice.manager.input("phone-1", {
-      conversation: cut.id,
-      n: 1,
-      pcm: PCM_ONE_SAMPLE,
-      text: "on its way",
-    });
     voice.manager.end("phone-1", cut.id);
-    expect(await post).toBe("ended");
+    expect(voice.say(cut.id, 1, "on its way")).toBe("ended");
     expect((await voice.open(`?resume=${cut.id}`)).first).toEqual({
       kind: "ended",
       reason: "owner",
     });
   });
 
-  test("the log tells his End from a phone never ready, one no longer paired, and a voice that restarts", async () => {
+  test("the log tells his End from a phone never ready, one no longer paired, a voice that restarts, and what it used", async () => {
     const lines = spyOn(logs, "log");
     const causeOf = async (id: string) => {
       await Bun.sleep(100);
@@ -1296,18 +1156,43 @@ describe("live-voice routes and conversation manager", () => {
       });
 
       const lost = await voice.openReady();
-      await voice.say(lost.id, 1, "LOSE_VOICE");
+      voice.say(lost.id, 1, "LOSE_VOICE");
       expect(await causeOf(lost.id)).toMatchObject({
         cause: "voice-restarts",
         reason: "failed",
       });
 
       const said = await voice.openReady();
-      await voice.say(said.id, 1, "GOODBYE");
+      voice.say(said.id, 1, "GOODBYE");
       expect(await causeOf(said.id)).toEqual({
         conversation: said.id,
         reason: "goodbye",
       });
+
+      const spent = await voice.openReady();
+      voice.say(spent.id, 1, "SPENDS");
+      voice.manager.end("phone-1", spent.id);
+      expect(
+        lines.mock.calls.filter(([kind]) => kind === "live-voice.spent")
+      ).toEqual([
+        [
+          "live-voice.spent",
+          {
+            conversation: spent.id,
+            usage: [
+              {
+                audioIn: 200,
+                audioOut: 20,
+                cachedAudioIn: 0,
+                cachedTextIn: 10,
+                model: "openai:gpt-realtime-2.1",
+                textIn: 40,
+                textOut: 2,
+              },
+            ],
+          },
+        ],
+      ]);
 
       const early = voice.manager.open({ clientId: "phone-1" }, false);
       early.detach();
@@ -1322,27 +1207,23 @@ describe("live-voice routes and conversation manager", () => {
   });
 
   test("a voice lost while its phone is away is replaced, and starting again never restarts the idle limit", async () => {
-    const dataRoot = makeTempDir();
-    const voice = heldVoice({ dataRoot, idleWordMs: 3000, provenMs: 0 });
-    const setMode = (mode: string) => {
-      writePluginSetting("fake-voice", voice.settings, "mode", mode, dataRoot);
-    };
-    setMode("crash-on-hear");
+    const voice = heldVoice({ idleWordMs: 3000, provenMs: 0 });
+    voice.voice.mode = "crash-on-hear";
     const first = await voice.openReady();
     first.lose();
     await Bun.sleep(2000);
-    await voice.manager.input("phone-1", {
+    voice.manager.input("phone-1", {
       conversation: first.id,
       n: 1,
       pcm: PCM_ONE_SAMPLE,
     });
     await Bun.sleep(100);
-    setMode("normal");
+    voice.voice.mode = "normal";
     const second = await voice.openReady(`?resume=${first.id}`);
     expect(second.id).not.toBe(first.id);
     // A fresh limit would leave it 3000 ms more; what is left of the first is under 900.
     await Bun.sleep(1500);
-    expect(await voice.say(second.id, 1, "anyone?")).toBe("ended");
+    expect(voice.say(second.id, 1, "anyone?")).toBe("ended");
     expect((await voice.open(`?resume=${second.id}`)).first).toEqual({
       kind: "ended",
       reason: "quiet",
@@ -1363,27 +1244,27 @@ describe("live-voice routes and conversation manager", () => {
     });
   });
 
-  test("End, sign-out and switching the plugin off still end a conversation nobody is connected to", async () => {
+  test("End, sign-out and switching it off still end a conversation nobody is connected to", async () => {
     const lostOne = async () => {
       const voice = heldVoice();
       const { id, lose } = await voice.openReady();
       lose();
-      expect(await voice.say(id, 1, "held")).toBe("taken");
+      expect(voice.say(id, 1, "held")).toBe("taken");
       return { ...voice, id };
     };
     const ended = await lostOne();
     ended.manager.end("phone-1", ended.id);
-    expect(await ended.say(ended.id, 2, "x")).toBe("ended");
+    expect(ended.say(ended.id, 2, "x")).toBe("ended");
 
     const signedOut = await lostOne();
     signedOut.unpair();
     await Bun.sleep(60);
-    expect(await signedOut.say(signedOut.id, 2, "x")).toBe("ended");
+    expect(signedOut.say(signedOut.id, 2, "x")).toBe("ended");
 
     const off = await lostOne();
-    await setPluginEnabled("fake-voice", false, off.pluginsDir);
+    off.voice.isOn = false;
     await Bun.sleep(60);
-    expect(await off.say(off.id, 2, "x")).toBe("ended");
+    expect(off.say(off.id, 2, "x")).toBe("ended");
   });
 
   test("a stream left before the voice is ready ends it: its phone has no id to come back with", () => {
@@ -1397,32 +1278,30 @@ describe("live-voice routes and conversation manager", () => {
   });
 
   test("a phone that stops reading loses its stream instead of filling memory, and can come back", async () => {
-    const pluginsDir = makeTempDir();
-    installFakeVoicePlugin(pluginsDir, true);
+    const voice = new FakeVoice();
     const manager = createLiveVoiceManager({
-      dataRoot: makeTempDir(),
+      ...voice.deps,
       isPaired: () => true,
       maxUnreadBytes: 400,
-      pluginsDir,
       readContext: () => Promise.resolve({ instructions: "" }),
     });
     const { body, id } = manager.open({ clientId: "phone-1" }, false);
-    // An input sent before the plugin is ready reads "ended": wait for the first one taken.
+    // An input sent before the voice is ready reads "ended": wait for the first one taken.
     let n = 0;
-    const post = async () => {
+    const post = () => {
       n += 1;
-      return await manager.input("phone-1", {
+      return manager.input("phone-1", {
         conversation: id,
         n,
         pcm: PCM_ONE_SAMPLE,
       });
     };
     const deadline = Date.now() + 4000;
-    while ((await post()) !== "taken" && Date.now() < deadline) {
+    while (post() !== "taken" && Date.now() < deadline) {
       await Bun.sleep(20);
     }
     for (let more = 0; more < 30; more += 1) {
-      expect(await post()).toBe("taken");
+      expect(post()).toBe("taken");
       await Bun.sleep(5);
     }
     // Closed with no `ended`, long before all it had to say: a lost connection.

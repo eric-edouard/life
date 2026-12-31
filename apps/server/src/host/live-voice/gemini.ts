@@ -2,7 +2,7 @@
 // audio, the voice prompt, the last exchanges with Life, what lands in the Life chat meanwhile, the names a name said
 // aloud sounds like and Life's answers to generativelanguage.googleapis.com. Off: remove the key or pick another voice
 // in Settings.
-import type { LiveVoiceSessionParams } from "./contract";
+import type { LiveVoiceChoices, LiveVoiceSessionParams } from "./contract";
 import { languageOfVoice, voiceNameForGemini } from "./gemini-voices";
 import {
   countOf,
@@ -14,30 +14,37 @@ import {
 
 const MODEL = "models/gemini-live-1";
 const WS_BASE = "wss://generativelanguage.googleapis.com";
+/** Asks for the model alone: whether the key is taken. */
+export const GEMINI_KEY_CHECK = (key: string) => ({
+  headers: { "x-goog-api-key": key },
+  url: `https://generativelanguage.googleapis.com/v1beta/${MODEL}`,
+});
 const BIDI_PATH =
   "/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
 
-const LANGUAGE_CODES: Record<string, string> = {
-  Arabic: "ar-XA",
-  Dutch: "nl-NL",
-  "English (UK)": "en-GB",
-  "English (US)": "en-US",
-  French: "fr-FR",
-  German: "de-DE",
-  Hindi: "hi-IN",
-  Italian: "it-IT",
-  Japanese: "ja-JP",
-  Korean: "ko-KR",
-  "Mandarin Chinese": "cmn-CN",
-  Polish: "pl-PL",
-  "Portuguese (Brazil)": "pt-BR",
-  Russian: "ru-RU",
-  Spanish: "es-419",
-  Swedish: "sv-SE",
-  Thai: "th-TH",
-  Turkish: "tr-TR",
-  Vietnamese: "vi-VN",
-};
+const LANGUAGE_CODES: Record<LiveVoiceChoices["language"], string | undefined> =
+  {
+    Automatic: undefined,
+    Arabic: "ar-XA",
+    Dutch: "nl-NL",
+    "English (UK)": "en-GB",
+    "English (US)": "en-US",
+    French: "fr-FR",
+    German: "de-DE",
+    Hindi: "hi-IN",
+    Italian: "it-IT",
+    Japanese: "ja-JP",
+    Korean: "ko-KR",
+    "Mandarin Chinese": "cmn-CN",
+    Polish: "pl-PL",
+    "Portuguese (Brazil)": "pt-BR",
+    Russian: "ru-RU",
+    Spanish: "es-419",
+    Swedish: "sv-SE",
+    Thai: "th-TH",
+    Turkish: "tr-TR",
+    Vietnamese: "vi-VN",
+  };
 
 const tool = (
   name: string,
@@ -164,15 +171,13 @@ export class GeminiLiveSession extends LiveVoiceSession {
     return this.isModelSpeaking;
   }
 
-  hear(pcm: string): void {
+  protected sendSound(pcm: string): void {
     this.send({
       realtimeInput: { audio: { data: pcm, mimeType: "audio/pcm;rate=16000" } },
     });
   }
 
-  read(text: string): void {
-    if (this.closed) return;
-    this.noteTyped(text);
+  protected sendTyped(text: string): void {
     this.sendTurn(text);
   }
 
@@ -349,8 +354,12 @@ export class GeminiLiveSession extends LiveVoiceSession {
         audioOut: tokens(usage.responseTokensDetails, "AUDIO"),
         cachedAudioIn: tokens(usage.cacheTokensDetails, "AUDIO"),
         cachedTextIn: tokens(usage.cacheTokensDetails, "TEXT"),
+        model: "gemini:gemini-live-1",
         textIn: tokens(usage.promptTokensDetails, "TEXT"),
-        textOut: tokens(usage.responseTokensDetails, "TEXT"),
+        // Google bills what it thought as text.
+        textOut:
+          tokens(usage.responseTokensDetails, "TEXT") +
+          countOf(usage.thoughtsTokenCount),
       },
     });
   }

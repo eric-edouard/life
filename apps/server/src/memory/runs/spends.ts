@@ -1,12 +1,20 @@
+import { z } from "zod";
+
 import type { Engine } from "../../core/engine";
-import { HOUR_PRICES, isPricedOn, listUsdOf, priceOn } from "../../core/prices";
+import {
+  HOUR_PRICES,
+  LIVE_VOICE_PRICES,
+  isPricedOn,
+  listUsdOf,
+  priceOn,
+} from "../../core/prices";
 import type { ReadCounts, Tokens } from "../../models/contract/model-call";
 import { billingBasisOf } from "../../models/llm";
 import type { RouterSpent } from "../../models/runtime-auth";
 import type { VoiceSpending } from "../../voice-server/voice-server-spending";
 
 // Model spending (decision 83): each record that used a paid or metered resource read as one spend, where it is
-// logged. A `model.run` line (every model call), a `model.local` line (the describer, Apple's model), an agent service turn (an
+// logged. A `model.run` line (every model call), a `model.local` line (the describer, Apple's model), a `live-voice.spent` line (a live voice conversation), an agent service turn (an
 // agent's models; `web_search` stays readable only in the spending days written before turns stopped carrying it), Voice's rows. Pure; the one reading rule. A spend has one basis, never added to the other:
 // `meteredUsageCost`, dollars a provider charges (the local models at $0); `estimatedListPriceCost`, his plans' tokens priced at list.
 
@@ -63,6 +71,49 @@ const equivalentOf = (item: string, at: string, tokens: Tokens) => {
     : { equivalentUsd: usd, hasCompleteCostData: true };
 };
 
+const LiveVoiceUsed = z.array(
+  z.object({
+    audioIn: z.number(),
+    audioOut: z.number(),
+    cachedAudioIn: z.number(),
+    cachedTextIn: z.number(),
+    model: z.string(),
+    textIn: z.number(),
+    textOut: z.number(),
+  })
+);
+
+/** A live voice conversation's: each model's tokens as its provider counted them, at its price that day. One call in all. */
+function spendsOfLiveVoice(at: string, usage: unknown): Spend[] {
+  const used = LiveVoiceUsed.safeParse(usage);
+  return (used.data ?? []).map((u, i) => {
+    const price = priceOn(LIVE_VOICE_PRICES, u.model, at.slice(0, 10));
+    const usd =
+      price &&
+      ((u.audioIn - u.cachedAudioIn) * price.audioIn +
+        u.cachedAudioIn * price.cachedAudioIn +
+        (u.textIn - u.cachedTextIn) * price.textIn +
+        u.cachedTextIn * price.cachedTextIn +
+        u.audioOut * price.audioOut +
+        u.textOut * price.textOut) /
+        1_000_000;
+    return {
+      at,
+      basis: "meteredUsageCost" as const,
+      calls: i === 0 ? 1 : 0,
+      hasCompleteCostData: usd !== undefined,
+      kind: "voice" as const,
+      provider: u.model.slice(0, u.model.indexOf(":")),
+      tokens: {
+        cached: u.cachedAudioIn + u.cachedTextIn,
+        input: u.audioIn + u.textIn,
+        output: u.audioOut + u.textOut,
+      },
+      ...(usd === undefined ? {} : { usd }),
+    };
+  });
+}
+
 /**
  * One line's spends: a model call's (each router it tried, its own dollars and tokens; the call and what it read on
  * `router`, the last tried), a local model's; none for any other line. `kind` is the caller's (`spendsOf`).
@@ -89,6 +140,9 @@ export function spendsOfLine(
           },
         ]
       : [];
+  }
+  if (e.kind === "live-voice.spent") {
+    return spendsOfLiveVoice(e.at, e.usage);
   }
   if (e.kind !== "model.run") {
     return [];

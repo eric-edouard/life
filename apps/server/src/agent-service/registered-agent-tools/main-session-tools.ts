@@ -14,7 +14,7 @@ import {
   HANDED_CONTEXT_SAYS,
   RegisteredAgentChange,
 } from "../../host/agents/change-registered-agent";
-import { hasLiveVoicePlugin } from "../../host/settings/settings-gate";
+import { hasLiveVoice } from "../../host/live-voice/setup";
 import { requestHostUpdate } from "../../host/updates/host-update-status";
 import { prepareWait } from "../assignments/assignment-writes";
 import {
@@ -115,14 +115,14 @@ export function mainSessionToolsOf(
       input: z.object({
         said: z.string().min(1).max(8000),
       }),
-      isOffered: hasLiveVoicePlugin,
+      isOffered: hasLiveVoice,
       name: "start_live_voice",
       run: ({ said }, _, turn) => {
         if (turn === undefined || turn === null) {
           throw notDone("start_live_voice runs only during an active turn.");
         }
         hisWordsOfThisTurn(agentService, turn.id, said);
-        if (!hasLiveVoicePlugin()) {
+        if (!hasLiveVoice()) {
           throw notDone("Live voice is turned off.");
         }
         keepAct(agentService, turn.id, { kind: "liveVoice" });

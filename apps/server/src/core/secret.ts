@@ -41,6 +41,11 @@ export const SECRETS = {
   ),
   /** gog's keyring password for the helper, which has no shell profile (`core/gog.ts`): made at the first `bun life connect-google`, or kept from a shell by `bun life gog-keyring`. */
   gogKeyring: join(LIFE_STATE_DIR, "gog-keyring"),
+  /**
+   * His keys for the live voice's providers (`host/live-voice/setup.ts` alone reads and writes them). Apart from the
+   * sign-in keys, which the helper's whole environment holds.
+   */
+  liveVoiceKeys: join(LIFE_STATE_DIR, "live-voice-keys.json"),
   localKey: join(LIFE_STATE_DIR, "local.key"),
   /** The Mac's key on the Mac link (`host/http/mac-link.ts`), made at the first pairing: the iPhone app dials this Mac by its public half. */
   macLinkKey: join(LIFE_STATE_DIR, "mac-link.key"),

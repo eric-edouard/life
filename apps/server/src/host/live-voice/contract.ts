@@ -1,33 +1,20 @@
 // What a live voice session needs from Life and tells it. The provider's socket and messages stay in its adapter.
 
+import type { LiveVoiceChoices as StoredChoices } from "../../core/settings-schema";
+
 export type LiveVoiceProvider = "gemini" | "openai";
 
-/** How he set one provider's voice. */
-export interface LiveVoiceChoices {
-  language: string;
-  softTicks: boolean;
-  speed: string;
-  voice: string;
-}
+/** How he set one provider's voice, its defaults filled in. */
+export type LiveVoiceChoices = Required<StoredChoices>;
 
-/** One voice he can pick. */
-export interface ListedVoice {
-  age?: number;
-  detail?: string;
-  gender?: "female" | "male" | "neutral";
-  id: string;
-  language?: string;
-  name: string;
-  pitch?: "high" | "low" | "medium";
-  place?: string;
-}
-
-/** Tokens the provider says it counted since its last report. */
+/** Tokens of one model the provider says it counted since its last report. The cached ones are part of the input. */
 export interface LiveVoiceUsage {
   audioIn: number;
   audioOut: number;
   cachedAudioIn: number;
   cachedTextIn: number;
+  /** Its price row (`LIVE_VOICE_PRICES`), `<provider>:<model>`. */
+  model: string;
   textIn: number;
   textOut: number;
 }
@@ -62,6 +49,7 @@ export interface LiveVoiceTimings {
   goodbyeTailMs?: number;
   now?: () => number;
   quietBeforeTickMs?: number;
+  setupTimeoutMs?: number;
   tickIntervalMs?: number;
   wsBase?: string;
 }

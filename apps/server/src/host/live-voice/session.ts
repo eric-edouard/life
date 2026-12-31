@@ -24,7 +24,7 @@ const GOODBYE_HOLD_MS = 3000;
 /** Sound over a goodbye that never stops, and never becomes words, holds it no longer than this. */
 const GOODBYE_MAX_SPEECH_MS = 15_000;
 
-const SPEEDS: Record<string, number> = {
+const SPEEDS: Record<LiveVoiceChoices["speed"], number> = {
   Faster: 1.15,
   Fastest: 1.3,
   Normal: 1,
@@ -137,7 +137,7 @@ export abstract class LiveVoiceSession {
         : `${params.instructions}\n\nPrimary language/accent: ${language}.`;
     this.io = params.io;
     this.onTurnComplete = params.onTurnComplete;
-    this.speed = SPEEDS[params.choices.speed] ?? 1;
+    this.speed = SPEEDS[params.choices.speed];
     this.timings = params.timings ?? {};
   }
 
@@ -162,8 +162,25 @@ export abstract class LiveVoiceSession {
     return false;
   }
 
-  abstract hear(pcm: string): void;
-  abstract read(text: string): void;
+  protected abstract sendSound(pcm: string): void;
+  protected abstract sendTyped(text: string): void;
+
+  /** A piece of his sound: 16 kHz PCM. */
+  hear(pcm: string): void {
+    if (this.closed) return;
+    this.guarded(() => {
+      this.sendSound(pcm);
+    });
+  }
+
+  /** What he typed, which the voice answers aloud. */
+  read(text: string): void {
+    if (this.closed) return;
+    this.guarded(() => {
+      this.noteTyped(text);
+      this.sendTyped(text);
+    });
+  }
 
   async start(): Promise<{ speed: number }> {
     await this.connect();
@@ -186,7 +203,7 @@ export abstract class LiveVoiceSession {
       };
       const timer = setTimeout(() => {
         fail(`${this.providerName} setup timed out`);
-      }, SETUP_TIMEOUT_MS);
+      }, this.timings.setupTimeoutMs ?? SETUP_TIMEOUT_MS);
       socket.addEventListener("open", () => {
         this.guarded(() => {
           this.opened(socket);
@@ -330,7 +347,7 @@ export abstract class LiveVoiceSession {
   }
 
   /** He typed `text`: it is what this turn answers. */
-  protected noteTyped(text: string): void {
+  private noteTyped(text: string): void {
     this.cancelGoodbye();
     this.keepQuiet();
     this.currentHeard = text;

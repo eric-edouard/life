@@ -188,6 +188,55 @@ export const HOUR_PRICES: Row<HourPrice>[] = [
     usdPerHour: 0.05,
   },
 ];
+/** Dollars per million tokens of a live voice, by what they carry. Its transcriber is billed apart. */
+interface LiveVoicePrice {
+  audioIn: number;
+  audioOut: number;
+  cachedAudioIn: number;
+  cachedTextIn: number;
+  textIn: number;
+  textOut: number;
+}
+/** The live voices he talks with on his own keys (`host/live-voice/`). */
+export const LIVE_VOICE_PRICES: Row<LiveVoicePrice>[] = [
+  {
+    audioIn: 32,
+    audioOut: 64,
+    cachedAudioIn: 0.4,
+    cachedTextIn: 0.4,
+    from: "2026-12-31",
+    item: "openai:gpt-realtime-2.1",
+    read: "2026-12-31",
+    source: OPENAI_API,
+    textIn: 4,
+    textOut: 24,
+  },
+  // No cached rate is listed: none is counted.
+  {
+    audioIn: 3,
+    audioOut: 0,
+    cachedAudioIn: 3,
+    cachedTextIn: 1.25,
+    from: "2026-12-31",
+    item: "openai:gpt-4o-mini-transcribe",
+    read: "2026-12-31",
+    source: OPENAI_API,
+    textIn: 1.25,
+    textOut: 5,
+  },
+  {
+    audioIn: 3,
+    audioOut: 12,
+    cachedAudioIn: 0.15,
+    cachedTextIn: 0.0375,
+    from: "2026-12-31",
+    item: "gemini:gemini-live-1",
+    read: "2026-12-31",
+    source: "https://aistudio.google.com/docs/pricing",
+    textIn: 0.75,
+    textOut: 4.5,
+  },
+];
 /** `item`'s row in force on `day` (YYYY-MM-DD): the latest whose `from` is on or before it; none before every row. */
 export const priceOn = <P>(rows: Row<P>[], item: string, day: string) =>
   rows
