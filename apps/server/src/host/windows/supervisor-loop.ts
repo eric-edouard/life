@@ -34,6 +34,8 @@ export interface SupervisorAnswer {
 
 /** What the supervisor does to this computer, and what it starts: a test gives its own, with its own clock. */
 export interface SupervisorMachine {
+  /** Optional storage preparation (e.g. Windows EFS pass) run once before any child starts; failures are logged and never block startup. */
+  prepareStorage?: () => Promise<void> | void;
   /** Optional exclusive startup admission barrier run before any `app()` read or non-gateway worker launch. */
   admit?: () => Promise<void>;
   /** `life app`'s answer, read in process (`appAnswer`). */
@@ -131,6 +133,7 @@ export function supervisorOf(machine: SupervisorMachine) {
   let queue: Promise<unknown> = Promise.resolve();
   /** Quit began: no read of `life app` starts anything again. */
   let isQuitting = false;
+  let storagePrepared = false;
   let admitted = false;
   /** Startup admission or a read of `life app` is under way. */
   let isReconciling = false;
@@ -243,6 +246,14 @@ export function supervisorOf(machine: SupervisorMachine) {
   }
 
   async function readAndApply(): Promise<SupervisorAnswer> {
+    if (machine.prepareStorage && !storagePrepared) {
+      storagePrepared = true;
+      try {
+        await machine.prepareStorage();
+      } catch (error) {
+        log("run.error", { ...errorOf(error), step: "supervisor.storage" });
+      }
+    }
     if (machine.admit && !admitted) {
       // Keep authenticated minimal gateway alive throughout preflight, migration, and diagnostic failure recovery.
       if (!wanted.has("gateway")) {

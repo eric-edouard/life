@@ -11,6 +11,7 @@ import { clock, MIN, realTime, SECOND } from "../../core/clock";
 import { held, SyncLockTimeout } from "../../core/lock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { isOn } from "../../core/outputs";
 import {
   APP_MACHINE_DIR,
   LOGS,
@@ -27,6 +28,7 @@ import {
 } from "../../memory/asks/computer-handoff";
 import { hasParkedMarker } from "../backups/move-lease";
 import { hasPairedPhone } from "../connector/oauth-store";
+import { readBackup } from "../health/backup-status";
 import { integrationsNow } from "../integrations/integrations";
 import { runningImport } from "../integrations/unfinished-imports";
 import { isBackupKeyUnsaved } from "../platform/backup-target";
@@ -50,6 +52,7 @@ import {
   windowHelperOnWindows,
 } from "../platform/screen-windows";
 import { speechToRecheck } from "../platform/speech-windows";
+import { runWindowsStorageEncryption } from "../platform/storage-encryption-windows";
 import { readEmbedderModelStatus } from "../processes/embedder-model";
 import { readVoiceFingerprint } from "../processes/voice";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
@@ -760,6 +763,18 @@ export async function superviseCommand(): Promise<number> {
   }
 
   const supervisor = supervisorOf({
+    prepareStorage: () => {
+      const current = settings();
+      const backupOn = isOn("backup") && Boolean(current.backup?.repository);
+      const hasVerifiedBackup = Boolean(readBackup()?.verifiedAt);
+      runWindowsStorageEncryption({
+        eligibility: {
+          backupOn,
+          hasVerifiedBackup,
+          isKeyUnsaved: isBackupKeyUnsaved(),
+        },
+      });
+    },
     admit: async () => {
       await runStartupAdmission();
     },

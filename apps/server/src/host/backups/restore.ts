@@ -29,6 +29,7 @@ import {
   archiveDb,
 } from "../../sources/archive/archived";
 import { storeFiles } from "../../voice-server/voice-store";
+import { encryptPathsIfWindowsEncrypted } from "../platform/storage-encryption-windows";
 import { isEmpty } from "../setup/init";
 import { migrateStagedRestore } from "../updates/startup-admission";
 import { codeSavesPath } from "./code-saves";
@@ -586,6 +587,7 @@ export async function restore(
     }
     renameSync(side[p], to[p]);
   }
+  encryptPathsIfWindowsEncrypted([to.data, to.state, to.archive]);
   return {
     files: m.files.length,
     /** A kept archive is never written to: what the export held beyond it (its media too) stayed out. */

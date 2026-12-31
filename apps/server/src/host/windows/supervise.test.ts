@@ -1690,3 +1690,42 @@ test("windows-open-life-window: launches native life-window.exe for /overview an
   ).toBe(true);
   expect(fellBack).toEqual([overviewUrl, setupUrl, overviewUrl]);
 });
+
+test("prepareStorage runs once before any child starts, and a failure never blocks startup", async () => {
+  const order: string[] = [];
+  const f = fakeMachine(answerOf({ supervised: [["gateway"], ["archive"]] }));
+  const sup = supervisorOf({
+    ...f.machine,
+    admit: () => {
+      order.push("admit");
+      return Promise.resolve();
+    },
+    prepareStorage: () => {
+      order.push("prepareStorage");
+      expect(f.started).toEqual([]);
+    },
+    start: (name, args) => {
+      order.push(`start:${name}`);
+      return f.machine.start(name, args);
+    },
+  });
+  await sup.reconcile();
+  await sup.reconcile();
+  expect(order.slice(0, 3)).toEqual([
+    "prepareStorage",
+    "start:gateway",
+    "admit",
+  ]);
+  expect(order.filter((e) => e === "prepareStorage")).toHaveLength(1);
+  expect(f.started).toEqual([["gateway"], ["archive"]]);
+
+  const f2 = fakeMachine(answerOf({ supervised: [["gateway"], ["archive"]] }));
+  const sup2 = supervisorOf({
+    ...f2.machine,
+    prepareStorage: () => {
+      throw new Error("EFS refused");
+    },
+  });
+  await sup2.reconcile();
+  expect(f2.started).toEqual([["gateway"], ["archive"]]);
+});
