@@ -245,8 +245,9 @@ internal struct AppleThenHostTests {
         let alone: AppleThenHost = .init(host: nil, phone: phone(.success(Self.strong), late: nil))
         let missing = await #expect(throws: AppleDictationError.self) { try await alone.words(Self.voice) }
         #expect(Dictation.Problem.forFailure(missing!, audio: Self.voice) == .localUnavailable(Self.voice))
-        #expect(await alone.trace.phone == .modelMissing && alone.trace.computer == .notPaired)
-        #expect(await alone.trace.missing == ["fr"])
+        let trace = await alone.trace
+        #expect(trace.phone == .modelMissing && trace.computer == .notPaired)
+        #expect(trace.missing == ["fr"])
 
         let away: AppleThenHost = .init(
             host: Computer().host { throw URLError(.cannotConnectToHost) },

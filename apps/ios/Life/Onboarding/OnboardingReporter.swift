@@ -152,7 +152,10 @@ extension LifeStore {
     func sendHeldReports() {
         guard let client = pairedClientID, errorPeriod.client == client else { return }
         let held = HeldReports()
-        guard errorPeriod.since != nil else { return held.clear() }
+        guard errorPeriod.since != nil else {
+            held.clear()
+            return
+        }
         guard !isOutOfReach else { return }
         let reports = held.reports(for: client)
         held.clear()
@@ -162,7 +165,8 @@ extension LifeStore {
                 guard pairedClientID == client, errorPeriod.version == version else { return }
                 do { try await api.reportToDeveloper(report) } catch {
                     guard pairedClientID == client, errorPeriod.version == version, isOutOfReach else { continue }
-                    return held.add(Array(reports[sent...]), for: client)
+                    held.add(Array(reports[sent...]), for: client)
+                    return
                 }
             }
         }

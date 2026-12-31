@@ -35,6 +35,7 @@ import com.ericedouard.life.messaging.ChatMarksChange
 import com.ericedouard.life.messaging.ChatTarget
 import com.ericedouard.life.messaging.changeHiddenInLife
 import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.files.ThreadFile
 import com.ericedouard.life.home.readNextCalendarEvent
 import com.ericedouard.life.matters.holdMatter
