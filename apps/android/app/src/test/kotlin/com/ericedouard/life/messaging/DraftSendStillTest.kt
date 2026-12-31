@@ -1,5 +1,6 @@
 package com.ericedouard.life.messaging
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.getValue
@@ -18,6 +19,7 @@ import com.ericedouard.life.answers.DraftAnswers
 import com.ericedouard.life.answers.DraftBarState
 import com.ericedouard.life.answers.DraftDelivery
 import com.ericedouard.life.answers.RequestForOwner
+import com.ericedouard.life.cards.OptionButton
 import java.time.Instant
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
@@ -52,10 +54,33 @@ class DraftSendStillTest {
     private var bar by mutableStateOf<DraftBarState>(DraftBarState.Open())
 
     /** Where each bubble, Send and the foot's end stand. */
-    private fun places(withSend: Boolean = true) = (words + english + listOfNotNull("Send".takeIf { withSend })).map { rule.onNodeWithText(it, useUnmergedTree = true).getUnclippedBoundsInRoot() } +
+    private fun places(button: String, withSend: Boolean = true) = (words + english + listOfNotNull(button.takeIf { withSend })).map { rule.onNodeWithText(it, useUnmergedTree = true).getUnclippedBoundsInRoot() } +
         rule.onNodeWithTag("foot").getUnclippedBoundsInRoot().run { copy(top = bottom) }
 
-    @Test fun nothingMovesAsEachBubbleGoesAndLands() {
+    @Test fun nothingMovesAsEachBubbleGoesAndLands() = sendsStill("Send")
+
+    @Test fun nothingMovesOnTryAgainEither() {
+        bar = DraftBarState.NotSent("WhatsApp did not answer")
+        sendsStill("Try again")
+    }
+
+    @Test fun aButtonKeepsItsSizeWhateverItSays() {
+        var isBusy by mutableStateOf(false)
+        var confirmed by mutableStateOf<String?>(null)
+        rule.setContent {
+            Box(Modifier.testTag("button")) { OptionButton("Yes", isPrimary = true, isBusy = isBusy, busyStatus = "On your computer", confirmedLabel = confirmed) {} }
+        }
+        val idle = rule.onNodeWithTag("button").getUnclippedBoundsInRoot()
+        isBusy = true
+        rule.waitForIdle()
+        assertEquals("busy", idle, rule.onNodeWithTag("button").getUnclippedBoundsInRoot())
+        isBusy = false
+        confirmed = "Added to your calendar"
+        rule.waitForIdle()
+        assertEquals("confirmed", idle, rule.onNodeWithTag("button").getUnclippedBoundsInRoot())
+    }
+
+    private fun sendsStill(button: String) {
         val zone = ZoneId.of("Europe/Paris")
         rule.setContent {
             val sent = words.take(landed).mapIndexed { i, text ->
@@ -77,30 +102,30 @@ class DraftSendStillTest {
                 RestingRow(status) { DraftControlRow(
                     ChatPageDraft("dec_a", "1", draft = draft, isRevisable = true), chat = null, answers = answers, barState = bar,
                     whyNotSend = null, isBusy = bar == DraftBarState.Sending, isSavingEdit = false, isEditing = false, isLifeOutOfReach = false,
-                    canEdit = true, isHeld = bar != DraftBarState.Open(), heardAt = null, appName = "Instagram", openUrl = null,
+                    canEdit = true, isHeld = bar == DraftBarState.Sending || bar == DraftBarState.Done, heardAt = null, appName = "Instagram", openUrl = null,
                     onStop = {}, onDiscard = {}, onEdit = {}, onToggleChange = {}, onSend = { _, _ -> },
                 ) }
             }
         }
-        val drafted = places()
+        val drafted = places(button)
         bar = DraftBarState.Sending
         for (count in 0..words.size) {
             delivery = DraftDelivery.Handed(bubbles = count, confirmed = count)
             rule.waitForIdle()
-            assertEquals("$count confirmed", drafted, places())
+            assertEquals("$count confirmed", drafted, places(button))
             landed = count
             rule.waitForIdle()
-            assertEquals("$count landed", drafted, places())
+            assertEquals("$count landed", drafted, places(button))
         }
         bar = DraftBarState.Done
         rule.waitForIdle()
-        assertEquals("ticked", drafted, places())
+        assertEquals("ticked", drafted, places(button))
         // How far they went takes the buttons' place, and still nothing moves.
         val last = drafted.last()
         status = "Sent"
         rule.waitForIdle()
         rule.onNodeWithText("Sent", useUnmergedTree = true).assertExists()
-        assertEquals("rested", drafted.dropLast(2) + last, places(withSend = false))
+        assertEquals("rested", drafted.dropLast(2) + last, places(button, withSend = false))
     }
 
     /** On a person's page of several networks, his tap never sends through one he was not shown. */

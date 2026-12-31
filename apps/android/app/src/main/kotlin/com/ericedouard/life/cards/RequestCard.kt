@@ -114,6 +114,9 @@ import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.holdsHeight
+import com.ericedouard.life.ui.ifItFits
+import com.ericedouard.life.ui.keepsRoomOnly
+import com.ericedouard.life.ui.overItsLabel
 import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.ui.springPress
@@ -830,7 +833,11 @@ fun RequestCard(
         }
         failureLine?.let { Line(it) }
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val isAnswering = isAnyBusy || isAnyConfirmed
+        FlowRow(
+            Modifier.keepsRoomOnly(isAnswering),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             if (card.isAboutWho) {
                 onSkip?.let { skip -> Pill("Skip", primary = false, onClick = skip) }
             } else {
@@ -866,9 +873,11 @@ fun RequestCard(
                 }
             }
         }
-        val edits = card.quickEdits(state, given, unsure, isOutOfReach)
+        // They keep their room while his answer runs, and come back in it if it does not go.
+        val edits = card.quickEdits(state.takeUnless { isAnswering }, given.takeUnless { isAnswering }, unsure, isOutOfReach)
         // In the page's composer they stand over its field, under the sparkle.
         if (edits.isNotEmpty() && !editsInComposer) {
+            Column(Modifier.keepsRoomOnly(isAnswering), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Line(CardLine("Ask Life to change it"))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 edits.forEach { words ->
@@ -877,6 +886,7 @@ fun RequestCard(
                         answers.answer(AnswerRequest.revising(ask.ref, words, card.cardVersion), card, DRAWN_DRAFT_FIELDS, cardNow, failedReviewFileIDs, activeLoadedReviewIDs)
                     }
                 }
+            }
             }
         }
     }
@@ -941,21 +951,21 @@ internal fun OptionButton(
             style = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, textAlign = TextAlign.Center, color = contentColor),
         )
         if (isBusy) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.matchParentSize().overItsLabel(), verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = contentColor)
                 if (!busyStatus.isNullOrEmpty()) {
                     BasicText(
-                        busyStatus,
+                        busyStatus, Modifier.ifItFits(), maxLines = 1,
                         style = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, textAlign = TextAlign.Center, color = contentColor),
                     )
                 }
             }
         } else if (isConfirmed) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.matchParentSize().overItsLabel(), verticalAlignment = Alignment.CenterVertically) {
                 Icon(painterResource(R.drawable.ic_tick), contentDescription = null, tint = contentColor, modifier = Modifier.size(16.dp))
                 if (confirmedLabel.isNotEmpty()) {
                     BasicText(
-                        confirmedLabel,
+                        confirmedLabel, Modifier.ifItFits(), maxLines = 1,
                         style = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, textAlign = TextAlign.Center, color = contentColor),
                     )
                 }

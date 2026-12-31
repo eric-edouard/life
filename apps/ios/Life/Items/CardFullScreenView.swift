@@ -518,6 +518,7 @@ struct CardFullScreenView: View {
                 requestForOwner: card, keptRequest: keptRequest, look: look, title: title, matter: matterLine,
                 state: state,
                 line: stateBadgeLine(of: ask, look: look, outcome: outcome),
+                isAnswering: tapped != nil && tapped != AnswerPills.later,
                 ended: endedBlock(of: ask, outcome: outcome), trouble: outcome
             )
             .arrivesAfterLoading(1)

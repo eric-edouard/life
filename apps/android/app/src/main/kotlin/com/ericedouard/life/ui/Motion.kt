@@ -33,8 +33,11 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -119,6 +122,29 @@ object Motion {
         val wave = if (reducedMotion) 1f else 0.55f + 0.45f * sin(phaseRadians + index * 0.95f)
         return (0.20f + 0.72f * 0.65f * wave * profile).coerceIn(0.15f, 1f)
     }
+}
+
+/** Takes its room and nothing else while `isOn`: not drawn, not tappable, not read out. */
+internal fun Modifier.keepsRoomOnly(isOn: Boolean): Modifier = if (!isOn) this else clearAndSetSemantics {}.layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    layout(placeable.width, placeable.height) {}
+}
+
+/** After `matchParentSize`: drawn over a button's words and into its sides, so the button keeps its size under his thumb. */
+internal fun Modifier.overItsLabel(): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(Constraints(maxWidth = constraints.maxWidth + 24.dp.roundToPx()))
+    layout(constraints.maxWidth, constraints.maxHeight) {
+        placeable.place((constraints.maxWidth - placeable.width) / 2, (constraints.maxHeight - placeable.height) / 2)
+    }
+}
+
+/** Words beside a mark, 8 dp after it, when all of them fit: else the mark alone says it, and they are only read out. */
+internal fun Modifier.ifItFits(): Modifier = layout { measurable, constraints ->
+    val gap = 8.dp.roundToPx()
+    val wanted = measurable.maxIntrinsicWidth(constraints.maxHeight)
+    val fits = wanted + gap <= constraints.maxWidth
+    val placeable = measurable.measure(Constraints(maxWidth = wanted))
+    layout(if (fits) placeable.width + gap else 0, if (fits) placeable.height else 0) { if (fits) placeable.place(gap, 0) }
 }
 
 /** Never shorter than it last stood while `isHeld`: what leaves inside it moves nothing under it. */

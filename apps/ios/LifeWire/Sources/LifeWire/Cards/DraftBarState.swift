@@ -70,6 +70,9 @@ public enum DraftBarState: Sendable, Equatable {
     /// What the row under the draft offers, in order.
     public enum Control: Sendable, Hashable {
         case stop, discard, edit, change, send, tryAgain, check, dismiss, somethingElse
+
+        /// The tap that sends, in either of its words.
+        public var isSend: Bool { self == .send || self == .tryAgain }
     }
 
     public var controls: [Control] {

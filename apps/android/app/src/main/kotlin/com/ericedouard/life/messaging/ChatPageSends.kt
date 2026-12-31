@@ -19,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
@@ -29,7 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -75,6 +75,7 @@ import com.ericedouard.life.ui.PluginAnnotationPills
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.dashedOutline
 import com.ericedouard.life.ui.isReducedMotion
+import com.ericedouard.life.ui.keepsRoomOnly
 import com.ericedouard.life.ui.small
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -546,12 +547,6 @@ internal fun RestingRow(status: String?, row: @Composable () -> Unit) {
     }
 }
 
-/** Takes its room and nothing else while `isOn`: not drawn, not tappable, not read out. */
-internal fun Modifier.keepsRoomOnly(isOn: Boolean): Modifier = if (!isOn) this else clearAndSetSemantics {}.layout { measurable, constraints ->
-    val placeable = measurable.measure(constraints)
-    layout(placeable.width, placeable.height) {}
-}
-
 @Composable
 internal fun DraftControlRow(
     draft: ChatPageDraft,
@@ -589,14 +584,17 @@ internal fun DraftControlRow(
         DraftBarState.Redrafting -> "Rewriting your draft…" to false
         DraftBarState.Writing, is DraftBarState.Later, DraftBarState.Sending, DraftBarState.Done -> null
     }
-    line?.let { (words, isTrouble) ->
+    // What stood when he tapped Send keeps its room while that answer runs and once it landed.
+    var stood by remember { mutableStateOf<Pair<DraftBarState, Pair<String, Boolean>?>?>(null) }
+    SideEffect { if (!isHeld) stood = barState to line }
+    (if (isHeld) stood?.second else line)?.let { (words, isTrouble) ->
         BasicText(
             words,
-            Modifier.fillMaxWidth().keepsRoomOnly(isFaded),
+            Modifier.fillMaxWidth().keepsRoomOnly(isFaded || isHeld),
             style = small(if (isTrouble) brand.flag else brand.muted).copy(textAlign = TextAlign.End),
         )
     }
-    val controls = if (isHeld) DraftBarState.Open().controls else barState.controls
+    val controls = if (isHeld) (stood?.first as? DraftBarState.NotSent ?: DraftBarState.Open()).controls else barState.controls
     if (controls.isEmpty()) return
     var isStillWorking by remember { mutableStateOf(false) }
     LaunchedEffect(heardAt) {
@@ -614,7 +612,8 @@ internal fun DraftControlRow(
     ) {
         if (isHeld && isStillWorking) BasicText("Still working", style = small(brand.muted))
         for (control in controls) {
-            if (isHeld && control != DraftBarState.Control.SEND && (isStillWorking || othersAlpha == 0f)) continue
+            val isSend = control == DraftBarState.Control.SEND || control == DraftBarState.Control.TRY_AGAIN
+            if (isHeld && !isSend && (isStillWorking || othersAlpha == 0f)) continue
             when (control) {
                 DraftBarState.Control.STOP -> Pill("Stop", primary = false, onClick = onStop)
                 DraftBarState.Control.DISCARD -> answers.discard?.let { discard ->
@@ -663,8 +662,11 @@ internal fun DraftControlRow(
                 }
                 DraftBarState.Control.TRY_AGAIN -> answers.send?.let { send ->
                     val enabled = whyNotSend == null && !isBusy && !isSavingEdit && !isEditing
-                    Box(Modifier.alpha(if (enabled) 1f else 0.45f)) {
-                        Pill("Try again", primary = true) { if (enabled) onSend(send, true) }
+                    Box(Modifier.alpha(if (enabled || isHeld) 1f else 0.45f)) {
+                        OptionButton(
+                            "Try again", isPrimary = true, isBusy = isHeld && barState != DraftBarState.Done,
+                            confirmedLabel = "".takeIf { isHeld && barState == DraftBarState.Done },
+                        ) { if (enabled) onSend(send, true) }
                     }
                 }
                 DraftBarState.Control.CHECK -> if (openUrl != null) {

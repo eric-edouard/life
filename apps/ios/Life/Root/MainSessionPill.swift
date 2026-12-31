@@ -425,15 +425,16 @@ struct MainSessionPill: View {
     private func lifeRow(
         _ model: MainSessionPillPresentation, picker: MainSessionPickerModel, isOutOfReach: Bool, isStacked: Bool
     ) -> some View {
-        let canPickModel = picker.canSwitchModel && !model.isCompacting && !isOutOfReach && !isSavingChoice
-        let canPickEffort = !picker.efforts.isEmpty && !model.isCompacting && !isOutOfReach && !isSavingChoice
+        let canPickModel = picker.canSwitchModel && !model.isCompacting && !isOutOfReach
+        let canPickEffort = !picker.efforts.isEmpty && !model.isCompacting && !isOutOfReach
         let row =
             isStacked
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metrics.Spacing.xs))
             : AnyLayout(HStackLayout(spacing: Metrics.Spacing.xs))
         return row {
             Button {
-                if canPickModel {
+                // The chevron and the effort key stay in their place while a choice is saved, and wait for it.
+                if canPickModel, !isSavingChoice {
                     Haptics.play(.selection)
                     browsingAccountId = picker.currentAccountId ?? picker.providers.first?.id
                     Motion.animate(Motion.standard) {
@@ -507,6 +508,7 @@ struct MainSessionPill: View {
                         .contentShape(.rect)
                     }
                     .buttonStyle(SpringPressStyle(pressedScale: 0.96))
+                    .allowsHitTesting(!isSavingChoice)
                     .accessibilityLabel("Thinking effort, \(picker.currentEffortLabel ?? model.effort ?? "Default")")
                     .accessibilityHint("Choose thinking effort")
                 }
