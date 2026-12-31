@@ -1,7 +1,7 @@
 # Quiet attention: Life follows less and speaks first [IMPLEMENTING]
 
 Created: 2026-12-22
-Updated: 2026-12-29
+Updated: 2026-12-31
 Branch: t3/rethink-proactive-life-thread
 Thread: 18421423-69a8-409d-9e6a-b3ad65a6acde
 
@@ -234,3 +234,10 @@ Third review on `fe6837e1a8`: one blocking, for PR 2 only (his own tick or remov
 - [x] A move keeps what Life already read (#6028, landed 26 Dec)
 - [x] A long page of the voice feed answers in time (#6031, landed 26 Dec, seen live on the new computer)
 - [ ] A week of real use, measured (starts the first full day Life runs a release with #6479; checked 31 Dec)
+
+## The week of real use: 31 Dec to 6 Jan
+
+- **Started 31 Dec 2026, ends 6 Jan 2027.** Closing check 7 Jan, 09:30. A day that doesn't count moves the end by one day.
+- **Why that day:** the Mac mini has run releases holding #6479 since 29 Dec 15:24 (1.7.3; now 1.8.3). The night of 30 Dec and its backup both finished, and AI, phone and messaging are signed in. Telegram is off by the owner's choice.
+- **30 Dec's backup** failed three times on a stale lock, then finished at 11:26. Fixed in #6725.
+- **Tell now:** not chosen once in the runs since the fix, so its delivery is still unproven live. The 12 chosen before were four subjects repeated.
