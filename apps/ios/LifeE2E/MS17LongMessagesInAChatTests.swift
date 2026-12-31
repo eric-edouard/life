@@ -71,7 +71,8 @@ import XCTest
         let settings: XCUIElement =
             app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Chat settings")).firstMatch
         appears(settings, "their page, with the chat's settings")
-        for _ in 0..<4 where !settings.isHittable { app.swipeUp() }
+        // By its place: asked whether it can be tapped, a row below the screen can fail the flow.
+        for _ in 0..<4 where settings.frame.maxY > app.frame.height * 0.8 { app.swipeUp() }
         // A tap on a page still gliding only stops it.
         comesToRest(settings)
         settings.tap()
