@@ -16,6 +16,14 @@ extension SettingsView.StorageEncryption {
         }
     }
 
+    var statusColor: Color {
+        switch state {
+        case "on": Palette.ok
+        case "off": Palette.flag
+        default: Palette.muted
+        }
+    }
+
     var problem: String? {
         switch reason {
         case "space": "Free up \(sizeOf(missingBytes ?? 0)) on your computer first."
@@ -55,9 +63,12 @@ struct EncryptionSheet: View {
                 Text("Encryption").font(.settingsFigure).foregroundStyle(Palette.fg)
                 if state.state == "on" {
                     Text("Life’s files are encrypted. Restarts work as before, with nothing to type.")
-                    LabeledContent("Computer", value: "On")
+                    LabeledContent("Computer") { Text("On").foregroundStyle(state.statusColor) }.foregroundStyle(
+                        Palette.fg)
                     if let bytes = state.originalBytes {
-                        LabeledContent("Unencrypted original", value: "Still here, \(sizeOf(bytes))")
+                        LabeledContent("Unencrypted original") {
+                            Text("Still here, \(sizeOf(bytes))").foregroundStyle(Palette.flag)
+                        }.foregroundStyle(Palette.fg)
                         Text(
                             "The original can still be read by anyone who copies it. Delete it once Life has restarted and made a new backup."
                         )
@@ -66,17 +77,21 @@ struct EncryptionSheet: View {
                         }
                     }
                 } else if state.state == "encrypting" {
-                    LabeledContent("Computer", value: "Encrypting. Life comes back by itself.")
+                    LabeledContent("Computer") {
+                        Text("Encrypting. Life comes back by itself.").foregroundStyle(state.statusColor)
+                    }.foregroundStyle(Palette.fg)
                 } else {
                     if let problem = state.problem {
                         if state.mac == true { Text("Nothing changed. Life is running as before.") }
-                        LabeledContent("Computer", value: state.words)
-                        Text(problem)
+                        LabeledContent("Computer") { Text(state.words).foregroundStyle(state.statusColor) }
+                            .foregroundStyle(Palette.fg)
+                        Text(problem).foregroundStyle(Palette.fg)
                     } else if state.state == "off", state.mac == true {
                         Text("Life’s files on this computer can be read by anyone who copies them.")
                         Text("Your computer asks once for its administrator. Life stops while it encrypts.")
                     } else {
-                        LabeledContent("Computer", value: state.words)
+                        LabeledContent("Computer") { Text(state.words).foregroundStyle(state.statusColor) }
+                            .foregroundStyle(Palette.fg)
                     }
                     if state.canEncrypt == true {
                         if PhoneServices.canUnlockComputer, !life.isMacPasswordKept {

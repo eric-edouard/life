@@ -342,7 +342,7 @@ struct ComputerRows: View {
         )
         SettingsRowButton(
             title: "Encryption", detail: view?.storageEncryption?.words ?? "Unknown",
-            isFlagged: view?.storageEncryption?.state == "off", id: AID.settingsRow("encryption"),
+            id: AID.settingsRow("encryption"), detailColor: view?.storageEncryption?.statusColor,
             zooming: { door.open(.computerEncryption, zoom: .from($0)) }
         )
         SettingsRowButton(
