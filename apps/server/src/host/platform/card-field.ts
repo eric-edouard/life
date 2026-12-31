@@ -115,10 +115,10 @@ const fieldsIn = async (
   return found.flat();
 };
 
-/** Runs `use` on the text fields with the cursor in the whole browser: one, or none when he tapped no field. */
+/** Calls `run` with the text fields with the cursor in the whole browser: one, or none when he tapped no field. */
 export const withFocusedFields = async <T>(
   send: Send,
-  use: (fields: CardField[]) => Promise<T>
+  run: (fields: CardField[]) => Promise<T>
 ): Promise<T> => {
   const { targetInfos } = Targets.parse(await send("Target.getTargets", {}));
   const sessions: string[] = [];
@@ -132,7 +132,7 @@ export const withFocusedFields = async <T>(
       }
     }
     const fields = await Promise.all(sessions.map((s) => fieldsIn(send, s)));
-    return await use(fields.flat());
+    return await run(fields.flat());
   } finally {
     await Promise.allSettled(
       sessions.map((sessionId) =>
