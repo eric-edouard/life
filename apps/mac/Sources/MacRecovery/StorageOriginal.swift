@@ -3,16 +3,7 @@ import Foundation
 import LifeAppWire
 
 extension StorageConversion {
-    struct Original: Codable {
-        let uuid: String
-        let name: String
-        let inode: String
-        let bytes: Int64
-        let swappedAt: Int64
-        let boot: String
-        var opened: String?
-        var device: Int32?
-    }
+    typealias Original = StorageConversionOriginal
 
     private var receipt: URL { storage.control.appending(path: "original.json") }
 
@@ -58,14 +49,8 @@ extension StorageConversion {
     }
 
     private func checked(_ path: String, after swap: Int64) -> Bool {
-        struct Backup: Decodable {
-            let verifiedAt: String?
-            let verifiedHostId: String?
-            let verifyError: String?
-            let error: String?
-        }
         guard let host = Self.text(storage.folder.appending(path: "host-id")),
-            let status = Files.read(Backup.self, storage.folder.appending(path: path)),
+            let status = Files.read(StorageConversionBackup.self, storage.folder.appending(path: path)),
             status.verifiedHostId == host, status.verifyError == nil, status.error == nil,
             let at = status.verifiedAt.flatMap(Self.date), at <= Date.now
         else { return false }

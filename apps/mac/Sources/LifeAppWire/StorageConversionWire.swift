@@ -20,7 +20,10 @@ public struct StorageConversionJournal: Codable, Equatable, Sendable {
     /// The original as it was when the copy matched it: written to since, it is the one to keep.
     public var seen: String?
 
-    public init(id: String? = nil, bytes: Int64? = nil, name: String, uuid: String, step: Step, jobs: [String], seen: String? = nil) {
+    public init(
+        id: String? = nil, bytes: Int64? = nil, name: String, uuid: String, step: Step, jobs: [String],
+        seen: String? = nil
+    ) {
         self.id = id
         self.bytes = bytes
         self.name = name
@@ -55,4 +58,33 @@ public struct StorageConversionBackup: Decodable, Sendable {
     public let verifiedAt: String?
     public let verifiedHostId: String?
     public let verifyError: String?
+    public let error: String?
+}
+
+package struct StorageConversionRequest: Decodable, Sendable {
+    package enum Approval: String, Decodable { case mac, phone }
+    package let id: String
+    package let at: Int64
+    package let approval: Approval
+    package let swappedAt: Int64?
+    package let hasVoice: Bool?
+}
+
+package struct StorageConversionOriginal: Codable, Sendable {
+    package let uuid: String
+    package let name: String
+    package let inode: String
+    package let bytes: Int64
+    package let swappedAt: Int64
+    package let boot: String
+    package var opened: String?
+    package var device: Int32?
+    package init(uuid: String, name: String, inode: String, bytes: Int64, swappedAt: Int64, boot: String) {
+        self.uuid = uuid
+        self.name = name
+        self.inode = inode
+        self.bytes = bytes
+        self.swappedAt = swappedAt
+        self.boot = boot
+    }
 }

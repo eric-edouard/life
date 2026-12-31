@@ -23,14 +23,7 @@ internal enum StorageConverting {
 
     internal static var isDue: Bool { live.isUnfinished }
 
-    struct Request: Decodable, Sendable {
-        enum Approval: String, Decodable { case mac, phone }
-        let id: String
-        let at: Int64
-        let approval: Approval
-        let swappedAt: Int64?
-        let hasVoice: Bool?
-    }
+    typealias Request = StorageConversionRequest
 
     private struct Deleted: Encodable {
         let id: String
