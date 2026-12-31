@@ -1255,14 +1255,14 @@ describe("live-voice routes and conversation manager", () => {
 
   test("a voice lost while its phone is away is replaced, and starting again never restarts the idle limit", async () => {
     const dataRoot = makeTempDir();
-    const voice = heldVoice({ dataRoot, idleWordMs: 1500, provenMs: 0 });
+    const voice = heldVoice({ dataRoot, idleWordMs: 3000, provenMs: 0 });
     const setMode = (mode: string) => {
       writePluginSetting("fake-voice", voice.settings, "mode", mode, dataRoot);
     };
     setMode("crash-on-hear");
     const first = await voice.openReady();
     first.lose();
-    await Bun.sleep(1200);
+    await Bun.sleep(2000);
     await voice.manager.input("phone-1", {
       conversation: first.id,
       n: 1,
@@ -1272,9 +1272,23 @@ describe("live-voice routes and conversation manager", () => {
     setMode("normal");
     const second = await voice.openReady(`?resume=${first.id}`);
     expect(second.id).not.toBe(first.id);
-    // A fresh limit would leave it 1500 ms more; what is left of the first is under 200.
-    await Bun.sleep(700);
+    // A fresh limit would leave it 3000 ms more; what is left of the first is under 900.
+    await Bun.sleep(1500);
     expect(await voice.say(second.id, 1, "anyone?")).toBe("ended");
+    expect((await voice.open(`?resume=${second.id}`)).first).toEqual({
+      kind: "ended",
+      reason: "quiet",
+    });
+  });
+
+  test("a phone away past the no-input limit comes back to what is left of the idle limit", async () => {
+    const voice = heldVoice({ idleWordMs: 3000, noInputMs: 2000 });
+    const first = await voice.openReady();
+    first.lose();
+    await Bun.sleep(2200);
+    const second = await voice.openReady(`?resume=${first.id}`);
+    expect(second.id).not.toBe(first.id);
+    await Bun.sleep(1400);
     expect((await voice.open(`?resume=${second.id}`)).first).toEqual({
       kind: "ended",
       reason: "quiet",

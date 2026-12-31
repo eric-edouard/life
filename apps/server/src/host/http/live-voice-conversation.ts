@@ -799,6 +799,7 @@ export function createLiveVoiceManager(
             finish("quiet");
             // Only the connection ended this one: its phone coming back starts a new one.
             lastEnds.delete(auth.clientId);
+            lostActivityAt.set(auth.clientId, lastActivityAt);
             return;
           }
           if (nowMs - lastInputAt >= detachMs) detach();
