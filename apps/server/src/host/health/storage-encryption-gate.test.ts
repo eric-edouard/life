@@ -9,6 +9,7 @@ import { readSettings, setSettings } from "../../core/settings";
 import { storageEncryptionEligibilityOf } from "../platform/storage-encryption-windows";
 import { BACKUP_STATUS } from "./backup-status";
 import {
+  hasLocalVoiceRecordings,
   readStorageEncryptionEligibility,
   voiceBackupStatusFileOf,
 } from "./storage-encryption-gate";
@@ -99,6 +100,29 @@ describe("readStorageEncryptionEligibility", () => {
       setSettings({ backup: prevSettings.backup ?? null });
       rmSync(prevBackup, { force: true });
       rmSync(machineDir, { force: true, recursive: true });
+    }
+  });
+
+  test("hasLocalVoiceRecordings fails closed on unreadable store or audio files, and returns false when neither exists", () => {
+    const dir = makeTempDir("voice-detect");
+    const audioDir = join(dir, "voice", "audio");
+    const watchDir = join(dir, "watch");
+    try {
+      // Neither voice/audio nor watch/voice.sqlite exists -> false (never holds back installs without recordings).
+      expect(hasLocalVoiceRecordings({ audioDir, watchDir })).toBe(false);
+
+      // A file in voice/audio with no store -> true.
+      mkdirSync(join(audioDir, "blocks"), { recursive: true });
+      writeFileSync(join(audioDir, "blocks", "1-a.ogg"), "audio");
+      expect(hasLocalVoiceRecordings({ audioDir, watchDir })).toBe(true);
+
+      // Empty voice/audio + corrupt/unreadable voice.sqlite -> true (fail closed).
+      rmSync(audioDir, { force: true, recursive: true });
+      mkdirSync(watchDir, { recursive: true });
+      writeFileSync(join(watchDir, "voice.sqlite"), "not-a-valid-sqlite-file");
+      expect(hasLocalVoiceRecordings({ audioDir, watchDir })).toBe(true);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
     }
   });
 });

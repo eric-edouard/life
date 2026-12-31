@@ -69,15 +69,17 @@ const reportMissingAudio = (db: Db, missingAudio: number): void => {
   }
 };
 
-/** Read-only check for local park marker or active-host lease owned by another host (keeps voice-server free of core/paths). */
+const voiceMachineDir = (): string =>
+  process.env.LIFE_MACHINE_DIR !== undefined &&
+  process.env.LIFE_MACHINE_DIR !== ""
+    ? process.env.LIFE_MACHINE_DIR
+    : appMachineDir(process.platform, process.env, homedir());
+
+/** Read-only check for local park marker or active-host lease owned by another host. */
 async function isVoiceHostTakenOver(
   repository: string | undefined
 ): Promise<boolean> {
-  const machineDir =
-    process.env.LIFE_MACHINE_DIR !== undefined &&
-    process.env.LIFE_MACHINE_DIR !== ""
-      ? process.env.LIFE_MACHINE_DIR
-      : appMachineDir(process.platform, process.env, homedir());
+  const machineDir = voiceMachineDir();
   if (existsSync(join(machineDir, "move-parked.json"))) {
     return true;
   }
@@ -282,7 +284,7 @@ export function resticFor(
         join(dirname(DATABASE_PATH), "voice-backup.json"),
         JSON.stringify({
           verifiedAt: now.toISOString(),
-          verifiedHostId: readExistingHostId(),
+          verifiedHostId: readExistingHostId(voiceMachineDir()),
           verifiedSnapshot: summary.snapshot_id,
         })
       );
