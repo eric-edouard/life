@@ -35,15 +35,18 @@ export function contactAdditionOf(
   now: Entry[]
 ): ContactAddition | undefined {
   for (const entry of now) {
-    const old = was.find((e) => e.id === entry.id);
-    const [oldPhones, oldEmails] = [phonesOf(old), listOf(old?.handles?.email)];
-    const phones = phonesOf(entry).filter((h) => !oldPhones.includes(h));
+    const before = was.find((e) => e.id === entry.id);
+    const [hadPhones, hadEmails] = [
+      phonesOf(before),
+      listOf(before?.handles?.email),
+    ];
+    const phones = phonesOf(entry).filter((h) => !hadPhones.includes(h));
     const emails = listOf(entry.handles?.email).filter(
-      (h) => !oldEmails.includes(h)
+      (h) => !hadEmails.includes(h)
     );
-    if (entry.id !== ME && entry.name && phones.length + emails.length > 0) {
-      const known = [...oldPhones, ...oldEmails];
-      return { emails, known, name: entry.name, phones };
+    if (entry.id !== ME && phones.length + emails.length > 0) {
+      const known = [...hadPhones, ...hadEmails];
+      return { emails, known, name: entry.name ?? entry.id, phones };
     }
   }
   return undefined;
@@ -62,7 +65,7 @@ export async function saveInContacts(
   addition: ContactAddition,
   helper = permissionsHelperPath()
 ): Promise<string> {
-  if (!helper) {
+  if (helper === undefined || helper === "") {
     return "Not in Contacts: only Life on a Mac saves there.";
   }
   try {
@@ -70,7 +73,7 @@ export async function saveInContacts(
       stdin: JSON.stringify(addition),
       timeout: HELPER_MS,
     });
-    if (r.killed) {
+    if (r.killed !== null) {
       return "Contacts didn't answer: it may not be there.";
     }
     const said: unknown = r.code === 0 ? JSON.parse(r.stdout) : undefined;
