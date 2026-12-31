@@ -58,6 +58,7 @@ import { openComputerHandoffAction } from "../setup/open-computer-handoff";
 import type { SetupReporter, SupervisorStage } from "../setup/setup-reporting";
 import { createSetupReporter } from "../setup/setup-reporting";
 import { appAnswer, hasExportableRecordings } from "../status/app-answer";
+import { isLiveVoiceRunning } from "../status/live-voice-running";
 import { clearParkedUpdate } from "../updates/parked-update";
 import {
   hostMigrationsLockOf,
@@ -966,6 +967,9 @@ export async function superviseCommand(): Promise<number> {
       }
       if (runningImport() !== null) {
         return "import";
+      }
+      if (isLiveVoiceRunning()) {
+        return "liveVoice";
       }
       if (recordings.isRunning()) {
         return "voice";

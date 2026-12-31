@@ -8,6 +8,7 @@ import { releasePath, takeOwned } from "../../core/lock";
 import { logEvents, logFileOf } from "../../core/log";
 import { IMPORT_LOCK, IMPORTS_DIR } from "../integrations/unfinished-imports";
 import { RECORDINGS_OCCUPIED } from "../processes/voice-recordings-export";
+import { LIVE_VOICE_LOCK } from "../status/live-voice-running";
 import { recordingsJobOf } from "./recordings";
 import {
   activateExistingSupervisor,
@@ -1520,7 +1521,7 @@ describe("D2 instant Windows startup setup open and recovery", () => {
   });
 });
 
-test("an update waits for a running import, as for the nightly", async () => {
+test("an update waits for a running import and a live voice conversation, as for the nightly", async () => {
   const { children, machine } = fakeMachine(answerOf({ supervised: [] }));
   const supervisor = supervisorOf(machine);
   expect(supervisor.isIdle()).toBe(false);
@@ -1530,6 +1531,10 @@ test("an update waits for a running import, as for the nightly", async () => {
   const importing = takeOwned(IMPORT_LOCK, "chatgpt");
   expect(supervisor.isIdle()).toBe(false);
   releasePath(IMPORT_LOCK, importing ?? undefined);
+  expect(supervisor.isIdle()).toBe(true);
+  const talking = takeOwned(LIVE_VOICE_LOCK);
+  expect(supervisor.isIdle()).toBe(false);
+  releasePath(LIVE_VOICE_LOCK, talking ?? undefined);
   expect(supervisor.isIdle()).toBe(true);
   supervisor.nightly();
   expect(supervisor.isIdle()).toBe(false);

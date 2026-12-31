@@ -642,7 +642,8 @@ class LiveVoiceSession(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                val retryable = e is IOException || e is LifeError.Unreachable || e is LifeError.StreamDropped || e is LifeError.TimedOut
+                val retryable = e is IOException || e is LifeError.Unreachable || e is LifeError.StreamDropped || e is LifeError.TimedOut ||
+                    e is LifeError.Failed && e.isGateways
                 if (retryable && tries < 2) continue
                 if (retryable) {
                     connectionLost(gen, attempt, e)

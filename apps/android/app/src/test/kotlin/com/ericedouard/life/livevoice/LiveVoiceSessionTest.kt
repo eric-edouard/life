@@ -121,6 +121,8 @@ class LiveVoiceSessionTest {
         /** Thrown by every stream opened from now on. */
         var streamFailure: Throwable? = null
         var isUnreachable = false
+        /** What an input answers while the computer cannot be reached. */
+        var unreachable: LifeError = LifeError.Unreachable
 
         private val streamOpen = CompletableDeferred<Unit>()
         private var eventSink: ((LiveVoiceEvent) -> Unit)? = null
@@ -143,7 +145,7 @@ class LiveVoiceSessionTest {
 
         override suspend fun sendInput(conversation: String, n: Int, pcm: ByteArray?, text: String?): Boolean {
             posted += PostedInput(conversation, n, pcm?.size, text)
-            if (isUnreachable) throw LifeError.Unreachable
+            if (isUnreachable) throw unreachable
             if (failNextInputOnce) {
                 failNextInputOnce = false
                 throw IOException("lost reply")
@@ -847,6 +849,25 @@ class LiveVoiceSessionTest {
                 assertEquals(PostedInput("lv_b", 1, null, "Not sent"), transport.posted.last())
                 assertEquals("Maybe sent", state.returnedDraft)
                 session.end()
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun aComputerRestartingLifeIsALostConnectionAndAnyOtherRefusalEndsIt() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            for (status in listOf(503, 500)) Lost(scope).talking().run {
+                transport.unreachable = LifeError.Failed("Life answered $status.", status)
+                transport.isUnreachable = true
+                session.sendText("Call Nora")
+                if (status == 503) {
+                    until("reconnecting") { state.phase == LiveVoiceState.Phase.Reconnecting }
+                    session.end()
+                } else {
+                    until("over") { !state.isLive }
+                }
             }
         } finally {
             scope.cancel()

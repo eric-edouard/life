@@ -30,6 +30,7 @@ import {
 /** Closed host busy reasons published while waiting to install an accepted update. */
 export type HostUpdateBusyReason =
   | "import"
+  | "liveVoice"
   | "nightly"
   | "ownerStep"
   | "recoveryKey"

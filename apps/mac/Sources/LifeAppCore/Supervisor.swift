@@ -655,6 +655,7 @@ public final class Supervisor {
     public var drainBlocker: String? {
         if nightly?.isRunning == true { return "nightly" }
         if info?.importRunning == true { return "import" }
+        if info?.liveVoiceRunning == true { return "liveVoice" }
         if voiceRefresh != nil { return "voice" }
         if !handoffs.isEmpty { return "ownerStep" }
         if isRecoveryKeyWaiting { return "recoveryKey" }
@@ -674,9 +675,11 @@ public final class Supervisor {
 
     public func drainForUpdate() async -> Bool {
         guard allowHost() else { return false }
-        // `info` can be a minute old: an import begun since is asked for again before anything stops.
+        // `info` can be a minute old: an import or a conversation begun since is asked for again before anything stops.
         await waitForRead()
-        guard allowHost(), canDrain, case .success(let latest) = await readInfo(), latest.importRunning != true else {
+        guard allowHost(), canDrain, case .success(let latest) = await readInfo(), latest.importRunning != true,
+            latest.liveVoiceRunning != true
+        else {
             return false
         }
         await waitForRead()
