@@ -130,15 +130,30 @@ MCP connector, and it answers from your life too, with the same sources.
 Connect one: [connect your assistant](docs/use/connect.md). Agents that work for you in the background, started and
 woken by Life: [your agents](docs/use/agent.md).
 
-### What stays on your computer
+### Who can read your data?
 
-Life stores your memory on your Mac or Windows PC. Your AI provider can receive private messages, emails,
-notes, photos and PDF pages from chats, and location or health information from sources you connect.
-Cloud transcription can send audio and names to Microsoft through OpenRouter. On iPhone, Life’s push relay
-and Apple can read Live Activity text, including your question and the start of Life’s answer.
+Life stores your memory on your Mac or Windows PC. You can choose **Set up later** during setup and
+pair your phone without connecting an AI account. Memory processing and Ask Life wait until you connect one.
+
+Life can process connected sources in the background, including messages, email, notes, chat photos
+and PDF pages, location and health information. You don’t have to ask a question first.
+
+- **Claude or ChatGPT** receives that content under the terms of your account.
+- **OpenRouter** also receives the content and forwards it to the selected model host. Life prefers hosts
+  that report zero retention and suggests alternatives when a model may keep a copy. Using such a model
+  requires your approval. Zero retention limits storage after processing. The provider still sees the request.
+- **Agent access** defaults to Full Access. [Isolated](SECURITY.md#agents) restricts new supported work
+  to a private workspace and approved Life lookups. The selected model still receives what the agent reads
+  into the conversation. Full Access agents and plugins can contact other services.
+- **Speech** can stay local. Cloud transcription can send audio and names to Microsoft through OpenRouter.
+  Local transcription alone doesn’t keep transcripts out of AI memory processing.
+
+Life encrypts iPhone Live Activity text for the paired phone. Apple and Life’s push relay see delivery
+metadata. [Deleting from memory](SECURITY.md#where-the-data-is) removes selected content from memory
+reads. Copies can remain in source apps, archives, local history and backups.
 
 See [what leaves your computer](SECURITY.md#what-leaves-the-mac) for recipients, reporting settings and how to
-turn features off. Agents and plugins with access to your computer can contact other services.
+turn features off.
 
 To check the code yourself, give your coding agent this prompt in a clone of the repository.
 

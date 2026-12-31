@@ -173,14 +173,12 @@ doc named.
   iMessage automation's test only on his tap in either app. Only his phone can approve Unlock, run as administrator or control the screen and clipboard. His one mail
   with no card is the nightly report, from his Google account to itself, on once he taps it on (28 Dec 2026). `acts-and-sends.md`.
 - **Nothing leaves the Mac but what `SECURITY.md` lists** ("What leaves the Mac"). Add nothing without him.
-- **The audit test: a fresh agent asked "will any of my data leak?" must answer "safe"** (packaging spec, `docs/plans/2026-11-28-packaging/spec.md` §5). Every third party Life talks
-  to is named in `SECURITY.md` "What leaves the Mac" and at its code (a privacy line: what leaves, to whom, how to turn
-  it off), updated in the same PR that adds it (`scripts/gates/what-leaves.test.ts` fails on a host it doesn't name). Nothing leaves that the user can't own or turn off; anything hosted for
-  users (the relay, push) can't read their data: end-to-end encrypted, ids only. One narrow exception: Life's
-  Live Activity (what he asked by voice or typed in the app, Life's step, the answer's first line or why it ended, and
-  his agents' task titles, steps and providers) goes in plain text through the relay and Apple to his own phone, while
-  that ask is answered or worked on only (the owner's rulings of 21 Dec 2026: "privacy not an issue, it's literally
-  their phone and they decided to talk to it", and 22 Dec 2026; `SECURITY.md`).
+- **The audit test** requires an independent verdict. Trace defaults, consent, recipients, retention and remaining
+  risks against the release commit. Block release on an unsafe or unverified result ([release audit](docs/releasing.md#release-privacy-audit)).
+  Name each third party in `SECURITY.md` and at its call site in the same PR. Explain what leaves, who receives
+  it and how to turn it off (`scripts/gates/what-leaves.test.ts`). Nothing leaves that the user can't own or turn off.
+  Hosted relays must never read personal content. Use opaque IDs for ordinary pushes and encrypt Live Activity
+  content for each paired phone before sending. Document delivery metadata in `SECURITY.md`.
 - **The connector writes only what `acts-and-sends.md` lists; never add a tool that sends or edits anything else.**
   Life signs its own tokens and serves no page but a web page he asked to publish (`GET /p/<token>`, sandboxed; the owner's ruling
   of 22 Dec 2026) and Windows' setup page, on 127.0.0.1 behind the local key.

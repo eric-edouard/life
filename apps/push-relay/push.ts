@@ -1,11 +1,8 @@
 import { z } from "zod";
 
-// What a push to his phone may say, the one schema Life and its voice server share: ids only (a card's or an
-// appointment's push id, a kind, a level), never words, a ref, a name or a count (`Push`, what `POST /notifications`
-// takes). The one exception is the Live Activity's state (`LifeActivityPush`, the owner's rulings of
-// 21 Dec 2026), which only the voice server composes and the relay forwards (`RelayPush`). The words an alert shows are fixed per
-// kind where it is sent (`apns-request.ts`, the voice server), and the phone writes the card's own text itself, from the
-// connector.
+// Ordinary pushes carry opaque IDs and fixed alert text. The phone fetches private text from Life.
+// LifeActivityPush is local to the composer and pending store. Only SealedActivityPush can cross
+// the relay with a Live Activity snapshot encrypted for the paired phone.
 
 /** A push id as it travels: 16 hex of an HMAC of a card's or an appointment's ref, under a key that never leaves the Mac. */
 export const PUSH_ID = /^[0-9a-f]{16}$/;

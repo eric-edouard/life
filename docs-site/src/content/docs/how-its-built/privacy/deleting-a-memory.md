@@ -2,6 +2,8 @@
 title: Memory deletion
 description: How Life records a memory deletion, filters it on read, and leaves source copies unchanged.
 code:
+  - apps/server/src/agent-service/main-session/thread-deletions.ts
+  - apps/server/src/agent-service/store/thread-writes.ts
   - apps/server/src/host/acts/deletion-door.ts
   - apps/server/src/host/acts/pending-deletions.ts
   - apps/server/src/host/http/tools/memory-correction-tools.ts
@@ -11,7 +13,9 @@ code:
   - apps/server/src/records/correction.ts
 ---
 
-A deletion request appends one record to Life's memory corrections log instead of modifying stored files. Every memory read filters out the deleted records, while the original text remains in source apps, archives and backups.
+Life removes selected records or passages from memory reads as soon as it records a confirmed deletion.
+A fact can cite a message, and a summary can depend on that fact. Life keeps the record IDs so it can
+find those connections, hide affected results and rebuild them without the deleted material.
 
 <!-- visual: deleting-a-memory -->
 
@@ -47,9 +51,17 @@ A cut applies only while the text at that position still matches its digest.
 
 Life then re-reads the affected days and updates the search index. If another process holds the memory lock, that work waits for the nightly run, while the deletion already applies on read.
 
+## What gets cleared
+
+For a deleted Life thread entry, Life hides it immediately. On its next pass the agent service clears
+the stored question, answer, screen and file names in the thread database. The row keeps its ID.
+An offline phone learns about the deletion when it refreshes.
+
 ## Limits
 
-- The original text remains in the chat app, the message archive, voice recordings, the data folder's files and Git history, and backups. No code in Life erases those copies.
+- Filtering a memory leaves the original source and memory files intact. Copies can remain in archives,
+  recordings, Git history and backups. Restoring an older backup can bring the content back.
+- Deletion cannot recall content a provider already received.
 - Copies worded differently may not be matched. After a cut, other records containing the same text remain unless selected from the preview.
 - A linked to-do item remains if the to-do app rejects removal. Life reports the failure.
 
