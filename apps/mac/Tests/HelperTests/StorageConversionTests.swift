@@ -2,6 +2,7 @@ import Darwin
 import Foundation
 import LifeAppWire
 import Testing
+import os
 
 @testable import MacRecovery
 
@@ -10,27 +11,88 @@ import Testing
 internal struct StorageConversionTests {
     private let uuid = "5F1C0E1A-0000-4000-8000-000000000002"
 
-    private final class Mac: @unchecked Sendable {
+    private final class Mac: Sendable {
+        struct State: Sendable {
+            var key: String?
+            var place: URL?
+            var exists = false
+            var isUnlocked = false
+            var paused: [String] = []
+            var resumed: [String] = []
+            var asked: [[String]] = []
+            // What this Mac refuses.
+            var isApproved = true
+            var isInUse = false
+            var mountsAtLife = true
+            var free: Int64 = 1 << 50
+            /// Something that writes to the original once the copy is made.
+            var lateWrite: URL?
+            var rested = 0
+            /// How often the disk is asked before it answers again after a restart.
+            var isSlowFor = 0
+        }
+
         let home = FileManager.default.temporaryDirectory.appending(path: "life-conversion-\(UUID().uuidString)")
             .resolvingSymlinksInPath()
         let uuid: String
-        var key: String?
-        var place: URL?
-        var exists = false
-        var isUnlocked = false
-        var paused: [String] = []
-        var resumed: [String] = []
-        var asked: [[String]] = []
-        // What this Mac refuses.
-        var isApproved = true
-        var isInUse = false
-        var mountsAtLife = true
-        var free: Int64 = 1 << 50
-        /// Something that writes to the original once the copy is made.
-        var lateWrite: URL?
-        var rested = 0
-        /// How often the disk is asked before it answers again after a restart.
-        var isSlowFor = 0
+        private let state = OSAllocatedUnfairLock(initialState: State())
+
+        var key: String? {
+            get { state.withLock { $0.key } }
+            set { state.withLock { $0.key = newValue } }
+        }
+        var place: URL? {
+            get { state.withLock { $0.place } }
+            set { state.withLock { $0.place = newValue } }
+        }
+        var exists: Bool {
+            get { state.withLock { $0.exists } }
+            set { state.withLock { $0.exists = newValue } }
+        }
+        var isUnlocked: Bool {
+            get { state.withLock { $0.isUnlocked } }
+            set { state.withLock { $0.isUnlocked = newValue } }
+        }
+        var paused: [String] {
+            get { state.withLock { $0.paused } }
+            set { state.withLock { $0.paused = newValue } }
+        }
+        var resumed: [String] {
+            get { state.withLock { $0.resumed } }
+            set { state.withLock { $0.resumed = newValue } }
+        }
+        var asked: [[String]] {
+            get { state.withLock { $0.asked } }
+            set { state.withLock { $0.asked = newValue } }
+        }
+        var isApproved: Bool {
+            get { state.withLock { $0.isApproved } }
+            set { state.withLock { $0.isApproved = newValue } }
+        }
+        var isInUse: Bool {
+            get { state.withLock { $0.isInUse } }
+            set { state.withLock { $0.isInUse = newValue } }
+        }
+        var mountsAtLife: Bool {
+            get { state.withLock { $0.mountsAtLife } }
+            set { state.withLock { $0.mountsAtLife = newValue } }
+        }
+        var free: Int64 {
+            get { state.withLock { $0.free } }
+            set { state.withLock { $0.free = newValue } }
+        }
+        var lateWrite: URL? {
+            get { state.withLock { $0.lateWrite } }
+            set { state.withLock { $0.lateWrite = newValue } }
+        }
+        var rested: Int {
+            get { state.withLock { $0.rested } }
+            set { state.withLock { $0.rested = newValue } }
+        }
+        var isSlowFor: Int {
+            get { state.withLock { $0.isSlowFor } }
+            set { state.withLock { $0.isSlowFor = newValue } }
+        }
 
         init(_ uuid: String) { self.uuid = uuid }
 

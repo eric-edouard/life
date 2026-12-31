@@ -79,14 +79,12 @@ internal enum StorageConverting {
         let add =
             "[ -s /etc/fstab ] && [ -n \\\"$(tail -c1 /etc/fstab)\\\" ] && echo >> /etc/fstab; "
             + "echo '\(line)' >> /etc/fstab"
-        let ask = Process()
-        ask.executableURL = URL(filePath: "/usr/bin/osascript")
-        ask.arguments = [
-            "-e",
-            "do shell script \"\(add)\" with administrator privileges with prompt \"Allow Life to encrypt its files on this Mac. macOS asks once.\"",
-        ]
-        ask.standardOutput = FileHandle.nullDevice
-        ask.standardError = FileHandle.nullDevice
+        let ask = Helper.silentProcess(
+            executable: URL(filePath: "/usr/bin/osascript"),
+            arguments: [
+                "-e",
+                "do shell script \"\(add)\" with administrator privileges with prompt \"Allow Life to encrypt its files on this Mac. macOS asks once.\"",
+            ])
         do { try ask.run() } catch {
             HelperRead.log(error)
             return false

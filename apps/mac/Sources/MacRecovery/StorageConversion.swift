@@ -5,35 +5,9 @@ import LifeAppWire
 /// Puts Life's folder on an encrypted volume. The original stays whole and is only renamed aside. `prepare` runs while
 /// Life does; `finish` runs at launch, before anything of Life, and picks up after a crash or a restart at any point.
 public struct StorageConversion: Sendable {
-    public struct Journal: Codable, Equatable, Sendable {
-        public enum Step: Int, Codable, Sendable {
-            /// The volume may or may not exist: found by its name.
-            case making
-            /// Volume, key and `fstab` line are there. Life's folder is still the original.
-            case ready
-            /// The copy is whole and compared. From here the volume takes the folder's place.
-            case copied
-            /// Life may write to the volume: never back to the original.
-            case inPlace
-        }
-        public let name: String
-        public var uuid: String
-        public var step: Step
-        /// Life's launchd jobs that were loaded, to load again.
-        public var jobs: [String]
-        /// The original as it was when the copy matched it: written to since, it is the one to keep.
-        public var seen: String?
-    }
-
-    public enum Refusal: String, Codable, Error, Sendable {
-        case space, volume, key, approval, busy, copy, changed, mount
-    }
-
-    /// Why the last try ended with nothing changed, for the screen.
-    public struct Failure: Codable, Equatable, Sendable {
-        public let why: Refusal
-        public let at: Int64
-    }
+    public typealias Journal = StorageConversionJournal
+    public typealias Refusal = StorageConversionRefusal
+    public typealias Failure = StorageConversionFailure
 
     /// What touches the Mac itself, given by Life.app and made up in tests.
     public struct Machine: Sendable {
@@ -125,14 +99,10 @@ public struct StorageConversion: Sendable {
     /// The recovery key once it is worth something: the owner said they saved it, and this Mac checked a backup with it
     /// in the last day. A lost disk or a lost Keychain then loses nothing.
     public func provenRecoveryKey(now: Date = .now) -> String? {
-        struct Backup: Decodable {
-            let verifiedAt: String?
-            let verifiedHostId: String?
-            let verifyError: String?
-        }
         let state = storage.folder.appending(path: "state")
         guard access(storage.folder.appending(path: "backup-key-unsaved").path, F_OK) != 0, errno == ENOENT,
-            let backup = Files.read(Backup.self, state.appending(path: "backup.json")), backup.verifyError == nil,
+            let backup = Files.read(StorageConversionBackup.self, state.appending(path: "backup.json")),
+            backup.verifyError == nil,
             let checked = backup.verifiedAt.flatMap({ Self.date($0) }), now.timeIntervalSince(checked) < 24 * 3600,
             let host = Self.text(storage.folder.appending(path: "host-id")), host == backup.verifiedHostId
         else { return nil }
