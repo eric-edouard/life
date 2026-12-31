@@ -11,7 +11,6 @@ import { clock, MIN, realTime, SECOND } from "../../core/clock";
 import { held, SyncLockTimeout } from "../../core/lock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { isOn } from "../../core/outputs";
 import {
   APP_MACHINE_DIR,
   LOGS,
@@ -28,7 +27,7 @@ import {
 } from "../../memory/asks/computer-handoff";
 import { hasParkedMarker } from "../backups/move-lease";
 import { hasPairedPhone } from "../connector/oauth-store";
-import { readBackup } from "../health/backup-status";
+import { readStorageEncryptionEligibility } from "../health/storage-encryption-gate";
 import { integrationsNow } from "../integrations/integrations";
 import { runningImport } from "../integrations/unfinished-imports";
 import { isBackupKeyUnsaved } from "../platform/backup-target";
@@ -53,7 +52,7 @@ import {
 } from "../platform/screen-windows";
 import { speechToRecheck } from "../platform/speech-windows";
 import {
-  markWindowsStorageRootIfEligible,
+  isRootAlreadyEncrypted,
   storageEncryptionEligibilityOf,
 } from "../platform/storage-encryption-windows";
 import { readEmbedderModelStatus } from "../processes/embedder-model";
@@ -105,6 +104,7 @@ import trayScript from "./tray.ps1" with { type: "file" };
 import { updateLoopOf } from "./update";
 import {
   isRecoveryRunning,
+  outcome as updateOutcome,
   reportHelpers,
   resumeRecovery,
   windowsVersion,
@@ -710,6 +710,29 @@ export function trayWriterOf(
   };
 }
 
+/** Whether the startup EFS pass should run: never during an unfinished/unconfirmed update, and only when eligible or already encrypted. */
+export const shouldRunStoragePassAtStart = (input: {
+  alreadyEncrypted: boolean;
+  eligible: boolean;
+  updateInProgress: boolean;
+}): boolean =>
+  !input.updateInProgress && (input.eligible || input.alreadyEncrypted);
+
+/** Adds one plain tray status row while the startup EFS encryption child is running. */
+export const withEncryptingRow = (
+  menu: TrayMenu,
+  encrypting: boolean
+): TrayMenu =>
+  encrypting
+    ? {
+        ...menu,
+        rows: [
+          { dot: "connecting", text: "Encrypting Life’s files…" },
+          ...menu.rows,
+        ],
+      }
+    : menu;
+
 /** The supervisor itself: `life.exe` with no command, until he quits it from the tray. Windows only. */
 export async function superviseCommand(): Promise<number> {
   if (!WINDOWS) {
@@ -721,20 +744,6 @@ export async function superviseCommand(): Promise<number> {
   // The page decides: a running supervisor's answers, so this start only opens it and leaves.
   if ((await activateExistingSupervisor()) !== "takeover") {
     return 0;
-  }
-  // Mark MACHINE_DIR encrypted (<1 ms) before creating tray/, Logs/ or setup.url so files the supervisor holds open are born encrypted.
-  const storageEligibility = () => {
-    const current = settings();
-    return {
-      backupOn: isOn("backup") && Boolean(current.backup?.repository),
-      hasVerifiedBackup: Boolean(readBackup()?.verifiedAt),
-      isKeyUnsaved: isBackupKeyUnsaved(),
-    };
-  };
-  try {
-    markWindowsStorageRootIfEligible(storageEligibility());
-  } catch {
-    // Never block startup on unreadable settings; full pass checks again.
   }
   // Never before the check above: a second start would overwrite the files the running tray reads.
   writeTrayFiles();
@@ -780,10 +789,21 @@ export async function superviseCommand(): Promise<number> {
   }
 
   const supervisor = supervisorOf({
-    prepareStorage: () =>
-      storageEncryptionEligibilityOf(storageEligibility()).eligible
+    prepareStorage: () => {
+      const updateInProgress =
+        updateOutcome()?.phase === "checking" || isRecoveryRunning();
+      const eligible = storageEncryptionEligibilityOf(
+        readStorageEncryptionEligibility()
+      ).eligible;
+      return shouldRunStoragePassAtStart({
+        alreadyEncrypted: isRootAlreadyEncrypted(),
+        eligible,
+        updateInProgress,
+      })
         ? startChild("encrypt-storage", ["encrypt-storage"])
-        : undefined,
+        : undefined;
+    },
+    onStorageStateChange: () => tell(lastMenu),
     admit: async () => {
       await runStartupAdmission();
     },
@@ -934,11 +954,14 @@ export async function superviseCommand(): Promise<number> {
     const update = readUpdate();
     const { moveParked, phonePaired, started } = supervisor.latestAnswer();
     const message: TrayMenu = {
-      ...withFailures(base, [
-        ...supervisor.failures(),
-        ...(isMenuUnread ? [CONNECTIONS_UNREAD] : []),
-        ...recordings.failures(),
-      ]),
+      ...withFailures(
+        withEncryptingRow(base, supervisor.isPreparingStorage()),
+        [
+          ...supervisor.failures(),
+          ...(isMenuUnread ? [CONNECTIONS_UNREAD] : []),
+          ...recordings.failures(),
+        ]
+      ),
       ...(moveParked === true && { moveParked: true }),
       ...(recordings.isRunning() && { recordingsRunning: true }),
       ...(started && { started: true }),
@@ -951,11 +974,13 @@ export async function superviseCommand(): Promise<number> {
 
   let requestTimer: Timer | undefined;
   let updateTimer: Timer | undefined;
+  let startupHeartbeat: Timer | undefined;
   let timer: Timer | undefined;
   let handoffTimer: Timer | undefined;
   const quit = quitOf({
     exit: () => process.exit(0),
     hideTray: () => {
+      clearInterval(startupHeartbeat);
       clearInterval(timer);
       clearInterval(handoffTimer);
       clearInterval(requestTimer);
@@ -1132,13 +1157,17 @@ export async function superviseCommand(): Promise<number> {
     },
   });
 
-  // The menu's own items (Set up, Pair, Quit) before the first reconcile, which may take a while: never an empty tray.
+  // The menu's own items (Set up, Pair, Quit) before the first reconcile, which may take a while (e.g. first EFS pass):
+  // keep heartbeating the tray every minute so tray.ps1 never mistakes a long first pass for a frozen supervisor.
   tell(lastMenu);
+  startupHeartbeat = setInterval(() => tell(lastMenu), MIN);
   let lastRestart = readRestartAsked();
   // If minimal startup state couldn't be read, the first successful reconcile recovers and opens setup once.
   const first = await supervisor.reconcile().catch((error: unknown) => {
     failedAt("first_reconcile")(error);
   });
+  clearInterval(startupHeartbeat);
+  startupHeartbeat = undefined;
   if (first !== undefined) {
     reached("first_reconcile");
     void initialSetup.onReconcile(first);

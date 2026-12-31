@@ -16,8 +16,10 @@ import {
   openLifeWindow,
   quitOf,
   readStartupSetupState,
+  shouldRunStoragePassAtStart,
   startupPageOf,
   startupSetupOpenerOf,
+  withEncryptingRow,
 } from "./supervise";
 import type { SupervisorAnswer, SupervisorMachine } from "./supervisor-loop";
 import {
@@ -1753,4 +1755,66 @@ test("prepareStorage child runs once before any helper starts, stops cleanly on 
   });
   await sup2.reconcile();
   expect(f2.started).toEqual([["gateway"], ["archive"]]);
+});
+
+test("update starts skip storage encryption, and slow passes emit tray heartbeats with an encrypting row", async () => {
+  expect(
+    shouldRunStoragePassAtStart({
+      alreadyEncrypted: false,
+      eligible: true,
+      updateInProgress: true,
+    })
+  ).toBe(false);
+  expect(
+    shouldRunStoragePassAtStart({
+      alreadyEncrypted: true,
+      eligible: true,
+      updateInProgress: true,
+    })
+  ).toBe(false);
+  expect(
+    shouldRunStoragePassAtStart({
+      alreadyEncrypted: false,
+      eligible: true,
+      updateInProgress: false,
+    })
+  ).toBe(true);
+  expect(
+    shouldRunStoragePassAtStart({
+      alreadyEncrypted: true,
+      eligible: false,
+      updateInProgress: false,
+    })
+  ).toBe(true);
+
+  const baseMenu = {
+    broken: false,
+    rows: [],
+    showExportRecordings: false,
+    showTeachVoice: false,
+  };
+  expect(withEncryptingRow(baseMenu, false).rows).toEqual([]);
+  expect(withEncryptingRow(baseMenu, true).rows).toEqual([
+    { dot: "connecting", text: "Encrypting Life’s files…" },
+  ]);
+
+  const states: boolean[] = [];
+  const f = fakeMachine(answerOf({ supervised: [["gateway"]] }));
+  const slowChild = fakeChild(202);
+  let supRef: ReturnType<typeof supervisorOf> | undefined;
+  supRef = supervisorOf({
+    ...f.machine,
+    onStorageStateChange: () => {
+      states.push(supRef?.isPreparingStorage() === true);
+    },
+    prepareStorage: () => slowChild,
+  });
+  const pending = supRef.reconcile();
+  await later();
+  expect(supRef.isPreparingStorage()).toBe(true);
+  expect(states).toEqual([true]);
+  slowChild.ended(0);
+  await pending;
+  expect(supRef.isPreparingStorage()).toBe(false);
+  expect(states).toEqual([true, false]);
 });

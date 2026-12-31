@@ -22,7 +22,7 @@ import {
 } from "../connector/connector-http";
 import { localKey } from "../connector/local-key";
 import { hasPairedPhone } from "../connector/oauth-store";
-import { readBackup } from "../health/backup-status";
+import { readStorageEncryptionEligibility } from "../health/storage-encryption-gate";
 import { isUpdateChecksAllowed } from "../health/update-checks-policy";
 import { runningImport } from "../integrations/unfinished-imports";
 import { isBackupKeyUnsaved } from "../platform/backup-target";
@@ -183,11 +183,9 @@ export function appAnswer() {
     showTeachVoice: false,
     started: isSetUp(),
     status: { key: localKey(), url: `http://127.0.0.1:${LOCAL_PORT}/` },
-    storageEncryption: readStorageEncryptionStatus({
-      backupOn: isOn("backup") && Boolean(current.backup?.repository),
-      hasVerifiedBackup: Boolean(readBackup()?.verifiedAt),
-      isKeyUnsaved: isBackupKeyUnsaved(),
-    }),
+    storageEncryption: readStorageEncryptionStatus(
+      readStorageEncryptionEligibility()
+    ),
     supervised: moveSuppressed
       ? []
       : supervisedOf({

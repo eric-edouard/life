@@ -6,7 +6,7 @@ import { ENGINE_CHOICES } from "../core/engine";
 import { ROLE_ASKERS } from "../core/life-names";
 import { log, setLogDir, tendHeap } from "../core/log";
 import { errorOf, setLogProcess } from "../core/log-line";
-import { isOn, off } from "../core/outputs";
+import { off } from "../core/outputs";
 import { loadSignInKeys, writeSecret } from "../core/secret";
 import { settings, usesLocalSpeech } from "../core/settings";
 import { OWNER_WRITES, UNDER_AGENT_ENV } from "../core/write-allowlists";
@@ -69,7 +69,7 @@ import {
 import { macLinkAddress } from "./connector/mac-link";
 import { pair, pairPhone } from "./connector/oauth-store";
 import { gateway } from "./gateway";
-import { readBackup } from "./health/backup-status";
+import { readStorageEncryptionEligibility } from "./health/storage-encryption-gate";
 import { waitForEvents } from "./http/event-poll";
 import { askLifeMainSession } from "./http/tools/agent-tools";
 import {
@@ -77,7 +77,6 @@ import {
   pluginHostReader,
 } from "./messaging/plugin-host-reader";
 import { duration } from "./outputs/report";
-import { isBackupKeyUnsaved } from "./platform/backup-target";
 import { hostPlatform } from "./platform/host-platform";
 import type { NonHostRole } from "./platform/host-role";
 import { nonHostRole } from "./platform/host-role";
@@ -696,13 +695,8 @@ export function buildProgram(
   });
 
   addSub(program, "encrypt-storage", slot, () => {
-    const current = settings();
     runWindowsStorageEncryption({
-      eligibility: {
-        backupOn: isOn("backup") && Boolean(current.backup?.repository),
-        hasVerifiedBackup: Boolean(readBackup()?.verifiedAt),
-        isKeyUnsaved: isBackupKeyUnsaved(),
-      },
+      eligibility: readStorageEncryptionEligibility(),
     });
     return 0;
   });

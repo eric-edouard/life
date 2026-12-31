@@ -14,6 +14,7 @@ import { dirname, join, resolve } from "node:path";
 import { clock, HOUR, MIN } from "@life/server/src/core/clock";
 import { cmdBehindOtherWork } from "@life/server/src/core/cpu-priority";
 import { appMachineDir } from "@life/server/src/core/helper-environment";
+import { readExistingHostId } from "@life/server/src/core/host-lease";
 import {
   interpretResticBackup,
   isLocalRepository,
@@ -276,6 +277,18 @@ export function resticFor(
     await run(resticCompleteTagArgs(summary.snapshot_id));
     const missed: string[] = [];
     recordResticSnapshot(db, summary, localDate(now));
+    try {
+      await writeFile(
+        join(dirname(DATABASE_PATH), "voice-backup.json"),
+        JSON.stringify({
+          verifiedAt: now.toISOString(),
+          verifiedHostId: readExistingHostId(),
+          verifiedSnapshot: summary.snapshot_id,
+        })
+      );
+    } catch (error) {
+      missed.push(error instanceof Error ? error.message : String(error));
+    }
     // ponytail: a Sunday the Mac sleeps through skips that week's pass; keep the last pass if that matters.
     for (const args of now.getDay() === 0 ? SUNDAY : []) {
       await run(args).catch((error: unknown) =>
