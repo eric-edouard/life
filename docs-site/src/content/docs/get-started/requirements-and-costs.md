@@ -44,6 +44,7 @@ You approve the draft before Life sends it. On your phone, change **Draft replie
 [change agent access](../privacy-and-security/agent-limits-and-approvals.md) in AI usage.
 
 Choose **Set up later** to skip both defaults and pair your phone first.
+Connecting AI later can enable agents with Full Access. It leaves reply drafting off unless you turn it on.
 
 | Option | How you pay |
 | --- | --- |

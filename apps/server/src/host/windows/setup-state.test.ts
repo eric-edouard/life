@@ -482,8 +482,23 @@ const claudeFlow = (
 };
 
 describe("windows-setup-claude", (): void => {
+  it("explains access when connecting after deferral without changing drafts", () => {
+    const saved = { app: S.app, settings: S.settings };
+    try {
+      S.app = { started: true };
+      S.settings = { aiDeferred: true };
+      const html = createStepsUI(claudeContext).ai();
+      expect(html).toContain("Full Access");
+      expect(html).toContain("won’t turn on reply drafts");
+      expect(html).not.toContain("data-draft-replies");
+    } finally {
+      Object.assign(S, saved);
+    }
+  });
+
   it("shows refreshed AI descriptions without platform overrides", () => {
     const saved = S.app;
+    const savedDrafts = S.draftReplies;
     try {
       const picks = aiPicks().map((pick) => ({
         ...pick,
@@ -504,6 +519,7 @@ describe("windows-setup-claude", (): void => {
         html.indexOf('data-ai="claude"')
       );
     } finally {
+      S.draftReplies = savedDrafts;
       S.app = saved;
     }
   });

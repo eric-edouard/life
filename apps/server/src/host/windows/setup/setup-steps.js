@@ -763,7 +763,11 @@ export function createStepsUI(ctx) {
       selected === "openrouter" || selected === "both"
         ? `<div class="priv">OpenRouter models keep nothing you send, unless marked. Life caps your key at $20 a month; change it on OpenRouter any time.</div>`
         : "";
-    return `${cards}${changeAccount}${confirmDeepSeek}${interrupted}${flow}${readiness}${later}${codex}${privacy}`;
+    const deferredAccess =
+      app?.started === true && S.settings?.aiDeferred === true
+        ? '<div class="say">Connecting AI can turn on agents with Full Access to your files and apps. It won’t turn on reply drafts. You can change both in Settings.</div>'
+        : "";
+    return `${deferredAccess}${cards}${changeAccount}${confirmDeepSeek}${interrupted}${flow}${readiness}${later}${codex}${privacy}`;
   };
   return {
     /** The voice step keeps its own state (`setup-voice.js`). */
@@ -792,11 +796,11 @@ export function createStepsUI(ctx) {
           : "";
       const defer =
         edit !== "" && ai === null && confirmingDeepSeek !== true
-          ? `<div class="priv">Set up later skips agents and drafts. Memory and Ask Life wait until you connect AI.</div><div class="chips"><button type="button" class="chip" data-defer-ai>Set up later</button></div>${whyLine(saveWhy)}`
+          ? `<div class="say">Set up later skips agents and drafts. Memory and Ask Life wait until you connect AI.</div><div class="chips"><button type="button" class="chip" data-defer-ai>Set up later</button></div>${whyLine(saveWhy)}`
           : "";
       const freshAI =
         app?.started === false
-          ? `<div class="say">Agents get Full Access to your computer, including your files and apps. You can limit this later in Settings.</div><div><label class="toggle-row">Draft my replies<input class="switch" type="checkbox" role="switch" data-draft-replies aria-describedby="draft-note"${draftReplies === false ? "" : " checked"}${busy || flows?.ai?.running ? " disabled" : ""}></label><div class="toggle-note" id="draft-note">When you owe someone a reply, Life prepares a draft for you to review. Your AI provider reads the chat and related details to write it. Life sends it only after you approve. You can change this later in Settings.</div></div>`
+          ? `<div class="say">Agents get Full Access to your computer, including your files and apps. You can limit this later in Settings.</div><div><label class="toggle-row"><strong>Draft my replies</strong><input class="switch" type="checkbox" role="switch" data-draft-replies aria-describedby="draft-note"${draftReplies === false ? "" : " checked"}${busy || flows?.ai?.running ? " disabled" : ""}></label><div class="toggle-note" id="draft-note">When you owe someone a reply, Life prepares a draft for you to review. Your AI provider reads the chat and related details to write it. Life sends it only after you approve. You can change this later in Settings.</div></div>`
           : "";
       const unfinishedProvider =
         app?.started === true &&
