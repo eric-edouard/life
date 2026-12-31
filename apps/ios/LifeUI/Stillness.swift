@@ -58,7 +58,7 @@ extension View {
     /// Writes one line per display frame on which a mark changed: `{"t": seconds, "m": {"name": [[x, y, w, h, opacity]]}}`.
     @MainActor public final class StillnessRecorder: NSObject {
         public private(set) static var shared: StillnessRecorder?
-        nonisolated(unsafe) public private(set) static var isOn = false
+        public private(set) static var isOn = false
         fileprivate let marks = NSHashTable<StandingView>.weakObjects()
         private let file: FileHandle
         private var last: [String: [[Double]]] = [:]

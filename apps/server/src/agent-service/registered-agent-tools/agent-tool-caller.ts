@@ -60,7 +60,10 @@ import {
   isPressEntry,
   isTappedEntry,
 } from "../store/forwarded-ask-reads";
-import { agentToolCapabilitiesOf } from "./registered-agent-tool";
+import {
+  agentToolCapabilitiesOf,
+  agentToolRoleOf,
+} from "./registered-agent-tool";
 
 /**
  * His words a worker's write rests on: `said`, a verbatim quote of an ask handed to its assignment `s`, newest first, with
@@ -329,7 +332,7 @@ export function agentToolCallerOf(
               };
             }),
         }
-      : a?.role === null && power === "full"
+      : a !== null && agentToolRoleOf(a) === "worker" && power === "full"
         ? {
             sendOnHisAsk: async (card): Promise<Record<string, unknown>> => {
               const { keep, withdraw, typed, ...ask } = card;

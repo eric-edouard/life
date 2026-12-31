@@ -64,10 +64,11 @@ import {
   unscheduleWithResult,
 } from "./answer-result";
 import { DRAFT_FILES_DIR, sweepDraftFiles } from "./draft-files";
-import { pushFailedScheduledSend, SEEN } from "./owner-request-push";
+import { SEEN } from "./owner-request-push";
 import {
   fireDueScheduledSends,
   MISSED_SCHEDULED_SEND,
+  pushFailedScheduledSend,
   sendScheduledCard,
 } from "./scheduled-sends";
 import { sendCardOnHisAsk } from "./send-on-his-ask";
