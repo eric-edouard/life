@@ -1552,6 +1552,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   of 8 Dec 2026): it drives Messages' own window on this Mac to do what his card or tap asked, never while Messages is
   frontmost (each act is then refused before it starts, so it never lands in a chat he is typing in nor races his
   clipboard, which it restores after). Off: turn off "Let Life react, reply and edit in Messages".
+- A phone, WhatsApp number or mail he gives Life for a person is also saved in the Mac's Contacts (his yes of 31 Dec
+  2026; `apps/server/src/host/acts/save-in-contacts.ts`), and so in the account Contacts syncs with, iCloud by default.
+  It only adds, and never asks for the permission itself. Off: turn off Life under System Settings → Privacy & Security → Contacts.
 - Models misread: an observation is a model's reading with a checked quote, not a fact.
 - His agents act with his access (above), except on work a stranger's words alone started, which runs read-only. A
   person he said `direct` about ("Start work on new messages immediately") counts as the known person: their own new

@@ -46,6 +46,12 @@ It removes a goal, or a project nothing in `truth/` names and no open matter is 
 the commit and `owner-changes.jsonl`, never told-life: a directory change is no fact for the night to act on. The
 main session's `said` is a verbatim quote (`hisWordsIn` `quote`), and each write leaves its write receipt (glossary).
 
+A person's phone, WhatsApp number or mail such a change adds is saved in his Mac's Contacts too (`saveInContacts`,
+`host/acts/save-in-contacts.ts`; his yes of 31 Dec 2026), never his own entry's or an organization's. The permissions
+helper picks the card and only adds: nothing when a card holds it, else on the card holding another handle they already
+had, else on the one card of their whole name (two words or more), else on a new card. No field or card is edited or
+removed, it never holds or undoes the directory change, and the receipt says how it went.
+
 Models return JSON that zod validates; every quote is checked against its source (`memory/units/quote-check.ts`).
 
 ## Life acts in one place
