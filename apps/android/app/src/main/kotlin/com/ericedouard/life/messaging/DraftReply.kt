@@ -3,11 +3,13 @@ package com.ericedouard.life.messaging
 import com.ericedouard.life.connector.OutOfReachReason
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerRequest
+import com.ericedouard.life.answers.Draft
 import com.ericedouard.life.answers.DraftBarState
 import com.ericedouard.life.answers.DraftDelivery
 import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestForOwnerGroup
+import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.UnsureSend
 import com.ericedouard.life.answers.isProofBlocked
 import com.ericedouard.life.answers.unavailableProofReason
@@ -31,9 +33,19 @@ object DraftReply {
         val step: String,
     )
 
-    /** The page's drafts excluding any version the owner discarded (`Discards.gone`). */
-    fun openDrafts(drafts: List<ChatPageDraft>, gone: Map<String, AnswerRequest>): List<ChatPageDraft> =
-        drafts.filterNot { it.isDiscarded(gone) }
+    /** The page's drafts excluding any version the owner discarded (`Discards.gone`) and any his own message took the
+     * place of (`ChatSends.replaced`), out from his tap. */
+    fun openDrafts(drafts: List<ChatPageDraft>, gone: Map<String, AnswerRequest>, replaced: Set<String>): List<ChatPageDraft> =
+        drafts.filterNot { it.isDiscarded(gone) || it.requestForOwner in replaced }
+
+    /** The drafts his message `card` takes the place of, by ref: Life withdraws each once it goes. `ask`: the draft whose
+     * own page he wrote it on, where the chat's drafts may not be read yet. */
+    fun replacedBy(card: OwnerComposedMessage, openDrafts: List<ChatPageDraft>, ask: RequestThreadItem? = null): Set<String> {
+        if (card.draft.replacesMessage != null || card.draft.reaction != null) return emptySet()
+        fun isReplaced(draft: Draft?) = draft != null && draft.isNewMessage && draft.channel == card.draft.channel
+        return openDrafts.filter { isReplaced(it.draft) }.mapTo(mutableSetOf()) { it.requestForOwner }
+            .apply { ask?.takeIf { it.isAnswerable && isReplaced(it.draft) }?.let { add(it.ref) } }
+    }
 
     /**
      * True when there is a draft the owner has not dealt with: not actively sending, not already handled as a late

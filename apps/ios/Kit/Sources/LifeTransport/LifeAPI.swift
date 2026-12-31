@@ -266,6 +266,8 @@ public protocol LifeAPI: Sendable {
     func readComputerClipboard(view: String) async throws -> ComputerScreen.ClipboardContent
     /// Writes UTF-8 text (up to 64 KB) to the computer's clipboard (`POST /computer-screen/clipboard`).
     func writeComputerClipboard(_ write: ComputerScreen.ClipboardWrite) async throws
+    /// Types his card into the shop's page there (`POST /computer-screen/card`): the parts the page then holds.
+    func fillCard(_ write: ComputerScreen.CardWrite) async throws -> Set<ComputerScreen.CardPart.Kind>
 }
 
 extension LifeAPI {
@@ -857,6 +859,10 @@ public struct MCPLifeAPI: LifeAPI {
 
     public func writeComputerClipboard(_ write: ComputerScreen.ClipboardWrite) async throws {
         try await client.writeComputerClipboard(write)
+    }
+
+    public func fillCard(_ write: ComputerScreen.CardWrite) async throws -> Set<ComputerScreen.CardPart.Kind> {
+        try await client.fillCard(write)
     }
 
     public func readHostBackup() async throws -> HostBackup { try await client.readHostBackup() }

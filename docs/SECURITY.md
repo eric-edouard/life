@@ -672,12 +672,21 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   the network. It can still link or send its visitor to another site, as any web page can. After publishing, Life opens
   the link once from this Mac to check it answers. Off: ask Life to take the page down (its link never works again), or
   turn the connector off (every page).
-- Nothing of a payment card (his "cards in the vault too" of 31 Dec 2026). A card he types, or that his password app sends
+- His payment card, to the shop's page he pays on, only by his "Fill card" (his "cards in the vault too" and his pick of
+  31 Dec 2026). A card he types, or that his password app sends
   on his tap, stays on that phone: on iPhone in the Keychain (`SavedCards`: this device only, Face ID or the passcode on
   every read), on Android sealed under the saved logins' Keystore key (`SavedLogins`). Without his check the app shows its
   brand, last four digits and expiry alone. Its security code is kept only when he typed it or the app sent it, a PIN
-  never. No code reads a whole card yet, so none reaches his computer, an agent, a model, a log or a backup. Off: Delete
-  in Settings → Security → Your Vault.
+  never. "Fill card" on See my computer reads one card after that check and sends it over the Mac link to his computer
+  (`POST /computer-screen/card`: the `phone` claim, his open view, an unlocked computer), which types it into Life's own
+  browser once an agent handed it to him, and nowhere else. The page then sends it to whoever it belongs to: the shop or
+  its payment company. In one tap it goes only to the fields a secure page itself names as a card's, with nothing over
+  them: the number in his sight and alone of its kind, the expiry and the code only on the same origin as the number, the
+  name also on the shop's own page (these three may be further down the page); else one part at a time, into the field he
+  tapped. It stops within seconds, and as soon as he closes the screen. No keyboard, clipboard, agent, model, log, record or backup
+  holds it, and no answer brings a value back. Life never presses Pay. **What remains:** the page he sees is trusted to be
+  the shop's, and its own scripts read what is typed there, as in any browser; a program running as him on this Mac could
+  read the browser's memory while it is open. Off: Delete in Settings → Security → Your Vault.
 - An admin command (`host/acts/`, the Vault plan's section 4, his yes of 23 Dec 2026). His computer's password goes from
   his phone's app to his computer alone, on his tap, in `POST /admin/run` (`host/http/admin-routes.ts`: the `phone`
   claim and the Mac link, both checked before the body is read; never the web address, an agent, the main session or a

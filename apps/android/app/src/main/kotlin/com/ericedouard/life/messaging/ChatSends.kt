@@ -94,6 +94,30 @@ class ChatSends(
     var outgoing by mutableStateOf<List<Outgoing>>(emptyList())
         private set
 
+    /** The drafts a message of his takes the place of, by ref. */
+    private data class InPlace(
+        val drafts: Set<String>,
+        /** Nothing went: they are back until he tries again. */
+        val isBack: Boolean = false,
+        /** When Life answered that it went, or may have. */
+        val answeredAtMs: Long? = null,
+    )
+
+    private val inPlaceState = mutableStateOf<Map<String, InPlace>>(emptyMap())
+    private var inPlaceOf: Map<String, InPlace>
+        get() = inPlaceState.value
+        set(value) {
+            inPlaceState.value = value
+            onReplaced()
+        }
+
+    /** `replaced` may have changed. */
+    var onReplaced: () -> Unit = {}
+
+    /** The drafts his messages took the place of: each from his tap until a read of the page begun after Life answered
+     * it, whose list is then the truth. One shows again at once when nothing went. */
+    val replaced: Set<String> get() = inPlaceOf.values.filterNot { it.isBack }.flatMapTo(mutableSetOf()) { it.drafts }
+
     var launched by mutableIntStateOf(0)
         private set
 
@@ -279,10 +303,13 @@ class ChatSends(
     /** Whether a Send is on its way: a failed one's Try again waits for it. */
     val isGoing: Boolean get() = outgoing.any { it.phase == Phase.Going }
 
-    /** Whether a new message of his on its way removes `draft` (`ComposerStore.removes`): the draft stays faded until it
-     * goes, its Send never back meanwhile. */
-    fun removes(draft: Draft): Boolean = draft.isNewMessage && outgoing.any {
-        it.phase !is Phase.Ended && it.card.draft.channel == draft.channel && it.card.draft.replacesMessage == null && it.card.draft.reaction == null
+    /** A read of the page asked at `askedAtMs` landed: it lists what his answered messages left open. */
+    fun readPage(askedAtMs: Long) {
+        inPlaceOf = inPlaceOf.filterValues { it.answeredAtMs == null || it.answeredAtMs >= askedAtMs }
+    }
+
+    private fun place(id: String, transform: (InPlace) -> InPlace) {
+        inPlaceOf[id]?.let { inPlaceOf = inPlaceOf + (id to transform(it)) }
     }
 
     fun clearRefusal() { refusal = null }
@@ -339,9 +366,10 @@ class ChatSends(
         rested = null
     }
 
-    /** Submits now or holds behind the active send. */
-    suspend fun send(card: OwnerComposedMessage, id: String = UUID.randomUUID().toString()) {
+    /** Submits now or holds behind the active send. `over`: the drafts it takes the place of, by ref. */
+    suspend fun send(card: OwnerComposedMessage, id: String = UUID.randomUUID().toString(), over: Set<String> = emptySet()) {
         refusal = null
+        if (over.isNotEmpty()) inPlaceOf = inPlaceOf + (id to InPlace(over))
         val one = Outgoing(id = id, card = card, sentAtMs = nowMs(), phase = Phase.Held)
         outgoing = outgoing + one
         launched += 1
@@ -349,10 +377,11 @@ class ChatSends(
     }
 
     /** Retries only on the owner's tap: uses the remainder card after a partial stopped run. */
-    suspend fun tryAgain(id: String) {
+    suspend fun tryAgain(id: String, over: Set<String> = emptySet()) {
         val one = outgoing.firstOrNull { it.id == id } ?: return
         val failure = (one.phase as? Phase.Ended)?.failure ?: return
         if (!failure.canTryAgain || isGoing) return
+        if (over.isNotEmpty()) inPlaceOf = inPlaceOf + (id to InPlace(over))
         replace(id) { it.copy(sentAtMs = nowMs()) }
         go(id, after = failure)
     }
@@ -360,6 +389,7 @@ class ChatSends(
     /** His Delete of a Send that did not go: only this phone still held it. One that may have gone stays. */
     fun delete(id: String) {
         outgoing = outgoing.filterNot { it.id == id && (it.phase as? Phase.Ended)?.failure?.mayHaveHappened == false }
+        if (inPlaceOf[id]?.isBack == true) inPlaceOf = inPlaceOf - id
     }
 
     /** Answers one of Life's drafts from the chat page (or card/matter when `shown == null`). Reuses `Answers` through `door`. */
@@ -492,6 +522,7 @@ class ChatSends(
         if (held.isEmpty()) return
         val heldIds = held.mapTo(mutableSetOf()) { it.id }
         outgoing = outgoing.filterNot { it.id in heldIds }
+        inPlaceOf = inPlaceOf - heldIds
         giveBack(held.map { it.card.returned })
     }
 
@@ -558,6 +589,7 @@ class ChatSends(
         if (index < 0) return
         val current = outgoing[index]
         replace(id) { it.copy(phase = Phase.Going) }
+        place(id) { InPlace(it.drafts) }
 
         val remainderRef = after?.stopped?.remainder
         val remainderVersion = after?.stopped?.remainderCardVersion
@@ -614,6 +646,9 @@ class ChatSends(
                 replace(id) { it.copy(ref = end.ref) }
                 val delivery = DraftDelivery.of(end.state)
                 val failed = (end.state as? ActionState.Failed)?.failure
+                // Anything that went, or may have, withdrew them in Life.
+                val isNothingSent = delivery == DraftDelivery.NotSent && failed != null
+                place(id) { InPlace(it.drafts, isBack = isNothingSent, answeredAtMs = if (isNothingSent) null else nowMs()) }
                 when {
                     delivery == DraftDelivery.Sent -> {
                         replace(id) { it.copy(phase = Phase.Sent) }
@@ -654,6 +689,7 @@ class ChatSends(
         val back = listOf(first) + held
         val ids = back.mapTo(mutableSetOf()) { it.id }
         outgoing = outgoing.filterNot { it.id in ids }
+        inPlaceOf = inPlaceOf - ids
         giveBack(back.map { it.card.returned })
     }
 

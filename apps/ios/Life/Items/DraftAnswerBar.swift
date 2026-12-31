@@ -62,8 +62,8 @@ struct DraftAnswerBar: View {
     var isEditing = false
     /// The pencil or the sparkle, while the field does what it says: filled.
     var open: DraftBarState.Control?
-    /// He writes a message of his own, which takes this draft's place: the row says so where its answers stood.
-    var isFaded = false
+    /// A message of his own takes this draft's place: the row says so where its answers stood.
+    var aside: Aside?
     /// Every message of it shows: the row only keeps its room. Hidden here, not from outside, which would draw a new bar
     /// that no longer knows what stood in it.
     var isRested = false
@@ -80,7 +80,12 @@ struct DraftAnswerBar: View {
         let isTrouble: Bool
     }
 
-    static let removedByYours = "Sending yours removes this draft"
+    enum Aside: String {
+        /// He writes it.
+        case removedByYours = "Sending yours removes this draft"
+        /// It is on its way, or went.
+        case replaced = "Your message takes its place"
+    }
 
     struct BlockedBy: Equatable {
         let by: String
@@ -95,17 +100,17 @@ struct DraftAnswerBar: View {
 
     var body: some View {
         answersView
-            .heldOutOfSight(isFaded || isRested)
+            .heldOutOfSight(aside != nil || isRested)
             .overlay(alignment: .topTrailing) {
-                if isFaded {
-                    Text(Self.removedByYours).font(.line).foregroundStyle(Palette.muted)
+                if let aside {
+                    Text(aside.rawValue).font(.line).foregroundStyle(Palette.muted)
                         .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
                         .frame(minHeight: Metrics.tapTarget - 2 * DraftPill.margin)
                         .accessibilityIdentifier(AID.draftFaded(ref))
                         .appears(Motion.fade)
                 }
             }
-            .motion(Motion.standard, value: isFaded)
+            .motion(Motion.standard, value: aside)
             .onChange(of: isHeld ? nil : Stood(state: state, blockedBy: blockedBy, line: line), initial: true) {
                 _, now in
                 if let now { stood = now }

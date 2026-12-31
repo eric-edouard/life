@@ -47,6 +47,9 @@ import { pageTranslator } from "./message-translations";
 const CHAT = "33600000001@s.whatsapp.net";
 const REF: string = chatRefOf("whatsapp", CHAT);
 const CARD = "dec_000000000001";
+/** His own typed card, and its words. */
+const TYPED = "dec_000000000080";
+const HIS_OWN = "Running ten minutes late";
 const AT = "2026-12-09T11:59:00.000Z";
 const WHERE = { channel: "whatsapp", chat: CHAT } as const;
 const NONE: null = JSON.parse("null");
@@ -621,6 +624,37 @@ describe("draft-send-in-place on the wire", () => {
     state.cards = [sentCard()];
     state.stamp = "d2";
     expectWire("read_messaging_chat_page_draft_full_sent", await pageNow());
+  });
+
+  // Regression case `own-message-over-draft`: his phone's E2E flow MS23 replays it.
+  it("own-message-over-draft-wire: his own message went, and the draft it took the place of is on no page", async () => {
+    const { chatsNow, lands, pageNow, state } = pageFixture({
+      bubbles: [HIS_OWN],
+    });
+    lands(1);
+    const typed = cardOf({
+      ...ANSWERED,
+      draft: { bubbles: [HIS_OWN], ...WHERE, to: "Ben" },
+      id: TYPED,
+      origin: "typed",
+      send: {
+        at: "2026-12-09T12:00:01.000Z",
+        eventId: "out1",
+        id: TYPED,
+        kind: "sent",
+        schemaVersion: OWNER_REQUESTS_VERSION,
+      },
+    });
+    state.cards = [cardOf({ state: "withdrawn" }), typed];
+    state.stamp = "d1";
+    const page = await pageNow();
+    expect(page.drafts).toEqual([]);
+    expect(page.messages[0]).toMatchObject({
+      sentByCard: TYPED,
+      text: HIS_OWN,
+    });
+    expectWire("read_messaging_chat_page_own_message", page);
+    expectWire("read_chat_list_own_message", await chatsNow());
   });
 
   // The chat was quiet for more than an hour before it: its first message opens a date line.

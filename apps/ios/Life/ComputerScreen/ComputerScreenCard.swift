@@ -34,6 +34,8 @@ struct ComputerScreenDone: View {
 
     /// Nil: only the card's page can answer it.
     let label: String?
+    /// Quiet while his card is still to be filled.
+    let isNext: Bool
     let isAnswering: Bool
     let failure: Failure?
     let answer: () -> Void
@@ -58,7 +60,7 @@ struct ComputerScreenDone: View {
                 .barGlass(in: .rect(cornerRadius: Metrics.Radius.pill))
             } else if let label {
                 Button(label, action: answer)
-                    .buttonStyle(.pill(.filled, size: .row, isBusy: isAnswering))
+                    .buttonStyle(.pill(isNext ? .filled : .quiet, size: .row, isBusy: isAnswering))
                     .accessibilityIdentifier(AID.computerScreenDone)
             }
         }

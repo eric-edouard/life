@@ -174,10 +174,12 @@ struct DraftCard: View {
         }
         switch barState {
         case .open, .notSent, .partlySent, .later, .redrafting:
-            return composers.removes(draft, in: field) || sends?.removes(draft) == true
+            return composers.removes(draft, in: field) || isReplaced
         case .writing, .suggesting, .busy, .sending, .done, .mayHaveGone: return false
         }
     }
+    /// His own message, on its way or gone, took its place (its own page and Life's thread; the chat leaves it out).
+    private var isReplaced: Bool { messaging.replacedDrafts.contains(card.ref) }
     /// This draft in the field: he writes in one of its messages, or says what Life should change.
     private var inField: DraftEdit? { cards.draftEdit(in: field).flatMap { $0.ref == card.ref ? $0 : nil } }
     private var editSession: String {
@@ -327,7 +329,7 @@ struct DraftCard: View {
             isRedrafting: isRedrafting,
             // While he says what to change, its bubbles only show what that is about. Faded under a message he only writes,
             // a tap still opens it, his own words kept; under one on its way, it is going.
-            edit: isOpen && card.canHandEdit && !isAsking && sends?.removes(draft) != true && !life.isOutOfReach
+            edit: isOpen && card.canHandEdit && !isAsking && !isReplaced && !life.isOutOfReach
                 ? { beginEdit($0) } : nil,
             editing: editing, isAside: isAsking || isFaded,
             thumbnails: life.draftThumbnails,
@@ -369,7 +371,9 @@ struct DraftCard: View {
             // Only his edit open here: one left in a chat never dims this card's Send on its card or matter page. One on
             // its way holds Send everywhere: what goes is what Life has.
             isEditing: inField != nil || isSavingEdit, open: inField.map { $0.isByHand ? .edit : .change },
-            isFaded: isFaded, isRested: rested != nil)
+            // In its chat it is leaving: its line goes with it, as it read.
+            aside: isFaded ? (isReplaced && context != .chat ? .replaced : .removedByYours) : nil,
+            isRested: rested != nil)
     }
 
     /// Who wrote before his Send could go, where he can't see the chat: he sends anyway, or Life updates the draft. Send

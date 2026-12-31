@@ -1,0 +1,48 @@
+{
+  "name": "A draft for Ben waits and Life is slow: his own message takes its place from the tap, in the chat, on the card and in the thread",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/chat_draft_card.json",
+        "read_chat_list": "wire/life/read_chat_list_draft_send.json",
+        "read_messaging_chat_page": "wire/life/read_messaging_chat_page_draft_quick_edits.json"
+      }
+    },
+    {
+      "reads": {
+        "read_life_conversation": "e2e/chat_draft_card_own_message.json",
+        "read_chat_list": "wire/life/read_chat_list_own_message.json",
+        "read_messaging_chat_page": "wire/life/read_messaging_chat_page_own_message.json"
+      },
+      "poll": "wire/life/events_poll_chat_changed_reread.json"
+    }
+  ],
+  "answers": [
+    {
+      "ref": "dec_000000000080",
+      "options": [
+        "send"
+      ],
+      "progressDetails": [
+        {
+          "step": "recorded"
+        },
+        {
+          "step": "handed"
+        }
+      ],
+      "pace": 1.5,
+      "advance": true,
+      "then": "wire/life/answer_request_for_owner_sent.json"
+    }
+  ],
+  "items": [],
+  "submits": [
+    {
+      "ref": "dec_000000000080"
+    }
+  ]
+}
