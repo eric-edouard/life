@@ -226,7 +226,8 @@ import XCTest
         step(1)
         if holdingTheRead { holdSlowAnswers() }
         launch("LongAnswer", reset: false)
-        appears(text("Waiting for a connection"), "his question, kept, before the read")
+        appears(text("Plan my week"), "his question, kept, before the read")
+        XCTAssertFalse(answerEnd.exists, "before the read")
     }
 
     /// Untouched, and still so later: the empty chat lasted as long as nobody scrolled.
@@ -235,7 +236,8 @@ import XCTest
         Thread.sleep(forTimeInterval: 3)
         XCTAssertTrue(isInView(answerEnd), "still there")
         let room = field.frame.minY - answerEnd.frame.maxY
-        XCTAssertTrue((0..<130).contains(room), "right above the composer, not \(room) pt over it")
+        // Its actions stand under it, and the pill clear of them.
+        XCTAssertTrue((0..<150).contains(room), "right above the composer, not \(room) pt over it")
         keep("The end of the answer")
     }
 
