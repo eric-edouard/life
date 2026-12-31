@@ -43,7 +43,7 @@ class DictationRecoveryParityTest {
             host.focus(ComposerOwner.Chat("chat:1"), recoveryTarget = "chat:1", destination = "chat:1")
             engine.start()
             engine.pause()
-            assertEquals(Dictation.Problem.NotWrittenRetry(pcm), engine.state.value.problem)
+            assertEquals(Dictation.Problem.NothingHeard(pcm), engine.state.value.problem)
 
             // Re-pairing resets owner to Thread and clears the in-memory chat problem (never leaking to Thread).
             host.onPairingChanged()
@@ -137,13 +137,13 @@ class DictationRecoveryParityTest {
             engine.start()
             engine.pause()
             assertEquals(1, calls)
-            assertEquals(Dictation.Problem.NotWrittenRetry(pcm), engine.state.value.problem)
+            assertEquals(Dictation.Problem.NothingHeard(pcm), engine.state.value.problem)
 
             // Retry on day 6 fails again; must keep original timestamp.
             now += 6L * 86_400_000L
             engine.fix { error("unexpected settings") }
             assertEquals(2, calls)
-            assertEquals(Dictation.Problem.NotWrittenRetry(pcm), engine.state.value.problem)
+            assertEquals(Dictation.Problem.NothingHeard(pcm), engine.state.value.problem)
 
             // Past day 7 from original recording: Retry prunes and does not transcribe.
             now = 10_000L + DictationRecoveryStore.KEPT_FOR_MILLIS + 1_000L

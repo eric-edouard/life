@@ -250,7 +250,11 @@ fun DictationStatusBar(
                 modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                BasicText(composerDictationProblemLine(problem), style = small(brand.muted))
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    problem.line.split("\n").forEachIndexed { index, line ->
+                        BasicText(line, style = small(if (index == 0) brand.ink else brand.muted))
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     problem.fixLabel?.let { label ->
                         Pill(label, primary = false) {
@@ -287,17 +291,6 @@ internal fun dictationMicSemantics(phase: Dictation.Phase): DictationMicSemantic
     },
     isDisabled = phase == Dictation.Phase.Writing,
 )
-
-/** Plain, pendant- and server-free error copy for composer dictation failures. */
-internal fun composerDictationProblemLine(problem: Dictation.Problem): String = when (problem) {
-    is Dictation.Problem.NotReached,
-    is Dictation.Problem.HostFailed,
-    is Dictation.Problem.LocalUnavailable,
-    Dictation.Problem.NotWritten,
-    is Dictation.Problem.NotWrittenRetry,
-    -> "Couldn’t turn that into text. Try again."
-    else -> problem.line
-}
 
 /** Focus-driven dictation binding for a single text field. Attach [modifier] to the field's input. */
 internal data class FieldDictation(

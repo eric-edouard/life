@@ -7,6 +7,7 @@ import { z } from "zod";
 import { digest } from "../core/hash";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
+import { LOCAL_FILES_ONLY } from "../core/platform";
 import { binaryPathOf, exec } from "../core/proc";
 import { call } from "./voice-server-call";
 import { TimedWords } from "./voice-server-transcript";
@@ -39,9 +40,13 @@ export const ffmpegInto = (
   timeout: number,
   ffmpeg = binaryPathOf("ffmpeg")
 ) =>
-  exec([ffmpeg, "-loglevel", "error", "-y", "-i", input, ...args, out], {
-    timeout,
-  });
+  exec(
+    [
+      ...[ffmpeg, "-loglevel", "error", "-y", ...LOCAL_FILES_ONLY],
+      ...["-i", input, ...args, out],
+    ],
+    { timeout }
+  );
 
 /**
  * The file at `path` as Ogg Opus bytes; `null` when ffmpeg says it holds no audio (never asked again); nothing on any
