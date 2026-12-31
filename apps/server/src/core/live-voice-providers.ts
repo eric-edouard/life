@@ -33,6 +33,13 @@ export const LIVE_VOICE_PROVIDERS = {
   },
 } as const;
 
+/** What each company runs, priced by the same names (`LIVE_VOICE_PRICES`). `hearing` writes down his words for ChatGPT. */
+export const LIVE_VOICE_MODELS = {
+  gemini: "gemini-live-1",
+  hearing: "gpt-4o-mini-transcribe",
+  openai: "gpt-realtime-2.1",
+} as const;
+
 /** In the order he reads them, and the one used when he chose none. */
 export const LIVE_VOICE_PROVIDER_IDS: readonly LiveVoiceProvider[] = [
   "openai",

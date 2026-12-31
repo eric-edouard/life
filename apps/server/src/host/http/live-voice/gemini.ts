@@ -2,6 +2,7 @@
 // audio, the voice prompt, the last exchanges with Life, what lands in the Life chat meanwhile, the names a name said
 // aloud sounds like and Life's answers to generativelanguage.googleapis.com. Off: remove the key or pick another voice
 // in Settings.
+import { LIVE_VOICE_MODELS } from "../../../core/live-voice-providers";
 import type { LiveVoiceChoices } from "../../../core/live-voice-providers";
 import type { LiveVoiceSessionParams } from "./contract";
 import { languageOfVoice, voiceNameForGemini } from "./gemini-voices";
@@ -13,7 +14,7 @@ import {
   stringOrEmpty,
 } from "./session";
 
-const MODEL = "models/gemini-live-1";
+const MODEL = `models/${LIVE_VOICE_MODELS.gemini}`;
 const WS_BASE = "wss://generativelanguage.googleapis.com";
 /** Asks for the model alone: whether the key is taken. */
 export const GEMINI_KEY_CHECK = (key: string) => ({
@@ -358,7 +359,7 @@ export class GeminiLiveSession extends LiveVoiceSession {
         audioOut: tokens(usage.responseTokensDetails, "AUDIO"),
         cachedAudioIn: tokens(usage.cacheTokensDetails, "AUDIO"),
         cachedTextIn: tokens(usage.cacheTokensDetails, "TEXT"),
-        model: "gemini:gemini-live-1",
+        model: `gemini:${LIVE_VOICE_MODELS.gemini}`,
         textIn: tokens(usage.promptTokensDetails, "TEXT"),
         // Google bills what it thought as text.
         textOut:
