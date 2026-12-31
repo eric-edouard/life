@@ -701,6 +701,7 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         public let swappedAt: Int64?
         public let originalBytes: Int64?
         public let missingBytes: Int64?
+        public let failed: Bool?
     }
     public let storageEncryption: StorageEncryption?
     public let hostComputer: HostComputer?

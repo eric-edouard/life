@@ -6,6 +6,10 @@ import MacLink
 import UIKit
 
 extension LifeStore {
+    func isHostWindow(for target: PairingTarget) async -> Bool {
+        (try? await api.isHostWindow(for: target)) == true
+    }
+
     func changeEncryption(password: String?, deleteOriginal: Int64?, for target: PairingTarget) async throws
         -> EncryptionAnswer
     {

@@ -109,14 +109,19 @@ data class StorageEncryption(
                         }, 125L, isSecret = true))
                     }
                     if (swap == null) {
+                        var reported = false
                         val answer = runs.passwords.approve(typed, link, "Encrypt Life’s files", keepTyped = false) {
                             when (send(it).outcome) {
                                 "accepted" -> MacPassword.Verdict.Accepted
+                                "reported" -> {
+                                    reported = true
+                                    MacPassword.Verdict.NotAsked
+                                }
                                 "wrongPassword" -> MacPassword.Verdict.Refused
                                 else -> MacPassword.Verdict.NotAsked
                             }
                         }
-                        if (answer != MacPassword.Approval.Sent(MacPassword.Verdict.Accepted)) {
+                        if (!reported && answer != MacPassword.Approval.Sent(MacPassword.Verdict.Accepted)) {
                             note = if (answer == MacPassword.Approval.Sent(MacPassword.Verdict.Refused)) "Wrong password" else "Not approved"
                         }
                     } else {
@@ -155,6 +160,7 @@ data class StorageEncryption(
                     PlainRow("Computer", status.words, detailColor = status.color)
                     note?.let { Said(it, isEmphasized = true) } ?: status.reason?.let { reason ->
                         Said(when (reason) {
+                            "unverified" -> "Back up this computer first."
                             "old_backup" -> "Your last backup is too old."
                             "space" -> "Free up ${size(status.missingBytes ?: 0)} on your computer first."
                             "key_not_saved" -> "Save your recovery key first."

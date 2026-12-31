@@ -383,6 +383,12 @@ public struct MCPClient: Sendable {
 
     /// His "Run once" (`POST /admin/run`): macOS checks the password, then the computer answers at once. A refusal comes
     /// back in Life's own words.
+    func isHostWindow(for target: PairingTarget) async throws -> Bool {
+        let data = try await files(
+            method: "GET", path: "storage/encryption", body: nil, type: nil, for: target)
+        return try JSONDecoder().decode(Bool.self, from: data)
+    }
+
     func changeEncryption(password: String?, deleteOriginal: Int64?, for target: PairingTarget) async throws
         -> EncryptionAnswer
     {

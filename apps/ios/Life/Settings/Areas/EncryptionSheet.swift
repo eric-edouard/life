@@ -11,6 +11,7 @@ extension SettingsView.StorageEncryption {
         switch state {
         case "on": "On"
         case "off": "Off"
+        case "waiting": "Waiting for approval"
         case "encrypting": "Encrypting"
         case "partial": "Partly encrypted"
         default: "Unknown"
@@ -27,10 +28,11 @@ extension SettingsView.StorageEncryption {
 
     var problem: String? {
         switch reason {
+        case "unverified": "Back up this computer first."
+        case "old_backup": "Your last backup is too old."
         case "space": "Free up \(sizeOf(missingBytes ?? 0)) on your computer first."
         case "key_not_saved": "Save your recovery key first."
         case "no_backup", "no_voice_backup", "key", "key_unreadable": "Turn on backup first."
-        case "busy": "Life was updating."
         case "approval": "Not approved"
         case "unsupported_os", "unsupported_filesystem": "Encryption isn’t available on this computer."
         case "pending_restart": "Restart your computer first."
@@ -54,15 +56,24 @@ struct EncryptionSheet: View {
     @Environment(OutsideThreadDoor.self) private var door
     @State private var busy = false
     @State private var note: String?
+    @State private var isHere: Bool? = PhoneServices.canUnlockComputer ? true : nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if let state = settings.value?.storageEncryption {
-                if state.state == "on" || (state.state == "off" && state.problem == nil) {
+                if isHere != false
+                    && (state.state == "on" || (state.state == "off" && state.problem == nil && note == nil))
+                {
                     StoragePicture(locked: state.state == "on")
                 }
                 Text("Encryption").font(.settingsFigure).foregroundStyle(Palette.fg)
-                if state.state == "on" {
+                if state.mac == true && isHere == false {
+                    LabeledContent("Computer") { Text(state.words).foregroundStyle(state.statusColor) }
+                        .foregroundStyle(Palette.fg)
+                    Text("Turn it on in Life on that computer, or on your phone.")
+                } else if state.state == "waiting" {
+                    LabeledContent("Computer") { Text(state.words) }.foregroundStyle(Palette.fg)
+                } else if state.state == "on" {
                     Text("Life’s files are encrypted. Restarts work as before, with nothing to type.")
                     LabeledContent("Computer") { Text("On").foregroundStyle(state.statusColor) }.foregroundStyle(
                         Palette.fg)
@@ -73,7 +84,7 @@ struct EncryptionSheet: View {
                         Text(
                             "The original can still be read by anyone who copies it. Delete it once Life has restarted and made a new backup."
                         )
-                        if let swap = state.swappedAt {
+                        if isHere == true, let swap = state.swappedAt {
                             Button("Delete original") { confirm(swap) }.buttonStyle(.pill(.quiet))
                         }
                     }
@@ -82,8 +93,8 @@ struct EncryptionSheet: View {
                         Text("Encrypting. Life comes back by itself.").foregroundStyle(state.statusColor)
                     }.foregroundStyle(Palette.fg)
                 } else {
-                    if let problem = state.problem {
-                        if state.mac == true { Text("Nothing changed. Life is running as before.") }
+                    if let problem = note ?? state.problem {
+                        if state.failed == true || note != nil { Text("Nothing changed. Life is running as before.") }
                         LabeledContent("Computer") { Text(state.words).foregroundStyle(state.statusColor) }
                             .foregroundStyle(Palette.fg)
                         Text(problem).foregroundStyle(Palette.fg)
@@ -94,7 +105,7 @@ struct EncryptionSheet: View {
                         LabeledContent("Computer") { Text(state.words).foregroundStyle(state.statusColor) }
                             .foregroundStyle(Palette.fg)
                     }
-                    if state.canEncrypt == true {
+                    if isHere == true, state.canEncrypt == true {
                         if PhoneServices.canUnlockComputer, !life.isMacPasswordKept {
                             SignInField(
                                 prompt: "Computer password", text: $password, content: .password, isSecret: true)
@@ -104,12 +115,12 @@ struct EncryptionSheet: View {
                         }
                         .buttonStyle(.pill(.filled))
                         .disabled(PhoneServices.canUnlockComputer && !life.isMacPasswordKept && password.isEmpty)
-                    } else if state.mac == true {
+                    } else if isHere == true, state.mac == true {
                         Button("Try again", action: refresh).buttonStyle(.pill(.filled))
                     }
                 }
                 if busy { Spinner(size: .small) }
-                if let note, state.problem == nil { Text(note) }
+                if let note, state.state == "on" { Text(note) }
             } else {
                 Text("Unknown")
             }
@@ -117,7 +128,12 @@ struct EncryptionSheet: View {
         .font(.titleLight).foregroundStyle(Palette.muted).disabled(busy)
         .sheetScroll { SheetHeader(close: close) }
         .fittedSheet()
-        .onAppear { target = life.pairedLife }
+        .task {
+            target = life.pairedLife
+            if !PhoneServices.canUnlockComputer, let target {
+                isHere = await life.isHostWindow(for: target.target)
+            }
+        }
         .onChange(of: phase) { if phase == .background { password = "" } }
         .onDisappear { password = "" }
         .task(id: busy) { await followMove() }
@@ -139,7 +155,8 @@ struct EncryptionSheet: View {
         repeat {
             await life.refreshSettings()
             do { try await Task.sleep(for: .seconds(2)) } catch { return }
-        } while (busy || settings.value?.storageEncryption?.state == "encrypting") && ContinuousClock.now < end
+        } while (busy || ["waiting", "encrypting"].contains(settings.value?.storageEncryption?.state ?? ""))
+            && ContinuousClock.now < end
     }
 
     private func submit(_ swap: Int64?) {
@@ -153,21 +170,25 @@ struct EncryptionSheet: View {
             do {
                 if swap == nil, PhoneServices.canUnlockComputer {
                     guard let link = life.pairedComputer else { throw MCPError.notPaired }
+                    var reported = false
                     let answer = try await life.macPassword.approve(
                         typed: typed, link: link, reason: "Encrypt Life’s files", keepTyped: false
                     ) { secret in
                         let result = try await life.changeEncryption(
                             password: secret, deleteOriginal: nil, for: target.target)
+                        reported = result.outcome == "reported"
                         if result.outcome == "wrongPassword" { return .refused }
                         return result.outcome == "accepted" ? .accepted : .notAsked
                     }
-                    if answer != .sent(.accepted) { note = "Not approved" }
+                    if !reported, answer != .sent(.accepted) {
+                        note = answer == .sent(.refused) ? "Wrong password" : "Not approved"
+                    }
                 } else {
                     let result = try await life.changeEncryption(
                         password: nil, deleteOriginal: swap, for: target.target)
                     if let bytes = result.freedBytes {
                         note = "Freed \(sizeOf(bytes))"
-                    } else if result.outcome != "accepted" {
+                    } else if result.outcome != "accepted", result.outcome != "reported" {
                         note = "Not approved"
                     }
                 }

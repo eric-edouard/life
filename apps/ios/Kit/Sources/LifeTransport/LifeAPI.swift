@@ -202,7 +202,7 @@ public protocol LifeAPI: Sendable {
         -> WebAddressProof.Answer
     /// His card's sign-in form (`POST /sign-in`): what the site showed.
     func signIn(_ form: SiteSignIn.Form, for target: PairingTarget) async throws -> SiteSignIn.Answer
-    /// His "Run once" on an admin command card (`POST /admin/run`).
+    func isHostWindow(for target: PairingTarget) async throws -> Bool
     func changeEncryption(password: String?, deleteOriginal: Int64?, for target: PairingTarget) async throws
         -> EncryptionAnswer
     func runAsAdmin(_ form: AdminRun.Form, for target: PairingTarget) async throws -> AdminRun.Answer
@@ -792,6 +792,10 @@ public struct MCPLifeAPI: LifeAPI {
 
     public func signIn(_ form: SiteSignIn.Form, for target: PairingTarget) async throws -> SiteSignIn.Answer {
         try await client.signIn(form, path: "sign-in", for: target)
+    }
+
+    public func isHostWindow(for target: PairingTarget) async throws -> Bool {
+        try await client.isHostWindow(for: target)
     }
 
     public func changeEncryption(password: String?, deleteOriginal: Int64?, for target: PairingTarget) async throws
