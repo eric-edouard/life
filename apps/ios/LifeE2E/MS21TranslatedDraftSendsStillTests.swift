@@ -3,7 +3,7 @@ import XCTest
 /// MS21, regression case `draft-send-moves-nothing`: a translated three-bubble draft, sent after an hour of quiet. The
 /// button row used to fold away at his tap, a date line opened over the draft, and both threw the bubbles around before
 /// any was sent. Measured from before his tap, with animations on, until the last message lands: nothing moves, and each
-/// bubble keeps its translation. Then the row closes as "Sent" and the date line come, in one glide.
+/// bubble keeps its translation. Then "Sent" takes the row's place, and still nothing moves.
 @MainActor internal final class MS21TranslatedDraftSendsStillTests: FlowTest {
     private static let above = "Dinner at 8 tonight?"
     private static let bubbles = [
@@ -19,12 +19,10 @@ import XCTest
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
     }
 
-    /// Where the message above the set, its last bubble and its Send stand.
-    private func places() -> [CGFloat] {
-        [
-            app.staticTexts[Self.above].firstMatch.frame.minY, saying(containing: Self.bubbles[2]).frame.minY,
-            element(AID.askAnswer("dec_000000000001", "send")).frame.midY,
-        ]
+    /// Where the message above the set, its last bubble and, while it is there, its Send stand.
+    private func places(withSend: Bool = true) -> [CGFloat] {
+        [app.staticTexts[Self.above].firstMatch.frame.minY, saying(containing: Self.bubbles[2]).frame.minY]
+            + (withSend ? [element(AID.askAnswer("dec_000000000001", "send")).frame.midY] : [])
     }
 
     /// Watches `seconds` of it: nothing left its place.
@@ -32,7 +30,7 @@ import XCTest
         let end = Date.now.addingTimeInterval(seconds)
         var worst: [CGFloat] = before.map { _ in 0 }
         repeat {
-            worst = zip(worst, zip(before, places())).map { max($0, abs($1.0 - $1.1)) }
+            worst = zip(worst, zip(before, places(withSend: before.count > 2))).map { max($0, abs($1.0 - $1.1)) }
         } while Date.now < end
         for (name, moved) in zip(["the message above", "the last bubble", "Send"], worst) {
             XCTAssertLessThanOrEqual(moved, 1, "\(name) moved, \(when)")
@@ -40,18 +38,6 @@ import XCTest
         let shot = XCTAttachment(screenshot: app.screenshot())
         (shot.name, shot.lifetime) = (when, .keepAlways)
         add(shot)
-    }
-
-    /// The row's room closes as "Sent" and the date line open: his last bubble goes from its place to its new one, never
-    /// past either. The row's room used to go at once, and the whole chat dropped by it, then climbed back.
-    private func closesInOneGlide(from start: CGFloat) {
-        var path: [CGFloat] = []
-        let end = Date.now.addingTimeInterval(4)
-        repeat { path.append(saying(containing: Self.bubbles[2]).frame.minY) } while Date.now < end
-        let ends = [start, path.last ?? start].sorted()
-        for place in path {
-            XCTAssertTrue(ends[0] - 4...ends[1] + 4 ~= place, "the last bubble hopped to \(place), outside \(ends)")
-        }
     }
 
     internal func testNothingMovesFromHisTapToTheLastMessage() {
@@ -82,9 +68,8 @@ import XCTest
         poll("message 3 stands for it") {
             !self.app.descendants(matching: .any)["Sent: \(Self.bubbles[2])"].exists
         }
-        closesInOneGlide(from: before[1])
-        vanishes(send, "the row, closed once every message landed")
         appears(app.staticTexts["Sent"].firstMatch, "one status, under the last")
+        stands(Array(before.prefix(2)), "Sent, in the row's place")
         for words in Self.translations { appears(saying(containing: words), "its translation, sent") }
         XCTAssertEqual(sends().count, 1, "one answer, sent once")
     }

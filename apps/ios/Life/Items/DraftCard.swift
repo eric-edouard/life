@@ -28,6 +28,8 @@ struct DraftCard: View {
     var isSent = false
     /// On the chat page: it goes right after another message of his.
     var continuesRun = false
+    /// On the chat page, once every message of it shows: how far they went, in the room its answers keep.
+    var rested: String?
     /// Bound review file ids whose proof preview failed to load on the parent card screen.
     var failedReviewFileIDs: Set<String> = []
     var answered: ((String) -> Void)?
@@ -72,11 +74,12 @@ struct DraftCard: View {
     /// One of a chat page's drafts, in its chat. `active` is his send of it from this page (`ChatSends.activeDraft`).
     init(
         pageDraft: LifeWire.ChatPage.DraftCard, chat: ChatPageChat, target: ChatPageTarget,
-        active: ChatSends.ActiveDraftSend?, isAnswerable: Bool = true, continuesRun: Bool = false
+        active: ChatSends.ActiveDraftSend?, isAnswerable: Bool = true, continuesRun: Bool = false,
+        rested: String? = nil
     ) {
         card = .page(pageDraft, chat: chat, target: target, active: active)
         context = .chat
-        (self.isAnswerable, self.continuesRun) = (isAnswerable, continuesRun)
+        (self.isAnswerable, self.continuesRun, self.rested) = (isAnswerable, continuesRun, rested)
     }
 
     /// The draft Life writes for `chat`: its step and Stop, or its suggestions.
@@ -144,6 +147,15 @@ struct DraftCard: View {
                 .appears(Motion.fade)
             } else {
                 answerBar(draft, state: state)
+                    .overlay(alignment: .top) {
+                        // Right under its last message, as the page's own caption.
+                        if let rested {
+                            MessageCaption(status: rested, isMine: true)
+                                .offset(y: -Metrics.Spacing.s)
+                                .appears(Motion.fade)
+                        }
+                    }
+                    .motion(Motion.standard, value: rested != nil)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -364,7 +376,8 @@ struct DraftCard: View {
             // its way holds Send everywhere: what goes is what Life has.
             isEditing: inField != nil || isSavingEdit, open: inField.map { $0.isByHand ? .edit : .change },
             // In its chat it is leaving: its line goes with it, as it read.
-            aside: isFaded ? (isReplaced && context != .chat ? .replaced : .removedByYours) : nil)
+            aside: isFaded ? (isReplaced && context != .chat ? .replaced : .removedByYours) : nil,
+            isRested: rested != nil)
     }
 
     /// Who wrote before his Send could go, where he can't see the chat: he sends anyway, or Life updates the draft. Send
@@ -407,7 +420,6 @@ struct DraftCard: View {
         }
         answered?(option.id)
         let request = DraftAnswers.answer(option, ref: card.ref, cardVersion: card.cardVersion)
-        life.forget(.answer(ref: request.ref))
         if option.outgoing == true {
             var approval = request
             approval.approvedEdit = card.draft?.replacesMessage
@@ -416,6 +428,7 @@ struct DraftCard: View {
             send(approval)
             return
         }
+        life.forget(.answer(ref: request.ref))
         let (target, shown) = (life.pairedLife, card.request)
         answer(option.id) { await life.answerTapped(request, on: shown, for: target) }
     }
@@ -438,10 +451,13 @@ struct DraftCard: View {
             // One with its time ahead stays the draft it is: nothing goes now.
             let shown = ChatSends.standIn(card.pageDraft, isOnChatPage: context == .chat && card.sendAt == nil)
             Task {
+                // In the step that starts the new one: a frame between them would show a draft nothing was tapped on.
+                life.forget(.answer(ref: request.ref))
                 _ = await sends.answerDraft(
                     .card(request), ref: request.ref, shown: shown, channel: channel)
             }
         } else {
+            life.forget(.answer(ref: request.ref))
             answer(request.options.first ?? OwnerComposedMessage.send) {
                 await messaging.answerSend(.card(request), in: nil, channel: channel) != .outOfReach
             }
@@ -575,222 +591,5 @@ struct DraftCard: View {
         if let open = card.open { return { ChatOpenLink.follow(open, toasts: toasts) } }
         guard let url = card.recipient.openUrl else { return nil }
         return { openURL(url) }
-    }
-}
-
-// MARK: The three shapes a draft card comes in
-
-extension DraftCard {
-    /// A card as Life gives it, or one of a chat page's drafts: what the draft card needs of each.
-    fileprivate enum Card {
-        case request(RequestForOwner)
-        case page(
-            LifeWire.ChatPage.DraftCard, chat: ChatPageChat, target: ChatPageTarget, active: ChatSends.ActiveDraftSend?)
-        case writing(DraftReply.Writing, chat: ChatPageChat, target: ChatPageTarget, reply: DraftReply)
-
-        var ref: String {
-            switch self {
-            case .request(let card): card.ref
-            case .page(let draft, _, _, _): draft.requestForOwner
-            case .writing(let writing, _, _, _): writing.id
-            }
-        }
-        var cardVersion: String {
-            switch self {
-            case .request(let card): card.cardVersion
-            case .page(let draft, _, _, _): draft.cardVersion
-            case .writing: ""
-            }
-        }
-        var draft: RequestForOwner.Draft? {
-            switch self {
-            case .request(let card): card.draft
-            case .page(let draft, _, _, let active):
-                // Sent from his edit: the words he sent, not the draft's.
-                draft.draft.map { shown in
-                    guard let active, active.words != shown.bubbleWords else { return shown }
-                    return RequestForOwner.Draft(shown, inHisWords: active.words)
-                }
-            case .writing(let writing, let chat, _, _):
-                RequestForOwner.Draft(to: chat.name, channel: writing.channel, words: [])
-            }
-        }
-        var activeVisual: LifeBlock.Visual? {
-            switch self {
-            case .request(let card): card.activeVisual
-            case .page, .writing: nil
-            }
-        }
-        var options: [RequestForOwner.Option] {
-            switch self {
-            case .request(let card): card.options
-            case .page(let draft, _, _, _): draft.options
-            case .writing: []
-            }
-        }
-        var matter: String? {
-            switch self {
-            case .request(let card): card.conversationMatter
-            case .page(let draft, _, _, _): draft.matter
-            case .writing: nil
-            }
-        }
-        /// Life's return time for a one-tap Later; nil: no Later.
-        var askAgainAt: Date? {
-            switch self {
-            case .request(let card): card.askAgainAt
-            case .page(let draft, _, _, _): draft.askAgainAt
-            case .writing: nil
-            }
-        }
-        var isDebt: Bool {
-            switch self {
-            case .request(let card): card.isPayment
-            case .page(let draft, _, _, _): draft.isPayment
-            case .writing: false
-            }
-        }
-        var laterUntil: Date? {
-            switch self {
-            case .request(let card): card.laterUntil
-            case .page(let draft, _, _, _): draft.laterUntil
-            case .writing: nil
-            }
-        }
-        var sendAt: Date? {
-            switch self {
-            case .request(let card): card.sendAt
-            case .page(let draft, _, _, _): draft.sendAt
-            case .writing: nil
-            }
-        }
-        var scheduledFor: Date? {
-            switch self {
-            case .request(let card): card.scheduledFor
-            case .page(let draft, _, _, _): draft.scheduledFor
-            case .writing: nil
-            }
-        }
-        /// His last Send of it that did not go, as Life holds it.
-        var notSent: RequestForOwner.NotSent? {
-            switch self {
-            case .request(let card): card.notSent
-            case .page(let draft, _, _, _): draft.failedSend
-            case .writing: nil
-            }
-        }
-        var title: String {
-            switch self {
-            case .request(let card): card.head?.name ?? card.title
-            case .page(_, let chat, _, _), .writing(_, let chat, _, _): chat.name
-            }
-        }
-        var note: String? {
-            switch self {
-            case .request(let card): DraftView.note(of: card)
-            case .page, .writing: nil
-            }
-        }
-        var isHandEdited: Bool {
-            switch self {
-            case .request(let card): card.isHandEdited
-            case .page(let draft, _, _, _): draft.handEditedAt != nil
-            case .writing: false
-            }
-        }
-        var recipient: DraftView.Recipient {
-            switch self {
-            case .request(let card): .of(card)
-            case .page(let draft, let chat, _, _):
-                .init(name: chat.name, network: NetworkName.name(draft.draft?.channel))
-            case .writing(let writing, let chat, _, _):
-                .init(name: chat.name, network: NetworkName.name(writing.channel))
-            }
-        }
-        /// Life only guesses who it goes to: every page shows its "~ " (SHARED-RULES §1), the chat page by its wire's flag.
-        var isGuessed: Bool {
-            switch self {
-            case .request(let card): card.isRecipientGuessed
-            case .page(let draft, _, _, _): draft.isRecipientGuessed
-            case .writing: false
-            }
-        }
-        var canRevise: Bool {
-            switch self {
-            case .request(let card): card.canRevise
-            case .page(let draft, _, _, _): draft.canRevise
-            case .writing: false
-            }
-        }
-        var quickEdits: [String] {
-            switch self {
-            case .request(let card): card.edits ?? []
-            case .page(let draft, _, _, _): draft.edits
-            case .writing: []
-            }
-        }
-        var annotations: [PluginAnnotation] {
-            switch self {
-            case .page(let draft, _, _, _): draft.annotations
-            case .request, .writing: []
-            }
-        }
-        var canHandEdit: Bool { draft.map { !$0.bubbleWords.isEmpty && $0.reaction == nil } ?? false }
-        func change(sent: String?) -> RequestForOwner.DraftChange? {
-            switch self {
-            case .request(let card): card.change(sent: sent)
-            case .page(let draft, _, _, _): draft.change(sent: sent)
-            case .writing: nil
-            }
-        }
-        /// What Life is doing while it writes; nil once there is a draft.
-        var step: String? {
-            if case .writing(let writing, _, _, _) = self, writing.suggestions == nil { return writing.step }
-            return nil
-        }
-        var suggestions: [LifeBlock.Question.Answer]? {
-            if case .writing(let writing, _, _, _) = self { return writing.suggestions }
-            return nil
-        }
-        /// The chat page's draft, whose words may still be to come in; nil once he sends it.
-        var landed: LifeWire.ChatPage.DraftCard? {
-            if case .page(let draft, _, _, nil) = self { return draft }
-            return nil
-        }
-        /// Its chat in its network's app.
-        var open: ChatOpen? {
-            guard case .page(let draft, let chat, _, _) = self else { return nil }
-            return chat.merged?.first { $0.ref.source == draft.draft?.channel }?.open ?? chat.open
-        }
-        var request: RequestForOwner? {
-            if case .request(let card) = self { return card }
-            return nil
-        }
-        var active: ChatSends.ActiveDraftSend? {
-            if case .page(_, _, _, let active) = self { return active }
-            return nil
-        }
-        var chatTarget: ChatPageTarget? {
-            switch self {
-            case .request(let card): card.chatPage
-            case .page(_, _, let target, _), .writing(_, _, let target, _): target
-            }
-        }
-        /// The draft as the chat page holds it, so a send from the card shows going on the chat page too.
-        var pageDraft: LifeWire.ChatPage.DraftCard? {
-            switch self {
-            case .writing: nil
-            case .page(let draft, _, _, _): draft
-            case .request(let card):
-                LifeWire.ChatPage.DraftCard(
-                    requestForOwner: card.ref, cardVersion: card.cardVersion, draft: card.draft,
-                    options: card.options, matter: card.conversationMatter, title: card.title,
-                    handEditedAt: card.handEditedAt, askAgainAt: card.askAgainAt,
-                    edits: card.edits ?? [], revision: card.revision,
-                    isRevisable: card.draft != nil && !card.isLifesOwn,
-                    isRecipientGuessed: card.isRecipientGuessed, failedSend: card.notSent, sendAt: card.sendAt,
-                    scheduledFor: card.scheduledFor)
-            }
-        }
     }
 }

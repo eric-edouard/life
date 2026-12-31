@@ -187,6 +187,8 @@ data class DraftFootSlot(
     val writing: DraftReply.Writing? = null,
     val draft: ChatPageDraft? = null,
     val active: ChatSends.ActiveDraftSend? = null,
+    /** Every message of it shows, and nothing came after them (`ChatSends.rested`). */
+    val isRested: Boolean = false,
 )
 
 /**
@@ -220,6 +222,10 @@ fun draftFootSlots(
     }
     if (writing != null && openDrafts.none { sends.slot(it.requestForOwner, openDrafts) == writing.id }) {
         slots += DraftFootSlot(id = writing.id, writing = writing)
+    }
+    val rested = sends.rested
+    if (rested != null && slots.isEmpty() && sends.standing.isEmpty()) {
+        slots += DraftFootSlot(id = sends.slot(rested.originalRef, openDrafts), draft = rested.draft, active = rested, isRested = true)
     }
     return slots
 }

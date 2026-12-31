@@ -106,13 +106,15 @@ There is one shorter way. In the Ask Life conversation (or through a connected a
 
    Separate messages go 1 second apart, and the chat is checked before each one. If somebody writes in between, the remaining messages become a new draft.
 
-8. **Bridge, Messages or Gmail** (Outside service): Carries the message through the network of the chat. Each channel has its own proof that it went.
+8. **Bridge, Messages, Gmail or Mail** (Outside service): Carries the message through the network of the chat. Each channel has its own proof that it went.
 
    A bridge is a program that connects one messaging network, such as WhatsApp. When both the approved draft and the live room accept formatting, Life sends capability-gated HTML alongside plain text, and never upgrades a plain draft. The send counts as confirmed when the bridge has recorded it. Life waits 20 seconds, or at least 60 with files.
 
    iMessage sends plain text through the Messages app, on a Mac only. It is confirmed when the message appears in the Messages database, within 20 seconds.
 
    Email goes through Gmail with a program called gog, sending HTML alongside plain text when formatted, from one of the owner's addresses and in the same thread. Files can total 25 MB. It never replies to everyone and adds no tracking.
+
+   An address that is not Google's goes through the Mail app, on a Mac only, as plain text and with files up to 18 MB. It is confirmed when Mail files the sent copy, normally within a minute.
 
 9. **Send outcome** (Stored on your computer): Records one of three results. Only a message that certainly did not leave can be sent again.
 

@@ -27,24 +27,28 @@ struct OpeningRoom: Layout {
     }
 }
 
-/// A stack whose last view left: it closes the room that view had, as `share` goes to 0. A removed view counts in no
-/// layout, whatever its transition draws, so without this what rests on the stack jumps by it.
+/// A stack some of whose `count` views left: it closes the room they had, as `share` goes down to how many stay. A
+/// removed view counts in no layout, whatever its transition draws, so without this what rests on the stack jumps by it.
 struct ClosingRoom: Layout {
-    var share: CGFloat
+    let count: Int
+    private var share: CGFloat
     var animatableData: CGFloat {
         get { share }
         set { share = newValue }
     }
 
-    /// How tall the stack last was with a view in it.
+    init(count: Int) { (self.count, share) = (count, CGFloat(count)) }
+
+    /// How tall the stack last was with all its views.
     func makeCache(subviews: Subviews) -> CGFloat { 0 }
     func updateCache(_ cache: inout CGFloat, subviews: Subviews) {}
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout CGFloat) -> CGSize {
         let size = subviews.first?.sizeThatFits(.init(width: proposal.width, height: nil)) ?? .zero
-        if size.height > 0 { cache = size.height }
+        let left = min(1, share - CGFloat(count))
+        if left <= 0 { cache = size.height }
         return CGSize(
-            width: proposal.width ?? size.width, height: size.height > 0 ? size.height : max(0, cache * share))
+            width: proposal.width ?? size.width, height: size.height + max(0, cache - size.height) * max(0, left))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout CGFloat) {

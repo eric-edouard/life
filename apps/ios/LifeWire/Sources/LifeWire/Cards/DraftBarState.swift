@@ -85,6 +85,9 @@ public enum DraftBarState: Sendable, Equatable {
     public enum Control: Sendable, Hashable {
         case stop, discard, edit, change, send, tryAgain, check, dismiss, somethingElse
         case unschedule, sendNow
+
+        /// The tap that sends, in either of its words.
+        public var isSend: Bool { self == .send || self == .tryAgain }
     }
 
     public var controls: [Control] {

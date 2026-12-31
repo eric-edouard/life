@@ -25,6 +25,7 @@ const GOG_AUTH = GOG_KIND("auth");
 const GOG_CONTACTS = GOG_KIND("contacts");
 const MONEY = /\["money",/;
 const MESSAGES_APP = /tell application "Messages"/;
+const MAIL_APP = /tell application "Mail"/;
 const IMESSAGE_CLI = /"--no-events"/;
 const MATRIX_SEND = /\/send\/|\/media\/v3\/upload/;
 const MATRIX_JOIN = /\/join\//;
@@ -245,6 +246,16 @@ test("only his answer to a decision sends: answerSubmittedRequest alone calls se
   ]);
   expect(importers(["messagesAppSend"], "imessage-app")).toEqual([
     "apps/server/src/sources/imessage/imessage-source.ts",
+  ]);
+  expect(importers(["mailAppSend"], "mail-app-send")).toEqual([
+    "apps/server/src/sources/mail/mail-sources.ts",
+  ]);
+  // The one send by the Mail app: only its script tells Mail anything, and only its send path runs it.
+  expect(running(MAIL_APP)).toEqual([
+    "apps/server/src/sources/mail/mail-app-send-script.ts",
+  ]);
+  expect(importers(["MAIL_APP_SEND_SCRIPT"], "mail-app-send-script")).toEqual([
+    "apps/server/src/sources/mail/mail-app-send.ts",
   ]);
   // The one iMessage send: only imessage-app.ts tells Messages to send.
   expect(running(MESSAGES_APP)).toEqual([

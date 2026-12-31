@@ -4,6 +4,7 @@ import { NotificationSound } from "../../core/notification-sound";
 import { permissionsHelperPath } from "../../core/platform";
 import { payments } from "../../payments/backend";
 import { InstructionId, isoDateTime } from "../../records/fields";
+import { messageIdOfMail } from "../../sources/shared/normalize";
 import { PluginCard } from "../../wire/plugin-card";
 import { computerHandoffShownLine } from "../asks/computer-handoff";
 import { Cursor, StoredDraft } from "../asks/draft";
@@ -37,7 +38,13 @@ export function readSentRefsOf(
   const refs = (card.send ? eventIdsOf(card.send) : []).map((receipt) => {
     const id =
       source?.send?.messageIdOf?.(card.draft?.chat ?? "", receipt) ?? receipt;
-    if (id.startsWith("$") || (source?.kind === "mail" && id === receipt)) {
+    // A mail Mail.app sent is named by its Message-ID already; Gmail's bare id must be read back.
+    if (
+      id.startsWith("$") ||
+      (source?.kind === "mail" &&
+        id === receipt &&
+        messageIdOfMail(id)?.includes("@") !== true)
+    ) {
       isTraced = false;
     }
     const own = SOURCES.find((s) => id.startsWith(`${s.name}:`))?.name;
