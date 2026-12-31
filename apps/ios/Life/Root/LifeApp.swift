@@ -810,6 +810,7 @@ extension View {
     /// (`scripts/gates/ios-life-store.test.ts`): each is one instance, for as long as `life` is.
     func stores(in life: LifeStore) -> some View {
         environment(life.reachability).environment(\.lifeReach, life.reachability.reach)
+            .environment(\.reportDictation, DictationReporter(life: life))
             .environment(life.settingsActions).environment(life.cards).environment(
                 life.messaging
             ).environment(life.thread)

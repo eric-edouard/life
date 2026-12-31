@@ -9,6 +9,17 @@ import ServerAPI
 import SwiftUI
 import UIKit
 
+/// Where a failed dictation is reported, handed to a field so it never observes the whole store.
+struct DictationReporter: Equatable {
+    let life: LifeStore
+
+    static func == (one: Self, other: Self) -> Bool { one.life === other.life }
+}
+
+extension EnvironmentValues {
+    @Entry var reportDictation: DictationReporter?
+}
+
 struct Dictating: ViewModifier {
     let run: FieldDictationRun
     @Binding var text: String
@@ -29,7 +40,7 @@ struct Dictating: ViewModifier {
     @Environment(ThreadRequests.self) private var cards: ThreadRequests?
     @Environment(LifeThread.self) private var thread: LifeThread?
     @Environment(SyncStore.self) private var sync
-    @Environment(LifeStore.self) private var life: LifeStore?
+    @Environment(\.reportDictation) private var report
 
     /// Only the active top-layer composer owns a shared `FieldDictationRun`, so a root composer hidden under a
     /// pushed Request/Matter/Profile page never duplicates configure/suspend/land side effects.
@@ -185,7 +196,7 @@ struct Dictating: ViewModifier {
             },
             listenAhead: { await heard.listenAhead($0) },
             suspending: suspending)
-        run.dictation.settled = { [life] outcome in
+        run.dictation.settled = { [report] outcome in
             Task {
                 let trace = await heard.trace
                 appEvent(
@@ -194,7 +205,7 @@ struct Dictating: ViewModifier {
                         "computer": trace.computer.rawValue, "languages": trace.languages.joined(separator: ","),
                         "missing": trace.missing.joined(separator: ","), "phone": trace.phone.rawValue,
                     ])
-                life?.reportDictationFailure(
+                report?.life.reportDictationFailure(
                     .dictationFailure(
                         phone: trace.phone.rawValue, computer: trace.computer.rawValue, languages: trace.languages,
                         missing: trace.missing, outcome: outcome.rawValue))

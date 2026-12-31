@@ -335,7 +335,7 @@ test("a computer with no speech service says it isn't set up, never that it is b
     pendantOgg(5)
   );
   expect(res.status).toBe(503);
-  expect((await res.json()).error).toBe("transcription_off");
+  expect(await res.json()).toMatchObject({ error: "transcription_off" });
 });
 
 test("the same recording sent again, its answer lost to a stalled Mac: heard once, the same words twice", async () => {
