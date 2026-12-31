@@ -4,6 +4,7 @@ import { basename, dirname, join } from "node:path";
 
 import { MIN } from "../../core/clock";
 import { latestGoogleAccounts, readGoogleAccounts } from "../../core/gog";
+import { errorOf } from "../../core/log-line";
 import { exec } from "../../core/proc";
 import { mayHaveGone, notSent } from "../../core/refused";
 import type { StoreShape } from "../../core/sqlite";
@@ -48,11 +49,22 @@ const TAKES: ChatTakes = {
   reaction: false,
   reply: true,
 };
+/** Mailboxes that hold what has not gone, as servers name them; a language missing here says "sent" too early. */
+const UNSENT =
+  /outbox|draft|brouillon|entw[uü]rf|borrador|bozz|rascunho|concept|utkast|kladde|luonno|чернов|taslak|草稿|下書き|임시/iu;
 const SEND_SHAPE: StoreShape = {
   addresses: ["ROWID", "address"],
   mailboxes: ["ROWID", "url"],
   message_global_data: ["ROWID", "message_id_header"],
-  messages: ["ROWID", "mailbox", "sender", "subject", "global_message_id"],
+  messages: [
+    "ROWID",
+    "deleted",
+    "global_message_id",
+    "mailbox",
+    "sender",
+    "subject",
+    "subject_prefix",
+  ],
   recipients: ["message", "address"],
   subjects: ["ROWID", "subject"],
 };
@@ -149,19 +161,20 @@ export function mailAppSend({
     }
     return undefined;
   };
-  const lastRow = () =>
+  /** The newest mail Mail knows: one it only moves or files again keeps its older number. */
+  const lastMail = () =>
     read(
       (db) =>
         db
-          .query<{ row: number }, []>(
-            "select coalesce(max(ROWID), 0) as row from messages"
+          .query<{ id: number }, []>(
+            "select coalesce(max(ROWID), 0) as id from message_global_data"
           )
-          .get()?.row ?? 0
+          .get()?.id ?? 0
     );
-  /** The mail as an account's mailbox shows it, newer than row `after`: never Mail's Outbox (no account) or a draft. */
+  /** The mail as an account's mailbox shows it, unknown to Mail before `after`, to exactly these people: never the Outbox or a draft. */
   const sentCopy = (d: Outgoing, after: number) => {
-    const wanted = [...addressesIn(d.to), ...addressesIn(d.cc)].map((a) =>
-      a.toLowerCase()
+    const wanted = new Set(
+      [...addressesIn(d.to), ...addressesIn(d.cc)].map((a) => a.toLowerCase())
     );
     return read((db) =>
       db
@@ -175,16 +188,18 @@ export function mailAppSend({
              from messages m join mailboxes b on b.ROWID = m.mailbox
              join addresses a on a.ROWID = m.sender join subjects s on s.ROWID = m.subject
              left join message_global_data g on g.ROWID = m.global_message_id
-            where m.ROWID > ? and m.deleted = 0 and lower(a.address) = ?
+            where m.global_message_id > ? and m.deleted = 0 and lower(a.address) = ?
               and coalesce(m.subject_prefix, '') || s.subject = ? order by m.ROWID`
         )
         .all(after, (d.from ?? "").toLowerCase(), d.subject ?? "")
         .find((r) => {
-          const to = normalizedRecipientsOf(r.to);
+          const box = parseMailboxUrl(r.url);
           return (
-            parseMailboxUrl(r.url) !== null &&
+            box !== null &&
             !isSkippedMailbox(r.url) &&
-            wanted.every((a) => to.includes(a))
+            !UNSENT.test(box.path.join("/").normalize("NFC")) &&
+            wanted.symmetricDifference(new Set(normalizedRecipientsOf(r.to)))
+              .size === 0
           );
         })
     );
@@ -237,12 +252,21 @@ export function mailAppSend({
       if (onMessage !== undefined && !on) {
         throw notSent(`Mail has no message ${onMessage} to reply to`);
       }
-      await mkdir(staging, { recursive: true });
-      const folder = await mkdtemp(join(staging, "mail-"));
+      let folder: string | undefined;
+      /** What comes before Mail is told: whatever fails here, nothing went. */
+      const prepare = async () => {
+        await mkdir(staging, { recursive: true });
+        folder = await mkdtemp(join(staging, "mail-"));
+        return {
+          after: lastMail(),
+          paths: await stage(d.files ?? [], folder),
+        };
+      };
       try {
-        const paths = await stage(d.files ?? [], folder);
+        const { after, paths } = await prepare().catch((error: unknown) => {
+          throw notSent(errorOf(error).error, { cause: error });
+        });
         onBody?.(text);
-        const after = lastRow();
         checkHandedOver(
           await run(
             [
@@ -266,7 +290,9 @@ export function mailAppSend({
         onHanded?.();
         return [await confirmed(d, after)];
       } finally {
-        await rm(folder, { force: true, recursive: true });
+        if (folder !== undefined) {
+          await rm(folder, { force: true, recursive: true });
+        }
       }
     },
     takes: () => TAKES,

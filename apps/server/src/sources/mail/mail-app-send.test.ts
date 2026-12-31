@@ -31,6 +31,7 @@ const mail = {
 function mailApp({
   answer = {},
   box = SENT,
+  refiles = false,
   to = ["ana@example.com", "leo@example.com"],
 }: {
   answer?: {
@@ -40,6 +41,8 @@ function mailApp({
     stdout?: string;
   };
   box?: string | null;
+  /** Mail gives the older mail a new row, as a move does. */
+  refiles?: boolean;
   to?: string[];
 } = {}) {
   const root = mkdtempSync(join(tmpdir(), "mail-app-"));
@@ -95,6 +98,14 @@ function mailApp({
       read.push(...cmd.slice(12).map((p) => readFileSync(p, "utf8")));
       if (box !== null) {
         file(box, ME, "Friday", "<new@x>", to);
+      }
+      if (refiles) {
+        db.run(
+          "insert into messages (global_message_id, sender, subject, date_received, mailbox) select global_message_id, sender, subject, 1, mailbox from messages where ROWID = 1"
+        );
+        db.run(
+          "insert into recipients (message, address) select (select max(ROWID) from messages), address from recipients where message = 1"
+        );
       }
       return Promise.resolve({
         code: 0,
@@ -200,9 +211,38 @@ test("what Mail didn't take is not sent; what it can't show as sent may have gon
     "may have gone"
   );
   // Waiting in the Outbox, or kept as a draft, is not sent.
-  for (const box of [null, "local:///Outbox", "imap://ACC-1/Drafts"]) {
+  for (const box of [
+    null,
+    "local:///Outbox",
+    "imap://ACC-1/Drafts",
+    "ews://ACC-1/Outbox",
+    "imap://ACC-1/Entw%C3%BCrfe",
+  ]) {
     expect(await failed({ box })).toContain("may have gone");
   }
+  // Another mail of the same subject, to one person more, is not this one.
+  expect(
+    await failed({
+      to: ["ana@example.com", "leo@example.com", "bo@example.com"],
+    })
+  ).toContain("may have gone");
+});
+
+test("a mail Mail only files again never stands for the one sent", async () => {
+  const m = mailApp({ box: null, refiles: true });
+  expect(await m.path.send(mail, "t").catch(String)).toContain("may have gone");
+});
+
+test("a file that can't be read is not sent, and Mail is never told", async () => {
+  const m = mailApp();
+  const files = [
+    { mime: "application/pdf", name: "a.pdf", path: "/nowhere/a.pdf", size: 3 },
+  ];
+  expect(await m.path.send({ ...mail, files }, "t").catch(String)).toContain(
+    "not sent"
+  );
+  expect(m.calls).toEqual([]);
+  expect(readdirSync(m.staging)).toEqual([]);
 });
 
 test("an address Mail doesn't have, a reaction and a malformed address are refused", async () => {

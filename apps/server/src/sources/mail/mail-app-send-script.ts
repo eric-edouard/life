@@ -41,13 +41,13 @@ export const MAIL_APP_SEND_SCRIPT = `on run argv
           tell m to make new cc recipient at end of cc recipients with properties {address:contents of x}
         end repeat
       end if
+      if (extract address from (sender of m)) is not fromAddress then error "Mail changed the sender"
+      if my joinedLines(address of every to recipient of m) is not toList then error "Mail changed who it goes to"
+      if my joinedLines(address of every cc recipient of m) is not ccList then error "Mail changed who is in copy"
+      if (count of bcc recipients of m) is not 0 then error "Mail added a hidden recipient"
       considering case
-        if (extract address from (sender of m)) is not fromAddress then error "Mail changed the sender"
         if (subject of m) is not theSubject then error "Mail changed the subject"
         if my bareText((content of m) as text) is not my bareText(theText) then error "Mail changed the text"
-        if my joinedLines(address of every to recipient of m) is not toList then error "Mail changed who it goes to"
-        if my joinedLines(address of every cc recipient of m) is not ccList then error "Mail changed who is in copy"
-        if (count of bcc recipients of m) is not 0 then error "Mail added a hidden recipient"
       end considering
       repeat with p in thePaths
         tell content of m to make new attachment with properties {file name:(POSIX file (contents of p)) as alias} at after the last paragraph
