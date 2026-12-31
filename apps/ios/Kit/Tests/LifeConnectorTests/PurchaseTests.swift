@@ -87,7 +87,7 @@ private func purchaseCard(_ kind: String = "purchase", options: String = #"[{"id
 @Test func purchaseServerCards() throws {
     let source = try Data(wireText("life/ask_request_parts.json").utf8)
     let cards = try JSONDecoder.wire.decode([RequestForOwner].self, from: source)
-    let card = try #require(cards.first(where: \.isPurchase))
+    let card = try #require(cards.first { $0.isPurchase })
     #expect(card.purchase?.earlierPrice == "EUR 11.00")
     #expect(card.purchase?.checkout.seller == "shop.example")
     let report = try #require(cards.first { $0.options.contains { $0.purchaseReport != nil } })
@@ -122,7 +122,7 @@ private func purchaseCard(_ kind: String = "purchase", options: String = #"[{"id
 @Test func purchaseChangedPageAtSamePriceAsksNormally() throws {
     let source = try wireText("life/ask_request_parts.json").replacingOccurrences(of: "EUR 11.00", with: "EUR 12.30")
     let cards = try JSONDecoder.wire.decode([RequestForOwner].self, from: Data(source.utf8))
-    let order = try #require(cards.first(where: \.isPurchase)?.purchase)
+    let order = try #require(cards.first { $0.isPurchase }?.purchase)
     #expect(order.checkout.earlierTotal == order.total)
     #expect(order.earlierPrice == nil)
 }
