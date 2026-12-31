@@ -1,17 +1,18 @@
-# Public relay verification [REVIEWING]
+# Public relay verification [DONE]
 
 Created: 2026-12-31
 Updated: 2026-12-31
 Branch: t3/relay-proof
+PRs: [#6829](https://github.com/eric-edouard/life/pull/6829)
 
 An outside reader should be able to check both hosted relays against public source without
 trusting an image tag. Keep the existing deployment and rollback paths unchanged.
 
 ## Milestones
 
-- [x] Design · Independent review passed. Credential provisioning awaits approval.
-- [x] Compare · Six synthetic tests passed for image identity, fleet refusal and job isolation. Hosted verification pending.
-- [ ] Publish · Verify signed evidence for both services on main.
+- [x] Design · Independent review passed. The owner approved a dedicated read-only environment secret restricted to main.
+- [x] Compare · Six synthetic tests passed for image identity, fleet refusal and job isolation. Both hosted builds passed.
+- [x] Publish · [First signed comparison](https://github.com/eric-edouard/life/actions/runs/52995614934) for both services on main.
 
 Run a credential-free build on verifier branch changes. Use a daily and manually dispatched main-only GitHub workflow. Separate clean hosted jobs
 rebuild the public Dockerfiles at the workflow SHA, and independently observe both machines
