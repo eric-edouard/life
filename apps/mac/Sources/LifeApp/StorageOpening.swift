@@ -1,4 +1,5 @@
 import AppKit
+import LifeAppWire
 import MacRecovery
 
 /// Opens Life's encrypted folder at launch, before anything else of Life runs. It asks nothing: only when macOS has lost
