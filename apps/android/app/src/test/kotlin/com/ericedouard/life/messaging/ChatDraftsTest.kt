@@ -198,6 +198,16 @@ class ChatDraftsTest {
         sends.shown(listOf(before, mine))
         assertTrue(sends.holdsLine(mine))
         assertEquals("before", captionedMessageId(listOf(before, mine), sends))
+        // At rest it sends nothing any more, and an app out of reach moves nothing.
+        assertTrue(sends.activeDrafts.isEmpty())
+        sends.stopHolding()
+        assertTrue(sends.holdsLine(mine))
+        // Nor does another answer to its card, from another page.
+        val again = async { sends.answerDraft(ChatAnswer.Card(AnswerRequest("dec_a", listOf("send"), "v1")), ref = "dec_a") }
+        while (door.draftAsked.size < 2) yield()
+        door.endNext(ChatAnswerEnd.OutOfReach)
+        again.await()
+        assertEquals("dec_a", sends.rested?.activeRef)
         val after = message("m2", "Two")
         sends.shown(listOf(before, mine, after))
         assertNull(sends.rested)
