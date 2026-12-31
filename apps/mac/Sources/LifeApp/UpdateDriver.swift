@@ -656,6 +656,12 @@ extension MacUpdates: SPUUserDriver {
     }
     func showUpdaterError(_ error: any Error, acknowledgement: @escaping () -> Void) {
         LaunchOrigin.forgetUpdate()
+        if session.refresh?.isChecking == true, session.remote == nil, !session.isCancellingSparkleSession {
+            // Looking again behind the offer failed: what is on screen still stands.
+            lookupEnded(isGone: false)
+            acknowledgement()
+            return
+        }
         session.pendingRetryTarget = nil
         if session.isCancellingSparkleSession {
             acknowledgement()

@@ -98,6 +98,11 @@ private struct Watch {
             attempt: tx.id, version: version, after: after, now: Files.now)
     }
 
+    /// An app still being replaced may not read yet: that counts as unsafe only after the long quiet.
+    private func earlyVersion() -> String? {
+        do { return try Files.version(Files.app) } catch { return nil }
+    }
+
     mutating func tick() throws {
         // Read all external signals BEFORE sampling `now` so concurrent writers never look ahead of `now`.
         let cancelled = Files.read(UUID.self, tx.folder.appending(path: "cancel")) == tx.id
@@ -117,8 +122,7 @@ private struct Watch {
         if LifeProcesses.isInstalling { quietSince = nil } else if quietSince == nil { quietSince = now }
         let quietFor = now - (quietSince ?? now)
         let exists = FileManager.default.fileExists(atPath: Files.app.path)
-        // An app still being replaced may not read yet: it counts as unsafe only after the long quiet.
-        let early = quietFor >= 2000 && quietFor < 10000 && exists ? try? Files.version(Files.app) : nil
+        let early = quietFor >= 2000 && quietFor < 10000 && exists ? earlyVersion() : nil
         let quiet = quietFor >= tx.quietNeeded(installed: early)
         let version = quiet && exists ? try early ?? Files.version(Files.app) : nil
         let running = version == tx.old && !lives.isEmpty

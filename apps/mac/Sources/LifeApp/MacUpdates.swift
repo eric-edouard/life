@@ -95,9 +95,12 @@ import SwiftUI
         guard hostHeartbeat, helper == nil, isUpdaterRunning, heartbeat == nil else { return }
         heartbeat = Task { [weak self] in
             var beat = 0
-            while let updates = self, !Task.isCancelled {
-                // A full tick writes files. A request from the phone gets one at once.
-                if beat.isMultiple(of: 5) || updates.session.hasRequest { updates.tick() }
+            while !Task.isCancelled {
+                do {
+                    guard let self else { return }
+                    // A full tick writes files. A request from the phone gets one at once.
+                    if beat.isMultiple(of: 5) || session.hasRequest { tick() }
+                }
                 beat += 1
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
             }

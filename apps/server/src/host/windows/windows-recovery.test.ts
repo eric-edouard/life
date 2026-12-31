@@ -1299,6 +1299,7 @@ test("the new version serves only with every helper up, its own connector answer
     expect(write({ helpers: { at: now - 60_000 } })).toBe(false);
     expect(write({ serving: { pid: 8 } })).toBe(false);
     expect(write({ serving: { at: now - 60_000 } })).toBe(false);
+    expect(write({ serving: { at: now + 60_000 } })).toBe(false);
     mkdirSync(join(dir, id));
     writeFileSync(join(dir, id, "migration.json"), "{}");
     expect(write({ journal: { phase: "preflight", ...same } })).toBe(false);

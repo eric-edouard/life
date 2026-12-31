@@ -353,6 +353,8 @@ export function isServingUpdate(folder = dir, now = realTime()): boolean {
   if (!t || !("id" in t) || t.target !== windowsVersion) {
     return false;
   }
+  const isWithin = (at: number | undefined, span: number) =>
+    at !== undefined && at <= now && now - at < span;
   const isPastConversion =
     t.phase === "validating" ||
     (t.phase === "preflight" &&
@@ -373,10 +375,10 @@ export function isServingUpdate(folder = dir, now = realTime()): boolean {
     helpers?.id === t.id &&
     helpers.version === windowsVersion &&
     helpers.complete === true &&
-    now - (helpers.at ?? 0) < 15 * SECOND &&
+    isWithin(helpers.at, 15 * SECOND) &&
     serving?.pid !== undefined &&
     serving.pid === helpers.helpers?.gateway &&
-    now - (serving.at ?? 0) < 25 * SECOND
+    isWithin(serving.at, 25 * SECOND)
   );
 }
 

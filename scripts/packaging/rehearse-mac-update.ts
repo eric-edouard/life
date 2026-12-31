@@ -354,6 +354,11 @@ function timeFrom(phone: PairedPhone) {
         silent: Math.round(silent / 100) / 10,
       })}`
     );
+    // The health watch alone is 90 s: a phone told only then would have waited for it.
+    assert(
+      shownAt !== undefined && shownAt - backAt < 60_000,
+      "the phone wasn't told Life is back until the health watch ended"
+    );
   };
 }
 
