@@ -36,13 +36,13 @@ One approval covers one purchase: that seller, that item, up to that total. The 
 - Landed: the shopping browser and its hand-over (#6821, `af20d40c33`). Not tried yet: a real shop, a phone, a second display.
 - His pick on `dec_2846ec8dff54` (31 Dec 2026): A, "One sentence", with every other state drawn there. The words are in section 7.
 - Landed: cards kept on both phones, brought from a password app or typed, in Your Vault (`VaultPage`), and import offered on a sign-in card with no login (#6827, `b6a72a2fdf`). The Mac app keeps none. Nothing reads a whole card yet.
-- Branch `t3/purchase-fill`: "Fill card", his pick A on `dec_64d707d177c4` (One tap): `card-field.ts` finds the page's own card fields, both phones have the key. Shown in Life's browser with no window on 13 made-up checkouts (another site's frame, a frame per field, the shop's own form; nothing into a hidden, faded, off-screen or covered form, nor when two numbers are asked). `bun run e2e:browser-sessions` needs an unlocked Mac to show it after a hand-over.
+- Branch `t3/purchase-fill`: "Fill card", his pick A on `dec_64d707d177c4` (One tap): `card-field.ts` finds the page's own card fields, both phones have the key. Shown in Life's browser with no window on 13 made-up checkouts (another site's frame, a frame per field, the shop's own form; nothing into a hidden, faded, off-screen or covered form, nor when two numbers are asked). `bun run e2e:browser-sessions` shows it after a real hand-over: a payment company's frame, a covered field, part by part, and nothing once he left the screen. Not tried: a real shop, a real phone.
 
 ### What the first purchase uses
 
-`life browser` (#6765) already is the signed-out browser of section 4, so the first purchase adds only `start --shop` (a hidden window), `hand` (one way to him) and the agent's instructions. The card is an ordinary "See my computer" card with "I paid" and "Didn't pay", and he types or pastes his card on that screen.
+`life browser` (#6765) already is the signed-out browser of section 4, so the first purchase adds only `start --shop` (a hidden window), `hand` (one way to him) and the agent's instructions. The card is an ordinary "See my computer" card with "I paid" and "Didn't pay", and "Fill card" types his card into the page.
 
-Left for the next pieces: cards in the Vault and import when missing, "Fill card" through `POST /computer-screen/card`, his picked purchase card and Life's own reading of seller, item and total, the durable attempt that code enforces. Until then "never buy it twice" is an instruction, not code. Windows waits: there "Remember the screen" can't tell this browser from his own Chrome.
+Left for the next pieces: his picked purchase card and Life's own reading of seller, item and total, the durable attempt that code enforces. Until then "never buy it twice" is an instruction, not code. Windows waits: there "Remember the screen" can't tell this browser from his own Chrome.
 
 ## Approach
 

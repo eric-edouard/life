@@ -76,6 +76,7 @@ struct ComputerScreenFillCard: View {
 struct ComputerScreenCardParts: View {
     let view: ComputerScreenView
     let fill: ComputerScreenCardFill
+    @Environment(\.dynamicTypeSize) private var size
     @Environment(Toasts.self) private var toasts
 
     var body: some View {
@@ -84,7 +85,7 @@ struct ComputerScreenCardParts: View {
                 Text("Tap an empty field on the page, then what goes in it.")
                     .font(.line).foregroundStyle(Palette.fg)
                     .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: Metrics.Spacing.zero) {
+                LazyVGrid(columns: columns, spacing: Metrics.Spacing.zero) {
                     ForEach(fill.byHand, id: \.self) { kind in
                         Button(kind.name) { put(kind) }
                             .buttonStyle(.plain)
@@ -101,6 +102,12 @@ struct ComputerScreenCardParts: View {
             .frame(maxWidth: Metrics.cardReadingWidth)
             .appears(Motion.fade)
         }
+    }
+
+    private var columns: [GridItem] {
+        Array(
+            repeating: GridItem(.flexible(), spacing: Metrics.Spacing.zero),
+            count: size.isAccessibilitySize ? 2 : fill.byHand.count)
     }
 
     private func put(_ kind: ComputerScreen.CardPart.Kind) {
