@@ -1,5 +1,5 @@
-// Non-personal release output (`ota`, `dsyms`, `mac-build`, `install-build`) lives in one folder beside Life's own
-// folder (`~/Library/Application Support/Life Release`) so Life's encrypted volume holds only the owner's life.
+// Non-personal release output (`ota`, `dsyms`) lives in one folder beside Life's own folder
+// (`~/Library/Application Support/Life Release`) so Life's encrypted volume holds only the owner's life.
 // Existing output moves once on the first run via one same-volume rename; if that fails, the old folder stays untouched.
 
 import type { Stats } from "node:fs";
@@ -16,12 +16,10 @@ import { dirname, join } from "node:path";
 
 export const RELEASE_OUTPUT_DIR_NAME = "Life Release";
 
-export type ReleaseOutputKind = "ota" | "dsyms" | "mac-build" | "install-build";
+export type ReleaseOutputKind = "ota" | "dsyms";
 
 export interface ReleaseOutputMoveOptions {
   home?: string;
-  /** Old path for repo-relative build trees (e.g. `<repo>/derived/install-build`). */
-  legacyPath?: string;
   /** Leave a symlink at the old path so a running OTA server still finds its build until restarted. */
   linkLegacy?: boolean;
   log?: (message: string) => void;
@@ -40,7 +38,7 @@ export const releaseOutputPath = (
 ): string => join(releaseOutputRoot(home), kind);
 
 const legacyVoiceOutputPath = (
-  kind: "ota" | "dsyms",
+  kind: ReleaseOutputKind,
   home: string = homedir()
 ): string => join(home, "Library/Application Support/Life/voice", kind);
 
@@ -55,12 +53,8 @@ export function releaseOutputDir(
 ): string {
   const home = opts.home ?? homedir();
   const target = releaseOutputPath(kind, home);
-  const legacy =
-    opts.legacyPath ??
-    (kind === "ota" || kind === "dsyms"
-      ? legacyVoiceOutputPath(kind, home)
-      : undefined);
-  if (legacy === undefined || existsSync(target)) {
+  const legacy = legacyVoiceOutputPath(kind, home);
+  if (existsSync(target)) {
     return target;
   }
   let legacyStat: Stats;

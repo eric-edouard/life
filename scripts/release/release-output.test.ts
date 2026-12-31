@@ -29,12 +29,6 @@ describe("release-output", () => {
     expect(releaseOutputPath("dsyms", home)).toBe(
       "/tmp/example-home/Library/Application Support/Life Release/dsyms"
     );
-    expect(releaseOutputPath("mac-build", home)).toBe(
-      "/tmp/example-home/Library/Application Support/Life Release/mac-build"
-    );
-    expect(releaseOutputPath("install-build", home)).toBe(
-      "/tmp/example-home/Library/Application Support/Life Release/install-build"
-    );
   });
 
   it("moves legacy dsyms once with a single rename and leaves no symlink", async () => {
@@ -143,8 +137,8 @@ describe("release-output", () => {
     });
   });
 
-  it("ignores a dangling legacy symlink and moves a repo-relative install-build path", async () => {
-    await withScratchDir("release-output-custom-", (home) => {
+  it("ignores a dangling legacy symlink", async () => {
+    await withScratchDir("release-output-symlink-", (home) => {
       const legacyOta = join(
         home,
         "Library/Application Support/Life/voice/ota"
@@ -157,17 +151,6 @@ describe("release-output", () => {
         releaseOutputPath("ota", home)
       );
       expect(existsSync(releaseOutputPath("ota", home))).toBe(false);
-
-      const legacyInstall = join(home, "repo/derived/install-build");
-      mkdirSync(legacyInstall, { recursive: true });
-      writeFileSync(join(legacyInstall, "marker"), "ok");
-      const moved = releaseOutputDir("install-build", {
-        home,
-        legacyPath: legacyInstall,
-      });
-      expect(moved).toBe(releaseOutputPath("install-build", home));
-      expect(existsSync(legacyInstall)).toBe(false);
-      expect(readFileSync(join(moved, "marker"), "utf8")).toBe("ok");
     });
   });
 });

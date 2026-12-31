@@ -317,14 +317,12 @@ describe("build-and-swap", () => {
     expect(proc.exitCode).toBe(0);
     expect(proc.stdout.toString()).toContain("SWAP_OK");
     const [cwd, sha] = (await readFile(builtAt, "utf-8")).trim().split("\n");
-    expect(cwd).toEndWith(
-      "/Library/Application Support/Life Release/mac-build"
-    );
+    expect(cwd).toEndWith("/Library/Caches/life-build/mac-build");
     expect(sha).toBe(first);
     expect(git("rev-parse", "HEAD")).toBe(second);
   });
 
-  it("moves an existing derived/mac-build worktree once into Life Release and repairs it", async () => {
+  it("removes a registered legacy derived/mac-build worktree after creating the new one", async () => {
     using ws = testWorkspace();
     const home = join(ws.path, "home");
     const repo = join(home, "Work", "life");
@@ -357,7 +355,6 @@ describe("build-and-swap", () => {
     const legacyTree = join(repo, "derived/mac-build");
     await mkdir(join(repo, "derived"), { recursive: true });
     git("worktree", "add", "--detach", "--quiet", legacyTree, first);
-    await writeFile(join(legacyTree, "kept-cache.txt"), "warm\n");
 
     stub(
       bin,
@@ -384,19 +381,134 @@ describe("build-and-swap", () => {
     );
     expect(proc.exitCode).toBe(0);
     expect(proc.stdout.toString()).toContain("SWAP_OK");
-    const movedTree = join(
-      home,
-      "Library/Application Support/Life Release/mac-build"
-    );
     expect(existsSync(legacyTree)).toBe(false);
-    expect(await readFile(join(movedTree, "kept-cache.txt"), "utf-8")).toBe(
-      "warm\n"
-    );
     const [cwd, sha] = (await readFile(builtAt, "utf-8")).trim().split("\n");
-    expect(cwd).toEndWith(
-      "/Library/Application Support/Life Release/mac-build"
-    );
+    expect(cwd).toEndWith("/Library/Caches/life-build/mac-build");
     expect(sha).toBe(first);
+  });
+
+  it("leaves an unregistered folder at derived/mac-build alone", async () => {
+    using ws = testWorkspace();
+    const home = join(ws.path, "home");
+    const repo = join(home, "Work", "life");
+    const state = join(ws.path, "tools-state");
+    const tools = join(ws.path, "tools");
+    const bin = join(ws.path, "bin");
+    await prepare(home, tools, bin, "#!/bin/zsh\necho SWAP_OK\nexit 0\n");
+    const git = (...args: string[]) => {
+      const r = Bun.spawnSync(["git", ...args], {
+        cwd: repo,
+        env: {
+          ...process.env,
+          GIT_AUTHOR_EMAIL: "t@example.invalid",
+          GIT_AUTHOR_NAME: "T",
+          GIT_COMMITTER_EMAIL: "t@example.invalid",
+          GIT_COMMITTER_NAME: "T",
+        },
+        stderr: "pipe",
+        stdout: "pipe",
+      });
+      expect(r.exitCode).toBe(0);
+      return r.stdout.toString().trim();
+    };
+    git("init", "-q");
+    await writeFile(join(repo, "f.txt"), "v1\n");
+    git("add", "f.txt");
+    git("commit", "-qm", "first");
+    const first = git("rev-parse", "HEAD");
+    const unregistered = join(repo, "derived/mac-build");
+    await mkdir(unregistered, { recursive: true });
+    await writeFile(join(unregistered, "keep.txt"), "stay\n");
+
+    stub(bin, "bun", 'case "$*" in *--mask*) cat ;; *) exit 0 ;; esac');
+    stub(bin, "codesign", "exit 0");
+    stub(bin, "pgrep", "exit 1");
+
+    const proc = Bun.spawnSync(
+      ["/bin/zsh", join(tools, "build-and-swap.sh"), first],
+      {
+        env: {
+          HOME: home,
+          LIFE_RELEASE_REPO: repo,
+          LIFE_SIGN_IDENTITY: "STUB",
+          LIFE_TOOLS_STATE: state,
+          PATH: `${bin}:/usr/bin:/bin`,
+          TZ: "UTC",
+        },
+        stderr: "pipe",
+        stdout: "pipe",
+      }
+    );
+    expect(proc.exitCode).toBe(0);
+    expect(proc.stdout.toString()).toContain("SWAP_OK");
+    expect(await readFile(join(unregistered, "keep.txt"), "utf-8")).toBe(
+      "stay\n"
+    );
+  });
+
+  it("logs and continues when removing the legacy derived/mac-build worktree fails", async () => {
+    using ws = testWorkspace();
+    const home = join(ws.path, "home");
+    const repo = join(home, "Work", "life");
+    const state = join(ws.path, "tools-state");
+    const tools = join(ws.path, "tools");
+    const bin = join(ws.path, "bin");
+    await prepare(home, tools, bin, "#!/bin/zsh\necho SWAP_OK\nexit 0\n");
+    const git = (...args: string[]) => {
+      const r = Bun.spawnSync(["git", ...args], {
+        cwd: repo,
+        env: {
+          ...process.env,
+          GIT_AUTHOR_EMAIL: "t@example.invalid",
+          GIT_AUTHOR_NAME: "T",
+          GIT_COMMITTER_EMAIL: "t@example.invalid",
+          GIT_COMMITTER_NAME: "T",
+        },
+        stderr: "pipe",
+        stdout: "pipe",
+      });
+      expect(r.exitCode).toBe(0);
+      return r.stdout.toString().trim();
+    };
+    git("init", "-q");
+    await writeFile(join(repo, "f.txt"), "v1\n");
+    git("add", "f.txt");
+    git("commit", "-qm", "first");
+    const first = git("rev-parse", "HEAD");
+    const legacyTree = join(repo, "derived/mac-build");
+    await mkdir(join(repo, "derived"), { recursive: true });
+    git("worktree", "add", "--detach", "--quiet", legacyTree, first);
+
+    stub(
+      bin,
+      "git",
+      'if [ "$1" = "worktree" ] && [ "$2" = "remove" ]; then exit 1; fi; exec /usr/bin/git "$@"'
+    );
+    stub(bin, "bun", 'case "$*" in *--mask*) cat ;; *) exit 0 ;; esac');
+    stub(bin, "codesign", "exit 0");
+    stub(bin, "pgrep", "exit 1");
+
+    const proc = Bun.spawnSync(
+      ["/bin/zsh", join(tools, "build-and-swap.sh"), first],
+      {
+        env: {
+          HOME: home,
+          LIFE_RELEASE_REPO: repo,
+          LIFE_SIGN_IDENTITY: "STUB",
+          LIFE_TOOLS_STATE: state,
+          PATH: `${bin}:/usr/bin:/bin`,
+          TZ: "UTC",
+        },
+        stderr: "pipe",
+        stdout: "pipe",
+      }
+    );
+    expect(proc.exitCode).toBe(0);
+    expect(proc.stdout.toString()).toContain("SWAP_OK");
+    expect(proc.stderr.toString()).toContain(
+      "build-and-swap: could not remove old worktree"
+    );
+    expect(existsSync(legacyTree)).toBe(true);
   });
 
   it("handles both unprovisioned and provisioned Catalyst runs locally", async () => {
