@@ -18,7 +18,8 @@ A live voice conversation goes on after the phone's connection to the computer i
 
 1. **One request takes a conversation up again.** The phones open `GET /live-voice/conversation?resume=<id>`, with no `resume` the first time.
    - Still held for the same paired client: the new stream replaces the old one and `ready` carries the same id. No greeting.
-   - No conversation is open: the host opens a new one the ordinary way (it is told the latest exchanges) and `ready` carries a new id. No greeting.
+   - It ended on the computer while the phone was away (goodbye, five idle minutes, another device's start, plugin off): `ended` with that reason, so a microphone never opens again after a goodbye. The host keeps each client's last end in memory.
+   - Ended by the 60 s limit, or unknown to a restarted host, and no conversation is open: the host opens a new one the ordinary way (it is told the latest exchanges) and `ready` carries a new id. No greeting.
    - Another paired client's conversation is open: `ended` with `replaced`. A resume never takes the voice from another device.
 2. **The host holds a conversation for 60 s**, for every client. A lost stream or 10 s with no input detaches the stream and keeps the voice plugin. After 60 s with no input it ends as `quiet`.
    - Each stream is its own attachment. An abort or a cancel detaches only its own, so the old stream's late abort never touches the new one.

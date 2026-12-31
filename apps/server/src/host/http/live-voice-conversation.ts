@@ -240,11 +240,11 @@ export interface LiveVoiceManager {
 
 const refusedLiveVoice = (
   id: string,
-  reason: LiveVoiceEndReason
+  ended: LiveVoiceEvent
 ): OpenedLiveVoice => ({
   body: new ReadableStream<Uint8Array>({
     start(ctrl) {
-      ctrl.enqueue(lineOf({ kind: "ended", reason }));
+      ctrl.enqueue(lineOf(ended));
       ctrl.close();
     },
   }),
@@ -294,6 +294,8 @@ export function createLiveVoiceManager(
     });
 
   let active: ActiveSession | null = null;
+  // How each client's last conversation ended: its phone may have lost the connection before it heard.
+  const lastEnds = new Map<string, { ended: LiveVoiceEvent; id: string }>();
 
   function info(): LiveVoiceInfo | null {
     const target = findEnabledLiveVoicePlugin(pluginsDir);
@@ -312,9 +314,13 @@ export function createLiveVoiceManager(
     greets: boolean,
     resume?: string
   ): OpenedLiveVoice {
+    const lastEnd = lastEnds.get(auth.clientId);
+    if (resume !== undefined && lastEnd?.id === resume) {
+      return refusedLiveVoice(resume, lastEnd.ended);
+    }
     if (resume !== undefined && active !== null) {
       if (active.clientId !== auth.clientId) {
-        return refusedLiveVoice(resume, "replaced");
+        return refusedLiveVoice(resume, { kind: "ended", reason: "replaced" });
       }
       if (active.id === resume) return active.attach(auth);
     }
@@ -364,6 +370,12 @@ export function createLiveVoiceManager(
       if (active?.id === id) {
         active = null;
       }
+      const endedEvent: LiveVoiceEvent = {
+        kind: "ended",
+        ...(message !== undefined && message.length > 0 ? { message } : {}),
+        reason,
+      };
+      lastEnds.set(auth.clientId, { ended: endedEvent, id });
       const handle = proc;
       proc = undefined;
       if (handle !== undefined && !handle.isClosed()) {
@@ -379,11 +391,6 @@ export function createLiveVoiceManager(
       }
       if (controller !== undefined) {
         try {
-          const endedEvent: LiveVoiceEvent = {
-            kind: "ended",
-            ...(message !== undefined && message.length > 0 ? { message } : {}),
-            reason,
-          };
           controller.enqueue(lineOf(endedEvent));
           controller.close();
         } catch {
@@ -751,6 +758,8 @@ export function createLiveVoiceManager(
           }
           if (nowMs - lastInputAt >= noInputMs) {
             finish("quiet");
+            // Only the connection ended this one: its phone coming back starts a new one.
+            lastEnds.delete(auth.clientId);
             return;
           }
           if (nowMs - lastInputAt >= detachMs) detach();

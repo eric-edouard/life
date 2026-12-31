@@ -132,6 +132,10 @@ rl.on("line", async (line) => {
   if (msg.method === "liveVoice.read") {
     const conv = msg.params.conversation;
     const text = msg.params.text;
+    if (text === "GOODBYE") {
+      send({ jsonrpc: "2.0", method: "liveVoice.ended", params: { conversation: msg.params.conversation, reason: "goodbye" } });
+      return;
+    }
     if (text === "ASK") {
       try {
         const res = await callHost("host.askLife", { conversation: conv, words: "Did Nora reply?" });
@@ -1150,6 +1154,30 @@ describe("live-voice routes and conversation manager", () => {
     expect(await say(phone.id, 1, "still here")).toBe("taken");
     expect((await open("", "mac-1")).first?.kind).toBe("ready");
     expect(await say(phone.id, 2, "gone")).toBe("ended");
+  });
+
+  test("a conversation that ended while its phone was away is not started again by its coming back", async () => {
+    const goodbye = heldVoice();
+    const first = await goodbye.openReady();
+    first.lose();
+    await goodbye.say(first.id, 1, "GOODBYE");
+    await Bun.sleep(100);
+    const back = await goodbye.open(`?resume=${first.id}`);
+    expect(back.first).toEqual({ kind: "ended", reason: "goodbye" });
+    // A tap on the voice button starts one as ever.
+    expect((await goodbye.open()).first?.kind).toBe("ready");
+
+    // Moved to another device and hung up there.
+    const moved = heldVoice();
+    const phone = await moved.openReady();
+    phone.lose();
+    const mac = await moved.open("", "mac-1");
+    if (mac.first?.kind !== "ready") throw new Error("expected ready");
+    moved.manager.end("mac-1", mac.first.conversation);
+    expect((await moved.open(`?resume=${phone.id}`)).first).toEqual({
+      kind: "ended",
+      reason: "replaced",
+    });
   });
 
   test("End, sign-out and switching the plugin off still end a conversation nobody is connected to", async () => {
