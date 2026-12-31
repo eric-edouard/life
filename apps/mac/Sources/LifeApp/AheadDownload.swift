@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import LifeAppCore
+import LifeAppWire
 import MacRecovery
 
 /// The release Life would install, downloaded before he chooses to (`updateDownloads`). Nothing here installs: once he
@@ -36,7 +37,8 @@ import MacRecovery
     /// Gets `package` ready, once: called at each tick while its offer stands.
     func want(_ package: Package, now: Int64 = Files.now) {
         if wanted != package {
-            clear()
+            // The first one since Life started may be there already: `prepare` keeps the right file and deletes any other.
+            if wanted != nil { clear() }
             wanted = package
         }
         guard ready == nil, task == nil, failedAt.map({ now - $0 >= Self.restMs }) ?? true else { return }
@@ -121,8 +123,8 @@ import MacRecovery
     /// Room for the file, and for the update that follows: the app unpacked, and the copy of this version.
     nonisolated private static func hasRoom(for size: UInt64, in folder: URL) -> Bool {
         do {
-            let values = try folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-            return UInt64(max(0, values.volumeAvailableCapacityForImportantUsage ?? 0)) > size + 5_000_000_000
+            let values = try folder.resourceValues(forKeys: [.volumeAvailableCapacityKey])
+            return UInt64(max(0, values.volumeAvailableCapacity ?? 0)) > size + 5_000_000_000
         } catch {
             HelperRead.log(error)
             return false

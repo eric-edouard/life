@@ -197,6 +197,7 @@ extension MacUpdates: SPUUserDriver {
     private func downloadAhead() {
         guard session.refresh == nil else { return }
         session.status.downloaded = nil
+        guard let downloadsAhead else { return }
         guard automatic, downloadsAhead else {
             ahead.clear()
             return

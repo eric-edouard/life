@@ -36,8 +36,8 @@ import SwiftUI
         super.init()
     }
     var automatic = false
-    /// His switch: the offered release is downloaded before he chooses to install it.
-    var downloadsAhead = false
+    /// His switch: the offered release is downloaded before he chooses to install it. Nil until his settings are read.
+    var downloadsAhead: Bool?
     /// The release on offer, as its signed feed describes it. Nil when the feed says too little to check it here.
     var offered: AheadDownload.Package?
     lazy var ahead = AheadDownload(

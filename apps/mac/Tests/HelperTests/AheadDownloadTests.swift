@@ -137,13 +137,18 @@ import Testing
         let signature = try signer.signature(for: bytes).base64EncodedString()
         #expect(MacUpdates.package(of: try release(nil), for: "1.8.0") == nil)
         updates.offered = MacUpdates.package(of: try release(signature), for: "1.8.0")
-        #expect(updates.offered == (try package()))
+        #expect(updates.offered == (try package(signature: signature)))
         var answers: [SPUUserUpdateChoice] = []
         _ = updates.session.offer(target: "1.9.0", notes: nil, eligible: true) { answers.append($0) }
 
+        // Before his settings are read, a file from before the restart stays.
+        let kept = root.appending(path: "ahead/1.9.0/Life-1.9.0.zip")
+        try FileManager.default.createDirectory(at: kept.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("half".utf8).write(to: kept)
         updates.tick { false }
         try await Task.sleep(for: .milliseconds(50))
         #expect(await github.downloads == 0 && updates.session.status.downloaded == nil)
+        #expect(FileManager.default.fileExists(atPath: kept.path))
 
         updates.downloadsAhead = true
         try await settled {
