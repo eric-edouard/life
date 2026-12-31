@@ -30,7 +30,8 @@ class EncryptionPictures : Pictures() {
         }
         MadeUpLife(mapOf("read_life_conversation" to MadeUpDay.thread, "read_settings" to JsonObject(settings + ("storageEncryption" to status)).toString()))
     }) {
-        scrollTo("Encryption")
+        scrollTo("Updates")
+        scrollDown()
         tap("Encryption")
         see(words)
     }
