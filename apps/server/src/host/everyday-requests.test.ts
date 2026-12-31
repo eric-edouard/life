@@ -136,7 +136,7 @@ const open = async (id: string, over?: Record<string, unknown>) =>
 /** The mail as an agent on this computer opens it (`reads`), or a plugin's chat. */
 const openHere = async (onlyLifeLookups = false) => {
   const server = buildServer("reads", { onlyLifeLookups });
-  return String(
+  return z.string().parse(
     await CONNECTOR_TOOLS.find((t) => t.name === "fetch")?.run(
       { id: `msg:gmail|${MAIL}` },
       {
