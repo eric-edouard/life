@@ -600,6 +600,13 @@ import SwiftUI
             case "/computer-sign-in/cancel":
                 log(["computerSignIn": "cancelled"])
                 return Self.json(["done": true])
+            case "/google-accounts":
+                return Self.contents(of: held.fixtures.appending(path: "wire/life/google-accounts.json")).map {
+                    Reply(chunks: [$0])
+                } ?? Reply(status: 404)
+            case "/google-accounts/remove":
+                log(["googleAccount": "removed"])
+                return Self.json(["done": true])
             case "/notifications-test":
                 log(["testNotification": true])
                 return Self.json(["sent": true])

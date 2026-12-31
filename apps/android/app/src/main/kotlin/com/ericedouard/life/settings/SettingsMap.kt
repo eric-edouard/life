@@ -5,6 +5,7 @@ import com.ericedouard.life.settings.SettingsPath.Area
 import com.ericedouard.life.settings.SettingsPath.ComputerSleep
 import com.ericedouard.life.settings.SettingsPath.RememberedScreen
 import com.ericedouard.life.settings.SettingsPath.Developer
+import com.ericedouard.life.settings.SettingsPath.GoogleAccounts
 import com.ericedouard.life.settings.SettingsPath.MessageNotifications
 import com.ericedouard.life.settings.SettingsPath.MessagingNetworks
 import com.ericedouard.life.settings.SettingsPath.More
@@ -407,6 +408,9 @@ object SettingsMap {
         if (raw == "computer/setup") return SettingsOpening(listOf(Area(SettingsArea.Computer), SettingsPath.ComputerSetup))
         if (raw == "phone/messaging-networks") return SettingsOpening(listOf(Area(SettingsArea.Phone), More(SettingsArea.Phone), MessagingNetworks))
         if (raw == "privacy/hidden") return SettingsOpening(listOf(Area(SettingsArea.Privacy), Privacy(PrivacyPage.Hidden)))
+        if (raw == "privacy/google-accounts") {
+            return SettingsOpening(listOf(Area(SettingsArea.Privacy), Privacy(PrivacyPage.Sources), GoogleAccounts))
+        }
         if (raw == "pendant/recording-privacy") return SettingsOpening(listOf(Area(SettingsArea.Pendant), RecordingPrivacy))
         if (raw == "pendant/live-voice") return SettingsOpening(listOf(Area(SettingsArea.Pendant), LiveVoice))
         if (raw == "pendant/new-voices") return SettingsOpening(listOf(Area(SettingsArea.Pendant), NewVoices))

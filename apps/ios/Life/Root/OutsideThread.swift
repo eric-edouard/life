@@ -123,6 +123,8 @@ enum OutsideThread {
         var asksAgain = false
         /// It is back within a week of its last fix.
         var didNotHold = false
+        /// From Google accounts: the account to sign in to again, empty for one more.
+        var googleAddress: String?
     }
 
     struct Confirmation {

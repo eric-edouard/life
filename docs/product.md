@@ -483,6 +483,10 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   my computer" is always under it, and takes over by itself where the page can't end on a phone (a code to paste or
   type). A page closed, left too long or in the way of another app says so in one line and can be tried again. Memory's
   AI still signs in at the computer.
+- **Google accounts** (his pick of 31 Dec 2026: a page of its own) is a row of Data sources: every account the computer holds,
+  each with what Life really does with it, a signed-out one with Sign in, one more at the foot, and on an account's own page
+  Remove. The words come from the computer, once for the three apps (`host/setup/google-accounts.ts`): mail and contacts are
+  read from every account, the calendar and tasks only from the one each is set on. Its warning names what stops with it.
 - Once paired, the phone has three tabs, Life, Messaging and Search (no tab bar during onboarding). There is no sidebar. On an iPhone and on the
   Duo open upright they are three small icons centred under the field, the chosen one on a flat quiet pill that turns
   to clear glass only while it moves, Messaging's with its count; they hide while he types and on a chat page. A tap changes tab, never a swipe, and the field, the tabs and the

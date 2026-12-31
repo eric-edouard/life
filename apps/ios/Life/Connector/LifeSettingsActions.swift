@@ -115,6 +115,16 @@ internal final class LifeSettingsActions {
         return try await life.removeMessagingNetwork(network)
     }
 
+    internal func readGoogleAccounts() async throws -> GoogleAccounts {
+        guard let life else { throw URLError(.cancelled) }
+        return try await life.readGoogleAccounts()
+    }
+
+    internal func removeGoogleAccount(_ address: String) async throws {
+        guard let life else { throw URLError(.cancelled) }
+        try await life.removeGoogleAccount(address)
+    }
+
     internal func estimateHistory(from: String) async throws -> HistoryEstimate {
         guard let life else { throw URLError(.cancelled) }
         return try await life.estimateHistory(from: from)

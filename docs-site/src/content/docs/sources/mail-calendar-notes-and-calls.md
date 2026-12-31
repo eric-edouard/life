@@ -26,6 +26,12 @@ Life reads Apple Mail, Apple Notes and call history directly on Mac, and connect
 
 Calls in WhatsApp, LINE, Messenger, Instagram and Telegram appear in their chats, on Mac and Windows.
 
+## Several Google accounts
+
+Open **Settings**, **Privacy**, **Data sources**, **Google accounts** to see, add or remove accounts. Life reads mail and contacts from every account. The calendar and tasks come from the one account chosen for each.
+
+Removing an account deletes its sign-in from your computer. Life stops reading it and can't send from it. What Life already remembers stays.
+
 ## Custom Google sign-in client
 
 When connecting Google, your browser opens for Gmail, Calendar, Tasks and Contacts. Tick every requested permission box; leaving one unticked causes Life to refuse the sign-in.
@@ -41,7 +47,7 @@ You need your own Google client only when:
 - Stored: Gmail, Apple Notes versions and call logs archive on your computer, not encrypted by Life. Google tokens stay in a local keyring on your computer, never with Life's maker.
 - Leaves your computer: Google requests go directly from your computer to Google. Selected text goes to your AI provider.
 - Who approves: You grant **Full Disk Access** on Mac and sign in to Google in your browser.
-- Turn it off: Turn off sources in **Settings**, **Privacy**, **Data sources**, revoke **Full Disk Access** or disconnect Google.
+- Turn it off: Turn off sources in **Settings**, **Privacy**, **Data sources**, revoke **Full Disk Access** or remove an account in **Google accounts**.
 - Limits: Messages deleted in Gmail or calls deleted in Phone stay in Life's archive once copied.
 
 Next: [Photos, health and places](photos-health-and-places.md).

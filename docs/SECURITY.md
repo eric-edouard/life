@@ -739,7 +739,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   (`ASWebAuthenticationSession`, sharing Safari's cookies), and its last redirect, which carries a one-time code, ends on
   a loopback listener in the app and goes back over the Mac link. The computer finishes the sign-in as it would there; the
   provider learns nothing it would not, but the phone's IP address. The code is never logged or kept, on either side, and
-  Google's goes to gog on stdin. Off: finish at the computer.
+  Google's goes to gog on stdin. Off: finish at the computer. His phone or Mac app also lists the Google accounts and
+  removes one, over the Mac link alone (`host/http/google-accounts-routes.ts`): the list asks Google only what the
+  computer already asks it (whether each sign-in works), and a removal deletes the token here, telling Google nothing.
 - To the model provider he chose: the text Life reads, under the retention policy of the model he chose (`docs/operations.md`, "Model engines"): his Claude (Anthropic, `api.anthropic.com`) or Codex (OpenAI, `chatgpt.com`) subscription through its own CLI, or with his
   key OpenRouter (`openrouter.ai`). His older history and the chats he imports go to the provider he picked for them
   (Settings → AI usage → More → History AI, `backfillEngine`); unset, to the same provider. Phone & FaceTime call lines reach the model exactly as WhatsApp
