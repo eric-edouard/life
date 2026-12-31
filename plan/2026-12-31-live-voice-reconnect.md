@@ -37,6 +37,11 @@ The input post keeps its time limit: with a 60 s hold it no longer ends anything
 
 Unchanged: who may open a conversation (paired owner app, Mac link only), one conversation at a time, sign-out and plugin off end it within a second even while detached, five idle minutes end it.
 
+6. **The voice's own connection counts too.** When the voice stops by itself after at least 10 s of work (its provider's connection, the provider's 60-minute limit, a crash), the host closes the stream with no `ended` and forgets the end, so the phone comes back and gets a new voice that knows the latest exchanges. While the provider stays out of reach the phone keeps trying, up to its five minutes. A voice that stops within 10 s says why, as before, so a broken one never loops.
+   - The five-minute idle limit carries over to the new voice, so nobody talking ends it however often the voice is lost. A real end stays recorded even if the voice stops while closing.
+   - A phone told by an input post that its conversation is over (409) asks to take it up again instead of ending: the host answers `ended` with the reason, or starts another.
+   - An ask on its way when the voice is lost goes on; its answer is in the chat, and the new voice does not speak it by itself.
+
 ## Not covered
 
 An app the system stops cannot open the microphone again from the background: the owner reopens it.

@@ -624,14 +624,18 @@ class LiveVoiceSession(
                 synchronized(lock) {
                     if (generation != gen || streamAttempt != attempt) return false
                     unanswered = null
-                    lostAtMs = null
-                    reconnects = 0
-                    lastSentAtMs = nowMs()
+                    if (accepted) {
+                        lostAtMs = null
+                        reconnects = 0
+                        lastSentAtMs = nowMs()
+                    } else if (post.text != null) {
+                        pendingTexts.addFirst(post.text)
+                    }
                 }
                 if (!accepted) {
-                    // 409 means the server ended before taking this text; return it so it is never lost.
-                    if (post.text != null) synchronized(lock) { pendingTexts.addFirst(post.text) }
-                    finish(gen, notice = null, notifyServer = false)
+                    // 409: this conversation is over and took none of it. The computer knows whether he ended it or its voice
+                    // was lost: asked to take it up again, it says so or starts another.
+                    connectionLost(gen, attempt, null)
                     return false
                 }
                 return true

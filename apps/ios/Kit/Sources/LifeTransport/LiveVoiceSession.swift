@@ -523,11 +523,13 @@ public final class LiveVoiceSession {
                 self.reconnects = 0
                 self.flushNextPost()
             case .ended:
-                // 409 means the server did not take this text: put it back at the front so it returns to the field.
+                // 409: this conversation is over and took none of it. The computer knows whether he ended it or its voice was
+                // lost: asked to take it up again, it says so or starts another.
+                self.unanswered = nil
                 if let text = request.text {
                     self.pendingTexts.insert(text, at: 0)
                 }
-                self.end(sendToServer: false, message: nil, generation: gen)
+                self.connectionLost(nil, generation: gen)
             case .lost(let error):
                 self.connectionLost(error, generation: gen)
             case .failed:

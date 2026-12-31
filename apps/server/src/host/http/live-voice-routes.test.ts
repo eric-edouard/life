@@ -132,6 +132,10 @@ rl.on("line", async (line) => {
   if (msg.method === "liveVoice.read") {
     const conv = msg.params.conversation;
     const text = msg.params.text;
+    if (text === "LOSE_VOICE") {
+      send({ jsonrpc: "2.0", method: "liveVoice.ended", params: { conversation: conv, message: "Session expired.", reason: "failed" } });
+      return;
+    }
     if (text === "GOODBYE") {
       send({ jsonrpc: "2.0", method: "liveVoice.ended", params: { conversation: msg.params.conversation, reason: "goodbye" } });
       return;
@@ -1042,7 +1046,7 @@ describe("live-voice routes and conversation manager", () => {
   /** One manager behind several paired clients, each with its own requests. */
   const heldVoice = (deps: Partial<LiveVoiceDeps> = {}) => {
     const pluginsDir = makeTempDir();
-    installFakeVoicePlugin(pluginsDir, true);
+    const { settings = [] } = installFakeVoicePlugin(pluginsDir, true);
     let paired = true;
     const manager = createLiveVoiceManager({
       checkMs: 10,
@@ -1095,6 +1099,7 @@ describe("live-voice routes and conversation manager", () => {
       openReady,
       pluginsDir,
       say,
+      settings,
       unpair: () => {
         paired = false;
       },
@@ -1177,6 +1182,119 @@ describe("live-voice routes and conversation manager", () => {
     expect((await moved.open(`?resume=${phone.id}`)).first).toEqual({
       kind: "ended",
       reason: "replaced",
+    });
+  });
+
+  test("a voice that stops by itself after working is started again; one that never worked says why", async () => {
+    const dataRoot = makeTempDir();
+    const working = heldVoice({ dataRoot, provenMs: 0 });
+    const setMode = (mode: string) => {
+      writePluginSetting(
+        "fake-voice",
+        working.settings,
+        "mode",
+        mode,
+        dataRoot
+      );
+    };
+    const first = await working.openReady();
+    await working.say(first.id, 1, "LOSE_VOICE");
+    // The stream closes with no `ended`: its phone takes it for a lost connection.
+    expect(await readNdjsonEvents(first.res, () => false, 2000)).toEqual([]);
+
+    // Its provider is still out of reach: the phone hears no end either, and tries again.
+    setMode("crash-on-start");
+    expect((await working.open(`?resume=${first.id}`)).first).toBeUndefined();
+    setMode("crash-on-hear");
+    const second = await working.openReady(`?resume=${first.id}`);
+    expect(second.id).not.toBe(first.id);
+    await working.manager.input("phone-1", {
+      conversation: second.id,
+      n: 1,
+      pcm: PCM_ONE_SAMPLE,
+    });
+    expect(await readNdjsonEvents(second.res, () => false, 2000)).toEqual([]);
+
+    const broken = heldVoice();
+    const { id, res } = await broken.openReady();
+    await broken.say(id, 1, "LOSE_VOICE");
+    const ended = {
+      kind: "ended" as const,
+      message: "Session expired.",
+      reason: "failed" as const,
+    };
+    expect(await readNdjsonEvents(res, (e) => e.length === 1)).toEqual([ended]);
+    expect((await broken.open(`?resume=${id}`)).first).toEqual(ended);
+  });
+
+  test("a real end stays an end: goodbye after working, and End while a post is on its way", async () => {
+    const voice = heldVoice({ provenMs: 0 });
+    const said = await voice.openReady();
+    await voice.say(said.id, 1, "GOODBYE");
+    const goodbye = {
+      kind: "ended" as const,
+      reason: "goodbye" as const,
+    };
+    expect(await readNdjsonEvents(said.res, (e) => e.length === 1)).toEqual([
+      goodbye,
+    ]);
+    expect((await voice.open(`?resume=${said.id}`)).first).toEqual(goodbye);
+
+    const cut = await voice.openReady();
+    // Two writes to the voice: End closes it between them, so the second fails.
+    const post = voice.manager.input("phone-1", {
+      conversation: cut.id,
+      n: 1,
+      pcm: PCM_ONE_SAMPLE,
+      text: "on its way",
+    });
+    voice.manager.end("phone-1", cut.id);
+    expect(await post).toBe("ended");
+    expect((await voice.open(`?resume=${cut.id}`)).first).toEqual({
+      kind: "ended",
+      reason: "owner",
+    });
+  });
+
+  test("a voice lost while its phone is away is replaced, and starting again never restarts the idle limit", async () => {
+    const dataRoot = makeTempDir();
+    const voice = heldVoice({ dataRoot, idleWordMs: 3000, provenMs: 0 });
+    const setMode = (mode: string) => {
+      writePluginSetting("fake-voice", voice.settings, "mode", mode, dataRoot);
+    };
+    setMode("crash-on-hear");
+    const first = await voice.openReady();
+    first.lose();
+    await Bun.sleep(2000);
+    await voice.manager.input("phone-1", {
+      conversation: first.id,
+      n: 1,
+      pcm: PCM_ONE_SAMPLE,
+    });
+    await Bun.sleep(100);
+    setMode("normal");
+    const second = await voice.openReady(`?resume=${first.id}`);
+    expect(second.id).not.toBe(first.id);
+    // A fresh limit would leave it 3000 ms more; what is left of the first is under 900.
+    await Bun.sleep(1500);
+    expect(await voice.say(second.id, 1, "anyone?")).toBe("ended");
+    expect((await voice.open(`?resume=${second.id}`)).first).toEqual({
+      kind: "ended",
+      reason: "quiet",
+    });
+  });
+
+  test("a phone away past the no-input limit comes back to what is left of the idle limit", async () => {
+    const voice = heldVoice({ idleWordMs: 3000, noInputMs: 2000 });
+    const first = await voice.openReady();
+    first.lose();
+    await Bun.sleep(2200);
+    const second = await voice.openReady(`?resume=${first.id}`);
+    expect(second.id).not.toBe(first.id);
+    await Bun.sleep(1400);
+    expect((await voice.open(`?resume=${second.id}`)).first).toEqual({
+      kind: "ended",
+      reason: "quiet",
     });
   });
 

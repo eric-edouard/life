@@ -853,6 +853,34 @@ class LiveVoiceSessionTest {
         }
     }
 
+    @Test fun aRefusedPostAsksTheComputerWhetherItsVoiceWasLostOrOver() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            for (isOver in listOf(false, true)) Lost(scope).talking().run {
+                transport.return409OnInput = true
+                session.sendText("Call Nora")
+                until("reconnecting") { state.phase == LiveVoiceState.Phase.Reconnecting }
+                assertEquals(0, audio.stoppedCount)
+                transport.return409OnInput = false
+                retry()
+                until("asked again") { transport.resumes.size == 2 }
+                if (isOver) {
+                    transport.emit(LiveVoiceEvent.Ended("replaced", null))
+                    assertFalse(state.isLive)
+                    assertEquals("Call Nora", state.returnedDraft)
+                } else {
+                    transport.emit(LiveVoiceEvent.Ready("lv_b", 1.0))
+                    until("sent to the next one") { transport.posted.size == 2 }
+                    assertEquals(PostedInput("lv_b", 1, null, "Call Nora"), transport.posted.last())
+                    assertNull(state.returnedDraft)
+                    session.end()
+                }
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
     @Test fun anEndASignOutAndEndWhileReconnectingNeverOpenItAgain() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {

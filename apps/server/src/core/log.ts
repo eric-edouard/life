@@ -83,6 +83,7 @@ export type LogKind =
   | "live-voice.context-read-error"
   | "live-voice.end-notify-error"
   | "live-voice.detached"
+  | "live-voice.interrupted"
   | "live-voice.ended"
   | "live-voice.resumed"
   | "live-voice.exchange-not-kept"

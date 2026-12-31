@@ -800,7 +800,7 @@ struct LiveVoiceSessionTests {
         let net = FakeLiveVoiceNetwork()
         let aud = FakeLiveVoiceAudio()
         net.returnEndedOnSequence = 1
-        let session = LiveVoiceSession()
+        let session = LiveVoiceSession(reconnectDelays: [.milliseconds(5)])
         var restored: [[String]] = []
         session.onRestoreUnsentTexts = { restored.append($0) }
 
@@ -811,10 +811,37 @@ struct LiveVoiceSessionTests {
 
         #expect(session.sendText("Rejected by 409"))
         #expect(session.sendText("Queued behind it"))
+        await waitUntil { net.resumes == [nil, "lv_409"] }
+        net.emit(.ended(reason: .goodbye, message: nil))
         await waitUntil { session.phase == .idle }
         #expect(session.problem == nil)
         #expect(restored == [["Rejected by 409", "Queued behind it"]])
         net.finishStream()
+    }
+
+    @Test("409 because the voice was lost: the words it refused go to the next one, once")
+    @MainActor
+    func typedTextOn409GoesToTheNextConversation() async {
+        let net = FakeLiveVoiceNetwork()
+        let aud = FakeLiveVoiceAudio()
+        net.returnEndedOnSequence = 1
+        let session = LiveVoiceSession(reconnectDelays: [.milliseconds(5)])
+        var restored: [[String]] = []
+        session.onRestoreUnsentTexts = { restored.append($0) }
+        session.start(greets: false, network: net, audio: aud)
+        await waitUntil { aud.started }
+        net.emit(.ready(conversation: "lv_a", speed: 1.0))
+        await waitUntil { session.phase == .active }
+        #expect(session.sendText("Call Nora"))
+        await waitUntil { net.resumes == [nil, "lv_a"] }
+        net.returnEndedOnSequence = nil
+        net.emit(.ready(conversation: "lv_b", speed: 1.0))
+        await waitUntil { net.sentInputs.count == 2 }
+        #expect(net.sentInputs.last?.conversation == "lv_b")
+        #expect(net.sentInputs.last?.n == 1)
+        #expect(net.sentInputs.last?.text == "Call Nora")
+        #expect(restored.isEmpty && !aud.stopped)
+        session.end()
     }
 
     @Test("quick End then Start closes bar immediately and serializes new audio.start behind previous audio.stop")
