@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { realTime } from "../../core/clock";
+import { readJson } from "../../core/files";
 import { STORAGE_CONTROL_DIR } from "../../core/host-update-dir";
 import {
   controlRecord,
@@ -21,23 +22,53 @@ import {
 
 const refused = { outcome: "refused" as const };
 const accepted = { outcome: "accepted" as const };
-const request = join(STORAGE_CONTROL_DIR, "request.json");
-function publish(
-  id: string,
-  approval: "phone" | "mac",
-  deletion?: { swappedAt: number; hasVoice: boolean }
-) {
-  mkdirSync(STORAGE_CONTROL_DIR, { recursive: true, mode: 0o700 });
-  const temp = join(STORAGE_CONTROL_DIR, `${id}.tmp`);
-  writeFileSync(
-    temp,
-    JSON.stringify({ id, approval, at: realTime(), ...deletion }),
-    { flag: "wx", mode: 0o600 }
+const lifetime = 60_000;
+const tap = z
+  .object({
+    id: z.guid(),
+    approval: z.enum(["mac", "phone"]),
+    at: z.number().int(),
+    swappedAt: z.number().positive().optional(),
+    hasVoice: z.boolean().optional(),
+  })
+  .refine(
+    (value) =>
+      (value.swappedAt === undefined) === (value.hasVoice === undefined)
   );
+
+export async function withStorageRequest<T>(
+  dir: string,
+  value: z.infer<typeof tap>,
+  answer: () => Promise<T | undefined>,
+  timeout = lifetime
+) {
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const request = join(dir, "request.json");
+  const existing = () => tap.safeParse(readJson<unknown>(request)).data;
+  const previous = existing();
+  if (
+    !previous ||
+    previous.at < value.at - lifetime ||
+    previous.at > value.at + 5000
+  )
+    rmSync(request, { force: true });
+  const temp = join(dir, `${value.id}.tmp`);
+  writeFileSync(temp, JSON.stringify(value), { flag: "wx", mode: 0o600 });
   try {
     linkSync(temp, request);
   } finally {
     rmSync(temp, { force: true });
+  }
+  try {
+    const end = performance.now() + timeout;
+    while (performance.now() < end) {
+      const result = await answer();
+      if (result !== undefined) return result;
+      await Bun.sleep(150);
+    }
+    return refused;
+  } finally {
+    if (existing()?.id === value.id) rmSync(request, { force: true });
   }
 }
 
@@ -104,19 +135,31 @@ export async function changeEncryption(
       status.hasVoice === undefined
     )
       return refused;
-    publish(id, approval, { swappedAt: swap, hasVoice: status.hasVoice });
-    const end = performance.now() + 60_000;
-    while (performance.now() < end) {
-      const result = controlRecord<{ id: string; freedBytes: number }>(
-        "deleted"
-      );
-      if (result?.id === id)
-        return { ...accepted, freedBytes: result.freedBytes };
-      if (controlRecord<Failure>("conversion-failed")?.id === id)
-        return refused;
-      await Bun.sleep(200);
-    }
-    return refused;
+    return withStorageRequest(
+      STORAGE_CONTROL_DIR,
+      {
+        id,
+        approval,
+        at: realTime(),
+        swappedAt: swap,
+        hasVoice: status.hasVoice,
+      },
+      () => {
+        const result = controlRecord<{ id: string; freedBytes: number }>(
+          "deleted"
+        );
+        if (result?.id === id)
+          return Promise.resolve({
+            ...accepted,
+            freedBytes: result.freedBytes,
+          });
+        return Promise.resolve(
+          controlRecord<Failure>("conversion-failed")?.id === id
+            ? refused
+            : undefined
+        );
+      }
+    );
   }
   const start = async () => {
     const status = readEncryption();
@@ -132,21 +175,25 @@ export async function changeEncryption(
       if (check === "refused") return { outcome: "wrongPassword" as const };
       if (check !== "accepted") return refused;
     }
-    publish(id, approval);
-    const end = performance.now() + 60_000;
-    while (performance.now() < end) {
-      if (controlRecord<Failure>("conversion-failed")?.id === id)
-        return refused;
-      const uuid = approvalVolumeOf(id, controlRecord("conversion"));
-      if (uuid !== undefined) {
-        if (approval === "mac") return accepted;
-        return password !== undefined && (await approve(id, uuid, password))
-          ? accepted
-          : refused;
+    return withStorageRequest(
+      STORAGE_CONTROL_DIR,
+      { id, approval, at: realTime() },
+      async () => {
+        const failure = controlRecord<Failure>("conversion-failed");
+        if (failure?.id === id)
+          return failure.why === "busy"
+            ? refused
+            : { outcome: "reported" as const };
+        const uuid = approvalVolumeOf(id, controlRecord("conversion"));
+        if (uuid !== undefined) {
+          if (approval === "mac") return accepted;
+          return password !== undefined && (await approve(id, uuid, password))
+            ? accepted
+            : refused;
+        }
+        return undefined;
       }
-      await Bun.sleep(150);
-    }
-    return refused;
+    );
   };
   try {
     return approval === "phone" ? await withAdminLock(start) : await start();

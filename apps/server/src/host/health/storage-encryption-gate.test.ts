@@ -10,6 +10,8 @@ import { storageEncryptionEligibilityOf } from "../platform/host-platform";
 import { BACKUP_STATUS } from "./backup-status";
 import {
   hasLocalVoiceRecordings,
+  encryptionBackupCutoff,
+  isBackupVerifiedHere,
   readStorageEncryptionEligibility,
   voiceBackupStatusFileOf,
 } from "./storage-encryption-gate";
@@ -102,6 +104,18 @@ describe("readStorageEncryptionEligibility", () => {
         verifiedHostId: hostId,
         verifiedAt: new Date(swap + 5000).toISOString(),
       };
+      writeJson(prevBackup, {
+        ...verified,
+        verifiedAt: new Date(Date.now() - 49 * 3600000).toISOString(),
+      });
+      expect(
+        readStorageEncryptionEligibility({
+          machineDir,
+          backupKeyPath: keyPath,
+          after: encryptionBackupCutoff(Date.now()),
+          hasVoiceRecordings: () => false,
+        }).hasOldBackup
+      ).toBe(true);
       writeJson(prevBackup, verified);
       writeJson(voiceFile, verified);
       expect(read(true, swap).eligible).toBe(true);
@@ -147,4 +161,20 @@ describe("readStorageEncryptionEligibility", () => {
       rmSync(dir, { force: true, recursive: true });
     }
   });
+});
+
+test("the verified backup must be less than 48 hours old", () => {
+  const now = Date.now();
+  for (const hours of [47, 48]) {
+    expect(
+      isBackupVerifiedHere(
+        {
+          verifiedAt: new Date(now - hours * 3600000).toISOString(),
+          verifiedHostId: "here",
+        },
+        "here",
+        encryptionBackupCutoff(now)
+      )
+    ).toBe(hours === 47);
+  }
 });

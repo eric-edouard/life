@@ -10,7 +10,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { originalMatches } from "./storage-encryption";
+import {
+  originalMatches,
+  storageFailureOf,
+  progressOf,
+} from "./storage-encryption";
 
 test("the server offers only the recorded original on this later boot and mounted device, outside updates", () => {
   const home = mkdtempSync(join(tmpdir(), "storage-original-"));
@@ -69,4 +73,21 @@ test("the server offers only the recorded original on this later boot and mounte
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
+});
+
+test("approval precedes encryption and temporary reasons disappear", () => {
+  expect(progressOf(0)).toBe("waiting");
+  expect(progressOf(1)).toBe("encrypting");
+  const failure = { id: "tap", why: "space", requiredBytes: 100 };
+  expect(storageFailureOf(failure, 60)).toEqual({
+    reason: "space",
+    missingBytes: 40,
+    failed: true,
+  });
+  expect(storageFailureOf(failure, 100)).toEqual({});
+  expect(storageFailureOf({ ...failure, why: "busy" }, 0)).toEqual({});
+  expect(storageFailureOf({ ...failure, why: "approval" }, 0)).toEqual({
+    reason: "approval",
+    failed: true,
+  });
 });

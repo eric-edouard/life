@@ -1,7 +1,7 @@
-import { existsSync, lstatSync } from "node:fs";
+import { lstatSync, statfsSync } from "node:fs";
 import { join } from "node:path";
 
-import { DAY, realTime } from "../../core/clock";
+import { realTime } from "../../core/clock";
 import { readJson } from "../../core/files";
 import { STORAGE_CONTROL_DIR } from "../../core/host-update-dir";
 import { MACHINE_DIR } from "../../core/platform";
@@ -10,14 +10,17 @@ import {
   storageEncryptionEligibilityOf,
 } from "../platform/host-platform";
 import { canUseMacStorage, currentBoot } from "../platform/mac-storage";
-import { readStorageEncryptionEligibility } from "./storage-encryption-gate";
+import {
+  encryptionBackupCutoff,
+  readStorageEncryptionEligibility,
+} from "./storage-encryption-gate";
 
 export const controlRecord = <T>(name: string) =>
   readJson<T>(join(STORAGE_CONTROL_DIR, `${name}.json`));
 export interface Failure {
   id: string;
   why: string;
-  missingBytes?: number;
+  requiredBytes?: number;
 }
 interface Original {
   boot: string;
@@ -60,13 +63,31 @@ export function originalMatches(
     return false;
   }
 }
+export function progressOf(step: number) {
+  return step === 0 ? ("waiting" as const) : ("encrypting" as const);
+}
+
+export function storageFailureOf(
+  failure: Failure | undefined,
+  available: number
+) {
+  if (!failure || failure.why === "busy") return {};
+  if (failure.why === "space") {
+    const missingBytes = (failure.requiredBytes ?? 0) - available;
+    return missingBytes > 0
+      ? { reason: "space", missingBytes, failed: true }
+      : {};
+  }
+  return { reason: failure.why, failed: true };
+}
+
 export function readEncryption() {
   if (!canUseMacStorage())
     return readStorageEncryptionStatus(readStorageEncryptionEligibility());
   const mac = true;
   const failure = controlRecord<Failure>("conversion-failed");
-  if (existsSync(join(STORAGE_CONTROL_DIR, "conversion.json")))
-    return { mac, state: "encrypting" as const };
+  const journal = controlRecord<{ step: number }>("conversion");
+  if (journal) return { mac, state: progressOf(journal.step) };
   const volume = controlRecord<{ uuid: string }>("volume");
   if (volume) {
     const original = controlRecord<Original>("original");
@@ -92,14 +113,26 @@ export function readEncryption() {
         : {}),
     };
   }
-  const gate = storageEncryptionEligibilityOf(
-    readStorageEncryptionEligibility({ after: realTime() - DAY })
-  );
+  const facts = readStorageEncryptionEligibility({
+    after: encryptionBackupCutoff(realTime()),
+  });
+  const gate = storageEncryptionEligibilityOf(facts);
+  const state = "off" as const;
+  if (!gate.eligible) {
+    const reason =
+      facts.backupOn &&
+      (gate.reason === "no_backup" || gate.reason === "no_voice_backup")
+        ? facts.hasOldBackup === true
+          ? "old_backup"
+          : "unverified"
+        : gate.reason;
+    return { mac, state, canEncrypt: false, reason };
+  }
+  const disk = failure?.why === "space" ? statfsSync(MACHINE_DIR) : undefined;
   return {
     mac,
-    state: "off" as const,
-    canEncrypt: gate.eligible,
-    reason: gate.eligible ? failure?.why : gate.reason,
-    missingBytes: failure?.missingBytes,
+    state,
+    canEncrypt: true,
+    ...storageFailureOf(failure, disk ? disk.bavail * disk.bsize : 0),
   };
 }

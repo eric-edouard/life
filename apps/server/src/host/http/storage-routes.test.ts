@@ -1,4 +1,13 @@
 import { expect, spyOn, test } from "bun:test";
+import {
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+  existsSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { Hono } from "hono";
 
@@ -6,6 +15,7 @@ import conversion from "../../../../../fixtures/storage-conversion.json";
 import { withAdminLock } from "../acts/admin-by-his-word";
 import {
   approvalVolumeOf,
+  withStorageRequest,
   storageMountLineOf,
 } from "../acts/encrypt-by-his-word";
 import * as macLink from "../connector/mac-link";
@@ -14,6 +24,7 @@ import { storageRoutes } from "./storage-routes";
 
 test("only owner apps on the Mac link can ask; approval follows the token", async () => {
   const link = spyOn(macLink, "isOverMacLink").mockReturnValue(true);
+  const here = spyOn(macLink, "isHostWindowLink").mockReturnValue(true);
   const taps: string[] = [];
   async function post(extra: Record<string, unknown>, body: object) {
     const app = new Hono<Admitted>()
@@ -60,11 +71,16 @@ test("only owner apps on the Mac link can ask; approval follows the token", asyn
     expect(await post(phone, password)).toBe(403);
     link.mockReturnValue(true);
     expect(await post(phone, password)).toBe(200);
+    here.mockReturnValue(false);
+    expect(await post(mac, {})).toBe(403);
+    expect(await post(mac, deletion)).toBe(403);
+    here.mockReturnValue(true);
     expect(await post(mac, {})).toBe(200);
     expect(await post(mac, deletion)).toBe(200);
     expect(await post(phone, deletion)).toBe(200);
     expect(taps).toEqual(["phone", "mac", "mac delete", "phone delete"]);
   } finally {
+    here.mockRestore();
     link.mockRestore();
   }
 });
@@ -97,4 +113,64 @@ test("approval reads the Mac journal only while making this tap’s volume", () 
   expect(failure.id).toBe(id);
   expect(failure.why).toBe("space");
   expect(failure.missingBytes).toBe(32_000_000_000);
+});
+
+test("a request belongs to one tap until timeout, even when a second tap arrives", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "tap-"));
+  const file = join(dir, "request.json");
+  const tap = { ...conversion.request, approval: "mac" as const };
+  const next = { ...tap, id: crypto.randomUUID() };
+  try {
+    for (const bad of [
+      "bad",
+      JSON.stringify({ ...tap, at: tap.at - 61000 }),
+      JSON.stringify({ ...tap, approval: "other" }),
+    ]) {
+      writeFileSync(file, bad);
+      await withStorageRequest(dir, tap, async () => {
+        expect(JSON.parse(readFileSync(file, "utf8"))).toEqual(
+          conversion.request
+        );
+        await expect(
+          withStorageRequest(dir, next, () => Promise.resolve(true))
+        ).rejects.toThrow();
+        expect(JSON.parse(readFileSync(file, "utf8"))).toEqual(tap);
+        return false;
+      });
+      expect(existsSync(file)).toBe(false);
+    }
+    expect(
+      await withStorageRequest(dir, tap, () => Promise.resolve(undefined), 0)
+    ).toEqual({ outcome: "refused" });
+    expect(existsSync(file)).toBe(false);
+    await expect(
+      withStorageRequest(dir, tap, () => Promise.reject(new Error("timeout")))
+    ).rejects.toThrow("timeout");
+    expect(existsSync(file)).toBe(false);
+    await withStorageRequest(dir, tap, () => {
+      writeFileSync(file, JSON.stringify(next));
+      return Promise.resolve(true);
+    });
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual(next);
+    expect(tap.hasVoice).toBe(true);
+    expect(tap.at).toBe(1800000000000);
+    expect(conversion.original).toMatchObject({
+      name: "Life Before Encryption",
+      device: 44,
+      boot: "before",
+      opened: "after",
+      inode: "123",
+      bytes: 69000000000,
+    });
+    expect(conversion.original.swappedAt).toBe(tap.swappedAt);
+    expect(conversion.original.uuid).toBe(conversion.journal.uuid);
+    expect(conversion.deleted).toEqual({ id: tap.id, freedBytes: 64000000000 });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+test("the selected peer must have an address on this computer", () => {
+  expect(macLink.isHostAddress("127.0.0.1:1234")).toBe(true);
+  expect(macLink.isHostAddress("192.0.2.1:1234", {})).toBe(false);
+  expect(macLink.isHostAddress("relay")).toBe(false);
 });

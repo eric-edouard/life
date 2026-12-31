@@ -656,12 +656,26 @@ test("each piped stream says whether its phone reaches the Mac directly now, and
     }).connection,
     spy().pipeTo
   );
-  let paths: { isIp: boolean; isRelay: boolean; isSelected: boolean }[] = [];
+  let paths: {
+    remoteAddr?: string;
+    isIp: boolean;
+    isRelay: boolean;
+    isSelected: boolean;
+  }[] = [];
   const relay = { isIp: false, isRelay: true, isSelected: true };
   const ip = { isIp: true, isRelay: false, isSelected: true };
   const unknown = { isIp: false, isRelay: false, isSelected: true };
   const asked: (() => boolean)[] = [];
-  const pipeTo: typeof pipe = (_stream, _port, _connect, isDirect) => {
+  const local: (() => boolean)[] = [];
+  const pipeTo: typeof pipe = (
+    _stream,
+    _port,
+    _connect,
+    isDirect,
+    _web,
+    isHere
+  ) => {
+    if (isHere) local.push(isHere);
     if (isDirect) {
       asked.push(isDirect);
     }
@@ -683,7 +697,14 @@ test("each piped stream says whether its phone reaches the Mac directly now, and
   ] as const) {
     paths = [...now_];
     expect(now()).toBe(isDirect);
+    expect(local[0]?.()).toBe(false);
   }
+  paths = [{ ...ip, remoteAddr: "127.0.0.1:3214" }];
+  expect(local[0]?.()).toBe(true);
+  paths = [{ ...ip, remoteAddr: "192.0.2.1:3214" }];
+  expect(local[0]?.()).toBe(false);
+  paths = [{ ...relay, remoteAddr: "127.0.0.1:3214" }];
+  expect(local[0]?.()).toBe(false);
 });
 
 test("Mac proofs use their own wire field and revoke closes an open stream before another can pass", async () => {

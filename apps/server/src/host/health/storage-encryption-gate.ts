@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, type Dirent } from "node:fs";
 import { join } from "node:path";
 
-import { realTime } from "../../core/clock";
+import { DAY, realTime } from "../../core/clock";
 import { readJson } from "../../core/files";
 import { readExistingHostId } from "../../core/host-lease";
 import { isOn } from "../../core/outputs";
@@ -28,7 +28,9 @@ export interface VoiceBackupVerification {
 export const voiceBackupStatusFileOf = (machineDir = MACHINE_DIR): string =>
   join(machineDir, "voice", "voice-backup.json");
 
-function isBackupVerifiedHere(
+export const encryptionBackupCutoff = (now: number) => now - 2 * DAY;
+
+export function isBackupVerifiedHere(
   record:
     | {
         error?: string;
@@ -136,7 +138,7 @@ export function readStorageEncryptionEligibility(
     voiceBackupFile?: string;
     watchDir?: string;
   } = {}
-): StorageEncryptionEligibilityInput {
+): StorageEncryptionEligibilityInput & { hasOldBackup?: boolean } {
   const current = settings();
   const machineDir = options.machineDir ?? MACHINE_DIR;
   const hostId = readExistingHostId(machineDir);
@@ -154,7 +156,15 @@ export function readStorageEncryptionEligibility(
         options.voiceBackupFile ?? voiceBackupStatusFileOf(machineDir)
       )
     : undefined;
+  const expired = (record: VoiceBackupVerification | undefined) =>
+    options.after !== undefined &&
+    record?.error === undefined &&
+    isBackupVerifiedHere(record, hostId) &&
+    Date.parse(record?.verifiedAt ?? "") <= options.after;
   return {
+    ...(options.after !== undefined
+      ? { hasOldBackup: expired(backup) || expired(voiceBackup) }
+      : {}),
     backupOn: isOn("backup") && Boolean(current.backup?.repository),
     hasBackupKey: hasReadableBackupKey(
       current.backup?.password,
