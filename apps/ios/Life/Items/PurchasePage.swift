@@ -24,6 +24,8 @@ struct PurchasePage: View {
     let choose: (PaymentCard.Face) -> Void
     let act: (Action) -> Void
     @State private var showingPicture = false
+    @State private var choosingCard = false
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
@@ -88,23 +90,37 @@ struct PurchasePage: View {
         }
     }
 
-    private var cardPicker: some View {
-        HStack(spacing: Metrics.Spacing.m) {
-            Glyph(.card, size: Metrics.Spacing.xl)
-            VStack(alignment: .leading) {
-                Text(selected?.name ?? "Choose a card").font(.threadBody)
-                if let selected { Text(selected.expires).font(.line).foregroundStyle(Palette.muted) }
-            }
-            Spacer()
-            Menu("Change") {
+    @ViewBuilder private var cardPicker: some View {
+        let layout =
+            textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metrics.Spacing.s))
+            : AnyLayout(HStackLayout(spacing: Metrics.Spacing.m))
+        layout {
+            HStack(spacing: Metrics.Spacing.m) {
+                Glyph(.card, size: Metrics.Spacing.xl)
+                VStack(alignment: .leading) {
+                    Text(selected?.name ?? "Choose a card").font(.threadBody)
+                    if let selected { Text(selected.expires).font(.line).foregroundStyle(Palette.muted) }
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading)
+            Button("Change") { choosingCard.toggle() }
+                .buttonStyle(.plain).foregroundStyle(Palette.ai).frame(minHeight: Metrics.tapTarget)
+        }
+        if choosingCard {
+            VStack(spacing: Metrics.Spacing.s) {
                 ForEach(choices, id: \.self) { choice in
                     Button(choice.name + " · " + choice.expires) {
                         choose(choice)
+                        choosingCard = false
                     }
                 }
-                Button("Bring my card") { act(.bring) }
-                Button("Type it") { act(.type) }
-            }.foregroundStyle(Palette.ai).frame(minHeight: Metrics.tapTarget)
+                Button("Bring my card") {
+                    choosingCard = false; act(.bring)
+                }
+                Button("Type it") {
+                    choosingCard = false; act(.type)
+                }
+            }.buttonStyle(.pill(.quiet, size: .row))
         }
     }
 
@@ -140,7 +156,7 @@ struct PurchasePage: View {
             } else {
                 Button("Pay \(order.total)") { act(.pay) }
                     .buttonStyle(.pill(.filled, isBusy: busy))
-                    .disabled(blocked || busy || selected == nil)
+                    .disabled(blocked || busy || choosingCard || selected == nil)
             }
             HStack(spacing: Metrics.Spacing.s) {
                 if empty {
