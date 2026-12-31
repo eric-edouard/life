@@ -1,4 +1,4 @@
-# His own message takes a draft's place, everywhere at once [IMPLEMENTING]
+# His own message takes a draft's place, everywhere at once [DONE]
 
 Created: 2026-12-31
 Branch: t3/message-draft-send-sync
@@ -74,4 +74,4 @@ Not changed: which drafts a message withdraws, sends, holds, retries, the compos
 - [x] Chat · D01
 - [x] Card and thread · D02
 - [x] Android · D03
-- [ ] Filmed on a slow connection, landed · D04
+- [x] Filmed on a slow connection, landed (#6836) · D04
