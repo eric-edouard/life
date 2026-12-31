@@ -1,0 +1,190 @@
+import assert from "node:assert/strict";
+
+import { launchIsolatedBrowser } from "../../../apps/server/src/host/platform/browser-broker";
+import {
+  inspectPurchase,
+  runBrowserUse,
+  withPaymentBrowser,
+} from "../../../apps/server/src/host/platform/browser-sessions";
+import { typeCard } from "../../../apps/server/src/host/platform/card-field";
+import {
+  inShop,
+  checkCheckout,
+  readReceipt,
+} from "../../../apps/server/src/host/platform/checkout";
+
+export async function proveCheckout(
+  executablePath: string,
+  inFront: () => boolean
+) {
+  const assignment = "asg_shop";
+  const parts = [
+    { part: "number", value: "4242424242424242" },
+    { part: "expiry", value: "09/39" },
+    { part: "code", value: "731" },
+  ] as const;
+  for (const outcome of [
+    "paid",
+    "bankCheck",
+    "unknown",
+    "changed",
+    "unfillable",
+    "moved",
+    "charged",
+  ]) {
+    const confirmation =
+      outcome === "paid"
+        ? "<h1>Order confirmed</h1><p>Order #ABC345</p>"
+        : outcome === "bankCheck"
+          ? "<h1>Approve payment in your bank app</h1>"
+          : "<h1>Card refused</h1>";
+    let clicks = 0;
+    let charges = 0;
+    const shop = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch(req): Response {
+        const path = new URL(req.url).pathname;
+        if (path === "/click") clicks++;
+        if (path === "/charged") charges++;
+        const frame = path === "/form";
+        const html = frame
+          ? `<input ${outcome === "moved" ? "onfocus='this.nextElementSibling.focus()'" : ""} ${outcome === "charged" ? "oninput=\"fetch('/charged');parent.postMessage('charged','*')\"" : ""} autocomplete="${outcome === "unfillable" ? "off" : "cc-number"}"><input autocomplete="cc-exp"><input autocomplete="cc-csc">`
+          : `<script>onmessage=()=>document.querySelector("span").textContent="EUR 17.30"</script><ul><li>Pencil Blue Qty 1</li></ul><p>Total <span>EUR 12.30</span></p><iframe style="border:0" src="http://127.0.0.1:${shop.port}/form"></iframe><button onclick="fetch('/click');document.body.innerHTML='${confirmation}'">Pay EUR 12.30</button>`;
+        return new Response(html, { headers: { "content-type": "text/html" } });
+      },
+    });
+    try {
+      const start = await runBrowserUse(
+        {
+          kind: "start",
+          url: shop.url.href.replace("127.0.0.1", "localhost"),
+          isShopping: true,
+        },
+        (opts) =>
+          launchIsolatedBrowser({ ...opts, executablePath, localShop: true }),
+        undefined,
+        assignment
+      );
+      assert.ok("text" in start);
+      const id = /session: (\S+)/u.exec(start.text)?.[1];
+      const button = /\[(\d+-\d+)\] button: Pay/u.exec(start.text)?.[1];
+      assert.ok(id !== undefined && button !== undefined);
+      const ask = {
+        kind: "purchase" as const,
+        item: "Pencil",
+        variant: "Blue",
+        quantity: "Qty 1",
+        orderLine: "Pencil Blue Qty 1",
+        total: "EUR 12.30",
+        currency: "EUR",
+        amount: 1230,
+        button,
+        browser: id,
+      };
+      const deadline = new Date(Date.now() + 60000).toISOString();
+      await assert.rejects(inspectPurchase(ask, "unrelated", deadline));
+      await assert.rejects(
+        inspectPurchase(
+          ask,
+          assignment,
+          new Date(Date.now() + 3600000).toISOString()
+        )
+      );
+      await assert.rejects(
+        inspectPurchase(ask, assignment, new Date(0).toISOString())
+      );
+      await assert.rejects(
+        inspectPurchase({ ...ask, item: "Paper" }, assignment, deadline)
+      );
+      const need = await inspectPurchase(ask, assignment, deadline);
+      const workerUse = (kind: "look" | "click" | "press") =>
+        runBrowserUse(
+          kind === "click"
+            ? { id, kind, ref: button }
+            : kind === "press"
+              ? { id, kind, key: "Enter" }
+              : { id, kind },
+          undefined,
+          undefined,
+          assignment
+        );
+      await assert.rejects(workerUse("click"));
+      await assert.rejects(workerUse("press"));
+      await withPaymentBrowser(id, assignment, async (b, _hand, alive) => {
+        await assert.rejects(workerUse("look"));
+        await assert.rejects(workerUse("click"));
+        await assert.rejects(workerUse("press"));
+        await checkCheckout(b, need);
+        if (outcome === "changed") {
+          for (const [change, restore] of [
+            [
+              "document.querySelector('button').hidden=true",
+              "document.querySelector('button').hidden=false",
+            ],
+            [
+              "document.querySelector('button').disabled=true",
+              "document.querySelector('button').disabled=false",
+            ],
+            [
+              "document.querySelector('button').textContent='Pay EUR 12.31'",
+              "document.querySelector('button').textContent='Pay EUR 12.30'",
+            ],
+            [
+              "document.querySelector('li').textContent='Paper Blue Qty 1'",
+              "document.querySelector('li').textContent='Pencil Blue Qty 1'",
+            ],
+            [
+              "history.replaceState(null,'','/change')",
+              "history.replaceState(null,'','/')",
+            ],
+            [
+              "document.querySelector('span').textContent='EUR 12.31'",
+              "document.querySelector('span').textContent='EUR 12.30'",
+            ],
+          ] as const) {
+            await inShop(b, `${change};true`);
+            await assert.rejects(checkCheckout(b, need, true));
+            await inShop(b, `${restore};true`);
+          }
+          return;
+        }
+        const filling = typeCard(b.send, [...parts], alive, {
+          origin: shop.url.origin.replace("127.0.0.1", "localhost"),
+          local: true,
+          beforeValue: () => checkCheckout(b, need),
+        });
+        if (outcome === "charged") {
+          await assert.rejects(filling);
+          assert.equal(charges, 1);
+          return;
+        }
+        const filled = await filling;
+        if (outcome === "moved" || outcome === "unfillable") {
+          assert.deepEqual(filled, []);
+          return;
+        }
+        assert.deepEqual(filled, ["number", "expiry", "code"]);
+        assert.equal(inFront(), false);
+        await checkCheckout(b, need, true);
+        await Bun.sleep(400);
+        assert.deepEqual(
+          await readReceipt(b, need, [...parts]),
+          outcome === "paid"
+            ? {
+                outcome: "paid",
+                order: "ABC345",
+              }
+            : { outcome }
+        );
+      });
+      await assert.rejects(workerUse("look"));
+      assert.equal(
+        clicks,
+        ["changed", "unfillable", "moved", "charged"].includes(outcome) ? 0 : 1
+      );
+    } finally {
+      await shop.stop(true);
+    }
+  }
+}

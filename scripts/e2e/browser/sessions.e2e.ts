@@ -1,5 +1,3 @@
-// The real isolated browser, launched as Life launches it and driven as an agent drives it, on made-up local pages.
-// Run: bun run e2e:browser-sessions <absolute path of Life's Chrome for Testing>.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -21,6 +19,9 @@ import {
   runBrowserUse,
 } from "../../../apps/server/src/host/platform/browser-sessions";
 import { parseScriptArgs } from "../../shared/script-cli";
+// The real isolated browser, launched as Life launches it and driven as an agent drives it, on made-up local pages.
+// Run: bun run e2e:browser-sessions <absolute path of Life's Chrome for Testing>.
+import { proveCheckout } from "./checkout-proof";
 
 const { positionals } = parseScriptArgs({
   allowPositionals: true,
@@ -64,11 +65,20 @@ let launched: IsolatedBrowserSession | undefined;
 const words = async (
   use: Parameters<typeof runBrowserUse>[0]
 ): Promise<string> => {
-  const answer = await runBrowserUse(use, async (options) => {
-    launched = await launchIsolatedBrowser({ executablePath, ...options });
-    noteProfiles();
-    return launched;
-  });
+  const answer = await runBrowserUse(
+    use,
+    async (options) => {
+      launched = await launchIsolatedBrowser({
+        executablePath,
+        ...options,
+        localShop: true,
+      });
+      noteProfiles();
+      return launched;
+    },
+    undefined,
+    "asg_shop"
+  );
   assert.ok("text" in answer);
   return answer.text;
 };
@@ -189,6 +199,7 @@ try {
   const watch = setInterval(() => {
     cameInFront ||= isBrowserInFront();
   }, 100);
+  await proveCheckout(executablePath, isBrowserInFront);
   const shop = await startedOn(at("/checkout"), true);
   page = await words({ id: shop, kind: "look" });
   await words({
@@ -242,7 +253,10 @@ try {
     { id: shop, key: "Enter", kind: "press" },
     { id: shop, kind: "hand" },
   ] as const) {
-    await assert.rejects(runBrowserUse(use), /owner has this browser/u);
+    await assert.rejects(
+      runBrowserUse(use, undefined, undefined, "asg_shop"),
+      /owner has this browser/u
+    );
   }
   // macOS takes a moment to open a minimised window.
   const seenBy = clock().getTime() + 5000;
