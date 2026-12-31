@@ -10,7 +10,6 @@ import {
   provenActsOf,
   readImessageAutomation,
 } from "../../core/imessage-automation";
-import { HOME } from "../../core/platform";
 import { exec } from "../../core/proc";
 import { mayHaveGone, notSent } from "../../core/refused";
 import type { StoreShape } from "../../core/sqlite";
@@ -21,7 +20,7 @@ import {
   takesProblemOf,
   windowProblemOf,
 } from "../shared/chat-takes";
-import { fileWaitMs } from "../shared/file-wait";
+import { APP_FILES_FOLDER, fileWaitMs } from "../shared/file-wait";
 import { isMailAddress } from "../shared/normalize";
 import { DB, messageIdOf, textFromAttributedBody, toAppleNs } from "./imessage";
 import type { CliRun } from "./imessage-app-automation";
@@ -39,12 +38,6 @@ import { automationTakesOf } from "./imessage-takes";
 // `scripts/gates/imports.test.ts`), and Life reads chat.db to see that it went. One macOS grant: Automation, Life →
 // Messages, asked at the first send. Accessibility acts live in `imessage-app-automation.ts`.
 
-/**
- * Where a file is written for Messages to read: a folder of the user's own that the app can open (a sandboxed app
- * can't read Life's state folder). A fresh folder for each send, removed after it. ponytail: ~/Pictures, a folder
- * macOS asks nothing for; if Messages ever refuses it, the send reads `not sent` and this is the knob.
- */
-const STAGING = join(HOME, "Pictures", "Life sends");
 /** How long a text is waited for; a file gets three times as much, as the Matrix send's 60 s does, then its size's own time (`fileWaitMs`). */
 export const CONFIRM_MS = 20_000;
 const POLL_MS = 500;
@@ -94,7 +87,7 @@ export function messagesApp({
   pollMs = POLL_MS,
   db: path = DB,
   run = (cmd, stdin) => exec(cmd, { stdin, timeout: HAND_OVER_MS }),
-  staging = STAGING,
+  staging = APP_FILES_FOLDER,
 }: Options) {
   const read = <T>(f: (db: ReturnType<typeof openNativeStore>) => T) => {
     const db = openNativeStore(path, "imessage", MESSAGES_SEND_SHAPE);

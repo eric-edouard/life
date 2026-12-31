@@ -117,8 +117,8 @@ export interface SendPath {
     onHanded?: (ids?: readonly string[], isLast?: boolean) => void,
     onBody?: (body: string) => void
   ) => Promise<string[]>;
-  /** What a chat takes besides text: the one source of `refusal`'s reply, reaction, mention and file rules, and what `read_chat_history` tells an agent. Synchronous: one local read, never a network call. */
-  takes: (chat: string) => ChatTakes;
+  /** What a chat takes besides text: the one source of `refusal`'s reply, reaction, mention and file rules, and what `read_chat_history` tells an agent. Synchronous: one local read, never a network call. `from`: a mail's sender, as not every account of his takes the same. */
+  takes: (chat: string, from?: string) => ChatTakes;
   /** Shows (`on`, lapsing after 15 s unless renewed) or clears his typing in `chat` (a chat act). Throws `not done: …`; never confirmed. */
   typing?: (chat: string, on: boolean) => Promise<void>;
   /** Removes his own chat reaction `key` from message `id` (a chat act). Throws `not done: …` or `may have happened: …`. */

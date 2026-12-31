@@ -517,7 +517,7 @@ async function readStoredDraftCopy(
     draft,
     recent
   );
-  const formatting = send.takes(chat ?? draft.to).formatting;
+  const formatting = send.takes(chat ?? draft.to, draft.from).formatting;
   const fields =
     origin === "proposal"
       ? normalizedProposalWords(rawFields, formatting, s.name)
@@ -680,7 +680,7 @@ export async function resolveDraft(
     draft,
     recent
   );
-  const formatting = s.send.takes(chat ?? draft.to).formatting;
+  const formatting = s.send.takes(chat ?? draft.to, draft.from).formatting;
   const fields =
     origin === "proposal" && !draft.forwards
       ? normalizedProposalWords(rawFields, formatting, s.name)

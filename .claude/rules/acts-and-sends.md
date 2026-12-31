@@ -160,7 +160,7 @@ Models return JSON that zod validates; every quote is checked against its source
 His decision: exactly as shown, on his answer to its outgoing option, into the one chat named, once.
 
 - Through Life's own bridges (a new 1:1 WhatsApp chat by its number), Messages.app for iMessage (a new 1:1 chat by its full number or mail address, by iMessage alone, never SMS: his yes of 31 Dec 2026; reply, reaction, edit and
-  unsend only through iMessage automation after its live test; never mention), or `gog gmail send` for mail (`sources/mail/gmail-send.ts`; never reply-all, a quote, a signature or tracking).
+  unsend only through iMessage automation after its live test; never mention), or, for mail, `gog gmail send` from a Google address (`sources/mail/gmail-send.ts`) and Mail.app from any other account it has (his yes of 31 Dec 2026; `sources/mail/mail-app-send.ts`: plain text, read back before it goes, confirmed by the copy Mail files); never reply-all, a quote, a signature or tracking.
   GitHub left: no card's draft goes there.
 - A draft is text, files (any number and size its network takes, sent in order; life#2215; a chat's limit is said before his phone uploads one, `readChatRefusal`) or a reaction, with its reply target and mentions (`memory/asks/draft.ts`): an `@name` is all he sees of who it notifies, so it is refused unless it starts the name of its `sender`, known by more than a guess, or is another of theirs, and is no part of the name of another writer there Life can place (`mentionProblemOf`). The chat is resolved
   when the card is asked (refused unless exactly one) and what he sees is stamped; the send reads only that stored

@@ -1085,6 +1085,10 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   time on this Mac. Every test message ends unsent, even one that lands within two minutes after its send timed out, and its rows never enter memory (`testRows`; approved by the plan review he delegated it to, D31).
   Off: turn off "Let Life react, reply and edit in Messages" on the Mac (`life imessage-automation off`): no act runs
   until he checks again.
+- By the Mail app, from an account of his that is not Google's (his yes of 31 Dec 2026, `sources/mail/mail-app-send.ts`): a
+  card's draft, once, on his answer to its outgoing option. Life holds no password: Mail sends it through that account's own
+  server, as he would himself. A file is written for a moment to `~/Pictures/Life sends`. The one macOS grant is Automation,
+  Life → Mail, asked at the first send. Off: refuse that grant, or remove the account from Mail.
 - By Gmail, through gog, as a mail from one of his accounts: a card's draft (from, to, cc, subject, text and the files he
   approved), once, on his answer to its outgoing option. It goes to Google's Gmail API, then to its recipients; a file is
   written for a moment to a private temporary folder for gog, and removed after. One such card is a feedback report:
