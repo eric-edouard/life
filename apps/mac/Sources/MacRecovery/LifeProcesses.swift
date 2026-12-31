@@ -46,6 +46,12 @@ public enum LifeProcesses {
             || executable == app.path + "/Contents/Helpers/llama/llama-server"
     }
 
+    /// `life events wait`, which an agent leaves running until the owner answers: it only reads, and whoever started it
+    /// asks again.
+    static func isEventWait(executable: String, arguments: [String], app: URL = Files.app) -> Bool {
+        executable == app.path + "/Contents/Helpers/life" && arguments.dropFirst().prefix(2) == ["events", "wait"]
+    }
+
     public static func path(_ pid: Int32) -> String? {
         var bytes = [UInt8](repeating: 0, count: 4096)
         let n = proc_pidpath(pid, &bytes, UInt32(bytes.count))
@@ -146,7 +152,8 @@ public enum LifeProcesses {
 
     /// Life's helpers have stopped: unloads its jobs, then waits for the rest. False when something of the old version
     /// keeps running, which could still write in its own format once the new one has converted the data. Only the
-    /// leftovers of `isLentTool` are asked to end: they run until the next restart, and would fail every update.
+    /// leftovers of `isLentTool` and every `isEventWait` are asked to end: they outlast any wait, and would fail every
+    /// update.
     public static func clear() -> Bool {
         guard stopJobs() else { return false }
         for process in readable()
@@ -154,7 +161,11 @@ public enum LifeProcesses {
             kill(process.pid, SIGTERM)
         }
         for _ in 0..<100 {
-            if running().isEmpty { return true }
+            let left = running()
+            if left.isEmpty { return true }
+            for pid in left where isEventWait(executable: path(pid) ?? "", arguments: arguments(pid)) {
+                kill(pid, SIGTERM)
+            }
             Thread.sleep(forTimeInterval: 0.2)
         }
         return false
