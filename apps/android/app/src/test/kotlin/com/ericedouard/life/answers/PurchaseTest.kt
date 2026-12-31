@@ -8,16 +8,22 @@ import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
-import kotlinx.serialization.json.*
 import com.ericedouard.life.home.HomeGlance
 import com.ericedouard.life.signin.PaymentCard
+import com.ericedouard.life.thread.parseThread
 import com.ericedouard.life.watch.WatchSnapshotBuilder
 import java.net.SocketTimeoutException
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.*
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PurchaseTest {
@@ -40,7 +46,7 @@ class PurchaseTest {
     }
 
     @Test fun settledThreadKeepsThePaidResultBesideTheCheckout() {
-        val item = requireNotNull(RequestThreadItem.of(decoded<JsonObject>(fixture("read_life_conversation_purchase.json"))))
+        val item = LifeAPI.parseThread(fixture("read_life_conversation_purchase.json")).cards.single()
         assertEquals("shop.example", item.asked?.needs?.single()?.purchase?.checkout?.seller)
         assertEquals(PurchaseStep.Paid, purchaseStep(item.closed?.purchaseResult, null))
         assertEquals(Instant.parse("2026-11-18T10:00:00Z"), item.closed?.purchaseResult?.at)
