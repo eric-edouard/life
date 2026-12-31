@@ -312,6 +312,13 @@ jobs:
       - name: Unpack the app window
         run: tar -xzf "$RUNNER_TEMP/app-window/app-window.tar.gz" -C "$RUNNER_TEMP/app-window"
 
+      # The latest published release: this build's small download starts from it, and the check below updates it. A tag's
+      # publish job runs later, so "latest" is the previous release.
+      - name: Download the previous release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download --repo "$GITHUB_REPOSITORY" --pattern 'Life-*.zip' --dir "$RUNNER_TEMP/previous"
+
       - name: Build, sign, notarize
         env:
           LIFE_APP_WINDOW: ${{ runner.temp }}/app-window/Life.app
@@ -332,15 +339,16 @@ jobs:
           trap 'rm -f "$LIFE_CATALYST_PROVISIONING_PROFILE"' EXIT
           echo "$LIFE_CATALYST_PROFILE_BASE64" | base64 --decode > "$LIFE_CATALYST_PROVISIONING_PROFILE"
           unset LIFE_CATALYST_PROFILE_BASE64
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            LIFE_PREVIOUS_ZIP=$(echo "$RUNNER_TEMP"/previous/Life-*.zip)
+            export LIFE_PREVIOUS_ZIP
+          fi
           bun scripts/release/release.ts build
 
       # Before anything is published: this build installs, the latest published release accepts it as its update, and
-      # that release still installs (rollback). A tag's publish job runs later, so "latest" is the previous release.
+      # that release still installs (rollback).
       - name: Check install, update from the latest release and rollback
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download --repo "$GITHUB_REPOSITORY" --pattern 'Life-*.zip' --dir "$RUNNER_TEMP/previous"
           bun scripts/release/check-mac-update.ts "dist/Life-$LIFE_VERSION.zip" dist/updates/appcast.xml "$RUNNER_TEMP"/previous/Life-*.zip
 
       # Independently verify the signed, notarized DMG itself: mount read-only, check /Applications symlink,
@@ -359,6 +367,7 @@ jobs:
             dist/Life-${{ needs.prepare.outputs.version }}.zip
             dist/Life-${{ needs.prepare.outputs.version }}.dmg
             dist/updates/appcast.xml
+            dist/updates/*.delta
           if-no-files-found: error
           retention-days: 1
       # A manual run's app is what mac-recovery.yml upgrades the published versions to, before the tag, and with its
@@ -714,6 +723,7 @@ jobs:
             dist/mac/Life-*.zip
             dist/mac/Life-*.dmg
             dist/mac/updates/appcast.xml
+            dist/mac/updates/*.delta
             dist/windows/*
             dist/android/Life.apk
 
@@ -825,6 +835,7 @@ jobs:
           subject-path: |
             dist/Life-*.zip
             dist/Life-*.dmg
+            dist/updates/*.delta
             dist/windows/*.exe
             dist/windows/*.nupkg
             dist/windows/*-Portable.zip
@@ -841,8 +852,10 @@ jobs:
         run: |
           assets=()
           while IFS= read -r asset; do assets+=("$asset"); done < dist/release-assets.txt
-          # Two more when the host ships alone: the previous Life.apk and its marker.
-          [[ "${#assets[@]}" = 9 || ( "$MOBILE" = "false" && "${#assets[@]}" = 11 ) ]]
+          # One more with the Mac's small download. Two more when the host ships alone: the previous Life.apk and its marker.
+          deltas=$(grep -c '\.delta$' dist/release-assets.txt || true)
+          count=$((${#assets[@]} - deltas))
+          [[ "$deltas" -le 1 && ( "$count" = 9 || ( "$MOBILE" = "false" && "$count" = 11 ) ) ]]
           gh release create "v$LIFE_VERSION" --repo "$REPO" --verify-tag \
             --title "Life $LIFE_VERSION" --notes-file dist/approved-notes.md \
             "${assets[@]}"
