@@ -188,6 +188,9 @@ function isHoldingFiles(d: SubmittedRequestForOwner, now: Date) {
   if (d.state === "answered") {
     return isSendingOf(d);
   }
+  if (d.state === "scheduled") {
+    return true;
+  }
   if (!(d.state === "open" || d.state === "held" || d.state === "waiting")) {
     return false;
   }

@@ -116,7 +116,7 @@ export function readMailAccountsOrNone(): MailAccount[] {
 }
 
 /** Apple Mail's addresses, or none when Mail can't be read (`readMailAccountsOrNone`). */
-const readMailAddressesOrNone = () =>
+export const readMailAddressesOrNone = () =>
   readMailAccountsOrNone().flatMap((a) => a.addresses);
 
 /**

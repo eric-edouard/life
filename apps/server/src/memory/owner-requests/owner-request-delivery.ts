@@ -15,6 +15,11 @@ export const FACE_ID_INLINE = "face id inline";
 export const isFaceIdInlineHold = (l: Delivered | undefined) =>
   l?.verdict === "hold" && l.rules?.includes(FACE_ID_INLINE) === true;
 
+/** The rule of a worker's card Life sends by itself under his standing permission: its push is held while it goes. */
+export const STANDING_SEND = "standing_send";
+export const isStandingSendHold = (l: Delivered | undefined) =>
+  l?.verdict === "hold" && l.rules?.includes(STANDING_SEND) === true;
+
 /** The rule of a hold for a bad moment (`ownerMomentNow`), as its lines name it. */
 export const BAD_MOMENT = "bad moment";
 

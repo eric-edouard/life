@@ -15,6 +15,7 @@ struct DataSourcesPage: View {
     @Environment(ReadStore<SettingsView>.self) private var settingsRead
     @Environment(ReadStore<IntegrationList>.self) private var integrationsRead
     @Environment(OutsideThreadDoor.self) private var door
+    @State private var google: GoogleAccounts?
 
     var body: some View {
         SettingsPageScaffold(title: "Data sources", question: "What can Life read?", ask: .privacy) {
@@ -25,6 +26,7 @@ struct DataSourcesPage: View {
                         Text("Life reads nothing yet.").font(.titleLight).foregroundStyle(Palette.muted)
                     }
                     SourceGrid(sources: used)
+                    googleRow
                     let others = sources.count - used.count
                     if others > 0 {
                         SettingsRowButton(
@@ -46,6 +48,20 @@ struct DataSourcesPage: View {
             async let integrations: Void = life.refreshIntegrations()
             _ = await (settings, integrations)
         }
+        .task(id: door.isSettingsUncovered) {
+            guard door.isSettingsUncovered else { return }
+            // Unread, the row says nothing: its page says why.
+            do { google = try await life.readGoogleAccounts() } catch { google = nil }
+        }
+    }
+
+    private var googleRow: some View {
+        SettingsRowButton(
+            title: "Google accounts", detail: google?.summary,
+            isFlagged: google?.accounts.contains(where: \.needsSignIn) == true,
+            id: AID.settingsSection("privacy.googleAccounts"),
+            zooming: { door.openSettings(.privacy(.googleAccounts), zoom: .from($0)) }
+        )
     }
 }
 

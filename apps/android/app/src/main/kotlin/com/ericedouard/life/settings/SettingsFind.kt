@@ -51,6 +51,7 @@ data class SettingsFind(
             page("Codes and passwords", SettingsArea.Security, SettingsPath.Codes, "Gate", "Door", "Wi-Fi", "Recovery phrase"),
             page("Your Vault", SettingsArea.Security, SettingsPath.Vault, "Saved logins", "1Password", "Logins", "Passwords", "Payment cards", "Credit card"),
             page("About you", SettingsArea.Privacy, SettingsPath.Privacy(PrivacyPage.AboutYou), "Profile", "Goals", "Languages", "You"),
+            page("Google accounts", SettingsArea.Privacy, SettingsPath.GoogleAccounts, "Gmail", "Add an account", "Sign in", "Remove an account"),
             page("Connected Lives", SettingsArea.Privacy, SettingsPath.Privacy(PrivacyPage.ConnectedLives), "Connect with someone", "Invite someone", "Answer directly", "Ask me first"),
             page("Connected apps", SettingsArea.Security, SettingsPath.Privacy(PrivacyPage.ConnectedApps), "Paired apps", "Connect an app", "Pairing code"),
             page("Security", SettingsArea.Security, SettingsPath.Area(SettingsArea.Security), "Hey Life", "Voice", "Face ID", "Unlock", "Logins"),

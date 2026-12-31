@@ -287,6 +287,61 @@ async function resolveDraftChat(
 }
 
 /**
+ * Resolves the single chat a `send-on-schedule` standing grant names (`{ channel, chat }`) to its canonical key and
+ * human-readable name. Refuses unless the channel can send now and exactly one chat (or one email address) fits.
+ */
+export async function resolveStandingChatTarget(
+  into: { channel: string; chat: string },
+  now = clock(),
+  sources = enabledSources()
+): Promise<{ channel: string; chat: string; name: string }> {
+  const sending = sources.filter(
+    (x): x is Sending => Boolean(x.send) && isSending(x)
+  );
+  const s = sending.find((x) => x.name === into.channel);
+  if (!s?.send) {
+    throw notDone(
+      `\`into.channel\` must name a sending source: one of ${sending.map((x) => x.name).join(", ") || "none on this Mac"}.`
+    );
+  }
+  const block = await s.send.block();
+  if (block !== undefined && block !== "") {
+    throw notDone(`${s.label} can't send now: ${block}.`);
+  }
+  const target = into.chat.trim();
+  const people = await readPeople();
+  if (s.kind === "mail") {
+    if (target.includes(",") || !isMailAddress(target)) {
+      throw notDone(
+        `\`into.chat\` for ${s.label} must name one email address, not "${into.chat}".`
+      );
+    }
+    const resolved = people.resolve(target, s.name);
+    return {
+      channel: s.name,
+      chat: target,
+      name:
+        resolved !== null && resolved !== "" ? people.nameOf(resolved) : target,
+    };
+  }
+  try {
+    const { chat, name } = await resolveDraftChat(
+      { channel: s.name, text: "x", to: target },
+      s,
+      s.send,
+      now,
+      people
+    );
+    return { channel: s.name, chat, name };
+  } catch (error) {
+    if (error instanceof UnsendableChat) {
+      throw notDone(`${error.message}.`);
+    }
+    throw error;
+  }
+}
+
+/**
  * Why a draft's mention may not go. Its `@name` is all his card shows of who the network notifies (its `sender`), so it
  * must be how that writer's own name starts ("Marie maman de Paul" is no @Paul) or another name of theirs, as his word,
  * his directory or his Contacts give it (never a guess), and no part of another writer's of the chat (`there`).
@@ -517,7 +572,7 @@ async function readStoredDraftCopy(
     draft,
     recent
   );
-  const formatting = send.takes(chat ?? draft.to).formatting;
+  const formatting = send.takes(chat ?? draft.to, draft.from).formatting;
   const fields =
     origin === "proposal"
       ? normalizedProposalWords(rawFields, formatting, s.name)
@@ -680,7 +735,7 @@ export async function resolveDraft(
     draft,
     recent
   );
-  const formatting = s.send.takes(chat ?? draft.to).formatting;
+  const formatting = s.send.takes(chat ?? draft.to, draft.from).formatting;
   const fields =
     origin === "proposal" && !draft.forwards
       ? normalizedProposalWords(rawFields, formatting, s.name)

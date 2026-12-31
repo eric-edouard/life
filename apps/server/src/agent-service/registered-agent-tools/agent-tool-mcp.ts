@@ -23,10 +23,10 @@ import type { TurnCredentialGrant } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import { agentToolCallerOf } from "./agent-tool-caller";
 import { artifactToolsOf } from "./artifact-tools";
+import { keptFileToolsOf } from "./kept-file-tools";
 import { mainSessionToolsOf } from "./main-session-tools";
 import { outsideWorkToolsOf } from "./outside-work-tools";
 import { peerToolsOf } from "./peer-tools";
-import { pictureToolsOf } from "./picture-tools";
 import type { RegisteredAgentTool } from "./registered-agent-tool";
 import { agentToolRoleOf, ANY_TURN } from "./registered-agent-tool";
 import { refuseAgentToolCall } from "./turn-refusal";
@@ -130,7 +130,7 @@ const registeredAgentToolsOf = (agentService: AgentService, id: string) => [
   ...artifactToolsOf(agentService),
   ...outsideWorkToolsOf(agentService, id),
   ...peerToolsOf(agentService),
-  ...pictureToolsOf(agentService),
+  ...keptFileToolsOf(agentService),
 ];
 
 /** The assignment a managed-turn call acts on: strictly the granted `(turnId, assignmentId, subjectId)`. */

@@ -37,6 +37,10 @@ enum class RatingMark(override val wire: String) : WireWord {
     /** What to change in the card's draft: its agent redoes it. */
     val revise: String? = null,
     val stopRevise: Boolean? = null,
+    /** His Send now on a card he scheduled: it goes at once instead. */
+    val sendAtOnce: Boolean? = null,
+    /** His Cancel of a card he scheduled: nothing goes, and it is a draft again. */
+    val unschedule: Boolean? = null,
     /** Only a check of his that passed on this phone makes one (`OwnerProof`). */
     val ownerVerified: OwnerProof? = null,
     val approvedEdit: String? = null,
@@ -63,13 +67,16 @@ enum class RatingMark(override val wire: String) : WireWord {
     private val revises: Boolean get() = revise != null || stopRevise == true
 
     /** The card stays as it was, or open, after it. */
-    val leavesOpen: Boolean get() = isUndo || options == listOf(LATER) || edit != null || rate != null || revises
+    val leavesOpen: Boolean get() = isUndo || options == listOf(LATER) || edit != null || rate != null || revises || unschedule == true
 
     /** Of the words he sees now, so never kept to land on others later. */
-    val changesDraft: Boolean get() = edit != null || revises
+    val changesDraft: Boolean get() = edit != null || revises || unschedule == true
 
     companion object {
         const val LATER = "later"
+
+        /** The tap a surface records for his Cancel of a scheduled card, which picks no option. */
+        const val UNSCHEDULE_TAP = "unschedule"
 
         /** Names no time: Life brings it back at the one it chose. */
         fun later(ref: String) = AnswerRequest(ref, listOf(LATER))
@@ -79,6 +86,7 @@ enum class RatingMark(override val wire: String) : WireWord {
             AnswerRequest(ref, emptyList(), cardVersion, edit = Edit(bubbles))
         fun revising(ref: String, words: String, cardVersion: String? = null) =
             AnswerRequest(ref, emptyList(), cardVersion, revise = words)
+        fun unscheduling(ref: String) = AnswerRequest(ref, emptyList(), unschedule = true)
         fun stoppingRevision(ref: String) = AnswerRequest(ref, emptyList(), stopRevise = true)
     }
 }

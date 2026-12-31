@@ -115,6 +115,9 @@ function questionsNextTransitionOf(
     if (d.revision) {
       transitions.push(Date.parse(d.revision.at) + REVISION_WAIT);
     }
+    if (d.sendAt !== undefined && d.sendAt !== "") {
+      transitions.push(Date.parse(d.sendAt));
+    }
     for (const next of transitions) {
       if (next !== undefined && next > time) {
         until = Math.min(until, next);
@@ -295,10 +298,17 @@ const foldStampOf = () =>
     readFileStamp(CORRECTIONS),
   ]);
 
-const keptOpen = new Map<
-  boolean,
-  { all: SubmittedRequestForOwner[]; at: number; stamp: string; until: number }
->();
+let keptOpen:
+  | {
+      all: SubmittedRequestForOwner[];
+      at: number;
+      filtered: SubmittedRequestForOwner[];
+      filteredOpen: SubmittedRequestForOwner[];
+      open: SubmittedRequestForOwner[];
+      stamp: string;
+      until: number;
+    }
+  | undefined;
 
 /** The unsettled cards and their closure, settled at `now`: memoized on the fold's files and its next clock boundary. */
 export function readOpenSubmittedRequestsWithClosure(
@@ -309,25 +319,29 @@ export function readOpenSubmittedRequestsWithClosure(
 ): { all: SubmittedRequestForOwner[]; open: SubmittedRequestForOwner[] } {
   const stamp = foldStampOf();
   const time = now.getTime();
-  const kept = keptOpen.get(includeOwnerComposedMessages);
-  const all =
-    kept && kept.stamp === stamp && time >= kept.at && time < kept.until
-      ? kept.all
-      : (() => {
-          const read = settleSeedsOf(
-            readUnsettledRequestIds(CARD_FOLD),
-            now,
-            includeOwnerComposedMessages
-          );
-          keptOpen.set(includeOwnerComposedMessages, {
-            ...read,
-            all: read.settled,
-            at: time,
-            stamp,
-          });
-          return read.settled;
-        })();
-  return { all, open: all.filter((d) => d.state === "open") };
+  if (
+    !(
+      keptOpen &&
+      keptOpen.stamp === stamp &&
+      time >= keptOpen.at &&
+      time < keptOpen.until
+    )
+  ) {
+    const read = settleSeedsOf(readUnsettledRequestIds(CARD_FOLD), now, true);
+    const filtered = read.settled.filter((d) => !isOwnerComposedMessage(d));
+    keptOpen = {
+      all: read.settled,
+      at: time,
+      filtered,
+      filteredOpen: filtered.filter((d) => d.state === "open"),
+      open: read.settled.filter((d) => d.state === "open"),
+      stamp,
+      until: read.until,
+    };
+  }
+  return includeOwnerComposedMessages
+    ? { all: keptOpen.all, open: keptOpen.open }
+    : { all: keptOpen.filtered, open: keptOpen.filteredOpen };
 }
 
 /** Currently open request cards (`state === "open"`), loaded via `owner_request_cards` open index + closed cross-card neighborhood. */
@@ -466,6 +480,7 @@ export function readOpenSubmittedRequest(
   now: Date,
   {
     isHeldToo = false,
+    isScheduledToo = false,
     isWaitingToo = false,
     includeOwnerComposedMessages = false,
   } = {}
@@ -481,7 +496,8 @@ export function readOpenSubmittedRequest(
     !(
       d.state === "open" ||
       (isWaitingToo && d.state === "waiting") ||
-      (isHeldToo && d.state === "held")
+      (isHeldToo && d.state === "held") ||
+      (isScheduledToo && d.state === "scheduled")
     )
   ) {
     throw noLongerOpen(

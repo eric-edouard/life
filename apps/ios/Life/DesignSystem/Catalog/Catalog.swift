@@ -447,6 +447,14 @@ struct CatalogView: View {
                     ),
                 ])
             },
+            Sample("FilesBlock", model: .files) {
+                SentFiles(files: [
+                    ThreadFile(
+                        id: "file_" + String(repeating: "0a", count: 32), name: "Rent 2026.xlsx",
+                        type: "application/octet-stream", size: 8421)
+                ])
+                .allowsHitTesting(false)
+            },
             Sample("LinksBlock", model: .links) {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                     if let pr = URL(string: "https://github.com/example/repo/pull/42") {
@@ -732,6 +740,7 @@ struct CatalogView: View {
         .writing, .suggesting, .open(failure: nil), .open(failure: "WhatsApp is down"), .redrafting,
         .busy(option: "no-reply"),
         .sending, .notSent("WhatsApp is down"), .mayHaveGone, .later(until: Date(timeIntervalSinceNow: 3600 * 20)),
+        .scheduled(at: Date(timeIntervalSinceNow: 3600 * 20)),
     ]
 
     /// One bar state on the chat page, the card and the matter page.

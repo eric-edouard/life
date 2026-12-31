@@ -379,6 +379,8 @@ public struct DraftView: View {
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Sent: \(bubble)")
+                .stands(as: "bubble: \(bubble)")
+                .transition(.identity)
             }
 
             if hasLeadingGallery {
@@ -390,7 +392,8 @@ public struct DraftView: View {
             if !leadingFileEntries.isEmpty {
                 fileBubbles(leadingFileEntries, startAt: priorCount + (hasLeadingGallery ? 1 : 0), in: run)
             }
-            // One view from Life's first step to the message: what it holds changes, never the bubble.
+            // One view from Life's first step to the message: what it holds changes, never the bubble. Named by its place in
+            // the whole draft, as each next one is: once a send stopped partway, the first of the rest is not the first sent.
             if hasPrimary {
                 copyable(
                     drafted(
@@ -398,15 +401,15 @@ public struct DraftView: View {
                         isFirstOfRun: run.isFirst(at: leadingCount), isLastOfRun: run.isLast(at: leadingCount)
                     ),
                     draft.bubbleWords.first
-                ).transition(.identity)
+                ).id(priorCount).transition(.identity)
             }
             if !trailingFileEntries.isEmpty {
                 fileBubbles(trailingFileEntries, startAt: trailingOffset, in: run)
             }
             // Each next bubble whole, in order, as it goes: it separates from the one before, a beat later.
-            ForEach(Array(extraWords.enumerated()), id: \.element.offset) { step, entry in
-                let position = extraOffset + step
+            ForEach(extraWords.map { (place: priorCount + $0.offset, entry: $0) }, id: \.place) { _, entry in
                 let (i, bubble) = entry
+                let position = extraOffset + i - max(1, landed)
                 copyable(
                     drafted(
                         draftBubbleText(formattedBubbleText(bubble, mentions: []), index: i), bubble: i, words: bubble,
@@ -699,6 +702,7 @@ public struct DraftView: View {
             step: i == 0 ? step : nil, isChanging: isRedrafting, isAside: isAside || editing.map { $0 != i } ?? false,
             tap: edit.map { edit in { edit(i) } }
         ) { content.font(.body15) }
+        .stands(as: "bubble: \(words ?? step ?? "file \(i)")")
         // As he types the bubble grows and shrinks softly; its words are there at once.
         .motion(Motion.standard, value: editing == i ? words : nil)
         .accessibilityAddTraits(editing == i ? .isSelected : [])

@@ -129,7 +129,8 @@ import XCTest
     private func dragVertical(from startY: Double, to endY: Double) {
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: startY))
         let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: endY))
-        start.press(forDuration: 0.05, thenDragTo: end)
+        // Slow, then held: a flick would carry the card past the strip.
+        start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
     }
 
     private func fmt(_ value: CGFloat) -> String { String(format: "%.1f", Double(value)) }

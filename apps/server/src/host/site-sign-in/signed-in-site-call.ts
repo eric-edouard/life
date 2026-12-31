@@ -3,11 +3,14 @@ import { z } from "zod";
 import { SubmittedRequestId } from "../../memory/refs/refs";
 import { LOCAL_PORT } from "../connector/connector-http";
 import { localKey } from "../connector/local-key";
+import { LINK_NAME } from "./file-elsewhere";
 
 // The agent tool server's one way to his signed-in browser, which lives in the gateway (`readSignedInSite`, `readKeptSite`): the local
 // route `POST /sign-in/use` on the loopback status port, behind the local key. The agent tool server checks the turn,
 // the assignment and the card first; the gateway checks the card again on its own.
 
+/** What to save: a file's address on the site, or the name of a link elsewhere its page listed. */
+const Save = z.union([z.url(), z.string().regex(LINK_NAME)]);
 const ElementRef = z.string().regex(/^e[1-9]\d{0,3}$/);
 
 /** One bounded interactive action on an interactive sign-in card's browser. */
@@ -49,7 +52,7 @@ const SiteUse = z.union([
       act: SiteActSchema.optional(),
       open: z.url().optional(),
       ref: SubmittedRequestId,
-      save: z.url().optional(),
+      save: Save.optional(),
     })
     .strict()
     .refine((u): boolean => givenOf(u.act, u.open, u.save) <= 1, {
@@ -60,7 +63,7 @@ const SiteUse = z.union([
       account: z.string().min(1).optional(),
       assignment: z.string().min(1),
       open: z.url().optional(),
-      save: z.url().optional(),
+      save: Save.optional(),
     })
     .strict()
     .refine((u): boolean => givenOf(u.open, u.save) === 1, {
@@ -106,4 +109,4 @@ const callSignedInSite = async (
   return answer.data.page;
 };
 
-export { callSignedInSite, SiteActSchema, SiteUse };
+export { callSignedInSite, Save, SiteActSchema, SiteUse };

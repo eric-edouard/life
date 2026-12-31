@@ -10,6 +10,7 @@ import { errorOf } from "../../core/log-line";
 import { pushIdOf } from "../../core/push-id";
 import { SourceName } from "../../core/source-name";
 import type { StoredDraft } from "../../memory/asks/draft";
+import { deletionsNow } from "../../memory/corrections/corrections";
 import type { Party } from "../../memory/identity/party";
 import { readDraftShown } from "../../memory/lookups/find-refs";
 import { effectOf } from "../../memory/matters/instructions";
@@ -24,8 +25,14 @@ import {
   withDraftPerson,
 } from "../../memory/owner-requests/owner-request-problems";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
-import { readAll } from "../../memory/owner-requests/submitted-request-state";
-import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
+import {
+  isHiddenByDeletion,
+  readAll,
+} from "../../memory/owner-requests/submitted-request-state";
+import {
+  agentQuestionsNow,
+  readSubmittedRequestById,
+} from "../../memory/owner-requests/submitted-requests";
 import type { NetworkIdentity } from "../../memory/people/read-people";
 import {
   readPeople,
@@ -71,6 +78,8 @@ const UNSENT_REMOVAL_FOR_MS: number = DAY;
 interface Seen {
   /** Each open card's `pushId` and his newest hand edit of it (`handEditedAt`): a newer edit removes its notification, once. */
   edited?: Record<string, string>;
+  /** Each failed scheduled send's `pushId` and its `notSent.at`: pushed once per failure even when silent, edited or previously seen. */
+  failedScheduled?: Record<string, string>;
   /** The `pushId`s open at the last whole look (`whole`): one gone since is removed from his phone. */
   open?: string[];
   /** Each card's `pushId` and its subject's (`subjectIdOf`), and the last day it was seen open. */
@@ -179,9 +188,11 @@ const seenStateOf = (
   seen: Seen["seen"],
   looked: string[] | undefined,
   unsentRemovals: Record<string, string>,
-  edited: Record<string, string> = {}
+  edited: Record<string, string> = {},
+  failedScheduled: Record<string, string> = {}
 ): Seen => ({
   ...(Object.keys(edited).length > 0 ? { edited } : {}),
+  ...(Object.keys(failedScheduled).length > 0 ? { failedScheduled } : {}),
   ...(looked === undefined ? {} : { open: looked }),
   seen,
   ...(Object.keys(unsentRemovals).length > 0 ? { unsentRemovals } : {}),
@@ -272,7 +283,13 @@ const settlePendingRemovals = async (
       removalTimestamps.get(id) ?? nowIso,
     ])
   );
-  const settled: Seen = seenStateOf(seen, looked, remaining, edited);
+  const settled: Seen = seenStateOf(
+    seen,
+    looked,
+    remaining,
+    edited,
+    next.failedScheduled
+  );
   if (!isDeepStrictEqual(next, settled)) {
     writeJson(SEEN, settled);
   }
@@ -424,11 +441,13 @@ async function pushNew(
     whole,
     now
   );
+  const failedScheduled = before.failedScheduled ?? {};
   const next: Seen = seenStateOf(
     seen,
     looked,
     Object.fromEntries(removalTimestamps),
-    edited
+    edited,
+    failedScheduled
   );
   if (!isDeepStrictEqual(before, next)) {
     writeJson(SEEN, next);
@@ -467,7 +486,16 @@ async function pushNew(
             )
             .map((c) => c.pushId)
         : before.open;
-      writeJson(SEEN, seenStateOf(seen, nextLooked, remainingRemovals, edited));
+      writeJson(
+        SEEN,
+        seenStateOf(
+          seen,
+          nextLooked,
+          remainingRemovals,
+          edited,
+          failedScheduled
+        )
+      );
     }
   }
 }
@@ -627,6 +655,81 @@ export const OWNER_REQUESTS_TRIGGER = {
   named: (n: string) =>
     n === basename(OWNER_REQUESTS) || n === basename(CORRECTIONS),
 };
+
+/**
+ * Pushes a failed scheduled send once (`requestForOwner.new`, opaque `pushId` only), even if the card was delivered
+ * silent (such as `via: "ask"`), hand-edited, or already pushed before approval. Records the failure's `notSent.at` in
+ * `SEEN` so neither a repeat call nor a regular `pushNew` pass pushes it a second time. `not_accepted`: still owed (the
+ * network is often not back yet when a computer wakes); owed for a day at most.
+ */
+export async function pushFailedScheduledCard(
+  card: ReturnType<typeof readSubmittedRequestById>,
+  id: string,
+  now = clock(),
+  notify = notifyPhone
+): Promise<"not_accepted" | "not_owed" | "pushed"> {
+  if (
+    !card ||
+    card.state !== "open" ||
+    card.notSent === undefined ||
+    Date.parse(card.notSent.at) + DAY < now.getTime() ||
+    isHiddenByDeletion(deletionsNow().refs, card)
+  ) {
+    return "not_owed";
+  }
+  const pushId = pushIdOf(id);
+  if (readJson<Seen>(SEEN)?.failedScheduled?.[pushId] === card.notSent.at) {
+    return "not_owed";
+  }
+  const push: CardPush = {
+    kind: "requestForOwner.new",
+    level: "active",
+    pushId,
+  };
+  const started = performance.now();
+  const accepted = await notify(push);
+  if (!accepted) {
+    return "not_accepted";
+  }
+  log("requestForOwner.push_accepted", {
+    loudness: push.level,
+    ms: Math.round(performance.now() - started),
+    pushId,
+    ref: id,
+    scheduledFailed: true,
+  });
+  // Read after the push: the regular look may have written meanwhile.
+  const before = readJson<Seen>(SEEN);
+  const today = dayNow(now);
+  const subject = requestSubjectOf(id);
+  const subjectId = subject === id ? pushId : pushIdOf(subject);
+  const seen: Seen["seen"] = {
+    ...before?.seen,
+    [pushId]: today,
+    [subjectId]: today,
+  };
+  const looked =
+    before?.open === undefined
+      ? undefined
+      : before.open.includes(pushId)
+        ? before.open
+        : [...before.open, pushId];
+  const failedScheduled = {
+    ...before?.failedScheduled,
+    [pushId]: card.notSent.at,
+  };
+  writeJson(
+    SEEN,
+    seenStateOf(
+      seen,
+      looked,
+      before?.unsentRemovals ?? {},
+      before?.edited ?? {},
+      failedScheduled
+    )
+  );
+  return "pushed";
+}
 
 /**
  * On a new request line or his correction (`OWNER_REQUESTS_TRIGGER`) and every minute: `pushNewRequestsForOwner`, whose open requests are read again only when what it is read from changed (`readRequestsForOwner`),

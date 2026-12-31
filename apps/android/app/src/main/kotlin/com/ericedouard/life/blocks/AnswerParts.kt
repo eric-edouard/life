@@ -47,6 +47,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.R
+import com.ericedouard.life.files.FilePage
+import com.ericedouard.life.files.SentFiles
 import com.ericedouard.life.people.PicturesBlock
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.ChoiceCheckbox
@@ -81,6 +83,9 @@ fun AnswerParts(
             }
             is AnswerPart.Block -> when (val block = part.block) {
                 is LifeBlock.Contact -> ContactBlock(block, app.toasts::say)
+                is LifeBlock.Files -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (file in block.files) SentFiles(listOf(file), app.tray::onPhone, open = { app.pages.open(FilePage(it)) })
+                }
                 is LifeBlock.Links -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (link in block.links) LinkCard(link.url, title = link.title, keyFact = link.keyFact, line = link.line)
                 }

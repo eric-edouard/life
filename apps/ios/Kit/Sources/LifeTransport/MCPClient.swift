@@ -491,6 +491,17 @@ public struct MCPClient: Sendable {
         _ = try await post("computer-sign-in/cancel", ["flow": flow], as: Done.self)
     }
 
+    /// His Google accounts there (`google-accounts-routes.ts`): the computer may ask Google whether each still works.
+    func readGoogleAccounts() async throws -> GoogleAccounts {
+        try JSONDecoder.json().decode(
+            GoogleAccounts.self,
+            from: try await files(method: "GET", path: "google-accounts", body: nil, type: nil, timeout: 60))
+    }
+
+    func removeGoogleAccount(_ address: String) async throws {
+        _ = try await post("google-accounts/remove", ["address": address], as: Done.self, timeout: 60)
+    }
+
     private struct Done: Decodable { let done: Bool }
 
     func sendTestNotification() async throws -> Bool {
@@ -720,11 +731,12 @@ public struct MCPClient: Sendable {
                 && answer.value(forHTTPHeaderField: "content-type")?.lowercased().hasPrefix("text/plain") == true:
                 throw MCPError.refused(words(data))
             // His sign-in, admin and vault refusals are Life's own words (`sign-in-routes.ts`, `admin-routes.ts`,
-            // `vault-routes.ts`, `backup-routes.ts`, `computer-sign-in-routes.ts`): never secrets.
+            // `vault-routes.ts`, `backup-routes.ts`, `computer-sign-in-routes.ts`, `google-accounts-routes.ts`): never secrets.
             case let status
             where
                 (path.hasPrefix("sign-in") || path.hasPrefix("admin/") || path.hasPrefix("vault/")
-                || path == "code-saves" || path.hasPrefix("backup") || path.hasPrefix("computer-sign-in"))
+                || path == "code-saves" || path.hasPrefix("backup") || path.hasPrefix("computer-sign-in")
+                || path.hasPrefix("google-accounts"))
                 && [400, 403, 409, 413].contains(status):
                 throw MCPError.failed(words(data))
             case 409 where path == "live-activity-token" && method == "PUT":

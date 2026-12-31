@@ -99,6 +99,10 @@
       "label": "Send when I ask"
     },
     {
+      "effect": "send-on-schedule",
+      "label": "Send on schedule without asking"
+    },
+    {
       "effect": "ask-before-send",
       "label": "Always ask before sending"
     }

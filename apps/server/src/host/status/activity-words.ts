@@ -421,6 +421,8 @@ const WORD_OF_KIND: Record<LogKind, Word> = {
     }),
   "requestForOwner.draft_edited": () => "You edited a message",
   "requestForOwner.push_accepted": () => "Notified your iPhone",
+  "requestForOwner.scheduled": () => "Scheduled a message",
+  "requestForOwner.unscheduled": () => "You cancelled a scheduled message",
   "requestForOwner.withdrawn": (line, names) =>
     ofCard(line, names, (card) =>
       card ? `Withdrew a question: ${card.question}` : "Withdrew a question"

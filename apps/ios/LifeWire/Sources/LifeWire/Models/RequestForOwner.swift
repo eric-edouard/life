@@ -649,6 +649,10 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
     public let bubblesByOwner: [Int]?
     /// The end of his Later on it ("Back at <time>"); nil when not put off.
     public let laterUntil: Date?
+    /// When its asker means its message to go, while that is still ahead: his Send schedules it.
+    public let sendAt: Date?
+    /// He approved it and it has not gone: when Life sends it.
+    public let scheduledFor: Date?
     /// The newest message that stopped a send of its draft: this version's Send goes after it; nil when none did, or once
     /// the words are his own.
     public let blockedBy: BlockedBy?

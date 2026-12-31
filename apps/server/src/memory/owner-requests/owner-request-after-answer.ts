@@ -8,7 +8,10 @@ import { notDone } from "../../core/refused";
 import { recordMatterControl } from "../matters/matter-controls";
 import { readMergedInto } from "../matters/matter-index-reads";
 import { localDate } from "../time/zone-store";
-import { inOwnerRequestsTurn } from "./owner-requests-lock";
+import {
+  inOwnerRequestsTurn,
+  OWNER_REQUESTS_BUSY,
+} from "./owner-requests-lock";
 import type {
   Answered,
   MARKS,
@@ -20,6 +23,8 @@ import {
   OWNER_REQUESTS_VERSION,
   PartsDeleted,
   Rated,
+  SendFailed,
+  SendUnscheduled,
 } from "./submitted-request-events";
 import { actDueOf, actOutcomeOf, readAll } from "./submitted-request-state";
 
@@ -201,4 +206,62 @@ function withdrawAnswerInTurn(
     unsent: Boolean(unsent),
   });
   return line;
+}
+
+/** Why a Send waits for his newer one still running into the same chat. */
+export const NEWER_STILL_GOING =
+  "a newer message he sent into its chat is still going: answer again only if it ends not sent.";
+
+/** Whether a scheduled send refused with `words` may still go at a later tick: his other send running there, or the cards' lock taken. */
+export const isPassingHold = (words: string | undefined) =>
+  words === NEWER_STILL_GOING || words === OWNER_REQUESTS_BUSY;
+
+/** Cancels a scheduled send (`send-unscheduled`), reopening the draft. Refused once answered or no longer scheduled. */
+export function unscheduleSubmittedRequest(
+  id: string,
+  now = clock(),
+  onCommitted?: () => void
+) {
+  return inOwnerRequestsTurn(() => {
+    const d = readAll().get(id);
+    if (!d) {
+      throw notDone(`no request ${id}.`);
+    }
+    if (d.answer || d.withdrawn || !d.schedule) {
+      throw notDone(`${id} is not scheduled.`);
+    }
+    const line: z.infer<typeof SendUnscheduled> = {
+      at: now.toISOString(),
+      id,
+      kind: "send-unscheduled",
+      schemaVersion: OWNER_REQUESTS_VERSION,
+    };
+    appendJsonl(OWNER_REQUESTS, SendUnscheduled, [line]);
+    onCommitted?.();
+    log("requestForOwner.unscheduled", { id });
+    return line;
+  });
+}
+
+/** Appends one durable `not sent:` line for a scheduled card whose due window passed while the computer was off, if still scheduled. */
+export function failMissedScheduledSend(
+  id: string,
+  error: string,
+  now = clock()
+): Promise<SendFailed | undefined> {
+  return inOwnerRequestsTurn(() => {
+    const stored = readAll().get(id);
+    if (!stored?.schedule || stored.answer || stored.withdrawn) {
+      return undefined;
+    }
+    const line: SendFailed = {
+      at: now.toISOString(),
+      error,
+      id,
+      kind: "send-failed",
+      schemaVersion: OWNER_REQUESTS_VERSION,
+    };
+    appendJsonl(OWNER_REQUESTS, SendFailed, [line]);
+    return line;
+  });
 }

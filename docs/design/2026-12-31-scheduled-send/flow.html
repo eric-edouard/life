@@ -1,0 +1,59 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Scheduled message, the flow</title>
+<style>
+.sf{--fg:#fff8ea;--mu:#9b968d;--ti:rgba(255,248,234,.13);--pg:#000;--net:#0a7cff;--ok:#7fa98a;--fl:#ff9b6a;font:16px/1.4 -apple-system,system-ui,sans-serif;max-width:400px;margin:0 auto}
+@media (prefers-color-scheme:light){.sf{--fg:#0d0e11;--mu:#57544f;--ti:rgba(13,14,17,.09);--pg:#fff;--ok:#4f8060;--fl:#b9480f}}
+.sf *{box-sizing:border-box}
+.sf .scr{background:var(--pg);color:var(--fg);border-radius:30px;padding:22px 14px 18px;height:350px;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden}
+.sf .d{text-align:center;font-size:13px;color:var(--mu);margin-bottom:10px}
+.sf .in{width:fit-content;max-width:84%;background:var(--ti);border-radius:19px;padding:9px 14px;margin-bottom:8px}
+.sf .new{animation:sfin .35s cubic-bezier(.3,1.2,.5,1)}
+@keyframes sfin{from{opacity:0;transform:translateY(12px)}}
+.sf .b{align-self:flex-end;border-radius:19px;padding:9px 14px;position:relative;isolation:isolate;transition:color .3s}
+.sf .b::before,.sf .b::after{content:"";position:absolute;inset:0;border-radius:19px;z-index:-1;transition:opacity .35s}
+.sf .b::before{border:1.5px dashed color-mix(in srgb,var(--net) 75%,transparent);background:color-mix(in srgb,var(--net) 14%,transparent)}
+.sf .b::after{background:var(--net);opacity:0}
+.sf .sent .b{color:#fff}.sf .sent .b::before{opacity:0}.sf .sent .b::after{opacity:1}
+.sf .n{height:20px;margin:9px 2px 7px;position:relative;font-size:14px;color:var(--mu)}
+.sf .n span{position:absolute;right:0;white-space:nowrap;transition:opacity .3s}
+.sf .r{height:44px;position:relative}
+.sf .row{position:absolute;right:0;top:0;display:flex;gap:7px;transition:opacity .25s}
+.sf .off{opacity:0!important;pointer-events:none}
+.sf button{font:inherit;color:inherit;border:0;cursor:pointer}
+.sf .k,.sf .w{height:44px;border-radius:22px;background:var(--ti);display:grid;place-items:center;padding:0;transition:opacity .25s,background .3s,transform .15s}
+.sf .k{width:44px}.sf .w{padding:0 17px;font-weight:600;white-space:nowrap}
+.sf button:active{transform:scale(.96)}
+.sf .go{background:#0a6fe6;color:#fff;position:relative}
+.sf .go i{transition:opacity .2s;font-style:normal}.sf .go svg,.sf .go b{position:absolute;opacity:0;transition:opacity .2s}
+.sf .go b{width:17px;height:17px;border-radius:50%;border:2px solid #fff;border-top-color:transparent;animation:sfs .8s linear infinite}
+@keyframes sfs{to{transform:rotate(1turn)}}
+.sf .busy .go i,.sf .tick .go i{opacity:0}.sf .busy .go b{opacity:1}.sf .tick .go svg{opacity:1}.sf .tick .go{background:var(--ok)}
+.sf .busy .k,.sf .tick .k{opacity:0;pointer-events:none}.sf .busy .go,.sf .tick .go{pointer-events:none}
+.sf svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.sf .try{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:16px;color:var(--foreground,inherit)}
+.sf .try button{background:none;text-decoration:underline;text-underline-offset:3px;min-height:44px;padding:0 8px;font-size:14px;opacity:.75}
+.sf .try button:disabled{opacity:.25;cursor:default}
+@media (prefers-reduced-motion:reduce){.sf .new{animation:none}}
+</style></head><body><div class="sf"><div class="scr" id="sf-s"></div><div class="try"><button id="sf-9">Jump to 09:00</button><button id="sf-w">Ana writes first</button><button id="sf-0">Start again</button></div></div>
+<script>
+(()=>{const $=i=>document.getElementById(i),s=$('sf-s');
+const v=p=>`<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
+const T=v('<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>'),P=v('<path d="M21.2 6.8a2.8 2.8 0 0 0-4-4L3.8 16.2 2 22l5.8-1.8z"/>'),S=v('<path d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z"/>'),K=v('<path d="M5 12.5l4.5 4.5L19 7.5"/>');
+let t=[],st;const later=(f,ms)=>t.push(setTimeout(f,ms));
+const say=w=>{const n=s.querySelector('.n'),o=n.lastElementChild;if(o&&o.textContent===w)return;const e=document.createElement('span');e.textContent=w;e.style.opacity=0;n.append(e);e.offsetWidth;e.style.opacity=1;if(o){o.style.opacity=0;setTimeout(()=>o.remove(),300)}};
+const rows=(a)=>{s.querySelector('.open').classList.toggle('off',a!=='open');s.querySelector('.sch').classList.toggle('off',a!=='sch')};
+const o=()=>s.querySelector('.open');
+const set=x=>{st=x;$('sf-9').disabled=$('sf-w').disabled=x!=='sch'};
+const label=w=>o().querySelector('.go i').textContent=w;
+function go(first,then,done){o().className='row open busy';later(()=>{o().className='row open tick';then();later(done,1000)},900)}
+function sent(){s.classList.add('sent');say('Sent')}
+function start(){t.forEach(clearTimeout);t=[];s.className='scr';
+s.innerHTML=`<div class="d">Today</div><div class="in">Can’t believe it’s my birthday tomorrow</div><div class="b">Happy birthday Ana! 🎉</div><div class="n"><span>Tomorrow</span></div><div class="r"><div class="row open"><button class="k" aria-label="Discard">${T}</button><button class="k" aria-label="Edit the words">${P}</button><button class="k" aria-label="Ask Life to change it">${S}</button><button class="w go"><i>Send at 09:00</i><b></b>${K}</button></div><div class="row sch off"><button class="w c">Cancel</button><button class="w nw">Send now</button></div></div>`;
+set('open');
+o().querySelector('.go').onclick=()=>{if(st==='late'){go(0,sent,()=>rows(''));set('done');return}
+go(0,()=>say('Goes tomorrow at 09:00'),()=>{rows('sch');o().className='row open off';set('sch')})};
+s.querySelector('.c').onclick=()=>{o().className='row open off';rows('open');say('Tomorrow');set('open')};
+s.querySelector('.nw').onclick=()=>{set('done');rows('');label('Send');rows('open');go(0,sent,()=>rows(''))}}
+$('sf-9').onclick=()=>{set('done');rows('');sent()};
+$('sf-w').onclick=()=>{set('late');const e=document.createElement('div');e.className='in new';e.textContent='Are you awake?';s.querySelector('.b').before(e);label('Send anyway');later(()=>{say('Not sent: Ana wrote first');rows('open')},450)};
+$('sf-0').onclick=start;start()})()
+</script></body></html>

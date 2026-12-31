@@ -42,7 +42,7 @@ To stop this, tell Life: "Always ask before sending." An assistant you connected
 
 - Reads: The conversation the draft belongs to, and any files attached to the draft.
 - Stored: The draft, your answer and the result are stored on your computer. Attached files can stay there for up to 7 days after a failed send, and in backups.
-- Leaves your computer: The approved message goes to its network, through a connection on your computer, Messages or Gmail. When Life writes or changes a draft, your AI provider receives the text it uses.
+- Leaves your computer: The approved message goes to its network, through a connection on your computer, Messages, Gmail or Mail. When Life writes or changes a draft, your AI provider receives the text it uses.
 - Who approves: You, in Life or through an assistant you connected, such as ChatGPT or Claude. That assistant can report your answer or ask for a direct send, and Life trusts it. When you ask for a direct send, the AI decides whether your words were a request to send.
 - Turn it off: **Draft replies** in **Settings**, **Automation**, **Agents and apps** stops drafts you did not ask for.
 - Limits: An agent with full access runs programs as your computer user. Life does not give it a send tool, but cannot stop it from sending through another app. Life can also miss a message that arrived a few seconds before you tapped Send.

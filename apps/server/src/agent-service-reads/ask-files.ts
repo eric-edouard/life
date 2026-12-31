@@ -41,7 +41,7 @@ import { readCursor } from "./agent-service-read";
 // store; which ask carries which, in order with the name and type he gave, is the agent service's `thread_entry_file`. The
 // connector's upload writes the bytes (`storeAskFile`); only a live entry's file is read back (`liveAskFileOf`); bytes no
 // entry holds are removed a day after their upload, or at the agent service's next tick once his deletion blanked every entry
-// holding them (`sweepAskFiles`). A picture an agent made (`keep_picture`) is kept here too, held by the `file:<id>` in an
+// holding them (`sweepAskFiles`). A file an agent made (`keep_file`) is kept here too, held by the `file:<id>` in an
 // answer's `refs`, or by a work result still waiting to be told.
 // Privacy: they stay on this Mac, and go with his ask to the main session's model provider; SECURITY.md, "What leaves
 // the Mac".
@@ -91,7 +91,7 @@ export function readKeptFileOwners(db: Database, id: string): KeptFileOwner[] {
 
 /**
  * Whether kept file `id` is owned/authorized by `caller`:
- * - recorded in `kept-file:<id>` for this agent or assignment (via `keep_picture` or direct attachment),
+ * - recorded in `kept-file:<id>` for this agent or assignment (via `keep_file` or direct attachment),
  * - already bound in `reviewFiles` of a non-deleted card of this agent/assignment (for revisions carrying unchanged files),
  * - attached to an undeleted owner ask handed to this assignment (`handed_work` + `thread_entry_file`), or
  * - for the main session, any live undeleted thread entry attachment (`liveAskFileOf`).
@@ -160,8 +160,9 @@ const UNCLAIMED_FOR = DAY;
 
 const HEX = /^[0-9a-f]{64}$/;
 
-/** The one name a made picture goes by, on this computer and on his phone (which saves it under it). */
+/** The names a made file is served under: his phone saves a picture as `picture`, any other under its block's name. */
 const MADE_PICTURE_NAME = "picture";
+const MADE_FILE_NAME = "file";
 
 /** The type of kept picture `id`; none when its bytes are gone or are no image. */
 export const keptPictureTypeOf = (id: string) =>
@@ -313,16 +314,19 @@ export const shownAskFilesOf = (db: Database, entry: number) =>
     return { ...f, size: existsSync(path) ? statSync(path).size : null };
   });
 
-/** Made picture `id` as an entry not deleted shows it in its answer (`refs`). */
-function shownPictureOf(
+/** Kept file `id`'s size; none when its bytes are gone. */
+export const keptFileSizeOf = (id: string) =>
+  isAskFileId(id)
+    ? statSync(askFilePathOf(id), { throwIfNoEntry: false })?.size
+    : undefined;
+
+/** Made file `id` as an entry not deleted shows it in its answer (`refs`). */
+function shownMadeFileOf(
   db: Database,
   id: string,
   isGone: (e: { id: number; refs: string }) => boolean
 ) {
-  const type = keptPictureTypeOf(id);
-  if (type === undefined) {
-    return undefined;
-  }
+  const picture = keptPictureTypeOf(id);
   const shown = db
     .query<{ id: number; refs: string }, [string]>(
       "select e.id, e.refs from thread_entry e, json_each(e.refs) r where r.value = ? and e.deleted_at is null order by e.id desc"
@@ -333,15 +337,15 @@ function shownPictureOf(
     shown && {
       entry: shown.id,
       id,
-      name: MADE_PICTURE_NAME,
+      name: picture === undefined ? MADE_FILE_NAME : MADE_PICTURE_NAME,
       refs: shown.refs,
-      type,
+      type: picture ?? "application/octet-stream",
     }
   );
 }
 
 /**
- * File `id` as an entry not deleted holds it (the newest such entry's name and type, or a made picture's), with its path
+ * File `id` as an entry not deleted holds it (the newest such entry's name and type, or a made file's), with its path
  * and size; none when no live entry holds it or its bytes are gone. `isGone` names entries his deletion hid before the
  * agent service blanked them.
  */
@@ -356,7 +360,7 @@ export function liveAskFileOf(
     )
     .all(id)
     .find((f) => !isGone({ id: f.entry, refs: f.refs }));
-  const found = held ?? shownPictureOf(db, id, isGone);
+  const found = held ?? shownMadeFileOf(db, id, isGone);
   const path = askFilePathOf(id);
   if (!(found && existsSync(path))) {
     return;

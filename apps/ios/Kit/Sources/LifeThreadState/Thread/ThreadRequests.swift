@@ -571,7 +571,7 @@ public final class ThreadRequests {
             guard
                 item.ownMessage != nil
                     || (item.closed?.withdrawn == nil
-                        && [.settled, .later, .underWay, .waitingOnSomeone].contains(item.state))
+                        && [.settled, .later, .scheduled, .underWay, .waitingOnSomeone].contains(item.state))
             else { return nil }
             let source = item.asked ?? item.requestForOwner
             guard source?.isBrokenSetup != true, source?.group != .voice else { return nil }

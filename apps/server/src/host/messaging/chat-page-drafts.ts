@@ -1,3 +1,4 @@
+import { clock } from "../../core/clock";
 import { isPaymentOf } from "../../memory/asks/needs";
 import { isRevisableOf } from "../../memory/needs-owner/answer-owner-request";
 import {
@@ -9,6 +10,7 @@ import { isDraftRecipientGuessOf } from "../../memory/owner-requests/requests-fo
 import {
   isPlainNoOf,
   openNotSentOf,
+  sendAtAheadOf,
 } from "../../memory/owner-requests/submitted-request-state";
 import { annotationsForEntities } from "../../plugins/plugin-annotations";
 import {
@@ -98,6 +100,10 @@ export const pageDraftsOf = (fold: ChatFoldNow, members: { ref: string }[]) => {
         remainderOf: card.remainderOf ?? null,
         requestForOwner: card.id,
         revision: revisionShownOf(card),
+        ...(card.state === "scheduled" && card.schedule !== undefined
+          ? { scheduledFor: card.schedule.sendAt }
+          : {}),
+        sendAt: sendAtAheadOf(card, clock()),
         title: card.title,
       };
     })

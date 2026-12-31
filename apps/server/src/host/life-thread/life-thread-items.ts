@@ -12,6 +12,7 @@ import { LIFE_OWNER_REQUESTS } from "../../memory/owner-requests/requests-for-ow
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
   isOwnerComposedMessage,
+  readSentRefsOf,
   shownOutcomeOf,
 } from "../../memory/owner-requests/submitted-request-events";
 import {
@@ -21,7 +22,6 @@ import {
 import { readSubmittedRequestsByIds } from "../../memory/owner-requests/submitted-requests";
 import { withNetworkIdentity } from "../../memory/people/read-people";
 import type { readPeople } from "../../memory/people/read-people";
-import { readSentRefsOf } from "../../memory/reads/learned-skills";
 import { shownCardOf } from "../../memory/refs/refs";
 import { readEventZone } from "../../memory/time/zone-store";
 import type { Correction } from "../../records/correction";

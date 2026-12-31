@@ -33,6 +33,7 @@ import {
   answerWithResult,
   editDraftWithVersion,
   reviseDraftWithVersion,
+  unscheduleWithResult,
 } from "../../owner-requests/answer-result";
 import { AFTER_ANSWER, afterAnswer } from "../../owner-requests/answer-undo";
 import { ConnectorDraft } from "../../owner-requests/draft-files";
@@ -92,11 +93,14 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
       .describe(
         "The main session only: what {{owner}} asked for. Its card is asked as {{owner}}'s own (`owner`): {{owner}}'s answer wakes no agent."
       ),
+    sendAt: OwnerRequestSubmission.shape.sendAt.describe(
+      'Optional future ISO instant (at most 365 days ahead, only beside a `draft`; refused with `replacesMessage` or `reviewFiles`) when Life sends the approved draft by code, with no model running then. For "send X tomorrow at 9", pass `sendAt` (with `sendNow: true` when {{owner}} explicitly asked to send it): {{owner}} approves now and code sends it at `sendAt`.'
+    ),
     sendNow: z
       .literal(true)
       .optional()
       .describe(
-        "Main session only, on {{owner}}'s explicit ask in this turn to send this message (`said` quoting {{owner}}'s ask): sends at once unless code holds it (Always ask before sending there, an unclear recipient, a mail with `cc`, a Hey Life request {{owner}} turned away from; then the card waits for {{owner}}'s Send with `why`). A draft this turn already asked is that same card, sent now. Use when {{owner}} expects it to go."
+        "Main session on {{owner}}'s explicit ask in this turn (`said` quoting {{owner}}'s ask), or a full-power worker on a clean scheduled deadline wake (`until`/`schedule`, zero other events or sibling wakes) when a live `send-on-schedule` permission covers its matter and that exact chat: sends one plain new text message at once (no files, `cc`, edit, reaction, forward or mention; at most one per wake) unless code holds it (Always ask before sending, unclear recipient, someone wrote since, expired/undone grant, or a Hey Life request {{owner}} turned away from; then the card waits for {{owner}}'s Send with `why`). Main session: a draft this turn already asked is that same card, sent now."
       ),
     typed: TypedPart.optional(),
   }),
@@ -119,7 +123,7 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
       }
       if (!caller.sendOnHisAsk) {
         throw notDone(
-          "only the main session sends at once, on his ask: ask the card and let him Send."
+          "only the main session on his ask, or a full-power worker on a scheduled wake with a live send-on-schedule permission, may use sendNow: ask the card and let him Send."
         );
       }
       return await caller.sendOnHisAsk(request, said);
@@ -364,15 +368,74 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
           .strict()
           .optional(),
         revise: z.string().trim().min(1).max(2000).optional(),
+        sendAtOnce: z
+          .literal(true)
+          .optional()
+          .describe(
+            "Owner apps only: send a scheduled draft now instead of waiting for `scheduledFor` (with its outgoing option and `cardVersion`)."
+          ),
         stopRevise: z.literal(true).optional(),
+        unschedule: z
+          .literal(true)
+          .optional()
+          .describe(
+            "Owner apps only: cancel a scheduled send so the draft is open again (comes alone, with `options: []` and no `cardVersion`)."
+          ),
       })
       // An argument it doesn't know is refused, never dropped.
       .strict(),
     isHisOnly: true,
     name: "answer_request_for_owner",
-    run: ({ edit, rate, ref, revise, stopRevise, undo, ...a }, call) => {
+    run: (
+      {
+        edit,
+        rate,
+        ref,
+        revise,
+        sendAtOnce,
+        stopRevise,
+        undo,
+        unschedule,
+        ...a
+      },
+      call
+    ) => {
       // A card typed in his Life app (a "Not sent" reopened, a remainder) is answered there alone: any option, edit, undo or mark.
       const stored = readAll().get(ref);
+      if (sendAtOnce === true || unschedule === true) {
+        if (!isOwnersApp(call)) {
+          throw notDone(
+            "Only Life on your phone or Mac can cancel or send a scheduled message now."
+          );
+        }
+        if (
+          (sendAtOnce === true && unschedule === true) ||
+          edit !== undefined ||
+          (revise !== undefined && revise.length > 0) ||
+          stopRevise === true ||
+          undo === true ||
+          rate !== undefined
+        ) {
+          throw notDone("`sendAtOnce` or `unschedule` comes alone.");
+        }
+        if (unschedule === true) {
+          if (
+            a.options.length > 0 ||
+            a.cardVersion !== undefined ||
+            a.ownerVerified === true ||
+            (a.note !== undefined && a.note.length > 0) ||
+            (a.person !== undefined && a.person.length > 0) ||
+            (a.name !== undefined && a.name.length > 0) ||
+            (a.until !== undefined && a.until.length > 0)
+          ) {
+            throw notDone(
+              "`unschedule` comes alone with `options: []` and no `cardVersion`."
+            );
+          }
+          return unscheduleWithResult(ref);
+        }
+        return answerWithResult(ref, { ...a, sendAtOnce: true }, call);
+      }
       if (
         call.isMacApp === true &&
         stored?.options.some(

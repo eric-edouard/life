@@ -114,6 +114,8 @@ const LAYER_OF_KIND: Record<LogKind, Layer | "run"> = {
   "requestForOwner.asked": "agents",
   "requestForOwner.draft_edited": "agents",
   "requestForOwner.push_accepted": "agents",
+  "requestForOwner.scheduled": "agents",
+  "requestForOwner.unscheduled": "agents",
   "requestForOwner.withdrawn": "agents",
   "resource.sample": "host",
   "run.end": "run",

@@ -92,6 +92,8 @@ These limits apply to this route. An agent with full access can also use other p
 
    On a standard read-only card there is no tool to type, click or submit. Only when the sign-in card explicitly requested and received interactive access can the agent perform bounded same-origin actions (click, non-password type, select, press). On every read the agent gets up to 40,000 characters of a page and its links to the same site, and never the content of a form field or password input.
 
+   Some sites keep a file, such as an invoice, on another address. The agent can ask Life to save it when the page shows a link to it, or when the site itself redirects there. Life downloads it without the owner's sign-in, over a secure connection, and never from the computer or a private network. It keeps only a PDF, a picture or an Office file up to 10 MB. The agent sees the other address's name, not the full link, and cannot give Life an address of its own. If the file needs a sign-in on the other address too, Life says so and saves nothing.
+
    Each use is checked again: the agent must be in a running turn on the assignment that asked, with full access, and the card must still be answered with the sign-in. The page is given as data, because a website can also contain instructions meant to mislead an agent.
 
    Opening a page is a normal visit. If a site changes something when a page is merely opened, Life cannot prevent that. See [Agent permissions](agent-limits.md).
@@ -106,7 +108,7 @@ These limits apply to this route. An agent with full access can also use other p
 
 - **Kept sign-in** (Computer): With **Stay signed in on your computer** on, Life keeps the browser profile, and agents read the site again without a card.
 
-   Any agent with full access can use it, for any of its work. It can open pages and save files of that exact address, and cannot click or type. Life opens the browser for each read and closes it after. A read-only card's own browser closes as soon as the sign-in succeeds.
+   Any agent with full access can use it, for any of its work. It can open pages of that exact address, save its files (one kept on another address as above), and cannot click or type. Life opens the browser for each read and closes it after. A read-only card's own browser closes as soon as the sign-in succeeds.
 
    Code checks before the browser opens and again before the agent receives anything: the assignment is open with full access, the owner has not declined this site for this task, an owner app is still paired, and the owner has not signed out. If the page shows that the site ended the session, the agent asks with a card again.
 

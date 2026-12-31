@@ -232,6 +232,7 @@ export async function readInstructionsView(
       at: i.at,
       ...(i.effect ? { effect: i.effect.kind } : {}),
       id: i.id,
+      ...(i.effect?.into ? { into: i.effect.into } : {}),
       label: i.effect ? EFFECT_LABELS[i.effect.kind] : NO_EFFECT_LABEL,
       ...(name ? { name } : {}),
       said: i.said,
@@ -247,6 +248,8 @@ export async function readInstructionsView(
     (!needle ||
       [
         names.get(i.effect?.about ?? i.scope) ?? "",
+        i.effect?.into?.name ?? "",
+        i.effect?.into?.chat ?? "",
         i.scope,
         i.text,
         i.said,

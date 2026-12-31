@@ -123,6 +123,8 @@ enum OutsideThread {
         var asksAgain = false
         /// It is back within a week of its last fix.
         var didNotHold = false
+        /// From Google accounts: the account to sign in to again, empty for one more.
+        var googleAddress: String?
     }
 
     struct Confirmation {
@@ -684,6 +686,8 @@ private struct ModalLevel: ViewModifier {
                     let page = AnyView(
                         sheetEnvironment.apply(
                             to: sheetPage(shown.what)
+                                // A link that replaces an open sheet starts afresh, never on the old one's state.
+                                .id(shown.id)
                                 .presentedPage(shown.what) { door.closeModal(from: level) }
                                 .scrollEdgeEffectStyle(.soft, for: .vertical)
                                 .modifier(Self(level: level + 1)),
@@ -766,7 +770,9 @@ private struct ModalLevel: ViewModifier {
                 answerRequest: { request, onState in
                     await life.answerOnComputerScreen(request, for: life.pairedLife, settled: onState)
                 },
-                refreshItems: { await life.refreshItemsChecked(onlyNews: true) }
+                refreshItems: { await life.refreshItemsChecked(onlyNews: true) },
+                savedCards: ComputerScreenSavedCards(
+                    saved: life.savedCards, additions: { life.vaultAdditions }, now: life.now)
             ) { door.closeModal(from: level) }
         case .messageVersions(let message):
             MessageVersionsSheet(message: message).fittedSheet()

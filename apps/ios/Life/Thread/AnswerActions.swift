@@ -140,6 +140,7 @@ extension AnswerPart {
             switch part {
             case .markdown(let text): reading(text)
             case .block(.visual(let visual)): reading(visual.fallback)
+            case .block(.files(let files)): files.map(\.name).joined(separator: "\n")
             case .block: nil
             }
         }.filter { !$0.isEmpty }.joined(separator: "\n\n")

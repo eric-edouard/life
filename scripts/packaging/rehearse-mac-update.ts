@@ -718,11 +718,11 @@ try {
 // The same runner then times the four plain updates, each on a Life installed afresh.
 if (mode === "never") {
   for (const next of ["ahead", "plain", "busy", "stuck"]) {
-    const { exitCode } = Bun.spawnSync(
-      [process.execPath, import.meta.path, next, builds],
-      { stderr: "inherit", stdout: "inherit" }
-    );
-    if (exitCode !== 0) {
+    const run = Bun.spawn([process.execPath, import.meta.path, next, builds], {
+      stderr: "inherit",
+      stdout: "inherit",
+    });
+    if ((await run.exited) !== 0) {
       process.exitCode = 1;
     }
   }

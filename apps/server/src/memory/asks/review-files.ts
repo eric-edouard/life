@@ -11,7 +11,7 @@ import { oneLine } from "./draft";
 // (images or PDFs) beside the decision. Stored in the existing private `ask-files/` directory by sha256,
 // completely separate from outbound `draft.files`.
 
-/** Private kept-files directory shared with Ask Life attachments and `keep_picture` (`<sha256>`, 0600). */
+/** Private kept-files directory shared with Ask Life attachments and `keep_file` (`<sha256>`, 0600). */
 export const ASK_FILES_DIR = join(dirname(AGENT_SERVICE_STORE), "ask-files");
 
 const ID = /^file_[0-9a-f]{64}$/;

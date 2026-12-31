@@ -9,6 +9,8 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { clock } from "../../core/clock";
 import { digest } from "../../core/hash";
+import { settings } from "../../core/settings";
+import { readAccessStatuses } from "../../memory/asks/access";
 import {
   isListedRequest,
   requestCountsOf,
@@ -23,25 +25,34 @@ import { readPaymentEvidenceProblem } from "../../memory/lookups/payment-evidenc
 import { NO_LONGER_OPEN } from "../../memory/needs-owner/answer-owner-request";
 import { withPayeeAccountsOf } from "../../memory/needs-owner/matter-list";
 import {
+  agentQuestionCheckOf,
   byAsked,
   ownerRequestsAndKeyNow,
   readRequestsForOwner,
+  readRequestMatters,
   readSingleOpenRequestForOwner,
+  readVersionClosures,
   requestsOnMatterOf,
 } from "../../memory/needs-owner/owner-request-model";
 import { readLaterUntil } from "../../memory/owner-requests/defer-owner-request";
 import type {
   HeldRead,
   RequestForOwner,
+  RequestMatterSummary,
 } from "../../memory/owner-requests/requests-for-owner";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
+import { readOpenSubmittedRequestsWithClosure } from "../../memory/owner-requests/submitted-requests";
+import {
+  readPeople,
+  withNetworkIdentity,
+} from "../../memory/people/read-people";
 import {
   hasAnyHidden,
   readHiddenSubjectsNow,
 } from "../../memory/reads/hidden-visibility";
-import { askDeepLinkOf } from "../../memory/refs/refs";
-import { readEventZone, zoneNow } from "../../memory/time/zone-store";
+import { askDeepLinkOf, shownCardOf } from "../../memory/refs/refs";
+import { dayNow, readEventZone, zoneNow } from "../../memory/time/zone-store";
 import { readMessageById } from "../../memory/units/message-by-id";
 import { readFiles, showFiles } from "../../memory/units/read-files";
 import { readBroken } from "../health/broken-setup";
@@ -322,6 +333,53 @@ export const requestsForReaderOf = <
   const safe = requests.filter(isSafePaymentCard);
   return his ? withPayeeAccountsOf(safe, readStepSourceText) : safe;
 };
+
+/** Full open-card projection for a scheduled card (options with marks, `cardVersion`, `draft`, `networkIdentity`, `scheduledFor`). */
+export async function scheduledCardProjectionOf(
+  d: SubmittedRequestForOwner,
+  people: Awaited<ReturnType<typeof readPeople>>,
+  access = readAccessStatuses()
+) {
+  const closures = await readVersionClosures(d);
+  const base = agentQuestionCheckOf(
+    d,
+    access,
+    settings().payments?.payWith,
+    [],
+    closures
+  );
+  const held =
+    d.matter === undefined
+      ? undefined
+      : (await readRequestMatters(dayNow())).find((m) => m.id === d.matter);
+  const matter: RequestMatterSummary | null = held
+    ? { id: held.id, important: held.important || undefined, name: held.name }
+    : null;
+  const shown = { ...shownCardOf({ ...base, confirm: [] }), matter };
+  const identified = withNetworkIdentity(shown, new Map(), people);
+  return requestWithEventZones(identified);
+}
+
+/** Scheduled cards on matter `id`, projected as full open cards (shown by `DRAFT_READERS.readMatter`). */
+export async function readScheduledMatterRequests(
+  id: string,
+  people: Awaited<ReturnType<typeof readPeople>>,
+  now = clock()
+) {
+  const isShown = readDraftShown("readMatter", now);
+  const scheduled = readOpenSubmittedRequestsWithClosure(now).all.filter(
+    (d) => d.state === "scheduled" && d.matter === id && isShown(d)
+  );
+  if (scheduled.length === 0) {
+    return [];
+  }
+  const access = readAccessStatuses();
+  return await Promise.all(
+    scheduled.map(async (d) =>
+      withRequestDeepLink(await scheduledCardProjectionOf(d, people, access))
+    )
+  );
+}
 
 /** A matter's open requests for the owner as shown to this reader, oldest first. */
 export const matterRequestsForOwnerOf = (
