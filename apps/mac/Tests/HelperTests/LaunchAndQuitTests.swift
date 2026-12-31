@@ -63,6 +63,11 @@ internal struct LaunchAndQuitTests {
         #expect(LaunchArgument.use(of: [LaunchArgument.byMachine, "--version"]) == .version)
     }
 
+    @Test("launch-locked: the menu offers nothing of Life, an update check included, until this is the one Life")
+    internal func theMenuStartsLocked() {
+        #expect(!StorageState().isOpen)
+    }
+
     @Test("launch-link: a setup link opens its own page, not the map")
     internal func aLinkOpensItsPage() {
         #expect(origin(nil) == .link)

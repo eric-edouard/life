@@ -4,6 +4,8 @@ import Observation
 @MainActor @Observable internal final class StorageState {
     internal static let shared: StorageState = .init()
 
-    /// Whether anything of Life may be shown or started.
-    internal var isOpen: Bool = true
+    /// Whether anything of Life may be shown or started: only once this is the one Life, and its folder is open.
+    internal var isOpen: Bool = false
+    /// Whether its files are being moved to an encrypted volume.
+    internal var isConverting: Bool = false
 }

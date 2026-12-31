@@ -52,10 +52,18 @@ public struct LifeStorage: Sendable {
     }
 
     /// Taken before the volume is opened, so two launches can't race for it.
-    public var lock: URL { (isEncrypted ? control : folder).appending(path: "app.lock") }
+    public var lock: URL { isEncrypted ? controlLock : folder.appending(path: "app.lock") }
+    public var controlLock: URL { control.appending(path: "app.lock") }
+
+    func save(_ volume: Volume) throws { try Files.saveDurably(volume, volumeFile) }
+
+    /// An ordinary folder again. True when no record is left.
+    func forget() -> Bool { unlink(volumeFile.path) == 0 || errno == ENOENT }
 
     /// The volume mounted exactly at Life's folder; nil for an ordinary folder or a locked one.
-    public var mounted: String? {
+    public var mounted: String? { Self.volume(at: folder) }
+
+    public static func volume(at folder: URL) -> String? {
         var found = statfs()
         guard statfs(folder.path, &found) == 0 else { return nil }
         let point = withUnsafeBytes(of: &found.f_mntonname) { String(bytes: $0.prefix { $0 != 0 }, encoding: .utf8) }

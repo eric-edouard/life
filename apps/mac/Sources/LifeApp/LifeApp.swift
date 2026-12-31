@@ -67,7 +67,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }, terminate: { NSApp.terminate(nil) })
 
     override init() {
-        StorageState.shared.isOpen = LifeStorage.live.isReady
         supervisor = Supervisor(
             role: { MacRole.at(Helper.support) },
             admitStartup: { await Helper.runCancellable(["admit"], timeout: .seconds(60)).code },
@@ -118,12 +117,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self, ask.showsLife else { return }
             if isRunning { showLife() } else { NSApp.activate() }
         }
-        guard !LifeStorage.live.isReady else {
+        guard !LifeStorage.live.isReady || StorageConverting.isDue else {
             run(origin, reopens: reopens)
             return
         }
         Task {
-            guard await StorageOpening.open() else {
+            guard await StorageConverting.finish(), RunningLife.keepsLock(), await StorageOpening.open() else {
                 NSApp.terminate(nil)
                 return
             }
@@ -159,6 +158,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             helperLoop = Task { [weak self] in
                 while !Task.isCancelled {
                     await self?.helperMac.tick()
+                    await StorageConverting.reseal()
                     do { try await Task.sleep(for: .seconds(60)) } catch { return }
                 }
             }

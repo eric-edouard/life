@@ -210,7 +210,8 @@ extension MenuBar {
             // no window in tests
         }
     ) -> MenuBar {
-        MenuBar(
+        StorageState.shared.isOpen = true
+        return MenuBar(
             supervisor: supervisor, updates: nil, openLife: openLife,
             quit: {
                 // tests never quit

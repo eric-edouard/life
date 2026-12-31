@@ -46,6 +46,8 @@ const server = [
 
 const inputs = [
   ...server.map((path) => `apps/server/src/${path}`),
+  // An app that can't open Life's encrypted folder can't be gone back to.
+  "apps/mac/Sources/MacRecovery/LifeStorage.swift",
   // Includes the exact Drizzle migrator and the parsers of strict records.
   "bun.lock",
   "packages/voice-db/src/index.ts",
