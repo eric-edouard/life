@@ -21,7 +21,7 @@ const PAGE = 50;
 const DAYS = 7;
 const DAYS_OF_ONE = 90;
 /** How much of a mail's words its line shows: enough to tell what it is; `fetch` opens the rest. */
-const WORDS = 160;
+const SHOWN_CHARS = 160;
 
 /** The mails of the threads `who` wrote in: a person Life knows, else words in the sender or subject (a shop's newsletter). */
 function mailsOf(who: string, events: SourceEvent[], people: People) {
@@ -43,7 +43,7 @@ function lineOf(e: SourceEvent, people: People) {
   const words = text.startsWith(subject) ? text.slice(subject.length) : text;
   const newsletter = e.bulk === true ? " [newsletter]" : "";
   const files = e.files?.length ? ` [files: ${e.files.length}]` : "";
-  return `- ${localTime(e.at)} ${namedSenderOf(e, people)}: "${subject}"${newsletter}${files} ${clip(words.trim(), WORDS)} (${messageRefOf(e.source, e.id)})`;
+  return `- ${localTime(e.at)} ${namedSenderOf(e, people)}: "${subject}"${newsletter}${files} ${clip(words.trim(), SHOWN_CHARS)} (${messageRefOf(e.source, e.id)})`;
 }
 
 /** A page of his mail, newsletters included, as many whole lines as fit `budget`. */
