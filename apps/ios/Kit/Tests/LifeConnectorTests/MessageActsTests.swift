@@ -497,8 +497,16 @@ extension Array {
     #expect(store.canSend(in: person, through: into.source))
 
     // Explicit valid send submits exactly one typed card.
+    let isReadAgain = Box(false)
+    life.listed = { _ in
+        isReadAgain.value = true
+        return try wireText("life/read_chat_list.json")
+    }
     await store.sends(person).send(card)
     #expect(life.typedAsks.withLock { $0.count } == 1)
+    // A send reads the page, then the list, again by itself: under way, it would take the place of the reads below.
+    for _ in 0..<1000 where !isReadAgain.value { try await Task.sleep(for: .milliseconds(5)) }
+    #expect(isReadAgain.value)
 
     // Stale list loaded earlier than the page must not disable Send when the page's own reach is ready.
     clock.value = Date(timeIntervalSince1970: 150)
