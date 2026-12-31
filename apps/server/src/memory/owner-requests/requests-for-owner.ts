@@ -381,6 +381,10 @@ export interface RequestForOwner {
   };
   /** The sentence the ask is about, as said: a name's own line (verbatim), a guessed person's message its guess rests on, the open step of an ending; null for every other kind. */
   said: Said | null;
+  /** While approved and waiting for its scheduled send time (`state === "scheduled"`): the instant code will send it. */
+  scheduledFor?: string;
+  /** On an open card while still ahead: the future instant the asker proposed to send its draft. */
+  sendAt?: string;
   /** A request's session, what its "Open in" opens: a registered agent's card, its holder's session now (host's `requestHoldersOf`), never a link it was asked with; any other ask, its first link; absent when none, and on every other kind. */
   session?: string;
   /** What follows the open step an ending check asks about, "since then": what makes Life think it is done, with who said it and when; null for every other kind. */
@@ -422,6 +426,7 @@ export type { BrokenSetup, SignIn } from "./fix-owner-requests";
 export { fixesNow } from "./fix-owner-requests";
 export { readCardActs } from "./owner-request-actions";
 export type { AddEventByHisWord } from "./owner-request-add";
+export { failMissedScheduledSend } from "./owner-request-send";
 export {
   RECIPIENT_RULE,
   readAskPage,

@@ -52,6 +52,7 @@ import {
   OWNER_REQUESTS_VERSION,
   Ran,
   SendFailed,
+  SendScheduled,
   withdrawnOf,
 } from "../owner-requests/submitted-request-events";
 import type { Act } from "../owner-requests/submitted-request-state";
@@ -476,7 +477,9 @@ export async function answerSubmittedRequest(
     answerKey,
     deliver = sendDraft,
     end,
+    expectedDraftVersion,
     freshen,
+    fromScheduled,
     heldNow,
     isAdminApproved,
     isOwnerVerified,
@@ -485,6 +488,7 @@ export async function answerSubmittedRequest(
     onStep,
     isSignedIn,
     run,
+    scheduledAt,
     sentFrom,
     version,
     via = "session",
@@ -493,7 +497,9 @@ export async function answerSubmittedRequest(
     answerKey?: string;
     deliver?: typeof sendDraft;
     end?: EndByHisWord;
+    expectedDraftVersion?: string;
     freshen?: Freshen;
+    fromScheduled?: "fire" | "send_at_once";
     heldNow?: HeldNow;
     /** Only from his phone's `POST /admin/run`, once macOS accepted the password, with `run`. */
     isAdminApproved?: true;
@@ -506,6 +512,7 @@ export async function answerSubmittedRequest(
     onStep?: OnStep;
     /** Only from his card's own sign-in form, once the site showed him signed in (`signInByHisWord`). */
     isSignedIn?: true;
+    scheduledAt?: string;
     /** Where his paired phone answered from (`isChatCheckedOf`). */
     sentFrom?: SentFrom;
     /** The card's version his answer names (`named`), the version of the card as Life showed it (`shown`) and what its closing options would close as that version read it (`closures`): a moved card is refused before anything is written, and again in the turn that writes. */
@@ -537,93 +544,149 @@ export async function answerSubmittedRequest(
   }
   // Read, check and append in one turn across processes: no hand edit, replacement or other answer lands between
   // the card his answer names and his `answered` line.
-  const { atNow, d, line, stored } = await inOwnerRequestsTurn(() => {
-    const atNow = explicitNow ?? clock();
-    const card = readOpenSubmittedRequest(id, atNow, {
-      includeOwnerComposedMessages: true,
-      isHeldToo: true,
-    });
-    // Only a Face ID check is answered while held: his phone's Ask Life confirms it inline before it is ever shown.
-    if (
-      card.state === "held" &&
-      !hasOptionMarkWhere(card.options, (rule) => rule.allowsHeldAnswer)
-    ) {
-      throw noLongerOpen(`${id} is held.`);
-    }
-    // The card as stored now, against the version his answer names: a change since his read is refused unwritten.
-    if (
-      version &&
-      agentQuestionVersionOf(card, version.closures) !== version.named
-    ) {
-      throw cardMoved(STALE_WORDS);
-    }
-    const missingNow = requiredReviewFilesFor(card, options, note).find(
-      (f) => !isReviewFileReadableFast(f)
-    );
-    if (missingNow !== undefined) {
-      throw notDone(brokenReviewFileMessage(missingNow));
-    }
-    const problem = answerProblemOf(card, options, note, {
-      canAdd: Boolean(add),
-      canEnd: Boolean(end),
-      canLook: Boolean(look),
-      canRun: Boolean(run),
-      isAdminApproved: isAdminApproved === true,
-      isOwnerVerified: isOwnerVerified === true,
-      isSignedIn: isSignedIn === true,
-      now: atNow,
-      via,
-    });
-    if (problem) {
-      throw notDone(problem);
-    }
-    // His Send of another new message into its chat, answered after this card was asked and not ended `not sent:` (that
-    // voids its answer): running, it holds the chat; sent or may have gone, it supersedes this card, withdrawn or not yet
-    // (`preemptChatAfter`), unless both are messages of his (`isReplacedBySendOf`).
-    const newer =
-      actOf(card, options, note) === "send"
-        ? agentQuestionsNow(atNow, { includeOwnerComposedMessages: true }).find(
-            (x) =>
-              x.id !== id &&
-              actDueOf(x) === "send" &&
-              isNewMessageDraft(x.draft) &&
-              isSameChat(x, card) &&
-              (!x.send || isReplacedBySendOf(x, card)) &&
-              Date.parse(card.at) < Date.parse(x.answer?.at ?? "")
-          )
-        : undefined;
-    if (newer) {
-      throw notDone(
-        newer.send
-          ? "a newer message he sent into its chat went, or may have: this older draft can't go, so drop it."
-          : "a newer message he sent into its chat is still going: answer again only if it ends not sent."
+  const { atNow, d, line, scheduledLine, stored } = await inOwnerRequestsTurn(
+    () => {
+      const atNow = explicitNow ?? clock();
+      const card = readOpenSubmittedRequest(id, atNow, {
+        includeOwnerComposedMessages: true,
+        isHeldToo: true,
+        isScheduledToo: fromScheduled !== undefined,
+      });
+      if (fromScheduled !== undefined && card.state !== "scheduled") {
+        throw noLongerOpen(`${id} is ${card.state}.`);
+      }
+      // Only a Face ID check is answered while held: his phone's Ask Life confirms it inline before it is ever shown.
+      if (
+        card.state === "held" &&
+        !hasOptionMarkWhere(card.options, (rule) => rule.allowsHeldAnswer)
+      ) {
+        throw noLongerOpen(`${id} is held.`);
+      }
+      // The card as stored now, against the version his answer names: a change since his read is refused unwritten.
+      if (
+        version &&
+        agentQuestionVersionOf(card, version.closures) !== version.named
+      ) {
+        throw cardMoved(STALE_WORDS);
+      }
+      const missingNow = requiredReviewFilesFor(card, options, note).find(
+        (f) => !isReviewFileReadableFast(f)
       );
+      if (missingNow !== undefined) {
+        throw notDone(brokenReviewFileMessage(missingNow));
+      }
+      const problem = answerProblemOf(card, options, note, {
+        canAdd: Boolean(add),
+        canEnd: Boolean(end),
+        canLook: Boolean(look),
+        canRun: Boolean(run),
+        isAdminApproved: isAdminApproved === true,
+        isOwnerVerified: isOwnerVerified === true,
+        isSignedIn: isSignedIn === true,
+        now: atNow,
+        via,
+      });
+      if (problem) {
+        throw notDone(problem);
+      }
+      const isScheduling =
+        fromScheduled === undefined &&
+        actOf(card, options, note) === "send" &&
+        card.draft !== undefined &&
+        card.sendAt !== undefined &&
+        Date.parse(card.sendAt) > atNow.getTime() &&
+        (via === "ask" || via === "connector");
+      const scheduledOption = options[0];
+      if (
+        isScheduling &&
+        card.draft !== undefined &&
+        card.sendAt !== undefined &&
+        scheduledOption !== undefined
+      ) {
+        const scheduled: SendScheduled = {
+          ...(answerKey !== undefined && answerKey !== "" ? { answerKey } : {}),
+          at: atNow.toISOString(),
+          draftVersion: draftVersionOf(card.draft),
+          id,
+          kind: "send-scheduled",
+          option: scheduledOption,
+          schemaVersion: OWNER_REQUESTS_VERSION,
+          sendAt: card.sendAt,
+          via,
+        };
+        storeReadTimeVoid(card);
+        appendJsonl(OWNER_REQUESTS, SendScheduled, [scheduled]);
+        return {
+          atNow,
+          d: card,
+          line: undefined,
+          scheduledLine: scheduled,
+          stored: readAll().get(id),
+        };
+      }
+      // His Send of another new message into its chat, answered after this card was asked and not ended `not sent:` (that
+      // voids its answer): running, it holds the chat; sent or may have gone, it supersedes this card, withdrawn or not yet
+      // (`preemptChatAfter`), unless both are messages of his (`isReplacedBySendOf`).
+      const newer =
+        actOf(card, options, note) === "send"
+          ? agentQuestionsNow(atNow, {
+              includeOwnerComposedMessages: true,
+            }).find(
+              (x) =>
+                x.id !== id &&
+                actDueOf(x) === "send" &&
+                isNewMessageDraft(x.draft) &&
+                isSameChat(x, card) &&
+                (!x.send || isReplacedBySendOf(x, card)) &&
+                Date.parse(card.at) < Date.parse(x.answer?.at ?? "")
+            )
+          : undefined;
+      if (newer) {
+        throw notDone(
+          newer.send
+            ? "a newer message he sent into its chat went, or may have: this older draft can't go, so drop it."
+            : "a newer message he sent into its chat is still going: answer again only if it ends not sent."
+        );
+      }
+      const answered: Answered = {
+        at: atNow.toISOString(),
+        ...(answerKey !== undefined && answerKey !== "" ? { answerKey } : {}),
+        ...(version?.named === undefined ? {} : { cardVersion: version.named }),
+        ...(card.draft === undefined
+          ? {}
+          : {
+              draftVersion: expectedDraftVersion ?? draftVersionOf(card.draft),
+            }),
+        id,
+        kind: "answered",
+        ...(note !== undefined && note !== "" ? { note } : {}),
+        options,
+        schemaVersion: OWNER_REQUESTS_VERSION,
+        via,
+      };
+      storeReadTimeVoid(card);
+      appendJsonl(OWNER_REQUESTS, Answered, [answered]);
+      const after = readAll().get(id);
+      if (!(after && isDeepStrictEqual(after.answer, answered))) {
+        throw answeredAlready(`${id} was answered already.`);
+      }
+      return {
+        atNow,
+        d: card,
+        line: answered,
+        scheduledLine: undefined,
+        stored: after,
+      };
     }
-    const answered: Answered = {
-      at: atNow.toISOString(),
-      ...(answerKey ? { answerKey } : {}),
-      ...(version?.named === undefined ? {} : { cardVersion: version.named }),
-      ...(card.draft === undefined
-        ? {}
-        : { draftVersion: draftVersionOf(card.draft) }),
-      id,
-      kind: "answered",
-      ...(note ? { note } : {}),
-      options,
-      schemaVersion: OWNER_REQUESTS_VERSION,
-      via,
-    };
-    storeReadTimeVoid(card);
-    appendJsonl(OWNER_REQUESTS, Answered, [answered]);
-    const after = readAll().get(id);
-    if (!(after && isDeepStrictEqual(after.answer, answered))) {
-      throw answeredAlready(`${id} was answered already.`);
-    }
-    return { atNow, d: card, line: answered, stored: after };
-  });
+  );
+  if (scheduledLine !== undefined) {
+    log("requestForOwner.scheduled", { id, sendAt: scheduledLine.sendAt, via });
+    onStep?.("recorded");
+    return [scheduledLine];
+  }
   log("requestForOwner.answered", {
     id,
-    note: !!note,
+    note: note !== undefined && note !== "",
     options: options.length,
     via,
   });
@@ -633,7 +696,21 @@ export async function answerSubmittedRequest(
     ...(await actOnAnswer(
       { ...stored, answer: line },
       d.doneSeen,
-      { add, deliver, end, freshen, heldNow, look, onStep, run, sentFrom },
+      {
+        add,
+        deliver,
+        end,
+        freshen,
+        heldNow,
+        look,
+        onStep,
+        run,
+        scheduledAt:
+          fromScheduled === "fire"
+            ? (scheduledAt ?? d.schedule?.at)
+            : undefined,
+        sentFrom,
+      },
       atNow
     )),
   ];
@@ -652,6 +729,7 @@ async function actOnAnswer(
     look,
     onStep,
     run,
+    scheduledAt,
     sentFrom,
   }: {
     add?: AddEventByHisWord;
@@ -662,6 +740,7 @@ async function actOnAnswer(
     look?: LookForDone;
     onStep?: OnStep;
     run?: RunAdminOnAnswer;
+    scheduledAt?: string;
     sentFrom?: SentFrom;
   },
   now: Date
@@ -704,7 +783,7 @@ async function actOnAnswer(
     send: async () =>
       await sendDraftOnAnswer(
         stored,
-        { deliver, freshen, heldNow, onStep, sentFrom },
+        { deliver, freshen, heldNow, onStep, scheduledAt, sentFrom },
         now
       ),
   };
@@ -719,12 +798,14 @@ async function sendDraftOnAnswer(
     freshen,
     heldNow,
     onStep,
+    scheduledAt,
     sentFrom,
   }: {
     deliver: typeof sendDraft;
     freshen?: Freshen;
     heldNow?: HeldNow;
     onStep?: OnStep;
+    scheduledAt?: string;
     sentFrom?: SentFrom;
   },
   now: Date
@@ -743,6 +824,7 @@ async function sendDraftOnAnswer(
       onStep,
       readCards: () =>
         agentQuestionsNow(clock(), { includeOwnerComposedMessages: true }),
+      scheduledAt,
       sentFrom,
     }
   );

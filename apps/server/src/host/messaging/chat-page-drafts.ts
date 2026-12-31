@@ -1,3 +1,4 @@
+import { clock } from "../../core/clock";
 import { isPaymentOf } from "../../memory/asks/needs";
 import { isRevisableOf } from "../../memory/needs-owner/answer-owner-request";
 import {
@@ -98,6 +99,14 @@ export const pageDraftsOf = (fold: ChatFoldNow, members: { ref: string }[]) => {
         remainderOf: card.remainderOf ?? null,
         requestForOwner: card.id,
         revision: revisionShownOf(card),
+        ...(card.state === "scheduled" && card.schedule !== undefined
+          ? { scheduledFor: card.schedule.sendAt }
+          : {}),
+        ...(card.state === "open" &&
+        card.sendAt !== undefined &&
+        Date.parse(card.sendAt) > clock().getTime()
+          ? { sendAt: card.sendAt }
+          : {}),
         title: card.title,
       };
     })

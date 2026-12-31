@@ -184,6 +184,7 @@ export function cardVersionOf(
       | "sha256"
       | "size"
     >[];
+    sendAt?: string | null;
   },
   act: RequestVersionAction = {}
 ): string {
@@ -238,6 +239,9 @@ export function cardVersionOf(
               size: f.size,
             })),
           }
+        : {}),
+      ...(d.sendAt !== undefined && d.sendAt !== null && d.sendAt !== ""
+        ? { sendAt: d.sendAt }
         : {}),
       subject: d.subject,
     }),

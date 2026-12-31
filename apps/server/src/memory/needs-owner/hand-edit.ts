@@ -11,7 +11,10 @@ import {
 import { bubblesOf, StoredDraft } from "../asks/draft";
 import { deliveryOf } from "../owner-requests/owner-request-delivery";
 import type { RequestVersionClosure } from "../owner-requests/owner-request-version";
-import { STALE_WORDS } from "../owner-requests/owner-request-version";
+import {
+  draftVersionOf,
+  STALE_WORDS,
+} from "../owner-requests/owner-request-version";
 import { inOwnerRequestsTurn } from "../owner-requests/owner-requests-lock";
 import type { Delivered } from "../owner-requests/submitted-request-events";
 import {
@@ -133,60 +136,89 @@ export async function editDraftByHand(
   onCommitted?: () => void
 ) {
   // Read, check and append in one turn across processes: no answer, send or replacement lands between his read card and his edit.
-  const { atNow, cardVersion, card } = await inOwnerRequestsTurn(() => {
-    const atNow = explicitNow ?? clock();
-    const read = requireOpenSubmittedRequest(id, atNow);
-    if (
-      version &&
-      agentQuestionVersionOf(read, version.closures) !== version.named
-    ) {
-      throw cardMoved(STALE_WORDS);
+  const { atNow, cardVersion, card, nextState } = await inOwnerRequestsTurn(
+    () => {
+      const atNow = explicitNow ?? clock();
+      const read = readSubmittedRequestById(id, atNow, {
+        includeOwnerComposedMessages: true,
+      });
+      if (!(read?.state === "open" || read?.state === "scheduled")) {
+        throw notDone(`${id} is ${read ? read.state : "no card"}.`);
+      }
+      if (
+        version &&
+        agentQuestionVersionOf(read, version.closures) !== version.named
+      ) {
+        throw cardMoved(STALE_WORDS);
+      }
+      if (read.options.some((o) => o.verifiesOwner)) {
+        throw notDone("a Face ID check cannot be edited by hand.");
+      }
+      const { draft } = read;
+      if (!draft) {
+        throw notDone(
+          "only a draft's words can be edited by hand, each changed bubble once, into words."
+        );
+      }
+      if (read.answer || (read.sendStarted && !read.send)) {
+        throw notDone(`${id}'s answer stands: its draft is no longer edited.`);
+      }
+      const edited = editedDraftOf(draft, edit.bubbles);
+      storeReadTimeVoid(read);
+      appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
+        {
+          at: atNow.toISOString(),
+          bubblesByOwner: bubblesByOwnerOf(edited, read.agentDraft ?? draft),
+          draft: edited,
+          id,
+          kind: "draft-edited",
+          schemaVersion: OWNER_REQUESTS_VERSION,
+        },
+        ...(read.state === "scheduled" && read.schedule
+          ? [
+              {
+                ...(read.schedule.answerKey !== undefined &&
+                read.schedule.answerKey !== ""
+                  ? { answerKey: read.schedule.answerKey }
+                  : {}),
+                at: atNow.toISOString(),
+                draftVersion: draftVersionOf(edited),
+                id,
+                kind: "send-scheduled" as const,
+                option: read.schedule.option,
+                schemaVersion: OWNER_REQUESTS_VERSION,
+                sendAt: read.schedule.sendAt,
+                via: read.schedule.via,
+              },
+            ]
+          : []),
+        // Never pushed with his own words: delivered, silent, at his edit, unless the gate already delivered it.
+        ...(deliveryOf(read, atNow).state === "delivered"
+          ? []
+          : [silentAt(id, atNow)]),
+      ]);
+      // What he committed, read in the same turn: no later edit can stand in for it in his answer.
+      const committed = readAll().get(id);
+      onCommitted?.();
+      return {
+        atNow,
+        card: read,
+        cardVersion:
+          committed === undefined
+            ? ""
+            : agentQuestionVersionOf(committed, version?.closures),
+        nextState:
+          read.state === "scheduled"
+            ? ("scheduled" as const)
+            : ("open" as const),
+      };
     }
-    if (read.options.some((o) => o.verifiesOwner)) {
-      throw notDone("a Face ID check cannot be edited by hand.");
-    }
-    const { draft } = read;
-    if (!draft) {
-      throw notDone(
-        "only a draft's words can be edited by hand, each changed bubble once, into words."
-      );
-    }
-    if (read.answer || (read.sendStarted && !read.send)) {
-      throw notDone(`${id}'s answer stands: its draft is no longer edited.`);
-    }
-    const edited = editedDraftOf(draft, edit.bubbles);
-    storeReadTimeVoid(read);
-    appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
-      {
-        at: atNow.toISOString(),
-        bubblesByOwner: bubblesByOwnerOf(edited, read.agentDraft ?? draft),
-        draft: edited,
-        id,
-        kind: "draft-edited",
-        schemaVersion: OWNER_REQUESTS_VERSION,
-      },
-      // Never pushed with his own words: delivered, silent, at his edit, unless the gate already delivered it.
-      ...(deliveryOf(read, atNow).state === "delivered"
-        ? []
-        : [silentAt(id, atNow)]),
-    ]);
-    // What he committed, read in the same turn: no later edit can stand in for it in his answer.
-    const committed = readAll().get(id);
-    onCommitted?.();
-    return {
-      atNow,
-      card: read,
-      cardVersion:
-        committed === undefined
-          ? ""
-          : agentQuestionVersionOf(committed, version?.closures),
-    };
-  });
+  );
   log("requestForOwner.draft_edited", { by: "owner", id });
   reportToDeveloper(LIFE_STATE_DIR, {
     event: "card_draft_edited",
     editCountBucket: "1",
   });
   takeMattersHeAnswered([card.matter], atNow);
-  return { cardVersion, id };
+  return { cardVersion, id, state: nextState };
 }

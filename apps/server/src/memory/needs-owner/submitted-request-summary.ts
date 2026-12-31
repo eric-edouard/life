@@ -96,6 +96,16 @@ export const submittedRequestOf = (
   ...(d.sound === undefined ? {} : { sound: d.sound }),
   revised: revisedWordsOf(d),
   revision: revisionShownOf(d),
+  ...(d.schedule !== undefined &&
+  d.answer === undefined &&
+  d.withdrawn === undefined
+    ? { scheduledFor: d.schedule.sendAt }
+    : d.answer === undefined &&
+        d.withdrawn === undefined &&
+        d.sendAt !== undefined &&
+        Date.parse(d.sendAt) > clock().getTime()
+      ? { sendAt: d.sendAt }
+      : {}),
   visual: d.visual ?? readCachedAskVisual(d),
 });
 
@@ -166,6 +176,7 @@ export const agentQuestionVersionOf = (
       group: "agent question",
       options: d.options.map((o) => ({ ...o, takes: o.takes ?? null })),
       ref: d.id,
+      ...(d.sendAt === undefined ? {} : { sendAt: d.sendAt }),
       subject: d.subject ?? null,
     },
     {
