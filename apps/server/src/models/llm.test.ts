@@ -825,7 +825,12 @@ const isUsingClaudeSdk = (text: string) =>
 
 // Life's own model calls are its providers' (`models/providers/`); the agent service's runtimes run inside the embedded T3, never a model CLI of their own;
 // voice.ts stopped spawning processes directly in #4193;
-// host/setup/provider-sign-in.ts installs Claude Code and runs its own sign-in, never a model call.
+// host/setup/provider-sign-in.ts installs Claude Code and runs its own sign-in, never a model call;
+// scripts/packaging/rehearse-mac-update.ts only re-runs itself with `[process.execPath, import.meta.path, next, builds]`.
+const KNOWN_SELF_RUN: Record<string, RegExp> = {
+  "scripts/packaging/rehearse-mac-update.ts":
+    /\[\s*process\.execPath,\s*import\.meta\.path,\s*next,\s*builds\s*\]/g,
+};
 test("only Life's providers and voice start the model CLIs", async () => {
   const code = repoFiles(
     LIFE_CODE_DIR,
@@ -833,7 +838,11 @@ test("only Life's providers and voice start the model CLIs", async () => {
     [".ts"]
   ).filter((f) => !f.endsWith(".test.ts"));
   const texts = await Promise.all(
-    code.map((f) => Bun.file(join(LIFE_CODE_DIR, f)).text())
+    code.map(async (f) => {
+      const text = await Bun.file(join(LIFE_CODE_DIR, f)).text();
+      const self = KNOWN_SELF_RUN[f];
+      return self ? text.replaceAll(self, "[]") : text;
+    })
   );
   expect(
     code.filter(

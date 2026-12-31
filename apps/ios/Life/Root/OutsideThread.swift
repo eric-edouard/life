@@ -763,6 +763,9 @@ private struct ModalLevel: ViewModifier {
             ComputerScreenPage(
                 api: life.api,
                 presentation: presentation,
+                savedCards: life.savedCards,
+                vaultAdditions: life.vaultAdditions,
+                now: life.now,
                 answerRequest: { request, onState in
                     await life.answerOnComputerScreen(request, for: life.pairedLife, settled: onState)
                 },

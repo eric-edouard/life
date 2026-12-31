@@ -691,11 +691,14 @@ try {
 // The same runner then times the three plain updates, each on a Life installed afresh.
 if (mode === "never") {
   for (const next of ["plain", "busy", "stuck"]) {
-    const { exitCode } = Bun.spawnSync(
-      [process.execPath, import.meta.path, next, builds],
-      { stderr: "inherit", stdout: "inherit" }
-    );
-    if (exitCode !== 0) {
+    const done = run([process.execPath, import.meta.path, next, builds]);
+    if (done.stdout) {
+      process.stdout.write(done.stdout);
+    }
+    if (done.stderr) {
+      process.stderr.write(done.stderr);
+    }
+    if (done.code !== 0) {
       process.exitCode = 1;
     }
   }

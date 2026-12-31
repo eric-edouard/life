@@ -8,8 +8,10 @@ import SwiftUI
 struct ComputerScreenFillCard: View {
     let view: ComputerScreenView
     let fill: ComputerScreenCardFill
+    let savedCards: SavedCards
+    let vaultAdditions: Int
+    let now: @Sendable () -> Date
     @State private var cards: [SavedCard] = []
-    @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(Toasts.self) private var toasts
 
@@ -38,7 +40,7 @@ struct ComputerScreenFillCard: View {
         .disabled(fill.step == .filling)
         .accessibilityIdentifier(AID.computerScreenFillCard)
         .motion(Motion.standard, value: fill.step)
-        .onChange(of: life.vaultAdditions, initial: true) { cards = life.savedCards.list() }
+        .onChange(of: vaultAdditions, initial: true) { cards = savedCards.list() }
     }
 
     private var isNext: Bool { fill.step == .ready || fill.step == .filling }
@@ -63,7 +65,7 @@ struct ComputerScreenFillCard: View {
     private func use(_ saved: SavedCard) {
         Task {
             let words = await fill.fill {
-                await life.savedCards.card(saved, reason: "Fill \(saved.face.name) on this page", now: life.now())
+                await savedCards.card(saved, reason: "Fill \(saved.face.name) on this page", now: now())
             } with: {
                 await view.fillCard($0, isTapped: $1)
             }

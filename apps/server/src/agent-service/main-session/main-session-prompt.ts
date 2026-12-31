@@ -28,9 +28,8 @@ import {
 } from "../../memory/owner-requests/submitted-request-state";
 import { settleStoredRequests } from "../../memory/owner-requests/submitted-requests";
 import { localTime } from "../../memory/time/zone-store";
-import type { NotConnected } from "../../memory/units/not-connected";
-import { notConnected } from "../../memory/units/not-connected";
-import { listening } from "../../memory/units/sources";
+import type { NotConnected } from "../../memory/units/sources";
+import { listening, notConnected } from "../../memory/units/sources";
 import { briefText } from "../../models/prompt-parts";
 import { latestLiveConversationBefore } from "../../voice-server/voice-server-conversations";
 import { readCaughtUpStore, storeFiles } from "../../voice-server/voice-store";

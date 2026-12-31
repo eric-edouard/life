@@ -1,6 +1,6 @@
 {
   "Blocks": ["Items", "Thread"],
-  "ComputerScreen": ["Connector", "Root", "Settings", "Toasts"],
+  "ComputerScreen": ["Connector", "Pendant", "Root", "Settings", "Toasts"],
   "ConnectedLives": [
     "Connector",
     "Dictation",

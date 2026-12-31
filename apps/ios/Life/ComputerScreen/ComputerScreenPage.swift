@@ -3,6 +3,7 @@ import LifeThreadState
 import LifeTransport
 import LifeUI
 import LifeWire
+import MacLink
 import SwiftUI
 import UIKit
 
@@ -22,6 +23,9 @@ struct ComputerScreenPage: View {
     let refreshItems: @MainActor () async -> ReadOutcome
     /// The card as he last saw it here; nil: opened from Settings.
     let presentation: ComputerScreenPresentation?
+    let savedCards: SavedCards
+    let vaultAdditions: Int
+    let now: @Sendable () -> Date
     @State private var view: ComputerScreenView
     @State private var picture = ComputerScreenPicture()
     @State private var hands: ComputerScreenHands
@@ -48,6 +52,9 @@ struct ComputerScreenPage: View {
     init(
         api: any LifeAPI,
         presentation: ComputerScreenPresentation?,
+        savedCards: SavedCards,
+        vaultAdditions: Int,
+        now: @escaping @Sendable () -> Date,
         answerRequest:
             @escaping @MainActor (AnswerRequest, @escaping @MainActor (ActionState<ActionProof>) -> Void) async ->
             ActionState<ActionProof>,
@@ -56,6 +63,9 @@ struct ComputerScreenPage: View {
     ) {
         self.close = close
         self.presentation = presentation
+        self.savedCards = savedCards
+        self.vaultAdditions = vaultAdditions
+        self.now = now
         self.answerRequest = answerRequest
         self.refreshItems = refreshItems
         let view = ComputerScreenView(api: api)
@@ -173,6 +183,7 @@ struct ComputerScreenPage: View {
             if view.phase == .live, let screen = view.screen {
                 ComputerScreenKeys(
                     view: view, hands: hands, screen: screen, focus: focus, cardFill: cardFill,
+                    savedCards: savedCards, vaultAdditions: vaultAdditions, now: now,
                     isForCard: presentation != nil)
             }
             if let presentation, !hands.isTyping, view.phase == .live || isAnswering || failure != nil {

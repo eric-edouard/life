@@ -1,5 +1,6 @@
 import LifeTransport
 import LifeUI
+import MacLink
 import SwiftUI
 import UIKit
 
@@ -11,6 +12,9 @@ struct ComputerScreenKeys: View {
     let screen: ComputerScreen.Screen
     let focus: ComputerScreenFocus
     let cardFill: ComputerScreenCardFill
+    let savedCards: SavedCards
+    let vaultAdditions: Int
+    let now: @Sendable () -> Date
     /// The page has a card's own Done: the keyboard goes by a mark, so no second Done stands where that one comes.
     let isForCard: Bool
     @Environment(Toasts.self) private var toasts
@@ -29,7 +33,9 @@ struct ComputerScreenKeys: View {
                     keys
                 } else {
                     if fillsCard {
-                        ComputerScreenFillCard(view: view, fill: cardFill)
+                        ComputerScreenFillCard(
+                            view: view, fill: cardFill, savedCards: savedCards,
+                            vaultAdditions: vaultAdditions, now: now)
                     } else if isAwayFromFocus {
                         refocus
                     }
