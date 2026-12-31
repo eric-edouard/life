@@ -26,6 +26,7 @@ struct ComputerScreenPage: View {
     @State private var picture = ComputerScreenPicture()
     @State private var hands: ComputerScreenHands
     @State private var focus: ComputerScreenFocus
+    @State private var cardFill = ComputerScreenCardFill()
     @State private var bars = ComputerScreenFocusTransform.Bars()
     @State private var pageHeight: CGFloat = 0
     @State private var isAnswering = false
@@ -141,7 +142,10 @@ struct ComputerScreenPage: View {
         .onChange(of: view.phase) { _, phase in
             // A screen he only watches is still in use.
             UIApplication.shared.isIdleTimerDisabled = phase == .live
-            if phase != .live { hands.isTyping = false }
+            if phase != .live {
+                hands.isTyping = false
+                cardFill.letGo()
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { leave() }
@@ -168,12 +172,13 @@ struct ComputerScreenPage: View {
         VStack(spacing: Metrics.Spacing.xs) {
             if view.phase == .live, let screen = view.screen {
                 ComputerScreenKeys(
-                    view: view, hands: hands, screen: screen, focus: focus, isForCard: presentation != nil)
+                    view: view, hands: hands, screen: screen, focus: focus, cardFill: cardFill,
+                    isForCard: presentation != nil)
             }
             if let presentation, !hands.isTyping, view.phase == .live || isAnswering || failure != nil {
                 ComputerScreenDone(
-                    label: presentation.done?.label, isAnswering: isAnswering, failure: failure, answer: answer,
-                    viewCard: viewCard)
+                    label: presentation.done?.label, isNext: !view.canFillCard || cardFill.step == .filled,
+                    isAnswering: isAnswering, failure: failure, answer: answer, viewCard: viewCard)
             }
         }
     }

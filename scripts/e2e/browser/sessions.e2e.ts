@@ -17,7 +17,7 @@ import {
 } from "../../../apps/server/src/host/platform/browser-broker";
 import {
   closeBrowserSessions,
-  fillCardField,
+  fillCard,
   runBrowserUse,
 } from "../../../apps/server/src/host/platform/browser-sessions";
 import { parseScriptArgs } from "../../shared/script-cli";
@@ -37,8 +37,8 @@ const PAGES: Record<string, string> = {
     <label>Size <select name="s"><option value="s">Small</option><option value="m">Medium</option></select></label><button>Go</button></form>
     <a href="/late">Late</a> <a href="/popup" target="_blank">Popup</a>
     <button onclick="this.remove()">Vanish</button><button onclick="document.title='said '+confirm('Delete it?')">Ask</button>`,
-  "/card-form": `<title>Payment company</title><input id="number" placeholder="Card number"><input id="expiry" placeholder="MM / YY">
-    <input id="long" placeholder="MM/YYYY"><input id="short" maxlength="4"><input id="code" type="password"><input id="off" readonly>
+  "/card-form": `<title>Payment company</title><input id="number" autocomplete="cc-number"><input id="expiry" autocomplete="cc-exp" placeholder="MM / YY">
+    <input id="long" placeholder="MM/YYYY"><input id="short" maxlength="4"><input id="code" autocomplete="cc-csc" type="password"><input id="off" readonly>
     <script>expiry.oninput=()=>{const d=expiry.value.replace(/\\D/g,"");expiry.value=d.slice(0,2)+" / "+d.slice(2)}</script>`,
   "/checkout": "<title>Checkout</title><label>Card <input></label>",
   "/found": "<title>Found</title><h1>Results</h1>",
@@ -271,41 +271,54 @@ try {
     await send("Target.getTargets", {})
   ).targetInfos.find((t) => t.type === "iframe")?.targetId;
   assert.ok(frame !== undefined, "the frame is not in its own process");
-  const number = "4242424242424242";
-  assert.equal(
-    await fillCardField({ part: "number", value: number }),
-    "no-field"
-  );
+  const number = { part: "number", value: "4242424242424242" } as const;
+  const expiry = { part: "expiry", value: "08/29" } as const;
+  const code = { part: "code", value: "123" } as const;
+  const held = async () =>
+    await inTab(frame, "[number, expiry, code].map((at) => at.value).join()");
+  const styled = async (style: string) =>
+    await inTab(
+      filled,
+      `void (document.querySelector("iframe").style.cssText = "${style}")`
+    );
+  // One tap fills only a form he can see.
+  for (const hidden of ["opacity:0", "position:absolute;left:-9999px"]) {
+    await styled(hidden);
+    assert.deepEqual(await fillCard([number, expiry, code], false), []);
+    assert.equal(await held(), ",,");
+  }
+  await styled("");
+  await inTab(filled, 'void document.querySelector("iframe").scrollIntoView()');
+  assert.deepEqual(await fillCard([number, expiry, code], false), [
+    "number",
+    "expiry",
+    "code",
+  ]);
+  assert.equal(await held(), "4242424242424242,08 / 29,123");
+  // Then one part at a time, into the field he taps.
   const put = async (
     field: string,
-    card: Parameters<typeof fillCardField>[0]
+    card: Parameters<typeof fillCard>[0][number]
   ): Promise<unknown[]> => {
     await inTab(frame, `void document.getElementById("${field}").focus()`);
-    const said = await fillCardField(card);
+    const said = await fillCard([card], true);
     return [
       said,
       await inTab(frame, `document.getElementById("${field}").value`),
     ];
   };
-  const expiry = { part: "expiry", value: "08/29" } as const;
   assert.deepEqual(
     [
-      await put("number", { part: "number", value: number }),
-      await put("number", { part: "number", value: number }),
-      await put("expiry", expiry),
+      await put("number", number),
       await put("long", expiry),
-      await put("code", { part: "code", value: "123" }),
-      await put("short", { part: "number", value: number }),
-      await put("off", { part: "code", value: "123" }),
+      await put("short", number),
+      await put("off", code),
     ],
     [
-      ["filled", number],
-      ["filled", number],
-      ["filled", "08 / 29"],
-      ["filled", "08/2029"],
-      ["filled", "123"],
-      ["not-taken", "4242"],
-      ["no-field", ""],
+      [["number"], number.value],
+      [["expiry"], "08/2029"],
+      [[], "4242"],
+      [[], ""],
     ]
   );
   // His popup asks him to confirm: Life must leave it to him. His yes fails if Life answered first.

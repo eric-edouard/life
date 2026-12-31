@@ -19,7 +19,7 @@ import { LIFE_STATE_DIR } from "../../core/paths";
 import { allowlistEnv, exec } from "../../core/proc";
 import { isScreenOnPhone } from "../../core/settings";
 import { recordOwnerChange } from "../health/owner-changes";
-import { fillCardField } from "../platform/browser-sessions";
+import { fillCard, isBrowserHis } from "../platform/browser-sessions";
 import { CardPart } from "../platform/card-field";
 import { hostPlatform } from "../platform/host-platform";
 import type { ComputerClipboardRead } from "../platform/screen-clipboard";
@@ -156,14 +156,22 @@ export const ScreenClipboardWrite = z
   })
   .strict();
 export type ScreenClipboardWrite = z.infer<typeof ScreenClipboardWrite>;
-/** `POST /computer-screen/card-field`: one part of his card, for the field he tapped on the view he has open. */
-export const ScreenCardField = z
-  .object({ card: CardPart, view: z.string().max(64) })
-  .strict();
-export type CardFieldOutcome =
-  | Awaited<ReturnType<typeof fillCardField>>
-  | "no-view"
-  | ViewEnd;
+/** `POST /computer-screen/card`: his card for the page on the view he has open, or one part of it for the field he tapped. */
+export const ScreenCard = z
+  .object({
+    isTapped: z.literal(true).optional(),
+    parts: z.array(CardPart).min(1).max(4),
+    view: z.string().max(64),
+  })
+  .strict()
+  .refine(
+    ({ isTapped, parts }) =>
+      new Set(parts.map((p) => p.part)).size === parts.length &&
+      (isTapped !== true || parts.length === 1)
+  );
+export type ScreenCard = z.infer<typeof ScreenCard>;
+/** The parts the page then holds, or why the view is no longer his. */
+export type CardOutcome = CardPart["part"][] | "no-view" | ViewEnd;
 export type ClipboardWriteOutcome =
   | "empty"
   | "no-view"
@@ -224,9 +232,10 @@ export interface ComputerScreenDeps {
   command: () => string[] | undefined;
   /** Runs `check` every `ms` until the returned stop. */
   every: (ms: number, check: () => void) => () => void;
-  fillCardField: typeof fillCardField;
+  fillCard: typeof fillCard;
   /** The host ends a view that shows pictures after this long without a word from the phone. */
   hearEveryMs: number;
+  isBrowserHis: () => boolean;
   isLocked: () => Promise<boolean | null>;
   /** His switch in Settings (`host.screenOnPhone`): off until he turns it on. */
   isOn: () => boolean;
@@ -263,8 +272,9 @@ const DEPS: ComputerScreenDeps = {
     const timer = setInterval(check, ms);
     return () => clearInterval(timer);
   },
-  fillCardField,
+  fillCard,
   hearEveryMs: 10_000,
+  isBrowserHis,
   isLocked: hostPlatform.readIsLocked,
   isOn: isScreenOnPhone,
   isPaired: isPairedClient,
@@ -663,24 +673,26 @@ export function createComputerScreen(change: Partial<ComputerScreenDeps> = {}) {
         return "failed";
       }
     },
-    /** Types one part of his card into the field he tapped, while his phone shows him that screen; never logs it. */
-    fillCardField: async (
+    /** Whether he has a browser of Life's to pay in, so his phone shows Fill card. */
+    canFillCard: () => deps.isBrowserHis(),
+    /** Types his card into that browser, while his phone shows him the screen; never logs it. */
+    fillCard: async (
       viewer: Viewer,
-      viewId: string,
-      card: CardPart
-    ): Promise<CardFieldOutcome> => {
+      { isTapped, parts, view }: ScreenCard
+    ): Promise<CardOutcome> => {
       try {
         const command = await readShowable(deps);
         if (typeof command === "string") {
           return command;
         }
         return (
-          activeViewGuardOf(viewer, viewId) ?? (await deps.fillCardField(card))
+          activeViewGuardOf(viewer, view) ??
+          (await deps.fillCard(parts, isTapped === true))
         );
       } catch (error) {
         log("run.error", {
           ...errorOf(error),
-          step: "computer-screen.card-field",
+          step: "computer-screen.card",
         });
         return "failed";
       }

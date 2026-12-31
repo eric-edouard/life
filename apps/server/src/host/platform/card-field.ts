@@ -4,14 +4,15 @@ import { z } from "zod";
 
 import type { Send } from "./browser-pipe";
 
-// One part of a payment card, typed into the field the owner tapped in a browser of Life's handed to him. It goes through
-// the browser's own pipe into that field's own page or frame, never the keyboard, which types into whatever window is in
-// front, and never the clipboard. The page checks the value itself: none of it comes back.
+// The owner's payment card, typed into the page of a browser of Life's handed to him: into the fields the page itself names
+// as a card's (`autocomplete`), or one part into the field he tapped. It goes through the browser's own pipe into that
+// field's own page or frame, never the keyboard, which types into whatever window is in front, and never the clipboard.
+// The page checks the value itself: none of it comes back.
 
 const digits = (min: number, max: number) =>
   z.string().regex(new RegExp(`^\\d{${min},${max}}$`, "u"));
 
-/** What his phone sends for one field. The expiry is `MM/YY`. */
+/** One part of his card, as his phone sends it. The expiry is `MM/YY`. */
 export const CardPart = z.discriminatedUnion("part", [
   z.object({ part: z.literal("number"), value: digits(12, 19) }).strict(),
   z
@@ -45,19 +46,50 @@ const Frame: z.ZodType<Frame> = z.object({
   childFrames: z.lazy(() => z.array(Frame)).optional(),
   frame: z.object({ id: z.string() }),
 });
-const World = z.object({ executionContextId: z.number() });
+const Made = z.object({ executionContextId: z.number() });
 const Found = z.object({
   result: z.object({ objectId: z.string().optional() }),
 });
 const Said = z.object({ result: z.object({ value: z.unknown().optional() }) });
 
+/** What a page calls each part of a card, so that a browser or a password app can fill it. */
+const TOKENS = {
+  code: "cc-csc",
+  expiry: "cc-exp",
+  holder: "cc-name",
+  number: "cc-number",
+} as const satisfies Record<CardPart["part"], string>;
+/** A text field he could type in himself. */
+const TAKES_TEXT = `(at) => at instanceof HTMLInputElement && !at.disabled && !at.readOnly &&
+  at.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) && at.offsetWidth > 1 && at.offsetHeight > 1 &&
+  ["number", "password", "tel", "text"].includes(at.type)`;
 /** The text field with the cursor, in a page he can trust to be the one it says; null in any other frame. */
 const FOCUSED = `(() => {
   if (!isSecureContext || !document.hasFocus()) return null;
   let at = document.activeElement;
   while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
-  return at instanceof HTMLInputElement && !at.disabled && !at.readOnly && at.checkVisibility() &&
-    ["number", "password", "tel", "text"].includes(at.type) ? at : null;
+  return (${TAKES_TEXT})(at) ? at : null;
+})()`;
+/**
+ * The one field this frame names as `part` of a card; null for none, or for more than one. Of the number, only one in his
+ * sight: on the screen, in a frame nothing covers, fades or hides, which the browser alone can tell across sites.
+ * shortcut: a month and a year in two fields or lists are not found, he fills them; add when real shops show it matters.
+ */
+const NAMED = (part: CardPart["part"]): string => `(async () => {
+  if (!isSecureContext || document.visibilityState !== "visible") return null;
+  const inputs = (root) => [...root.querySelectorAll("*")].flatMap((at) =>
+    [...(at.shadowRoot ? inputs(at.shadowRoot) : []), ...(at instanceof HTMLInputElement ? [at] : [])]);
+  const named = inputs(document).filter((at) => (${TAKES_TEXT})(at) &&
+    (at.getAttribute("autocomplete") ?? "").toLowerCase().split(/\\s+/).includes("${TOKENS[part]}"));
+  if (named.length !== 1) return null;
+  if (${part !== "number"}) return named[0];
+  const isSeen = (at, wants) => new Promise((resolve) => {
+    const watch = new IntersectionObserver(([seen]) => { watch.disconnect(); resolve(seen[wants]); }, { delay: 100, trackVisibility: true });
+    watch.observe(at);
+    setTimeout(() => { watch.disconnect(); resolve(false); }, 1000);
+  });
+  const seen = await Promise.all([isSeen(named[0], "isIntersecting"), top === self || isSeen(document.documentElement, "isVisible")]);
+  return seen.every(Boolean) ? named[0] : null;
 })()`;
 /** Still the one with the cursor: what it holds is selected, so typing replaces it. Says whether it wants a long year. */
 const TAKE = `function () {
@@ -72,8 +104,11 @@ const HOLDS = `function (wanted, isDigits) {
 /** A page may write the value its own way right after. */
 const SETTLE_MS = 150;
 
-export interface CardField {
+interface CardField {
+  /** Whether it is in the page itself rather than in a frame. */
+  isInPage: boolean;
   objectId: string;
+  origin: string;
   sessionId: string;
 }
 
@@ -82,43 +117,75 @@ const framesOf = ({ childFrames = [], frame }: Frame): string[] => [
   ...childFrames.flatMap(framesOf),
 ];
 
-/** The focused text fields among the frames of one page, or of one frame Chrome keeps in its own process. */
-const fieldsIn = async (
-  send: Send,
-  sessionId: string
-): Promise<CardField[]> => {
+/** A frame of the browser, with Life's own world in it: the page's code can't change what is asked there. */
+interface World {
+  contextId: number;
+  isInPage: boolean;
+  origin: string;
+  sessionId: string;
+}
+
+/** The frames of one page, or of one frame Chrome keeps in its own process. */
+const worldsIn = async (send: Send, sessionId: string): Promise<World[]> => {
   const { frameTree } = z
     .object({ frameTree: Frame })
     .parse(await send("Page.getFrameTree", {}, sessionId));
-  const found = await Promise.all(
-    framesOf(frameTree).map(async (frameId): Promise<CardField[]> => {
-      // Life's own world: the page's code can't change what these calls mean.
-      const { executionContextId } = World.parse(
+  return await Promise.all(
+    framesOf(frameTree).map(async (frameId) => {
+      const { executionContextId: contextId } = Made.parse(
         await send(
           "Page.createIsolatedWorld",
           { frameId, worldName: "life" },
           sessionId
         )
       );
-      const { result } = Found.parse(
-        await send(
-          "Runtime.evaluate",
-          { contextId: executionContextId, expression: FOCUSED },
-          sessionId
-        )
+      const [origin, isInPage] = z.tuple([z.string(), z.boolean()]).parse(
+        Said.parse(
+          await send(
+            "Runtime.evaluate",
+            {
+              contextId,
+              expression: "[origin, top === self]",
+              returnByValue: true,
+            },
+            sessionId
+          )
+        ).result.value
       );
-      return result.objectId === undefined
-        ? []
-        : [{ objectId: result.objectId, sessionId }];
+      return { contextId, isInPage, origin, sessionId };
     })
+  );
+};
+
+/** What `expression` finds in each of `worlds`. */
+const fieldsBy = async (
+  send: Send,
+  worlds: World[],
+  expression: string
+): Promise<CardField[]> => {
+  const found = await Promise.all(
+    worlds.map(
+      async ({ contextId, ...where }): Promise<CardField[]> => {
+        const { result } = Found.parse(
+          await send(
+            "Runtime.evaluate",
+            { awaitPromise: true, contextId, expression },
+            where.sessionId
+          )
+        );
+        return result.objectId === undefined
+          ? []
+          : [{ ...where, objectId: result.objectId }];
+      }
+    )
   );
   return found.flat();
 };
 
-/** Calls `run` with the text fields with the cursor in the whole browser: one, or none when he tapped no field. */
-export const withFocusedFields = async <T>(
+/** Calls `run` with every frame of every tab. */
+const withWorlds = async <T>(
   send: Send,
-  run: (fields: CardField[]) => Promise<T>
+  run: (worlds: World[]) => Promise<T>
 ): Promise<T> => {
   const { targetInfos } = Targets.parse(await send("Target.getTargets", {}));
   const sessions: string[] = [];
@@ -131,8 +198,8 @@ export const withFocusedFields = async <T>(
         sessions.push(sessionId);
       }
     }
-    const fields = await Promise.all(sessions.map((s) => fieldsIn(send, s)));
-    return await run(fields.flat());
+    const worlds = await Promise.all(sessions.map((s) => worldsIn(send, s)));
+    return await run(worlds.flat());
   } finally {
     await Promise.allSettled(
       sessions.map((sessionId) =>
@@ -143,7 +210,7 @@ export const withFocusedFields = async <T>(
 };
 
 /** Types `part` into `field`; whether the field then holds it, in whatever way the page writes it. */
-export const typeCardPart = async (
+const typeCardPart = async (
   send: Send,
   { objectId, sessionId }: CardField,
   { part, value }: CardPart
@@ -177,3 +244,69 @@ export const typeCardPart = async (
   await delay(SETTLE_MS);
   return (await ask(HOLDS, [ways, part !== "holder"])) === true;
 };
+
+/** The order they are typed in: a page may charge once it has the last, so the code goes last. */
+const ORDER = ["number", "expiry", "holder", "code"] as const;
+
+/** Types the parts of his card the page names a field for; which ones it then holds. */
+export const typeCard = async (
+  send: Send,
+  parts: CardPart[]
+): Promise<CardPart["part"][]> =>
+  await withWorlds(send, async (worlds) => {
+    const numbers = await fieldsBy(send, worlds, NAMED("number"));
+    const [number] = numbers;
+    // An origin "null" is no one's in particular.
+    if (
+      number === undefined ||
+      numbers.length > 1 ||
+      number.origin === "null"
+    ) {
+      return [];
+    }
+    // The rest goes only where the number goes; a shop may ask for the name on its own page.
+    const near = worlds.filter((w) => w.origin === number.origin);
+    const filled: CardPart["part"][] = [];
+    for (const name of ORDER) {
+      const part = parts.find((p) => p.part === name);
+      const fields =
+        name === "number"
+          ? numbers
+          : await fieldsBy(
+              send,
+              name === "holder" ? worlds.filter((w) => w.isInPage || near.includes(w)) : near,
+              NAMED(name)
+            );
+      const [field] = fields;
+      if (part !== undefined && field !== undefined && fields.length === 1) {
+        await send(
+          "DOM.focus",
+          { objectId: field.objectId },
+          field.sessionId
+        );
+        if (await typeCardPart(send, field, part)) {
+          filled.push(name);
+        } else if (name === "number") {
+          return [];
+        }
+      }
+    }
+    return filled;
+  });
+
+/** Types his one part into the field he tapped; that part when the field then holds it. */
+export const typeTapped = async (
+  send: Send,
+  parts: CardPart[]
+): Promise<CardPart["part"][]> =>
+  await withWorlds(send, async (worlds) => {
+    const [part, second] = parts;
+    const [field, another] = await fieldsBy(send, worlds, FOCUSED);
+    return part !== undefined &&
+      second === undefined &&
+      field !== undefined &&
+      another === undefined &&
+      (await typeCardPart(send, field, part))
+      ? [part.part]
+      : [];
+  });

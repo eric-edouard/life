@@ -13,7 +13,7 @@ import type { IsolatedBrowserSession } from "./browser-broker";
 import { launchIsolatedBrowser } from "./browser-broker";
 import type { BrowserUse, BrowserUseAnswer } from "./browser-use";
 import type { CardPart } from "./card-field";
-import { typeCardPart, withFocusedFields } from "./card-field";
+import { typeCard, typeTapped } from "./card-field";
 import { hostPlatform } from "./host-platform";
 
 // Life's isolated browser, kept open between an agent's `life browser` commands: a throwaway profile with no sign-in, one
@@ -353,25 +353,29 @@ const handToOwner = async (
   }
 };
 
-/** Types one part of his card into the field he tapped, in a browser handed to him: never one an agent still has. */
-export const fillCardField = async (
-  part: CardPart
-): Promise<"filled" | "no-field" | "not-taken"> => {
-  let answer: "filled" | "no-field" | "not-taken" = "no-field";
+/** Whether a browser of Life's is in his hands now, so his phone offers to fill his card there. */
+export const isBrowserHis = (): boolean =>
+  [...open.values()].some(({ isHis }) => isHis);
+
+/**
+ * Types his card into a browser handed to him, never one an agent still has: into the fields the page names for it, or,
+ * `isTapped`, its one part into the field he tapped. Which parts the page then holds.
+ */
+export const fillCard = async (
+  parts: CardPart[],
+  isTapped: boolean
+): Promise<CardPart["part"][]> => {
   for (const { browser, isHis } of open.values()) {
-    if (isHis && answer === "no-field") {
-      answer = await withFocusedFields(browser.send, async (fields) => {
-        const [field, another] = fields;
-        if (field === undefined || another !== undefined) {
-          return "no-field";
-        }
-        return (await typeCardPart(browser.send, field, part))
-          ? "filled"
-          : "not-taken";
-      });
+    if (isHis) {
+      const filled = isTapped
+        ? await typeTapped(browser.send, parts)
+        : await typeCard(browser.send, parts);
+      if (filled.length > 0) {
+        return filled;
+      }
     }
   }
-  return answer;
+  return [];
 };
 
 const runUse = async (

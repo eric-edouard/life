@@ -337,6 +337,9 @@ function rig(change: Partial<ComputerScreenDeps> = {}) {
       "";
     return {
       ...opened,
+      fillsCard: /x-life-fills-card: 1/iu.test(
+        Buffer.concat(got).toString("latin1")
+      ),
       id,
       /** The view's last word, once its stream ended. */
       why: async () => {
@@ -419,7 +422,7 @@ test("computer-screen-callers: an agent, another paired app, and his phone's own
       ["GET", "/computer-screen"],
       ["GET", "/computer-screen/still"],
       ["GET", "/computer-screen/clipboard?view=v1"],
-      ["POST", "/computer-screen/card-field"],
+      ["POST", "/computer-screen/card"],
       ["POST", "/computer-screen/input"],
       ["POST", "/computer-screen/clipboard"],
     ] as const) {
@@ -846,24 +849,23 @@ test("computer-still-hung: a helper that never answers is killed at its limit, a
   expect((await r.still()).status).toBe(200);
 }, 20_000);
 
-test("card-field: only the open view of an unlocked computer, a whole valid part, and never a word of it back", async () => {
+test("card: only the open view of an unlocked computer, whole valid parts, and never a word of it back", async () => {
   const typed: unknown[] = [];
   let isLocked = false;
-  let answer: "filled" | "no-field" | "not-taken" = "filled";
+  let isHis = false;
+  let isBroken = false;
   const r = rig({
-    fillCardField: (part) => {
-      typed.push(part);
-      return Promise.resolve(answer);
+    fillCard: (parts, isTapped) => {
+      if (isBroken) {
+        return Promise.reject(new Error("the page went away"));
+      }
+      typed.push({ isTapped, parts });
+      return Promise.resolve(parts.map((p) => p.part));
     },
+    isBrowserHis: () => isHis,
     isLocked: () => Promise.resolve(isLocked),
   });
-  const fill = async (payload: Extra) => {
-    const sent = r.exchange(
-      "POST",
-      "/computer-screen/card-field",
-      PHONE,
-      payload
-    );
+  const said = async (sent: ReturnType<typeof r.exchange>) => {
     let all = "";
     for await (const chunk of { [Symbol.asyncIterator]: () => sent.reader }) {
       all += String(chunk);
@@ -871,29 +873,52 @@ test("card-field: only the open view of an unlocked computer, a whole valid part
     expect(all).not.toContain("4242");
     return [Number(all.split(" ")[1]), all.split("\r\n\r\n")[1]];
   };
-  const card = { part: "number", value: "4242424242424242" };
-  expect(await fill({ card, view: "none" })).toEqual([409, "no-view"]);
+  const fill = async (payload: Extra) =>
+    await said(r.exchange("POST", "/computer-screen/card", PHONE, payload));
+  const number = { part: "number", value: "4242424242424242" };
+  const expiry = { part: "expiry", value: "08/29" };
+  expect(await fill({ parts: [number], view: "none" })).toEqual([
+    409,
+    "no-view",
+  ]);
+  const before = await r.view();
+  expect(before.fillsCard).toBe(false);
+  isHis = true;
   const view = await r.view();
+  expect(view.fillsCard).toBe(true);
+  expect(await before.why()).toBe("another");
   const { id } = view;
-  for (const bad of [
-    { part: "number", value: "4242 4242" },
-    { part: "expiry", value: "13/29" },
-    { part: "code", value: "12345" },
-    { part: "holder", value: " \n" },
-    { part: "pin", value: "1234" },
+  for (const parts of [
+    [],
+    [{ part: "number", value: "4242 4242" }],
+    [{ part: "expiry", value: "13/29" }],
+    [{ part: "code", value: "12345" }],
+    [{ part: "holder", value: " \n" }],
+    [{ part: "pin", value: "1234" }],
+    [number, number],
   ]) {
-    expect(await fill({ card: bad, view: id })).toEqual([
-      400,
-      "not a card field",
-    ]);
+    expect(await fill({ parts, view: id })).toEqual([400, "not a card"]);
   }
+  expect(
+    await fill({ isTapped: true, parts: [number, expiry], view: id })
+  ).toEqual([400, "not a card"]);
   expect(typed).toEqual([]);
-  expect(await fill({ card, view: id })).toEqual([200, '{"filled":true}']);
-  expect(typed).toEqual([card]);
-  answer = "no-field";
-  expect(await fill({ card, view: id })).toEqual([409, "no-field"]);
+  expect(await fill({ parts: [number, expiry], view: id })).toEqual([
+    200,
+    '{"filled":["number","expiry"]}',
+  ]);
+  expect(await fill({ isTapped: true, parts: [expiry], view: id })).toEqual([
+    200,
+    '{"filled":["expiry"]}',
+  ]);
+  expect(typed).toEqual([
+    { isTapped: false, parts: [number, expiry] },
+    { isTapped: true, parts: [expiry] },
+  ]);
+  isBroken = true;
+  expect(await fill({ parts: [number], view: id })).toEqual([409, "failed"]);
   isLocked = true;
-  expect(await fill({ card, view: id })).toEqual([409, "locked"]);
+  expect(await fill({ parts: [number], view: id })).toEqual([409, "locked"]);
   expect(typed).toHaveLength(2);
   expect(await r.post({ batch: 1, end: true, view: id })).toBe(200);
   expect(await view.why()).toBe("closed");

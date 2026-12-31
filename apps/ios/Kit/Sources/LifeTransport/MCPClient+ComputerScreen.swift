@@ -29,6 +29,7 @@ extension MCPClient {
                     reading.withLock { $0.status = head.statusCode }
                     if head.statusCode == 200, let view = head.value(forHTTPHeaderField: "x-life-view") {
                         hear(.opened(view))
+                        if head.value(forHTTPHeaderField: "x-life-fills-card") == "1" { hear(.fillsCard) }
                     }
                 } body: { data in
                     let heard = reading.withLock { reading -> [ComputerScreen.Heard] in
@@ -127,13 +128,43 @@ extension MCPClient {
             })
     }
 
+    /// Types his card into the page on his computer's screen; the parts the page then holds. Asked again, it types over.
+    func fillCard(_ write: ComputerScreen.CardWrite) async throws -> Set<ComputerScreen.CardPart.Kind> {
+        struct Filled: Decodable { let filled: [String] }
+        let body = try JSONEncoder().encode(write)
+        return try await files(
+            method: "POST", path: "computer-screen/card", type: "application/json",
+            timeout: Self.readTimeoutSeconds, of: try await session.pairing(),
+            words: { (_: Set<ComputerScreen.CardPart.Kind>) in "" },
+            exchange: { request in
+                var request = request
+                request.httpBody = body
+                let (data, answer) = try await Self.whole(request, idle: Self.inputIdle)
+                switch answer.statusCode {
+                case 200:
+                    let filled = try JSONDecoder().decode(Filled.self, from: data).filled
+                    return (Set(filled.compactMap(ComputerScreen.CardPart.Kind.init(rawValue:))), answer)
+                case 403: throw MCPError.failed(Self.linkOnly)
+                case 404: throw MCPError.failed("Update Life on your computer to fill your card.")
+                case 409:
+                    throw MCPError.refused(
+                        Self.viewError(String(bytes: data, encoding: .utf8) ?? "", else: "Your card wasn’t filled."))
+                default: throw MCPError.failed("Your card wasn’t filled.")
+                }
+            })
+    }
+
     private static func clipboardError(_ code: String) -> String {
+        viewError(code, else: "Couldn’t reach your computer’s clipboard.")
+    }
+
+    private static func viewError(_ code: String, else other: String) -> String {
         switch code.trimmingCharacters(in: .whitespacesAndNewlines) {
         case "locked": "Your computer is locked."
         case "off": "See my computer is off."
         case "no-view": "Your computer’s screen is no longer open here."
         case "too-large": "Clipboard text is too large (64 KB max)."
-        default: "Couldn’t reach your computer’s clipboard."
+        default: other
         }
     }
 
