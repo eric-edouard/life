@@ -148,15 +148,12 @@ export async function changeEncryption(
         const result = controlRecord<{ id: string; freedBytes: number }>(
           "deleted"
         );
-        if (result?.id === id)
-          return Promise.resolve({
-            ...accepted,
-            freedBytes: result.freedBytes,
-          });
         return Promise.resolve(
-          controlRecord<Failure>("conversion-failed")?.id === id
-            ? refused
-            : undefined
+          result?.id === id
+            ? { ...accepted, freedBytes: result.freedBytes }
+            : controlRecord<Failure>("conversion-failed")?.id === id
+              ? refused
+              : undefined
         );
       }
     );
