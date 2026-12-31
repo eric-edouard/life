@@ -472,6 +472,9 @@ describe("release-cache-boundary", () => {
     );
     expect(restore).toBeGreaterThan(0);
     expect(restore).toBeLessThan(keychain);
+    expect(release.steps[restore]?.with?.key).toBe(
+      "release-mac-build-$" + "{{ github.sha }}"
+    );
     expect(
       z.string().parse(release.steps[restore]?.with?.["restore-keys"]).trim()
     ).toBe("release-mac-build-");
