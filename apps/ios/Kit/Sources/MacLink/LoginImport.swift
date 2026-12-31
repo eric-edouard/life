@@ -28,13 +28,16 @@ public struct ImportCandidate: Sendable, CustomStringConvertible {
 /// What a password export holds for Life, before saving. `rejected` counts what was left behind.
 public struct ImportParseResult: Sendable {
     public let candidates: [ImportCandidate]
+    public let cards: [PaymentCard]
     public let rejected: Int
     public let duplicates: Int
     public let truncated: Bool
 
-    public init(candidates: [ImportCandidate], rejected: Int, duplicates: Int, truncated: Bool) {
-        (self.candidates, self.rejected, self.duplicates, self.truncated) = (
-            candidates, rejected, duplicates, truncated
+    public init(
+        candidates: [ImportCandidate], cards: [PaymentCard] = [], rejected: Int, duplicates: Int, truncated: Bool
+    ) {
+        (self.candidates, self.cards, self.rejected, self.duplicates, self.truncated) = (
+            candidates, cards, rejected, duplicates, truncated
         )
     }
 }
@@ -106,9 +109,9 @@ public enum LoginImport {
         return kept.result(truncated: truncated)
     }
 
-    /// What another password app sent: a login for each https site of an item. Passkeys, codes, cards and notes are
-    /// never kept; an item that gives no login counts once as left behind.
-    public static func parseTransfer(_ accounts: [ASImportableAccount]) -> ImportParseResult {
+    /// What another password app sent: a login for each https site of an item, and its payment cards. Passkeys, codes,
+    /// PINs and notes are never kept; an item that gives neither counts once as left behind.
+    public static func parseTransfer(_ accounts: [ASImportableAccount], now: Date = .now) -> ImportParseResult {
         var kept = Collector()
         for item in accounts.lazy.flatMap(\.items) {
             var found: [ImportCandidate] = []
@@ -123,13 +126,27 @@ public enum LoginImport {
                     if !found.contains(where: { $0.id == login.id }) { found.append(login) }
                 }
             }
-            if found.isEmpty { kept.rejected += 1 }
+            let cards = item.credentials.compactMap { credential in
+                if case .creditCard(let sent) = credential { card(sent, now: now) } else { nil }
+            }
+            if found.isEmpty, cards.isEmpty { kept.rejected += 1 }
+            for card in cards {
+                guard kept.count < maxRows else { return kept.result(truncated: true) }
+                kept.add(card)
+            }
             for login in found {
-                guard kept.candidates.count < maxRows else { return kept.result(truncated: true) }
+                guard kept.count < maxRows else { return kept.result(truncated: true) }
                 kept.add(login)
             }
         }
         return kept.result(truncated: false)
+    }
+
+    private static func card(_ sent: ASImportableCredential.CreditCard, now: Date) -> PaymentCard? {
+        guard let expiry = PaymentCard.Expiry(text: sent.expiryDate?.value ?? "") else { return nil }
+        return PaymentCard(
+            number: sent.number?.value ?? "", holder: sent.fullName?.value ?? "", expiry: expiry,
+            code: sent.verificationNumber?.value, now: now)
     }
 
     /// One login Life may keep: an https site, an account and a password, each within bounds. An address without a
@@ -153,10 +170,16 @@ public enum LoginImport {
     }
 
     private struct Collector {
-        private(set) var candidates: [ImportCandidate] = []
+        private var candidates: [ImportCandidate] = []
+        private var cards: [PaymentCard] = []
         private var places: [String: Int] = [:]
         private var duplicates = 0
         var rejected = 0
+        var count: Int { candidates.count + cards.count }
+
+        mutating func add(_ card: PaymentCard) {
+            if cards.contains(where: { $0.face == card.face }) { duplicates += 1 } else { cards.append(card) }
+        }
 
         mutating func add(_ login: ImportCandidate) {
             guard let place = places[login.id] else {
@@ -169,7 +192,8 @@ public enum LoginImport {
         }
 
         func result(truncated: Bool) -> ImportParseResult {
-            ImportParseResult(candidates: candidates, rejected: rejected, duplicates: duplicates, truncated: truncated)
+            ImportParseResult(
+                candidates: candidates, cards: cards, rejected: rejected, duplicates: duplicates, truncated: truncated)
         }
     }
 
