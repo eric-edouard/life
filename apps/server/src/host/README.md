@@ -8,6 +8,7 @@ A folder uses only the folders above it, with no exceptions.
 | --- | --- |
 | `platform/` | The one place that knows which computer it is on: the Mac's and the Windows PC's operations, chosen once. |
 | `health/` | Job, watcher and spending health, the networks the owner must sign in, and the record of what the owner changed. |
+| `live-voice/` | A spoken conversation with a voice provider: whose turn it is, the questions to Life, the goodbye. |
 | `open-requests/` | The open requests, as host code reads them. |
 | `connector/` | What every connector call needs: its address, keys, paired apps, OAuth issuer, Mac link, computer screen and remote unlock sessions. |
 | `updates/` | Updating and starting the host safely. |
@@ -16,7 +17,6 @@ A folder uses only the folders above it, with no exceptions.
 | `artifacts/` | Web pages the owner asked to publish. |
 | `bridges/` | Installs, configures, runs and signs in the chat bridges. |
 | `integrations/` | What is connected, how it is doing, and what a backfill would cost. |
-| `live-voice/` | A spoken conversation with a voice provider: whose turn it is, the questions to Life, the goodbye. |
 | `messaging/` | The owner's chats: lists, pages, marks, sends in flight, translation. |
 | `acts/` | The few things Life does for the owner: a to-do item, a directory entry, a deletion, one admin command he approved. |
 | `settings/` | The one writer of a setting, and the values as they stand. |

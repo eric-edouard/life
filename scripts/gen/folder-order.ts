@@ -74,6 +74,7 @@ export const HOST_DIR = "apps/server/src/host/";
 export const HOST_FOLDERS = [
   "platform",
   "health",
+  "live-voice",
   "open-requests",
   "connector",
   "updates",
@@ -82,7 +83,6 @@ export const HOST_FOLDERS = [
   "artifacts",
   "bridges",
   "integrations",
-  "live-voice",
   "messaging",
   "acts",
   "settings",
