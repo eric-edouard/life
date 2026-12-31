@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
+import { realTime } from "../../core/clock";
 import { STORAGE_CONTROL_DIR } from "../../core/host-update-dir";
 import {
   controlRecord,
@@ -30,7 +31,7 @@ function publish(
   const temp = join(STORAGE_CONTROL_DIR, `${id}.tmp`);
   writeFileSync(
     temp,
-    JSON.stringify({ id, approval, at: Date.now(), ...deletion }),
+    JSON.stringify({ id, approval, at: realTime(), ...deletion }),
     { flag: "wx", mode: 0o600 }
   );
   try {

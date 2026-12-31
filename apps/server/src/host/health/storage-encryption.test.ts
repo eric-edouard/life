@@ -42,7 +42,7 @@ test("the server offers only the recorded original on this later boot and mounte
       { boot: "after" },
       { opened: "old" },
       { device: -1 },
-      { uuid: "other" },
+      { uuid: crypto.randomUUID() },
       { name: "elsewhere" },
       { inode: "other" },
       { swappedAt: 0 },

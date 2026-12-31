@@ -45,6 +45,7 @@ const NAMED_JOB_TIMEOUTS = {
   "watch.describe": HOUR / 2,
   "watch.done-seen": undefined,
   "watch.draft-files": undefined,
+  "watch.encryption": undefined,
   "watch.send-files": undefined,
   "watch.embed": HOUR / 2,
   // Its first run downloads the model.

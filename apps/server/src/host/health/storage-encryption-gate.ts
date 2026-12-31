@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, type Dirent } from "node:fs";
 import { join } from "node:path";
 
+import { realTime } from "../../core/clock";
 import { readJson } from "../../core/files";
 import { readExistingHostId } from "../../core/host-lease";
 import { isOn } from "../../core/outputs";
@@ -46,7 +47,7 @@ function isBackupVerifiedHere(
     (after === undefined ||
       (record.error === undefined &&
         Date.parse(record.verifiedAt) > after &&
-        Date.parse(record.verifiedAt) <= Date.now())) &&
+        Date.parse(record.verifiedAt) <= realTime())) &&
     hostId !== undefined &&
     record.verifiedHostId === hostId
   );

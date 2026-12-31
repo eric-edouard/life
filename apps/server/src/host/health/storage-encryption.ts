@@ -1,6 +1,7 @@
 import { existsSync, lstatSync } from "node:fs";
 import { join } from "node:path";
 
+import { realTime } from "../../core/clock";
 import { readJson } from "../../core/files";
 import { STORAGE_CONTROL_DIR } from "../../core/host-update-dir";
 import { MACHINE_DIR } from "../../core/platform";
@@ -72,7 +73,7 @@ export function readEncryption() {
     (pending &&
       pending.swappedAt === undefined &&
       pending.id !== failure?.id &&
-      Date.now() - pending.at < 15_000)
+      realTime() - pending.at < 15_000)
   )
     return { mac, state: "encrypting" as const };
   const volume = controlRecord<{ uuid: string }>("volume");
@@ -101,7 +102,7 @@ export function readEncryption() {
     };
   }
   const gate = storageEncryptionEligibilityOf(
-    readStorageEncryptionEligibility({ after: Date.now() - 86_400_000 })
+    readStorageEncryptionEligibility({ after: realTime() - 86_400_000 })
   );
   return {
     mac,

@@ -89,7 +89,7 @@ struct EncryptionSheet: View {
                         .buttonStyle(.pill(.filled))
                         .disabled(PhoneServices.canUnlockComputer && !life.isMacPasswordKept && password.isEmpty)
                     } else if state.mac == true {
-                        Button("Try again") { Task { await life.refreshSettings() } }.buttonStyle(.pill(.filled))
+                        Button("Try again", action: refresh).buttonStyle(.pill(.filled))
                     }
                 }
                 if busy { Spinner(size: .small) }
@@ -110,13 +110,17 @@ struct EncryptionSheet: View {
                 get: { confirming != nil }, set: { if !$0 { confirming = nil } }), titleVisibility: .visible,
             presenting: confirming
         ) { swap in Button("Delete original", role: .destructive) { submit(swap) } }
-        .task(id: busy) {
-            let end = ContinuousClock.now + .seconds(3600)
-            repeat {
-                await life.refreshSettings()
-                do { try await Task.sleep(for: .seconds(2)) } catch { return }
-            } while (busy || settings.value?.storageEncryption?.state == "encrypting") && ContinuousClock.now < end
-        }
+        .task(id: busy) { await followMove() }
+    }
+
+    private func refresh() { Task { await life.refreshSettings() } }
+
+    private func followMove() async {
+        let end = ContinuousClock.now + .seconds(3600)
+        repeat {
+            await life.refreshSettings()
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+        } while (busy || settings.value?.storageEncryption?.state == "encrypting") && ContinuousClock.now < end
     }
 
     private func submit(_ swap: Int64?) {
@@ -157,7 +161,8 @@ struct EncryptionSheet: View {
 private struct StoragePicture: View {
     let locked: Bool
     var body: some View {
-        Canvas { context, _ in
+        Canvas { context, size in
+            context.scaleBy(x: size.width / 200, y: size.height / 132)
             func box(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ r: CGFloat, _ color: Color) {
                 context.fill(
                     Path(roundedRect: CGRect(x: x, y: y, width: w, height: h), cornerRadius: r), with: .color(color))
@@ -174,6 +179,7 @@ private struct StoragePicture: View {
                     box(62, CGFloat(34 + i * 15), CGFloat(width), 7, 3.5, Palette.faint)
                 }
             }
-        }.frame(width: 200, height: 132).scaleEffect(0.85).frame(maxWidth: .infinity).accessibilityHidden(true)
+        }.aspectRatio(200.0 / 132, contentMode: .fit).frame(maxWidth: 200).scaleEffect(0.85).frame(maxWidth: .infinity)
+            .accessibilityHidden(true)
     }
 }
