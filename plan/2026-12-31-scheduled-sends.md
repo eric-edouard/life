@@ -1,4 +1,4 @@
-# Scheduled sends [REVIEWING]
+# Scheduled sends [IMPLEMENTING]
 
 Created: 2026-12-31
 Updated: 2026-12-31
@@ -47,8 +47,8 @@ line, and the `answered` line is written only when it goes.
 - Checked again at firing, in code: draft version, `ask-before-send` set since on that person, chat, matter or
   everything, for `via: "ask"` (a tap of his on that exact card outranks it), host takeover, then every check of `sendOnAnswer`. The chat is always checked for
   someone writing since the ask (`isChatCheckedOf` true for a scheduled send, whatever `sentFrom` said).
-- Missed (asleep, off): past 2 h it reads as `not sent: its time passed while your computer was off`, worked out at read
-  like `neverEnded`, so nothing late goes out. Never retried.
+- Missed (asleep, off): past 2 h the tick appends one `send-failed` line, `not sent: its time passed while your computer was off`,
+  and nothing late goes out. Never retried.
 - **Any scheduled send that ends `not sent:` opens the card and pushes it once**: he is not looking. Success is silent.
 - Draft files of a scheduled card are kept until it settles (`sweep` in `draft-files.ts`).
 
@@ -96,6 +96,20 @@ earlier or tapped words (refused); a worker with a grant on a timed wake; a work
 - Stored lines: additive (category A); frozen fixtures plus the new lines. An older build cannot read the new kinds:
   check `rollback-shape.ts`.
 
+## Plan review (31 Dec 2026, a8b91e00e9: reshape, folded in)
+
+- Every reader it named handles `scheduled`: the fold's clock boundaries, `readOpenSubmittedRequest`, the answer door's reads,
+  `hand-edit.ts`, `ownRevisedOf`, the fetch read, the thread's item state, draft files, a stopped agent's cards (withdrawn, unless he approved it).
+- His hand edit appends a fresh `send-scheduled` on the edited draft in the same append.
+- Cancel, Send now and firing each run in the owner-requests turn and refuse once an answer stands.
+- The failure push ignores `silent`, a hand edit and an earlier push of the same card; ids only through Apple.
+- A notification and the Watch offer no one-tap Send on a card with a future `sendAt`: their button could not say when.
+- Unattended sends: `cause` is `deadline`, no other event in `turn_input`, no sibling line steered in, one per turn told from
+  stored cards, and `ask-before-send` read on its own pair, never against the narrower grant.
+- Not taken: holding a scheduled message because he sent another one there through Life. Both are his (`isReplacedBySendOf`).
+
+Owner's picks (31 Dec 2026, "full send it"): design A; a scheduled message is held when someone wrote since.
+
 ## Not built
 
 Recurring exact messages without a worker, quiet-hours logic, a scheduled list page, sending while the computer is off,
@@ -103,7 +117,7 @@ files in unattended sends. Each falls back to a card or to asking Life.
 
 ## Milestones
 
-- [ ] Plan review · D01
+- [x] Plan review · D01
 - [ ] Server: sendAt · D02
 - [ ] Three apps: scheduled state · D03
 - [ ] Server: standing permission · D04
