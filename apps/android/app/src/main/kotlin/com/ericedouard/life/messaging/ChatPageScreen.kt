@@ -35,6 +35,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -124,8 +125,6 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
 
     // Newest first, as the list counts.
     val rows = remember(model.messages, model.firstUnread, clock.zone) { messageRows(model.messages, model.firstUnread, clock.zone).asReversed() }
-    // At the foot of the chat, not of a page in its middle.
-    val typing = if (model.hasLater) emptyList() else app.chats.typingIn(chat.chats)
     var isAtNewest by rememberSaveable { mutableStateOf(true) }
     /** The newest message as he scrolled up from it. */
     var leftAt by rememberSaveable { mutableStateOf<String?>(null) }
@@ -175,7 +174,15 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
     }
     val hasWaitingDraft = DraftReply.hasWaitingDraft(openDrafts, sends)
     var draftReveal by remember(activeTarget) { mutableStateOf(PageDraftReveal(isPending = true)) }
-    val showsFoot = sends.outgoing.isNotEmpty() || openDrafts.isNotEmpty() || sends.activeDrafts.isNotEmpty() || writing != null
+    val hasNewAtFoot = sends.outgoing.isNotEmpty() || openDrafts.isNotEmpty() || sends.activeDrafts.isNotEmpty() || writing != null
+    val showsFoot = hasNewAtFoot || sends.rested != null
+    // At the foot of the chat, not of a page in its middle.
+    val typers = if (model.hasLater) emptyList() else app.chats.typingIn(chat.chats)
+    // Never over what he drafts or sends: each message of it would land above the dots. The head says who is typing.
+    val typing = if (showsFoot) emptyList() else typers
+    // What he sent makes room for a new draft, a message of his own, or someone typing now.
+    LaunchedEffect(sends.rested, hasNewAtFoot, typers.isEmpty()) { if (hasNewAtFoot || typers.isNotEmpty()) sends.endRest() }
+    DisposableEffect(sends) { onDispose { sends.endRest() } }
     /** What stands under the newest message. */
     val underRows by rememberUpdatedState((if (typing.isEmpty() && !model.isLaterMissing) 0 else 1) + (if (showsFoot) 1 else 0))
 

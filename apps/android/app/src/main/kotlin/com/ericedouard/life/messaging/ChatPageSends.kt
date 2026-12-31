@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -379,62 +380,64 @@ internal fun ChatPageSends(
                             }
 
                             // While it goes the row keeps its place: Send spins, then ticks.
-                            DraftControlRow(
-                                draft = draft,
-                                chat = chat,
-                                answers = answers,
-                                barState = barState,
-                                whyNotSend = whyNotSend,
-                                isBusy = isBusy,
-                                isSavingEdit = isSavingEdit,
-                                isEditing = activeEdit != null || app.draftEdits.changingRef == ref,
-                                open = when {
-                                    activeEdit != null -> DraftBarState.Control.EDIT
-                                    app.draftEdits.changingRef == ref -> DraftBarState.Control.CHANGE
-                                    else -> null
-                                },
-                                isLifeOutOfReach = isLifeOutOfReach,
-                                canEdit = canEdit || (isHeld && shownCard.canHandEdit),
-                                isHeld = isHeld,
-                                isFaded = isFaded,
-                                heardAt = app.store.answers.heardAt(actionRef),
-                                appName = appName,
-                                openUrl = appLink?.openableUrl,
-                                onStop = {
-                                    if (draft.revision?.state == RequestForOwner.Revision.State.REDOING) {
-                                        app.store.answers.tell(AnswerRequest.stoppingRevision(ref))
-                                    }
-                                    sends.stopChange(ref, draft.cardVersion)
-                                },
-                                onDiscard = { option ->
-                                    app.discard(option, shownCard) {
-                                        model.drafts.firstOrNull { it.requestForOwner == ref }?.toRequestForOwner(chat?.name.orEmpty())
-                                    }
-                                },
-                                onEdit = { beginHandEdit(activeEdit?.bubble ?: 0) },
-                                onToggleChange = {
-                                    if (app.draftEdits.changingRef == ref) app.draftEdits.closeChange() else app.draftEdits.beginChange(ref)
-                                },
-                                onSend = { option, isRetry ->
-                                    if (isSavingEdit || activeEdit != null ||
-                                        whyNotSend != null ||
-                                        shownCard.unavailableProofReason(option.id, failedReviewFileIDs) != null ||
-                                        shownCard.isProofBlocked(option, failedReviewFileIDs, activeLoadedReviewIDs)
-                                    ) return@DraftControlRow
-                                    val base = AnswerRequest(ref, listOf(option.id), draft.cardVersion, isFromChat = true)
-                                    val request = if (isRetry) base.retriedAfter(action) else base
-                                    tappedByRef[ref] = option.id
-                                    app.draftEdits.closeChange()
-                                    app.store.scope.launch {
-                                        sends.answerDraft(
-                                            ChatAnswer.Card(request),
-                                            ref = ref,
-                                            shown = draft,
-                                            channel = draftChannel,
-                                        )
-                                    }
-                                },
-                            )
+                            RestingRow(if (slot.isRested) deliveryCaption(model.messages.lastOrNull()?.let(model::delivery)) ?: "Sent" else null) {
+                                DraftControlRow(
+                                    draft = draft,
+                                    chat = chat,
+                                    answers = answers,
+                                    barState = barState,
+                                    whyNotSend = whyNotSend,
+                                    isBusy = isBusy,
+                                    isSavingEdit = isSavingEdit,
+                                    isEditing = activeEdit != null || app.draftEdits.changingRef == ref,
+                                    open = when {
+                                        activeEdit != null -> DraftBarState.Control.EDIT
+                                        app.draftEdits.changingRef == ref -> DraftBarState.Control.CHANGE
+                                        else -> null
+                                    },
+                                    isLifeOutOfReach = isLifeOutOfReach,
+                                    canEdit = canEdit || (isHeld && shownCard.canHandEdit),
+                                    isHeld = isHeld,
+                                    isFaded = isFaded,
+                                    heardAt = app.store.answers.heardAt(actionRef),
+                                    appName = appName,
+                                    openUrl = appLink?.openableUrl,
+                                    onStop = {
+                                        if (draft.revision?.state == RequestForOwner.Revision.State.REDOING) {
+                                            app.store.answers.tell(AnswerRequest.stoppingRevision(ref))
+                                        }
+                                        sends.stopChange(ref, draft.cardVersion)
+                                    },
+                                    onDiscard = { option ->
+                                        app.discard(option, shownCard) {
+                                            model.drafts.firstOrNull { it.requestForOwner == ref }?.toRequestForOwner(chat?.name.orEmpty())
+                                        }
+                                    },
+                                    onEdit = { beginHandEdit(activeEdit?.bubble ?: 0) },
+                                    onToggleChange = {
+                                        if (app.draftEdits.changingRef == ref) app.draftEdits.closeChange() else app.draftEdits.beginChange(ref)
+                                    },
+                                    onSend = { option, isRetry ->
+                                        if (isSavingEdit || activeEdit != null ||
+                                            whyNotSend != null ||
+                                            shownCard.unavailableProofReason(option.id, failedReviewFileIDs) != null ||
+                                            shownCard.isProofBlocked(option, failedReviewFileIDs, activeLoadedReviewIDs)
+                                        ) return@DraftControlRow
+                                        val base = AnswerRequest(ref, listOf(option.id), draft.cardVersion, isFromChat = true)
+                                        val request = if (isRetry) base.retriedAfter(action) else base
+                                        tappedByRef[ref] = option.id
+                                        app.draftEdits.closeChange()
+                                        app.store.scope.launch {
+                                            sends.answerDraft(
+                                                ChatAnswer.Card(request),
+                                                ref = ref,
+                                                shown = draft,
+                                                channel = draftChannel,
+                                            )
+                                        }
+                                    },
+                                )
+                            }
                         }
                         slot.active?.let { before = pendingMessage(stored.channel.orEmpty(), it.sentAtMs) }
                     }
@@ -531,6 +534,17 @@ internal fun RemovedByYours() = BasicText(
     Modifier.semantics { liveRegion = LiveRegionMode.Polite },
     style = small(Brand.current.muted).copy(textAlign = TextAlign.End),
 )
+
+/** A sent draft's row: once every message of it shows, how far they went (`status`) stands right under the last, in the
+ * room its buttons keep, so nothing moves (`ChatSends.rested`). */
+@Composable
+internal fun RestingRow(status: String?, row: @Composable () -> Unit) {
+    val alpha by animateFloatAsState(if (status == null) 0f else 1f, if (isReducedMotion) snap() else tween(180), label = "restingRow")
+    Box(contentAlignment = Alignment.TopEnd) {
+        Column(Modifier.keepsRoomOnly(status != null), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.End) { row() }
+        if (status != null) Box(Modifier.offset(y = (-8).dp).alpha(alpha)) { MessageCaption(status) }
+    }
+}
 
 /** Takes its room and nothing else while `isOn`: not drawn, not tappable, not read out. */
 internal fun Modifier.keepsRoomOnly(isOn: Boolean): Modifier = if (!isOn) this else clearAndSetSemantics {}.layout { measurable, constraints ->

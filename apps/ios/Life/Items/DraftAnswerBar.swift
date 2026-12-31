@@ -126,6 +126,7 @@ struct DraftAnswerBar: View {
                         }
                         ForEach(row.controls, id: \.self) { item in
                             control(for: item)
+                                .stands(as: "answer: \(item)")
                                 .heldOutOfSight(isHeld && item != .send)
                                 .appears(Motion.fade)
                         }

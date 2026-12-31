@@ -208,7 +208,10 @@ struct ChatComposer: View {
             .onDisappear {
                 typing?.stop()
                 // Held sends are the chat page's to give back: it is where they show.
-                if ask == nil { sends.stopHolding() }
+                if ask == nil {
+                    sends.stopHolding()
+                    sends.endRest()
+                }
             }
     }
 

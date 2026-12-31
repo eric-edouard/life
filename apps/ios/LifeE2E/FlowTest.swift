@@ -18,8 +18,8 @@ class FlowTest: XCTestCase {
     /// Flows that keep animations on: with them off the system never ends a swipe back, nor does a jump travel.
     private static let animatedFlows: Set<String> = [
         "AR2AnswerRoomTests", "C24LongAnswerAfterRelaunchTests", "DS1DraftSettlesInThreadTests",
-        "MS19DraftSuggestionsOnChatTests", "MS21TranslatedDraftSendsStillTests", "NP1SwipeBackTests",
-        "PH1PhoneHeaderTests",
+        "MS19DraftSuggestionsOnChatTests", "MS21TranslatedDraftSendsStillTests",
+        "MS23DraftSendsStillInALongChatTests", "NP1SwipeBackTests", "PH1PhoneHeaderTests",
         "SF1SpeaksFirstTests",
     ]
     private func watchPause() { if Self.isWatched { Thread.sleep(forTimeInterval: 1.5) } }

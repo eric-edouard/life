@@ -11,7 +11,8 @@ import SwiftUI
 /// drafts is one bubble from his tap on the sparkle to its message (`ChatSends.slot`): it launches from the field while
 /// Life writes, holds the draft, and turns solid where it stands, whatever the page's next read says
 /// (`ChatSends.activeDrafts`). It draws with the page's own gaps, so a message that takes its place moves nothing: from
-/// his tap to its last message the whole foot stands still, then its row closes as "Sent" and any date line come.
+/// his tap on the whole foot stands still. Its last message there, how far it went takes the place of its buttons, whose
+/// room goes, and any date line comes, only as something new moves the chat (`ChatSends.rested`).
 struct ChatPageSends: View {
     let target: ChatPageTarget
     let chat: ChatPageChat
@@ -62,6 +63,10 @@ struct ChatPageSends: View {
         }
         .motion(Motion.turn, value: slots.map(\.pose))
         .motion(Motion.turn, value: sends.launched)
+        // A new draft or a message of his own takes the foot.
+        .onChange(of: slots.contains { !$0.isRested } || !sends.standing.isEmpty) { _, isTaken in
+            if isTaken { sends.endRest() }
+        }
         // An edited message's words landed: his edit stands in for them no more.
         .onChange(of: editedTexts, initial: true) { _, texts in sends.shown(texts: texts) }
     }
@@ -83,6 +88,8 @@ struct ChatPageSends: View {
         var writing: DraftReply.Writing?
         var draft: LifeWire.ChatPage.DraftCard?
         var active: ChatSends.ActiveDraftSend?
+        /// Every message of it shows, and nothing came after them.
+        var isRested = false
         /// What moves the foot when it changes.
         var pose: [String] {
             [id, draft?.cardVersion ?? "", active == nil ? "" : "sent", writing?.suggestions == nil ? "" : "suggests"]
@@ -127,6 +134,13 @@ struct ChatPageSends: View {
         {
             slots.append(Slot(id: writing.id, writing: writing))
         }
+        if slots.isEmpty, sends.standing.isEmpty, let rested = sends.rested {
+            slots = [
+                Slot(
+                    id: sends.slot(of: rested.originalRef, in: open), draft: rested.draft, active: rested,
+                    isRested: true)
+            ]
+        }
         return slots
     }
 
@@ -134,7 +148,10 @@ struct ChatPageSends: View {
     private func draftCard(_ slot: Slot, joins: Bool, reply: DraftReply) -> DraftCard {
         if let draft = slot.draft {
             return DraftCard(
-                pageDraft: draft, chat: chat, target: target, active: slot.active, continuesRun: joins)
+                pageDraft: draft, chat: chat, target: target, active: slot.active, continuesRun: joins,
+                rested: slot.isRested
+                    ? page.shown.last.flatMap { page.delivery(of: $0.message) }.flatMap(MessageCaption.status)
+                        ?? GlanceCopy.sent : nil)
         }
         let writing = slot.writing ?? DraftReply.Writing(id: slot.id, channel: nil, step: UICopy.thinking)
         return DraftCard(writing: writing, chat: chat, target: target, reply: reply)

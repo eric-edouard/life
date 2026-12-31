@@ -101,6 +101,22 @@ class ChatSends(
     var activeDrafts by mutableStateOf<Map<String, ActiveDraftSend>>(emptyMap())
         private set
 
+    /** The last draft sent from here whose every message shows, while nothing came after it: how far it went stands in its
+     * row's room, and the line over it and the status of the message before it wait. Nothing moves for a send done, only
+     * as something new moves the chat anyway (the owner, 31 Dec 2026). */
+    var rested by mutableStateOf<ActiveDraftSend?>(null)
+        private set
+
+    /** The card that sent the page's last message. */
+    private var newestCard: String? = null
+
+    /** His messages on the page, and those of them there at his last tap: another with a draft's words is that draft's. */
+    private var mine: Set<String> = emptySet()
+    private var mineAtTap: Set<String> = emptySet()
+
+    /** The messages of a draft going that came before Life could say whose they are (`sentByCard`), by their words. */
+    private var claimed: Map<String, String> = emptyMap()
+
     /** Draft cards currently being answered: double taps are fenced per card. */
     var answeringDrafts by mutableStateOf<Set<String>>(emptySet())
         private set
@@ -304,8 +320,8 @@ class ChatSends(
     /** Whether his bubble stood here for this message, its date line over it: the message takes their place at once. */
     fun stoodIn(message: ChatMessage): Boolean = message.sentByCard in stood
 
-    /** Whether the draft that sent this message still stands: its date line waits for the row to close, so nothing moves
-     * from his tap to the last message (the owner, 30 Dec 2026). */
+    /** Whether the draft that sent this message still stands: its date line waits, so nothing moves
+     * from his tap to the last message (the owner, 30 Dec 2026), nor after it (`rested`). */
     fun holdsLine(message: ChatMessage): Boolean = standingFor(message) != null
 
     /** Whether messages of the same draft still stand under this one. */
@@ -315,13 +331,26 @@ class ChatSends(
     fun isAllLanded(sent: ActiveDraftSend): Boolean = landed(sent.activeRef) >= sent.words.size
 
     private fun standingFor(message: ChatMessage): ActiveDraftSend? =
-        message.sentByCard?.let { ref -> activeDrafts.values.firstOrNull { it.activeRef == ref } }
+        (message.sentByCard ?: claimed[message.id])?.let { ref -> (activeDrafts.values + listOfNotNull(rested)).firstOrNull { it.activeRef == ref } }
 
-    /** Every message of `ref` shows and Life ended the answer: its row closes. The page calls it a beat (`ROW_RESTS_MILLIS`) after. */
+    /** Every message of `ref` shows and Life ended the answer: its row rests. The page calls it a beat (`ROW_RESTS_MILLIS`) after. */
     fun settle(ref: String) {
         val sent = activeDrafts[ref] ?: return
-        if (ref !in answeringDrafts && isAllLanded(sent)) activeDrafts = activeDrafts - ref
+        if (ref in answeringDrafts || !isAllLanded(sent)) return
+        activeDrafts = activeDrafts - ref
+        rested = sent.takeIf { newestCard == it.activeRef }
     }
+
+    /** Something new stands under what he sent, or he left: its row's room goes, its line opens. */
+    fun endRest() {
+        rested = null
+    }
+
+    /** The draft going whose next words these are: a message can show a moment before Life ties it to its card, and drawn
+     * beside its own bubble it would push the chat up and back. */
+    private fun claim(message: ChatMessage, landed: Map<String, Int>): String? =
+        if (!message.fromMe || message.id in mineAtTap) null
+        else activeDrafts.values.firstOrNull { it.words.getOrNull(landed[it.activeRef] ?: 0) == message.text }?.activeRef
 
     /** Submits now or holds behind the active send. */
     suspend fun send(card: OwnerComposedMessage, id: String = UUID.randomUUID().toString()) {
@@ -365,6 +394,8 @@ class ChatSends(
             val draft = shown?.draft
             if (answer is ChatAnswer.Card && shown != null && draft != null && draft.isWordsOnly) {
                 activeDrafts = activeDrafts + (ref to ActiveDraftSend(ref, ref, shown, draft.bubbleWords, sentAtMs = nowMs()))
+                rested = null
+                mineAtTap = mine
             }
             val draftChannel = if (draft?.isMail == true) null else (channel ?: draft?.channel)
             val reach: () -> Boolean = when (answer) {
@@ -475,14 +506,16 @@ class ChatSends(
 
     /** Updates landed counts from the page's messages; a file without words counts only for a files-only send. */
     fun shown(messages: List<ChatMessage>) {
-        if (outgoing.isEmpty() && activeDrafts.isEmpty()) return
+        mine = messages.filter { it.fromMe }.mapTo(mutableSetOf()) { it.id }
+        if (outgoing.isEmpty() && activeDrafts.isEmpty() && rested == null) return
+        val claims = mutableMapOf<String, String>()
         val filesOnly = outgoing.filter { it.card.words == listOf("") }.mapNotNull { it.ref }.toSet()
         val counts = mutableMapOf<String, Int>()
         val files = mutableMapOf<String, MutableList<String>>()
         val waiting = outgoing.mapNotNull { one -> one.ref?.let { it to one.card.draft.files.orEmpty().toMutableList() } }.toMap()
         val landed = mutableMapOf<String, String>()
         for (message in messages) {
-            val ref = message.sentByCard ?: continue
+            val ref = message.sentByCard ?: claim(message, counts)?.also { claims[message.id] = it } ?: continue
             val open = waiting[ref] ?: mutableListOf()
             for (file in message.files) {
                 // Its bytes say which one it is. Where they can't, the first still waiting stands for it, never lending
@@ -501,6 +534,9 @@ class ChatSends(
             }
         }
         uploads = landed
+        claimed = claims
+        newestCard = messages.lastOrNull()?.let { it.sentByCard ?: claims[it.id] }
+        if (rested != null && rested?.activeRef != newestCard) endRest()
         shown(counts, files)
     }
 

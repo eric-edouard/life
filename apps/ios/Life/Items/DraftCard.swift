@@ -28,6 +28,8 @@ struct DraftCard: View {
     var isSent = false
     /// On the chat page: it goes right after another message of his.
     var continuesRun = false
+    /// On the chat page, once every message of it shows: how far they went, in the room its answers keep.
+    var rested: String?
     /// Bound review file ids whose proof preview failed to load on the parent card screen.
     var failedReviewFileIDs: Set<String> = []
     var answered: ((String) -> Void)?
@@ -72,11 +74,12 @@ struct DraftCard: View {
     /// One of a chat page's drafts, in its chat. `active` is his send of it from this page (`ChatSends.activeDraft`).
     init(
         pageDraft: LifeWire.ChatPage.DraftCard, chat: ChatPageChat, target: ChatPageTarget,
-        active: ChatSends.ActiveDraftSend?, isAnswerable: Bool = true, continuesRun: Bool = false
+        active: ChatSends.ActiveDraftSend?, isAnswerable: Bool = true, continuesRun: Bool = false,
+        rested: String? = nil
     ) {
         card = .page(pageDraft, chat: chat, target: target, active: active)
         context = .chat
-        (self.isAnswerable, self.continuesRun) = (isAnswerable, continuesRun)
+        (self.isAnswerable, self.continuesRun, self.rested) = (isAnswerable, continuesRun, rested)
     }
 
     /// The draft Life writes for `chat`: its step and Stop, or its suggestions.
@@ -143,6 +146,16 @@ struct DraftCard: View {
                 .appears(Motion.fade)
             } else {
                 answerBar(draft, state: state)
+                    .heldOutOfSight(rested != nil)
+                    .overlay(alignment: .top) {
+                        // Right under its last message, as the page's own caption.
+                        if let rested {
+                            MessageCaption(status: rested, isMine: true)
+                                .offset(y: -Metrics.Spacing.s)
+                                .appears(Motion.fade)
+                        }
+                    }
+                    .motion(Motion.standard, value: rested != nil)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

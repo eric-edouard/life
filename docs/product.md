@@ -595,9 +595,10 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   history with its bank details taken out. The gate's holds
   delay only a card's buzz: the card shows from the start.
 - A draft he sends from a chat page is the same bubble throughout: written, waiting, sending, then solid in place as his
-  message, so the page never jumps and no words show twice. From his tap to its last message nothing moves: Send spins,
-  then ticks, in its own place, each translation stays, and only then the row closes as "Sent", and any date line, come
-  (the owner, 30 Dec 2026). One that may have gone offers only "Check in <app>", never a
+  message, so the page never jumps and no words show twice. From his tap on nothing moves: Send spins, then ticks, in
+  its own place, each translation stays, and "Sent" then takes the place of the buttons, whose room stays. That room
+  goes, and any date line comes, only as something new moves the chat anyway: a message, someone typing, a new draft
+  (the owner, 31 Dec 2026). One that may have gone offers only "Check in <app>", never a
   second Send. A draft sent from another page or a notification still leaves the page once answered.
 - A chat's composer is one row: the +, the words, the microphone, and a sparkle that drafts a reply and becomes Send
   once he writes. On a merged chat Send wears the small mark of the app it sends through on its lower right corner; a

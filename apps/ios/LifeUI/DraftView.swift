@@ -699,6 +699,7 @@ public struct DraftView: View {
             step: i == 0 ? step : nil, isChanging: isRedrafting, isAside: isAside || editing.map { $0 != i } ?? false,
             tap: edit.map { edit in { edit(i) } }
         ) { content.font(.body15) }
+        .stands(as: "bubble: \(words ?? step ?? "file \(i)")")
         // As he types the bubble grows and shrinks softly; its words are there at once.
         .motion(Motion.standard, value: editing == i ? words : nil)
         .accessibilityAddTraits(editing == i ? .isSelected : [])

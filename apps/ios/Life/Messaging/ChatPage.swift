@@ -68,14 +68,17 @@ struct ChatPage: View {
     @State private var isFarUp = false
     /// Keeps what he reads where it is as an earlier page goes in over it, and holds non-rendered scroll tracking.
     @State private var place = ScrollPlace()
-    /// Number of newest messages currently mounted in the eager `VStack` window, keeping chat open and zoom-back
-    /// fast while expanding smoothly as the user scrolls up (like `ThreadView`).
-    @State private var drawnCount = Self.initialWindow
+    /// When the oldest message drawn was sent: opening draws the newest few alone, and scrolling up draws more (like
+    /// `ThreadView`). Held by its time, never as a count of the newest: each message that landed then took one off the
+    /// top, and the whole chat hopped by its height.
+    @State private var drawnSince: Date?
     /// One-shot reveal for send-request arrival, cancelled immediately on manual scroll.
     @State private var draftReveal: ChatDraftReveal
 
     private static let initialWindow = 24
     private static let windowStep = 24
+    /// Past this many, a chat left open at its foot draws its newest few alone again, once it is still.
+    private static let widestAtRest = 96
 
     private struct LayoutMetrics: Equatable {
         let bottomInset: CGFloat
@@ -112,7 +115,7 @@ struct ChatPage: View {
         .modifier(ChatPageHeading(target: presentation.target, name: presentation.name))
         .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
             VStack(spacing: Metrics.Spacing.zero) {
-                ChatComposer(target: presentation.target, review: $review)
+                ChatComposer(target: presentation.target, review: $review).stands(as: "composer")
                 CompactTabsSlot(layer: pageID?.uuidString ?? AppTab.messaging.rawValue)
             }
             .padding(.top, Metrics.Spacing.l)
@@ -213,9 +216,8 @@ struct ChatPage: View {
     }
 
     private func messages(of chat: ChatPageChat) -> some View {
-        let totalShown = page.shown.count
         let days = visibleDays
-        let hasUndrawnAbove = drawnCount < totalShown
+        let hasUndrawnAbove = firstDrawn > 0
         let dividers = page.unreadDividers
         let pauses = page.pauses
         let side = Metrics.Spacing.l
@@ -227,11 +229,11 @@ struct ChatPage: View {
         let last = page.shown.last?.message.id
         let newest = sends.captioned(in: page.shown.lazy.map(\.message))
         // The newest message under a date line of its own: the line opens its room, never all at once. Sent from here,
-        // his bubble already had it.
-        let dated = page.shown.last.flatMap { newest in
+        // his bubble already had it, and a draft's messages wait for theirs.
+        let dated = page.shown.last { !sends.holdsLine(over: $0.message) }.flatMap { newest in
             let id = newest.message.id
             let hasLine = pauses.contains(id) || days.last?.items.first?.id == id
-            return hasLine && !sends.stoodIn(for: newest.message) && !sends.holdsLine(over: newest.message) ? id : nil
+            return hasLine && !sends.stoodIn(for: newest.message) ? id : nil
         }
         return ScrollView {
             // The side room is each row's own: around them all, a scroll to the foot lines the rows up with the screen's
@@ -253,8 +255,8 @@ struct ChatPage: View {
                 }
                 if page.isReadingLater { reading(true) }
                 // At the foot only while he is there: above, the dots coming and going would move what he reads (the
-                // head says who is typing).
-                let typer = showsTyping ? page.typing.first : nil
+                // head says who is typing). Nor over what he drafts or sends: each message of it would land above them.
+                let typer = showsTyping && !hasOwnAtFoot ? page.typing.first : nil
                 typing(typer, in: chat).padding(.horizontal, side).opensRoom(typer != nil, from: .bottom)
                 ChatPageSends(target: presentation.target, chat: chat)
                     .padding(.horizontal, side)
@@ -269,7 +271,7 @@ struct ChatPage: View {
             .motion(Motion.standard, value: page.showsHidden)
             .motion(Motion.turn, value: page.arrivals)
             .motion(Motion.turn, value: dated)
-            .motion(Motion.turn, value: sends.settledDrafts)
+            .motion(Motion.turn, value: sends.rested?.activeRef)
             .coordinateSpace(.named(ScrollPlace.content))
             .background { EnclosingScrollView(dismissesKeyboardOnDrag: true) { [place] in place.scroll = $0 } }
         }
@@ -292,13 +294,12 @@ struct ChatPage: View {
             leftAt = isAtNewest || page.hasLater ? nil : page.shown.last?.message.id
             if isAtNewest { place.clearAnchors() }
         }
-        .onChange(of: page.shown.last?.message.id) { previousLast, newLast in
-            // Grow the mounted window as live messages append at the foot while scrolled up, so the oldest
-            // mounted row at the top isn't evicted above the viewport.
-            guard !page.isAtNewest, let previousLast, let newLast, previousLast != newLast else { return }
-            let added = page.shownCount(after: previousLast)
-            if added > 0 { drawnCount += added }
+        .onChange(of: page.shown.isEmpty, initial: true) {
+            if drawnSince == nil { drawFrom(firstDrawn) }
         }
+        .task(id: page.shown.last?.message.id) { await narrowAtRest() }
+        // Someone types now: what he sent makes room for it.
+        .onChange(of: sends.rested != nil && !page.typing.isEmpty) { _, isTyped in if isTyped { sends.endRest() } }
         .onScrollPhaseChange { _, phase in
             place.phase = phase
             if Self.isHis(phase) {
@@ -368,7 +369,7 @@ struct ChatPage: View {
         .id(page.replacements)
         .onChange(of: page.replacements) {
             position = ScrollPosition(idType: MessageRef.self)
-            drawnCount = Self.initialWindow
+            drawFrom(max(0, page.shown.count - Self.initialWindow))
             place.hasScrolled = false
             place.frames = [:]
             place.clearAnchors()
@@ -500,12 +501,38 @@ struct ChatPage: View {
         showsTyping = page.isAtNewest
     }
 
-    /// The newest `drawnCount` messages sliced out of `page.days`, preserving day headers and exact item order.
+    /// The oldest message drawn, by its place in `page.shown`.
+    private var firstDrawn: Int {
+        let newest = max(0, page.shown.count - Self.initialWindow)
+        guard let drawnSince else { return newest }
+        return min(newest, page.shown.firstIndex { $0.message.at >= drawnSince } ?? newest)
+    }
+
+    private func drawFrom(_ place: Int) {
+        drawnSince = page.shown.indices.contains(place) ? page.shown[place].message.at : nil
+    }
+
+    /// Left open at its foot a chat never closes: long after its last message, what is far above goes, in no animation.
+    private func narrowAtRest() async {
+        do { try await Task.sleep(for: .seconds(5)) } catch { return }
+        guard page.isAtNewest, isAtFoot, place.phase == .idle, page.shown.count - firstDrawn > Self.widestAtRest
+        else { return }
+        drawFrom(page.shown.count - Self.initialWindow)
+    }
+
+    /// Something of his stands at the foot: a draft, or what he sends until its messages show.
+    private var hasOwnAtFoot: Bool {
+        let (sends, reply) = (messaging.sends(presentation.target), DraftReply(life: life, target: presentation.target))
+        return !sends.standing.isEmpty || !sends.activeDrafts.isEmpty || sends.rested != nil || reply.writing != nil
+            || !reply.openDrafts.isEmpty
+    }
+
+    /// The messages drawn, sliced out of `page.days`, preserving day headers and exact item order.
     private var visibleDays: [ChatDisplayDay] {
         let allDays = page.days
-        let total = page.shown.count
-        guard total > drawnCount else { return allDays }
-        var remaining = drawnCount
+        let first = firstDrawn
+        guard first > 0 else { return allDays }
+        var remaining = page.shown.count - first
         var slice: [ChatDisplayDay] = []
         for day in allDays.reversed() {
             if remaining <= 0 { break }
@@ -522,7 +549,7 @@ struct ChatPage: View {
     }
 
     private var visibleItemIDs: [MessageRef] {
-        Array(page.shown.suffix(drawnCount).map(\.message.id))
+        page.shown[firstDrawn...].map(\.message.id)
     }
 
     /// The page before the oldest held, by the thread's rule: only near the top, once he scrolled, never under his finger
@@ -530,11 +557,10 @@ struct ChatPage: View {
     private func readEarlierIfDue() {
         guard place.isNearTop, place.hasScrolled, place.phase != .interacting, !place.isWaitingForPrependLayout
         else { return }
-        if drawnCount < page.shown.count {
-            let next = min(page.shown.count, drawnCount + Self.windowStep)
+        if firstDrawn > 0 {
             Task {
                 await place.keep {
-                    drawnCount = next
+                    drawFrom(max(0, firstDrawn - Self.windowStep))
                 } order: {
                     visibleItemIDs
                 }
@@ -544,10 +570,8 @@ struct ChatPage: View {
         guard page.hasEarlier, !page.isReadingEarlier else { return }
         Task {
             await place.keep {
-                let beforeCount = page.shown.count
                 await page.readEarlier()
-                let added = max(0, page.shown.count - beforeCount)
-                if added > 0 { drawnCount += min(added, Self.windowStep) }
+                drawFrom(max(0, firstDrawn - Self.windowStep))
             } order: {
                 visibleItemIDs
             }
@@ -662,8 +686,7 @@ struct ChatPage: View {
     /// wash on it once the scroll has settled, held 1.5 s and faded (a cross-fade, so the same under Reduce Motion).
     private func land(on message: MessageRef) async {
         if let index = page.shown.firstIndex(where: { $0.message.id == message }) {
-            let needed = page.shown.count - index + 6
-            if needed > drawnCount { drawnCount = needed }
+            if index - 6 < firstDrawn { drawFrom(max(0, index - 6)) }
         }
         try? await Task.sleep(for: .milliseconds(80))
         isHeadedToFoot = false
@@ -731,16 +754,13 @@ private struct ConditionalPlaysInSight: ViewModifier {
     }
 }
 
-/// Attaches `.onScrollVisibilityChange` only to rows that actually need read-on-open or unseen-reaction tracking.
+/// Attaches `.onScrollVisibilityChange` only to rows that actually need read-on-open or unseen-reaction tracking. Behind
+/// the row, never around it: the newest row, no longer the newest, was made again, its picture with it.
 private struct ConditionalScrollVisibility: ViewModifier {
     let isActive: Bool
     let action: (Bool) -> Void
 
-    @ViewBuilder func body(content: Content) -> some View {
-        if isActive {
-            content.onScrollVisibilityChange(threshold: 0.5, action)
-        } else {
-            content
-        }
+    func body(content: Content) -> some View {
+        content.background { if isActive { Color.clear.onScrollVisibilityChange(threshold: 0.5, action) } }
     }
 }

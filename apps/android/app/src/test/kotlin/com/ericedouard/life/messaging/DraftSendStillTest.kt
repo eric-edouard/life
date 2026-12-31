@@ -29,7 +29,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /** Regression case `draft-send-moves-nothing`: a translated draft of three, sent after an hour of quiet, stands still from
- * his tap to its last message, each bubble with its translation. Real fonts: with stub ones "Send" is narrower than its spinner. */
+ * his tap on, each bubble with its translation. Real fonts: with stub ones "Send" is narrower than its spinner. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w412dp-h915dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -48,10 +48,11 @@ class DraftSendStillTest {
 
     private var landed by mutableStateOf(0)
     private var delivery by mutableStateOf<DraftDelivery>(DraftDelivery.NotSent)
+    private var status by mutableStateOf<String?>(null)
     private var bar by mutableStateOf<DraftBarState>(DraftBarState.Open())
 
     /** Where each bubble, Send and the foot's end stand. */
-    private fun places() = (words + english + "Send").map { rule.onNodeWithText(it, useUnmergedTree = true).getUnclippedBoundsInRoot() } +
+    private fun places(withSend: Boolean = true) = (words + english + listOfNotNull("Send".takeIf { withSend })).map { rule.onNodeWithText(it, useUnmergedTree = true).getUnclippedBoundsInRoot() } +
         rule.onNodeWithTag("foot").getUnclippedBoundsInRoot().run { copy(top = bottom) }
 
     @Test fun nothingMovesAsEachBubbleGoesAndLands() {
@@ -73,12 +74,12 @@ class DraftSendStillTest {
                     draft, note = null, after = sent.lastOrNull() ?: before, sentAtMs = tappedAt.toEpochMilli(), landed = landed,
                     delivery = delivery, zone = zone, translateInto = "en", formatting = emptyList(), pictures = pictures,
                 )
-                DraftControlRow(
+                RestingRow(status) { DraftControlRow(
                     ChatPageDraft("dec_a", "1", draft = draft, isRevisable = true), chat = null, answers = answers, barState = bar,
                     whyNotSend = null, isBusy = bar == DraftBarState.Sending, isSavingEdit = false, isEditing = false, isLifeOutOfReach = false,
                     canEdit = true, isHeld = bar != DraftBarState.Open(), heardAt = null, appName = "Instagram", openUrl = null,
                     onStop = {}, onDiscard = {}, onEdit = {}, onToggleChange = {}, onSend = { _, _ -> },
-                )
+                ) }
             }
         }
         val drafted = places()
@@ -94,6 +95,12 @@ class DraftSendStillTest {
         bar = DraftBarState.Done
         rule.waitForIdle()
         assertEquals("ticked", drafted, places())
+        // How far they went takes the buttons' place, and still nothing moves.
+        val last = drafted.last()
+        status = "Sent"
+        rule.waitForIdle()
+        rule.onNodeWithText("Sent", useUnmergedTree = true).assertExists()
+        assertEquals("rested", drafted.dropLast(2) + last, places(withSend = false))
     }
 
     /** On a person's page of several networks, his tap never sends through one he was not shown. */

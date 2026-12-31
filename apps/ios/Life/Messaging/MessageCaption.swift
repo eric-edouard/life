@@ -27,7 +27,10 @@ struct MessageCaption: View {
                     .accessibilityHint("Shows every version")
             }
             if openVersions != nil, status != nil { Text(verbatim: "·").accessibilityHidden(true) }
-            if let status { Text(status).contentTransition(.opacity).motion(Motion.standard, value: status) }
+            if let status {
+                Text(status).contentTransition(.opacity).motion(Motion.standard, value: status)
+                    .stands(as: "caption")
+            }
         }
         .font(.meta).foregroundStyle(Palette.muted)
         .padding(.horizontal, Metrics.Spacing.s).padding(.top, Metrics.Spacing.optical)
