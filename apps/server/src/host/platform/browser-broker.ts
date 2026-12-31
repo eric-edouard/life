@@ -147,7 +147,10 @@ export async function launchIsolatedBrowser(
       "--disable-sync",
       "--disable-background-networking",
       "--no-default-browser-check",
-      // Shaped like a phone: the owner sees it on one.
+      // Use the same narrow window for the headless checkout proof.
+      ...(options.hasWindow === true || options.localShop === true
+        ? ["--window-size=520,900"]
+        : []),
       ...(options.hasWindow === true
         ? [
             "--no-startup-window",
@@ -155,7 +158,6 @@ export async function launchIsolatedBrowser(
             // Without display ticks on a locked Mac, Chrome never reports frame visibility.
             "--disable-frame-rate-limit",
             "--disable-renderer-backgrounding",
-            "--window-size=520,900",
           ]
         : ["--headless=new", "about:blank"]),
     ];

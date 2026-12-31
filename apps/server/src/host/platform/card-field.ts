@@ -77,7 +77,10 @@ const FOCUSED = `(() => {
  * the browser alone can tell across sites. The others may be further down the page.
  * shortcut: a month and a year in two fields or lists are not found, he fills them; add when real shops show it matters.
  */
-const NAMED = (part: CardPart["part"]): string => `(async () => {
+const NAMED = (
+  part: CardPart["part"],
+  scroll = false
+): string => `(async () => {
   if (!isSecureContext || document.visibilityState !== "visible") return null;
   const inputs = (root) => [...root.querySelectorAll("*")].flatMap((at) =>
     [...(at.shadowRoot ? inputs(at.shadowRoot) : []), ...(at instanceof HTMLInputElement ? [at] : [])]);
@@ -85,6 +88,7 @@ const NAMED = (part: CardPart["part"]): string => `(async () => {
     (at.getAttribute("autocomplete") ?? "").toLowerCase().split(/\\s+/).includes("${TOKENS[part]}"));
   if (named.length !== 1) return null;
   const [field] = named;
+  if(${scroll})field.scrollIntoView({behavior:"instant",block:"center",inline:"center"});
   const { height, left, top: y, width } = field.getBoundingClientRect();
   const at = [left + width / 2, y + height / 2];
   const under = (root) => {
@@ -314,7 +318,11 @@ export const typeCard = async (
           send("Emulation.setFocusEmulationEnabled", { enabled: true }, id)
         )
       );
-      const numbers = await fieldsBy(send, worlds, NAMED("number"));
+      const numbers = await fieldsBy(
+        send,
+        worlds,
+        NAMED("number", checkout !== undefined)
+      );
       const [number] = numbers;
       // An origin "null" is no one's in particular.
       if (
@@ -378,7 +386,17 @@ export const typeCard = async (
             { enabled: false },
             id,
             2000
-          )
+          ).catch((error: unknown) => {
+            // Chrome discards the emulation with the session when a frame is replaced.
+            if (
+              !(
+                error instanceof Error &&
+                error.message ===
+                  "Emulation.setFocusEmulationEnabled: Session with given id not found."
+              )
+            )
+              throw error;
+          })
         )
       );
     }

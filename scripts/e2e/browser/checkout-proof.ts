@@ -53,7 +53,7 @@ export async function proveCheckout(
             : outcome === "paid"
               ? "<h1>Commande confirmée</h1><p>Order #0939</p>"
               : outcome === "bankCheck"
-                ? "<iframe src=http://127.0.0.1:PORT/bank></iframe>"
+                ? "<div style=height:150vh></div><iframe src=http://127.0.0.1:PORT/bank></iframe>"
                 : "<h1>Card refused</h1><p>Approve payment in your bank app</p><p>Order confirmed</p>";
     let forbidden = 0;
     let opened = 0;
@@ -381,6 +381,13 @@ export async function proveCheckout(
           } finally {
             await outsider.stop(true);
           }
+          // Fill card in his hands leaves an off-screen number alone, even when it could scroll there.
+          await inShop(
+            b,
+            'document.querySelector("iframe").style.cssText="position:absolute;top:200vh";scrollTo(0,0);true'
+          );
+          assert.deepEqual(await typeCard(b.send, [...parts], alive), []);
+          assert.equal(await inShop(b, "scrollY"), 0);
           for (const style of [
             "opacity:0",
             "opacity:0.5",

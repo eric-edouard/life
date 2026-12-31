@@ -4,7 +4,10 @@ import { readFileSync } from "node:fs";
 
 import * as work from "../../../apps/server/src/agent-service-reads/assignment-power";
 import { setSettings } from "../../../apps/server/src/core/settings";
-import { payByHisWord } from "../../../apps/server/src/host/acts/pay-by-his-word";
+import {
+  CheckoutChanged,
+  payByHisWord,
+} from "../../../apps/server/src/host/acts/pay-by-his-word";
 import { readOpenRequestForOwner } from "../../../apps/server/src/host/open-requests/open-requests";
 import { launchIsolatedBrowser } from "../../../apps/server/src/host/platform/browser-broker";
 import {
@@ -51,6 +54,11 @@ if (
   ["stripe", "headless", "single", "tapped", "durability"].includes(mode)
 ) {
   const cases = [
+    "covered",
+    "hidden",
+    "item",
+    "second",
+    "replaced",
     "failed",
     "disable",
     "change",
@@ -62,11 +70,12 @@ if (
   for (const scenario of mode === "durability" ? cases : [mode]) {
     test(`browser approval ${scenario}`, async () => {
       const real = mode !== "durability";
-      const amount = 1590 + cases.indexOf(scenario) + 1;
+      const amount = 1590 - cases.indexOf(scenario) - 1;
       const total = `15,${amount % 100} €`;
       let entered = 0;
       let clicks = 0;
       let inserts = 0;
+      let replaced = false;
       let browserId = "";
       const server = Bun.serve({
         hostname: "127.0.0.1",
@@ -76,7 +85,7 @@ if (
           if (path === "/click") clicks++;
           if (path === "/done")
             return new Response(
-              `<header><input type=search><button>Recherche</button></header><h1>Merci !</h1><p>Votre commande a bien été enregistrée.</p><li>Crayon bleu 1 × ${total}</li><p>Total TTC ${total}</p><button>Retour</button>`,
+              `<header><input type=search><button>Recherche</button></header><div style="height:150vh"></div><h1>Merci !</h1><p>Votre commande a bien été enregistrée.</p><li>Crayon bleu 1 × ${total}</li><p>Total TTC ${total}</p><button>Retour</button>`,
               { headers: { "content-type": "text/html; charset=utf-8" } }
             );
           if (path === "/entry") entered++;
@@ -85,12 +94,14 @@ if (
               ? `<input autocomplete=cc-number oninput="fetch('/entry')"><input autocomplete=cc-exp><input autocomplete=cc-csc oninput="parent.postMessage('done','*')">`
               : `<!doctype html><meta charset=utf-8><title>Test</title><style>.row{display:flex;gap:12px}</style>
  <details><summary>Récapitulatif ${total}</summary><ul><li>Crayon bleu 1 × ${total}</li></ul><p>Total TTC ${total}</p></details>
- <ul><li><a href="/product">Crayon</a><div>bleu</div><div>1 × ${total}</div><span>${total}</span></li></ul>
+ <ul style="max-height:90px;overflow:auto"><li id=item style="margin-top:240px"><a href="/product">Crayon</a><div>bleu</div><div>1 × ${total}</div><span>${total}</span></li>${scenario === "second" ? "<li style='margin-top:200px'>Papier 4,00 €</li>" : ""}</ul>
  ${["Articles", "Livraison", "Remise", "dont TVA", "Total TTC"].map((label, i) => `<div class=row><span>${label}</span><span>${[total, "2,00 €", "- 2,00 €", "2,65 €", total][i]}</span></div>`).join("")}
  <p>Livraison offerte dès 49 €</p>
- <button id=pay ${real || scenario === "never" || scenario === "slow" ? "disabled" : ""} onclick="if(complete()){fetch('/click');setTimeout(()=>location.href='/done',${real ? 5000 : 100})}">Payer ${total}</button>
+ <fieldset style="min-height:140vh"><legend>Livraison</legend><label>Adresse<input></label><label>Ville<input></label></fieldset>
  <div id=f0></div><div id=f1></div><div id=f2></div>
- ${real ? payment : `<iframe src="http://127.0.0.1:${server.port}/form"></iframe><script>window.ready=1;window.complete=()=>true;onmessage=()=>setTimeout(()=>{${scenario === "slow" ? "setTimeout(()=>pay.disabled=false,1200)" : scenario === "disable" ? "pay.disabled=true" : scenario === "change" ? "pay.textContent='Payer 90 €'" : scenario === "remove" ? "pay.remove()" : ""}},350)</script>`}`;
+ ${real ? payment : `<iframe src="http://127.0.0.1:${server.port}/form"></iframe><script>window.ready=1;window.complete=()=>true;onmessage=()=>setTimeout(()=>{${scenario === "slow" ? "setTimeout(()=>pay.disabled=false,1200)" : scenario === "disable" ? "pay.disabled=true" : scenario === "change" ? "pay.textContent='Payer 90 €'" : scenario === "remove" ? "pay.remove()" : scenario === "item" ? "item.querySelector('a').textContent='Papier'" : ""}},350)</script>`}
+ <div style="height:170vh"></div>
+ <div style="position:relative"><button id=pay ${real || scenario === "never" || scenario === "slow" ? "disabled" : ""} onclick="if(complete()){fetch('/click');setTimeout(()=>location.href='/done',${real ? 5000 : 100})}">Payer ${total}</button>${scenario === "covered" ? "<div style='position:absolute;inset:0;background:white'></div>" : ""}</div>`;
           return new Response(html, {
             headers: { "content-type": "text/html; charset=utf-8" },
           });
@@ -102,14 +113,6 @@ if (
           hasWindow: mode !== "headless" && mode !== "durability",
           localShop: true,
         });
-        if (mode === "headless" || mode === "durability") {
-          assert.ok(b.shopping);
-          await b.send(
-            "Emulation.setDeviceMetricsOverride",
-            { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false },
-            b.shopping.sessionId
-          );
-        }
         if (mode !== "headless" && mode !== "durability" && mode !== "tapped") {
           assert.ok(b.shopping);
           assert.partialDeepStrictEqual(
@@ -148,6 +151,24 @@ if (
                       )
                   );
                 }
+                // Replace the real cross-origin frame after Chrome confirms the last value, before focus cleanup.
+                if (
+                  scenario === "replaced" &&
+                  inserts === 3 &&
+                  method === "Runtime.callFunctionOn" &&
+                  String(params.functionDeclaration).includes("this.value")
+                ) {
+                  return b
+                    .send(method, params, session, ms)
+                    .then(async (result) => {
+                      await page.evaluate(
+                        "document.querySelector('iframe').replaceWith(document.createElement('iframe'))"
+                      );
+                      replaced = true;
+                      await Bun.sleep(100);
+                      return result;
+                    });
+                }
                 return b.send(method, params, session, ms);
               },
             }),
@@ -166,6 +187,14 @@ if (
         )
           await Bun.sleep(250);
         await Bun.sleep(1500);
+        if (mode === "headless" || mode === "durability") {
+          assert.equal(
+            await page.evaluate(
+              "outerWidth===520 && outerHeight===900 && innerWidth<=520 && innerHeight<=900 && document.body.scrollHeight>3*innerHeight"
+            ),
+            true
+          );
+        }
         if (mode === "tapped") {
           setSettings({ host: { screenOnPhone: true } });
           await runBrowserUse(
@@ -195,10 +224,24 @@ if (
 
         const row = /\[(\d+-\d+)\] listitem/u.exec(current.text)?.[1];
         assert.ok(row !== undefined);
-        const button = /\[(\d+-\d+)\] button: Payer/u.exec(current.text)?.[1];
+        let text = current.text;
+        for (let i = 0; i < 5; i++) {
+          if (text.includes("button: Payer")) break;
+          const from = /--from (\d+)$/u.exec(text)?.[1];
+          if (from === undefined) break;
+          const next = await runBrowserUse(
+            { id, kind: "look", from: Number(from) },
+            undefined,
+            undefined,
+            assignment
+          );
+          assert.ok("text" in next);
+          text = next.text;
+        }
+        const button = /\[(\d+-\d+)\] button: Payer/u.exec(text)?.[1];
         assert.ok(button !== undefined);
         const deadline = new Date(Date.now() + 300000).toISOString();
-        const need = await inspectPurchase(
+        const inspection = inspectPurchase(
           {
             kind: "purchase",
             browser: id,
@@ -213,6 +256,18 @@ if (
           },
           assignment,
           deadline
+        );
+        if (scenario === "covered" || scenario === "second") {
+          await assert.rejects(inspection, /verify the checkout/u);
+          assert.equal(inserts + clicks, 0);
+          return;
+        }
+        const need = await inspection;
+        assert.equal(
+          await page.evaluate(
+            "item.getBoundingClientRect().bottom<0 && pay.getBoundingClientRect().top<innerHeight"
+          ),
+          true
         );
         const { id: ref } = await submitOwnerRequest(
           "planner",
@@ -245,7 +300,11 @@ if (
         });
         const approve = () =>
           payByHisWord({ cardVersion, ref, parts: [...parts] });
-        if (scenario === "failed") {
+        if (scenario === "hidden") {
+          await page.evaluate("item.hidden=true");
+          await assert.rejects(approve(), CheckoutChanged);
+          assert.equal(inserts + clicks, 0);
+        } else if (scenario === "failed") {
           using flush = spyOn(attempts, "flushPurchase").mockImplementationOnce(
             () => {
               throw new Error("failed");
@@ -256,15 +315,20 @@ if (
           assert.equal(entered, 0);
           assert.equal(inserts, 0);
         } else {
-          const changed = ["disable", "change", "remove", "never"].includes(
-            scenario
-          );
+          const changed = [
+            "disable",
+            "change",
+            "remove",
+            "never",
+            "item",
+          ].includes(scenario);
           assert.deepEqual(await approve(), {
             outcome: changed ? "unknown" : "paid",
           });
           assert.equal(clicks, changed ? 0 : 1);
           if (!real) assert.equal(entered, 1);
           assert.equal(inserts, 3);
+          assert.equal(replaced, scenario === "replaced");
         }
         expect(power).toHaveBeenCalled();
       } finally {

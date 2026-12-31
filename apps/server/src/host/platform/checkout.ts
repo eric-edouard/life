@@ -68,6 +68,7 @@ const VISIBLE = String.raw`
 const shown=e=>e?.checkVisibility({checkOpacity:true,checkVisibilityCSS:true});
 const visible=e=>{
  if(!shown(e))return false;
+ e.scrollIntoView({behavior:"instant",block:"center",inline:"center"});
  const {x,y,width,height}=e.getBoundingClientRect();
  return width>1 && height>1 && e.contains(document.elementFromPoint(x+width/2,y+height/2));
 };
@@ -78,7 +79,7 @@ const amountsInText =
 const READ = String.raw`
  const at=p=>document.evaluate(p,document,null,XPathResult.FIRST_ORDERED_NODE_TYPE,null).singleNodeValue;
  const button=at(path),row=at(rowPath);
- if(!(button instanceof HTMLButtonElement) || !visible(button) || !visible(row) || row.contains(button) || row.querySelector("li,tr,[role=row],[role=listitem]"))return false;
+ if(!(button instanceof HTMLButtonElement) || !visible(row) || !visible(button) || row.contains(button) || row.querySelector("li,tr,[role=row],[role=listitem]"))return false;
  const price=/\p{Sc}|\d\s*[A-Z]{3}\b|\b[A-Z]{3}\s*\d/u;
  const clean=s=>s.replace(/\s+/gu," ").trim();
  const text=e=>clean(e.innerText);
@@ -109,7 +110,7 @@ const READ = String.raw`
  const amounts=page.split(/\n/).map(s=>s.trim()).filter(s=>price.test(s));
  return {address:location.href,document:performance.timeOrigin,button:text(button),amounts,orderLine,found};
 `;
-const frames = `const foreign=()=>[...document.querySelectorAll("iframe")].filter(f=>visible(f)&&f.src&&new URL(f.src,location.href).origin!==location.origin);`;
+const frames = `const foreign=()=>[...document.querySelectorAll("iframe")].filter(f=>f.src&&new URL(f.src,location.href).origin!==location.origin&&visible(f));`;
 const evidence = (
   need: Purchase,
   path: string,
@@ -130,7 +131,7 @@ const evidence = (
  ${
    click
      ? `if(button.matches(":disabled,[aria-disabled=true]") || button.closest("[inert]"))return "waiting";
- ${frames} globalThis.payButton=button;globalThis.beforePay=new Map(foreign().map(f=>[f,f.src]));button.click();`
+ ${frames} globalThis.payButton=button;globalThis.beforePay=new Map(foreign().map(f=>[f,f.src]));if(!visible(button))return false;button.click();`
      : ""
  }
  return true;`
@@ -278,7 +279,7 @@ export async function readReceipt(
     const failed=/(?:pending|awaiting|verification|outstanding|en attente|vérification|ausstehend|pendiente|in attesa|fail(?:ed|ure)?|refused|declined|unsuccessful|not confirmed|not successful|not processed|not paid|cancelled|error|refus[ée]|échou|échec|erreur|annulée?s?(?!\p{L})|pas été|fehlgeschlagen|abgelehnt|nicht bestätigt|rechazad|fallid|no se ha|rifiutat|fallit|non confermat)/iu;
     if(failed.test(text) || globalThis.payButton?.isConnected || [...document.querySelectorAll("button")].some(b=>b.innerText.trim()===${JSON.stringify(need.checkout.button)}))return "unknown";
     const paid=/(?:order (?:has been |is )?confirmed|payment (?:was |is )?successful|thank you for your order|commande (?:a (?:bien )?été |est )?(?:confirmée|enregistrée)|paiement réussi|bestellung (?:wurde )?bestätigt|zahlung erfolgreich|pedido confirmado|pago realizado|ordine confermato|pagamento riuscito)/iu;
-    return [...document.querySelectorAll("body *")].some(e=>e instanceof HTMLElement && visible(e) && [...e.childNodes].some(n=>n.nodeType===Node.TEXT_NODE && paid.test(n.textContent)))?"paid":"unknown";
+    return [...document.querySelectorAll("body *")].some(e=>e instanceof HTMLElement && [...e.childNodes].some(n=>n.nodeType===Node.TEXT_NODE && paid.test(n.textContent)) && visible(e))?"paid":"unknown";
   })()`
   );
   if (
