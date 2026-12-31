@@ -3,9 +3,11 @@ import Accessibility
 import AudioPipeline
 import FieldDictation
 import LifeThreadState
+import LifeTransport
 import LifeUI
 import ServerAPI
 import SwiftUI
+import UIKit
 
 struct Dictating: ViewModifier {
     let run: FieldDictationRun
@@ -27,6 +29,7 @@ struct Dictating: ViewModifier {
     @Environment(ThreadRequests.self) private var cards: ThreadRequests?
     @Environment(LifeThread.self) private var thread: LifeThread?
     @Environment(SyncStore.self) private var sync
+    @Environment(LifeStore.self) private var life: LifeStore?
 
     /// Only the active top-layer composer owns a shared `FieldDictationRun`, so a root composer hidden under a
     /// pushed Request/Matter/Profile page never duplicates configure/suspend/land side effects.
@@ -144,18 +147,20 @@ struct Dictating: ViewModifier {
         run.dictation.recoveryStore = recoveryTargetKey != nil ? .shared : nil
         run.dictation.recoveryTarget = recoveryTargetKey
         let client: ServerClient? = sync.client
+        let phone = AppleThenHost.Phone(locales: Self.spokenLocales)
+        // The speech models he may need come before he does, never on his mobile data.
+        if target == .composer, [.wifi, .wired].contains(sync.path.network) { Task { _ = await phone.prepare() } }
         let heard = AppleThenHost(
             host: client.map { client in
                 .init(client: client) { try DictationRecording.encodeOggOpus(pcm16kMono: $0) }
-            },
-            apple: { try await AppleSpeechDictation.live.hear(pcm16kMono: $0) })
+            }, phone: phone)
         let capture: Dictation.Begin = DictationCapture.run(
             sync: sync,
             recovery: recoveryTargetKey != nil
                 ? .init(store: .shared, target: { [weak run] in run?.dictation.recoveryTarget })
                 : nil,
             preflight: AppleThenHost.preflight(isPaired: client != nil) {
-                try await AppleSpeechDictation.live.checkAvailability()
+                try await AppleSpeechDictation.live.checkAvailability(locales: Self.spokenLocales())
             })
         run.dictation.configure(
             for: target,
@@ -180,5 +185,26 @@ struct Dictating: ViewModifier {
             },
             listenAhead: { await heard.listenAhead($0) },
             suspending: suspending)
+        run.dictation.settled = { [life] outcome in
+            Task {
+                let trace = await heard.trace
+                appEvent(
+                    "dictation.\(outcome.rawValue)",
+                    [
+                        "computer": trace.computer.rawValue, "languages": trace.languages.joined(separator: ","),
+                        "missing": trace.missing.joined(separator: ","), "phone": trace.phone.rawValue,
+                    ])
+                life?.reportDictationFailure(
+                    .dictationFailure(
+                        phone: trace.phone.rawValue, computer: trace.computer.rawValue, languages: trace.languages,
+                        missing: trace.missing, outcome: outcome.rawValue))
+            }
+        }
+    }
+
+    /// Read at each hearing: he can add a keyboard while the app is open.
+    @MainActor private static func spokenLocales() -> [Locale] {
+        AppleSpeechDictation.spokenLocales(
+            keyboards: UITextInputMode.activeInputModes.compactMap(\.primaryLanguage).filter { $0 != "emoji" })
     }
 }

@@ -54,7 +54,7 @@ internal struct AppleThenHostTests {
         _ apple: Result<AppleSpeechDictation.Heard, AppleDictationError>, _ host: AppleThenHost.Host?,
         audio: Data = voice, limits: AppleThenHost.Limits = .init()
     ) async throws -> Dictation.Written {
-        try await AppleThenHost(host: host, limits: limits) { _ in try apple.get() }.words(audio)
+        try await AppleThenHost(host: host, limits: limits, phone: .init(hear: { _ in try apple.get() })).words(audio)
     }
 
     @Test
@@ -122,9 +122,6 @@ internal struct AppleThenHostTests {
         #expect(try await said(.failure(failure), computer.host { .init(text: "สวัสดีครับ") }).text == "สวัสดีครับ")
         #expect(computer.finals == 1)
         await #expect(throws: failure) { try await said(.failure(failure), nil) }
-        // A computer with no local speech of its own leaves Apple's more precise reason.
-        let busy: ServerClient.ClientError = .server(status: 503, code: "identity_busy", message: "busy or off")
-        await #expect(throws: failure) { try await said(.failure(failure), Computer().host { throw busy }) }
     }
 
     private func problem(_ answer: @escaping @Sendable () async throws -> ComposerWords) async -> Dictation.Problem {
@@ -142,14 +139,22 @@ internal struct AppleThenHostTests {
             throw ServerClient.ClientError.server(
                 status: 502, code: "transcription_failed", message: "some of its words are missing")
         }
-        #expect(refused.line == "Couldn’t turn that into text. Try again.")
+        #expect(refused.line == "Your computer had a problem\nYour recording is saved.")
         #expect(refused.fix?.title == "Try again" && refused.hasSavedAudio)
+        for (code, expected) in [
+            ("identity_busy", Dictation.Problem.hostNotReady(Self.voice)), ("transcription_off", .hostOff(Self.voice)),
+        ] {
+            #expect(
+                await problem { throw ServerClient.ClientError.server(status: 503, code: code, message: "no") }
+                    == expected)
+        }
     }
 
     @Test
     internal func cancellationNeverReachesTheComputer() async {
         let computer: Computer = .init()
-        let heard: AppleThenHost = .init(host: computer.host { .init(text: "x") }) { _ in throw CancellationError() }
+        let heard: AppleThenHost = .init(
+            host: computer.host { .init(text: "x") }, phone: .init(hear: { _ in throw CancellationError() }))
         await #expect(throws: CancellationError.self) { try await heard.words(Self.voice) }
         #expect(computer.asked.isEmpty)
     }
@@ -161,10 +166,12 @@ internal struct AppleThenHostTests {
         let computer: Computer = .init()
         let stretches: Mutex<[Int]> = .init([])
         let next: Mutex<Heard> = .init(.init(text: "sure", words: words(0, 4, sure: 0.95)))
-        let heard: AppleThenHost = .init(host: computer.host { .init(text: "whole") }) { pcm in
-            stretches.withLock { $0.append(pcm.count) }
-            return next.withLock { $0 }
-        }
+        let heard: AppleThenHost = .init(
+            host: computer.host { .init(text: "whole") },
+            phone: .init(hear: { pcm in
+                stretches.withLock { $0.append(pcm.count) }
+                return next.withLock { $0 }
+            }))
         await heard.begin()
         await heard.listenAhead(pcm([(3, -20)]))
         #expect(stretches.withLock { $0.isEmpty }, "too short to judge")
@@ -190,10 +197,12 @@ internal struct AppleThenHostTests {
     @Test
     internal func anUnpairedPhoneHearsNothingAhead() async {
         let isHeard: Mutex<Bool> = .init(false)
-        let heard: AppleThenHost = .init(host: nil) { _ in
-            isHeard.withLock { $0 = true }
-            return Self.sure
-        }
+        let heard: AppleThenHost = .init(
+            host: nil,
+            phone: .init(hear: { _ in
+                isHeard.withLock { $0 = true }
+                return Self.sure
+            }))
         await heard.listenAhead(Self.voice)
         #expect(!isHeard.withLock { $0 })
     }
@@ -211,5 +220,53 @@ internal struct AppleThenHostTests {
             try await AppleThenHost.preflight(isPaired: false, check: check)()
         }
         #expect(called.withLock { $0 } == 1)
+    }
+
+    private func phone(
+        _ now: Result<Heard, AppleDictationError>, late: Heard?, missing: [String] = ["fr"]
+    ) -> AppleThenHost.Phone {
+        .init(hearOnceReady: { _, _, _ in late }, prepare: { missing }, hear: { _ in try now.get() })
+    }
+
+    /// A French dictation on a phone still fetching its speech model, its computer out of reach.
+    @Test
+    internal func aModelThatArrivesWritesItWithoutTheComputer() async throws {
+        for now: Result<Heard, AppleDictationError> in [.failure(.modelUnavailable), .success(Self.strong)] {
+            for host in [nil, Computer().host { throw URLError(.cannotConnectToHost) }, Computer().host(Self.never)] {
+                let heard: AppleThenHost = .init(host: host, phone: phone(now, late: Self.sure))
+                #expect(try await heard.words(Self.voice) == .init(text: Self.sure.text))
+            }
+        }
+    }
+
+    /// No model and no computer: sound-alikes never stand in for his words, and the recording is kept for a next try.
+    @Test
+    internal func soundAlikesOfAMissingLanguageNeverLand() async throws {
+        let alone: AppleThenHost = .init(host: nil, phone: phone(.success(Self.strong), late: nil))
+        let missing = await #expect(throws: AppleDictationError.self) { try await alone.words(Self.voice) }
+        #expect(Dictation.Problem.forFailure(missing!, audio: Self.voice) == .localUnavailable(Self.voice))
+        #expect(await alone.trace.phone == .modelMissing && alone.trace.computer == .notPaired)
+        #expect(await alone.trace.missing == ["fr"])
+
+        let away: AppleThenHost = .init(
+            host: Computer().host { throw URLError(.cannotConnectToHost) },
+            phone: phone(.success(Self.strong), late: nil))
+        let unreached = await #expect(throws: AppleThenHost.HostFailure.self) { try await away.words(Self.voice) }
+        #expect(Dictation.Problem.forFailure(unreached!, audio: Self.voice) == .notReached(Self.voice))
+        #expect(await away.trace.computer == .unreachable)
+    }
+
+    /// A phone missing one of his languages sends the recording from its first look, never waiting for a doubtful one.
+    @Test
+    internal func aMissingModelStartsTheComputerAtOnce() async throws {
+        let computer: Computer = .init()
+        let heard: AppleThenHost = .init(
+            host: computer.host { .init(text: "je voudrais réserver") },
+            phone: phone(.failure(.modelUnavailable), late: nil))
+        await heard.begin()
+        await heard.listenAhead(pcm([(2, -20)]))
+        #expect(computer.asked == [.init(bytes: 64_000, isPreview: true)])
+        #expect(try await heard.words(Self.voice) == .init(text: "je voudrais réserver", isFromHost: true))
+        #expect(await heard.trace.computer == .heard)
     }
 }

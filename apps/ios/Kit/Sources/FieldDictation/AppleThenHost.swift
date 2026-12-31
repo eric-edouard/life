@@ -6,7 +6,9 @@ import ServerAPI
 /// (`Doubt`), it failed, or it heard no word where someone speaks (the owner's rulings of 21 and 23 Dec 2026). The
 /// computer hears the whole recording as its own `transcriber` switch says (`POST /dictation/composer`), so a dictation that
 /// changes language is never stitched. While he speaks its last seconds are heard too, and the first doubtful ones start
-/// sending the recording, so the computer is nearly done when he stops. Never Apple's servers.
+/// sending the recording, so the computer is nearly done when he stops; a phone missing the speech model of one of his
+/// languages sends it from the start. While the computer is asked, the phone waits for that model too, and the first good
+/// words win. Never Apple's servers.
 public actor AppleThenHost {
     /// The host's refusal or failure when Apple has no words either, kept apart so the field says the host's own reason.
     public struct HostFailure: Error {
@@ -49,6 +51,8 @@ public actor AppleThenHost {
         public var shortestAskedBytes: Int = 32_000
         /// The last stretch heard while he speaks: four seconds.
         public var windowBytes: Int = 128_000
+        /// How long the phone's own missing speech model may take: with doubtful words in hand, then with none.
+        public var modelWait: (doubtful: Duration, wordless: Duration) = (.seconds(45), .seconds(90))
 
         public init() {
             // Defaults above.
@@ -57,19 +61,70 @@ public actor AppleThenHost {
 
     private static let log: Logger = .init(subsystem: "app.life", category: "dictation")
 
-    private let apple: @Sendable (Data) async throws -> AppleSpeechDictation.Heard
+    /// The phone's own hearing.
+    public struct Phone: Sendable {
+        internal let hear: @Sendable (Data) async throws -> AppleSpeechDictation.Heard
+        /// The same recording heard again once a model missing from those languages came, nil when none did.
+        internal let hearOnceReady: @Sendable (Data, [String], Duration) async throws -> AppleSpeechDictation.Heard?
+        /// Has every model fetched, and gives the languages still missing one.
+        public let prepare: @Sendable () async -> [String]
+
+        internal init(
+            hearOnceReady: @escaping @Sendable (Data, [String], Duration) async throws -> AppleSpeechDictation.Heard? =
+                { _, _, _ in nil },
+            prepare: @escaping @Sendable () async -> [String] = { [] },
+            hear: @escaping @Sendable (Data) async throws -> AppleSpeechDictation.Heard
+        ) {
+            (self.hear, self.hearOnceReady, self.prepare) = (hear, hearOnceReady, prepare)
+        }
+
+        /// Apple's speech in the languages `locales` names at each hearing.
+        public init(_ speech: AppleSpeechDictation = .live, locales: @escaping @Sendable () async -> [Locale]) {
+            self.init(
+                hearOnceReady: { pcm, heard, limit in
+                    try await speech.hearOnceReady(
+                        pcm16kMono: pcm, locales: await locales(), heardIn: heard, within: limit)
+                },
+                prepare: { await speech.prepare(locales: await locales()) },
+                hear: { try await speech.hear(pcm16kMono: $0, locales: await locales()) })
+        }
+    }
+
+    /// What each side made of the last recording, in fixed words: never what was said.
+    public struct Trace: Equatable, Sendable {
+        public enum Phone: String, Sendable {
+            case sure, doubtful, noWords = "no_words", modelMissing = "model_missing", unsupported, failed, unknown
+        }
+        public enum Computer: String, Sendable {
+            case notAsked = "not_asked", notPaired = "not_paired", heard, noWords = "no_words", unreachable
+            case timedOut = "timed_out", notReady = "not_ready", off, refused, failed
+        }
+
+        public var phone: Phone = .unknown
+        public var computer: Computer = .notAsked
+        /// The languages the phone heard it in.
+        public var languages: [String] = []
+        /// Those whose speech model wasn't on the phone.
+        public var missing: [String] = []
+
+        public init() {
+            // Nothing heard yet.
+        }
+    }
+
+    private let phone: Phone
     private let host: Host?
     private let limits: Limits
     /// The host is sent this recording as it grows, from the first doubtful stretch on.
     private var isSending = false
     private var hasAnswered = false
+    /// How far the stretches heard on the phone reach, nil before the first look.
+    private var heardAhead: Int?
+    public private(set) var trace: Trace = .init()
 
     /// `host` is nil when no computer is paired: Apple's own result or error stands.
-    public init(
-        host: Host?, limits: Limits = .init(),
-        apple: @escaping @Sendable (Data) async throws -> AppleSpeechDictation.Heard
-    ) {
-        (self.host, self.limits, self.apple) = (host, limits, apple)
+    public init(host: Host?, limits: Limits = .init(), phone: Phone) {
+        (self.host, self.limits, self.phone) = (host, limits, phone)
     }
 
     /// The check before the microphone opens: a phone language or device Apple can't hear still records when his paired
@@ -85,7 +140,7 @@ public actor AppleThenHost {
 
     /// A new recording starts.
     public func begin() async {
-        (isSending, hasAnswered) = (false, false)
+        (isSending, hasAnswered, heardAhead) = (false, false, nil)
         await host?.begin()
     }
 
@@ -94,8 +149,16 @@ public actor AppleThenHost {
     public func listenAhead(_ pcm: Data) async {
         guard let host else { return }
         if !isSending {
-            let window = Data(pcm.suffix(limits.windowBytes))
-            guard window.count == limits.windowBytes, await isDoubtful(window), !Task.isCancelled else { return }
+            if heardAhead == nil {
+                heardAhead = 0
+                // Which language he speaks isn't known yet, so one the phone can't hear is reason enough.
+                isSending = !(await phone.prepare().isEmpty)
+            }
+        }
+        if !isSending {
+            guard pcm.count >= (heardAhead ?? 0) + limits.windowBytes else { return }
+            heardAhead = pcm.count
+            guard await isDoubtful(Data(pcm.suffix(limits.windowBytes))), !Task.isCancelled else { return }
             isSending = true
         }
         do {
@@ -108,7 +171,7 @@ public actor AppleThenHost {
 
     private func isDoubtful(_ window: Data) async -> Bool {
         do {
-            return Doubt.of(try await apple(window), pcm16kMono: window) != .sure
+            return Doubt.of(try await phone.hear(window), pcm16kMono: window) != .sure
         } catch {
             return !(error is CancellationError)
         }
@@ -116,52 +179,124 @@ public actor AppleThenHost {
 
     /// The final words of one run's recording.
     public func words(_ pcm: Data) async throws -> Dictation.Written {
+        trace = .init()
+        if host == nil { trace.computer = .notPaired }
         let heard: AppleSpeechDictation.Heard
         do {
-            heard = try await apple(pcm)
+            heard = try await phone.hear(pcm)
         } catch let failure as AppleDictationError {
-            guard let host, !pcm.isEmpty else { throw failure }
-            return try await onlyHost(host, pcm, appleFailure: failure)
+            trace.phone =
+                switch failure {
+                case .modelUnavailable: .modelMissing
+                case .transcriptionFailed: .failed
+                case .unsupportedDevice, .unsupportedLanguage: .unsupported
+                }
+            guard !pcm.isEmpty else { throw failure }
+            return try await helped(pcm, heardIn: [], failure: failure)
         }
-        let isEmpty = heard.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        guard let host else {
-            return .init(text: heard.text, isUnsure: !isEmpty && Doubt.of(heard, pcm16kMono: pcm) != .sure)
-        }
-        if isEmpty {
+        trace.languages = heard.languages
+        guard !heard.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            trace.phone = .noWords
             guard pcm.count >= limits.shortestAskedBytes, Doubt.hasVoice(pcm) else { return .init(text: heard.text) }
-            return try await onlyHost(host, pcm, appleFailure: nil)
+            return try await helped(pcm, heardIn: heard.languages, failure: nil)
         }
         let doubt: Doubt = .of(heard, pcm16kMono: pcm)
+        trace.phone = doubt == .sure ? .sure : .doubtful
         guard doubt != .sure else { return .init(text: heard.text) }
-        do {
-            return try await answer(
-                host, pcm, within: doubt == .strong || hasAnswered ? limits.doubtfulWait : limits.mildWait)
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            Self.log.notice(
-                "dictation kept doubtful words of the phone: \(String(describing: error), privacy: .public)")
-            return .init(text: heard.text, isUnsure: true)
+        return try await helped(pcm, heardIn: heard.languages, doubtful: (heard.text, doubt))
+    }
+
+    private enum Help: Sendable {
+        case computer(Result<Dictation.Written, any Error>)
+        case phone(Dictation.Written?)
+    }
+
+    /// The computer's words, or the phone's own once a missing speech model came, whichever is good first; then the
+    /// best doubtful ones, marked; then why there are none.
+    private func helped(
+        _ pcm: Data, heardIn: [String], failure: AppleDictationError? = nil,
+        doubtful: (text: String, doubt: Doubt)? = nil
+    ) async throws -> Dictation.Written {
+        let hostWait: Duration =
+            switch doubtful?.doubt {
+            case nil: limits.hostWait
+            case .strong: limits.doubtfulWait
+            default: hasAnswered ? limits.doubtfulWait : limits.mildWait
+            }
+        trace.missing = await phone.prepare()
+        let modelWait: Duration = doubtful == nil ? limits.modelWait.wordless : limits.modelWait.doubtful
+        var kept: Dictation.Written? = doubtful.map { .init(text: $0.text, isUnsure: true) }
+        var hostError: (any Error)?
+        try await withThrowingTaskGroup(of: Help.self) { group in
+            if let host {
+                group.addTask {
+                    do { return .computer(.success(try await self.answer(host, pcm, within: hostWait))) } catch {
+                        return .computer(.failure(error))
+                    }
+                }
+            }
+            // Mild doubt is a word or two, not a language the phone lacks.
+            if doubtful?.doubt != .mild {
+                group.addTask { [phone] in
+                    do {
+                        guard let late = try await phone.hearOnceReady(pcm, heardIn, modelWait) else {
+                            return .phone(nil)
+                        }
+                        return .phone(.init(text: late.text, isUnsure: Doubt.of(late, pcm16kMono: pcm) != .sure))
+                    } catch is AppleDictationError {
+                        return .phone(nil)
+                    }
+                }
+            }
+            defer { group.cancelAll() }
+            for try await help in group {
+                switch help {
+                case .computer(.success(let written)):
+                    trace.computer = .heard
+                    kept = written
+                    return
+                case .computer(.failure(let error)):
+                    try Task.checkCancellation()
+                    note(error)
+                    hostError = error
+                case .phone(let written?):
+                    kept = written
+                    if !written.isUnsure { return }
+                case .phone(nil): break
+                }
+            }
+        }
+        try Task.checkCancellation()
+        var failure = failure
+        if doubtful?.doubt == .strong, kept?.text == doubtful?.text, !(hostError is NoWords), !trace.missing.isEmpty {
+            // Likely the sound-alikes of a language whose model is still on its way: his recording is worth more.
+            (kept, failure) = (nil, .modelUnavailable)
+            trace.phone = .modelMissing
+        }
+        if let kept { return kept }
+        switch hostError {
+        case nil:
+            if let failure { throw failure }
+            return .init(text: "")
+        case is NoWords: return .init(text: "", isFromHost: true)
+        case let error?: throw HostFailure(error)
         }
     }
 
-    /// Asks the host for words Apple has none of. A host that hears nothing locally (its speech service busy or off)
-    /// leaves Apple's own, more precise error standing.
-    private func onlyHost(
-        _ host: Host, _ pcm: Data, appleFailure: AppleDictationError?
-    ) async throws -> Dictation.Written {
-        do {
-            return try await answer(host, pcm, within: limits.hostWait)
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch is NoWords {
-            return .init(text: "", isFromHost: true)
-        } catch {
-            Self.log.notice("dictation host fallback failed: \(String(describing: error), privacy: .public)")
-            if let appleFailure, case ServerClient.ClientError.server(503, "identity_busy", _) = error {
-                throw appleFailure
-            }
-            throw HostFailure(error)
+    private func note(_ error: any Error) {
+        Self.log.notice("dictation got no words from the computer: \(String(describing: error), privacy: .public)")
+        switch error {
+        case is NoWords: trace.computer = .noWords
+        case ServerClient.ClientError.notPaired: trace.computer = .notPaired
+        case ServerClient.ClientError.server(let status, let code, _):
+            trace.computer =
+                switch code {
+                case "identity_busy": .notReady
+                case "transcription_off": .off
+                default: status < 500 ? .refused : .failed
+                }
+        case let error as URLError: trace.computer = error.code == .timedOut ? .timedOut : .unreachable
+        default: trace.computer = .failed
         }
     }
 

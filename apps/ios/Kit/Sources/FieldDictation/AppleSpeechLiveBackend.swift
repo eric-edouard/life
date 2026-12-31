@@ -1,6 +1,7 @@
 import AVFAudio
 import CoreMedia
 import Foundation
+import os
 #if !os(watchOS)
     import Speech
 #endif
@@ -45,6 +46,7 @@ import Foundation
 
         private static let pcmSampleRate: Double = 16_000
         private static let chunkFrames: Int = 16_000
+        private static let log: Logger = .init(subsystem: "app.life", category: "dictation")
 
         internal var isSpeechTranscriberAvailable: Bool { SpeechTranscriber.isAvailable }
 
@@ -169,18 +171,16 @@ import Foundation
                 @unknown default: break
                 }
             }
-            if installed.isEmpty {
-                guard let first: AppleSpeechDictation.Recognizer = missing.first else {
-                    throw SpeechTranscriber.isAvailable
-                        ? AppleDictationError.unsupportedLanguage : .unsupportedDevice
-                }
-                try await install(first)
-                installed = [missing.removeFirst()]
+            if installed.isEmpty, missing.isEmpty {
+                throw SpeechTranscriber.isAvailable ? AppleDictationError.unsupportedLanguage : .unsupportedDevice
             }
-            // One already on its way is left alone: this runs for every stretch heard while he speaks.
+            // One already on its way is left alone: this runs for every stretch heard while he speaks. In a task of its
+            // own: a dictation that ends never stops the download.
             for recognizer in missing where await !isDownloading(recognizer) {
-                Task(priority: .utility) {
-                    do { try await install(recognizer) } catch { /* the next hearing asks again */  }
+                Task {
+                    do { try await install(recognizer) } catch {
+                        Self.log.notice("speech model not here yet: \(String(describing: error), privacy: .public)")
+                    }
                 }
             }
             return installed
@@ -212,13 +212,8 @@ import Foundation
                     let request: AssetInstallationRequest = try await AssetInventory.assetInstallationRequest(
                         supporting: [Self.module(recognizer).raw])
                 else { return }
-                try await withTaskCancellationHandler {
-                    try await request.downloadAndInstall()
-                } onCancel: {
-                    request.progress.cancel()
-                }
+                try await request.downloadAndInstall()
             } catch {
-                if Task.isCancelled || error is CancellationError { throw CancellationError() }
                 throw Self.mapError(error, defaultTo: .modelUnavailable)
             }
         }

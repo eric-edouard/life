@@ -328,6 +328,16 @@ test("mismatched or absent LIFE_CLOUD_SPEECH_SCOPE never sends field dictation t
   expect(sends()).toHaveLength(0);
 });
 
+test("a computer with no speech service says it isn't set up, never that it is busy", async () => {
+  setSwitches(env.db, { transcriber: "local" });
+  const res = await dictate(
+    createApp(speechServices(mai, speech, env.db, NO_SPEECH_SERVICE)),
+    pendantOgg(5)
+  );
+  expect(res.status).toBe(503);
+  expect((await res.json()).error).toBe("transcription_off");
+});
+
 test("the same recording sent again, its answer lost to a stalled Mac: heard once, the same words twice", async () => {
   mai.respond = maiThai;
   const app = createApp(maiOnlyServices());

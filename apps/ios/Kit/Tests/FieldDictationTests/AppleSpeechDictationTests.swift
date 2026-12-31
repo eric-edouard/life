@@ -27,6 +27,10 @@ internal struct AppleSpeechDictationTests {
             state = Mutex(initial)
         }
 
+        internal func install(_ recognizer: AppleSpeechDictation.Recognizer) {
+            state.withLock { $0.notReady.removeAll { $0 == recognizer } }
+        }
+
         private static func language(_ locale: Locale) -> String { locale.language.languageCode?.identifier ?? "" }
 
         internal func speechTranscriberLocale(equivalentTo locale: Locale) async -> Locale? {
@@ -155,5 +159,40 @@ internal struct AppleSpeechDictationTests {
                 == "Hello, world. Second sentence.")
         #expect(AppleSpeechDictation.joinFinalParts(["  ", "Only one  "]) == "Only one")
         #expect(AppleSpeechDictation.joinFinalParts([]).isEmpty)
+    }
+
+    /// An English iPhone with a French keyboard: French is heard too, before the languages far down his list.
+    @Test
+    internal func hisKeyboardsLanguagesAreSpokenToo() {
+        let spoken: [Locale] = AppleSpeechDictation.spokenLocales(
+            preferred: Self.locales("en_US", "en_GB", "de_DE", "it_IT", "es_ES"), keyboards: ["en-US", "fr-FR"])
+        #expect(spoken.map(AppleSpeechDictation.language(of:)) == ["en", "de", "it", "fr", "es"])
+        #expect(AppleSpeechDictation.spokenLocales(preferred: Self.locales("en_US"), keyboards: ["fr-FR"]).count == 2)
+    }
+
+    /// The first dictation in a language never waits on Apple's download, and is heard once the model came.
+    @Test
+    internal func aRecordingIsHeardOnceItsModelCame() async throws {
+        let voice: Data = pcm([(6, -20)])
+        let french: AppleSpeechDictation.Recognizer = .speech(Locale(identifier: "fr_FR"))
+        let backend: StubBackend = .init {
+            $0.notReady = [french]
+            $0.heard = [.init(text: "Bonjour", words: words(0, 6, sure: 0.95))]
+        }
+        let speech: AppleSpeechDictation = .init(backend: backend, checkEvery: .milliseconds(5))
+        let list: [Locale] = Self.locales("fr_FR")
+        #expect(await speech.prepare(locales: list) == ["fr"])
+        await #expect(throws: AppleDictationError.modelUnavailable) {
+            try await speech.hear(pcm16kMono: voice, locales: list)
+        }
+        let none = try await speech.hearOnceReady(
+            pcm16kMono: voice, locales: list, heardIn: [], within: .milliseconds(20))
+        #expect(none == nil && backend.asked.isEmpty)
+
+        async let late = speech.hearOnceReady(pcm16kMono: voice, locales: list, heardIn: [], within: .seconds(30))
+        try await Task.sleep(for: .milliseconds(20))
+        backend.install(french)
+        #expect(try await late?.text == "Bonjour")
+        #expect(await speech.prepare(locales: list).isEmpty)
     }
 }

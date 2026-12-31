@@ -35,7 +35,6 @@ import com.ericedouard.life.messaging.ChatMarksChange
 import com.ericedouard.life.messaging.ChatTarget
 import com.ericedouard.life.messaging.changeHiddenInLife
 import com.ericedouard.life.connector.LifeAPI
-import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.files.ThreadFile
 import com.ericedouard.life.home.readNextCalendarEvent
 import com.ericedouard.life.matters.holdMatter
@@ -46,9 +45,9 @@ import com.ericedouard.life.thread.ThreadPage
 import com.ericedouard.life.dictation.Dictation
 import com.ericedouard.life.dictation.DictationCapture
 import com.ericedouard.life.dictation.DictationHost
-import com.ericedouard.life.dictation.DictationHostFailure
 import com.ericedouard.life.dictation.MediaCodecOpusEncoder
 import com.ericedouard.life.dictation.OnDeviceSpeech
+import com.ericedouard.life.dictation.PhoneThenComputer
 import com.ericedouard.life.evidence.EvidencePage
 import com.ericedouard.life.evidence.EvidenceReads
 import com.ericedouard.life.files.FileIntake
@@ -458,6 +457,11 @@ class App(application: Application) : AndroidViewModel(application) {
 
     /** App-wide dictation engine keeping capture alive across `Matter -> Thread` (`#5342`). */
     val dictationHost: DictationHost by lazy {
+        val speech = PhoneThenComputer(
+            languages = { OnDeviceSpeech.languages(getApplication()) },
+            hear = { pcm, language -> OnDeviceSpeech.hear(getApplication(), pcm, language) },
+            fetchModel = { OnDeviceSpeech.fetchModel(getApplication(), it) },
+        )
         val engine = Dictation(
             scope = viewModelScope,
             begin = { ended ->
@@ -466,22 +470,17 @@ class App(application: Application) : AndroidViewModel(application) {
                 store.dictationCapture.begin(target, ended, keepRecovery = dictationHost.dictation.keepsRecovery)
             },
             transcribe = { audio ->
-                val local = dictationHost.dictation.localPcm(audio)?.let {
-                    runCatching { OnDeviceSpeech.transcribePcm(getApplication(), it) }.getOrNull()
-                }
-                if (local != null && !local.isUnsure) return@Dictation local
-                val upload = store.composerUpload() ?: run {
-                    if (local != null) return@Dictation local
-                    throw DictationHostFailure(LifeError.NotPaired)
-                }
-                val ogg = if (DictationCapture.isOggAudio(audio)) audio else MediaCodecOpusEncoder.encode(audio)
-                try {
-                    val words = upload.words(ogg, isPreview = false)
-                    Dictation.Written(words.text, isUnsure = words.isUnsure, isFromHost = true)
-                } catch (e: Throwable) {
-                    if (local != null) return@Dictation local
-                    throw DictationHostFailure(e)
-                }
+                val upload = store.composerUpload()
+                speech.words(
+                    dictationHost.dictation.localPcm(audio),
+                    upload?.let {
+                        suspend {
+                            val ogg = if (DictationCapture.isOggAudio(audio)) audio else MediaCodecOpusEncoder.encode(audio)
+                            val words = it.words(ogg, isPreview = false)
+                            Dictation.Written(words.text, isUnsure = words.isUnsure, isFromHost = true)
+                        }
+                    },
+                )
             },
             isPermissionRefused = { store.dictationCapture.isPermissionRefused() },
             listenAhead = { ogg ->
@@ -489,7 +488,10 @@ class App(application: Application) : AndroidViewModel(application) {
             },
             recoveryStore = store.dictationRecovery,
             onCancel = { store.scope.launch { store.resetComposerUpload() } },
-        ).apply { configure(Dictation.Target.Composer, suspending = false) }
+        ).apply {
+            configure(Dictation.Target.Composer, suspending = false)
+            settled = { store.reportDictationFailure(speech.trace, it.code) }
+        }
         DictationHost(engine, store.scope) { store.resetComposerUpload() }
     }
 

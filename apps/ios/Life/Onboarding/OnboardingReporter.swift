@@ -141,6 +141,33 @@ extension LifeStore {
         }
     }
 
+    /// One failed dictation, or how a later try of it went: held until Life can be reached (`HeldReports`).
+    func reportDictationFailure(_ report: PhoneReport) {
+        guard let client = pairedClientID else { return }
+        HeldReports().add([.init(report)], for: client)
+        sendHeldReports()
+    }
+
+    /// After each read of his settings, and each new report. One Life refuses is dropped, one that never got there waits.
+    func sendHeldReports() {
+        guard let client = pairedClientID, errorPeriod.client == client else { return }
+        let held = HeldReports()
+        guard errorPeriod.since != nil else { return held.clear() }
+        guard !isOutOfReach else { return }
+        let reports = held.reports(for: client)
+        held.clear()
+        let (api, version) = (self.api, errorPeriod.version)
+        Task {
+            for (sent, report) in reports.enumerated() {
+                guard pairedClientID == client, errorPeriod.version == version else { return }
+                do { try await api.reportToDeveloper(report) } catch {
+                    guard pairedClientID == client, errorPeriod.version == version, isOutOfReach else { continue }
+                    return held.add(Array(reports[sent...]), for: client)
+                }
+            }
+        }
+    }
+
     func clearUiFailure(_ surface: String) {
         PhoneReport.FailureTracker.shared.clear(surface)
     }

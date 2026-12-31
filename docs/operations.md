@@ -686,6 +686,22 @@ GROUP BY platform, surface, prev_surface
 ORDER BY installs DESC, max_attempt DESC
 ```
 
+## Failed dictations
+
+Under Share error reports, a dictation that brought no words sends `dictation_failure`: `phone` and `computer` (why each
+wrote nothing), `languages` (heard in), `missing` (no speech model yet), `outcome` (`failed`, then
+`recovered_by_itself`, `recovered_by_retry` or `retry_failed`), `platform`, `phoneBuild` and the computer's `$app_version`.
+One from a phone out of reach arrives later, when its computer answers again.
+
+```sql
+SELECT properties.phone, properties.computer, properties.missing, properties.languages, properties.outcome,
+  properties.platform, properties.phoneBuild, count() AS events, uniq(distinct_id) AS installs, max(timestamp) AS last_seen
+FROM events
+WHERE event = 'dictation_failure' AND timestamp > now() - INTERVAL 7 DAY
+GROUP BY 1, 2, 3, 4, 5, 6, 7
+ORDER BY installs DESC, events DESC
+```
+
 ## Retention, dwell, frustration and feature adoption
 
 Under Share feature usage (`reporting.analytics`, independent random ID — never join with `diagnostics` or `setup`):

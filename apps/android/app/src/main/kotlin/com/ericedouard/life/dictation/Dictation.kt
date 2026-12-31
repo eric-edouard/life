@@ -1,6 +1,5 @@
 package com.ericedouard.life.dictation
 
-import java.net.SocketTimeoutException
 import java.util.UUID
 import kotlin.math.log10
 import kotlin.math.max
@@ -67,6 +66,8 @@ class Dictation(
     private val answerTimeoutMs: Long = ANSWER_TIMEOUT_MS,
     private val aheadEveryMs: Long = AHEAD_EVERY_MS,
     private val sampleEveryMs: Long = SAMPLE_EVERY_MS,
+    /** Between a saved recording's own tries: 5 s, then twice as long each time, a minute at most. */
+    private val retryWaitMs: (Int) -> Long = { attempt -> minOf(5_000L shl minOf(attempt, 4), 60_000L) },
 ) {
     enum class Phase { Rest, Starting, Listening, Writing }
     enum class Target { Composer, Field }
@@ -92,28 +93,23 @@ class Dictation(
 
     sealed class Problem {
         data object Busy : Problem()
-        data class HostFailed(val reason: String, val audio: ByteArray) : Problem() {
+        /** The recording is kept for another try. */
+        sealed class Saved(val audio: ByteArray) : Problem() {
             override fun equals(other: Any?): Boolean =
-                this === other || (other is HostFailed && reason == other.reason && audio.contentEquals(other.audio))
-            override fun hashCode(): Int = 31 * reason.hashCode() + audio.contentHashCode()
+                this === other || (other is Saved && javaClass == other.javaClass && audio.contentEquals(other.audio))
+            override fun hashCode(): Int = 31 * javaClass.hashCode() + audio.contentHashCode()
         }
-        data class LocalUnavailable(val audio: ByteArray) : Problem() {
-            override fun equals(other: Any?): Boolean =
-                this === other || (other is LocalUnavailable && audio.contentEquals(other.audio))
-            override fun hashCode(): Int = audio.contentHashCode()
-        }
-        data class NotReached(val audio: ByteArray) : Problem() {
-            override fun equals(other: Any?): Boolean =
-                this === other || (other is NotReached && audio.contentEquals(other.audio))
-            override fun hashCode(): Int = audio.contentHashCode()
-        }
+        class HostFailed(val reason: String, audio: ByteArray) : Saved(audio)
+        /** The computer answered that its speech service is starting or busy. */
+        class HostNotReady(audio: ByteArray) : Saved(audio)
+        /** The computer has no speech service at all. */
+        class HostOff(audio: ByteArray) : Saved(audio)
+        class LocalUnavailable(audio: ByteArray) : Saved(audio)
+        class NotReached(audio: ByteArray) : Saved(audio)
+        class NothingHeard(audio: ByteArray) : Saved(audio)
+        class NotWrittenRetry(audio: ByteArray) : Saved(audio)
         data object NotStarted : Problem()
         data object NotWritten : Problem()
-        data class NotWrittenRetry(val audio: ByteArray) : Problem() {
-            override fun equals(other: Any?): Boolean =
-                this === other || (other is NotWrittenRetry && audio.contentEquals(other.audio))
-            override fun hashCode(): Int = audio.contentHashCode()
-        }
         data object Refused : Problem()
         data object UnsupportedDevice : Problem()
         data object UnsupportedLanguage : Problem()
@@ -121,11 +117,14 @@ class Dictation(
 
         val line: String
             get() = when (this) {
-                is NotReached -> "Your computer did not answer."
-                is HostFailed -> "Your computer could not write it: ${reason.trimEnd('.')}."
-                is LocalUnavailable -> "On-device dictation isn’t ready. Check your connection and try again."
-                NotWritten -> "Not written. Please say it again."
-                is NotWrittenRetry -> "Error during transcription.\nYour audio is saved."
+                is NotReached -> "Can’t reach your computer\nYour recording is saved. Life keeps trying."
+                is HostNotReady -> "Your computer isn’t ready\nYour recording is saved. Life keeps trying."
+                is LocalUnavailable -> "Speech is downloading\nYour recording is saved. Life keeps trying."
+                is HostOff -> "Speech isn’t set up\nTurn it on in Life on your computer. Your recording is saved."
+                is HostFailed -> "Your computer had a problem\nYour recording is saved."
+                is NothingHeard -> "No words heard\nYour recording is saved."
+                is NotWrittenRetry -> "Not written yet\nYour recording is saved."
+                NotWritten -> "Nothing was recorded"
                 Refused -> "Life cannot use the microphone."
                 Busy -> "The microphone is busy. Try again after your call."
                 NotStarted -> "Dictation could not start. Try again."
@@ -136,14 +135,18 @@ class Dictation(
 
         val fixLabel: String?
             get() = when (this) {
-                is NotReached, is HostFailed, is LocalUnavailable, is NotWrittenRetry -> "Try again"
+                is Saved -> "Try again"
                 NotWritten -> "Speak again"
                 Refused -> "Open Settings"
                 Busy, NotStarted, UnsupportedDevice, UnsupportedLanguage, Unsure -> null
             }
 
         val hasSavedAudio: Boolean
-            get() = this is NotReached || this is HostFailed || this is LocalUnavailable || this is NotWrittenRetry
+            get() = this is Saved
+
+        /** It passes without him: a computer waking up, a speech model arriving. Life tries again by itself. */
+        internal val passesByItself: Boolean
+            get() = this is NotReached || this is HostNotReady || this is LocalUnavailable
 
         companion object {
             fun of(failure: DictationStartFailure): Problem = when (failure) {
@@ -157,7 +160,11 @@ class Dictation(
             fun forFailure(error: Throwable, audio: ByteArray): Problem = when (error) {
                 is DictationHostFailure -> {
                     val inner = error.underlying
-                    if (inner is DictationServerError && inner.code != "identity_busy" && inner.message.isNotBlank()) {
+                    if (inner is DictationServerError && inner.code == "identity_busy") {
+                        HostNotReady(audio)
+                    } else if (inner is DictationServerError && inner.code == "transcription_off") {
+                        HostOff(audio)
+                    } else if (inner is DictationServerError && inner.message.isNotBlank()) {
                         HostFailed(inner.message, audio)
                     } else if (DictationFailure.of(inner) == DictationFailure.NotReached) {
                         NotReached(audio)
@@ -167,7 +174,6 @@ class Dictation(
                 is LocalDictationError.UnsupportedLanguage -> UnsupportedLanguage
                 is LocalDictationError.ModelUnavailable -> LocalUnavailable(audio)
                 is LocalDictationError.TranscriptionFailed -> if (audio.isEmpty()) NotWritten else NotWrittenRetry(audio)
-                is TimeoutCancellationException, is SocketTimeoutException -> LocalUnavailable(audio)
                 else -> if (audio.isEmpty()) NotWritten else NotWrittenRetry(audio)
             }
         }
@@ -210,6 +216,17 @@ class Dictation(
     private var sampling: Job? = null
     private var listeningAhead: Job? = null
     private var writing: Job? = null
+    private var retrying: Job? = null
+
+    /** How a recording that failed once goes on, for his error reports. */
+    enum class Settled(val code: String) {
+        Failed("failed"),
+        RecoveredByItself("recovered_by_itself"),
+        RecoveredByRetry("recovered_by_retry"),
+        RetryFailed("retry_failed"),
+    }
+
+    var settled: ((Settled) -> Unit)? = null
 
     fun configure(target: Target, suspending: Boolean = true) {
         if (suspending) suspend(clearProblem = true)
@@ -227,6 +244,7 @@ class Dictation(
     fun start() {
         if (_state.value.phase != Phase.Rest) return
         recordingTarget = recoveryTarget
+        retrying?.cancel()
         val current = ++run
         val existingProblem = _state.value.problem
         priorSavedProblem = if (existingProblem?.hasSavedAudio == true) {
@@ -482,15 +500,13 @@ class Dictation(
             return
         }
         val savedAudio = when (val p = _state.value.problem) {
-            is Problem.NotReached -> p.audio
-            is Problem.HostFailed -> p.audio
-            is Problem.LocalUnavailable -> p.audio
-            is Problem.NotWrittenRetry -> p.audio
+            is Problem.Saved -> p.audio
             Problem.NotWritten -> { start(); return }
             Problem.Refused -> { openSettings(); return }
             else -> return
         }
         if (_state.value.phase != Phase.Rest) return
+        retrying?.cancel()
         priorSavedProblem = null
         recordingTarget = problemTarget
         val current = ++run
@@ -531,11 +547,51 @@ class Dictation(
             land(written, audio, isRetry)
         } catch (_: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
-            if (run == current) fail(Problem.LocalUnavailable(audio))
+            if (run == current) fail(Problem.NotWrittenRetry(audio))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
             if (run == current) fail(Problem.forFailure(e, audio))
+        }
+        if (run != current) return
+        if (_state.value.problem is Problem.Saved) {
+            settled?.invoke(if (isRetry) Settled.RetryFailed else Settled.Failed)
+        } else if (isRetry) {
+            settled?.invoke(Settled.RecoveredByRetry)
+        }
+    }
+
+    /**
+     * While his line says Life keeps trying, it does: the same recording goes again, less and less often, and its words
+     * land without a Send. Leaving the field, a new recording, Try again or Discard ends it.
+     */
+    private fun keepTrying(problem: Problem.Saved, current: Int) {
+        fun isStillTrying() = run == current && _state.value.phase == Phase.Rest && _state.value.problem === problem
+        retrying = scope.launch {
+            var attempt = 0
+            while (true) {
+                delay(retryWaitMs(attempt++))
+                if (!isStillTrying()) return@launch
+                try {
+                    val written = withTimeout(answerTimeoutMs) { transcribe(problem.audio) }
+                    if (!isStillTrying()) return@launch
+                    recordingTarget = problemTarget
+                    land(written, problem.audio, isRetry = true)
+                    if (_state.value.problem !is Problem.Saved) settled?.invoke(Settled.RecoveredByItself)
+                    return@launch
+                } catch (_: TimeoutCancellationException) {
+                    currentCoroutineContext().ensureActive()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    if (!isStillTrying()) return@launch
+                    val next = Problem.forFailure(e, problem.audio)
+                    if (!next.passesByItself) {
+                        fail(next)
+                        return@launch
+                    }
+                }
+            }
         }
     }
 
@@ -547,7 +603,7 @@ class Dictation(
                 _state.update { it.copy(phase = Phase.Rest, isSending = false, activeRecoveryId = null) }
                 return
             }
-            fail(if (audio.isEmpty()) Problem.NotWritten else Problem.NotWrittenRetry(audio))
+            fail(if (audio.isEmpty()) Problem.NotWritten else Problem.NothingHeard(audio))
             return
         }
         val armed = _state.value.isSending && !written.isUnsure
@@ -582,6 +638,7 @@ class Dictation(
             problemTarget = null
         }
         _state.update { it.copy(phase = Phase.Rest, problem = problem, isSending = false) }
+        if (problem is Problem.Saved && problem.passesByItself) keepTrying(problem, run)
     }
 
     internal fun localPcm(audio: ByteArray): ByteArray? {
@@ -633,6 +690,8 @@ class Dictation(
     private fun stopTasks(cancelStarting: Boolean = true) {
         listeningAhead?.cancel()
         listeningAhead = null
+        retrying?.cancel()
+        retrying = null
         if (_state.value.phase == Phase.Rest) return
         run++
         sampling?.cancel()

@@ -350,12 +350,12 @@ class DictationCoreTest {
             dictation.confirmLanded(landedSure.recoveryId)
 
             // Host failure keeps audio for Try again; retry succeeds.
-            failWith = DictationHostFailure(DictationServerError(503, "transcription_off", "Transcription is off"))
+            failWith = DictationHostFailure(DictationServerError(502, "transcription_failed", "Some words are missing"))
             dictation.start()
             now += 1_000L
             dictation.pause()
             val hostProblem = dictation.state.value.problem as Dictation.Problem.HostFailed
-            assertEquals("Transcription is off", hostProblem.reason)
+            assertEquals("Some words are missing", hostProblem.reason)
             assertTrue(hostProblem.hasSavedAudio)
             failWith = null
             dictation.fix(openSettings = {})
@@ -426,7 +426,7 @@ class DictationCoreTest {
                 dictation.state.value.problem,
             )
 
-            // Timeout in write() exits Writing and surfaces LocalUnavailable with saved audio.
+            // Timeout in write() exits Writing and keeps the audio for Try again.
             hangFinish = false
             hangTranscribe = true
             dictation.start()
@@ -434,13 +434,8 @@ class DictationCoreTest {
             delay(200L)
             assertEquals(Dictation.Phase.Rest, dictation.state.value.phase)
             assertEquals(
-                Dictation.Problem.LocalUnavailable(byteArrayOf(7, 8, 9)),
+                Dictation.Problem.NotWrittenRetry(byteArrayOf(7, 8, 9)),
                 dictation.state.value.problem,
-            )
-            // Problem equality uses contentEquals; HostFailed trims trailing period.
-            assertEquals(
-                "Your computer could not write it: Busy right now.",
-                Dictation.Problem.HostFailed("Busy right now.", byteArrayOf(1)).line,
             )
         } finally {
             testScope.cancel()

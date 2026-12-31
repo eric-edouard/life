@@ -21,6 +21,8 @@ import Foundation
         public struct Heard: Equatable, Sendable {
             public let text: String
             public let words: [Word]
+            /// The languages it was heard in, by code ("fr"): never what was said.
+            public var languages: [String] = []
             public var confidence: Double? {
                 words.isEmpty ? nil : words.reduce(0) { $0 + $1.confidence } / Double(words.count)
             }
@@ -36,6 +38,12 @@ import Foundation
             case speech(Locale)
 
             fileprivate var isSpeech: Bool { if case .speech = self { true } else { false } }
+
+            internal var language: String {
+                switch self {
+                case .dictation(let locale), .speech(let locale): AppleSpeechDictation.language(of: locale)
+                }
+            }
         }
 
         internal protocol Backend: Sendable {
@@ -43,8 +51,8 @@ import Foundation
             func speechTranscriberLocale(equivalentTo locale: Locale) async -> Locale?
             func dictationTranscriberLocale(equivalentTo locale: Locale) async -> Locale?
             func hasAnyDictationLocale() async -> Bool
-            /// Those of `recognizers` whose models are on the phone. The others' are fetched meanwhile, for next time;
-            /// with none there, the first is waited for.
+            /// Those of `recognizers` whose models are on the phone, never waiting. The others' are fetched meanwhile, and
+            /// nothing a dictation does stops that.
             func ready(_ recognizers: [Recognizer]) async throws -> [Recognizer]
             /// What each hears in the same recording, in the same order.
             func hear(pcm16kMono: Data, with recognizers: [Recognizer]) async throws -> [Heard]
@@ -53,7 +61,9 @@ import Foundation
         public static let live: Self = .init(backend: AppleSpeechLiveBackend())
 
         /// Each language more costs about 0.1 s and a model on the phone.
-        private static let mostLanguages: Int = 3
+        private static let mostLanguages: Int = 4
+        /// How many of the iPhone's list come before his keyboards'.
+        private static let listedFirst: Int = 3
 
         /// The iPhone's languages, his first one first (`Locale.preferredLanguages` avoids `CFBundleDevelopmentRegion`
         /// forcing English on non-English phones).
@@ -61,10 +71,28 @@ import Foundation
             Locale.preferredLanguages.isEmpty ? [.current] : Locale.preferredLanguages.map(Locale.init(identifier:))
         }
 
-        private let backend: any Backend
+        /// The languages he may speak: the first three of the iPhone's list, then his keyboards', since someone with an
+        /// English iPhone and a French keyboard writes French.
+        public static func spokenLocales(
+            preferred: [Locale] = Self.preferredLocales, keyboards: [String]
+        ) -> [Locale] {
+            var languages: Set<String> = []
+            let listed: [Locale] = preferred.filter { languages.insert(language(of: $0)).inserted }
+            let typed: [Locale] = keyboards.map(Locale.init(identifier:)).filter {
+                languages.insert(language(of: $0)).inserted
+            }
+            return Array(listed.prefix(listedFirst)) + typed + Array(listed.dropFirst(listedFirst))
+        }
 
-        internal init(backend: any Backend) {
-            self.backend = backend
+        public static func language(of locale: Locale) -> String {
+            locale.language.languageCode?.identifier ?? locale.identifier
+        }
+
+        private let backend: any Backend
+        private let checkEvery: Duration
+
+        internal init(backend: any Backend, checkEvery: Duration = .seconds(1)) {
+            (self.backend, self.checkEvery) = (backend, checkEvery)
         }
 
         /// Joins Apple Speech final segments while preserving Apple's inter-segment spacing across Latin and CJK
@@ -79,6 +107,48 @@ import Foundation
             _ = try await recognizers(for: locales)
         }
 
+        /// Has the models of `locales` fetched before he needs them, and gives the languages still missing one ("und"
+        /// when Apple hears none of them here).
+        @discardableResult
+        public func prepare(locales: [Locale]) async -> [String] {
+            do {
+                let chosen: [Recognizer] = try await recognizers(for: locales)
+                let ready: [Recognizer] = try await backend.ready(chosen)
+                return chosen.filter { !ready.contains($0) }.map(\.language)
+            } catch {
+                return ["und"]  // nothing to fetch: the next dictation says why
+            }
+        }
+
+        /// Hears it again each time a model missing from `heard` arrives, until Apple's words are good or `limit` is
+        /// over: the best of them, nil when none was missing or none came.
+        public func hearOnceReady(
+            pcm16kMono: Data, locales: [Locale], heardIn heard: [String], within limit: Duration
+        ) async throws -> Heard? {
+            let chosen: [Recognizer] = try await recognizers(for: locales)
+            var ready: Int = heard.count
+            var best: Heard?
+            let deadline: ContinuousClock.Instant = .now + limit
+            while ready < chosen.count {
+                let now: Int = try await backend.ready(chosen).count
+                if now > ready {
+                    ready = now
+                    do {
+                        let again: Heard = try await hear(pcm16kMono: pcm16kMono, locales: locales)
+                        if !again.text.isEmpty {
+                            best = again
+                            if Doubt.of(again, pcm16kMono: pcm16kMono) != .strong { break }
+                        }
+                    } catch is AppleDictationError {
+                        // Another model may still come.
+                    }
+                }
+                guard ready < chosen.count, ContinuousClock.now < deadline else { break }
+                try await Task.sleep(for: checkEvery)
+            }
+            return best
+        }
+
         /// Hears a finished 16 kHz mono little-endian Int16 PCM buffer in each of `locales` and returns the words of
         /// the language Apple is surest of.
         public func hear(pcm16kMono: Data, locales: [Locale] = Self.preferredLocales) async throws -> Heard {
@@ -86,6 +156,7 @@ import Foundation
             let chosen: [Recognizer] = try await recognizers(for: locales)
             guard pcm16kMono.count >= MemoryLayout<Int16>.size else { return Heard(text: "", words: []) }
             let ready: [Recognizer] = try await backend.ready(chosen)
+            guard !ready.isEmpty else { throw AppleDictationError.modelUnavailable }
             // The better recognizer first: beside it the other one makes every language take many times
             // longer, so it hears only what the first is unsure of.
             var best: Heard = .init(text: "", words: [])
@@ -102,6 +173,7 @@ import Foundation
                 }
                 if Doubt.of(best, pcm16kMono: pcm16kMono) == .sure { break }
             }
+            best.languages = ready.map(\.language)
             return best
         }
 
@@ -110,7 +182,7 @@ import Foundation
             var languages: Set<String> = []
             var found: [Recognizer] = []
             for locale in locales where found.count < Self.mostLanguages {
-                let language: String = locale.language.languageCode?.identifier ?? locale.identifier
+                let language: String = Self.language(of: locale)
                 guard !languages.contains(language) else { continue }
                 if backend.isSpeechTranscriberAvailable,
                     let resolved: Locale = await backend.speechTranscriberLocale(equivalentTo: locale)
