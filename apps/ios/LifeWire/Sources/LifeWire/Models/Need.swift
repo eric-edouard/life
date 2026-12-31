@@ -83,7 +83,7 @@ extension RequestForOwner {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             kind = (try? c.decode(Kind.self, forKey: .kind)) ?? .unknown
             line = try c.decode(String.self, forKey: .line)
-            purchase = kind == .purchase ? try? Purchase(from: decoder) : nil
+            do { purchase = kind == .purchase ? try Purchase(from: decoder) : nil } catch { purchase = nil }
             bank = try? c.decodeIfPresent(String.self, forKey: .bank)
             number = try? c.decodeIfPresent(String.self, forKey: .number)
             holder = try? c.decodeIfPresent(String.self, forKey: .holder)

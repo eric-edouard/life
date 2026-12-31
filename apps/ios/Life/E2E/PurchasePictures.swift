@@ -4,6 +4,7 @@
     import LifeWire
     import MacLink
     import SwiftUI
+    import Wire
 
     /// A rendering test of the actual page, isolated from pairing, the Keychain and the network.
     @MainActor enum PurchasePictures {
@@ -27,7 +28,7 @@
                     "earlierTotal":\(more || name == "same" ? "\"€24.50\"" : "null"),"button":"Pay","address":"https://harbour.example",
                     "amounts":[],"orderLine":"Winter Concert","picture":""}}
                     """
-                let order = try JSONDecoder().decode(Purchase.self, from: Data(json.utf8))
+                let order = try JSONDecoder.wire.decode(Purchase.self, from: Data(json.utf8))
                 let page = PurchasePage(
                     order: order, result: result, open: name != "expired", isPhone: name != "mac",
                     busy: name == "paying", blocked: false, waiting: false, canDecline: true,

@@ -73,21 +73,27 @@ struct PurchaseCard: View {
             reload()
         }
         .onDisappear { isOpen = false }
-        .task(id: phase == .active && result == .bankCheck) {
-            guard result == .bankCheck, phase == .active else { return }
-            while !Task.isCancelled {
-                do { try await Task.sleep(for: .seconds(5)) } catch { return }
-                guard isOpen, paired == pairing() else { return }
-                await refresh()
-            }
-        }
+        .task(id: phase == .active && result == .bankCheck) { await waitForBank() }
         .onChange(of: vault.additions()) { reload() }
         .onChange(of: phase) { if phase == .active { reload() } }
-        .task(id: card.deadline) {
-            guard let deadline = card.deadline, deadline > vault.now() else { return }
-            try? await Task.sleep(for: .seconds(deadline.timeIntervalSince(vault.now())))
-            if !Task.isCancelled { expired = true }
+        .task(id: card.deadline) { await watchDeadline() }
+    }
+
+    private func waitForBank() async {
+        guard result == .bankCheck, phase == .active else { return }
+        let interval = Duration.seconds(5)
+        while !Task.isCancelled {
+            do { try await Task.sleep(for: interval) } catch { return }
+            guard isOpen, paired == pairing() else { return }
+            await refresh()
         }
+    }
+
+    private func watchDeadline() async {
+        guard let deadline = card.deadline, deadline > vault.now() else { return }
+        let remaining = Duration.seconds(deadline.timeIntervalSince(vault.now()))
+        do { try await Task.sleep(for: remaining) } catch { return }
+        if !Task.isCancelled { expired = true }
     }
 
     private func reload() {

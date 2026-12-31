@@ -2,6 +2,7 @@ import Foundation
 import LifeWire
 import MacLink
 import Observation
+import Wire
 
 /// Transient body for one authenticated tap. Never an AnswerRequest.
 public struct PurchaseApproval: Encodable, Sendable, CustomStringConvertible {
@@ -18,7 +19,8 @@ public struct PurchaseApproval: Encodable, Sendable, CustomStringConvertible {
             case 400, 403, 409: return .refused
             case 412: return .changed
             case 200:
-                guard let result = try? JSONDecoder().decode(Purchase.Result.self, from: data) else { return .unknown }
+                let result: Purchase.Result
+                do { result = try JSONDecoder.wire.decode(Purchase.Result.self, from: data) } catch { return .unknown }
                 switch result.outcome {
                 case .paid: return .paid
                 case .bankCheck: return .bankCheck
@@ -76,8 +78,12 @@ extension MCPClient {
         }
         steps[key] = .paying
         defaults.set(PurchaseApproval.Outcome.unknown.rawValue, forKey: key)
-        let result =
-            (try? await post(.init(ref: card.ref, cardVersion: card.cardVersion, parts: payment.parts))) ?? .unknown
+        let result: PurchaseApproval.Outcome
+        do {
+            result = try await post(.init(ref: card.ref, cardVersion: card.cardVersion, parts: payment.parts))
+        } catch {
+            result = .unknown
+        }
         defaults.set(result.rawValue, forKey: key)
         steps[key] = .finished(result)
     }

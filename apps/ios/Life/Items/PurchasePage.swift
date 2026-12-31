@@ -146,7 +146,7 @@ struct PurchasePage: View {
                 if empty {
                     Button("Type it") { act(.type) }
                 } else {
-                    Button("Later") { act(.later) }
+                    Button(UICopy.later) { act(.later) }
                 }
                 if canDecline {
                     Button("Drop it") { act(.decline) }
