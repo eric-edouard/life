@@ -1273,6 +1273,63 @@ describe("hey-life-verified: comparing voices while he still talks", () => {
     }
   });
 
+  // Regression (30 Dec 2026): none of 516 checks was ever dropped, and a long ask's piled up to 24 s each.
+  it("drops a check for one of more of the same ask, never for less of it or another ask", async () => {
+    const { at, env, speech } = world();
+    try {
+      let release = () => {};
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      speech.meanwhile = () => held;
+      const checked = async (from: number, seconds: number) => {
+        const { blocks } = speech;
+        const answer = hearVerifiedHeyLife(
+          at,
+          pendantOgg(20),
+          [from, from + seconds * 1000],
+          undefined,
+          () => voices("him and clara")
+        );
+        while (speech.blocks === blocks) {
+          await Bun.sleep(5);
+        }
+        return { answer };
+      };
+      const other = await checked(FROM + 8, 20);
+      const older = await checked(FROM + 9, 18);
+      const newest = await checked(FROM + 9, 20);
+      // Answered while the service still holds the others.
+      expect(await older.answer).toMatchObject({
+        error: "identity_unavailable",
+      });
+      const late = await checked(FROM + 9, 19);
+      speech.cut = (range) => ({
+        durationSeconds: range[1] - range[0],
+        embedding: HIS,
+      });
+      release();
+      for (const { answer } of [other, newest, late]) {
+        expect(await answer).toEqual({
+          text: "Hey Life, add oat milk and the bread",
+        });
+      }
+      const logged = env.db.$client
+        .query<{ dropped: number | null }, []>(
+          "select fields ->> 'dropped' as dropped from events where name = 'hey_life.verified' order by rowid"
+        )
+        .all();
+      expect(logged.map(({ dropped }) => dropped)).toEqual([
+        1,
+        null,
+        null,
+        null,
+      ]);
+    } finally {
+      await speech.server.stop(true);
+    }
+  });
+
   it("says a failed or busy early run, stops there, and leaves the check as it was", async () => {
     const { at, check, env, speech } = world();
     const prepared = () =>

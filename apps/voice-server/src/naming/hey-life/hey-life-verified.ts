@@ -532,21 +532,44 @@ export async function prepareVerifiedHeyLife(
   }
 }
 
+/** The check under way of each ask, by its `from`. */
+const underWay = new Map<number, { dropped: AbortController; to: number }>();
+
 /**
  * His words from the pendant's `from`..`to` (epoch ms), heard and checked on this computer alone, at interactive
  * priority; never MAI. `{ text }` only when verified as his. Quiet ranges are checked again before any voice
  * leaves for the identity service (`quietIn`). Logs carry counts, a reason and times, never words.
+ *
+ * A check of more of the same ask drops the one before it: the phone checks at each short pause and waits for its newest
+ * alone, but its hang-up doesn't cross the Mac link once the audio is sent.
  */
 export async function hearVerifiedHeyLife(
-  ...check: Parameters<typeof checkVerifiedHeyLife>
+  ...[at, bytes, span, signal, ...rest]: Parameters<typeof checkVerifiedHeyLife>
 ): ReturnType<typeof checkVerifiedHeyLife> {
+  const [from, to] = span;
   finalChecks += 1;
   // Whatever is still being compared early is left: this check compares what it needs itself.
   early?.abort();
+  const running = { dropped: new AbortController(), to };
+  const before = underWay.get(from);
+  // One that arrives late, with less of the ask, drops nothing.
+  if (!before || before.to < to) {
+    before?.dropped.abort();
+    underWay.set(from, running);
+  }
   try {
-    return await checkVerifiedHeyLife(...check);
+    return await checkVerifiedHeyLife(
+      at,
+      bytes,
+      span,
+      AbortSignal.any([running.dropped.signal, ...(signal ? [signal] : [])]),
+      ...rest
+    );
   } finally {
     finalChecks -= 1;
+    if (underWay.get(from) === running) {
+      underWay.delete(from);
+    }
   }
 }
 
@@ -627,7 +650,9 @@ async function checkVerifiedHeyLife(
           }
         : "why" in answer
           ? { verified: false, why: answer.why }
-          : { error: answer.error, verified: false }),
+          : signal?.aborted
+            ? { dropped: true, verified: false }
+            : { error: answer.error, verified: false }),
       ...extra,
       // The stretch checked, to set beside his wake and speech end: a clipped greeting or a long tail shows here.
       from,
