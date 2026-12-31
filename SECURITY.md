@@ -1207,6 +1207,14 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   own administrator prompt, and Life asks for no way around that. A locked session, or one Windows does not answer for, is neither shown nor touched.
 - An agent's card may offer "See my computer" (an option's `showsComputer`): his tap opens that same view on his phone and
   answers nothing. It gives the agent no view, no input and no answer, and the server refuses it as an answer.
+- An agent can shop in Life's own browser, signed out and with an empty profile, and hand it to him at checkout
+  (`life browser start --shop`, `hand`; his ask of 31 Dec 2026). It comes forward on his Mac and he pays there with his own hands,
+  on See my computer or at the computer. From the hand-over the gateway refuses every agent's use of that browser but closing it, for good, and
+  "Remember the screen" never looks at it. Life neither reads nor answers a dialog of that page any more.
+  Life closes the browser and deletes its profile once he closed its last window, and 30 minutes after the hand-over at most. If Life stops first, or the
+  files can't be deleted then, they go at Life's next start. Known limits: an agent on a full turn
+  runs as him on this Mac, so only its instructions keep it from looking at the screen another way; and nothing in code stops it from placing an order that asks for
+  no payment. Not on Windows, where Life can't tell this browser from his own Chrome.
 - Setup's computer-screen flow asks one use at a time and turns on only the uses he chooses
   (`screen.remembersWords`, `host.screenOnPhone`); Not now skips that use alone. Only setup and
   his own hands run `life computer-screen ask`, `life computer-screen install-ocr` (on Windows, asking Windows Update / Microsoft to add his

@@ -1,11 +1,16 @@
 // The real isolated browser, launched as Life launches it and driven as an agent drives it, on made-up local pages.
 // Run: bun run e2e:browser-sessions <absolute path of Life's Chrome for Testing>.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { clock } from "../../../apps/server/src/core/clock";
+import { setSettings } from "../../../apps/server/src/core/settings";
+import type { IsolatedBrowserSession } from "../../../apps/server/src/host/platform/browser-broker";
 import {
   launchIsolatedBrowser,
   provePageLoads,
@@ -31,6 +36,7 @@ const PAGES: Record<string, string> = {
     <label>Size <select name="s"><option value="s">Small</option><option value="m">Medium</option></select></label><button>Go</button></form>
     <a href="/late">Late</a> <a href="/popup" target="_blank">Popup</a>
     <button onclick="this.remove()">Vanish</button><button onclick="document.title='said '+confirm('Delete it?')">Ask</button>`,
+  "/checkout": "<title>Checkout</title><label>Card <input></label>",
   "/found": "<title>Found</title><h1>Results</h1>",
   "/hangs": `<title>Hangs</title><button onclick="setTimeout(()=>{while(true){}},50)">Hang</button>`,
   "/late": `<title>Late</title><p>shell</p><script>setTimeout(()=>{document.body.innerHTML="<button>Ready</button>"},200)</script>`,
@@ -50,12 +56,14 @@ const server = Bun.serve({
   },
   port: 0,
 });
+let launched: IsolatedBrowserSession | undefined;
 const words = async (
   use: Parameters<typeof runBrowserUse>[0]
 ): Promise<string> => {
-  const answer = await runBrowserUse(use, () =>
-    launchIsolatedBrowser({ executablePath })
-  );
+  const answer = await runBrowserUse(use, async (options) => {
+    launched = await launchIsolatedBrowser({ executablePath, ...options });
+    return launched;
+  });
   assert.ok("text" in answer);
   return answer.text;
 };
@@ -66,6 +74,34 @@ const refOf = (text: string, name: string): string => {
   assert.ok(ref !== undefined, `no ${name} in ${text}`);
   return ref;
 };
+
+const TargetsNow = z.object({
+  targetInfos: z.array(z.object({ targetId: z.string(), type: z.string() })),
+});
+/** How many profiles of this run's browsers are still there. */
+const leftProfiles = (): number =>
+  readdirSync(tmpdir()).filter(
+    (name) =>
+      name.startsWith("life-browser-") &&
+      existsSync(join(tmpdir(), name, "life.pid")) &&
+      readFileSync(join(tmpdir(), name, "life.pid"), "utf8") ===
+        String(process.pid)
+  ).length;
+/** Whether Life's browser is the app in front on this Mac. */
+const isBrowserInFront = (): boolean => {
+  const front = execFileSync("/usr/bin/lsappinfo", ["front"]).toString().trim();
+  return execFileSync("/usr/bin/lsappinfo", ["info", "-only", "name", front])
+    .toString()
+    .includes("Chrome for Testing");
+};
+const startedOn = async (url: string, isShopping?: true): Promise<string> =>
+  /session: (\S+)/u.exec(
+    await words({
+      kind: "start",
+      ...(isShopping === true ? { isShopping } : {}),
+      url,
+    })
+  )?.[1] ?? "";
 
 try {
   await provePageLoads({ executablePath });
@@ -131,6 +167,106 @@ try {
   assert.deepEqual([first.status, second.status], ["fulfilled", "rejected"]);
   assert.equal(await words({ id, kind: "close" }), "Closed.");
   await assert.rejects(words({ id, kind: "look" }), /start again/u);
+  // Shopping: hidden and usable, then his alone.
+  await assert.rejects(
+    words({ id: await startedOn(at("/")), kind: "hand" }),
+    /--shop/u
+  );
+  let cameInFront = false;
+  const watch = setInterval(() => {
+    cameInFront ||= isBrowserInFront();
+  }, 100);
+  const shop = await startedOn(at("/checkout"), true);
+  page = await words({ id: shop, kind: "look" });
+  await words({
+    id: shop,
+    kind: "type",
+    ref: refOf(page, "textbox: Card"),
+    text: "kept",
+  });
+  clearInterval(watch);
+  assert.equal(cameInFront, false, "shopping came in front of him");
+  // Another tab at the same address, not the one in front: he must get the one the agent filled.
+  assert.ok(launched !== undefined);
+  const { send } = launched;
+  const pagesNow = async (): Promise<string[]> =>
+    TargetsNow.parse(await send("Target.getTargets", {}))
+      .targetInfos.filter((t) => t.type === "page")
+      .map((t) => t.targetId);
+  const [filled] = await pagesNow();
+  assert.ok(filled !== undefined);
+  await send("Target.createTarget", { background: true, url: at("/checkout") });
+  const inTab = async (
+    targetId: string,
+    expression: string
+  ): Promise<unknown> => {
+    const { sessionId } = z
+      .object({ sessionId: z.string() })
+      .parse(await send("Target.attachToTarget", { flatten: true, targetId }));
+    const { result } = z
+      .object({ result: z.object({ value: z.unknown().optional() }) })
+      .parse(
+        await send(
+          "Runtime.evaluate",
+          { expression, returnByValue: true, userGesture: true },
+          sessionId
+        )
+      );
+    return result.value;
+  };
+  setSettings({ host: { screenOnPhone: false } });
+  await assert.rejects(words({ id: shop, kind: "hand" }), /still yours/u);
+  setSettings({ host: { screenOnPhone: true } });
+  assert.match(
+    await words({ id: shop, kind: "hand" }),
+    /owner has this browser[\s\S]*computerFocus: \{"height":0\.\d+/u
+  );
+  assert.equal(isBrowserInFront(), true);
+  for (const use of [
+    { id: shop, kind: "look" },
+    { id: shop, kind: "screenshot" },
+    { id: shop, kind: "goto", url: at("/") },
+    { id: shop, key: "Enter", kind: "press" },
+    { id: shop, kind: "hand" },
+  ] as const) {
+    await assert.rejects(runBrowserUse(use), /owner has this browser/u);
+  }
+  assert.equal(
+    await inTab(
+      filled,
+      'document.querySelector("input").value + document.visibilityState'
+    ),
+    "keptvisible"
+  );
+  // His popup asks him to confirm: Life must leave it to him. His yes fails if Life answered first.
+  const before = await pagesNow();
+  await inTab(filled, 'void window.open("/popup")');
+  await Bun.sleep(1000);
+  const popup = (await pagesNow()).find((t) => !before.includes(t));
+  assert.ok(popup !== undefined);
+  // Attached first: a page waiting on its dialog answers nothing else.
+  const { sessionId: his } = z
+    .object({ sessionId: z.string() })
+    .parse(
+      await send("Target.attachToTarget", { flatten: true, targetId: popup })
+    );
+  await send("Page.enable", {}, his);
+  await inTab(
+    popup,
+    'void setTimeout(() => { document.title = "said " + confirm("Pay?") }, 0)'
+  );
+  await Bun.sleep(1000);
+  await send("Page.handleJavaScriptDialog", { accept: true }, his);
+  assert.equal(await inTab(popup, "document.title"), "said true");
+  assert.deepEqual(launched.takeDialogs(), []);
+  // He closes every window: its browser and profile go without waiting for the 30 minutes.
+  assert.equal(leftProfiles(), 2);
+  for (const targetId of await pagesNow()) {
+    await send("Target.closeTarget", { targetId });
+  }
+  await Bun.sleep(8000);
+  assert.equal(leftProfiles(), 1);
+  assert.equal(await words({ id: shop, kind: "close" }), "Already closed.");
   // A page that never answers again can't hold the close, nor the gateway's own stop.
   page = await words({ kind: "start", url: at("/hangs") });
   const hung = /session: (\S+)/u.exec(page)?.[1] ?? "";
@@ -143,14 +279,7 @@ try {
   const closing = clock().getTime();
   await closeBrowserSessions();
   assert.ok(clock().getTime() - closing < 15_000, "a hung page held the close");
-  const isLeft = readdirSync(tmpdir()).some(
-    (name) =>
-      name.startsWith("life-browser-") &&
-      existsSync(join(tmpdir(), name, "life.pid")) &&
-      readFileSync(join(tmpdir(), name, "life.pid"), "utf8") ===
-        String(process.pid)
-  );
-  assert.equal(isLeft, false);
+  assert.equal(leftProfiles(), 0);
   process.stdout.write("Isolated browser sessions: passed.\n");
 } finally {
   await server.stop(true);

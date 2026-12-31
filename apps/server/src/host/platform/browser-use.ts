@@ -9,7 +9,15 @@ const ElementRef = z.string().regex(/^\d+-\d+$/u);
 const WebUrl = z.url({ protocol: /^https?$/u });
 
 export const BrowserUse = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("start"), url: WebUrl }).strict(),
+  z
+    .object({
+      /** To buy something: a browser that can be handed to the owner at checkout (`hand`). */
+      isShopping: z.literal(true).optional(),
+      kind: z.literal("start"),
+      url: WebUrl,
+    })
+    .strict(),
+  z.object({ id: SessionId, kind: z.literal("hand") }).strict(),
   z
     .object({
       from: z.number().int().positive().optional(),

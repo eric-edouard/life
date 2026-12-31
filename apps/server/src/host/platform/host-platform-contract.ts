@@ -216,6 +216,11 @@ export interface HostPlatform {
   /** The terminal shows what he types again (`true`) or hides it (a pasted secret). */
   setTerminalEcho: (isOn: boolean) => void;
   setupPage: (page: string) => boolean;
+  /**
+   * Whether Life's own browser can be handed to him to pay in: only where "Remember the screen" can tell it from his own
+   * browser and leave it out. On Windows both are `chrome.exe`.
+   */
+  handsBrowserToOwner: boolean;
   /** Whether a command he approves on his phone runs here as administrator (`host/acts/`). */
   runsAdminCommands: boolean;
   /** Whether Life's sign-in browser runs here (`site-sign-in/site-sign-in.ts`). */

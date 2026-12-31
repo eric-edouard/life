@@ -45,6 +45,8 @@ const EXTENSION_POLL_MS = 100;
 export interface LaunchIsolatedBrowserOptions {
   /** Override executable path (still passes publisher verification). */
   executablePath?: string;
+  /** Opens a real window, minimised, which can be brought forward with its page as it is; a headless browser never can. */
+  hasWindow?: boolean;
   /** Test hook for temp profile directory creation. */
   makeTempDir?: () => Promise<string>;
   /** Test hook for browser process spawning. */
@@ -63,6 +65,8 @@ export interface IsolatedBrowserSession {
   readonly send: Send;
   readonly stagehand: Stagehand;
   close: () => Promise<void>;
+  /** From now on a dialog of the page is the owner's: he sees it and answers it, and Life reads none. */
+  leaveDialogs: () => void;
   /** The words of the dialogs the page showed since the last call. */
   takeDialogs: () => string[];
 }
@@ -104,6 +108,7 @@ export async function launchIsolatedBrowser(
   let spawnErrored = false;
   let broker: PipeBroker | undefined;
   let closed = false;
+  let answersDialogs = true;
   const dialogs: string[] = [];
 
   const isGone = (): boolean =>
@@ -139,8 +144,10 @@ export async function launchIsolatedBrowser(
       "--disable-sync",
       "--disable-background-networking",
       "--no-default-browser-check",
-      "--headless=new",
-      "about:blank",
+      // Shaped like a phone: the owner sees it on one.
+      ...(options.hasWindow === true
+        ? ["--no-startup-window", "--window-size=520,900"]
+        : ["--headless=new", "about:blank"]),
     ];
     const env = isolatedBrowserEnvOf(dir);
     child = options.spawnBrowser
@@ -165,6 +172,9 @@ export async function launchIsolatedBrowser(
     broker = await createPipeBroker(send, listen);
     // An open dialog freezes its page, and no one is there to close it.
     listen("Page.javascriptDialogOpening", (params, sessionId) => {
+      if (!answersDialogs) {
+        return;
+      }
       const { message, type } = Dialog.parse(params);
       if (type !== "beforeunload") {
         dialogs.push(message);
@@ -176,6 +186,15 @@ export async function launchIsolatedBrowser(
       ).catch((error: unknown) => warnClose("dialog", error));
     });
 
+    if (options.hasWindow === true) {
+      // Opened here, not at the start: a start-up window would come in front of what he is doing.
+      await send("Target.createTarget", {
+        background: true,
+        newWindow: true,
+        url: "about:blank",
+        windowState: "minimized",
+      });
+    }
     const deadline = clock().getTime() + EXTENSION_READY_MS;
     let extensionReady = false;
     while (clock().getTime() < deadline && !isGone()) {
@@ -212,6 +231,10 @@ export async function launchIsolatedBrowser(
     return {
       browser,
       close,
+      leaveDialogs: () => {
+        answersDialogs = false;
+        dialogs.length = 0;
+      },
       send,
       stagehand,
       takeDialogs: () => dialogs.splice(0),
