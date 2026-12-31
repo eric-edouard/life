@@ -14,6 +14,7 @@ import { isPromptFamily } from "../../models/prompt-parts";
 import type { FileEntry } from "../../records/file-entry";
 import type { SourceEvent, SourceFile } from "../../records/source";
 import {
+  ffmpegInto,
   readVoiceNoteTranscript,
   toOggOpus,
 } from "../../voice-server/voice-notes";
@@ -185,10 +186,43 @@ async function run(
   return r.stdout;
 }
 
-/** `src` as a JPEG at `out` with its long side at most `px` pixels; false when `sips` failed (logged). */
-export async function toJpeg(src: string, out: string, px: number) {
+/** The first frame of the photo or video at `src` as a JPEG at `out`, its long side at most `px` (never enlarged), by ffmpeg. */
+export const firstFrameInto = (
+  src: string,
+  out: string,
+  px: number,
+  timeout: number,
+  ffmpeg?: string
+) => {
+  const fit = `scale=w='min(${px},iw)':h='min(${px},ih)':force_original_aspect_ratio=decrease`;
+  return ffmpegInto(
+    src,
+    ["-frames:v", "1", "-vf", fit, "-f", "image2", "-c:v", "mjpeg"],
+    out,
+    timeout,
+    ffmpeg
+  );
+};
+
+/** `src` as a JPEG at `out` with its long side at most `px` pixels, by macOS's `sips`, else ffmpeg (Windows, Linux); false when it failed (logged). */
+export async function toJpeg(
+  src: string,
+  out: string,
+  px: number,
+  sips = resolveBinary("sips")
+) {
+  if (sips === null) {
+    const made = await firstFrameInto(src, out, px, MIN);
+    if (made.code !== 0) {
+      log("file.read", {
+        cmd: "ffmpeg",
+        error: made.stderr.trim().slice(-200),
+      });
+    }
+    return made.code === 0;
+  }
   const made = await run([
-    ...[binaryPathOf("sips"), "-s", "format", "jpeg", "-Z", String(px), src],
+    ...[sips, "-s", "format", "jpeg", "-Z", String(px), src],
     ...["--out", out],
   ]);
   return made !== undefined;
@@ -523,7 +557,7 @@ export async function describeFiles(
       described,
       // Without them a PDF or a photo is not read (checked here, not in `checks`: they have nothing to do with acting).
       // On macOS (`osascript` present), built-in PDFKit reads PDFs even without `pdftotext`.
-      missing: ["ffmpeg", "pdftotext", "sips"].filter(
+      missing: ["ffmpeg", "pdftotext"].filter(
         (b) =>
           !(b === "pdftotext" && resolveBinary("osascript") !== null) &&
           resolveBinary(b) === null

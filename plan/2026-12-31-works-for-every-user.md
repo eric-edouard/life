@@ -43,10 +43,44 @@ Settled after plan review (`Plan: reshape`, all blockers folded in):
 Rejected: giving agents Life's Google keyring (a send door outside the card); a new "download attachment" tool (one more thing
 to discover); `file:<ref>` in `draft.files` (attaches, but cannot answer "what does page 6 say" or "save this to my desktop").
 
+## Confirmed gaps, by how often a normal user meets them
+
+Found by four hunters, each checked again in code or on a clean HOME and stock PATH before it is listed here.
+
+1. A mail's file can't be read or sent · Fix 1.
+2. A voice note that isn't Ogg (iMessage, M4A) is never heard, a chat's videos have no picture and Ogg notes don't play on iPhone:
+   `ffmpeg` came from Homebrew. Natural proof: when it left the developer's Mac on 28 Dec 2026, Life logged 105 failures that day · Fix 2.
+3. On Windows a photo is never read (`sips` is macOS only) · Fix 2.
+4. "Make me a PDF", "fill this Word or Excel file", "merge these": a new user's Mac has no such program and `python3` is a stub that
+   opens a dialog. Life ships what does it (`uv`, a browser) and no agent is told · Fix 3.
+5. "Do this every Monday": workers can, but the main session's hand-over text never says so · Fix 3.
+6. Desktop control with no permission yet: the skill never says to ask with an access card · Fix 3.
+7. Workers are told to save a new password in 1Password, which few users have · needs the owner's yes (a prompt version).
+8. An invoice kept on another host than the site signed in to is refused · open: a security boundary, its own design.
+9. A PDF's or Word file's words on Windows · open.
+
+## Fix 2: Life ships ffmpeg
+
+- Mac: built from pinned source beside git and gog (`bundled-tools.ts`), LGPL, with Opus and macOS's own H.264 encoder, no network and no
+  library found by chance. Windows: a pinned LGPL release. Each build converts made-up sound and video before it is packed.
+- Callers are unchanged: `resolveBinary` already looks in `tools/bin`. The one GPL encoder asked for (libx264) becomes the system's.
+- `toJpeg` uses ffmpeg where there is no `sips`.
+- A gate lists every outside program the code runs, and says for each: shipped, part of the system, or what is lost without it. A new one
+  fails the check until someone answers, so "works because Homebrew has it" can't come back unseen.
+
+Rejected: macOS's own converters (they can't write Ogg Opus, and leave Windows out).
+
+## Fix 3: agents know what Life ships
+
+- `life browser pdf <page or file> <out.pdf>`: the bundled browser prints a web address or a local HTML file.
+- A built-in skill, `files`: read, make and convert documents, sound and video with what Life ships, never the system's `python3`.
+- `uv` on the agents' PATH on Windows, as on the Mac.
+- The hand-over text names a repeating time. The desktop skill names the access card and its checks.
+
 ## Guard
 
-One test file acts out everyday requests on a made-up owner with a clean HOME and stock PATH, through the same tool servers an
-agent gets, and fails when a request needs anything Life does not ship. It runs with the server tests, so before release.
+`everyday-requests.test.ts` acts out requests on a made-up owner with the developer's programs hidden, through the tools an agent gets.
+The outside-programs gate covers the code. Each package proves its own ffmpeg and PDF printing before it ships.
 
 ## Milestones
 

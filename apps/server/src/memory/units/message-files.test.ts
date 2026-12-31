@@ -718,3 +718,27 @@ test.if(Boolean(Bun.which("osascript")))(
     }
   }
 );
+
+test.if(Boolean(Bun.which("ffmpeg")))(
+  "toJpeg reads a photo where there is no sips (Windows), never enlarged",
+  async () => {
+    const { toJpeg } = await import("./message-files");
+    const dir = mkdtempSync(join(tmpdir(), "life-jpeg-"));
+    try {
+      const png = join(dir, "dot.png");
+      writeFileSync(
+        png,
+        Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+          "base64"
+        )
+      );
+      const out = join(dir, "dot.jpg");
+      expect(await toJpeg(png, out, 1600, null)).toBe(true);
+      expect([...readFileSync(out).subarray(0, 2)]).toEqual([0xff, 0xd8]);
+      expect(await toJpeg(join(dir, "none.png"), out, 1600, null)).toBe(false);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  }
+);
