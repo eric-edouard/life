@@ -392,3 +392,19 @@ func appAnswerVoiceVisibilityFlagsDecode() throws {
     let updated = try JSONDecoder().decode(Info.self, from: JSONSerialization.data(withJSONObject: obj))
     #expect(updated.showTeachVoice == true && updated.showExportRecordings == false)
 }
+
+@Test("The server reads the exact journal and refusal written by the Mac")
+func conversionWire() throws {
+    let file = fixtures.appending(path: "../../storage-conversion.json").standardized
+    let records = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: NSDictionary])
+    let id = "42bfdd56-e481-4a46-8546-eaeebcd3fd20"
+    let journal = StorageConversionJournal(
+        id: id, bytes: 69_000_000_000, name: "Life-12345678",
+        uuid: "5F1C0E1A-0000-4000-8000-000000000002", step: .making, jobs: [])
+    let failure = StorageConversionFailure(id: id, missingBytes: 32_000_000_000, why: .space, at: 1_800_000_000_000)
+    func encoded(_ value: some Encodable) throws -> NSDictionary {
+        try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(value)) as? NSDictionary)
+    }
+    #expect(try encoded(journal) == records["journal"])
+    #expect(try encoded(failure) == records["failure"])
+}

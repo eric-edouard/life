@@ -46,6 +46,17 @@ export function lineOf(uuid: string) {
   return `UUID=${uuid} none apfs rw,noauto,nobrowse`;
 }
 
+const preparing = z.object({
+  id: z.guid(),
+  step: z.literal(0),
+  uuid: z.guid(),
+});
+
+export function approvalVolumeOf(id: string, record: unknown) {
+  const journal = preparing.safeParse(record).data;
+  return journal?.id === id ? journal.uuid : undefined;
+}
+
 async function approve(id: string, uuid: string, password: string) {
   const line = lineOf(uuid);
   if (line === undefined) return false;
@@ -58,15 +69,10 @@ async function approve(id: string, uuid: string, password: string) {
   const found = /<key>VolumeUUID<\/key>\s*<string>([^<]+)<\/string>/u.exec(
     plist
   )?.[1];
-  const journal = controlRecord<{ id: string; uuid: string; step: number }>(
-    "conversion"
-  );
   if (
     (await disk.exited) !== 0 ||
     found !== uuid ||
-    journal?.id !== id ||
-    journal.uuid !== uuid ||
-    journal.step !== 0
+    approvalVolumeOf(id, controlRecord("conversion")) !== uuid
   )
     return false;
   const script = `/usr/bin/grep -Fxq '${line}' /etc/fstab && exit 0
@@ -131,13 +137,10 @@ export async function changeEncryption(
     while (performance.now() < end) {
       if (controlRecord<Failure>("conversion-failed")?.id === id)
         return refused;
-      const journal = controlRecord<{ id: string; uuid: string; step: number }>(
-        "conversion"
-      );
-      if (journal?.id === id && journal.step === 0 && journal.uuid) {
+      const uuid = approvalVolumeOf(id, controlRecord("conversion"));
+      if (uuid) {
         if (approval === "mac") return accepted;
-        return password !== undefined &&
-          (await approve(id, journal.uuid, password))
+        return password !== undefined && (await approve(id, uuid, password))
           ? accepted
           : refused;
       }
