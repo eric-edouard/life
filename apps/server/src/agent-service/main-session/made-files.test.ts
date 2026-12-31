@@ -270,6 +270,15 @@ test("a document opens on his phone under its own name; one gone or an older app
   const invented = block.replace(id, `file_${"0".repeat(64)}`);
   const gone = await checkedTextOf(t.agentService.db, invented);
   expect(gone).toEqual({ refs: [], text: "- Rent 2026.csv" });
+  const one = { file: id, name: "Rent 2026.csv" };
+  const lost = { file: `file_${"0".repeat(64)}`, name: "Lost.csv" };
+  const partly = await checkedTextOf(
+    t.agentService.db,
+    `\`\`\`life:files\n${JSON.stringify([lost, one])}\n\`\`\``
+  );
+  expect(partly.refs).toEqual([`file:${id}`]);
+  expect(partly.text).toContain(id);
+  expect(partly.text).not.toContain(lost.file);
 
   blankThreadEntries(t.agentService.db, [entry], [], clock().toISOString());
   expect(await statusOf(id)).toBe(404);
