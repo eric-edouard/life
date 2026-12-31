@@ -93,6 +93,7 @@ public enum ThreadRequestPresentation: Equatable, Sendable {
                 if let recipient, !recipient.isEmpty { return "Sent to \(recipient)" }
                 return "Sent"
             }
+            if let line = ask.ownMessageLine { return line }
             if let withdrawn = closed.withdrawn {
                 if let why = withdrawn.why?.trimmingCharacters(in: .whitespacesAndNewlines), !why.isEmpty {
                     return why

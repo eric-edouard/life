@@ -83,6 +83,7 @@ import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.rememberLandedWords
 import com.ericedouard.life.ui.small
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -112,7 +113,7 @@ internal fun ChatComposer(
     val sendsFromHere = list?.sendsFromHere
     val isLifeOutOfReach = app.thread.outOfReachSince != null
     val gone by app.discards.gone.collectAsState()
-    val openDrafts = remember(model.drafts, gone) { DraftReply.openDrafts(model.drafts, gone) }
+    val openDrafts = remember(model.drafts, gone, sends.replaced) { DraftReply.openDrafts(model.drafts, gone, sends.replaced) }
     val newestMsg = model.messages.lastOrNull()
     val replyEntry = DraftReply.findEntry(app.thread.entries, sends.draftAskID, pageTarget, newestMsg, sends.endedAsks)
     val isDrafting = DraftReply.isDrafting(replyEntry)
@@ -371,7 +372,9 @@ internal fun ChatComposer(
         ) ?: return
         typing.stop()
         app.chats.composers.setNetwork(pageTarget, app.chats.composers.network(pageTarget).afterSend(targetChat, app.chats.composers[pageTarget].isEmpty && app.tray.of(fileSubject).isEmpty()))
-        app.store.scope.launch { sends.send(card) }
+        // At once: the drafts leave in the frame his bubble comes.
+        val over = DraftReply.replacedBy(card, openDrafts, ask)
+        app.store.scope.launch(start = CoroutineStart.UNDISPATCHED) { sends.send(card, over = over) }
         showWhereItGoes()
     }
 
@@ -436,7 +439,9 @@ internal fun ChatComposer(
         if (card == null) return
         typing.stop()
         app.chats.composers.setNetwork(pageTarget, app.chats.composers.network(pageTarget).afterSend(targetChat, app.chats.composers[pageTarget].isEmpty && app.tray.of(fileSubject).isEmpty()))
-        app.store.scope.launch { sends.send(card) }
+        // At once: the drafts leave in the frame his bubble comes.
+        val over = DraftReply.replacedBy(card, openDrafts, ask)
+        app.store.scope.launch(start = CoroutineStart.UNDISPATCHED) { sends.send(card, over = over) }
         showWhereItGoes()
     }
 

@@ -168,7 +168,8 @@ struct ItemRow: View {
     /// Settled request in the thread: calm tick and what happened, with no strikethrough on the title.
     @ViewBuilder private var settledThreadRow: some View {
         let summary = ThreadRequestPresentation.settledSummary(for: ask)
-        let mark: Glyph.Mark = ask.state == .later || ask.state == .waitingOnSomeone ? .clock : .tick
+        let isUnsure = ask.ownMessage?.isSent == false
+        let mark: Glyph.Mark = ask.state == .later || ask.state == .waitingOnSomeone || isUnsure ? .clock : .tick
         if let pluginCard {
             let isAdded = ask.closed?.answer?.options.contains("allow") == true
             let badgeColor = isAdded ? Palette.ok : Palette.muted
@@ -220,7 +221,7 @@ struct ItemRow: View {
             Button(action: openAsk) {
                 HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
                     Glyph(mark, size: faceSize)
-                        .foregroundStyle(ask.closed?.sent != nil ? Palette.ok : Palette.muted)
+                        .foregroundStyle(ask.closed?.sent != nil || ask.ownMessage?.isSent == true ? Palette.ok : Palette.muted)
                         .frame(width: faceSize + 2)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {

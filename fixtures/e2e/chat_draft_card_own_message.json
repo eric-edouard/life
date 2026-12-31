@@ -1,0 +1,128 @@
+{
+  "earlier": null,
+  "version": "chat-draft-card-own-message",
+  "items": [
+    {
+      "at": "2026-11-18T09:59:00.000Z",
+      "requestForOwner": {
+        "about": [],
+        "agent": null,
+        "asker": "planner",
+        "at": "2026-11-18T09:59:00.000Z",
+        "clips": [],
+        "context": "He asked about dinner tonight.",
+        "deadline": null,
+        "draft": {
+          "channel": "whatsapp",
+          "to": "Ben",
+          "chat": "33600000001@s.whatsapp.net",
+          "recent": [
+            {
+              "id": "in1",
+              "at": "2026-11-18T09:40:00.000Z",
+              "sender": {
+                "kind": "person",
+                "name": "Ben",
+                "ref": "person:ben"
+              },
+              "text": "Dinner at 8 tonight?"
+            }
+          ],
+          "bubbles": [
+            "Perfect, see you there",
+            "I'll bring the wine",
+            "Table is at 8"
+          ]
+        },
+        "group": "agent question",
+        "isPlan": false,
+        "kind": "agent question",
+        "likelyPeople": [
+          {
+            "ref": "person:ben",
+            "name": "Ben",
+            "kind": "person",
+            "line": "A friend",
+            "picture": null
+          }
+        ],
+        "links": [],
+        "onMatters": [],
+        "onSilence": "wait",
+        "ask": null,
+        "changed": null,
+        "doneSeen": null,
+        "doneSeenBy": "tap",
+        "edits": ["Shorter", "Warmer"],
+        "gathered": null,
+        "needs": [],
+        "notSent": null,
+        "options": [
+          {
+            "id": "send",
+            "label": "Send",
+            "outgoing": true,
+            "takes": null
+          },
+          {
+            "id": "discard",
+            "label": "Don’t send",
+            "discards": true,
+            "takes": null
+          },
+          {
+            "id": "wait",
+            "label": "Later",
+            "role": "put-off",
+            "takes": null
+          }
+        ],
+        "plan": null,
+        "recommended": "send",
+        "replaces": null,
+        "question": "Send this?",
+        "ref": "dec_000000000001",
+        "title": "Reply to Ben",
+        "networkIdentity": {
+          "chat": "33600000001@s.whatsapp.net",
+          "handle": "+33 6 00 00 00 01",
+          "network": "WhatsApp",
+          "newest": null,
+          "openUrl": "https://wa.me/33600000001",
+          "shownName": "Ben",
+          "party": {
+            "kind": "person",
+            "name": "Ben",
+            "ref": "person:ben"
+          }
+        },
+        "isWaitingOnOwner": false,
+        "cardVersion": "06903de92fbba834",
+        "head": {
+          "name": "Ben",
+          "network": "WhatsApp"
+        },
+        "answer": null,
+        "sent": null,
+        "rate": null,
+        "undo": null,
+        "added": null,
+        "ran": null,
+        "withdrawn": {
+          "why": "he sent a newer draft into its chat instead",
+          "replacedBy": "dec_000000000080",
+          "ownMessage": {
+            "at": "2026-11-18T10:00:30.000Z",
+            "isSent": true,
+            "words": ["Running ten minutes late"]
+          }
+        }
+      },
+      "isOpen": false,
+      "kind": "ask",
+      "later": null,
+      "ref": "dec_000000000001",
+      "state": "outdated"
+    }
+  ]
+}

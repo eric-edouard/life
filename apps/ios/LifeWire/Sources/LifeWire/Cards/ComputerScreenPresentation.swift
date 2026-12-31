@@ -75,7 +75,7 @@ extension RequestThreadItem {
 
     /// How it ended, for the screen opened from it; nil while it is still open, put off included.
     public var computerScreenEnd: ComputerScreenCardEnd? {
-        if let withdrawn = closed?.withdrawn {
+        if let withdrawn = closed?.withdrawn, withdrawn.ownMessage == nil {
             return withdrawn.replacedBy == nil ? .solved(why: withdrawn.why?.wordsOrNil) : .elsewhere
         }
         if closed?.answer != nil || state == .settled { return .elsewhere }

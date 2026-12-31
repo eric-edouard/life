@@ -1,3 +1,4 @@
+@testable import LifeReadState
 @testable import LifeThreadState
 @testable import LifeWire
 import Foundation
@@ -176,6 +177,37 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "draftVe
     #expect(AnswerOutcome.of(closed: ask.closed, asked: ask.asked)?.state == .settled)
     let outdated = try #require(decoded(ThreadRead.self, "read_life_conversation_outdated").cards.first)
     #expect(outdated.closed?.added == nil && AnswerOutcome.of(closed: outdated.closed, asked: outdated.asked) == nil)
+}
+
+/// Regression case `own-message-over-draft`: a draft his own message took the place of settles as answered by him, with
+/// his words, never as out of date nor with Life's own reason for closing it.
+@Test @MainActor func aDraftHisOwnMessageReplacedSettlesAsAnswered() throws {
+    let text = try wireText("life/read_life_conversation_own_message.json")
+    func read(_ text: String) throws -> ThreadRead { try JSONDecoder.wire.decode(ThreadRead.self, from: Data(text.utf8)) }
+    let ask = try #require(read(text).cards.first)
+    #expect(ask.state == .settled)
+    #expect(ask.ownMessageLine == "You answered Kit Moreau")
+    #expect(ask.ownMessage?.words == ["Can’t do Friday", "Saturday?"])
+    #expect(ThreadRequestPresentation.settledSummary(for: ask) == "You answered Kit Moreau")
+    #expect(ask.standingLine(now: ask.ownMessage?.at ?? .now, recipient: nil, waitingOn: nil)?
+        .hasPrefix("You answered Kit Moreau · ") == true)
+    #expect(ask.ended(now: .now) == nil && ask.replyLine == "Answered")
+    let own = try #require(ask.asked?.withOwnMessage(["Can’t do Friday", "Saturday?"]))
+    let draft = try #require(own.draft)
+    #expect(own.options.isEmpty, "no Send, not even a done one")
+    #expect(draft.bubbleWords == ["Can’t do Friday", "Saturday?"] && draft.to == "Kit Moreau")
+
+    let cards = ThreadRequests(cache: nil)
+    cards.read.apply(.succeeded(try read(text), .now))
+    #expect(cards.threadRows { _ in false }.map(\.ref) == [ask.ref])
+
+    // It may have gone: never a tick, and never out of date.
+    let unsure = try #require(
+        read(text.replacingOccurrences(of: #""isSent": true"#, with: #""isSent": false"#)).cards.first)
+    #expect(unsure.state != .settled && unsure.ownMessageLine == "Your message may have gone")
+    let other = ThreadRequests(cache: nil)
+    other.read.apply(.succeeded(try read(text.replacingOccurrences(of: #""isSent": true"#, with: #""isSent": false"#)), .now))
+    #expect(other.threadRows { _ in false }.map(\.ref) == [ask.ref])
 }
 
 /// Regression closed-card-ignores-stale-done-seen: a withdrawn card kept the not_found or maybe it had when it was
