@@ -23,7 +23,7 @@ class SamplePlayerTest {
     }
 
     @Test fun anotherVoiceTakesThePlaceOfOneStillLoading() = runTest {
-        val player = SamplePlayer(this, ::start)
+        val player = SamplePlayer(this, start = ::start)
         val first = CompletableDeferred<ByteArray>()
         val second = CompletableDeferred<ByteArray>()
         player.toggle("a") { first.await() }
@@ -41,7 +41,7 @@ class SamplePlayerTest {
     }
 
     @Test fun stoppingOneStillLoadingSaysNothing() = runTest {
-        val player = SamplePlayer(this, ::start)
+        val player = SamplePlayer(this, start = ::start)
         player.toggle("a") { CompletableDeferred<ByteArray>().await() }
         runCurrent()
         player.toggle("a") { error("never read") }
@@ -52,7 +52,7 @@ class SamplePlayerTest {
     }
 
     @Test fun whatAnEarlierVoiceSaysLateTouchesNothing() = runTest {
-        val player = SamplePlayer(this, ::start)
+        val player = SamplePlayer(this, start = ::start)
         player.toggle("a") { "a".toByteArray() }
         runCurrent()
         player.toggle("b") { "b".toByteArray() }
@@ -75,7 +75,7 @@ class SamplePlayerTest {
     }
 
     @Test fun endsStopsAndFailures() = runTest {
-        val player = SamplePlayer(this, ::start)
+        val player = SamplePlayer(this, start = ::start)
         player.toggle("a") { "a".toByteArray() }
         runCurrent()
         ends.getValue("a")(false)

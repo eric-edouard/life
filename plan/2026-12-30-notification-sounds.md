@@ -3,7 +3,7 @@
 Created: 2026-12-30
 Updated: 2026-12-31
 Branch: t3/notification-sounds-page
-PRs: #6788
+PRs: #6788, #6796
 
 ## Goal
 
@@ -85,6 +85,6 @@ without `ffmpeg`, and its output is stopped at a few MB.
 - [x] Plan reviewed (30 Dec: seven findings, folded in) · N0
 - [x] Server: sounds, marks, setting, route · N1
 - [x] iPhone and Mac play them (built and tested, not yet heard) · N2
-- [ ] Android plays them · N3
-- [ ] Screens, after his pick · N4
+- [x] Android plays them · N3
+- [x] Screens, after his pick · N4
 - [ ] Released, heard on his iPhone, docs · N5
