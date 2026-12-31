@@ -135,10 +135,9 @@ public enum ScheduleWords {
     }
     /// Send's own word before he approves it.
     public static func send(_ label: String, at: Date) -> String { "\(label) at \(at.clock)" }
-    /// The day under the draft, which its button leaves out; nil today.
-    public static func dayBefore(_ at: Date, now: Date) -> String? {
-        let day = at.relativeDay(now: now)
-        return day == "Today" ? nil : day
-    }
+    /// The day over the draft's answers, which its button leaves out; its room is where `goes` then stands.
+    public static func dayBefore(_ at: Date, now: Date) -> String { at.relativeDay(now: now) }
+    /// Its time came and Life has not said it went: the computer may have been asleep.
+    public static let isDue = "Goes as soon as your computer is ready"
     public static func goes(_ at: Date, now: Date) -> String { "Goes \(day(at, now: now)) at \(at.clock)" }
 }

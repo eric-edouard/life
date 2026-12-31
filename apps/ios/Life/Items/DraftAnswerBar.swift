@@ -69,6 +69,12 @@ struct DraftAnswerBar: View {
     /// A message of his own takes this draft's place: the row says so where its answers stood.
     var aside: Aside?
 
+    /// Its time came while it was on screen: Send means now.
+    @State private var isPast = false
+    /// He just scheduled it: Send ticks in its place for a moment, then gives way to Cancel and Send now.
+    @State private var isTicking = false
+    private static let tick: Duration = .seconds(1)
+
     enum Aside: String {
         /// He writes it.
         case removedByYours = "Sending yours removes this draft"
@@ -100,6 +106,26 @@ struct DraftAnswerBar: View {
                 }
             }
             .motion(Motion.standard, value: aside)
+            .task(id: goesAt) {
+                isPast = goesAt.map { $0 <= now } ?? false
+                guard let goesAt, !isPast else { return }
+                do { try await Task.sleep(for: .seconds(goesAt.timeIntervalSince(now))) } catch { return }
+                isPast = true
+            }
+            .onChange(of: state) { old, new in
+                guard old == .sending, case .scheduled(let at, _, _) = new else {
+                    isTicking = false
+                    return
+                }
+                isTicking = true
+                Haptics.play(.success)
+                UIAccessibility.post(notification: .announcement, argument: ScheduleWords.goes(at, now: now))
+            }
+            .task(id: isTicking) {
+                guard isTicking else { return }
+                do { try await Task.sleep(for: Self.tick) } catch { return }
+                isTicking = false
+            }
     }
 
     private var answersView: some View {
@@ -165,12 +191,14 @@ struct DraftAnswerBar: View {
         .frame(maxWidth: .infinity, alignment: .trailing)
         .motion(Motion.standard, value: state)
         .motion(Motion.standard, value: isStillWorking)
+        .motion(Motion.standard, value: isTicking)
+        .motion(Motion.standard, value: isPast)
         .motion(Motion.standard, value: line?.words)
         .motion(Motion.standard, value: blockedBy)
     }
 
     /// The rows keep their place while sending or confirmed, on every page, so nothing around the draft moves or resizes.
-    private var isHeld: Bool { state == .sending || state == .done }
+    private var isHeld: Bool { state == .sending || state == .done || isTicking }
     /// While he still has the choice.
     private var showsBlock: Bool {
         switch state {
@@ -179,11 +207,14 @@ struct DraftAnswerBar: View {
             false
         }
     }
+    private var goesAt: Date? { if case .scheduled(let at, _, _) = state { at } else { sendAt } }
     /// When it goes: the day before he approves it (the button says the time), the whole of it after.
     private var when: String? {
-        if case .scheduled(let at, _, _) = state { return ScheduleWords.goes(at, now: now) }
+        if case .scheduled(let at, _, _) = state {
+            return isPast ? ScheduleWords.isDue : ScheduleWords.goes(at, now: now)
+        }
         return switch row {
-        case .open, .busy: sendAt.flatMap { ScheduleWords.dayBefore($0, now: now) }
+        case .open, .busy: isPast ? nil : sendAt.map { ScheduleWords.dayBefore($0, now: now) }
         default: nil
         }
     }
@@ -290,7 +321,7 @@ struct DraftAnswerBar: View {
 
     private var isCancelling: Bool { if case .scheduled(_, true, _) = state { true } else { false } }
     private func scheduled(_ label: String) -> String {
-        sendAt.map { ScheduleWords.send(label, at: $0) } ?? label
+        goesAt.flatMap { isPast ? nil : ScheduleWords.send(label, at: $0) } ?? label
     }
 
     private func mark(
@@ -305,7 +336,7 @@ struct DraftAnswerBar: View {
         if let option = answers.send {
             let optionWhy = whyNotOption(option)
             let isSendingHere = isHeld && state == .sending
-            let isDoneHere = isHeld && state == .done && isSent
+            let isDoneHere = isTicking || (isHeld && state == .done && isSent)
             Button(label) { pick(option) }
                 .buttonStyle(DraftPill(filled: look, isBusy: isSendingHere, isDone: isDoneHere))
                 .disabled(

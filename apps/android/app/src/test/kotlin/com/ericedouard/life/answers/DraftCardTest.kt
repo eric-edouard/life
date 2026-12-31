@@ -280,7 +280,8 @@ class DraftCardTest {
         val tomorrow = thursday.plusSeconds(3600 * 25)
         assertEquals("Goes tomorrow at 09:00", clock24.goes(tomorrow, thursday))
         assertEquals("Goes Sun 21 Dec at 08:00", clock24.goes(thursday.plusSeconds(3600 * 72), thursday))
-        assertEquals("Tomorrow" to null, clock24.sendDayBefore(tomorrow, thursday) to clock24.sendDayBefore(thursday.plusSeconds(60), thursday))
+        assertEquals("Tomorrow" to "Today", clock24.sendDayBefore(tomorrow, thursday) to clock24.sendDayBefore(thursday.plusSeconds(60), thursday))
+        assertEquals("Goes as soon as your computer is ready", clock24.goes(thursday, thursday))
         assertEquals("Send at 09:00", clock24.sendLabel("Send", tomorrow))
     }
 }

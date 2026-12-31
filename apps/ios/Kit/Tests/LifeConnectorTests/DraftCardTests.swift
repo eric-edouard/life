@@ -856,5 +856,5 @@ private func answered(_ json: String) throws -> ActionState<ActionProof> {
     #expect(ScheduleWords.goes(tomorrow, now: now) == "Goes tomorrow at 09:00")
     #expect(ScheduleWords.send("Send", at: tomorrow) == "Send at 09:00")
     #expect(ScheduleWords.dayBefore(tomorrow, now: now) == "Tomorrow")
-    #expect(ScheduleWords.dayBefore(now.addingTimeInterval(3600), now: now) == nil)
+    #expect(ScheduleWords.dayBefore(now.addingTimeInterval(3600), now: now) == "Today")
 }

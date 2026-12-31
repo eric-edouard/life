@@ -266,7 +266,9 @@ struct CardFullScreenView: View {
         guard let effectiveTapped else { return nil }
         let ownerRequest = ask.requestForOwner ?? keptRequest
         let isSend = ownerRequest?.options.first { $0.id == effectiveTapped }?.outgoing == true
-        guard life.state(of: .answer(ref: ask.ref)).isConfirmed(isSend: isSend) else { return nil }
+        let state = life.state(of: .answer(ref: ask.ref))
+        let isScheduled = if case .succeeded(let proof, _) = state { proof.scheduledFor != nil } else { false }
+        guard isScheduled || state.isConfirmed(isSend: isSend) else { return nil }
         return "\(ask.ref):\(effectiveTapped)"
     }
 

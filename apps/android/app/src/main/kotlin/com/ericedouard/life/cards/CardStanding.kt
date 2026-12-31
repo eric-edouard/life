@@ -127,6 +127,8 @@ fun submitOwnWords(
 /** Whether a completed answer shows a confirmed tick and auto-returns. Never true for uncertain (`MayHaveGone`) sends or answers that leave the draft open (hand edits, Later, revision). */
 fun shouldAutoReturn(state: ActionState?, given: AnswerRequest?, card: RequestForOwner?): Boolean {
     if (state !is ActionState.Succeeded || card == null || given == null) return false
+    // Scheduled: its tick, until Life's read says when it goes.
+    if (state.result?.scheduledFor != null) return card.isSend(given) && card.scheduledFor == null
     if (given.leavesOpen || state.result?.keepsDraftOpen == true) return false
     return state.isConfirmed(card.isSend(given))
 }
@@ -137,6 +139,7 @@ fun doneTickLabel(state: ActionState?, given: AnswerRequest?, card: RequestForOw
     if (card?.plugin != null && given != null) {
         return "✓ ${card.plugin.outcomeOf(given.options) ?: "Done"}"
     }
+    if (state?.result?.scheduledFor != null) return "✓ Scheduled"
     return if (card != null && given != null && card.isSend(given)) "✓ Sent" else "✓ Done"
 }
 

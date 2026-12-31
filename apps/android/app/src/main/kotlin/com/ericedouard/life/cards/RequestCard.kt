@@ -543,7 +543,7 @@ fun RequestCard(
             }
         }
         val sendAt = aheadOrNull(card.sendAt)
-        if (!isHeld) sendAt?.let { clock.sendDayBefore(it, now) }?.let { Line(CardLine(it)) }
+        sendAt?.let { state?.result?.scheduledFor?.let { at -> clock.goes(at, now) } ?: clock.sendDayBefore(it, now) }?.let { Line(CardLine(it)) }
         val isSendWaiting = isHoldingSend || block?.canSend == false
         val oneTap = card.oneTapOptions(failedReviewFileIDs, activeLoadedReviewIDs)
         val signIn = card.signInHere

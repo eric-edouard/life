@@ -69,11 +69,11 @@ data class HisClock(val zone: ZoneId, val is24Hour: Boolean) {
         }
 
     /** When a message he approved goes: "Goes tomorrow at 09:00". */
-    fun goes(at: Instant, now: Instant): String = "Goes ${sendDay(at, now)} at ${time(at)}"
+    fun goes(at: Instant, now: Instant): String = 
+        if (at <= now) "Goes as soon as your computer is ready" else "Goes ${sendDay(at, now)} at ${time(at)}"
 
-    /** The day over a draft that asks to go later, which its button leaves out: "Tomorrow"; null today. */
-    fun sendDayBefore(at: Instant, now: Instant): String? =
-        sendDay(at, now).takeIf { it != "today" }?.replaceFirstChar(Char::uppercase)
+    /** The day over a draft's answers, which its button leaves out ("Tomorrow"); its room is where `goes` then stands. */
+    fun sendDayBefore(at: Instant, now: Instant): String = sendDay(at, now).replaceFirstChar(Char::uppercase)
 
     /** Send's own word before he approves it: "Send at 09:00". */
     fun sendLabel(label: String, at: Instant): String = "$label at ${time(at)}"

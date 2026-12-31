@@ -52,8 +52,6 @@ struct DraftCard: View {
     @State private var stoppedVersion: String?
     /// 5 s with no news from Life while sending: shows "Still working" beside Send.
     @State private var isStillWorking = false
-    /// Its time came while it was on screen: Send means now.
-    @State private var isPastSendAt = false
     /// True when the page was opened with a send already under way from another device/before relaunch.
     var isBusyFromRelaunch = false
 
@@ -96,13 +94,7 @@ struct DraftCard: View {
         .motion(Motion.turn, value: isDiscarded)
         .task(id: isRedrafting) { await followSteps() }
         .task(id: life.runs.heardAt(.answer(ref: card.ref))) { await watchStillWorking() }
-        .task(id: card.sendAt) { await watchSendAt() }
-        // Life's read has his schedule or his Cancel: from here it says how it stands, whoever changes it next.
-        .onChange(of: card.scheduledFor) {
-            guard case .succeeded = life.state(of: .answer(ref: card.ref)) else { return }
-            taps.forget(card.ref)
-            life.forget(.answer(ref: card.ref))
-        }
+        .task(id: card.scheduledFor) { await followSchedule() }
         .onChange(of: confirmedCount) { old, new in
             let total = priorBubbles.count + (shownDraft?.bubbleWords.count ?? 0)
             guard new > old, total > 1 else { return }
@@ -348,7 +340,7 @@ struct DraftCard: View {
             isRemainder: card.request?.remainderOf != nil, confirmed: confirmedCount, step: step,
             // The matter page draws no head: only Send says who it goes to.
             isMessageEdit: draft.replacesMessage != nil, namesRecipient: card.isGuessed || context == .matter,
-            sendAt: isPastSendAt ? nil : card.sendAt,
+            sendAt: card.sendAt,
             notice: taps.refusal(of: card.ref, cardVersion: card.cardVersion) ?? (isNotChanged ? "Not changed" : nil),
             whyNotSend: whyNotSend(draft), blockedBy: blockedBy,
             whyNotOption: { option in
@@ -443,7 +435,8 @@ struct DraftCard: View {
     private func send(_ request: AnswerRequest) {
         let channel: String? = card.draft?.isMail == true ? nil : card.draft?.channel
         if let sends {
-            let shown = ChatSends.standIn(card.pageDraft, isOnChatPage: context == .chat)
+            // One with its time ahead stays the draft it is: nothing goes now.
+            let shown = ChatSends.standIn(card.pageDraft, isOnChatPage: context == .chat && card.sendAt == nil)
             Task {
                 _ = await sends.answerDraft(
                     .card(request), ref: request.ref, shown: shown, channel: channel)
@@ -473,11 +466,14 @@ struct DraftCard: View {
         }
     }
 
-    private func watchSendAt() async {
-        guard let sendAt = card.sendAt else { return }
-        isPastSendAt = sendAt <= life.now()
-        do { try await Task.sleep(for: .seconds(max(sendAt.timeIntervalSince(life.now()), 0))) } catch { return }
-        isPastSendAt = true
+    /// Life's read has his schedule or his Cancel: once its tick was seen, the read says how it stands, whoever changes it next.
+    private func followSchedule() async {
+        guard case .succeeded(let proof, _) = action,
+            proof.scheduledFor != nil ? card.scheduledFor != nil : tapped == AnswerRequest.unscheduleTap
+        else { return }
+        do { try await Task.sleep(for: .seconds(2)) } catch { return }
+        taps.forget(card.ref)
+        life.forget(.answer(ref: card.ref))
     }
 
     /// Stop: the draft Life writes goes, or the one it changes stays as it was.
