@@ -29,6 +29,17 @@ build() {
   mkdir -p "$dir"
   ditto -c -k --norsrc --keepParent "$RUNNER_TEMP/dist/Life.app" "$dir/Life-$version.zip"
   apps/mac/Frameworks/bin/generate_appcast --download-url-prefix https://localhost:8443/ --ed-key-file - "$dir" <<<"$seed"
+  # As a public release does: what changed since the version installed first.
+  if [[ $version != 1.0.0 ]]; then
+    SEED=$seed OLD="$out/1.0.0/Life-1.0.0.zip" NEW="$dir/Life-$version.zip" FEED="$dir" /usr/bin/time -l bun -e '
+      import { addMacDelta } from "./scripts/release/mac-delta";
+      const { FEED = "", NEW = "", OLD = "", SEED = "" } = process.env;
+      const urlPrefix = "https://localhost:8443/";
+      const delta = await addMacDelta({ previousZip: OLD, signingKey: SEED, updates: FEED, urlPrefix, zip: NEW });
+      if (delta === undefined) throw new Error("no small download");
+    '
+    ls -l "$dir"
+  fi
   VERSION=$version FEED="$dir/appcast.xml" bun -e '
     import { embedAppcastReleaseNotes } from "./scripts/release/embed-release-notes";
     const { FEED = "", VERSION = "" } = process.env;

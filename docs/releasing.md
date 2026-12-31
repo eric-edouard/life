@@ -229,7 +229,9 @@ commit's `fly.toml`. The web relay's `relay_data` volume is kept across both; ea
 
 The Mac package is Life.app signed with a Developer ID under the hardened runtime, notarized and stapled; a zip of it (what
 Sparkle downloads, listed in `appcast.xml` with its EdDSA signature) and a DMG holding it; all three published as a
-GitHub release (`scripts/release/release.ts`).
+GitHub release (`scripts/release/release.ts`). Beside the feed goes a small download, signed with the same key: only what
+changed since the public release before it (`scripts/release/mac-delta.ts`). Life on exactly that version takes it, any
+other takes the zip, and so does one whose small download fails. A release that couldn't make one ships without it.
 
 ## Once, by the maintainer
 

@@ -214,6 +214,8 @@ const digestBetweenVersions = async (id: string) => {
 // The update feed, over https this machine trusts for the length of the run: Life's own rule for a feed.
 let feed = target;
 let isPackageServed = true;
+/** The package files Life downloaded, in order. */
+const downloaded: string[] = [];
 function serveFeed() {
   const dir = join(process.env.RUNNER_TEMP ?? "/tmp", "feed-certificate");
   mkdirSync(dir, { recursive: true });
@@ -239,8 +241,13 @@ function serveFeed() {
     fetch(request) {
       const name = new URL(request.url).pathname.slice(1);
       const file = Bun.file(join(builds, feed, name));
-      return /^[\w.-]+$/u.test(name) &&
-        (isPackageServed || name === "appcast.xml")
+      const isFeed = name === "appcast.xml";
+      if (!isFeed) {
+        downloaded.push(name);
+      }
+      // `busy` finds the small download gone, and must go on with the whole package.
+      const isGone = mode === "busy" && name.endsWith(".delta");
+      return /^[\w.-]+$/u.test(name) && (isFeed || (isPackageServed && !isGone))
         ? new Response(file)
         : new Response(null, { status: 404 });
     },
@@ -527,7 +534,13 @@ async function rehearse() {
     !pidsOf(`^${HELPER} .*/voice-server/index\\.js`).includes(oldVoice),
     "the previous voice server outlived its app"
   );
-  say(`${target} is installed`);
+  say(`${target} is installed, from ${downloaded.join(", then ")}`);
+  const small = `Life${target}-${OLD}.delta`;
+  assert(
+    downloaded.includes(small) &&
+      downloaded.includes(`Life-${target}.zip`) === (mode === "busy"),
+    "the small download wasn't used, or didn't give way to the whole package"
+  );
 
   const keepsData = async (version: string) => {
     await until(`${version} to serve`, 180, isServing);
