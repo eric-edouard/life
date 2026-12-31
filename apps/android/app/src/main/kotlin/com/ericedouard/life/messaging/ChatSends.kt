@@ -125,6 +125,15 @@ class ChatSends(
     var activeDrafts by mutableStateOf<Map<String, ActiveDraftSend>>(emptyMap())
         private set
 
+    /** The last draft sent from here whose every message shows, while nothing came after it: how far it went stands in its
+     * row's room, and the line over it and the status of the message before it wait. Nothing moves for a send done, only
+     * as something new moves the chat anyway (the owner, 31 Dec 2026). */
+    var rested by mutableStateOf<ActiveDraftSend?>(null)
+        private set
+
+    /** The card that sent the page's last message. */
+    private var newestCard: String? = null
+
     /** Draft cards currently being answered: double taps are fenced per card. */
     var answeringDrafts by mutableStateOf<Set<String>>(emptySet())
         private set
@@ -331,8 +340,8 @@ class ChatSends(
     /** Whether his bubble stood here for this message, its date line over it: the message takes their place at once. */
     fun stoodIn(message: ChatMessage): Boolean = message.sentByCard in stood
 
-    /** Whether the draft that sent this message still stands: its date line waits for the row to close, so nothing moves
-     * from his tap to the last message (the owner, 30 Dec 2026). */
+    /** Whether the draft that sent this message still stands: its date line waits, so nothing moves
+     * from his tap to the last message (the owner, 30 Dec 2026), nor after it (`rested`). */
     fun holdsLine(message: ChatMessage): Boolean = standingFor(message) != null
 
     /** Whether messages of the same draft still stand under this one. */
@@ -342,12 +351,19 @@ class ChatSends(
     fun isAllLanded(sent: ActiveDraftSend): Boolean = landed(sent.activeRef) >= sent.words.size
 
     private fun standingFor(message: ChatMessage): ActiveDraftSend? =
-        message.sentByCard?.let { ref -> activeDrafts.values.firstOrNull { it.activeRef == ref } }
+        message.sentByCard?.let { ref -> (activeDrafts.values + listOfNotNull(rested)).firstOrNull { it.activeRef == ref } }
 
-    /** Every message of `ref` shows and Life ended the answer: its row closes. The page calls it a beat (`ROW_RESTS_MILLIS`) after. */
+    /** Every message of `ref` shows and Life ended the answer: its row rests. The page calls it a beat (`ROW_RESTS_MILLIS`) after. */
     fun settle(ref: String) {
         val sent = activeDrafts[ref] ?: return
-        if (ref !in answeringDrafts && isAllLanded(sent)) activeDrafts = activeDrafts - ref
+        if (ref in answeringDrafts || !isAllLanded(sent)) return
+        activeDrafts = activeDrafts - ref
+        if (newestCard == sent.activeRef) rested = sent
+    }
+
+    /** Something new stands under what he sent, or he left: its row's room goes, its line opens. */
+    fun endRest() {
+        rested = null
     }
 
     /** Submits now or holds behind the active send. `over`: the drafts it takes the place of, by ref. */
@@ -395,6 +411,7 @@ class ChatSends(
             val draft = shown?.draft
             if (answer is ChatAnswer.Card && shown != null && draft != null && draft.isWordsOnly) {
                 activeDrafts = activeDrafts + (ref to ActiveDraftSend(ref, ref, shown, draft.bubbleWords, sentAtMs = nowMs()))
+                rested = null
             }
             val draftChannel = if (draft?.isMail == true) null else (channel ?: draft?.channel)
             val reach: () -> Boolean = when (answer) {
@@ -496,6 +513,11 @@ class ChatSends(
     /** Reach lost or leaving the page: returns every held send in order and drops completed draft stand-ins. */
     fun stopHolding() {
         activeDrafts = activeDrafts.filterKeys { it in answeringDrafts }
+        returnHeld()
+    }
+
+    /** Every held send back to the composer: the one before it did not go. A draft's own bubbles are none of its business. */
+    private fun returnHeld() {
         val held = outgoing.filter { it.phase == Phase.Held }
         if (held.isEmpty()) return
         val heldIds = held.mapTo(mutableSetOf()) { it.id }
@@ -506,7 +528,7 @@ class ChatSends(
 
     /** Updates landed counts from the page's messages; a file without words counts only for a files-only send. */
     fun shown(messages: List<ChatMessage>) {
-        if (outgoing.isEmpty() && activeDrafts.isEmpty()) return
+        if (outgoing.isEmpty() && activeDrafts.isEmpty() && rested == null) return
         val filesOnly = outgoing.filter { it.card.words == listOf("") }.mapNotNull { it.ref }.toSet()
         val counts = mutableMapOf<String, Int>()
         val files = mutableMapOf<String, MutableList<String>>()
@@ -532,6 +554,8 @@ class ChatSends(
             }
         }
         uploads = landed
+        newestCard = messages.lastOrNull()?.sentByCard
+        if (rested != null && rested?.activeRef != newestCard) endRest()
         shown(counts, files)
     }
 
@@ -544,7 +568,15 @@ class ChatSends(
 
     private fun dropShown() {
         stood += outgoing.mapNotNull { it.ref } + activeDrafts.values.map { it.activeRef }
-        outgoing = outgoing.filterNot { it.phase == Phase.Sent && left(it).isEmpty() }
+        // One Life could not confirm went once all of it shows.
+        outgoing = outgoing.filterNot { one ->
+            val went = when (val phase = one.phase) {
+                Phase.Sent -> true
+                is Phase.Ended -> DraftDelivery.of(ActionState.Failed(phase.failure)) is DraftDelivery.MayHaveGone
+                Phase.Held, Phase.Going -> false
+            }
+            went && left(one).isEmpty()
+        }
     }
 
     private fun isLapsed(one: Outgoing): Boolean {
@@ -630,7 +662,7 @@ class ChatSends(
                             mayHaveHappened = true,
                         )).copy(isRetryAllowed = false, mayHaveHappened = true)
                         replace(id) { it.copy(phase = Phase.Ended(failure)) }
-                        stopHolding()
+                        returnHeld()
                     }
                     else -> {
                         val failure = failed ?: ActionFailure(
@@ -639,7 +671,7 @@ class ChatSends(
                             mayHaveHappened = true,
                         )
                         replace(id) { it.copy(phase = Phase.Ended(failure)) }
-                        stopHolding()
+                        returnHeld()
                     }
                 }
             }

@@ -19,7 +19,7 @@ class FlowTest: XCTestCase {
     private static let animatedFlows: Set<String> = [
         "AR2AnswerRoomTests", "C24LongAnswerAfterRelaunchTests", "DS1DraftSettlesInThreadTests",
         "MS19DraftSuggestionsOnChatTests", "MS21TranslatedDraftSendsStillTests",
-        "MS23OwnMessageTakesTheDraftsPlaceTests", "NP1SwipeBackTests",
+        "MS23DraftSendsStillInALongChatTests", "MS23OwnMessageTakesTheDraftsPlaceTests", "NP1SwipeBackTests",
         "PH1PhoneHeaderTests",
         "SF1SpeaksFirstTests",
     ]

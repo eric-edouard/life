@@ -1,0 +1,93 @@
+{
+  "name": "The same draft, whose first Send did not go: Try again moves nothing either",
+  "origins": {
+    "a": "ABC234"
+  },
+  "pollPace": 0.1,
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/opening/chat-quote.json",
+        "read_chat_list": "wire/life/read_chat_list_draft_full.json",
+        "read_messaging_chat_page": "wire/life/read_messaging_chat_page_draft_full_open.json"
+      }
+    },
+    {
+      "reads": {
+        "read_messaging_chat_page": "wire/life/read_messaging_chat_page_draft_full_answered.json"
+      },
+      "poll": "wire/life/events_poll_chat_changed_reread.json"
+    },
+    {
+      "reads": {
+        "read_messaging_chat_page": "wire/life/read_messaging_chat_page_draft_full_sending_1.json"
+      },
+      "poll": "wire/life/events_poll_chat_changed_reread.json"
+    },
+    {
+      "reads": {
+        "read_messaging_chat_page": "wire/life/read_messaging_chat_page_draft_full_sending_2.json"
+      },
+      "poll": "wire/life/events_poll_chat_changed_reread.json"
+    },
+    {
+      "reads": {
+        "read_messaging_chat_page": "wire/life/read_messaging_chat_page_draft_full_sent.json"
+      },
+      "poll": "wire/life/events_poll_chat_changed_reread.json"
+    }
+  ],
+  "answers": [
+    {
+      "ref": "dec_000000000001",
+      "options": [
+        "send"
+      ],
+      "then": "wire/life/answer_request_for_owner_not_sent.json"
+    },
+    {
+      "ref": "dec_000000000001",
+      "options": [
+        "send"
+      ],
+      "pace": 0.4,
+      "progressDetails": [
+        {
+          "step": "recorded"
+        },
+        {
+          "step": "chat_checked"
+        },
+        {
+          "step": "handed"
+        },
+        {
+          "step": "confirmed",
+          "eventId": "out1",
+          "part": "1",
+          "of": "3"
+        },
+        {
+          "step": "handed"
+        },
+        {
+          "step": "confirmed",
+          "eventId": "out2",
+          "part": "2",
+          "of": "3"
+        },
+        {
+          "step": "handed"
+        },
+        {
+          "step": "confirmed",
+          "eventId": "out3",
+          "part": "3",
+          "of": "3"
+        }
+      ],
+      "then": "wire/life/answer_request_for_owner_sent.json"
+    }
+  ],
+  "items": []
+}
