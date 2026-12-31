@@ -98,7 +98,7 @@ export async function messageFilesForAgent(
   }
   return lines.length > 0
     ? [
-        "Its files, copied to this computer (a draft's `files` takes these paths; a copy no draft names lasts an hour):",
+        `Its files, copied to this computer (${withWords ? "`keep_file` shows one in Life's thread; " : ""}a draft's \`files\` takes these paths; a copy no draft names lasts an hour):`,
         ...lines,
       ]
     : [];

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 
 import { z } from "zod";
@@ -181,6 +182,54 @@ test("“send Ana the PDF from that mail”: the cited thread names its mail, th
   ]);
   expect(sends).not.toHaveBeenCalled();
 });
+
+test.each(["imessage", "whatsapp", "line"])(
+  "“get me tonight's ticket”, sent on %s: the cited chat names its message, which gives the original PDF",
+  async (name) => {
+    const dir = mkdtempSync(join(tmpdir(), "ticket-"));
+    const path = join(dir, "ticket.pdf");
+    writeFileSync(path, PDF);
+    const id = `${name}:ticket-1`;
+    const chat = source(name, [
+      {
+        ...draftSourceLine(ROOM, "Test Ana"),
+        at: AT,
+        files: [
+          { mime: "application/pdf", name: "ticket.pdf", path, ref: `${id}#1` },
+        ],
+        id,
+        source: name,
+        text: "",
+      },
+    ]);
+    chat.messageAt = (i) => (i === id ? { first: AT, last: AT } : undefined);
+    const { sourceOf } = sources;
+    spies.push(
+      spyOn(sources, "enabledSources").mockReturnValue([chat]),
+      spyOn(sources, "sourceOf").mockImplementation((n) =>
+        n === name ? chat : sourceOf(n)
+      ),
+      spyOn(sources, "tables").mockReturnValue(sources.tablesOf([chat]))
+    );
+    appendJsonl(unitPath, Unit, [
+      unit({
+        date: "2026-11-10",
+        end: AT,
+        id: "unit_0000000000e2",
+        key: ROOM,
+        source: name,
+        start: AT,
+      }),
+    ]);
+    const cited = /\((?<ref>msg:[^)]+)\)/u.exec(await open("unit_0000000000e2"))
+      ?.groups?.["ref"];
+    expect(cited).toBe(`msg:${name}|${id}`);
+    const kept = pathIn(await open(cited ?? ""));
+    expect(basename(kept)).toBe("ticket.pdf");
+    expect(await Bun.file(kept).text()).toBe(PDF);
+    rmSync(dir, { force: true, recursive: true });
+  }
+);
 
 test("“show me my mails”: the list names each mail by the id that opens it, before any search index is built", async () => {
   const listed = await call("read_chat_history", {

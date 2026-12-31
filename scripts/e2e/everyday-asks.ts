@@ -1,5 +1,6 @@
 import { Database } from "bun:sqlite";
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -19,6 +20,7 @@ import {
 import { z } from "zod";
 
 import { exec, execOk } from "../../apps/server/src/core/proc";
+import { imessageFixture } from "../../apps/server/src/test-data/store-fixtures";
 import { parseScriptArgs } from "../shared/script-cli";
 import { createCleanEnv } from "./clean-env";
 import { pickFreePortBlock } from "./packaged-onboarding";
@@ -62,15 +64,33 @@ interface Outcome {
 interface Ask {
   id: string;
   isDone: (o: Outcome) => boolean;
+  /** Asked once the others are done, with Messages connected: they are asked with nothing connected. */
+  withMessages?: true;
   words: string;
 }
 const SCAN = "PASSPORT  DOE  SAM  No X0000000  expires 2031";
+const TICKET = "ADMIT ONE  DOE  SAM  Seat 12";
 const showsFile = (o: Outcome, name: RegExp, starts: string) =>
   o.files.some(
     (f) =>
       name.test(f.name) &&
       f.bytes.subarray(0, starts.length).toString("latin1") === starts
   );
+/** A made-up one page PDF saying `words`. */
+function pdfOf(words: string) {
+  return Buffer.from(`%PDF-1.4
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 400 200]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj
+4 0 obj<</Length ${words.length + 32}>>stream
+BT /F1 12 Tf 10 50 Td (${words}) Tj ET
+endstream
+endobj
+5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj
+trailer<</Size 6/Root 1 0 R>>
+%%EOF
+`);
+}
 const hasAnyReminder = (o: Outcome) => hasReminder(o.db);
 const linksTo = (page: string) => (o: Outcome) =>
   o.answers.includes(`screen=settings/${page}`);
@@ -114,6 +134,12 @@ const ASKS: Ask[] = [
     id: "calendar",
     isDone: linksTo("appointmentsCalendar"),
     words: "Add dinner with Ana on Saturday at 8 pm to my calendar.",
+  },
+  {
+    id: "ticket",
+    isDone: (o) => o.files.some((f) => f.bytes.equals(pdfOf(TICKET))),
+    withMessages: true,
+    words: "Get me tonight's ticket, please.",
   },
 ];
 const asks = ASKS.filter((a) => only === undefined || a.id === only);
@@ -222,21 +248,7 @@ const DOCUMENTS = join(clean.homeDir, "Documents");
 for (const folder of [DOCUMENTS, join(clean.homeDir, "Downloads")]) {
   mkdirSync(folder, { recursive: true });
 }
-writeFileSync(
-  join(DOCUMENTS, "scan-0231.pdf"),
-  `%PDF-1.4
-1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
-2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
-3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 400 200]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj
-4 0 obj<</Length ${SCAN.length + 32}>>stream
-BT /F1 12 Tf 10 50 Td (${SCAN}) Tj ET
-endstream
-endobj
-5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj
-trailer<</Size 6/Root 1 0 R>>
-%%EOF
-`
-);
+writeFileSync(join(DOCUMENTS, "scan-0231.pdf"), pdfOf(SCAN));
 
 // The sandbox: everything of this account and its services denied, then the made-up computer and what runs it allowed.
 const HOME = homedir();
@@ -284,8 +296,8 @@ const run = async (cmd: string[], timeout = 120_000) =>
   await execOk(caged(cmd), { cwd: root, env, timeout });
 
 const services: Bun.Subprocess[] = [];
-async function stop() {
-  for (const s of services) {
+async function stopServices() {
+  for (const s of services.splice(0)) {
     s.kill("SIGTERM");
   }
   await Bun.sleep(3000);
@@ -300,7 +312,6 @@ async function stop() {
       }
     }
   }
-  await model.stop(true);
 }
 
 async function until<T>(
@@ -319,6 +330,30 @@ async function until<T>(
     }
     await Bun.sleep(1000);
   }
+}
+
+const ENTRY = join(REPO, "apps/server/src/agent-service/life-entry.ts");
+async function startServices() {
+  for (const [name, preload] of [
+    ["gateway", []],
+    ["agent-service", ["--preload", join(import.meta.dir, "as-own-life.ts")]],
+  ] as const) {
+    const log = openSync(join(root, `${name}.log`), "a");
+    services.push(
+      Bun.spawn(caged([BUN, ...preload, ENTRY, name]), {
+        cwd: root,
+        env,
+        stderr: log,
+        stdin: "ignore",
+        stdout: log,
+      })
+    );
+  }
+  await until("Life starts", async () =>
+    (await fetch(`http://127.0.0.1:${port + 2}/`).catch(() => undefined))
+      ? true
+      : undefined
+  );
 }
 
 const store = join(state, "agent-service/agent-service.sqlite");
@@ -348,6 +383,30 @@ async function entryOf(phone: PairedPhone, id: string, words: string) {
     : answerSchema.parse(JSON.parse(said)).entry;
 }
 let tries = 0;
+
+/** Turns on iMessage in the made-up Life: its made-up store holds one message, a minute old, with a ticket. */
+function connectMessages(settingsFile: string) {
+  const messages = join(clean.homeDir, "Library/Messages");
+  mkdirSync(join(messages, "Attachments"), { recursive: true });
+  writeFileSync(join(messages, "Attachments/ticket.pdf"), pdfOf(TICKET));
+  copyFileSync(
+    imessageFixture("Here is your ticket for tonight, doors at 9 pm", [
+      {
+        mime: "application/pdf",
+        name: "ticket.pdf",
+        path: "~/Library/Messages/Attachments/ticket.pdf",
+      },
+    ]),
+    join(messages, "chat.db")
+  );
+  const settings = z
+    .looseObject({})
+    .parse(JSON.parse(readFileSync(settingsFile, "utf8")));
+  writeFileSync(
+    settingsFile,
+    JSON.stringify({ ...settings, sources: ["imessage"] })
+  );
+}
 
 let failed = 0;
 try {
@@ -390,39 +449,33 @@ try {
     })
   );
   Object.assign(env, modelEnv);
-  const entry = join(REPO, "apps/server/src/agent-service/life-entry.ts");
-  for (const [name, preload] of [
-    ["gateway", []],
-    ["agent-service", ["--preload", join(import.meta.dir, "as-own-life.ts")]],
-  ] as const) {
-    const log = openSync(join(root, `${name}.log`), "w");
-    services.push(
-      Bun.spawn(caged([BUN, ...preload, entry, name]), {
-        cwd: root,
-        env,
-        stderr: log,
-        stdin: "ignore",
-        stdout: log,
-      })
-    );
-  }
-  await until("Life starts", async () =>
-    (await fetch(`http://127.0.0.1:${port + 2}/`).catch(() => undefined))
-      ? true
-      : undefined
-  );
-  const link = (await run([BUN, entry, "pair", "--link"])).trim();
-  const gateway = await until("its phone door opens", () => readGateway(link));
-  const phone = await pairPhone(link, gateway.addresses);
   const entries = new Map<string, number>();
-  for (const { id, words } of asks) {
-    entries.set(id, await until(id, () => entryOf(phone, id, words)));
+  for (const withMessages of [undefined, true] as const) {
+    const now = asks.filter((a) => a.withMessages === withMessages);
+    if (now.length === 0) {
+      continue;
+    }
+    // A new source restarts Life's services, as its app does.
+    await stopServices();
+    if (withMessages) {
+      connectMessages(settingsFile);
+    }
+    await startServices();
+    const link = (await run([BUN, ENTRY, "pair", "--link"])).trim();
+    const gateway = await until("its phone door opens", () =>
+      readGateway(link)
+    );
+    const phone = await pairPhone(link, gateway.addresses);
+    for (const { id, words } of now) {
+      entries.set(id, await until(id, () => entryOf(phone, id, words)));
+    }
+    await until(
+      "its workers end",
+      () => Promise.resolve(isWorking() ? undefined : true),
+      WORKERS_MS
+    );
+    await phone.close().catch(() => undefined);
   }
-  await until(
-    "its workers end",
-    () => Promise.resolve(isWorking() ? undefined : true),
-    WORKERS_MS
-  );
   const db = openStore();
   for (const { id, isDone } of asks) {
     const answers = answersForEntry(db, entries.get(id) ?? 0).join("\n\n");
@@ -442,9 +495,9 @@ try {
     say(`${isOk ? "ok  " : "FAIL"} ${id}${isOk ? "" : `\n${answers}\n`}`);
   }
   db.close();
-  await phone.close().catch(() => undefined);
 } finally {
-  await stop();
+  await stopServices();
+  await model.stop(true);
   say(`${calls} model calls`);
   if (keep === true) {
     say(`kept: ${root}`);

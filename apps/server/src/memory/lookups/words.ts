@@ -92,7 +92,7 @@ export interface FetchOptions extends Within {
   signal?: AbortSignal;
   /** Show who Life names an unnamed voice, and its guesses: for a person's or an agent's read, never one a model's stored prose is made from. */
   withLifeNames?: boolean;
-  /** Show each mail's ref (`msg:…`), for an agent to open or answer it: a chat's ids come with `read_chat_history`. */
+  /** Show each chat message's and mail's ref (`msg:…`), for an agent to open it (its files too) or answer it. */
   withMessageRefs?: boolean;
   /** Wait up to this many seconds for a live recording's in-progress transcript to advance or finish. */
   waitSeconds?: number;
@@ -349,7 +349,9 @@ async function writtenPage(
 ) {
   const all = unit ? ((await unitLines(unit, people))?.lines ?? []) : [];
   const refOf = (id: string) =>
-    withMessageRefs && unit !== undefined && kindOf(unit.source) === "mail"
+    withMessageRefs &&
+    unit !== undefined &&
+    ["chat", "mail"].includes(kindOf(unit.source))
       ? ` (${messageRefOf(unit.source, id)})`
       : "";
   return {
