@@ -24,6 +24,7 @@ import { copyReleaseNotes } from "./bundle-release-notes";
 import {
   bundleBridges,
   bundledNotice,
+  bundleFfmpeg,
   bundleGit,
   bundleGog,
   bundleSynapse,
@@ -50,7 +51,7 @@ import { copyTelegramApp } from "./telegram-app";
 // Life.app, assembled: the app (apps/mac/, Swift) as its executable, the helper (scripts/packaging/helper.ts) in
 // Contents/Helpers with its files in Contents/Resources/life, and what voice's launchd jobs run (`host/processes/voice.ts`): its
 // server, restic and uv in Contents/Helpers, speaker recognition's files and the embedder's model in
-// Contents/Resources, llama.cpp's server shared with the describer, git and gog in
+// Contents/Resources, llama.cpp's server shared with the describer, git, gog and ffmpeg in
 // Helpers/tools/bin and the messaging bridges in Helpers/bridges, their homeserver's wheel in
 // Resources/life/synapse (`scripts/packaging/bundled-tools.ts`), and the embedded
 // T3 server the agent service launches in Resources/t3 (`scripts/packaging/embedded-t3-build.ts`). Signed: with `LIFE_SIGN_IDENTITY` (an Apple-issued
@@ -483,14 +484,13 @@ await timedStep("parallel parts", () =>
         identity,
       })
     ),
-    // git and gog on one PATH folder; bridges build after the Swift/Bun/Git wave so 3-core runners don't thrash.
+    // git and gog on one PATH folder; ffmpeg and the bridges build after the Swift/Bun/Git wave so 3-core runners don't thrash.
     timedStep("git", () => bundleGit(tools, BUILD_CACHE, sign)),
     timedStep("gog", () => bundleGog(tools, BUILD_CACHE, sign)),
     timedStep("icons", buildIcons),
   ])
 );
 
-await smokeProjectTools(join(resources, "t3"), join(helpers, "bun"));
 await timedStep("browser loads a page", () =>
   provePageLoads({
     executablePath: join(
@@ -502,6 +502,12 @@ await timedStep("browser loads a page", () =>
     verify: () => Promise.resolve(),
   })
 );
+
+await timedStep("ffmpeg", () =>
+  bundleFfmpeg(tools, join(resources, "ffmpeg-LICENSE"), BUILD_CACHE, sign)
+);
+
+await smokeProjectTools(join(resources, "t3"), join(helpers, "bun"));
 
 await timedStep("bridges", () =>
   bundleBridges(join(helpers, "bridges"), BUILD_CACHE, { sign })

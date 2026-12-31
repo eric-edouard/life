@@ -232,6 +232,38 @@ public final class ChatPageStore {
     public func goToFoot() {
         isAtNewest = true
         footAsks += 1
+        if later != nil, !isGoingToNewest { Task { await goToNewest() } }
+    }
+
+    /// Reading the newest page itself, whatever lies between it and the older message he opened at.
+    public private(set) var isGoingToNewest = false
+
+    /// One read however far up he was. Scrolled away meanwhile, or no answer: the page stays as it is.
+    private func goToNewest() async {
+        guard isOpen, !isOpening else { return }
+        let mine = opening
+        isGoingToNewest = true
+        let includeHidden = list.showsHiddenInLife()
+        let capture = !includeHidden && !showsHidden ? list.vaultCapture : nil
+        let read = await reads.answer(
+            "\(slot) newest",
+            { [api, target, includeHidden] in
+                try await api.readMessagingChatPage(
+                    target, before: nil, after: nil, around: nil, limit: nil, includeHidden: includeHidden)
+            })
+        if mine == opening { isGoingToNewest = false }
+        guard mine == opening, isOpen, later != nil, isAtNewest else { return }
+        guard let (answer, asked) = read, let page = parsed(answer) else {
+            await readLater()
+            return
+        }
+        if !showsHidden && !list.showsHiddenInLife() { capture?(page) }
+        self.read.apply(.succeeded(page, asked))
+        resume = page.resume
+        hold(page)
+        receive(page.readThrough.theirs, page.readThrough.delivered, in: chats.first)
+        footAsks += 1
+        await advanceIfDue()
     }
 
     /// Someone else's reaction to one of his messages, as it lands on the open page.
@@ -267,7 +299,13 @@ public final class ChatPageStore {
         }
     }
 
-    /// Count messages below the visible anchor for the new messages pill. A missing anchor counts as zero.
+    /// Others' messages below the visible anchor, for the new messages pill: his own, sent from another device, are not
+    /// new to him.
+    public func newCount(after id: MessageRef) -> Int {
+        shown.suffix(shownCount(after: id)).count { !$0.message.fromMe }
+    }
+
+    /// Count messages below the visible anchor. A missing anchor counts as zero.
     public func shownCount(after id: MessageRef) -> Int {
         let ids = shown.map(\.message.id)
         return ids.firstIndex(of: id).map { ids.count - $0 - 1 } ?? 0
@@ -358,6 +396,7 @@ public final class ChatPageStore {
     /// into it; `isJump`: from a page he is reading, which stays until the messages around `message` are here.
     public func open(around message: MessageRef? = nil, isJump: Bool = false) async {
         opening += 1
+        isGoingToNewest = false
         if let trimming {
             trimming.cancel()
             self.trimming = nil
@@ -472,6 +511,7 @@ public final class ChatPageStore {
         // The fresh ones join the newest held page, so a close keeps them with it.
         kept[kept.count - 1].messages += page.messages.reversed()
         pages = kept
+        later = page.later
     }
 
     private func replace(with page: ChatPage, isTouching: Bool) {
@@ -513,7 +553,7 @@ public final class ChatPageStore {
 
     /// The page after the newest held (opened around an older message), asked when the bottom comes near.
     public func readLater() async {
-        guard isOpen, !isReadingLater, let cursor = later else { return }
+        guard isOpen, !isReadingLater, !isGoingToNewest, let cursor = later else { return }
         let mine = opening
         isReadingLater = true
         defer { if mine == opening { isReadingLater = false } }
@@ -525,7 +565,7 @@ public final class ChatPageStore {
                 { [api, target, includeHidden] in
                     try await api.readMessagingChatPage(
                         target, before: nil, after: cursor, around: nil, limit: nil, includeHidden: includeHidden)
-                }), mine == opening, later == cursor, let page = parsed(answer)
+                }), mine == opening, later == cursor, !isGoingToNewest, let page = parsed(answer)
         else { return }
         if isOpen && !showsHidden && !list.showsHiddenInLife() { capture?(page) }
         let held = Set(messages.map(\.id))
@@ -540,6 +580,7 @@ public final class ChatPageStore {
     public func close() {
         opening += 1
         (isOpen, isOpening, onScreen, isReadingEarlier, isReadingLater) = (false, false, [], false, false)
+        isGoingToNewest = false
         isAtNewest = true  // the next open starts at the bottom, wherever he left
         window?.cancel()
         window = nil

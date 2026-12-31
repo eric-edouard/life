@@ -17,6 +17,7 @@ import {
   cachedDownload,
   GIT_WINDOWS,
   GOG_WINDOWS,
+  FFMPEG_WINDOWS,
   isWindowsLlamaRuntimeFile,
   LLAMA_WINDOWS,
   RESTIC_WINDOWS,
@@ -34,6 +35,7 @@ import { buildServer } from "../../apps/voice-server/scripts/build-server";
 import { parseScriptArgs } from "../shared/script-cli";
 import { stageChromeForTestingWindows } from "./browser-cft";
 import { copyReleaseNotes } from "./bundle-release-notes";
+import { checkConverts } from "./bundled-tools";
 import { copyGoogleClient } from "./google-client";
 import { buildResources, COMPILE_FLAGS, NATIVE_COMPILE_FLAGS } from "./helper";
 import { smokeProjectTools, stageProjectTools } from "./project-tools";
@@ -314,6 +316,42 @@ export async function stageWindowsLlama(
   }
 }
 
+/** Stages `ffmpeg.exe` and the DLLs it loads from beside it into `tools/bin`, and its licence into `licenses/`. */
+export async function stageWindowsFfmpeg(
+  app: string,
+  unpack: (pin: Pin, dest: string) => Promise<void> = unpackArchive
+) {
+  const staging = join(app, ".ffmpeg-staging");
+  const dest = join(app, "tools", "bin");
+  const licenses = join(app, "licenses");
+  await rm(staging, { force: true, recursive: true });
+  try {
+    await unpack(FFMPEG_WINDOWS, staging);
+    const [root] = await readdir(staging);
+    if (root === undefined) {
+      throw new Error("windows: the ffmpeg archive is empty");
+    }
+    await Promise.all(
+      [dest, licenses].map((d) => mkdir(d, { recursive: true }))
+    );
+    const from = join(staging, root, "bin");
+    for (const name of await readdir(from)) {
+      if (name === "ffmpeg.exe" || name.endsWith(".dll")) {
+        await copyFile(join(from, name), join(dest, name));
+      }
+    }
+    await copyFile(
+      join(staging, root, "LICENSE.txt"),
+      join(licenses, "ffmpeg-LICENSE.txt")
+    );
+    if (!existsSync(join(dest, "ffmpeg.exe"))) {
+      throw new Error("windows: the ffmpeg archive has no ffmpeg.exe");
+    }
+  } finally {
+    await rm(staging, { force: true, recursive: true });
+  }
+}
+
 /** The build only includes the service. Life installs the chosen weights on the PC. */
 export async function stageLocalSpeech(app: string, root = ROOT) {
   const project = join(app, "resources", "identity");
@@ -580,6 +618,7 @@ async function build(version: string) {
       await unpackArchive(GOG_WINDOWS, bin);
     })(),
     stageWindowsLlama(APP),
+    stageWindowsFfmpeg(APP),
     stageChromeForTestingWindows(join(resources, "browser"), unpackArchive),
     (async () => {
       await unpackArchive(GIT_WINDOWS, gitDir, EXCLUDED_BUNDLED_GIT_TAR_PATHS);
@@ -602,6 +641,7 @@ async function build(version: string) {
   ]);
 
   if (isWindows) {
+    await checkConverts(join(bin, "ffmpeg.exe"));
     await provePageLoads({
       executablePath: join(resources, "browser", "chrome.exe"),
       // Its files were checked against their pinned digests as they were staged.

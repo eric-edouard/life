@@ -17,9 +17,10 @@ import type { ChatFileNamed } from "../../core/chat-file-token";
 import { CHAT_FILES, parseChatFileToken } from "../../core/chat-file-token";
 import { clock } from "../../core/clock";
 import { digest } from "../../core/hash";
+import { H264_ENCODER } from "../../core/platform";
 import { binaryPathOf } from "../../core/proc";
 import { chatFileShownOf } from "../../memory/corrections/chat-deletions";
-import { toJpeg } from "../../memory/units/message-files";
+import { firstFrameInto, toJpeg } from "../../memory/units/message-files";
 import { ffmpegInto } from "../../voice-server/voice-notes";
 import type { ChatFile } from "../../wire/chat-message";
 import { text } from "../connector/connector-http";
@@ -173,7 +174,7 @@ async function ffmpegCapped(
 
 /**
  * A video's first frame as a JPEG at `out`, its long side at most `THUMB_PX` (never enlarged): false when ffmpeg failed, ran
- * past `ms` or is missing (a Windows PC without it: the tile keeps its play mark). One frame, so no input cap.
+ * past `ms` or is missing (a checkout without it: the tile keeps its play mark). One frame, so no input cap.
  */
 export async function posterInto(
   path: string,
@@ -181,14 +182,7 @@ export async function posterInto(
   ms: number,
   ffmpeg = binaryPathOf("ffmpeg")
 ) {
-  const fit = `scale=w='min(${THUMB_PX},iw)':h='min(${THUMB_PX},ih)':force_original_aspect_ratio=decrease`;
-  const made = await ffmpegInto(
-    path,
-    ["-frames:v", "1", "-vf", fit, "-f", "image2", "-c:v", "mjpeg"],
-    out,
-    ms,
-    ffmpeg
-  );
+  const made = await firstFrameInto(path, out, THUMB_PX, ms, ffmpeg);
   return made.code === 0 && !made.killed;
 }
 
@@ -200,7 +194,7 @@ const AUDIO = {
 };
 const VIDEO = {
   args: [
-    ...["-an", "-c:v", "libx264", "-pix_fmt", "yuv420p"],
+    ...["-an", "-c:v", ...H264_ENCODER, "-pix_fmt", "yuv420p"],
     ...["-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2"],
     ...["-movflags", "+faststart", "-f", "mp4"],
   ],

@@ -84,8 +84,6 @@ public enum Metrics {
         /// The page colour laid into the bars' glass (`Glass.bar`), so it reads a touch lighter than the page without
         /// going grey (owner, 18 Dec 2026).
         public static let barTint = 0.18
-        /// The same where words are read over other words (`Glass.overWords`).
-        public static let overWordsTint = 0.7
         /// The page's colour under the composer's glass while a conversation's words are read on it (`ComposerGlass`).
         public static let underWords = 0.85
         /// The ink in a call button's glass: strong enough to be the thing to press, short of the full ink that hides
@@ -532,6 +530,8 @@ public enum Metrics {
         public static let gap: CGFloat = 16
         /// From the pill to the screen's edge.
         public static let edge: CGFloat = 26
+        /// The same on the Duo open upright: as far as the field stands from the sides (the owner, 31 Dec 2026).
+        public static let edgeOpen: CGFloat = 16
     }
 
     /// Onboarding-only sizes from the pairing flow mockups.

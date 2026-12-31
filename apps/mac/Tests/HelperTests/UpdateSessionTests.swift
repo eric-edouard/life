@@ -753,8 +753,7 @@ import Testing
         var tx = Transaction(old: "1.0.0", target: "1.2.0", shape: same, targetShape: other, recoveryProtocol: 2)
         tx.phase = .preflight
         driver.readActiveTransaction = { tx }
-        var gateway: Int32? = 7
-        driver.servingGateway = { gateway }
+        driver.servingGateway = { 7 }
         func shown() -> String {
             driver.tick {
                 Issue.record("no lookup while watched"); return true
@@ -777,9 +776,9 @@ import Testing
         try serve(7, at: session.started - 1)
         #expect(shown() == "checking")
         try serve(7, at: Files.now)
-        gateway = nil
+        driver.servingGateway = { nil }
         #expect(shown() == "checking")
-        gateway = 7
+        driver.servingGateway = { 7 }
         try Files.save(Files.now, root.appending(path: "check.json"))
         try Files.save(
             LastFailure(attemptId: "x", phase: "failed", target: nil, reason: nil, dataState: nil, at: 1),

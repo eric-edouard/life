@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { extraDesignDecisionChecksOf } from "./design-decisions-checks";
@@ -24,6 +24,22 @@ const CLEAR_BAR_RECIPE = /\.clear\.tint|floatingGlass/u;
 /** `ItemRow` opens the ask card, or directly opens his computer's screen when that is all it asks. */
 const OPEN_ASK_FROM_ROW =
   /door\?\.open\(\s*(?:screen\.map \{ \.computerScreen\(\$0\) \} \?\? )?\.ask\(/;
+/** The system's glass with nothing in it, where `Glass.bar` belongs (`one-floating-glass`): lit glass names its tint. */
+const BARE_GLASS =
+  /\bglassEffect\(\s*(?:\)|in:)|\bGlass\.regular\b(?!\.tint\()/u;
+/** A strength of the page's colour in the glass: `Glass.bar` alone has one. */
+const PAGE_TINTED_GLASS =
+  /(?:\bGlass|\.regular|\.clear|\.bar)(?:\s*\.\w+(?:\([^()]*\))?)*?\s*\.tint\(\s*Palette\.bg\b/u;
+const UNTINTED_REGULAR = /\.regular\b(?!\.tint\()/u;
+const GLASS_CALL = /\bglassEffect\(/gu;
+/** Clear glass is for what sits inside a page's content, never over it. */
+const CLEAR_GLASS_INSIDE_CONTENT = new Set([
+  "Life/Messaging/PlayDisc.swift",
+  "Life/Root/Mac/MacShell.swift",
+  "LifeUI/CopyButton.swift",
+  "LifeUI/Glass.swift",
+]);
+const GLASS_TOKEN = /static var (\w+): Glass\b/gu;
 const SUPERSEDED = /^superseded by `([\w-]+)`$/;
 
 const root = join(import.meta.dir, "../..");
@@ -71,6 +87,47 @@ const barGlassProblemsOf = (
       ...(gone?.test(text) ? [`${path} still has ${gone}`] : []),
     ];
   });
+
+/** The material a `glassEffect(` call takes: its first argument, to its comma or closing parenthesis. */
+const glassArgumentsOf = (text: string): string[] =>
+  [...text.matchAll(GLASS_CALL)].map((match) => {
+    const from = match.index + match[0].length;
+    let depth = 0;
+    for (let at = from; at < text.length; at += 1) {
+      const letter = text[at];
+      if (depth === 0 && (letter === "," || letter === ")")) {
+        return text.slice(from, at);
+      }
+      if (letter === "(") {
+        depth += 1;
+      } else if (letter === ")") {
+        depth -= 1;
+      }
+    }
+    return "";
+  });
+
+/** Why `text` draws a glass of its own (`one-floating-glass`). */
+const ownGlassProblemsOf = (path: string, text: string): string[] => {
+  const materials = glassArgumentsOf(text);
+  const isToken = path === "LifeUI/Glass.swift";
+  return [
+    ...(BARE_GLASS.test(text) ||
+    materials.some((one) => UNTINTED_REGULAR.test(one))
+      ? [`${path} draws the system's bare glass: use Glass.bar`]
+      : []),
+    ...(!isToken && PAGE_TINTED_GLASS.test(text)
+      ? [`${path} mixes its own shade of glass: use Glass.bar`]
+      : []),
+    ...(!isToken && [...text.matchAll(GLASS_TOKEN)].length > 0
+      ? [`${path} adds a named glass: the names are in LifeUI/Glass.swift`]
+      : []),
+    ...(!CLEAR_GLASS_INSIDE_CONTENT.has(path) &&
+    materials.some((one) => one.includes(".clear"))
+      ? [`${path} draws clear glass over a page: use Glass.bar`]
+      : []),
+  ];
+};
 
 // Scope each assertion to the path that actually handles the interaction. A comment about the pick is not evidence.
 const library = await import(join(root, "docs/design/system/index.js"));
@@ -181,7 +238,7 @@ const checks: Record<string, () => void> = {
       ],
       [
         "Life/Messaging/NewMessagesPill",
-        ".glassEffect((words == nil ? Glass.bar : .overWords).interactive(), in: .capsule)",
+        ".glassEffect(.bar.interactive(), in: .capsule)",
         FROSTED_GLASS,
       ],
       [
@@ -201,6 +258,60 @@ const checks: Record<string, () => void> = {
     ]);
     if (problems.length > 0) {
       throw new Error(problems.join("\n"));
+    }
+  },
+  "one-floating-glass": () => {
+    // The owner, 31 Dec 2026: the unread pill had gone near black on a denser glass of its own.
+    const problems = ["Life", "LifeUI", "LifeSettingsUI"].flatMap((folder) =>
+      readdirSync(join(root, ios, folder), {
+        encoding: "utf-8",
+        recursive: true,
+      })
+        .filter((name) => name.endsWith(".swift"))
+        .flatMap((name) => {
+          const path = `${folder}/${name}`;
+          return ownGlassProblemsOf(path, phone(path));
+        })
+    );
+    expect(problems).toEqual([]);
+    expect(
+      [...ui("Glass").matchAll(GLASS_TOKEN)].map(([, name]) => name)
+    ).toEqual(["bar", "control"]);
+    // The gate itself: what it was written against, and the lit glass it lets through.
+    for (const own of [
+      ".glassEffect((words == nil ? Glass.bar : .regular).interactive(), in: .capsule)",
+      ".glassEffect(.regular.tint(Palette.bg.opacity(0.7)), in: .capsule)",
+      ".glassEffect(.regular.interactive(), in: .circle)",
+      ".glassEffect(in: .capsule)",
+      "let mine = Glass.regular.interactive().tint(Palette.bg.opacity(0.7))",
+      ".glassEffect(.clear, in: .capsule)",
+      "extension Glass { static var overWords: Glass { .bar } }",
+    ]) {
+      expect(ownGlassProblemsOf("Life/New.swift", own)).not.toEqual([]);
+    }
+    expect(
+      ownGlassProblemsOf(
+        "Life/New.swift",
+        ".glassEffect(isOn ? .regular.tint(Palette.fg).interactive() : .bar.interactive(), in: .circle)"
+      )
+    ).toEqual([]);
+    // A tint outside glass is a control's own colour.
+    expect(
+      ownGlassProblemsOf("Life/New.swift", "Toggle(name).tint(Palette.bg)")
+    ).toEqual([]);
+    // Android has no glass: the one jump pill wears the composer's fill.
+    const android = "apps/android/app/src/main/kotlin/com/ericedouard/life/";
+    expect(read(`${android}ui/JumpPill.kt`)).toContain(
+      ".background(brand.card)"
+    );
+    for (const page of [
+      "thread/ThreadScreen.kt",
+      "messaging/ChatPageScreen.kt",
+    ]) {
+      const text = read(android + page);
+      expect(text).toContain("JumpPill(");
+      expect(text).not.toContain("FloatingActionButton");
+      expect(text).not.toContain('"Scroll to bottom"');
     }
   },
   "clear-nav-glass": () => {
@@ -847,7 +958,7 @@ describe("composer", () => {
       ".glassEffect(glass.interactive(isEnabled), in: .capsule)"
     );
     expect(app("Messaging/NewMessagesPill")).toContain(
-      ".glassEffect((words == nil ? Glass.bar : .overWords).interactive(), in: .capsule)"
+      ".glassEffect(.bar.interactive(), in: .capsule)"
     );
   });
 
@@ -863,7 +974,7 @@ describe("composer", () => {
   });
   test("a dictation is sent only as it landed", () => {
     expect(app("Dictation/DictationField")).toContain(
-      "if dictation.shouldSend(landed, to: target) { send?(completed) }"
+      "if willSend { send?(completed) }"
     );
     expect(phone("Kit/Sources/FieldDictation/Dictation.swift")).toContain(
       "return landed.shouldSend(to: target, currentDestination: liveDestination?())"

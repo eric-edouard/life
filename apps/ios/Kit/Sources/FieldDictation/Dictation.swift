@@ -78,6 +78,11 @@ public final class Dictation {
         }
     }
 
+    public enum Settled: String, Sendable {
+        case failed, recoveredByItself = "recovered_by_itself", recoveredByRetry = "recovered_by_retry"
+        case retryFailed = "retry_failed"
+    }
+
     /// Opens one microphone run and reports interruptions through its callback.
     public typealias Begin = @MainActor (_ ended: @escaping @MainActor () -> Void) async throws -> DictationRun
 
@@ -86,6 +91,12 @@ public final class Dictation {
     /// How long the spinner may last: the Mac's answer, or the recording's close, past this is a failure (`notReached`
     /// for the answer, its recording kept for Try again). Under the request's 300 s, over a normal hearing.
     var waitForAnswerTimeout: @Sendable () async throws -> Void = { try await Task.sleep(for: .seconds(120)) }
+    /// Between a saved recording's own tries: 5 s, then twice as long each time, a minute at most.
+    var waitForRetry: @Sendable (Int) async throws -> Void = { attempt in
+        try await Task.sleep(for: .seconds(min(5 << min(attempt, 4), 60)))
+    }
+    /// How many times a saved recording goes again by itself: about 17 minutes of them.
+    static let ownTries: Int = 20
     static let samplesKept: Int = 120
     /// A run he stops sooner than this holds no word: it closes at once, with nothing to transcribe.
     static let shortest: TimeInterval = 0.5
@@ -98,7 +109,7 @@ public final class Dictation {
     public private(set) var problem: Problem?
     /// Last completed result, identified separately even when words repeat.
     public private(set) var landed: Landed?
-    var aheadEvery: Duration = .seconds(4)
+    var aheadEvery: Duration = .seconds(2)
     var listeningAhead: Task<Void, Never>?
     public private(set) var target = Target.field
     /// The run's loudness, 0 to 1, one per `sampleEvery`, newest last; `sampledAt` is the newest's time.
@@ -136,6 +147,9 @@ public final class Dictation {
     var opened: DictationRun?
     var sampling: Task<Void, Never>?
     private var writing: Task<Void, Never>?
+    var retrying: Task<Void, Never>?
+    /// Told how each recording that failed once goes on, for his error reports.
+    public var settled: (@MainActor (Settled) -> Void)?
     private var sendDestination: String?
     private var lastConsumedLandedID: UUID?
     private var disarmedLandedID: UUID?
@@ -178,6 +192,7 @@ public final class Dictation {
         guard phase == .rest else { return }
         recordingTarget = recoveryTarget
         run += 1
+        retrying?.cancel()
         let current = run
         if let existing = problem, existing.hasSavedAudio {
             priorSavedProblem = (existing, activeRecoveryID, problemCreatedAt, problemTarget)
@@ -374,6 +389,8 @@ public final class Dictation {
     private func stopTasks() {
         listeningAhead?.cancel()
         listeningAhead = nil
+        retrying?.cancel()
+        retrying = nil
         guard phase != .rest else { return }
         run += 1
         sampling?.cancel()
@@ -435,10 +452,9 @@ public final class Dictation {
             (problem, activeRecoveryID, problemCreatedAt, self.problemTarget) = (nil, nil, nil, nil)
             return
         }
-        switch problem {
-        case .notReached(let audio), .hostFailed(_, let audio), .localUnavailable(let audio),
-            .notWrittenRetry(let audio):
+        if let audio = problem?.savedAudio {
             guard phase == .rest else { return }
+            retrying?.cancel()
             priorSavedProblem = nil
             recordingTarget = problemTarget
             run += 1
@@ -447,9 +463,10 @@ public final class Dictation {
             writing = Task {
                 await write(audio, current, isRetry: true)
             }
-        case .notWritten: start()
-        case .refused: openSettings()
-        case .busy, .notStarted, .unsupportedDevice, .unsupportedLanguage, .unsure, nil: break
+        } else if problem == .notWritten {
+            start()
+        } else if problem == .refused {
+            openSettings()
         }
     }
 
@@ -463,6 +480,11 @@ public final class Dictation {
         } catch {
             guard run == current, !Task.isCancelled else { return }
             fail(Problem.forFailure(error, audio: audio))
+        }
+        if problem?.hasSavedAudio == true {
+            settled?(isRetry ? .retryFailed : .failed)
+        } else if isRetry {
+            settled?(.recoveredByRetry)
         }
     }
 
@@ -478,11 +500,15 @@ public final class Dictation {
                 (phase, isSending, sendDestination, problemCreatedAt, problemTarget) = (.rest, false, nil, nil, nil)
                 return
             }
-            fail(audio.isEmpty ? .notWritten : .notWrittenRetry(audio))
+            fail(audio.isEmpty ? .notWritten : .nothingHeard(audio))
             return
         }
         let recoveryID: UUID? = activeRecoveryID
         let armedDestination: String? = sendDestination
+        if problem != nil {
+            // Life's own try landed: the recording belongs where it was said, as after Try again.
+            (problem, recordingTarget) = (nil, problemTarget)
+        }
         (phase, landed, isSending, sendDestination, problemCreatedAt, problemTarget) = (
             .rest,
             Landed(written, sends: isSending, sendDestination: armedDestination, recoveryID: recoveryID),
@@ -502,5 +528,6 @@ public final class Dictation {
             problemTarget = nil
         }
         (self.problem, phase, isSending, sendDestination) = (problem, .rest, false, nil)
+        keepTrying(problem, run)
     }
 }

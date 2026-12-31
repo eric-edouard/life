@@ -172,7 +172,7 @@ struct MacSettingsShell<StackView: View>: View {
                     onEscape: { handleEscape(source: .searchField) }
                 )
                 .frame(width: Self.floatingColumnWidth)
-                .glassEffect(.regular, in: .rect(cornerRadius: Metrics.Radius.sheet))
+                .glassEffect(.bar, in: .rect(cornerRadius: Metrics.Radius.sheet))
                 .padding(Self.floatingInset)
                 .transition(reduceMotion ? .opacity : .move(edge: .leading).combined(with: .opacity))
             }

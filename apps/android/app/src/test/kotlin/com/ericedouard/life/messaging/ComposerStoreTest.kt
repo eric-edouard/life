@@ -20,6 +20,20 @@ class ComposerStoreTest {
     private fun chatMsg(n: Int, atSeconds: Long, chat: ChatRef = ben) =
         ChatMessage(id = msg(n, chat).description, chat = chat.description, at = Instant.ofEpochSecond(atSeconds))
 
+    /** Regression case `dictated-send-same-message`: Send pressed on a dictation stands for what he saw then. */
+    @Test fun aDictatedSendStandsForWhatHeSawOnly() {
+        val slot = ComposerStore.Slot<String>()
+        val stake = slot.sendStake(ben, emptyList())
+        assertEquals(stake, slot.sendStake(ben, emptyList()))
+        val changed = listOf(
+            slot.sendStake(telegram, emptyList()),
+            slot.sendStake(ben, listOf("photo-1")),
+            slot.copy(bubbles = listOf(ComposerBubble("The one before"))).sendStake(ben, emptyList()),
+            slot.copy(target = ComposerTarget.Reply(msg(1))).sendStake(ben, emptyList()),
+        )
+        assertTrue(changed.none { it == stake })
+    }
+
     /** Regression case `composer-words-per-owner`: slots stay apart, drop when empty, and clear on `startOver()`. */
     @Test fun eachChatKeepsItsOwnComposer() {
         val store = ComposerStore<String>()

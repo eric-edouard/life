@@ -13,6 +13,7 @@ struct CompactTabsSlot: View {
 
     @Environment(\.areCompactTabsShown) private var isShown
     @Environment(\.homeIndicatorRoom) private var homeIndicatorRoom
+    @Environment(\.phoneLayout) private var phoneLayout
     @Environment(OutsideThreadDoor.self) private var door
     /// Whether they showed when this layer was last on top.
     @State private var wasShown = false
@@ -22,7 +23,7 @@ struct CompactTabsSlot: View {
     /// The room the tabs take over the safe area, whose lower part they share with the home indicator; the field above
     /// keeps the rest of its gap to them itself.
     private var height: CGFloat {
-        Metrics.CompactTab.gap - Metrics.Spacing.s + Metrics.CompactTab.pillHeight + Metrics.CompactTab.edge
+        Metrics.CompactTab.gap - Metrics.Spacing.s + Metrics.CompactTab.pillHeight + phoneLayout.tabEdge
             - homeIndicatorRoom
     }
 
