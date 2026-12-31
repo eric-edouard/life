@@ -747,6 +747,8 @@ export async function answerSubmittedRequest(
       storeReadTimeVoid(card);
       appendJsonl(OWNER_REQUESTS, Answered, [answered]);
       if (purchase || purchaseReport) flushPurchase();
+      // Tell the purchase route before any further read or side effect can fail.
+      if (purchase) onStep?.("recorded");
       const after = readAll().get(id);
       if (!(after && isDeepStrictEqual(after.answer, answered))) {
         throw answeredAlready(`${id} was answered already.`);
@@ -771,7 +773,7 @@ export async function answerSubmittedRequest(
     options: options.length,
     via,
   });
-  onStep?.("recorded");
+  if (!purchase) onStep?.("recorded");
   return [
     line,
     ...(await actOnAnswer(
