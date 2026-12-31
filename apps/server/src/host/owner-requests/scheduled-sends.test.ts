@@ -26,7 +26,6 @@ import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-reques
 import { agentQuestionCheckOf } from "../../memory/needs-owner/submitted-request-summary";
 import * as draftSend from "../../memory/owner-requests/draft-send";
 import {
-  DRAFT_READERS,
   draftVisibilityOf,
   isShownTo,
 } from "../../memory/owner-requests/draft-visibility";
@@ -381,7 +380,7 @@ test("scheduled state: leaves open list, badge, contest, push and lapse, stays i
   expect(replied.about?.line).toBe("Scheduled");
   const paged = agentPageOf(
     {
-      earlier: null,
+      earlier: BASE_NOW.toISOString(),
       items: [
         {
           at: BASE_NOW.toISOString(),
@@ -474,7 +473,7 @@ test("stops: someone wrote before firing (always chat-checked from approval, eve
   fakeNow = dueNow;
   expect(
     isChatCheckedOf(
-      { bubblesByOwner: [0], draft: baseDraft },
+      { bubblesByOwner: [0], draft: {} },
       { isScheduled: true, isTyped: false, sentFrom: "phone" }
     )
   ).toBe(true);
@@ -483,7 +482,7 @@ test("stops: someone wrote before firing (always chat-checked from approval, eve
     expect(opts.isChatChecked).toBe(true);
     expect(opts.since.at).toBe(editAt.toISOString());
     return Promise.reject(
-      notSent("someone wrote since", {
+      Object.assign(notSent("someone wrote since"), {
         wrote: {
           at: new Date(editAt.getTime() + MIN).toISOString(),
           by: "Ana",
@@ -775,7 +774,7 @@ test("Cancel (unschedule), Send now (sendAtOnce), repeat-tap separation, and han
     editDraftWithVersion(
       asked3.id,
       { bubbles: [{ i: 0, text: "Too late edit" }] },
-      edited.cardVersion
+      String(edited.cardVersion)
     )
   ).rejects.toThrow();
 });
@@ -835,8 +834,12 @@ test("main session revises and withdraw replace/cancel scheduled card; unrelated
       [
         {
           at: new Date(BASE_NOW.getTime() + 5 * MIN).toISOString(),
+          chat: "5550100@s.whatsapp.net",
           fromMe: true,
           id: "m_own_1",
+          sender: "me",
+          source: "whatsapp",
+          text: "On my way",
         },
       ],
     ],
@@ -858,11 +861,12 @@ test("main session revises and withdraw replace/cancel scheduled card; unrelated
   if (!sched3?.draft) {
     throw new Error("expected sched3 with draft");
   }
+  const { draft: drafted } = sched3;
   const removed = sweepDraftFiles(() => [
     {
       ...sched3,
       draft: {
-        ...sched3.draft,
+        ...drafted,
         files: [
           {
             mime: "text/plain",
@@ -910,7 +914,13 @@ test("sendAtOnce and unschedule are refused for paired agent, main session, work
 
   // Non-owner-app caller (paired app / external connector client / paired agent) is refused.
   const nonOwnerCall: Parameters<typeof answerTool.run>[1] = {
-    can: { isHisRead: true, word: "his" },
+    can: {
+      actsOnHisTurnOnly: false,
+      isHisRead: true,
+      requiresSaid: false,
+      word: "his",
+      writesQuietLine: false,
+    },
     isHisPhone: false,
     isMacApp: false,
     reader: { clientId: "other-app", kind: "app" },

@@ -28,6 +28,7 @@ import {
 import { sendDraft } from "../owner-requests/draft-send";
 import type { Freshen, OnStep } from "../owner-requests/draft-send-parts";
 import type { AddEventByHisWord } from "../owner-requests/owner-request-add";
+import { NEWER_STILL_GOING } from "../owner-requests/owner-request-after-answer";
 import { isNonApprovalReviewOption } from "../owner-requests/owner-request-problems";
 import { sendOnAnswer } from "../owner-requests/owner-request-send";
 import type { RequestVersionClosure } from "../owner-requests/owner-request-version";
@@ -461,10 +462,6 @@ export const storeReadTimeVoid = (
   }
 };
 
-/** Why a Send waits for his newer one still running into the same chat. */
-export const NEWER_STILL_GOING =
-  "a newer message he sent into its chat is still going: answer again only if it ends not sent.";
-
 /**
  * Records his answer to an open request: option ids, or none with his words. The first answer stands; a second is
  * refused, unless its send ended `not sent:` (then the card is open and the next answer is the first). When it is a
@@ -595,13 +592,16 @@ export async function answerSubmittedRequest(
         throw notDone(problem);
       }
       const sendAt =
-        fromScheduled === undefined &&
-        actOf(card, options, note) === "send" &&
-        (via === "ask" || via === "connector")
+        fromScheduled === undefined && actOf(card, options, note) === "send"
           ? sendAtAheadOf(card, atNow)
           : undefined;
       const [scheduledOption] = options;
-      if (sendAt !== undefined && card.draft && scheduledOption !== undefined) {
+      if (
+        sendAt !== undefined &&
+        (via === "ask" || via === "connector") &&
+        card.draft &&
+        scheduledOption !== undefined
+      ) {
         const scheduled: SendScheduled = {
           ...(answerKey !== undefined && answerKey !== "" ? { answerKey } : {}),
           at: atNow.toISOString(),

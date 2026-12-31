@@ -4,18 +4,19 @@ import { errorOf } from "../../core/log-line";
 import { Refused } from "../../core/refused";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { effectOf } from "../../memory/matters/instructions";
-import { NEWER_STILL_GOING } from "../../memory/needs-owner/answer-submitted-request";
 import {
   agentQuestionCheckOf,
   readVersionClosures,
 } from "../../memory/needs-owner/owner-request-model";
+import {
+  failMissedScheduledSend,
+  isPassingHold,
+} from "../../memory/owner-requests/owner-request-after-answer";
 import type { HeldNow } from "../../memory/owner-requests/owner-request-delivery";
 import {
   requestInstructionsOf,
   withDraftPerson,
 } from "../../memory/owner-requests/owner-request-problems";
-import { OWNER_REQUESTS_BUSY } from "../../memory/owner-requests/owner-requests-lock";
-import { failMissedScheduledSend } from "../../memory/owner-requests/requests-for-owner";
 import { isHiddenByDeletion } from "../../memory/owner-requests/submitted-request-state";
 import {
   readOpenSubmittedRequestsWithClosure,
@@ -37,9 +38,6 @@ export const SCHEDULED_SEND_WINDOW_MS = 2 * HOUR;
 /** The `not sent:` reason of a scheduled card whose 2 h window passed: the computer was off or asleep, or its chat stayed busy. */
 export const MISSED_SCHEDULED_SEND =
   "not sent: its time passed before your computer could send it";
-
-/** A refusal the next tick may not meet: a send of his still running in that chat, or the cards' lock taken. */
-const PASSING = new Set([NEWER_STILL_GOING, OWNER_REQUESTS_BUSY]);
 
 /** When each failure's push may be tried again: what is owed is on the card (`firedSchedule`), so a restart loses none. */
 const nextPushAt = new Map<string, number>();
@@ -138,6 +136,7 @@ export async function sendScheduledCard(
           expectedDraftVersion: schedule.draftVersion,
           fromScheduled: "fire",
           heldNow,
+          reader: { clientId: "life", kind: "app" },
           report: () => undefined,
           scheduledAt: schedule.at,
         },
@@ -147,7 +146,7 @@ export async function sendScheduledCard(
       if (!(error instanceof Refused)) {
         throw error;
       }
-      if (error.kind !== "not_done" || PASSING.has(error.words ?? "")) {
+      if (error.kind !== "not_done" || isPassingHold(error.words)) {
         // Moved, answered or cancelled under it, or a passing hold: the next tick reads it again.
         return;
       }

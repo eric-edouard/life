@@ -29,6 +29,7 @@ import {
   byAsked,
   ownerRequestsAndKeyNow,
   readRequestsForOwner,
+  readRequestMatters,
   readSingleOpenRequestForOwner,
   readVersionClosures,
   requestsOnMatterOf,
@@ -37,6 +38,7 @@ import { readLaterUntil } from "../../memory/owner-requests/defer-owner-request"
 import type {
   HeldRead,
   RequestForOwner,
+  RequestMatterSummary,
 } from "../../memory/owner-requests/requests-for-owner";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
@@ -50,7 +52,7 @@ import {
   readHiddenSubjectsNow,
 } from "../../memory/reads/hidden-visibility";
 import { askDeepLinkOf, shownCardOf } from "../../memory/refs/refs";
-import { readEventZone, zoneNow } from "../../memory/time/zone-store";
+import { dayNow, readEventZone, zoneNow } from "../../memory/time/zone-store";
 import { readMessageById } from "../../memory/units/message-by-id";
 import { readFiles, showFiles } from "../../memory/units/read-files";
 import { readBroken } from "../health/broken-setup";
@@ -346,7 +348,14 @@ export async function scheduledCardProjectionOf(
     [],
     closures
   );
-  const shown = shownCardOf({ ...base, confirm: [] });
+  const held =
+    d.matter === undefined
+      ? undefined
+      : (await readRequestMatters(dayNow())).find((m) => m.id === d.matter);
+  const matter: RequestMatterSummary | null = held
+    ? { id: held.id, important: held.important || undefined, name: held.name }
+    : null;
+  const shown = { ...shownCardOf({ ...base, confirm: [] }), matter };
   const identified = withNetworkIdentity(shown, new Map(), people);
   return requestWithEventZones(identified);
 }

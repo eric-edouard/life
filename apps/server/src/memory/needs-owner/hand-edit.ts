@@ -177,18 +177,9 @@ export async function editDraftByHand(
         ...(read.state === "scheduled" && read.schedule
           ? [
               {
-                ...(read.schedule.answerKey !== undefined &&
-                read.schedule.answerKey !== ""
-                  ? { answerKey: read.schedule.answerKey }
-                  : {}),
+                ...read.schedule,
                 at: atNow.toISOString(),
                 draftVersion: draftVersionOf(edited),
-                id,
-                kind: "send-scheduled" as const,
-                option: read.schedule.option,
-                schemaVersion: OWNER_REQUESTS_VERSION,
-                sendAt: read.schedule.sendAt,
-                via: read.schedule.via,
               },
             ]
           : []),

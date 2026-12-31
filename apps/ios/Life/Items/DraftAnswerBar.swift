@@ -106,12 +106,7 @@ struct DraftAnswerBar: View {
                 }
             }
             .motion(Motion.standard, value: aside)
-            .task(id: goesAt) {
-                isPast = goesAt.map { $0 <= now } ?? false
-                guard let goesAt, !isPast else { return }
-                do { try await Task.sleep(for: .seconds(goesAt.timeIntervalSince(now))) } catch { return }
-                isPast = true
-            }
+            .task(id: goesAt) { await watchItsTime() }
             .onChange(of: state) { old, new in
                 guard old == .sending, case .scheduled(let at, _, _) = new else {
                     isTicking = false
@@ -121,11 +116,20 @@ struct DraftAnswerBar: View {
                 Haptics.play(.success)
                 UIAccessibility.post(notification: .announcement, argument: ScheduleWords.goes(at, now: now))
             }
-            .task(id: isTicking) {
-                guard isTicking else { return }
-                do { try await Task.sleep(for: Self.tick) } catch { return }
-                isTicking = false
-            }
+            .task(id: isTicking) { await endTick() }
+    }
+
+    private func watchItsTime() async {
+        isPast = goesAt.map { $0 <= now } ?? false
+        guard let goesAt, !isPast else { return }
+        do { try await Task.sleep(for: .seconds(goesAt.timeIntervalSince(now))) } catch { return }
+        isPast = true
+    }
+
+    private func endTick() async {
+        guard isTicking else { return }
+        do { try await Task.sleep(for: Self.tick) } catch { return }
+        isTicking = false
     }
 
     private var answersView: some View {

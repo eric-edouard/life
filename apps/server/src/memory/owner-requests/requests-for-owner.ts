@@ -426,7 +426,6 @@ export type { BrokenSetup, SignIn } from "./fix-owner-requests";
 export { fixesNow } from "./fix-owner-requests";
 export { readCardActs } from "./owner-request-actions";
 export type { AddEventByHisWord } from "./owner-request-add";
-export { failMissedScheduledSend } from "./owner-request-send";
 export {
   RECIPIENT_RULE,
   readAskPage,

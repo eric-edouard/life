@@ -502,26 +502,3 @@ export async function sendOnAnswer(d: AnsweredSend, options: SendOptions) {
   await turn;
   return (await sending) as Send;
 }
-
-/** Appends one durable `not sent:` line for a scheduled card whose due window passed while the computer was off, if still scheduled. */
-export function failMissedScheduledSend(
-  id: string,
-  error: string,
-  now = clock()
-): Promise<SendFailed | undefined> {
-  return inOwnerRequestsTurn(() => {
-    const stored = readAll().get(id);
-    if (!stored?.schedule || stored.answer || stored.withdrawn) {
-      return undefined;
-    }
-    const line: SendFailed = {
-      at: now.toISOString(),
-      error,
-      id,
-      kind: "send-failed",
-      schemaVersion: OWNER_REQUESTS_VERSION,
-    };
-    appendJsonl(OWNER_REQUESTS, SendFailed, [line]);
-    return line;
-  });
-}

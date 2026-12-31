@@ -1021,18 +1021,10 @@ function buildConversationItems({
     ),
     ...cards.flatMap((d) => {
       const ownerRequest = open.get(d.id);
-      if (ownerRequest) {
-        return [
-          askItemOf(
-            d,
-            withMatterIcons(requestWithEventZones(ownerRequest), looks)
-          ),
-        ];
-      }
-      const scheduledRequest = scheduled.get(d.id);
-      return scheduledRequest
-        ? [askItemOf(d, withMatterIcons(scheduledRequest, looks))]
-        : [];
+      const request = ownerRequest
+        ? requestWithEventZones(ownerRequest)
+        : scheduled.get(d.id);
+      return request ? [askItemOf(d, withMatterIcons(request, looks))] : [];
     }),
     ...(closedReads
       ? closed.map((d) => askItemOf(d, closedCardOf(d, closedReads)))

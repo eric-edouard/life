@@ -35,6 +35,7 @@
       "memory/needs-owner/answer-submitted-request.ts:settleOnAnswer",
       "memory/needs-owner/answer-submitted-request.ts:settleRunOnAnswer",
       "memory/needs-owner/answer-submitted-request.ts:storeReadTimeVoid",
+      "memory/owner-requests/owner-request-after-answer.ts:failMissedScheduledSend",
       "memory/owner-requests/owner-request-after-answer.ts:rateSubmittedRequest",
       "memory/owner-requests/owner-request-after-answer.ts:recordPartsDeleted",
       "memory/owner-requests/owner-request-after-answer.ts:unscheduleSubmittedRequest",
@@ -46,7 +47,6 @@
       "memory/needs-owner/owner-request-revision.ts:askRevision",
       "memory/needs-owner/owner-request-revision.ts:stopRevision",
       "memory/owner-requests/owner-request-send.ts:appendOutcome",
-      "memory/owner-requests/owner-request-send.ts:failMissedScheduledSend",
       "memory/owner-requests/owner-request-send.ts:sendInTurn",
       "memory/needs-owner/hand-edit.ts:editDraftByHand"
     ]

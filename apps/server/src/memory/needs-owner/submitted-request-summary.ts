@@ -97,11 +97,8 @@ export const submittedRequestOf = (
   ...(d.sound === undefined ? {} : { sound: d.sound }),
   revised: revisedWordsOf(d),
   revision: revisionShownOf(d),
-  ...(d.schedule !== undefined &&
-  d.answer === undefined &&
-  d.withdrawn === undefined
-    ? { scheduledFor: d.schedule.sendAt }
-    : { sendAt: sendAtAheadOf(d, clock()) }),
+  scheduledFor: d.schedule?.sendAt,
+  sendAt: sendAtAheadOf(d, clock()),
   visual: d.visual ?? readCachedAskVisual(d),
 });
 
