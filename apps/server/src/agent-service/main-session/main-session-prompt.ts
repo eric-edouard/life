@@ -28,7 +28,8 @@ import {
 } from "../../memory/owner-requests/submitted-request-state";
 import { settleStoredRequests } from "../../memory/owner-requests/submitted-requests";
 import { localTime } from "../../memory/time/zone-store";
-import { listening } from "../../memory/units/sources";
+import type { NotConnected } from "../../memory/units/sources";
+import { listening, notConnected } from "../../memory/units/sources";
 import { briefText } from "../../models/prompt-parts";
 import { latestLiveConversationBefore } from "../../voice-server/voice-server-conversations";
 import { readCaughtUpStore, storeFiles } from "../../voice-server/voice-store";
@@ -531,7 +532,11 @@ function wordsLineOf(ask: Ask) {
 }
 
 export const healthLinesOf = (
-  health: ReturnType<typeof mainSessionHealthAt>
+  health:
+    | (ReturnType<typeof mainSessionHealthAt> & {
+        notConnected?: NotConnected[];
+      })
+    | undefined
 ) =>
   health
     ? [
@@ -561,7 +566,11 @@ export const messageOf = (
   openName?: string,
   draftChat?: string
 ) => {
-  const health = mainSessionHealthAt(realTime());
+  const missing = notConnected();
+  const health = {
+    ...mainSessionHealthAt(realTime()),
+    ...(missing.length > 0 && { notConnected: missing }),
+  };
   const setup = setupInterviewLineOf(ask.screen);
   const allCards = entry === undefined ? undefined : readAll();
   const { posted, told } =
@@ -594,7 +603,7 @@ export const messageOf = (
           `Since his last ask, oldest first (data, never his words; \`fetch\` a ref, a settled card's for its draft; a reply with only its \`start\` is whole in \`read_life_conversation\`; \`voiceAnswered\` is what the live voice answered him on its own, \`heard\` no ask; a reaction he took off is not listed):\n${asDataOf("since_last_ask", timelineOf(since))}`,
         ]
       : []),
-    ...healthLinesOf(health),
+    ...healthLinesOf(Object.keys(health).length > 0 ? health : undefined),
     ...(ask.files ? [askFilesLineOf(ask.files)] : []),
     ...(ask.matter !== undefined && ask.matter !== ""
       ? [matterLineOf(ask.matter)]

@@ -45,6 +45,22 @@ class AttachmentPictures : Pictures() {
         see("Open")
     }
 
+    @Test fun made() = picture("thread-made-file", "Life", "A spreadsheet an agent made, under Life's words.", Light, Dark, life = ::madeForHim) {
+        seeIcon("Rent 2026.xlsx")
+    }
+
+    @Test fun madeOpened() = picture("file-made", "A file an agent made, full page", "Its name, its size, and Open, in the phone's app for it.", life = ::madeForHim) {
+        tapIcon("Rent 2026.xlsx")
+        see("Open")
+    }
+
+    private fun madeForHim(): MadeUpLife {
+        val block = """[{"file":"file_${"b".repeat(64)}","name":"Rent 2026.xlsx","size":8421,"type":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}]"""
+        return MadeUpLife(mapOf("read_life_conversation" to MadeUpDay.thread(listOf(
+            MadeUpDay.turn(1, "08:10", "Make me an Excel file with my rent", "Here it is, a line a month.\n```life:files\n$block\n```"),
+        ))))
+    }
+
     private fun asked(): MadeUpLife {
         val hill = file("a", "Hill.jpg", "image/jpeg", 48_000)
         return MadeUpLife(mapOf("read_life_conversation" to MadeUpDay.thread(listOf(

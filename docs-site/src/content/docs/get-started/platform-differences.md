@@ -17,6 +17,7 @@ Memory, messaging, voice and agents work on Mac and Windows, with an iPhone or a
 | Feature | Mac | Windows |
 | --- | --- | --- |
 | iMessage, Apple Mail, Notes, Contacts, calls, Screen Time | Yes | No |
+| Save a number you give Life in your contacts | Yes | No |
 | Photos | Yes | From a second Mac |
 | WhatsApp and other linked networks, Gmail, Google Calendar | Yes | Yes |
 | Words on screen | Yes | Yes |

@@ -30,6 +30,8 @@ interface Guard {
   blockedHost?: string;
   /** Since the last submit, the site sent a request of its own that isn't a GET. */
   hasOwnSubmit: boolean;
+  /** A file of the site being fetched: the requests its redirects made, and where one left the site. */
+  saving?: { elsewhere?: string; requests: Set<string>; url: string };
   /** Since the last submit, the first host a script's request that isn't a GET was refused on: the sign-in's own only when the site sent nothing of its own (`hasOwnSubmit`). */
   scriptBlockedHost?: string;
   /** The main page's last HTTP status, read after each submit. */
@@ -46,6 +48,8 @@ export interface SiteBrowser {
   isClosed: () => boolean;
   send: Send;
   session: string;
+  /** Watches for `url` redirecting off the site: that hop is refused, and the answer names its address. */
+  watchRedirect: (url: string) => () => string | undefined;
 }
 
 const KILL_MS = 3000;
@@ -145,6 +149,28 @@ const noteRequest = (
   }
 };
 
+/** Whether `request` is the watched file leaving the site by a redirect: Life fetches it there itself, the browser never. */
+const isFileLeaving = (
+  { saving }: Guard,
+  { redirectedRequestId, request, requestId }: z.infer<typeof Paused>,
+  origin: string
+): boolean => {
+  if (
+    saving === undefined ||
+    !(redirectedRequestId === undefined
+      ? request.url === saving.url
+      : saving.requests.has(redirectedRequestId))
+  ) {
+    return false;
+  }
+  saving.requests.add(requestId);
+  if (originOrNoneOf(request.url) === origin) {
+    return false;
+  }
+  saving.elsewhere ??= request.url;
+  return true;
+};
+
 /** The host a refused request named, in words. */
 const hostWordsOf = (url: string): string =>
   URL.canParse(url) && new URL(url).host !== ""
@@ -180,7 +206,9 @@ const guardOrigin = async (
       return;
     }
     const { requestId } = paused.data;
-    const isAllowed = isAllowedOf(paused.data, origin);
+    const isAllowed =
+      !isFileLeaving(b.guard, paused.data, origin) &&
+      isAllowedOf(paused.data, origin);
     noteRequest(b.guard, paused.data, isAllowed);
     if (
       isAllowed &&
@@ -476,6 +504,19 @@ export const launchSiteBrowser = async (
       isClosed: (): boolean => isGone || closing !== undefined,
       send,
       session: sessionId,
+      watchRedirect: (url): (() => string | undefined) => {
+        const at = new URL(url);
+        at.hash = "";
+        const saving: NonNullable<Guard["saving"]> = {
+          requests: new Set(),
+          url: at.href,
+        };
+        b.guard.saving = saving;
+        return (): string | undefined => {
+          delete b.guard.saving;
+          return saving.elsewhere;
+        };
+      },
     };
     await guardOrigin(b, listen, origin, frameId);
     opened = b;

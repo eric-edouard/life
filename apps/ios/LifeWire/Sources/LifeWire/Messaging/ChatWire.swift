@@ -232,6 +232,8 @@ public struct ChatRow: Decodable, Sendable, Equatable {
     public struct Draft: Decodable, Sendable, Equatable {
         public let by: ChatDraftBy
         public let preview: String
+        /// Its card.
+        public let requestForOwner: String
     }
 
     /// Someone's reaction to a message of his, newer than `last`.

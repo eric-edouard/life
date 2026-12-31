@@ -34,6 +34,7 @@ import {
 } from "../../memory/owner-requests/owner-request-pages";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { LEDGER } from "../../memory/store/memory-paths";
+import * as connections from "../../memory/units/sources";
 import { readToldLife } from "../../memory/units/told-life";
 import { readOwnerName } from "../../models/prompt-parts";
 import type { AgentChange } from "../../records/registered-agent";
@@ -175,6 +176,8 @@ test("his first words register the main session and start its session holding it
 });
 
 test("his next words go to the same session without its brief, with his screen's refs, keeping the session when only its profile copy is stale, nothing stopped; the clock never wakes it", async () => {
+  // Everything connected: nothing is said before his own words.
+  using _connected = spyOn(connections, "notConnected").mockReturnValue([]);
   const first = await asked("Hello", (r) =>
     t.fake.hear(r, { kind: "words", text: "Hi." })
   );

@@ -63,6 +63,19 @@ extension RequestForOwner.Draft {
         self.init(draft, edited: words.map { .init(text: $0, translation: nil) })
     }
 
+    /// His own message in the draft's chat, where the draft was: its words alone.
+    public init(_ draft: Self, ownMessage words: [String]) {
+        self.replacesMessage = nil
+        (self.to, self.channel, self.text, self.translation) = (draft.to, draft.channel, nil, nil)
+        (self.bubbles, self.translations, self.reaction, self.files, self.quoted, self.mentions) = (
+            words, nil, nil, nil, nil, nil
+        )
+        (self.from, self.cc, self.subject, self.recent, self.people, self.sendBlocked) = (
+            nil, nil, nil, draft.recent, draft.people, nil
+        )
+        self.formatting = draft.formatting
+    }
+
     /// The same, each message with its translation: one he left as it was keeps the draft's.
     public init(_ draft: Self, edited: [ComposerBubble.Outgoing]) {
         let (old, was) = (draft.bubbleWords, draft.bubbleTranslations)

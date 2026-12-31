@@ -326,8 +326,10 @@ class DraftReplyAndChatDraftsTest {
         val v1 = draft(ref = "dec_a", version = "v1")
         val v2 = draft(ref = "dec_a", version = "v2")
         val gone = mapOf("dec_a" to AnswerRequest("dec_a", listOf("discard"), cardVersion = "v1"))
-        assertTrue(DraftReply.openDrafts(listOf(v1), gone).isEmpty())
-        assertEquals(listOf(v2), DraftReply.openDrafts(listOf(v2), gone))
+        assertTrue(DraftReply.openDrafts(listOf(v1), gone, emptySet()).isEmpty())
+        assertEquals(listOf(v2), DraftReply.openDrafts(listOf(v2), gone, emptySet()))
+        // Regression case `own-message-over-draft`: one his own message took the place of is out, whatever its version.
+        assertTrue(DraftReply.openDrafts(listOf(v2), gone, setOf("dec_a")).isEmpty())
     }
 
     @Test fun draftFootSlotsPlacesGoneActiveFirstThenOpenThenWriting() = runBlocking {

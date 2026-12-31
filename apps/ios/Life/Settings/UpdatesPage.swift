@@ -609,7 +609,7 @@ struct UpdatesPage: View {
                             title: "Check for updates",
                             isFilled: false
                         ) { explicitCheck() }
-                        .disabled(updates.checkingNow || isPhoneOffline)
+                        .disabled(updates.checkingNow || updates.isSettling || isPhoneOffline)
                     }
                 }
             }

@@ -383,6 +383,7 @@ private fun partLine(state: ActionState?): CardLine? {
  * another device. Only Life's answer to his tap tells how far a send that stopped partway went. Then why this phone's
  * tap did not do what he asked, then what Life saw come of it. */
 fun closedLine(ask: RequestThreadItem, state: ActionState?, given: AnswerRequest?, clock: HisClock): CardLine {
+    ask.ownMessageLine?.let { return CardLine(it) }
     if (ask.closed?.sent == null) partLine(state)?.let { return it }
     // A read may land while his send runs: what runs speaks first.
     if (ask.closed?.sent == null && state?.isRunning == true && given != null && (ask.card ?: ask.asked)?.isSend(given) == true) return CardLine("Sending…")

@@ -38,11 +38,15 @@ import Testing
         session.status.phase = "current"
         tick()
         #expect(count == 0)
-        _ = session.offer(target: "1.2.3", notes: nil, eligible: false) { _ in Issue.record("unexpected reply") }
+        // Sparkle's open question is ended first, never accepted.
+        var replies: [SPUUserUpdateChoice] = []
+        driver.standard = SparkleWindow()
+        _ = session.offer(target: "1.2.3", notes: nil, eligible: false) { replies.append($0) }
         try Files.save(Files.now, file)
         tick()
         tick()
         #expect(count == 1)
+        #expect(replies == [.dismiss])
     }
 
     @Test func singleWinner() throws {
@@ -250,7 +254,7 @@ import Testing
         let node = "/Applications/Life.app/Contents/Resources/t3/bin/node"
         #expect(LifeProcesses.isFromApp(executable: node) && LifeProcesses.isLentTool(executable: node))
         #expect(LifeProcesses.isLentTool(executable: "/Applications/Life.app/Contents/Helpers/llama/llama-server"))
-        // A command of Life's may be an import: never ended.
+        // A command of Life's may be an import: it gets its 20 seconds before it is asked to end.
         let life = "/Applications/Life.app/Contents/Helpers/life"
         #expect(!LifeProcesses.isLentTool(executable: life))
         // An agent waiting for an answer waits for days, and only reads.
@@ -634,8 +638,8 @@ import Testing
         session.begin(tx)
         driver.readActiveTransaction = { tx }
         driver.canDrainCheck = { true }
-        driver.canRelaunchCheck = { _ in true }
-        driver.clearLifeCheck = { true }
+        driver.relaunchRefusal = { _ in nil }
+        driver.clearLeftovers = { nil }
         driver.handOverAction = { _ in true }
         var phaseDuringDrain: String?
         var reasonDuringDrain: String?
@@ -651,6 +655,260 @@ import Testing
         #expect(choice == .install)
         #expect(phaseDuringDrain == "installing")
         #expect(reasonDuringDrain == nil)
+    }
+
+    /// An attempt waiting to hand over, with nothing busy.
+    private func readyToInstall(_ session: UpdateSession, _ tx: Transaction) -> MacUpdates {
+        let driver = MacUpdates(session: session)
+        driver.automatic = true
+        driver.pollDelay = { try await Task.sleep(for: .milliseconds(5)) }
+        session.begin(tx)
+        driver.readActiveTransaction = { tx }
+        driver.canDrainCheck = { true }
+        driver.relaunchRefusal = { _ in nil }
+        driver.drainAction = { true }
+        driver.handOverAction = { _ in true }
+        return driver
+    }
+
+    @Test(
+        "mac-updates-leftovers: a command that would not end is waited for once more, then named",
+        arguments: [LifeProcesses.Leftover.command, .job])
+    func leftoverIsTriedTwice(left: LifeProcesses.Leftover) async throws {
+        for endsAtLast in [true, false] {
+            let root = try isolated()
+            defer { Files.remove(root) }
+            let session = UpdateSession(root: root)
+            var tx = Transaction(old: "1.0.0", target: "1.2.0", shape: "")
+            tx.phase = .installing
+            let driver = readyToInstall(session, tx)
+            driver.clearAgainAfterMs = 30
+            var tries = 0
+            var between: UpdateStatus?
+            driver.clearLeftovers = {
+                tries += 1
+                return tries == 2 && endsAtLast ? nil : left
+            }
+            driver.canDrainCheck = {
+                if tries == 1 { between = session.status }
+                return true
+            }
+            var handedOver = 0
+            driver.handOverAction = { _ in
+                handedOver += 1; return true
+            }
+            let choice: SPUUserUpdateChoice = await withCheckedContinuation { continuation in
+                driver.showReady { continuation.resume(returning: $0) }
+            }
+            #expect(tries == 2)
+            #expect(between?.phase == "waiting" && between?.capabilities == ["check", "cancel"])
+            #expect(handedOver == (endsAtLast ? 1 : 0))
+            #expect(choice == (endsAtLast ? .install : .skip))
+            #expect(session.status.phase == (endsAtLast ? "installing" : "failed"))
+            #expect(session.status.reason == (endsAtLast ? nil : left.rawValue))
+        }
+    }
+
+    @Test(
+        "mac-updates-named-refusal: what stops the hand-over is told by its name",
+        arguments: ["watcher", "check_failed"])
+    func refusalIsNamed(reason: String) async throws {
+        let root = try isolated()
+        defer { Files.remove(root) }
+        let session = UpdateSession(root: root)
+        var tx = Transaction(old: "1.0.0", target: "1.2.0", shape: "")
+        tx.phase = .installing
+        let driver = readyToInstall(session, tx)
+        driver.relaunchRefusal = { _ in reason }
+        driver.drainAction = {
+            Issue.record("nothing stops"); return false
+        }
+        let choice: SPUUserUpdateChoice = await withCheckedContinuation { continuation in
+            driver.showReady { continuation.resume(returning: $0) }
+        }
+        #expect(choice == .skip && session.status.reason == reason)
+    }
+
+    @Test("mac-updates-reasons: Sparkle's and Life's own failures have their names")
+    func failureReasons() {
+        func sparkle(_ code: Int) -> NSError { NSError(domain: SUSparkleErrorDomain, code: code) }
+        #expect(UpdateSession.failureReason(for: sparkle(3001)) == "signature")
+        #expect(UpdateSession.failureReason(for: sparkle(3002)) == "signature")
+        #expect(UpdateSession.failureReason(for: sparkle(3000)) == "unpack")
+        #expect(UpdateSession.failureReason(for: RecoveryError.unsafe) == "check_failed")
+        #expect(UpdateSession.failureReason(for: RecoveryError.watcher) == "watcher")
+        #expect(UpdateSession.failureReason(for: sparkle(5000)) == "unknown")
+    }
+
+    @Test("mac-updates-done-is-serving: shown as updated once Life works, and as put back if the watcher does that")
+    func doneMeansServing() throws {
+        let same = String(repeating: "a", count: 64)
+        let other = String(repeating: "b", count: 64)
+        let root = try isolated()
+        defer { Files.remove(root) }
+        let session = UpdateSession(root: root)
+        session.status = UpdateStatus(current: "1.2.0")
+        let driver = MacUpdates(session: session)
+        driver.automatic = true
+        var tx = Transaction(old: "1.0.0", target: "1.2.0", shape: same, targetShape: other, recoveryProtocol: 2)
+        tx.phase = .preflight
+        driver.readActiveTransaction = { tx }
+        driver.servingGateway = { 7 }
+        func shown() -> String {
+            driver.tick {
+                Issue.record("no lookup while watched"); return true
+            }; return session.status.phase
+        }
+        func serve(_ pid: Int32, at: Int64) throws {
+            try Files.save(Serving(pid: pid, at: at), root.appending(path: "serving.json"))
+        }
+
+        #expect(shown() == "checking")
+        try serve(7, at: Files.now)
+        // A conversion is still to come.
+        #expect(shown() == "checking")
+        tx.phase = .migrating
+        #expect(shown() == "checking")
+        tx.phase = .validating
+        // The connector of before the restart, a silent one, or a missing worker is not Life working.
+        try serve(8, at: Files.now)
+        #expect(shown() == "checking")
+        try serve(7, at: session.started - 1)
+        #expect(shown() == "checking")
+        try serve(7, at: Files.now)
+        driver.servingGateway = { nil }
+        #expect(shown() == "checking")
+        driver.servingGateway = { 7 }
+        try Files.save(Files.now, root.appending(path: "check.json"))
+        try Files.save(
+            LastFailure(attemptId: "x", phase: "failed", target: nil, reason: nil, dataState: nil, at: 1),
+            session.lastFailureFile)
+        #expect(shown() == "updated")
+        #expect(session.status.dataState == nil && session.status.capabilities == [])
+        // The phone's check and the last failure wait for the watcher.
+        #expect(FileManager.default.fileExists(atPath: root.appending(path: "check.json").path))
+        #expect(FileManager.default.fileExists(atPath: session.lastFailureFile.path))
+
+        tx.phase = .updated
+        var lookups = 0
+        driver.tick {
+            lookups += 1; return true
+        }
+        #expect(session.status.dataState == "verified" && session.status.capabilities == ["check"])
+        #expect(lookups == 1)
+        #expect(!FileManager.default.fileExists(atPath: session.lastFailureFile.path))
+
+        // The same data format has nothing to convert. Put back afterwards, the phone is told.
+        session.status = UpdateStatus(current: "1.2.0")
+        tx = Transaction(old: "1.0.0", target: "1.2.0", shape: same, targetShape: same, recoveryProtocol: 2)
+        tx.phase = .preflight
+        #expect(shown() == "updated")
+        tx.phase = .restoring
+        #expect(shown() == "checking" && session.status.stage == "recovering")
+        session.status = UpdateStatus(current: "1.0.0")
+        tx.phase = .rolledBack
+        driver.tick { true }
+        #expect(session.status.phase == "rolledBack")
+    }
+
+    @Test("mac-updates-one-quiet: a short pause with the new version in place, the long one without it")
+    func quietPause() {
+        var tx = Transaction(old: "1.0.0", target: "1.2.0", shape: "")
+        #expect(tx.quietNeeded(installed: "1.2.0") == 2000)
+        for installed in [nil, "1.0.0", "9.9.9"] { #expect(tx.quietNeeded(installed: installed) == 10000) }
+        tx.phase = .installing
+        #expect(!tx.looksOften(handedOver: false) && tx.looksOften(handedOver: true))
+        tx.phase = .validating
+        #expect(!tx.looksOften(handedOver: true))
+    }
+
+    /// An offer on the phone whose hour is over or that he asked to look up again.
+    private func offered(_ root: URL) throws -> (UpdateSession, MacUpdates, String, () -> [SPUUserUpdateChoice]) {
+        let session = UpdateSession(root: root)
+        let driver = MacUpdates(session: session)
+        driver.automatic = true
+        driver.standard = SparkleWindow()
+        var replies: [SPUUserUpdateChoice] = []
+        _ = session.offer(target: "1.2.0", notes: "New", eligible: true) { replies.append($0) }
+        session.candidate = Transaction(old: "1.0.0", target: "1.2.0", shape: "")
+        return (session, driver, try #require(session.status.offerId), { replies })
+    }
+
+    @Test("mac-updates-fresh-offer: a check looks past an unanswered offer, which stays on screen meanwhile")
+    func offersStayFresh() throws {
+        let root = try isolated()
+        defer { Files.remove(root) }
+        let (session, driver, id, replies) = try offered(root)
+        #expect(!session.isStale(now: Files.now) && session.isStale(now: Files.now + 3_600_000))
+        try Files.save(Files.now, root.appending(path: "check.json"))
+        #expect(session.hasRequest)
+        // Sparkle is still ending the old session: tried again at the next tick.
+        driver.tick { false }
+        #expect(replies() == [.dismiss] && session.hasRequest)
+        driver.dismissUpdateInstallation()
+        driver.lookupEnded(isGone: true)
+        #expect(session.status.phase == "available" && session.status.offerId == id)
+        driver.tick { true }
+        #expect(!session.hasRequest)
+
+        // The same release keeps the offer, so a tap made meanwhile counts.
+        _ = session.offer(target: "1.2.0", notes: "New", eligible: true) { _ in }
+        #expect(session.status.offerId == id && session.refresh == nil)
+        // A newer one never takes the old answer.
+        session.beginRefresh()
+        _ = session.offer(target: "1.3.0", notes: "New", eligible: true) { _ in }
+        #expect(session.status.offerId != nil && session.status.offerId != id)
+    }
+
+    @Test("mac-updates-refresh-ends: a failed lookup keeps the offer, a withdrawn release ends it")
+    func refreshEnds() throws {
+        for isGone in [false, true] {
+            let root = try isolated()
+            defer { Files.remove(root) }
+            let (session, driver, id, _) = try offered(root)
+            try Files.save(Files.now, root.appending(path: "check.json"))
+            driver.tick { true }
+            driver.lookupEnded(isGone: isGone)
+            #expect(session.status.phase == (isGone ? "current" : "available"))
+            #expect(session.status.offerId == (isGone ? nil : id))
+        }
+    }
+
+    @Test("mac-updates-tap-in-refresh: Update tapped while the offer is looked up starts that version alone")
+    func updateDuringRefresh() throws {
+        let root = try isolated()
+        defer { Files.remove(root) }
+        let (session, driver, id, _) = try offered(root)
+        try Files.save(Files.now, root.appending(path: "check.json"))
+        driver.tick { false }
+        try Files.save(
+            Decision(offerId: id, action: .update, at: Files.now), root.appending(path: "decision-\(id).json"))
+        var lookups = 0
+        driver.tick {
+            lookups += 1; return true
+        }
+        #expect(lookups == 1 && session.pendingRetryTarget == "1.2.0" && session.status.phase == "waiting")
+        // Only the version he saw goes on by itself.
+        #expect(!driver.updateFoundSuppression(for: "1.3.0", userInitiated: false).isPendingRetry)
+        session.pendingRetryTarget = "1.2.0"
+        #expect(driver.updateFoundSuppression(for: "1.2.0", userInitiated: false).isPendingRetry)
+        // A lookup that failed says so, and can be tried again.
+        session.pendingRetryTarget = "1.2.0"
+        driver.lookupEnded(isGone: false)
+        #expect(session.status.phase == "failed" && session.status.reason == "download")
+        #expect(session.status.recoveryOfferId != nil && session.pendingRetryTarget == nil)
+    }
+
+    @Test("mac-updates-skip-in-refresh: a skip while the offer is looked up is told to Sparkle once it finds it")
+    func skipDuringRefresh() throws {
+        let root = try isolated()
+        defer { Files.remove(root) }
+        let (session, driver, id, _) = try offered(root)
+        try Files.save(Files.now, root.appending(path: "check.json"))
+        driver.tick { false }
+        try Files.save(Decision(offerId: id, action: .skip, at: Files.now), root.appending(path: "decision-\(id).json"))
+        driver.tick { true }
+        #expect(session.status.phase == "current" && session.pendingSkipTarget == "1.2.0")
     }
 
     @Test(
@@ -1239,8 +1497,8 @@ import Testing
         let wrappedNoSpace = NSError(
             domain: SUSparkleErrorDomain, code: 2001,
             userInfo: [NSUnderlyingErrorKey: NSError(domain: NSPOSIXErrorDomain, code: Int(ENOSPC))])
-        #expect(UpdateSession.failureReason(for: sigErr) == "unknown")
-        #expect(UpdateSession.failureReason(for: unarchiveErr) == "unknown")
+        #expect(UpdateSession.failureReason(for: sigErr) == "signature")
+        #expect(UpdateSession.failureReason(for: unarchiveErr) == "unpack")
         #expect(UpdateSession.failureReason(for: downloadErr) == "download")
         #expect(UpdateSession.failureReason(for: appcastErr) == "download")
         #expect(UpdateSession.failureReason(for: authErr) == "permission")

@@ -59,6 +59,7 @@ import type { SetupReporter, SupervisorStage } from "../setup/setup-reporting";
 import { createSetupReporter } from "../setup/setup-reporting";
 import { appAnswer, hasExportableRecordings } from "../status/app-answer";
 import { isLiveVoiceRunning } from "../status/live-voice-running";
+import { hasNewHostUpdateRequest } from "../updates/host-update-status";
 import { clearParkedUpdate } from "../updates/parked-update";
 import {
   hostMigrationsLockOf,
@@ -924,6 +925,7 @@ export async function superviseCommand(): Promise<number> {
     );
   };
 
+  let requestTimer: Timer | undefined;
   let updateTimer: Timer | undefined;
   let timer: Timer | undefined;
   let handoffTimer: Timer | undefined;
@@ -932,6 +934,7 @@ export async function superviseCommand(): Promise<number> {
     hideTray: () => {
       clearInterval(timer);
       clearInterval(handoffTimer);
+      clearInterval(requestTimer);
       clearInterval(updateTimer);
       // The minute that starts an update can finish after this: it writes nothing more.
       trayWriter.close();
@@ -1026,6 +1029,11 @@ export async function superviseCommand(): Promise<number> {
       failedAt("reconcile")(error);
     }
   }, 5 * SECOND);
+  requestTimer = setInterval(() => {
+    if (hasNewHostUpdateRequest()) {
+      updates.heartbeat();
+    }
+  }, SECOND);
 
   // The menu reads the integrations, some over the network: one that fails or never answers keeps the tray's last menu.
   const menuNow = async (): Promise<TrayMenu> => {

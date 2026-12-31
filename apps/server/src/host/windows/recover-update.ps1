@@ -281,14 +281,14 @@ function Wait-Migration {
     } else {
       return 'validate'
     }
-    Start-Sleep -Seconds 2
+    Start-Sleep -Milliseconds 500
   }
 }
 function Recover {
   $until = (NowMs) + 600000
   while (Installer-Active) {
     if ((NowMs) -ge $until) { throw 'Installer still active' }
-    Start-Sleep -Seconds 2
+    Start-Sleep -Milliseconds 500
   }
   $installed = Identity
   if ($installed -eq 'new' -and $t.phase -in @('installing','preflight','migrating','validating')) {

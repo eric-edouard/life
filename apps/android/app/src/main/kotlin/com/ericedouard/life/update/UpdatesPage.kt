@@ -232,7 +232,7 @@ private fun Choices(app: App) {
             if (!updates.isPhonesTurn && status?.isDeferred == false) choice("Later", Action.Later, isPrimary = false)
         }
         ComputerChoices.Check -> {
-            if (!updates.isLooking) {
+            if (!updates.isLooking && !updates.isSettling) {
                 Pill("Check for updates", primary = false, Modifier.inset.padding(vertical = 4.dp).fillMaxWidth()) {
                     app.viewModelScope.launch {
                         updates.check()

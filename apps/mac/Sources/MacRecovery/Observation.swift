@@ -50,6 +50,20 @@ extension Transaction {
         return now - lastActivity < 3_480_000 && now - since < 14_280_000
     }
 
+    /// How long the installer must have been gone. With the new version in place it only tidies up; without it, another
+    /// of its programs may still be about to start.
+    public func quietNeeded(installed: String?) -> Int64 { installed == target ? 2000 : 10000 }
+
+    /// Whether the watcher looks often: from the hand-over until the new version runs, each look it waits is time
+    /// without Life. A download and the health watch are long.
+    public func looksOften(handedOver: Bool) -> Bool {
+        switch phase {
+        case .prepared, .preflight, .migrating: true
+        case .installing: handedOver
+        default: false
+        }
+    }
+
     /// Production `.prepared` watcher step: returns `.failed` on cancel or 5m expiry, `.installing` on `begin`, or `nil`.
     public func preparedStep(now: Int64, cancelled: Bool, begun: Bool) -> Phase? {
         guard phase == .prepared else { return nil }

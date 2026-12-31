@@ -48,6 +48,18 @@ import Wire
         ).isEmpty)
 }
 
+@Test func aFilesBlockReadsWholeOrIsDropped() {
+    let id = "file_" + String(repeating: "0a", count: 32)
+    let good = #"[{"file":"\#(id)","name":"Rent 2026.xlsx","size":8421,"type":"application/test"}]"#
+    #expect(
+        AnswerPart.parts(of: "```life:files\n\(good)\n```") == [
+            .block(.files([ThreadFile(id: id, name: "Rent 2026.xlsx", type: "application/test", size: 8421)]))
+        ])
+    for bad in [#"[{"file":"../secret","name":"a"}]"#, #"[{"file":"\#(id)"}]"#, "[]"] {
+        #expect(AnswerPart.parts(of: "```life:files\n\(bad)\n```").isEmpty)
+    }
+}
+
 @Test func aLinksBlockReadsWebLinksAndDropsUnsafeSchemes() throws {
     let single = """
         ```life:links
@@ -1051,7 +1063,7 @@ func wireEntry(
 }
 
 @Test func contactBlockParsesOneOrSeveralAndBuildsSafeDialURLs() throws {
-    #expect(LifeBlock.catalog == 7)
+    #expect(LifeBlock.catalog == 8)
 
     // Single organization contact
     let singleText = """

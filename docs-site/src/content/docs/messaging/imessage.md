@@ -9,6 +9,7 @@ iMessage works on a Mac only. Life reads your Messages history without changing 
 
 ## Default permissions and actions
 
+- New people: Life can start an iMessage with a number or email you never wrote to. You approve it on a card first. If they don't use iMessage, nothing is sent and the card opens again. Life never sends the first message as SMS.
 - Reading: Life reads Messages and SMS directly from your Mac's Messages store with **Full Disk Access**. Life does not copy iMessage into its own archive.
 - Sending: Life sends approved text and files through Messages with **Automation** permission. Sent files copy to a temporary folder in your Pictures folder and are removed after sending.
 

@@ -43,7 +43,7 @@ const EXCLUDED_TOOLS = [
   "mcp__agent_service__drop_own_matter",
   "mcp__agent_service__end_matter_steps",
   "mcp__agent_service__report_work_result",
-  "mcp__agent_service__keep_picture",
+  "mcp__agent_service__keep_file",
   "mcp__agent_service__read_signed_in_site",
   "mcp__agent_service__act_on_signed_in_site",
   "mcp__agent_service__run_read_only_on_second_mac",

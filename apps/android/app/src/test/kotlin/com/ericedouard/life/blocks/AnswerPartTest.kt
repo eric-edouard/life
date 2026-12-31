@@ -116,6 +116,16 @@ class AnswerPartTest {
         )
     }
 
+    @Test fun aFilesBlockReadsWholeOrIsDropped() {
+        val id = "file_" + "0a".repeat(32)
+        val parts = AnswerPart.of(block("files", """[{"file":"$id","name":"Rent 2026.xlsx","size":8421,"type":"application/test"}]"""))
+        assertEquals(listOf(Block(LifeBlock.Files(listOf(com.ericedouard.life.files.ThreadFile(id, "Rent 2026.xlsx", "application/test", 8421))))), parts)
+        assertEquals("Rent 2026.xlsx", AnswerPart.plainText(parts))
+        for (bad in listOf("""[{"file":"../secret","name":"a"}]""", """[{"file":"$id"}]""", "[]")) {
+            assertEquals(bad, emptyList<Any>(), AnswerPart.of(block("files", bad)))
+        }
+    }
+
     @Test fun aLinksBlockReadsWebLinksAndDropsUnsafeSchemes() {
         val single = block("links", """{"title":"Release check","keyFact":"PR #42","line":"Summary","url":"https://github.com/example/repo/pull/42"}""")
         val parts = AnswerPart.of(single)

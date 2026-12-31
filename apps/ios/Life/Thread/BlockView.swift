@@ -14,6 +14,10 @@ struct BlockView: View {
     var body: some View {
         switch block {
         case .contact(let contacts): ContactAnswer(contacts: contacts)
+        case .files(let files):
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                ForEach(files) { SentFiles(files: [$0]) }
+            }
         case .items(let refs): CardList(rows: CardRow.itemsRows(of: refs, ask: cards.ask))
         case .links(let links):
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {

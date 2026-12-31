@@ -20,6 +20,7 @@ import {
   readLatestChangedMatters,
   readMatterWithEvents,
 } from "../matters/matter-index-reads";
+import { readSentRefsOf } from "../owner-requests/owner-request-after-answer";
 import {
   readAgentCardIdsTouchedSince,
   readRequestClosureEvents,
@@ -35,7 +36,6 @@ import {
 import type { ProjectedLearnedSkill } from "../reads/learned-skills";
 import {
   canonicalSkillRefOf,
-  readSentRefsOf,
   resolveSkillEvidenceBatch,
 } from "../reads/learned-skills";
 import { readySources, tables } from "../units/sources";
