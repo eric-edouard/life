@@ -26,6 +26,11 @@ struct AppLauncherTests {
         }
         #expect(launches == 2)
         #expect(retry == true)
+        #expect(!RunningLife.answersLaunch(isQuitting: false))
+        let duplicate = await RunningLife.requestRelaunch { true }
+        #expect(duplicate == nil)
+        RunningLife.cancelRelaunch()
+        #expect(RunningLife.answersLaunch(isQuitting: false))
         launches = 0
         let failed = await RunningLife.requestRelaunch {
             launches += 1
@@ -33,6 +38,22 @@ struct AppLauncherTests {
         }
         #expect(failed == false)
         #expect(launches == 2)
+    }
+
+    @Test func onlyCurrentTapsSurvive() throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let tap = Data(#"{"id":"42bfdd56-e481-4a46-8546-eaeebcd3fd20","approval":"mac","at":100000}"#.utf8)
+        try tap.write(to: file)
+        #expect(StorageConverting.pending(at: file, since: 0, now: 99_000) != nil)
+        for (start, now) in [(100_001, 101_000), (0, 161_000), (0, 80_000)] {
+            try tap.write(to: file)
+            #expect(StorageConverting.pending(at: file, since: Int64(start), now: Int64(now)) == nil)
+            #expect(!FileManager.default.fileExists(atPath: file.path))
+        }
+        try Data("bad".utf8).write(to: file)
+        #expect(StorageConverting.pending(at: file, since: 0, now: 100_000) == nil)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
     }
 
     @Test func launchAndReopen() async throws {

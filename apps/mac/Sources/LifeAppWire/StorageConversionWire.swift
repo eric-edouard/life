@@ -42,6 +42,7 @@ public enum StorageConversionRefusal: String, Codable, Error, Sendable {
 public struct StorageConversionFailure: Codable, Equatable, Sendable {
     public let id: String?
     public let missingBytes: Int64?
+    public var requiredBytes: Int64?
     public let why: StorageConversionRefusal
     public let at: Int64
 
@@ -61,8 +62,17 @@ public struct StorageConversionBackup: Decodable, Sendable {
     public let error: String?
 }
 
-package struct StorageConversionRequest: Decodable, Sendable {
-    package enum Approval: String, Decodable { case mac, phone }
+package struct StorageDeletion: Codable, Sendable {
+    package let id: String
+    package let freedBytes: Int64
+    package init(id: String, freedBytes: Int64) {
+        self.id = id
+        self.freedBytes = freedBytes
+    }
+}
+
+package struct StorageConversionRequest: Codable, Sendable {
+    package enum Approval: String, Codable { case mac, phone }
     package let id: String
     package let at: Int64
     package let approval: Approval

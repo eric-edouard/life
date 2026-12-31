@@ -12,5 +12,26 @@
     "why": "space",
     "at": 1800000000000,
     "missingBytes": 32000000000
+  },
+  "request": {
+    "id": "42bfdd56-e481-4a46-8546-eaeebcd3fd20",
+    "at": 1800000000000,
+    "approval": "mac",
+    "swappedAt": 1799999999000,
+    "hasVoice": true
+  },
+  "original": {
+    "name": "Life Before Encryption",
+    "inode": "123",
+    "device": 44,
+    "boot": "before",
+    "opened": "after",
+    "bytes": 69000000000,
+    "uuid": "5F1C0E1A-0000-4000-8000-000000000002",
+    "swappedAt": 1799999999000
+  },
+  "deleted": {
+    "id": "42bfdd56-e481-4a46-8546-eaeebcd3fd20",
+    "freedBytes": 64000000000
   }
 }

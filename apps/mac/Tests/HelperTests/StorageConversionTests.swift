@@ -444,6 +444,9 @@ internal struct StorageConversionTests {
         try await Task.sleep(for: .milliseconds(5))
         try verify(backup)
         try verify(sound)
+        try Data("saved".utf8).write(to: mac.folder.appending(path: "state/backup.key"))
+        #expect(move.provenRecoveryKey(now: .now.addingTimeInterval(47 * 3600)) == "saved")
+        #expect(move.provenRecoveryKey(now: .now.addingTimeInterval(48 * 3600)) == nil)
         #expect(remove() == nil)
         move.recordOpening(boot: boot)
         let proof = try Data(contentsOf: file)
@@ -492,5 +495,8 @@ internal struct StorageConversionTests {
         #expect(rename(moved.path, mac.original.path) == 0)
         #expect(remove() != nil)
         #expect(access(mac.original.path, F_OK) != 0)
+        try proof.write(to: file)
+        move.recordOpening(boot: boot)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
     }
 }

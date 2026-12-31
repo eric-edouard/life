@@ -97,13 +97,14 @@ public struct StorageConversion: Sendable {
     // MARK: - While Life runs
 
     /// The recovery key once it is worth something: the owner said they saved it, and this Mac checked a backup with it
-    /// in the last day. A lost disk or a lost Keychain then loses nothing.
+    /// in the last 48 hours. A lost disk or a lost Keychain then loses nothing.
     public func provenRecoveryKey(now: Date = .now) -> String? {
         let state = storage.folder.appending(path: "state")
         guard access(storage.folder.appending(path: "backup-key-unsaved").path, F_OK) != 0, errno == ENOENT,
             let backup = Files.read(StorageConversionBackup.self, state.appending(path: "backup.json")),
             backup.verifyError == nil,
-            let checked = backup.verifiedAt.flatMap({ Self.date($0) }), now.timeIntervalSince(checked) < 24 * 3600,
+            let checked = backup.verifiedAt.flatMap({ Self.date($0) }),
+            (0..<(48 * 3600.0)).contains(now.timeIntervalSince(checked)),
             let host = Self.text(storage.folder.appending(path: "host-id")), host == backup.verifiedHostId
         else { return nil }
         return Self.text(state.appending(path: "backup.key"))
@@ -135,7 +136,9 @@ public struct StorageConversion: Sendable {
     public func refuse(_ id: String?, _ why: Refusal, missing: Int64? = nil) {
         do {
             try Files.prepare(storage.control)
-            try Files.saveDurably(Failure(id: id, missingBytes: missing, why: why, at: Files.now), failureFile)
+            var report = Failure(id: id, missingBytes: missing, why: why, at: Files.now)
+            if let missing { report.requiredBytes = machine.free(storage.folder) + missing }
+            try Files.saveDurably(report, failureFile)
         } catch { HelperRead.log(error) }
     }
 

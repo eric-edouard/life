@@ -112,7 +112,7 @@ Needs the owner's yes on evidence from a copy, because it moves the only live ar
   and metadata, then swap by renaming the original aside and mounting in its place. Never delete entry by entry.
 - Refuse without room for the full copy and a margin. About 27 GB on the owner's host is release builds, debug symbols
   and downloadable models. Move the release output out of Life's folder first.
-- Before copying: a verified backup from the same day that the owner's own copy of the recovery key opens, and no active
+- Before copying: a verified backup less than 48 hours old that the owner's own copy of the recovery key opens, and no active
   update or Move. Record each launchd job's state in the journal, then disable the jobs, not only stop them, so a restart
   cannot start them.
 - Swap in this order: rename the original aside, create the immutable mount point, mount, check the mounted UUID, restore

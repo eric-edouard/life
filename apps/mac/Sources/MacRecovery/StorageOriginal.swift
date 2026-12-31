@@ -41,6 +41,11 @@ extension StorageConversion {
         guard let boot, var saved = Files.read(Original.self, receipt), boot != saved.boot,
             saved.uuid == storage.volume?.uuid, machine.mounted(storage.folder) == saved.uuid
         else { return }
+        var item = stat()
+        if lstat(original.path, &item) != 0, errno == ENOENT {
+            Files.remove(receipt)
+            return
+        }
         var mounted = stat()
         guard lstat(storage.folder.path, &mounted) == 0 else { return }
         saved.device = mounted.st_dev

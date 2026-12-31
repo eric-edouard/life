@@ -405,6 +405,17 @@ func conversionWire() throws {
     func encoded(_ value: some Encodable) throws -> NSDictionary {
         try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(value)) as? NSDictionary)
     }
+    let request = try JSONDecoder().decode(
+        StorageConversionRequest.self, from: JSONSerialization.data(withJSONObject: try #require(records["request"])))
+    #expect(request.id == id && request.approval == .mac && request.hasVoice == true)
+    #expect(request.at == 1_800_000_000_000 && request.swappedAt == 1_799_999_999_000)
+    var original = StorageConversionOriginal(
+        uuid: journal.uuid, name: "Life Before Encryption", inode: "123", bytes: 69_000_000_000,
+        swappedAt: 1_799_999_999_000, boot: "before")
+    original.device = 44
+    original.opened = "after"
+    #expect(try encoded(original) == records["original"])
+    #expect(try encoded(StorageDeletion(id: id, freedBytes: 64_000_000_000)) == records["deleted"])
     #expect(try encoded(journal) == records["journal"])
     #expect(try encoded(failure) == records["failure"])
 }
