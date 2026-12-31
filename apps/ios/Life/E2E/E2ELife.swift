@@ -716,15 +716,15 @@ import SwiftUI
                 return (Self.text(["ok": true]), false)
             }
             let messaging = tool == "change_setting" ? Self.signalChanges(arguments) : nil
-            let scopes =
-                tool == "change_local_chat_state" && arguments.keys.contains("notify") ? Self.scopes(arguments) : nil
+            let mark = ["notify", "sound"].first { arguments.keys.contains($0) }
+            let scopes = tool == "change_local_chat_state" && mark != nil ? Self.scopes(arguments) : nil
             let source = arguments["source"] as? String
             guard messaging != nil || scopes != nil else { return nil }
             if let refusal = steps.reversed().compactMap({ $0.refuses?[tool] }).first { return (refusal, true) }
             let level = arguments["notify"] as? String
             let signals = Self.state.withLock { now -> [String: [String: Bool]] in
                 for (signal, sources) in messaging ?? [:] { now?.signals[signal, default: [:]].merge(sources) { $1 } }
-                if let source { now?.notify[source] = .some(level) }
+                if let source, mark == "notify" { now?.notify[source] = .some(level) }
                 return now?.signals ?? [:]
             }
             let answer: Any
@@ -734,7 +734,9 @@ import SwiftUI
                 }
             } else {
                 var marks = Self.object(fixture("wire/life/change_local_chat_state_source.json", in: held)) ?? [:]
-                marks["marks"] = (scopes ?? []).map { ["scope": $0, "notify": level.map { $0 as Any } ?? NSNull()] }
+                marks["marks"] = (scopes ?? []).map {
+                    ["scope": $0, mark ?? "notify": mark.flatMap { arguments[$0] } ?? NSNull()]
+                }
                 answer = marks
             }
             return (Self.text(answer), false)
@@ -979,7 +981,10 @@ import SwiftUI
                     lines.map { Self.progress(token, $0) } + [Self.message(text, isError: isError)], pace: pace)
             }
             if let write = settingWrite(tool, arguments, held: held, steps: steps) {
-                log(["tool": tool, "outcome": write.isError ? "refused" : "kept"])
+                log([
+                    "tool": tool, "outcome": write.isError ? "refused" : "kept",
+                    "sound": arguments["sound"] as? String ?? "",
+                ])
                 return ended(write.text, isError: write.isError)
             }
             switch tool {

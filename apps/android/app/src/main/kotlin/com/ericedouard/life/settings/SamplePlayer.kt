@@ -93,7 +93,7 @@ internal fun SamplePlayButton(name: String, isPlaying: Boolean, isLoading: Boole
     val brand = Brand.current
     FilledIconButton(
         onClick = tap,
-        modifier = Modifier.size(44.dp).semantics { contentDescription = if (isPlaying) "Stop $name sample" else "Play $name sample" },
+        modifier = Modifier.size(44.dp).semantics { contentDescription = if (isPlaying || isLoading) "Stop $name sample" else "Play $name sample" },
         colors = IconButtonDefaults.filledIconButtonColors(
             containerColor = brand.card,
             contentColor = if (isPlaying) tint else brand.ink,

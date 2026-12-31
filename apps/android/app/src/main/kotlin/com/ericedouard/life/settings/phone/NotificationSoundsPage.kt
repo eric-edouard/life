@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -49,6 +50,7 @@ import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.chosen
 import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.settings.networks.MessagingNetwork
+import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.settings.options
 import com.ericedouard.life.settings.parts
 import com.ericedouard.life.settings.words
@@ -114,8 +116,11 @@ internal fun NotificationSoundsContent(app: App) {
 @Composable
 internal fun NotificationSoundContent(app: App, place: SoundPlace) {
     val player = rememberSoundPlayer()
-    /** The one he just tapped, ticked at once while Life saves it. */
+    /** The one he just tapped, ticked at once, and until Life's own read says something new. */
     var picked by remember { mutableStateOf<SoundPlace.Option?>(null) }
+    /** Moves on at every pick: only the newest one's end counts. */
+    var picks by remember { mutableIntStateOf(0) }
+    var isSaving by remember { mutableStateOf(false) }
     var refusal by remember { mutableStateOf<String?>(null) }
     val isReachable = app.thread.outOfReachSince == null
     SettingsFrame(app, place.name, "What should it sound like?", SettingsAsk.of(SettingsArea.Interruptions)) { view ->
@@ -123,7 +128,9 @@ internal fun NotificationSoundContent(app: App, place: SoundPlace) {
         val setting = view.setting(SettingsMap.NOTIFICATION_SOUNDS) ?: return@SettingsFrame Said(Setting.CANT_TELL)
         val kinds = model.shown(setting)
         val isKnown = picked != null || kinds != null || place !is SoundPlace.Kind
-        val current = picked?.sound ?: if (picked == null) place.chosen(view, kinds) else null
+        val held = place.chosen(view, kinds)
+        LaunchedEffect(held) { if (!isSaving) picked = null }
+        val current = picked.let { if (it == null) held else it.sound }
         (refusal ?: player.problem)?.let { Said(it, isProblem = true) }
         place.options(view).forEach { option ->
             val isChosen = isKnown && option.sound == current
@@ -133,13 +140,15 @@ internal fun NotificationSoundContent(app: App, place: SoundPlace) {
                 Modifier.alpha(if (isReachable) 1f else 0.45f).selectable(isChosen, enabled = isReachable, role = Role.RadioButton) {
                     if (option.isPlayable) app.play(option.sound!!, key = option.sound, player) else player.stop()
                     if (isChosen) return@selectable
+                    val mine = ++picks
                     picked = option
                     refusal = null
+                    isSaving = true
                     model.changeSound(place, option.sound) { why ->
-                        // A newer tap has its own answer.
-                        if (picked == option) {
-                            picked = null
+                        if (picks == mine) {
+                            isSaving = false
                             refusal = why
+                            if (why != null) picked = null
                         }
                     }
                 },

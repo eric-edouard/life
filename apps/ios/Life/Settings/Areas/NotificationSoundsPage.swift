@@ -165,13 +165,17 @@ struct NotificationSoundPage: View {
     @Environment(LifeReachability.self) private var reachability
     @Environment(ReadStore<SettingsView>.self) private var settings
     @State private var player = SamplePlayer()
-    /// The one he just tapped, ticked at once while Life saves it.
+    /// The one he just tapped, ticked at once, and until Life's own read says something new.
     @State private var picked: SoundPlace.Option?
+    /// Moves on at every pick: only the newest one's end counts.
+    @State private var picks = 0
+    @State private var isSaving = false
     @State private var failure: String?
 
     var body: some View {
         let view = settings.value
-        let current = picked?.sound ?? (picked == nil ? place.chosen(in: view) : nil)
+        let held = place.chosen(in: view)
+        let current: String? = picked.map(\.sound) ?? held
         SettingsPageScaffold(title: place.name, question: "What should it sound like?", ask: .interruptions) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                 LastKnownLine()
@@ -182,12 +186,12 @@ struct NotificationSoundPage: View {
                     ForEach(place.options(in: view)) { option in
                         row(option, isChosen: option.sound == current)
                     }
-                    .disabled(reachability.isOutOfReach)
                     NewSoundRow(place: place).padding(.top, Metrics.Spacing.s)
                 }
             }
         }
         .task { await actions.refreshSettings() }
+        .onChange(of: held) { if !isSaving { picked = nil } }
         .onDisappear { player.stop() }
     }
 
@@ -209,6 +213,7 @@ struct NotificationSoundPage: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .disabled(reachability.isOutOfReach)
             .accessibilityAddTraits(isChosen ? .isSelected : [])
             if let sound = option.sound, option.isPlayable {
                 SoundPlayButton(id: sound, key: sound, name: option.name, player: player, failure: $failure)
@@ -224,13 +229,14 @@ struct NotificationSoundPage: View {
             player.stop()
         }
         guard !isChosen else { return }
-        (picked, failure) = (option, nil)
+        picks += 1
+        let mine = picks
+        (picked, failure, isSaving) = (option, nil, true)
         Task {
             let refusal = await actions.changeSound(option.sound, of: place).refusal
-            // A newer tap has its own answer.
-            guard picked == option else { return }
-            picked = nil
-            if let refusal { failure = refusal }
+            guard picks == mine else { return }
+            isSaving = false
+            if let refusal { (picked, failure) = (nil, refusal) }
         }
     }
 }

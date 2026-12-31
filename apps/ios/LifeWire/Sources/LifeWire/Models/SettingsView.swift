@@ -395,7 +395,7 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
         // A sound is stored by its id, which says nothing to him.
         if let sounds, case .record(let kinds) = value {
             let names = Set(kinds.values.compactMap(\.text)).map { id in
-                sounds.first { $0.id == id }?.name ?? "Default"
+                id == "default" ? "Default" : sounds.first { $0.id == id }?.name ?? "Unknown"
             }
             return names.isEmpty ? nil : Set(names).sorted().joined(separator: ", ")
         }

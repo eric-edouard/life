@@ -33,9 +33,9 @@ const withSound = (
 /** Every sound chosen in chat marks. Whoever is hidden in Life is left out; nobody is read when no one has one. */
 export async function readOwnSounds(
   now = clock(),
-  messaging = messagingNow
+  messaging = messagingNow,
+  marks = readChatMarks(now, messaging)
 ): Promise<OwnSounds> {
-  const marks = readChatMarks(now, messaging);
   const sources = Object.fromEntries(withSound(marks.sources));
   const chats = withSound(marks.chats);
   const persons = withSound(marks.people);

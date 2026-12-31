@@ -224,11 +224,11 @@ extension ChatListStore {
     }
 
     /// The same rule for a sound (nil: cleared).
-    public nonisolated static func confirm(_ text: String, sound: String?) throws {
+    nonisolated public static func confirm(_ text: String, sound: String?) throws {
         try confirm(text) { $0.sound == sound }
     }
 
-    private nonisolated static func confirm(_ text: String, isKept: (ChatMarksResult.Scope) -> Bool) throws {
+    nonisolated private static func confirm(_ text: String, isKept: (ChatMarksResult.Scope) -> Bool) throws {
         guard let marks = (try? JSONDecoder.wire.decode(ChatMarksResult.self, from: Data(text.utf8)))?.marks,
             !marks.isEmpty
         else { throw MCPError.failed(unconfirmed) }

@@ -148,7 +148,15 @@ export const READ_SETTINGS = connectorTool({
             ...agentScopes,
             ...chatNotificationsField,
             ...hiddenField,
-            ...(wantsSounds ? { ownSounds: await readOwnSounds() } : {}),
+            ...(wantsSounds
+              ? {
+                  ownSounds: await readOwnSounds(
+                    undefined,
+                    undefined,
+                    marksNow()
+                  ),
+                }
+              : {}),
             setupSteps: await readSetupSteps(),
           }
         : {

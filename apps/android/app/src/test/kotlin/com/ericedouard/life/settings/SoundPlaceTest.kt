@@ -43,6 +43,8 @@ class SoundPlaceTest {
         assertEquals("Default", words(SoundPlace.Chat(CREW, "Crew")))
         val setting = view.setting(SettingsMap.NOTIFICATION_SOUNDS)!!
         assertEquals("Default, Drop", setting.now(setting.value))
+        // One the read doesn't name is never said to be the default.
+        assertEquals("Unknown", setting.now(Json.parseToJsonElement("""{"message":"snd_00000000000000ff"}""")))
     }
 
     @Test fun everySoundIsOfferedAndExactlyOneIsTheOneItHas() {

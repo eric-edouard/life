@@ -185,7 +185,9 @@ import com.ericedouard.life.settings.agents.AISelection
         AISelection.of(shown)?.let { return it.words(choices.orEmpty()) }
         // A sound is stored by its id, which says nothing to him.
         if (key == SettingsMap.NOTIFICATION_SOUNDS) {
-            val names = shown.parts.values.mapNotNull { it.text }.map { id -> sounds.firstOrNull { it.id == id }?.name ?: SoundPlace.DEFAULT_NAME }
+            val names = shown.parts.values.mapNotNull { it.text }.map { id ->
+                if (id == SoundPlace.SYSTEM_DEFAULT) SoundPlace.DEFAULT_NAME else sounds.firstOrNull { it.id == id }?.name ?: SoundPlace.UNKNOWN_NAME
+            }
             return names.distinct().sorted().joinToString(", ").ifEmpty { unsetWords }
         }
         // A map's keys and parts say nothing to him: how many it holds does.

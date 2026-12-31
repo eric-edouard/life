@@ -50,6 +50,7 @@ import kotlinx.serialization.json.JsonElement
         /** The system's own sound, chosen as such. */
         const val SYSTEM_DEFAULT = "default"
         internal const val DEFAULT_NAME = "Default"
+        internal const val UNKNOWN_NAME = "Unknown"
 
         /** Every kind in the page's order; those only a pendant causes last. */
         private val kinds = linkedMapOf(
@@ -113,4 +114,4 @@ fun SoundPlace.options(view: SettingsView?): List<SoundPlace.Option> {
 
 /** What it plays, in words. A sound this read doesn't name is unknown. */
 fun SoundPlace.words(sound: String?, view: SettingsView?): String =
-    options(view).firstOrNull { it.sound == sound }?.name ?: "Unknown"
+    options(view).firstOrNull { it.sound == sound }?.name ?: SoundPlace.UNKNOWN_NAME

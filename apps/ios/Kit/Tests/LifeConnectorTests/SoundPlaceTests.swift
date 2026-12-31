@@ -36,6 +36,9 @@ private func view(_ kinds: String = "{}") throws -> SettingsView {
     #expect(words(.person(ref: "person:sam", name: "Sam")) == "Same as other messages")
     #expect(words(.chat(ref: chat, name: "Crew")) == "Default")
     #expect(view.setting("phone.notificationSounds").flatMap { $0.words($0.value) } == "Default, Drop")
+    // One the read doesn't name is never said to be the default.
+    let gone: SettingValue = .record(["message": .string("snd_00000000000000ff")])
+    #expect(view.setting("phone.notificationSounds")?.words(gone) == "Unknown")
 }
 
 /// Exactly one of a place's choices is the one it has, and clearing it is always among them.
