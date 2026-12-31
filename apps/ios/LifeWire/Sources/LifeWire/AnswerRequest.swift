@@ -30,6 +30,10 @@ public struct AnswerRequest: Codable, Sendable, Equatable {
     public var revise: String?
     /// His Stop of that change: the draft stays as it is, and Send is back.
     public var stopRevise: Bool?
+    /// His "Send now" on a scheduled message, beside its outgoing option (`sendAtOnce`).
+    public var sendAtOnce: Bool?
+    /// His Cancel of a scheduled message, alone: the draft waits for him again.
+    public var unschedule: Bool?
     /// Set by this iPhone app only after Face ID or passcode passed on a `verifiesOwner` option.
     public var ownerVerified: Bool?
     /// Voice keys from `clips[].voiceKey` (`<jobId> <speakerLabel>`) taken out as a different voice on a mixed voice card.
@@ -40,7 +44,7 @@ public struct AnswerRequest: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case ref, options, cardVersion, approvedEdit, note, person, name, undo, rate, edit, until, revise, stopRevise
-        case ownerVerified, excludeVoices
+        case ownerVerified, excludeVoices, sendAtOnce, unschedule
     }
 
     /// His hand edit (`answer_request_for_owner`'s `edit`): every bubble he changed, by its index (a one-text draft's is 0).
@@ -86,9 +90,12 @@ public struct AnswerRequest: Codable, Sendable, Equatable {
     }
     public var isUndo: Bool { undo == true }
     /// Whether the card stays as it was or open after it: his Undo, Later, hand edit, rating or change.
-    public var leavesOpen: Bool { isUndo || options == ["later"] || edit != nil || rate != nil || revises }
-    /// His hand edit or change of a draft: of the words he sees now, so never kept to land on others later.
-    public var changesDraft: Bool { edit != nil || revises }
+    public var leavesOpen: Bool {
+        isUndo || options == ["later"] || edit != nil || rate != nil || revises || unschedule == true
+    }
+    /// His hand edit or change of a draft: of the words he sees now, so never kept to land on others later;
+    /// nor his Cancel of a scheduled message, which would come too late.
+    public var changesDraft: Bool { edit != nil || revises || unschedule == true }
     private var revises: Bool { revise != nil || stopRevise == true }
     public static func undoing(_ ref: String) -> Self { Self(ref: ref, options: [], undo: true) }
     /// His hand edit of the draft card `ref`: one call carrying every bubble he changed.
@@ -99,6 +106,13 @@ public struct AnswerRequest: Codable, Sendable, Equatable {
     public static func revising(_ ref: String, _ words: String, cardVersion: String? = nil) -> Self {
         var request = Self(ref: ref, options: [], cardVersion: cardVersion)
         request.revise = words
+        return request
+    }
+    /// What his Cancel of a scheduled message is kept under as a tap: it picks no option.
+    public static let unscheduleTap = "unschedule"
+    public static func unscheduling(_ ref: String) -> Self {
+        var request = Self(ref: ref, options: [])
+        request.unschedule = true
         return request
     }
     /// His Stop while the draft card `ref` is being changed.

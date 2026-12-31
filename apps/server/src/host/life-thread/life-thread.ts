@@ -129,6 +129,7 @@ import {
   isSafePaymentCard,
   readOpenRequests,
   requestWithEventZones,
+  scheduledCardProjectionOf,
   SHOWN_NAMING_WAIT_MS,
   unchangedOf,
 } from "../open-requests/open-requests";
@@ -160,6 +161,7 @@ export const ITEM_STATES = [
   "later",
   "needs_you",
   "outdated",
+  "scheduled",
   "settled",
   "under_way",
   "waiting_on_someone",
@@ -167,9 +169,10 @@ export const ITEM_STATES = [
 export type ItemState = (typeof ITEM_STATES)[number];
 
 /**
- * Where a thread item stands: an open check needs him, unless his Later holds it (`later`, its until); a card he
- * answered is under way while its asker's turn runs on it (`running`; handed work too), waiting on someone when its
- * matter is (`matterStatus`), else settled; a withdrawn or lapsed card is outdated. Pure.
+ * Where a thread item stands: a scheduled card is `scheduled`; an open check needs him, unless his Later holds it
+ * (`later`, its until); a card he answered is under way while its asker's turn runs on it (`running`; handed work
+ * too), waiting on someone when its matter is (`matterStatus`), else settled; a withdrawn or lapsed card is outdated.
+ * Pure.
  */
 export function itemStateOf(x: {
   isOpen: boolean;
@@ -178,6 +181,9 @@ export function itemStateOf(x: {
   requestForOwner?: Pick<SubmittedRequestForOwner, "state">;
   running: boolean;
 }): ItemState {
+  if (x.requestForOwner?.state === "scheduled") {
+    return "scheduled";
+  }
   if (x.isOpen) {
     return x.later ? "later" : "needs_you";
   }
@@ -959,6 +965,7 @@ function buildConversationItems({
   open,
   pushLevels,
   running,
+  scheduled,
   to,
   usageCtx,
   visibleEntries,
@@ -976,15 +983,20 @@ function buildConversationItems({
   open: ReadonlyMap<string, RequestForOwner>;
   pushLevels: Awaited<ReturnType<typeof cardPushLevelsNow>>;
   running: ReadonlySet<string>;
+  scheduled: ReadonlyMap<
+    string,
+    Awaited<ReturnType<typeof scheduledCardProjectionOf>>
+  >;
   to: string;
   usageCtx: UsageStatusContext;
   visibleEntries: readonly ThreadRow[];
   withPeople: (answer: string) => string;
 }) {
   const askItemOf = <D>(d: SubmittedRequestForOwner, requestForOwner: D) => {
-    const isOpen = open.has(d.id);
-    const later = laterUntil(d.id, d.deadline);
-    const pushLevel = isOpen ? pushLevels.get(d.id) : undefined;
+    const isScheduled = d.state === "scheduled" && scheduled.has(d.id);
+    const isOpen = open.has(d.id) || isScheduled;
+    const later = isScheduled ? undefined : laterUntil(d.id, d.deadline);
+    const pushLevel = open.has(d.id) ? pushLevels.get(d.id) : undefined;
     return {
       at: d.at,
       isOpen,
@@ -1009,14 +1021,10 @@ function buildConversationItems({
     ),
     ...cards.flatMap((d) => {
       const ownerRequest = open.get(d.id);
-      return ownerRequest
-        ? [
-            askItemOf(
-              d,
-              withMatterIcons(requestWithEventZones(ownerRequest), looks)
-            ),
-          ]
-        : [];
+      const request = ownerRequest
+        ? requestWithEventZones(ownerRequest)
+        : scheduled.get(d.id);
+      return request ? [askItemOf(d, withMatterIcons(request, looks))] : [];
     }),
     ...(closedReads
       ? closed.map((d) => askItemOf(d, closedCardOf(d, closedReads)))
@@ -1130,7 +1138,7 @@ export async function readLifeConversation(
   const isShown = readDraftShown("lifeThread", now);
   const cards = all.filter(
     (d) =>
-      (open.has(d.id) ? !o.before : d.at >= from) &&
+      (open.has(d.id) || d.state === "scheduled" ? !o.before : d.at >= from) &&
       d.at < to &&
       isShown(d) &&
       !isHiddenCard({
@@ -1151,7 +1159,23 @@ export async function readLifeConversation(
   const running =
     runningRead.state === "ok" ? runningRead.value : new Set<string>();
   lap("cards", cards.length);
-  const closed = cards.filter((d) => !open.has(d.id));
+  const scheduledList = cards.filter(
+    (d) => !open.has(d.id) && d.state === "scheduled"
+  );
+  const scheduledAccess =
+    scheduledList.length > 0 ? readAccessStatuses() : undefined;
+  const scheduled = new Map(
+    await Promise.all(
+      scheduledList.map(
+        async (d) =>
+          [
+            d.id,
+            await scheduledCardProjectionOf(d, people, scheduledAccess),
+          ] as const
+      )
+    )
+  );
+  const closed = cards.filter((d) => !open.has(d.id) && !scheduled.has(d.id));
   const closedReads =
     closed.length > 0
       ? {
@@ -1198,6 +1222,7 @@ export async function readLifeConversation(
     open,
     pushLevels,
     running,
+    scheduled,
     to,
     usageCtx: usageContextAt(now),
     visibleEntries,

@@ -169,7 +169,7 @@ fun ActionState.heldAnswerWords(label: String, clock: HisClock): HeldWords? = wh
 data class SaidOutcome(val word: String, val line: String)
 
 fun ActionState.notificationOutcome(card: RequestForOwner, request: AnswerRequest, clock: HisClock): SaidOutcome {
-    if (card.isSend(request)) return sendOutcome(card.draft?.to, card.title, card.draft?.channel)
+    if (card.isSend(request)) return sendOutcome(card.draft?.to, card.title, card.draft?.channel, clock)
     val outcome = AnswerOutcome.of(this, card.picked(request).firstOrNull(), card.needs, card.doneSeenBy, clock = clock)
     if (outcome != null) {
         val word = when (outcome.state) {
@@ -185,10 +185,11 @@ fun ActionState.notificationOutcome(card: RequestForOwner, request: AnswerReques
 }
 
 /** A send's end, or where it stands: to `to` (the draft's), `title` naming what to check. */
-fun ActionState.sendOutcome(to: String?, title: String, channel: String?, isTapMayBeLost: Boolean = false): SaidOutcome {
+fun ActionState.sendOutcome(to: String?, title: String, channel: String?, clock: HisClock, isTapMayBeLost: Boolean = false): SaidOutcome {
     val delivery = DraftDelivery.of(this, isTapMayBeLost)
     val sent = SaidOutcome(DraftDelivery.Sent.word, if (to.isNullOrEmpty()) "Sent." else "Sent to $to.")
     if (this == ActionState.Idle) return SaidOutcome("Not sure.", "Open Life to check $title before trying again.")
+    result?.scheduledFor?.let { return SaidOutcome("Scheduled.", "${clock.goes(it, Instant.now())}.") }
     if (delivery == DraftDelivery.Sent) return sent
     if (isRunning) return SaidOutcome("Sending…", "Already sending. Open Life to check $title.")
     val failure = (this as? ActionState.Failed)?.failure

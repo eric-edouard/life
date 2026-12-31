@@ -10,9 +10,11 @@ import { Cursor, StoredDraft } from "../asks/draft";
 import type { RequestNeed } from "../asks/needs";
 import { accessOf, amountOf, isQrAskingOtherOf } from "../asks/needs";
 import { StoredReviewFile } from "../asks/review-files";
+import { sourceRefOf } from "../corrections/deletions";
 import { SubmittedRequestId } from "../refs/ref-kinds";
 import { time, wall } from "../time/zone-store";
 import { isDay, when } from "../time/zone-time";
+import { SOURCES } from "../units/sources";
 import type { DONE_SEEN_BY, Option } from "./request-submission";
 import { Ask } from "./request-submission";
 
@@ -20,6 +22,29 @@ import { Ask } from "./request-submission";
 // `asked` line and the lines after it, each kind's shape here.
 
 export { OWNER_REQUESTS } from "../store/memory-paths";
+
+/**
+ * The messages `card`'s send made, each by the ref a deletion of it records: its receipt read back as its source reads
+ * the message (`messageIdOf`; a mail sent from an Apple Mail account is Gmail's copy). `isTraced` is false when one
+ * can't be told, so deleting it could not reach what was learned from the card.
+ */
+export function readSentRefsOf(
+  card: Pick<SubmittedRequestForOwner, "draft" | "send">
+): { isTraced: boolean; refs: string[] } {
+  const channel = card.draft?.channel;
+  const source = SOURCES.find((s) => s.name === channel);
+  let isTraced = true;
+  const refs = (card.send ? eventIdsOf(card.send) : []).map((receipt) => {
+    const id =
+      source?.send?.messageIdOf?.(card.draft?.chat ?? "", receipt) ?? receipt;
+    if (id.startsWith("$") || (source?.kind === "mail" && id === receipt)) {
+      isTraced = false;
+    }
+    const own = SOURCES.find((s) => id.startsWith(`${s.name}:`))?.name;
+    return sourceRefOf(own ?? channel, id);
+  });
+  return { isTraced, refs };
+}
 
 /** The version request records use. */
 export const OWNER_REQUESTS_VERSION = 3;
@@ -193,6 +218,29 @@ export const SendStarted = z
     schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
   })
   .strict();
+/** His approval of a draft with a future `sendAt` (`answerSubmittedRequest`): held as `scheduled` until code fires it at `sendAt`, never answered early. */
+export const SendScheduled = z
+  .object({
+    answerKey: z.string().min(1).max(100).optional(),
+    at: isoDateTime,
+    draftVersion: z.string().regex(/^[0-9a-f]{16}$/),
+    id: SubmittedRequestId,
+    kind: z.literal("send-scheduled"),
+    option: z.string().min(1).max(40),
+    schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
+    sendAt: isoDateTime,
+    via: z.enum(["ask", "connector"]),
+  })
+  .strict();
+/** His Cancel of a scheduled send (`unscheduleSubmittedRequest`): clears `schedule`, reopening the draft. */
+export const SendUnscheduled = z
+  .object({
+    at: isoDateTime,
+    id: SubmittedRequestId,
+    kind: z.literal("send-unscheduled"),
+    schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
+  })
+  .strict();
 /** What his answer's `adds` option did (`addEventByHisWord`): the calendar event written (`eventId`, in `calendar` of `account`, where his Undo removes it), or `error` when it failed or never finished. Written once, never retried. */
 export const Added = z
   .object({
@@ -357,6 +405,8 @@ export const SubmittedRequestEvent = z.discriminatedUnion("kind", [
   Sent,
   SendFailed,
   SendStarted,
+  SendScheduled,
+  SendUnscheduled,
   Ended,
   Added,
   Ran,
@@ -383,6 +433,7 @@ const NOT_COPIED = new Set([
   "merges",
   "revises",
   "seenUpTo",
+  "sendAt",
   "since",
 ]);
 /** Card `d`'s own `asked` fields a copy of it keeps (never its contest, merge, old drafts, cursors, or read-time synthesized options): the copy sets the rest. */
@@ -416,6 +467,8 @@ export const withdrawnOf = (
   why,
 });
 export type SendFailed = z.infer<typeof SendFailed>;
+export type SendScheduled = z.infer<typeof SendScheduled>;
+export type SendUnscheduled = z.infer<typeof SendUnscheduled>;
 type Send = z.infer<typeof Sent> | SendFailed;
 export type Ran = z.infer<typeof Ran>;
 export type Ended = z.infer<typeof Ended>;
@@ -429,6 +482,7 @@ export type SubmittedRequestState =
   | "answered"
   | "held"
   | "lapsed"
+  | "scheduled"
   | "sent_back"
   | "open"
   | "seen"
@@ -473,6 +527,10 @@ export type SubmittedRequestForOwner = Omit<
   notSent?: SendFailed;
   /** The older card this one replaces, once asked after `CONTEST_WAIT` while that one is still open: his Send withdraws it. */
   replaces?: string;
+  /** His approved scheduled send (`send-scheduled`), cleared by `answered`, `withdrawn`, `send-unscheduled`, or a `not sent:`. */
+  schedule?: SendScheduled;
+  /** The schedule its last answer fired, or whose time passed: with `notSent`, he is owed word that it did not go. */
+  firedSchedule?: SendScheduled;
   /** Its draft's send outcome, once the send ended. */
   send?: Send;
   /** The messages of its send his Undo deleted before it stopped (`parts-deleted`). */

@@ -169,7 +169,7 @@ struct ItemRow: View {
     @ViewBuilder private var settledThreadRow: some View {
         let summary = ThreadRequestPresentation.settledSummary(for: ask)
         let isUnsure = ask.ownMessage?.isSent == false
-        let mark: Glyph.Mark = ask.state == .later || ask.state == .waitingOnSomeone || isUnsure ? .clock : .tick
+        let mark: Glyph.Mark = [.later, .scheduled, .waitingOnSomeone].contains(ask.state) || isUnsure ? .clock : .tick
         if let pluginCard {
             let isAdded = ask.closed?.answer?.options.contains("allow") == true
             let badgeColor = isAdded ? Palette.ok : Palette.muted

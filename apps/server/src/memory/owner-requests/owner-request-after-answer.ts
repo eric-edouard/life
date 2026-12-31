@@ -5,12 +5,13 @@ import { appendJsonl } from "../../core/jsonl";
 import { OWNER_ASKER } from "../../core/life-names";
 import { log } from "../../core/log";
 import { notDone } from "../../core/refused";
-import { sourceRefOf } from "../corrections/deletions";
 import { recordMatterControl } from "../matters/matter-controls";
 import { readMergedInto } from "../matters/matter-index-reads";
 import { localDate } from "../time/zone-store";
-import { SOURCES } from "../units/sources";
-import { inOwnerRequestsTurn } from "./owner-requests-lock";
+import {
+  inOwnerRequestsTurn,
+  OWNER_REQUESTS_BUSY,
+} from "./owner-requests-lock";
 import type {
   Answered,
   MARKS,
@@ -18,36 +19,14 @@ import type {
 } from "./submitted-request-events";
 import {
   AnswerWithdrawn,
-  eventIdsOf,
   OWNER_REQUESTS,
   OWNER_REQUESTS_VERSION,
   PartsDeleted,
   Rated,
+  SendFailed,
+  SendUnscheduled,
 } from "./submitted-request-events";
 import { actDueOf, actOutcomeOf, readAll } from "./submitted-request-state";
-
-/**
- * The messages `card`'s send made, each by the ref a deletion of it records: its receipt read back as its source reads
- * the message (`messageIdOf`; a mail sent from an Apple Mail account is Gmail's copy). `isTraced` is false when one
- * can't be told, so deleting it could not reach what was learned from the card.
- */
-export function readSentRefsOf(
-  card: Pick<SubmittedRequestForOwner, "draft" | "send">
-): { isTraced: boolean; refs: string[] } {
-  const channel = card.draft?.channel;
-  const source = SOURCES.find((s) => s.name === channel);
-  let isTraced = true;
-  const refs = (card.send ? eventIdsOf(card.send) : []).map((receipt) => {
-    const id =
-      source?.send?.messageIdOf?.(card.draft?.chat ?? "", receipt) ?? receipt;
-    if (id.startsWith("$") || (source?.kind === "mail" && id === receipt)) {
-      isTraced = false;
-    }
-    const own = SOURCES.find((s) => id.startsWith(`${s.name}:`))?.name;
-    return sourceRefOf(own ?? channel, id);
-  });
-  return { isTraced, refs };
-}
 
 /**
  * The cards "How am I doing?" asks about, with his mark so far (null: none): sampled by code, at most one a day, the first
@@ -227,4 +206,62 @@ function withdrawAnswerInTurn(
     unsent: Boolean(unsent),
   });
   return line;
+}
+
+/** Why a Send waits for his newer one still running into the same chat. */
+export const NEWER_STILL_GOING =
+  "a newer message he sent into its chat is still going: answer again only if it ends not sent.";
+
+/** Whether a scheduled send refused with `words` may still go at a later tick: his other send running there, or the cards' lock taken. */
+export const isPassingHold = (words: string | undefined) =>
+  words === NEWER_STILL_GOING || words === OWNER_REQUESTS_BUSY;
+
+/** Cancels a scheduled send (`send-unscheduled`), reopening the draft. Refused once answered or no longer scheduled. */
+export function unscheduleSubmittedRequest(
+  id: string,
+  now = clock(),
+  onCommitted?: () => void
+) {
+  return inOwnerRequestsTurn(() => {
+    const d = readAll().get(id);
+    if (!d) {
+      throw notDone(`no request ${id}.`);
+    }
+    if (d.answer || d.withdrawn || !d.schedule) {
+      throw notDone(`${id} is not scheduled.`);
+    }
+    const line: z.infer<typeof SendUnscheduled> = {
+      at: now.toISOString(),
+      id,
+      kind: "send-unscheduled",
+      schemaVersion: OWNER_REQUESTS_VERSION,
+    };
+    appendJsonl(OWNER_REQUESTS, SendUnscheduled, [line]);
+    onCommitted?.();
+    log("requestForOwner.unscheduled", { id });
+    return line;
+  });
+}
+
+/** Appends one durable `not sent:` line for a scheduled card whose due window passed while the computer was off, if still scheduled. */
+export function failMissedScheduledSend(
+  id: string,
+  error: string,
+  now = clock()
+): Promise<SendFailed | undefined> {
+  return inOwnerRequestsTurn(() => {
+    const stored = readAll().get(id);
+    if (!stored?.schedule || stored.answer || stored.withdrawn) {
+      return undefined;
+    }
+    const line: SendFailed = {
+      at: now.toISOString(),
+      error,
+      id,
+      kind: "send-failed",
+      schemaVersion: OWNER_REQUESTS_VERSION,
+    };
+    appendJsonl(OWNER_REQUESTS, SendFailed, [line]);
+    return line;
+  });
 }

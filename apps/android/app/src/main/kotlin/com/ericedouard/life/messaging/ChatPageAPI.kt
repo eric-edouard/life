@@ -118,6 +118,10 @@ data class ChatPageDraft(
     val handEditedAt: String? = null,
     val bubblesByOwner: List<Int> = emptyList(),
     val laterUntil: WireInstant? = null,
+    /** `RequestForOwner.sendAt`. */
+    val sendAt: WireInstant? = null,
+    /** `RequestForOwner.scheduledFor`. */
+    val scheduledFor: WireInstant? = null,
     val askAgainAt: WireInstant? = null,
     val edits: List<String> = emptyList(),
     val revision: RequestForOwner.Revision? = null,
@@ -157,6 +161,8 @@ data class ChatPageDraft(
                 handEditedAt = obj["handEditedAt"]?.let { tolerant { wireJson.decodeFromJsonElement<String>(it) } },
                 bubblesByOwner = obj["bubblesByOwner"]?.let { tolerant { wireJson.decodeFromJsonElement<List<Int>>(it) } }.orEmpty(),
                 laterUntil = obj["laterUntil"]?.let { tolerant { wireJson.decodeFromJsonElement(InstantReader, it) } },
+                sendAt = obj["sendAt"]?.let { tolerant { wireJson.decodeFromJsonElement(InstantReader, it) } },
+                scheduledFor = obj["scheduledFor"]?.let { tolerant { wireJson.decodeFromJsonElement(InstantReader, it) } },
                 askAgainAt = obj["askAgainAt"]?.let { tolerant { wireJson.decodeFromJsonElement(InstantReader, it) } },
                 edits = (obj["edits"] as? JsonArray)?.let { tolerant { wireJson.decodeFromJsonElement<List<String>>(it) } }.orEmpty(),
                 revision = obj["revision"]?.let { tolerant { wireJson.decodeFromJsonElement<RequestForOwner.Revision>(it) } },

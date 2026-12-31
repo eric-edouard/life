@@ -4,7 +4,7 @@
 // caller hands it out (`agentToolCallerOf`); the model judges whether he would expect it to just go, code refuses where
 // he said to always ask, and anywhere Life can't tell exactly who it goes to.
 
-import { clock } from "../../core/clock";
+import { clock, iso, MIN } from "../../core/clock";
 import { isSendable } from "../../memory/asks/draft";
 import { effectOf, instructionsNow } from "../../memory/matters/instructions";
 import { readMergedInto } from "../../memory/matters/matter-index-reads";
@@ -108,7 +108,7 @@ async function readAskedOutcome(id: string) {
   return {
     alreadyAsked: true as const,
     state: d?.state,
-    ...(d && (d.answer || (d.voided ?? []).length > 0)
+    ...(d && (d.answer || d.schedule || (d.voided ?? []).length > 0)
       ? await readOwnerRequestResult(d, id)
       : {}),
     ...(d?.withdrawn
@@ -304,6 +304,11 @@ export function standingSendProblemOf(
   if (!draft) {
     return { why: "this card has no draft Life can send from this Mac now." };
   }
+  if (d.sendAt !== undefined) {
+    return {
+      why: "a standing scheduled send goes at this wake, never at a `sendAt`: the card waits for his Send.",
+    };
+  }
   // 2d: plain new text message only.
   const draftWhy = standingDraftProblemOf(draft);
   if (draftWhy !== undefined) {
@@ -381,19 +386,20 @@ export async function sendCardOnStandingGrant(
       `he edited ${asked.id} by hand: those words wait for his own Send.`
     );
   }
-  // Deliver silently so the open-request read sees it now and his thread shows the sent card with Undo; if sending
-  // fails with `not sent:`, a non-silent `delivered` line below opens it for his push.
-  await recordDeliveredIfPending(asked.id, {
-    rules: ["standing_send"],
-    silent: true,
-    verdict: "deliver",
-  });
+  // In his open requests from now, its push held while it goes: sent, it is answered and never pushes; refused, held or
+  // cut by a restart, the hold ends and the gate decides its push like any card's.
+  const askedAt = clock();
+  await recordDeliveredIfPending(
+    asked.id,
+    {
+      rules: ["standing_send"],
+      until: iso(askedAt.getTime() + MIN),
+      verdict: "hold",
+    },
+    askedAt
+  );
   const open = await readOpenRequestForOwner(asked.id);
   if (open.confirm.length > 0) {
-    await recordDeliveredIfPending(asked.id, {
-      rules: ["standing_send_held"],
-      verdict: "deliver",
-    });
     return held(
       `Life only guesses who "${d.draft?.to ?? ""}" is: he confirms on the card.`
     );
@@ -425,10 +431,12 @@ export async function sendCardOnStandingGrant(
       ? result.send.state
       : undefined;
   if (sendState === "not_sent") {
-    await recordDeliveredIfPending(asked.id, {
-      rules: ["standing_send_failed"],
-      verdict: "deliver",
-    });
+    // He expected it to go by itself: he hears now, whatever `push` its worker asked for.
+    await recordDeliveredIfPending(
+      asked.id,
+      { rules: ["standing_send_failed"], verdict: "deliver" },
+      clock()
+    );
   } else if (sendState === "sent" || sendState === "may_have_gone") {
     onSent?.(d);
   }

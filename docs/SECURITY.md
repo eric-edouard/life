@@ -715,6 +715,12 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   closes 30 minutes after his sign-in began, and his Undo (even after the worker took his answer) closes it sooner. With
   "Stay signed in on your computer" (his ruling of 30 Dec 2026), Life reads that site again later without asking ("A kept
   sign-in", below). Off: nothing goes unless he submits a card's sign-in form or taps a saved login himself, and he can always pick another option; without Life's browser on the computer (`canSignInNow`) no sign-in card is asked.
+- To another address where that site keeps a file (his yes of 31 Dec 2026, `host/site-sign-in/file-elsewhere.ts`): one GET by
+  Life itself, outside the browser, with no cookie, referrer or sign-in. That address learns the computer's IP address and what
+  the link itself carries. The worker never gives or sees the address: it names a link he could see on the last page Life
+  read there (within 30 minutes), or a file of the site that redirects there. Only https on its usual port to a named host
+  whose every address is public, checked at each of five redirects at most and connected to as checked; 10 MiB and 60
+  seconds at most. Kept only when its bytes are a PDF, a JPEG or PNG, or an Office file without macros. Off: as for the site, above.
 - To his 1Password account's servers, through his own installed `op` CLI (version 2.18 or later, never bundled in Life.app; his ruling of 18 Dec 2026, `host/site-sign-in/one-password-op.ts`, `host/site-sign-in/one-password-vault.ts`): when he connected a read-only 1Password service account scoped to one vault (`SECRETS.onePassword`, mode 0600, out of every export and backup), Life runs `op` directly (no shell, stdin closed, bounded timeout, clean environment with `OP_SERVICE_ACCOUNT_TOKEN`, `OP_BIOMETRIC_UNLOCK_ENABLED=false`, a throwaway `OP_CONFIG_DIR`/`HOME` removed after, `OP_CACHE=false`, `PATH` and `TMPDIR` only, never reaching his desktop app's vaults) to verify the vault on Connect (`POST /vault/1password/connect`, paired phone or Mac app only, `isOwnersApp`, his ruling D4), list Login summaries when his full-screen sign-in card opens (`POST /sign-in/matches`, cached 60 s in gateway memory, never in `read_pending_owner_requests`, `read_matter`, pushes, iOS cache or agent tools), and reveal one login he tapped (`POST /sign-in/1password`, handed straight to Life's sign-in browser for the card's exact HTTPS origin and dropped after fill; nothing is written to 1Password). While the list after a move shows 1Password, it also lists the vaults, once an hour at most while that works, else every 5 minutes, to tick it only once 1Password takes the sign-in (`host/status/move-summary.ts`), until he clicks Done. Status (`GET /vault/1password`, never in `read_settings`) and Disconnect (`POST /vault/1password/disconnect`) are paired phone or Mac app only (`isOwnersApp`). Off: Disconnect in Settings → Privacy → People and services → Saved logins deletes `SECRETS.onePassword` and closes every 1Password-started sign-in.
 - To his iCloud Keychain, end-to-end encrypted by Apple: his backup's key, when he chooses to start or recover backup in iPhone Settings (his "Yes, to all" of
   23 Dec 2026). His computer hands it to his phone's app alone, over the end-to-end encrypted Mac link alone (`host/http/backup-routes.ts`:
@@ -1075,7 +1081,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   draft, its exact text and the files he approved (it leaves the Mac for the network, through its bridge), once, on
   his answer to its outgoing option (his decision of 18 Nov 2026; .claude/rules/acts-and-sends.md); a typed card from his
   app's chat page; a draft's bubbles in order 1 s apart, each once, the rest stopped on a failure or a new message; an
-  edit of his own message's text where the chat allows it (an agent may propose one, but every edit requires his approval in the paired phone or Mac app, even on a direct ask); a forward of a message into another chat of his. Each exactly
+  edit of his own message's text where the chat allows it (an agent may propose one, but every edit requires his approval in the paired phone or Mac app, even on a direct ask); a forward of a message into another chat of his; or an approved scheduled draft (`sendAt`, his ruling of 31 Dec 2026) sent once by code within 2 h of its time, always chat-checked from approval, never late and never retried (a failure reopens the card and sends one opaque-id push). Each exactly
   as shown, on his answer (typed cards, bubbles and forwards: his rulings of 8 Dec 2026; the edit of his own message:
   approved by the plan review he delegated it to, D31, and named in the morning mail). Asking a
   card for a new WhatsApp chat sends the number to WhatsApp, through its bridge, to ask whether it has an account.
@@ -1510,7 +1516,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   where the gateway, which holds the browser, checks the card again (still his sign-in, not deleted) and closes the
   browser when it isn't. By default (read-only), the worker gets the page's visible words, title, URL and its own site's links (never
   a field's value), opens a page of the card's exact https origin by a GET, or saves one file of it (10 MiB at most,
-  refused when it ends on another origin) into `LIFE_STATE_DIR/sign-in-files/<card>/` (his user only; never exported;
+  one on another address as below) into `LIFE_STATE_DIR/sign-in-files/<card>/` (his user only; never exported;
   deleted when the browser closes and at the gateway's start). Only when the stored card's `signin` need explicitly
   granted `interactive: true` (his ruling of 25 Dec 2026, surfaced on his phone's sign-in card), `act_on_signed_in_site`
   (`access: "write"`) may click, type into visible non-password fields (with a pre-insert focus/origin/non-password check),

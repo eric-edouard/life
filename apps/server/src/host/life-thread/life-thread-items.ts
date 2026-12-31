@@ -8,11 +8,11 @@ import type { MoveEnded } from "../../memory/matters/matter-direct";
 import { shownMoveEndsOf } from "../../memory/matters/matter-direct";
 import { agentQuestionCheckOf } from "../../memory/needs-owner/owner-request-model";
 import type { rateOffersOf } from "../../memory/owner-requests/owner-request-after-answer";
-import { readSentRefsOf } from "../../memory/owner-requests/owner-request-after-answer";
 import { LIFE_OWNER_REQUESTS } from "../../memory/owner-requests/requests-for-owner";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
   isOwnerComposedMessage,
+  readSentRefsOf,
   shownOutcomeOf,
 } from "../../memory/owner-requests/submitted-request-events";
 import {

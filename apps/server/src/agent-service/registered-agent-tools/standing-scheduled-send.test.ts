@@ -174,11 +174,12 @@ const askWorkerCard = (
     matter?: string;
     reviewFiles?: {
       id: string;
-      mime: string;
+      mime: "image/png";
       name: string;
       sha256: string;
       size: number;
     }[];
+    sendAt?: string;
   } = {}
 ) =>
   submitOwnerRequest(
@@ -196,6 +197,7 @@ const askWorkerCard = (
       ],
       push: "now",
       question: "Send weekly summary to Kit?",
+      ...(opts.sendAt === undefined ? {} : { sendAt: opts.sendAt }),
       subject: opts.matter ?? MATTER_ID,
       title: "Weekly summary for Kit",
       ...(opts.reviewFiles
@@ -299,7 +301,7 @@ describe("standing scheduled send (2a–2f)", () => {
       options: ["send"],
       via: "standing",
     });
-    expect(stored?.delivered?.silent).toBe(true);
+    expect(stored?.delivered?.verdict).toBe("hold");
   });
 
   test("2a refused alone: missing grant, wrong matter, wrong channel, wrong chat", async () => {
@@ -694,6 +696,22 @@ describe("standing scheduled send (2a–2f)", () => {
     expect(sends).not.toHaveBeenCalled();
   });
 
+  test("a card with its own `sendAt` waits for his Send, never sent early", async () => {
+    grantStanding();
+    const card = await askWorkerCard({
+      sendAt: new Date(BASE_TIME.getTime() + 2 * HOUR).toISOString(),
+    });
+    const res = await sendCardOnStandingGrant(
+      card,
+      cleanCtx(),
+      call,
+      peopleOf()
+    );
+    expect(res.answered).toBe(false);
+    expect(sends).not.toHaveBeenCalled();
+    expect(readAll().get(card.id)?.schedule).toBeUndefined();
+  });
+
   test("2e refused alone: earlier ask-before-send on person, channel, and everything beats later matter grant", async () => {
     const scopes = [KIT, "channel:whatsapp", "all"];
     for (const scope of scopes) {
@@ -780,6 +798,10 @@ describe("standing scheduled send (2a–2f)", () => {
     expect(sends).not.toHaveBeenCalled();
     expect(r1.send?.state).toBe("not_sent");
     expect(readAll().get(c1.id)?.answer).toBeUndefined();
+    // He expected it to go by itself: its card is delivered aloud, so it pushes.
+    const failed = readAll().get(c1.id);
+    expect(failed?.delivered).toMatchObject({ verdict: "deliver" });
+    expect(failed?.delivered?.silent).toBeUndefined();
 
     setNow(BASE_TIME);
     rmSync(INSTRUCTIONS, { force: true });
@@ -917,10 +939,13 @@ describe("setting and reading send-on-schedule & authorization boundaries", () =
       entry: 1,
       followUps: new Map(),
       isTap: true,
+      say: () => undefined,
       words: [
         {
-          at: BASE_TIME.toISOString(),
+          ask: "ask:tapped",
+          isSpoken: false,
           isTap: true,
+          screen: "null",
           text: "Yes, send it weekly",
         },
       ],
@@ -946,7 +971,15 @@ describe("setting and reading send-on-schedule & authorization boundaries", () =
       entry: 2,
       followUps: new Map(),
       isTap: false,
-      words: [{ at: BASE_TIME.toISOString(), text: "What is on my calendar?" }],
+      say: () => undefined,
+      words: [
+        {
+          ask: "ask:earlier",
+          isSpoken: false,
+          screen: "null",
+          text: "What is on my calendar?",
+        },
+      ],
     });
     await expect(
       APPLY_OWNER_INSTRUCTION.run(
@@ -969,9 +1002,12 @@ describe("setting and reading send-on-schedule & authorization boundaries", () =
       entry: 3,
       followUps: new Map(),
       isTap: false,
+      say: () => undefined,
       words: [
         {
-          at: BASE_TIME.toISOString(),
+          ask: "ask:typed",
+          isSpoken: false,
+          screen: "null",
           text: "Every Friday at 5, send the summary to Kit without asking me",
         },
       ],

@@ -10,6 +10,7 @@ interface Item {
   isOpen?: boolean;
   kind: string;
   ref?: string;
+  state?: string;
 }
 
 /** `items` from the first on, as many as `room` characters hold. */
@@ -56,7 +57,9 @@ export function agentPageOf<
   // `before` excludes its instant, so everything of the oldest instant shown is shown.
   const from = isCut ? (kept.at(-1)?.at ?? "") : "";
   const shown = new Set<Item>([...shownOpen.kept, ...kept]);
-  const openRequestsLeftOut = open.length - shownOpen.kept.length;
+  const openRequestsLeftOut =
+    open.filter((i) => i.state !== "scheduled").length -
+    shownOpen.kept.filter((i) => i.state !== "scheduled").length;
   return {
     ...page,
     ...(isCut ? { earlier: from, nextEntries: undefined } : {}),

@@ -27,8 +27,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -102,6 +104,7 @@ internal fun ChatPageSends(
 ) {
     val activeTarget = model.effectiveTarget
     val sends = app.chats.sends(activeTarget)
+    val haptics = LocalHapticFeedback.current
     val slots = draftFootSlots(openDrafts, sends, writing)
     if (sends.outgoing.isEmpty() && slots.isEmpty()) return
     val brand = Brand.current
@@ -294,6 +297,15 @@ internal fun ChatPageSends(
                         // Words alone stand from the start as the messages they will be: his tap, and each that lands, moves nothing.
                         val standsAsMessages = stored.isWordsOnly && !stored.isMail && stored.sendBlocked == null
                         val runsAfter = before
+                        // As his tap lands, never for one he scheduled before.
+                        val isScheduledHere = barState is DraftBarState.Scheduled && tapped != null && tapped == answers.send?.id
+                        var isTicking by remember(ref, isScheduledHere) { mutableStateOf(isScheduledHere && draft.scheduledFor == null) }
+                        LaunchedEffect(ref, isScheduledHere) {
+                            if (!isTicking) return@LaunchedEffect
+                            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                            delay(SCHEDULED_TICK_MILLIS)
+                            isTicking = false
+                        }
                         val isHeld = barState == DraftBarState.Sending || (barState == DraftBarState.Done && delivery == DraftDelivery.Sent)
                         Column(
                             Modifier.fillMaxWidth().padding(top = if (standsAsMessages) 0.dp else 10.dp),
@@ -395,7 +407,8 @@ internal fun ChatPageSends(
                                 },
                                 isLifeOutOfReach = isLifeOutOfReach,
                                 canEdit = canEdit || (isHeld && shownCard.canHandEdit),
-                                isHeld = isHeld,
+                                isHeld = isHeld || isTicking,
+                                isTicking = isTicking,
                                 isFaded = isFaded,
                                 heardAt = app.store.answers.heardAt(actionRef),
                                 appName = appName,
@@ -415,13 +428,20 @@ internal fun ChatPageSends(
                                 onToggleChange = {
                                     if (app.draftEdits.changingRef == ref) app.draftEdits.closeChange() else app.draftEdits.beginChange(ref)
                                 },
+                                onUnschedule = {
+                                    tappedByRef[ref] = AnswerRequest.UNSCHEDULE_TAP
+                                    app.draftEdits.closeChange()
+                                    app.store.scope.launch {
+                                        sends.answerDraft(ChatAnswer.SendsNothing(AnswerRequest.unscheduling(ref)), ref = ref)
+                                    }
+                                },
                                 onSend = { option, isRetry ->
                                     if (isSavingEdit || activeEdit != null ||
                                         whyNotSend != null ||
                                         shownCard.unavailableProofReason(option.id, failedReviewFileIDs) != null ||
                                         shownCard.isProofBlocked(option, failedReviewFileIDs, activeLoadedReviewIDs)
                                     ) return@DraftControlRow
-                                    val base = AnswerRequest(ref, listOf(option.id), draft.cardVersion, isFromChat = true)
+                                    val base = AnswerRequest(ref, listOf(option.id), draft.cardVersion, isFromChat = true, sendAtOnce = true.takeIf { barState is DraftBarState.Scheduled })
                                     val request = if (isRetry) base.retriedAfter(action) else base
                                     tappedByRef[ref] = option.id
                                     app.draftEdits.closeChange()
@@ -429,7 +449,8 @@ internal fun ChatPageSends(
                                         sends.answerDraft(
                                             ChatAnswer.Card(request),
                                             ref = ref,
-                                            shown = draft,
+                                            // One with its time ahead stays the draft it is: nothing goes now.
+                                            shown = draft.takeIf { it.sendAt == null },
                                             channel = draftChannel,
                                         )
                                     }
@@ -541,6 +562,20 @@ internal fun Modifier.keepsRoomOnly(isOn: Boolean): Modifier = if (!isOn) this e
     layout(placeable.width, placeable.height) {}
 }
 
+private const val SCHEDULED_TICK_MILLIS = 1_000L
+
+/** `at` while it is still ahead, dropped on the screen the moment it passes. */
+@Composable
+internal fun aheadOrNull(at: Instant?): Instant? {
+    var isPast by remember(at) { mutableStateOf(at != null && at <= Instant.now()) }
+    LaunchedEffect(at) {
+        if (at == null || isPast) return@LaunchedEffect
+        delay(Duration.between(Instant.now(), at).toMillis().coerceAtLeast(0))
+        isPast = true
+    }
+    return at?.takeUnless { isPast }
+}
+
 @Composable
 internal fun DraftControlRow(
     draft: ChatPageDraft,
@@ -557,6 +592,8 @@ internal fun DraftControlRow(
     canEdit: Boolean,
     /** He sent it: Send spins, then ticks, in its own place, and the others fade but keep their room. */
     isHeld: Boolean,
+    /** He just scheduled it: Send ticks the same way, then gives way to Cancel and Send now. */
+    isTicking: Boolean = false,
     /** He writes a message of his own, which takes this draft's place: the row says so where its answers stood. */
     isFaded: Boolean = false,
     heardAt: Instant?,
@@ -566,17 +603,29 @@ internal fun DraftControlRow(
     onDiscard: (RequestForOwner.Option) -> Unit,
     onEdit: () -> Unit,
     onToggleChange: () -> Unit,
+    onUnschedule: () -> Unit,
     onSend: (RequestForOwner.Option, isRetry: Boolean) -> Unit,
 ) {
     val brand = Brand.current
     val uriHandler = LocalUriHandler.current
+    val clock = hisClock()
+    val sendAt = aheadOrNull(draft.sendAt)
+    // Draws again as its time comes.
+    aheadOrNull(draft.scheduledFor)
     val line: Pair<String, Boolean>? = when (barState) {
         is DraftBarState.NotSent -> barState.why to true
         is DraftBarState.Open -> if (isSavingEdit) "Saving…" to false else barState.failure?.let { it to true } ?: whyNotSend?.let { it to false }
         is DraftBarState.Busy -> if (isSavingEdit) "Saving…" to false else whyNotSend?.let { it to false }
         DraftBarState.MayHaveGone -> "May have gone. Check in $appName." to true
         DraftBarState.Redrafting -> "Rewriting your draft…" to false
+        is DraftBarState.Scheduled -> barState.failure?.let { it to true } ?: (clock.goes(barState.at, Instant.now()) to false)
         DraftBarState.Writing, is DraftBarState.Later, DraftBarState.Sending, DraftBarState.Done -> null
+    }
+    // The day stands over the row, since its button says only the time.
+    if (barState is DraftBarState.Open || barState is DraftBarState.Busy || barState == DraftBarState.Sending) {
+        sendAt?.let { clock.sendDayBefore(it, Instant.now()) }?.let {
+            BasicText(it, Modifier.fillMaxWidth().keepsRoomOnly(isFaded), style = small(brand.muted).copy(textAlign = TextAlign.End))
+        }
     }
     line?.let { (words, isTrouble) ->
         BasicText(
@@ -641,13 +690,26 @@ internal fun DraftControlRow(
                         if (draft.isRecipientGuessed) "Approve edit · ${chat?.name.orEmpty()}" else "Approve edit"
                     } else if (draft.isRecipientGuessed && !chat?.name.isNullOrBlank()) {
                         "Send to ${chat?.name}"
-                    } else "Send"
+                    } else sendAt?.let { clock.sendLabel("Send", it) } ?: "Send"
                     val enabled = whyNotSend == null && !isBusy && !isSavingEdit && !isEditing
                     Box(Modifier.alpha(if (enabled || isHeld) 1f else 0.45f)) {
                         OptionButton(
-                            label, isPrimary = true, isBusy = isHeld && barState != DraftBarState.Done,
-                            confirmedLabel = "".takeIf { isHeld && barState == DraftBarState.Done },
+                            label, isPrimary = true, isBusy = isHeld && barState != DraftBarState.Done && !isTicking,
+                            confirmedLabel = "".takeIf { isHeld && (barState == DraftBarState.Done || isTicking) },
                         ) { if (enabled) onSend(send, false) }
+                    }
+                }
+                DraftBarState.Control.UNSCHEDULE -> {
+                    val isCancelling = (barState as? DraftBarState.Scheduled)?.isCancelling == true
+                    val enabled = !isBusy && !isSavingEdit && !isEditing && !isLifeOutOfReach
+                    Box(Modifier.alpha(if (enabled || isCancelling) 1f else 0.45f)) {
+                        OptionButton("Cancel", isPrimary = false, isBusy = isCancelling) { if (enabled && !isCancelling) onUnschedule() }
+                    }
+                }
+                DraftBarState.Control.SEND_NOW -> answers.send?.let { send ->
+                    val enabled = whyNotSend == null && !isBusy && !isSavingEdit && !isEditing
+                    Box(Modifier.alpha(if (enabled) 1f else 0.45f)) {
+                        Pill("Send now", primary = false) { if (enabled) onSend(send, false) }
                     }
                 }
                 DraftBarState.Control.TRY_AGAIN -> answers.send?.let { send ->

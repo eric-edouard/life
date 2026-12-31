@@ -740,6 +740,7 @@ struct CatalogView: View {
         .writing, .suggesting, .open(failure: nil), .open(failure: "WhatsApp is down"), .redrafting,
         .busy(option: "no-reply"),
         .sending, .notSent("WhatsApp is down"), .mayHaveGone, .later(until: Date(timeIntervalSinceNow: 3600 * 20)),
+        .scheduled(at: Date(timeIntervalSinceNow: 3600 * 20)),
     ]
 
     /// One bar state on the chat page, the card and the matter page.

@@ -5104,7 +5104,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 7
+      "count": 4
     }
   },
   "apps/server/src/memory/needs-owner/answered-himself.test.ts": {

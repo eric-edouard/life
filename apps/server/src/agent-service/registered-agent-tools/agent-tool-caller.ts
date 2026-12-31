@@ -347,7 +347,7 @@ export function agentToolCallerOf(
                   ? readMergedInto()(s.matter_id)
                   : undefined;
               const turnProblemNow = (): string | undefined => {
-                if (turn === undefined) {
+                if (!turn) {
                   return "no active scheduled wake turn.";
                 }
                 const liveTurn = turnOf(agentService.db, turn.id);

@@ -20,6 +20,11 @@ export interface SavedFile {
 const ENDINGS: Record<string, string> = {
   "application/json": "json",
   "application/pdf": "pdf",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation":
+    "pptx",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+    "docx",
   "image/jpeg": "jpg",
   "image/png": "png",
   "text/csv": "csv",

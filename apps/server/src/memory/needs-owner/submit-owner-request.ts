@@ -120,7 +120,7 @@ export function withdrawRequestsByLife(
   return inOwnerRequestsTurn(() => {
     const eligible = new Set(
       agentQuestionsNow(now, { includeOwnerComposedMessages: true })
-        .filter(isPendingOrHeld)
+        .filter((d) => isPendingOrHeld(d) || d.state === "scheduled")
         .map((d) => d.id)
     );
     const lines = ids
@@ -194,6 +194,7 @@ function withdrawRequestForOwner(
     const now = explicitNow ?? clock();
     const d = readOpenSubmittedRequest(w.data.withdraw, now, {
       isHeldToo: true,
+      isScheduledToo: isHis,
       isWaitingToo: true,
     });
     // Every registered agent asks as `agent_service`: its own `agent` tells them apart.
@@ -719,6 +720,9 @@ async function submitRequestForOwner(
           ...(subject !== undefined && subject !== "" ? { subject } : {}),
           ...(typed ? { origin: "typed" as const } : {}),
           ...(seenUpTo ? { seenUpTo } : {}),
+          ...(ask.sendAt !== undefined
+            ? { sendAt: new Date(ask.sendAt).toISOString() }
+            : {}),
           ...(effectiveSince ? { since: effectiveSince } : {}),
           ...(askAgainAt === null ? {} : { askAgainAt }),
           asker,
