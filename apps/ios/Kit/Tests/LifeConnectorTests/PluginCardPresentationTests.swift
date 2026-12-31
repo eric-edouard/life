@@ -16,10 +16,10 @@ import Wire
             "ref": "req_plugin_1",
             "cardVersion": "v1",
             "group": "agent question",
-            "title": "Approve Gemini Live",
-            "question": "Add Gemini Live?",
+            "title": "Approve Tide times",
+            "question": "Add Tide times?",
             "asker": "owner",
-            "context": "Plugin: Gemini Live (gemini-live)\nPermissions: network=[googleapis.com]",
+            "context": "Plugin: Tide times (tide-times)\nPermissions: network=[tides.example.com]",
             "options": [
               {"id": "allow", "label": "Add plugin"},
               {"id": "deny", "label": "Don’t add", "icon": "no"}
@@ -29,13 +29,13 @@ import Wire
             "likelyPeople": [],
             "links": [],
             "plugin": {
-              "id": "gemini-live",
-              "name": "Gemini Live",
-              "description": "Talk with Life out loud.",
+              "id": "tide-times",
+              "name": "Tide times",
+              "description": "Shows the tides near you.",
               "appearance": {"symbol": "wave", "accent": "#8AB4F8"},
               "asks": "add",
               "facts": [
-                {"icon": "microphone", "title": "Hears you", "detail": "Only while you talk with it"}
+                {"icon": "tool", "title": "Gives Life new tools"}
               ]
             }
           }
@@ -103,8 +103,8 @@ import Wire
                 "ref": "req_plugin_done",
                 "cardVersion": "v1",
                 "group": "agent question",
-                "title": "Approve Gemini Live",
-                "question": "Add Gemini Live?",
+                "title": "Approve Tide times",
+                "question": "Add Tide times?",
                 "asker": "owner",
                 "options": [
                   {"id": "allow", "label": "Add plugin"},
@@ -114,10 +114,10 @@ import Wire
                 "likelyPeople": [],
                 "links": [],
                 "plugin": {
-                  "id": "gemini-live",
-                  "name": "Gemini Live",
+                  "id": "tide-times",
+                  "name": "Tide times",
                   "asks": "\(asks)",
-                  "facts": [{"icon": "microphone", "title": "Hears you"}]
+                  "facts": [{"icon": "tool", "title": "Gives Life new tools"}]
                 },
                 "answer": {
                   "at": "2026-12-29T10:01:00Z",

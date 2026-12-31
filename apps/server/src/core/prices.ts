@@ -197,7 +197,7 @@ interface LiveVoicePrice {
   textIn: number;
   textOut: number;
 }
-/** The live voices he talks with on his own keys (`host/live-voice/`). */
+/** The live voices he talks with on his own keys (`host/http/live-voice/`). */
 export const LIVE_VOICE_PRICES: Row<LiveVoicePrice>[] = [
   {
     audioIn: 32,

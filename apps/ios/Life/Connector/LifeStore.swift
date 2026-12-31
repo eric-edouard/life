@@ -30,7 +30,7 @@ final class LifeStore {
     var autoStartPairingScanner = false
     /// Unlocking his computer from this iPhone.
     let unlock: UnlockStore
-    /// Live voice plugin presence (`GET /live-voice`), remembered per paired Life so frame 0 is right.
+    /// Whether a live voice is ready (`GET /live-voice`), remembered per paired Life so frame 0 is right.
     var liveVoiceInfo: LiveVoiceInfo?
     @ObservationIgnored lazy var liveVoiceVoices = LiveVoiceVoices(life: self)
     /// Active live voice conversation state machine.

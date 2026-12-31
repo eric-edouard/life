@@ -3,9 +3,6 @@ title: Plugin system
 description: How Life loads local plugins, connects their capabilities, asks before actions, and limits memory reads and failures.
 code:
   - apps/server/src/plugins/**
-  - apps/server/src/host/http/live-voice-context.ts
-  - apps/server/src/host/http/live-voice-conversation.ts
-  - apps/server/src/host/http/live-voice-routes.ts
   - apps/server/src/agent-service/main-session/plugin-chat*.ts
   - apps/server/src/agent-service/runtimes/t3/t3-plugin-chat.ts
 ---
@@ -70,19 +67,6 @@ Every `plugin.json` must list a non-empty `capabilities` array; Life skips a plu
 | `annotations` | Allows `host.setAnnotation` and `host.deleteAnnotation`. Life stores up to 1,000 annotations per plugin, removes the least recently used first, and shows them on chats, drafts, matters, messages and people. |
 | `payments` | Life reads transactions from the sole registered provider. With multiple providers it reads none and explains why in Integrations. |
 | `pill` | Allows `host.setPillBlock` to publish one small declarative status card (headline, optional detail, accent, progress, and optional `openChat` action when `chat` is also declared) kept in memory and shown in the open top pill. |
-| `live_voice` | Provides a two-way spoken conversation with Life over `GET /live-voice/conversation`. Must be the sole capability, with no `events` or `permissions.memoryRead`, and only one `live_voice` plugin may be enabled at a time. |
-
-## Live voice conversations
-
-The plugin loader never starts a `live_voice` plugin. When a paired phone or Mac app opens `GET /live-voice/conversation` over the Mac link, the HTTP gateway spawns one isolated subprocess for that conversation, passes Life's voice prompt (`prompts/live-voice.v4.md`), and the last six exchanges of the Life chat, and stops the process when the conversation ends.
-
-One conversation runs at a time; opening another replaces the current one. Inside an open conversation, the plugin may call `host.askLife` (up to 3 concurrent calls, separate from the 4-call host limit) to ask Life's main session (`input: "live"`). Each ask carries the transcript as the owner's words, the voice's own `reading` as data, and the screen the app last posted to `POST /live-voice/screen`. A name the voice is unsure of goes to `host.lookUpName`, answered in code from the names already in memory: at most five that sound like it, never someone the owner hid, and no contact list at any time. Every 3 seconds the gateway compares the newest 20 thread entries; an entry answered or posted since the start goes to the plugin as `liveVoice.context`, except those this conversation wrote and those about something the owner hid.
-
-What the voice answers without asking Life comes back as `liveVoice.exchanged`. The gateway hands it to the agent service over `/live-voice-exchange`, which stores a thread entry of kind `voice_exchange` with no owner words: it starts no turn, sends no notification, and no act, send or deletion can rest on it. Life's main session reads it with the next ask.
-
-Live asks hold outgoing message drafts for the owner's Send and never pass typed-only guards. The gateway checks the plugin's switch and installation every second, emits an `alive` heartbeat every 5 seconds, closes the stream after 10 seconds with no input post, keeps the voice for the same client to come back to for 60 seconds, and ends the conversation after that or after 5 minutes with no words and no ask in flight. Settings changed mid-conversation take effect on the next conversation. `liveVoice.voices` and `liveVoice.sample` each run in their own short-lived subprocess.
-
-While a `live_voice` plugin is enabled, the main session is offered `start_live_voice`, which records the `liveVoice` act and stamps `startsLiveVoice: true` on the stored thread entry so the foreground app or a notification tap starts the conversation. Turning a plugin on or off unloads a warm main session on its next turn so its tool list reloads.
 
 ## Action approval and single execution
 
@@ -122,7 +106,6 @@ Plugin CLI mutations (`install`, `enable`, `disable`, `remove`, `secret`) are re
 - `apps/server/src/plugins/plugin-state.ts`: `state.json`, confined install copy, approval settlement, and removal
 - `apps/server/src/host/commands/plugin-command.ts`: `bun life plugin` commands and phone approval cards
 - `apps/server/src/host/http/plugin-action-route.ts`: `POST /plugins/propose-action`
-- `apps/server/src/host/http/live-voice-conversation.ts` and `live-voice-routes.ts`: per-conversation `live_voice` process host and HTTP routes
 - `apps/server/src/host/messaging/plugin-messaging-read.ts`: privacy-filtered `chat` and `messages` reads
 
 Privacy and security: what this reads, stores and sends, and how to turn it off, is in [Install a plugin](../../devices-and-connections/install-a-plugin.md#privacy-and-security).

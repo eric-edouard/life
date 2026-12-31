@@ -100,7 +100,7 @@ public enum SettingControl: Decodable, Hashable, Sendable {
     case multi(options: [String])
     /// A value with parts, shown on its own page.
     case page
-    /// A live voice plugin's voice picker (opens a list of voices with samples).
+    /// The live voice picker (opens a list of voices with samples).
     case voice
     case unknown
 

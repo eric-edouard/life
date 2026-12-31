@@ -12,7 +12,7 @@ Local plugins are separate from the Life plugin for Claude. They add data source
 Before installing, read the plugin's `plugin.json` manifest and code:
 
 - Command: what Life starts as a separate process on your computer.
-- Capabilities: which features it adds (sources, tools, actions, events, annotations, payments, chat or live voice). A `live_voice` plugin receives microphone audio, your recent Life messages and those that come meanwhile, Life's answers and up to five names that sound like one you said during a conversation.
+- Capabilities: which features it adds (sources, tools, actions, events, annotations, payments or chat).
 - Permissions: which memory scopes it asks to read, whether it uses a data folder, which secrets it asks for and which network hosts it declares. Declared network hosts are informational; the OS does not block other hosts.
 
 ## Install and approve
@@ -48,10 +48,10 @@ You can also pass the value as a final argument instead of `--stdin`, though `--
 Open **Settings**, **Security**, **Plugins** on iPhone, Mac or Android (next to **Connected apps**). The page lists every folder in Life's plugins folder:
 
 - **New plugins** placed directly in `$LIFE_STATE_DIR/plugins/` appear as **New, turned off** with a **Review** button. Tap **Review** to see what the plugin reads, what hosts it talks to, whether it asks before running actions, and any missing secrets, then tap **Turn on**.
-- **Approved plugins** show a switch to turn them on or off live (`plugin.<id>._enabled`). A plugin waiting on a phone approval card shows **Waiting for approval** until you approve its card or run `bun life plugin enable <id> --yes`. Only one `live_voice` plugin and one `chat` plugin may be enabled at a time.
+- **Approved plugins** show a switch to turn them on or off live (`plugin.<id>._enabled`). A plugin waiting on a phone approval card shows **Waiting for approval** until you approve its card or run `bun life plugin enable <id> --yes`. Only one `chat` plugin may be enabled at a time.
 - **Broken plugins** (missing or invalid `plugin.json`, or symlinked folders) appear as **Can't run** with the reason.
 - For plugins that read messages (`chat`/`messages` memory scope or `message.received` event), limit chat access in **Chats it sees** (`plugin.<id>._chats`), a comma-separated list of chat refs (leave blank for all non-hidden chats).
-- Edit any custom fields declared in the plugin's manifest (`settings`). On a `live_voice` plugin, a `voice` field opens the plugin's voice list and plays a spoken sample for each voice.
+- Edit any custom fields declared in the plugin's manifest (`settings`).
 
 Plugin settings require a tap in Settings or typed CLI input (`bun life settings set plugin.<id>.<key> <value> --said "..."`). Spoken requests and agents cannot change them. Turning a plugin on requires confirmation in the Life app or `--yes` on your computer's command line, and widening **Chats it sees** requires the Life app or the command line, not a connected assistant.
 

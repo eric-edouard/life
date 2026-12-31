@@ -525,7 +525,7 @@ export const Settings = z
       .strict()
       .optional(),
     /**
-     * The live voice he talks with (`host/live-voice/`): whose it is, and how he set each. Absent `provider`: the first
+     * The live voice he talks with (`host/http/live-voice/`): whose it is, and how he set each. Absent `provider`: the first
      * with a key. The keys themselves are `SECRETS.liveVoiceKeys`.
      */
     liveVoice: z

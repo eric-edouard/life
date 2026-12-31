@@ -9,10 +9,10 @@ import Wire
           "ref": "req_plugin_1",
           "cardVersion": "v1",
           "group": "agent question",
-          "title": "Approve Gemini Live",
-          "question": "Add Gemini Live?",
+          "title": "Approve Tide times",
+          "question": "Add Tide times?",
           "asker": "owner",
-          "context": "Plugin: Gemini Live (gemini-live)\nCapabilities: live_voice\nPermissions: network=[googleapis.com]",
+          "context": "Plugin: Tide times (tide-times)\nCapabilities: tools\nPermissions: network=[tides.example.com]",
           "options": [
             {"id": "allow", "label": "Add plugin"},
             {"id": "deny", "label": "Don’t add", "icon": "no"}
@@ -22,15 +22,15 @@ import Wire
           "likelyPeople": [],
           "links": [],
           "plugin": {
-            "id": "gemini-live",
-            "name": "Gemini Live",
-            "description": "Talk with Life out loud.",
+            "id": "tide-times",
+            "name": "Tide times",
+            "description": "Shows the tides near you.",
             "appearance": {"symbol": "wave", "accent": "#8AB4F8"},
             "asks": "add",
             "facts": [
-              {"icon": "microphone", "title": "Hears you", "detail": "Only while you talk with it"},
-              {"icon": "chat", "title": "Sees your Life chat", "detail": "Recent messages, and names close to one you say"},
-              {"icon": "network", "title": "Sends this to Google", "detail": "With your own key"},
+              {"icon": "tool", "title": "Gives Life new tools"},
+              {"icon": "chat", "title": "Adds a chat", "detail": "Your messages, and the context you choose"},
+              {"icon": "network", "title": "Connects to tides.example.com"},
               {"icon": "computer", "title": "Runs on your computer", "detail": "Add only plugins you trust"},
               {"icon": "future_badge", "title": "Does something new"}
             ]
@@ -40,12 +40,12 @@ import Wire
 
     let card = try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(fullJSON.utf8))
     let plugin = try #require(card.plugin)
-    #expect(plugin.id == "gemini-live")
-    #expect(plugin.name == "Gemini Live")
-    #expect(plugin.description == "Talk with Life out loud.")
+    #expect(plugin.id == "tide-times")
+    #expect(plugin.name == "Tide times")
+    #expect(plugin.description == "Shows the tides near you.")
     #expect(plugin.appearance?.symbol == "wave")
     #expect(plugin.facts.count == 5)
-    #expect(plugin.facts[0].icon == .microphone)
+    #expect(plugin.facts[0].icon == .tool)
     #expect(plugin.facts[1].icon == .chat)
     #expect(plugin.facts[2].icon == .network)
     #expect(plugin.facts[3].icon == .computer)

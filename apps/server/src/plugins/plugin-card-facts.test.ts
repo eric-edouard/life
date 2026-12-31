@@ -9,43 +9,39 @@ const ACCENT = ["#", "8A", "B4", "F8"].join("");
 describe("plugin card", () => {
   test("a manifest that repeats itself is said once", () => {
     const rows = pluginFactsOf({
-      capabilities: Array.from({ length: 10 }, () => "live_voice" as const),
+      capabilities: Array.from({ length: 10 }, () => "tools" as const),
       permissions: { memoryRead: ["people", "people"] },
     });
     expect(rows).toEqual(
       pluginFactsOf({
-        capabilities: ["live_voice"],
+        capabilities: ["tools"],
         permissions: { memoryRead: ["people"] },
       })
     );
   });
 
-  test("a voice plugin's rows, as drawn", () => {
+  test("a tool plugin's rows, as drawn", () => {
     const card = pluginCardOf(
       {
-        appearance: { accent: ACCENT, symbol: "wave" },
-        capabilities: ["live_voice"],
-        description: "Talk with Life out loud.",
-        dir: "gemini-live",
+        appearance: { accent: ACCENT, symbol: "leaf" },
+        capabilities: ["tools"],
+        description: "Reads your garden sensors.",
+        dir: "garden",
         enabled: false,
         hasCommand: true,
-        name: "Gemini Live",
+        name: "Garden",
         permissions: {
-          network: ["generativelanguage.googleapis.com"],
-          secrets: ["GEMINI_API_KEY"],
+          network: ["sheets.googleapis.com"],
+          secrets: ["GARDEN_KEY"],
         },
       },
-      "gemini-live",
+      "garden",
       "add"
     );
     expect(
       PluginCard.parse(card).facts.map((f) => [f.title, f.detail])
     ).toEqual([
-      ["Hears you", "Only while you talk with it"],
-      [
-        "Sees your Life chat",
-        "Recent messages, and names close to one you say",
-      ],
+      ["Gives Life new tools", undefined],
       ["Sends this to Google", "With your own key"],
       ["Runs on your computer", "Add only plugins you trust"],
     ]);

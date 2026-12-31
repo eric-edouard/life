@@ -332,7 +332,7 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   lightBrightnessLevel:
     "last brightness applied to this pendant; phone.pendantLight owns the setting",
   "liveVoice.presence.\\(name(of: target))":
-    "whether each paired Life had a live voice plugin on, for the composer's first frame",
+    "whether each paired Life had a live voice ready, for the composer's first frame",
   "paused.\\(key).\\(client)":
     "local unconfirmed stop marker per reporting kind and paired Life, so a revoked stop survives relaunch until a newer consent period is read",
   "mac.messaging.listWidth":

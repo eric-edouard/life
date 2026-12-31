@@ -491,7 +491,7 @@ enum class AnswerIcon(override val wire: String) : WireWord {
         ) {
             @Serializable(with = Icon.Reader::class)
             enum class Icon(override val wire: String) : WireWord {
-                CHAT("chat"), COMPUTER("computer"), MEMORY("memory"), MICROPHONE("microphone"),
+                CHAT("chat"), COMPUTER("computer"), MEMORY("memory"),
                 MONEY("money"), NETWORK("network"), TOOL("tool"), UNKNOWN("unknown");
 
                 object Reader : WireWordReader<Icon>("PluginCard.Fact.Icon", entries, UNKNOWN)

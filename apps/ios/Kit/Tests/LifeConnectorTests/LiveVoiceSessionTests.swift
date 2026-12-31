@@ -706,7 +706,7 @@ struct LiveVoiceSessionTests {
 
         let plugin = try JSONDecoder().decode(
             SettingsView.PluginSummary.self, from: Data(wireText("life/settings_plugin.json").utf8))
-        #expect(plugin.id == "gemini-live")
+        #expect(plugin.id == "tide-times")
         #expect(plugin.isEnabled)
         #expect(!plugin.isPendingApproval)
     }

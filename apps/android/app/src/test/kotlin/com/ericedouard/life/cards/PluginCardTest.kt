@@ -30,10 +30,10 @@ class PluginCardTest {
               "ref": "dec_plugin_1",
               "cardVersion": "v1",
               "group": "agent question",
-              "title": "Add Gemini Live",
-              "question": "Add Gemini Live?",
+              "title": "Add Tide times",
+              "question": "Add Tide times?",
               "asker": "owner",
-              "context": "plugin:gemini-live permissions:live_voice,network",
+              "context": "plugin:tide-times permissions:tools,network",
               "options": [
                 {"id": "allow", "label": "Add plugin"},
                 {"id": "deny", "label": "Don’t add", "icon": "no"}
@@ -55,14 +55,14 @@ class PluginCardTest {
         val raw = cardJson(
             """
             {
-              "id": "gemini-live",
-              "name": "Gemini Live",
-              "description": "Talk with Life out loud.",
+              "id": "tide-times",
+              "name": "Tide times",
+              "description": "Shows the tides near you.",
               "appearance": {"symbol": "wave", "accent": {"light": "#1A73E8", "dark": "#8AB4F8"}},
               "facts": [
-                {"icon": "microphone", "title": "Hears you", "detail": "Only while you talk with it"},
-                {"icon": "chat", "title": "Sees your Life chat", "detail": "Recent messages, and names close to one you say"},
-                {"icon": "network", "title": "Sends this to Google", "detail": "With your own key"},
+                {"icon": "tool", "title": "Gives Life new tools"},
+                {"icon": "chat", "title": "Adds a chat", "detail": "Your messages, and the context you choose"},
+                {"icon": "network", "title": "Connects to tides.example.com"},
                 {"icon": "computer", "title": "Runs on your computer", "detail": "Add only plugins you trust"}
               ]
             }
@@ -71,15 +71,15 @@ class PluginCardTest {
         val card = wireJson.decodeFromString<RequestForOwner>(raw)
         val plugin = card.plugin
         assertNotNull(plugin)
-        assertEquals("gemini-live", plugin!!.id)
-        assertEquals("Gemini Live", plugin.name)
-        assertEquals("Talk with Life out loud.", plugin.description)
+        assertEquals("tide-times", plugin!!.id)
+        assertEquals("Tide times", plugin.name)
+        assertEquals("Shows the tides near you.", plugin.description)
         assertEquals("wave", plugin.appearance?.symbol)
         assertEquals(0xFF1A73E8L, plugin.appearance?.resolveArgb(isDark = false))
         assertEquals(0xFF8AB4F8L, plugin.appearance?.resolveArgb(isDark = true))
         assertEquals(4, plugin.facts.size)
-        assertEquals(PluginCard.Fact.Icon.MICROPHONE, plugin.facts[0].icon)
-        assertEquals(R.drawable.ic_mic, pluginFactIconDrawable(plugin.facts[0].icon))
+        assertEquals(PluginCard.Fact.Icon.TOOL, plugin.facts[0].icon)
+        assertEquals(R.drawable.ic_settings, pluginFactIconDrawable(plugin.facts[0].icon))
         assertEquals(R.drawable.ic_chat, pluginFactIconDrawable(plugin.facts[1].icon))
         assertEquals(R.drawable.ic_open, pluginFactIconDrawable(plugin.facts[2].icon))
         assertEquals(R.drawable.ic_computer, pluginFactIconDrawable(plugin.facts[3].icon))
@@ -127,7 +127,7 @@ class PluginCardTest {
 
     @Test fun pluginPresentationAppliesOnlyWhenPluginIsSet() {
         val pluginCard = wireJson.decodeFromString<RequestForOwner>(
-            cardJson("""{"id":"gemini-live","name":"Gemini Live","asks":"add","facts":[{"icon":"microphone","title":"Hears you"}]}"""),
+            cardJson("""{"id":"tide-times","name":"Tide times","asks":"add","facts":[{"icon":"tool","title":"Gives Life new tools"}]}"""),
         )
         val ordinaryCard = wireJson.decodeFromString<RequestForOwner>(cardJson(pluginJson = null))
 
@@ -154,17 +154,17 @@ class PluginCardTest {
 
     @Test fun settledPluginRowReportsAddedOrNotAdded() {
         val plugin = PluginCard(
-            id = "gemini-live",
-            name = "Gemini Live",
+            id = "tide-times",
+            name = "Tide times",
             asks = PluginCard.Asks.ADD,
-            facts = listOf(PluginCard.Fact(PluginCard.Fact.Icon.MICROPHONE, "Hears you")),
+            facts = listOf(PluginCard.Fact(PluginCard.Fact.Icon.TOOL, "Gives Life new tools")),
         )
         val added = RequestThreadItem(
             ref = "dec_p1",
             state = RequestThreadItem.State.SETTLED,
             isOpen = false,
             closed = RequestThreadItem.Closed(
-                title = "Add Gemini Live",
+                title = "Add Tide times",
                 answer = RequestThreadItem.Closed.Answer(options = listOf("allow")),
                 plugin = plugin,
             ),
@@ -174,7 +174,7 @@ class PluginCardTest {
             state = RequestThreadItem.State.SETTLED,
             isOpen = false,
             closed = RequestThreadItem.Closed(
-                title = "Add Gemini Live",
+                title = "Add Tide times",
                 answer = RequestThreadItem.Closed.Answer(options = listOf("deny")),
                 plugin = plugin,
             ),
@@ -202,7 +202,7 @@ class PluginCardTest {
         assertEquals("Settled", closedLine(ordinary, null, null, clock).words)
 
         val openCard = wireJson.decodeFromString<RequestForOwner>(
-            cardJson("""{"id":"gemini-live","name":"Gemini Live","asks":"add","facts":[{"icon":"microphone","title":"Hears you"}]}"""),
+            cardJson("""{"id":"tide-times","name":"Tide times","asks":"add","facts":[{"icon":"tool","title":"Gives Life new tools"}]}"""),
         )
         val ok = ActionState.Succeeded(
             proof = ActionProof.Answered(AnswerResult(ref = openCard.ref, kind = "answered")),
@@ -210,7 +210,7 @@ class PluginCardTest {
         )
         assertEquals("✓ Added", doneTickLabel(ok, AnswerRequest(ref = openCard.ref, options = listOf("allow"), cardVersion = "v1"), openCard))
         val turnOnCard = wireJson.decodeFromString<RequestForOwner>(
-            cardJson("""{"id":"gemini-live","name":"Gemini Live","asks":"turnOn","facts":[]}"""),
+            cardJson("""{"id":"tide-times","name":"Tide times","asks":"turnOn","facts":[]}"""),
         )
         assertEquals(PluginCard.Asks.TURN_ON, turnOnCard.plugin?.asks)
         assertEquals("✓ Turned on", doneTickLabel(ok, AnswerRequest(ref = turnOnCard.ref, options = listOf("allow"), cardVersion = "v1"), turnOnCard))

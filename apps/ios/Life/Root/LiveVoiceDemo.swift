@@ -109,7 +109,7 @@
             return VStack(spacing: Metrics.Spacing.zero) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                        Text("Install the Gemini Live plugin")
+                        Text("Install the Tide times plugin")
                             .font(.ownerMessage)
                             .foregroundStyle(Palette.fg)
                             .padding(.horizontal, Metrics.Spacing.l)
@@ -404,10 +404,10 @@
               "ref": "req_demo_plugin",
               "cardVersion": "v1",
               "group": "agent question",
-              "title": "Approve Gemini Live",
-              "question": "Add Gemini Live?",
+              "title": "Approve Tide times",
+              "question": "Add Tide times?",
               "asker": "owner",
-              "context": "Plugin: Gemini Live (gemini-live)\nCapabilities: live_voice\nPermissions: network=[googleapis.com], secrets=[GEMINI_API_KEY]",
+              "context": "Plugin: Tide times (tide-times)\nCapabilities: tools\nPermissions: network=[tides.example.com]",
               "options": [
                 {"id": "allow", "label": "Add plugin"},
                 {"id": "deny", "label": "Don’t add", "icon": "no"}
@@ -417,15 +417,15 @@
               "likelyPeople": [],
               "links": [],
               "plugin": {
-                "id": "gemini-live",
-                "name": "Gemini Live",
-                "description": "Talk with Life out loud.",
+                "id": "tide-times",
+                "name": "Tide times",
+                "description": "Shows the tides near you.",
                 "appearance": {"symbol": "wave", "accent": "#8AB4F8"},
                 "asks": "add",
                 "facts": [
-                  {"icon": "microphone", "title": "Hears you", "detail": "Only while you talk with it"},
-                  {"icon": "chat", "title": "Sees your Life chat", "detail": "Recent messages, and names close to one you say"},
-                  {"icon": "network", "title": "Sends this to Google", "detail": "With your own key"},
+                  {"icon": "tool", "title": "Gives Life new tools"},
+                  {"icon": "chat", "title": "Adds a chat", "detail": "Your messages, and the context you choose"},
+                  {"icon": "network", "title": "Connects to tides.example.com"},
                   {"icon": "computer", "title": "Runs on your computer", "detail": "Add only plugins you trust"}
                 ]
               }
