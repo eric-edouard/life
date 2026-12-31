@@ -246,7 +246,7 @@ try {
   setSettings({ host: { screenOnPhone: true } });
   const lock = hostPlatform.readIsLocked;
   try {
-    Object.assign(hostPlatform, { readIsLocked: async () => true });
+    Object.assign(hostPlatform, { readIsLocked: () => Promise.resolve(true) });
     await assert.rejects(words({ id: shop, kind: "hand" }), /Unlock/u);
     assert.equal(readPurchases().has(shop), false);
   } finally {
@@ -333,6 +333,8 @@ try {
     []
   );
   await inTab(frame, "cover.remove()");
+  // Let Chrome publish the changed intersection to the separate frame process.
+  await Bun.sleep(350);
   // Nor anything once he left the screen.
   await assert.rejects(
     fillCard([number], false, () => false),

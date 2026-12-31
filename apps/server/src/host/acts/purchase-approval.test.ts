@@ -1,4 +1,4 @@
-import { test, expect, spyOn } from "bun:test";
+import { test, expect, spyOn, beforeEach, onTestFinished } from "bun:test";
 import { readFileSync } from "node:fs";
 
 import { Hono } from "hono";
@@ -54,11 +54,11 @@ const ask = {
     { id: "no", label: "No" },
   ],
 };
-const submit = (data: object, worker = true) =>
+const submit = (data: object, worker = true, now?: Date) =>
   submitOwnerRequest(
     "planner",
     { ...data },
-    undefined,
+    now,
     undefined,
     worker
       ? {
@@ -74,6 +74,27 @@ const parts = [
   { part: "holder", value: "Test Customer" },
   { part: "expiry", value: "09/39" },
 ];
+beforeEach(() => {
+  const printed: string[] = [];
+  const keep = (...args: unknown[]) => {
+    printed.push(args.map((a) => Bun.inspect(a)).join(" "));
+    return true;
+  };
+  const spies = [
+    ...(["debug", "error", "log", "warn", "info"] as const).map((name) =>
+      spyOn(console, name).mockImplementation((...args: unknown[]) => {
+        keep(...args);
+      })
+    ),
+    spyOn(process.stdout, "write").mockImplementation(keep),
+    spyOn(process.stderr, "write").mockImplementation(keep),
+  ];
+  onTestFinished(() => {
+    for (const spy of spies) spy.mockRestore();
+    for (const { value } of parts)
+      expect(printed.join("\n")).not.toContain(value);
+  });
+});
 const openBrowser = (hand = () => Promise.resolve("")) =>
   spyOn(browsers, "withPaymentBrowser").mockImplementation(
     async (_id, _assignment, run) =>
@@ -111,10 +132,14 @@ const reportFor = (attempt: string) => ({
   ],
 });
 const phone = { phone: true };
-async function post(data: object, extra: Record<string, unknown> = phone) {
+async function post(
+  data: object,
+  extra: Record<string, unknown> = phone,
+  clientId = "app"
+) {
   const app = new Hono<Admitted>()
     .use(async (c, next) => {
-      c.set("auth", { clientId: "app", extra, token: "fake", scopes: [] });
+      c.set("auth", { clientId, extra, token: "fake", scopes: [] });
       return await next();
     })
     .route("/", purchaseRoutes());
@@ -196,7 +221,7 @@ test("a purchase requires its worker, current version, full power, phone, link a
     outcome: "paid",
     order: "ORDER77",
   });
-  const results = await Promise.all([post(body), post(body)]);
+  const results = await Promise.all([post(body), post(body, phone, "second")]);
   expect(results.sort()).toEqual([200, 409]);
   expect(await post(body)).toBe(409);
   expect(filled).toBe(1);
@@ -215,6 +240,21 @@ test("only an owner app pick settles the assignment's hand-over", async () => {
     () => true
   );
   const report = reportFor(attempt);
+  const past = await submit(
+    { ...report, deadline: new Date(Date.now() - 1000).toISOString() },
+    true,
+    new Date(Date.now() - 60000)
+  );
+  const late = await readOpenRequestForOwner(past.id);
+  await expect(
+    answerRequestForOwner(
+      late,
+      { cardVersion: late.cardVersion, options: ["yes"] },
+      "connector",
+      { isOwnerApp: true }
+    )
+  ).rejects.toThrow();
+  expect(attempts.readPurchases().get(attempt)?.outcome).toBe("unknown");
   const first = await submit(report);
   await submit({ withdraw: first.id, why: "Ask again later." });
   await attempts.settleInterruptedPurchases();
@@ -318,19 +358,19 @@ test("an untouched unsupported form goes to the owner once, without an amount, u
   });
   const { cardVersion } = await readOpenRequestForOwner(ref);
   let hands = 0;
-  using opened = openBrowser(async () => {
+  using opened = openBrowser(() => {
     expect(attempts.readPurchases().get(attempt)).toEqual({
       attempt: { kind: "hand", assignment, browser: attempt, seller: host },
       outcome: "unknown",
     });
     hands++;
-    return "";
+    return Promise.resolve("");
   });
   using check = spyOn(checkout, "checkCheckout").mockResolvedValue(undefined);
   using fill = spyOn(cardFields, "typeCard").mockResolvedValue([]);
   expect(await post({ cardVersion, parts, ref })).toBe(200);
   expect(hands).toBe(1);
-  expect(check.mock.calls.some((args) => args[2])).toBe(false);
+  expect(check.mock.calls.some((args) => args[2] === true)).toBe(false);
   expect(await post({ cardVersion, parts, ref })).toBe(409);
   const { id } = await submit(reportFor(attempt));
   const card = await readOpenRequestForOwner(id);
