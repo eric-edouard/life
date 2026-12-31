@@ -4,11 +4,10 @@
 // caller hands it out (`agentToolCallerOf`); the model judges whether he would expect it to just go, code refuses where
 // he said to always ask, and anywhere Life can't tell exactly who it goes to.
 
-import { clock, iso, MIN } from "../../core/clock";
+import { clock } from "../../core/clock";
 import { isSendable } from "../../memory/asks/draft";
 import { effectOf, instructionsNow } from "../../memory/matters/instructions";
 import { readMergedInto } from "../../memory/matters/matter-index-reads";
-import { recordDeliveredIfPending } from "../../memory/needs-owner/answer-owner-request";
 import {
   DELETED_HELD,
   LIVE_VOICE_HELD,
@@ -352,18 +351,6 @@ export async function sendCardOnStandingGrant(
   if (!d) {
     return held("the card was not kept.");
   }
-  // In his open requests from now, its push held while it goes: sent, it is answered and never pushes; refused, failed or
-  // cut by a restart, the hold ends and the gate decides its push (asked as `now`) like any card's.
-  const askedAt = clock();
-  await recordDeliveredIfPending(
-    asked.id,
-    {
-      rules: ["standing_send"],
-      until: iso(askedAt.getTime() + MIN),
-      verdict: "hold",
-    },
-    askedAt
-  );
   const people = await readPeopleNow();
   const check = standingSendProblemOf(d, ctx, people);
   if ("why" in check) {

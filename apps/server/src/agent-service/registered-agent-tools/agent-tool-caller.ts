@@ -13,7 +13,7 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { readAssignmentPower } from "../../agent-service-reads/assignment-power";
 import { shortNameOf } from "../../agent-service-reads/move-read";
-import { clock } from "../../core/clock";
+import { clock, iso, MIN } from "../../core/clock";
 import { AGENT_SERVICE_ID, OWNER_ASKER } from "../../core/life-names";
 import { notDone } from "../../core/refused";
 import type { Caller } from "../../host/connector/tool-call";
@@ -341,14 +341,17 @@ export function agentToolCallerOf(
                 s,
                 []
               );
-              // `now`: he expects it to go by itself, so one left open reaches him whatever its worker asked.
+              // Its push is held while it goes; one that did not go reaches him once the hold ends (`gateCard`).
               const submitted = await askedOrRecentMailWarningOf(
                 submitAgentRequest(
                   agentService,
                   s,
                   { ...ask, push: "now" },
                   undefined,
-                  { power }
+                  {
+                    power,
+                    standingHeldUntil: iso(clock().getTime() + MIN),
+                  }
                 )
               );
               if (!("id" in submitted) || typeof submitted.id !== "string") {

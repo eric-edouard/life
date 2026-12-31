@@ -39,7 +39,10 @@ import {
   waitsOf,
 } from "../owner-requests/draft-contest";
 import { effectiveAskAgainAtOf, laterOf } from "../owner-requests/later-time";
-import { FACE_ID_INLINE } from "../owner-requests/owner-request-delivery";
+import {
+  FACE_ID_INLINE,
+  STANDING_SEND,
+} from "../owner-requests/owner-request-delivery";
 import {
   RecentOwnerMailWarning,
   requestShownOf,
@@ -320,6 +323,8 @@ interface Held {
   verifiesOwner: true;
   /** With `verifiesOwner`, asked while his phone's Ask Life shows it inline: held (no push, not in his thread) until this instant. */
   faceIdHeldUntil: string;
+  /** A worker's card Life sends at once under his standing permission: its push held until this instant, in the same append, so no look of the gate comes between. */
+  standingHeldUntil: string;
 }
 
 /** Whose a card is (the agent service's claim): handed the subject Life will store, the matter it files the card under, the card's id, the asker's own card a merge withdraws and the card's write, which it runs at once inside its own writes (whose card it is, its matter's sources' stamp), or refuses by throwing. */
@@ -517,6 +522,7 @@ async function submitRequestForOwner(
     seen = cardsSeenNow(),
     seenUpTo,
     silent,
+    standingHeldUntil,
     typed,
     verifiesOwner,
   }: Partial<Held> = {}
@@ -742,7 +748,9 @@ async function submitRequestForOwner(
           ? [silentDeliveryOf(id, at)]
           : verifiesOwner && !isAgentsUnderOnlyAsked
             ? [faceIdDeliveryOf(id, at, faceIdHeldUntil)]
-            : revisionDeliveryOf(revised, { agent: ask.agent, id }, now)),
+            : standingHeldUntil === undefined
+              ? revisionDeliveryOf(revised, { agent: ask.agent, id }, now)
+              : [holdOf(id, at, STANDING_SEND, standingHeldUntil)]),
       ]);
     claim(subject, matter?.id, id, claims, write);
     if (version !== undefined) {
@@ -808,6 +816,22 @@ const silentDeliveryOf = (id: string, at: string): Delivered => ({
   verdict: "deliver",
 });
 
+/** Card `id`'s delivery at its ask (`at`), its push held by `rule` until `until`. */
+const holdOf = (
+  id: string,
+  at: string,
+  rule: string,
+  until: string
+): Delivered => ({
+  at,
+  id,
+  kind: "delivered",
+  rules: [rule],
+  schemaVersion: OWNER_REQUESTS_VERSION,
+  until,
+  verdict: "hold",
+});
+
 /**
  * A Face ID check `id`'s delivery at its ask (`at`): immediate (pushed), so an agent waiting in-turn is never held by the
  * gate; or, shown inline in his phone's Ask Life, held unseen until `heldUntil` (`request_owner_face_id` delivers it then).
@@ -816,15 +840,17 @@ const faceIdDeliveryOf = (
   id: string,
   at: string,
   heldUntil?: string
-): Delivered => ({
-  at,
-  id,
-  kind: "delivered",
-  schemaVersion: OWNER_REQUESTS_VERSION,
-  ...(heldUntil === undefined
-    ? { rules: ["face id"], verdict: "deliver" as const }
-    : { rules: [FACE_ID_INLINE], until: heldUntil, verdict: "hold" as const }),
-});
+): Delivered =>
+  heldUntil === undefined
+    ? {
+        at,
+        id,
+        kind: "delivered",
+        rules: ["face id"],
+        schemaVersion: OWNER_REQUESTS_VERSION,
+        verdict: "deliver",
+      }
+    : holdOf(id, at, FACE_ID_INLINE, heldUntil);
 
 /** A card's `requestForOwner.asked` line, after the `requestForOwner.withdrawn` lines of the cards it takes the place of. */
 function logAsked(

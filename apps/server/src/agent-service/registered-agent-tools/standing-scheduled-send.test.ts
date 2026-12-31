@@ -29,10 +29,7 @@ import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitte
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import * as draftAsk from "../../memory/owner-requests/draft-ask";
 import * as draftSend from "../../memory/owner-requests/draft-send";
-import {
-  deliveryOf,
-  isPushToCome,
-} from "../../memory/owner-requests/owner-request-delivery";
+import { STANDING_SEND } from "../../memory/owner-requests/owner-request-delivery";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import * as readPeopleMod from "../../memory/people/read-people";
@@ -467,6 +464,10 @@ describe("standing scheduled send (2a–2f)", () => {
         ]);
       });
       activeTurnOf(agentService.db, turnId)?.steeredFacts?.clear();
+      // Held from its own append: no look of the gate can push it while it goes.
+      for (const d of readAll().values()) {
+        expect(d.delivered?.rules).toStrictEqual([STANDING_SEND]);
+      }
       return SendNowResult.parse(result);
     };
 
@@ -847,12 +848,6 @@ describe("standing scheduled send (2a–2f)", () => {
     expect(sends).not.toHaveBeenCalled();
     expect(r1.send?.state).toBe("not_sent");
     expect(readAll().get(c1.id)?.answer).toBeUndefined();
-    // Its push was only held while it went: a minute later the gate decides it, as for any card asked `now`.
-    const failed = readAll().get(c1.id);
-    expect(failed && isPushToCome(failed, clock())).toBe(true);
-    expect(
-      failed && deliveryOf(failed, new Date(clock().getTime() + MIN)).state
-    ).toBe("pending");
 
     setNow(BASE_TIME);
     rmSync(INSTRUCTIONS, { force: true });

@@ -33,6 +33,8 @@ import {
   deliveryOf,
   isFaceIdInlineHold,
   isPushToCome,
+  isStandingSendHold,
+  STANDING_SEND,
 } from "../../memory/owner-requests/owner-request-delivery";
 import {
   requestInstructionsOf,
@@ -216,7 +218,11 @@ export async function checkPendingOwnerRequests(
   const toCome = cards.all.filter(
     // His hand edit is his own answer to its moment: its push is never the gate's.
     (d) =>
-      d.state === "open" && d.handEditedAt === undefined && isPushToCome(d, now)
+      d.state === "open" &&
+      d.handEditedAt === undefined &&
+      isPushToCome(d, now) &&
+      // On its way by itself: nothing to decide until its hold ends.
+      !(isStandingSendHold(d.delivered) && deliveryOf(d, now).state === "held")
   );
   if (toCome.length === 0) {
     return;
@@ -372,29 +378,35 @@ async function gateCard(
   const hisAsk = asked.readHisAsk();
   const isHisAsk =
     hisAsk === "owed" || (hisAsk === undefined && asked.isStandingAsk());
+  // A message he let go by itself that did not: he hears it at any level, as a scheduled one's failure.
   // An inline Face ID check he left: its asker waits in the turn, so it pushes as one asked outside Ask Life does.
   const v: GateVerdict = isFaceIdInlineHold(d.delivered)
     ? { rules: ["face id"], verdict: "deliver" }
-    : gateVerdictOf({
-        askedAt: askedAt.getTime(),
-        ...(d.badMomentSince === undefined
-          ? {}
-          : { badSince: Date.parse(d.badMomentSince) }),
-        ...(moment.badUntil === undefined ? {} : { badUntil: moment.badUntil }),
-        deadline: d.deadline,
-        isFollowUp: asked.isFollowUp,
-        isAlreadyTold: hisAsk === "told",
-        isHisAsk,
-        isNotUseful:
-          d.matter !== undefined &&
-          readMatterById(readMergedInto()(d.matter))?.feedback === "not_useful",
-        level: preferences.minInterruptImpact,
-        marginHours: preferences.cardDeadlineMarginHours,
-        now: clock(),
-        ...(d.push === undefined ? {} : { push: d.push }),
-        ...(replyAt === undefined ? {} : { replyAt }),
-        ...effects,
-      });
+    : isStandingSendHold(d.delivered)
+      ? { rules: [STANDING_SEND], verdict: "deliver" }
+      : gateVerdictOf({
+          askedAt: askedAt.getTime(),
+          ...(d.badMomentSince === undefined
+            ? {}
+            : { badSince: Date.parse(d.badMomentSince) }),
+          ...(moment.badUntil === undefined
+            ? {}
+            : { badUntil: moment.badUntil }),
+          deadline: d.deadline,
+          isFollowUp: asked.isFollowUp,
+          isAlreadyTold: hisAsk === "told",
+          isHisAsk,
+          isNotUseful:
+            d.matter !== undefined &&
+            readMatterById(readMergedInto()(d.matter))?.feedback ===
+              "not_useful",
+          level: preferences.minInterruptImpact,
+          marginHours: preferences.cardDeadlineMarginHours,
+          now: clock(),
+          ...(d.push === undefined ? {} : { push: d.push }),
+          ...(replyAt === undefined ? {} : { replyAt }),
+          ...effects,
+        });
   if (isSameHold(d, v, now)) {
     return;
   }
