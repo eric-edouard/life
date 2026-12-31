@@ -198,6 +198,8 @@ struct PrivacyPartView: View {
     var body: some View {
         switch part {
         case .sources: DataSourcesPage()
+        case .googleAccounts: GoogleAccountsPage()
+        case .googleAccount(let account): GoogleAccountPage(account: account)
         case .otherSources: OtherSourcesPage()
         case .aboutYou: AboutYouPage()
         case .hidden: HiddenInLifePage()

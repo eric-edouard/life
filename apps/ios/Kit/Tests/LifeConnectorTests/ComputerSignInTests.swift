@@ -9,3 +9,12 @@ import Testing
     #expect(offer.accounts == [.init(id: "codex", label: "Codex")])
     #expect(offer.googleAddress == "ana@example.test")
 }
+
+/// What `google-accounts-routes.test.ts` wrote (`fixtures/wire/life/google-accounts.json`).
+@Test func googleAccountsReadAsLifeSendsThem() throws {
+    let read = try JSONDecoder().decode(
+        GoogleAccounts.self, from: Data(wireText("life/google-accounts.json").utf8))
+    #expect(read.summary == "2 accounts, 1 needs you")
+    #expect(read.accounts.map(\.needsSignIn) == [false, true])
+    #expect(read.accounts.first?.line == "Mail, calendar, tasks, contacts")
+}

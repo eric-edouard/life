@@ -261,7 +261,7 @@ struct SetupStepSheet: View {
             } else {
                 ComputerStepView(
                     id: opening.id, isRepair: opening.isRepair, asksAgain: opening.asksAgain,
-                    didNotHold: opening.didNotHold, onDone: close)
+                    didNotHold: opening.didNotHold, googleAddress: opening.googleAddress, onDone: close)
             }
             if opening.didNotHold, !isDone {
                 Button("Send a problem report") {
@@ -270,7 +270,9 @@ struct SetupStepSheet: View {
                 }
                 .buttonStyle(.pill(.quiet))
             }
-            if !opening.isRepair { SkipSetupStep(place: .computerStep(opening.id), onSkip: close) }
+            if !opening.isRepair, opening.googleAddress == nil {
+                SkipSetupStep(place: .computerStep(opening.id), onSkip: close)
+            }
         }
         .sheetScroll { SheetHeader(close: close) }
         .fittedSheet()
@@ -286,6 +288,8 @@ struct ComputerStepView: View {
     var opensAtOnce = false
     /// It is back within a week of its last fix.
     var didNotHold = false
+    /// From Google accounts: the account to sign in to again, empty for one more.
+    var googleAddress: String?
     let onDone: () -> Void
     @Environment(LifeReachability.self) private var reachability
     @Environment(LifeSettingsActions.self) private var settingsActions
@@ -310,7 +314,8 @@ struct ComputerStepView: View {
         Group {
             if isHere {
                 PhoneSignIn(
-                    stage: stage, step: id, opensAtOnce: opensAtOnce, isSigningIn: $isSigningIn,
+                    stage: stage, step: id, opensAtOnce: opensAtOnce, googleAddress: googleAddress,
+                    isSigningIn: $isSigningIn,
                     atComputer: { opens in
                         isAtComputer = true
                         if opens { open() }

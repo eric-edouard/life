@@ -44,6 +44,7 @@ import { codeSaveRoutes } from "./code-save-routes";
 import { computerScreenRoutes } from "./computer-screen-routes";
 import { computerSignInRoutes } from "./computer-sign-in-routes";
 import { watchHolds } from "./gateway-holds";
+import { googleAccountsRoutes } from "./google-accounts-routes";
 import { hostUpdateRoutes, watchServingConnector } from "./host-update-routes";
 import { liveActivityRoutes } from "./live-activity-routes";
 import { liveVoiceRoutes } from "./live-voice-routes";
@@ -518,6 +519,7 @@ export function publicPortRoutes(
     .route("/", codeSaveRoutes())
     .route("/", backupRoutes())
     .route("/", computerSignInRoutes())
+    .route("/", googleAccountsRoutes())
     .route("/", secondMacRoutes())
     .route("/", pluginChatRoutes())
     .use(bodyLimit({ maxSize: BODY }))

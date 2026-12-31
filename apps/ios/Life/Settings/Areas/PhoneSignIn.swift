@@ -81,6 +81,8 @@ struct PhoneSignIn: View {
     let step: String
     /// His tap that led here already asked to sign in.
     let opensAtOnce: Bool
+    /// From Google accounts: the account to sign in to again, empty for one more.
+    var googleAddress: String?
     @Binding var isSigningIn: Bool
     /// To the computer's window instead, opened there when he asked.
     let atComputer: (Bool) -> Void
@@ -98,8 +100,8 @@ struct PhoneSignIn: View {
 
     var body: some View {
         SetupStage(
-            title: stage.title, lead: isIn ? "You’re signed in." : stage.lead,
-            address: isGoogle && offer != nil && !isIn ? $address : nil, failure: failure,
+            title: title, lead: isIn ? "You’re signed in." : lead,
+            address: isGoogle && offer != nil && !isIn && !isKnown ? $address : nil, failure: failure,
             button: isIn ? "Done" : button, isBusy: !isIn && (offer == nil || isSigningIn), id: AID.finishAct,
             act: { if isIn { onDone() } else { signInToFirst() } }, others: isIn ? [] : others
         ) {
@@ -109,6 +111,18 @@ struct PhoneSignIn: View {
         }
         .task { await read() }
         .onDisappear { signing?.cancel() }
+    }
+
+    /// The page already says which account.
+    private var isKnown: Bool { googleAddress?.isEmpty == false }
+
+    private var title: String {
+        guard let googleAddress else { return stage.title }
+        return isKnown ? googleAddress : isIn ? address : "Which Google address?"
+    }
+
+    private var lead: String {
+        googleAddress == nil ? stage.lead : "Google’s own page opens next, on this \(DestinationCopy.device)."
     }
 
     private var accounts: [ComputerSignInOffer.Account] { offer?.accounts ?? [] }
@@ -132,7 +146,7 @@ struct PhoneSignIn: View {
             atComputer(opensAtOnce)
             return
         }
-        (offer, address) = (read, read.googleAddress ?? "")
+        (offer, address) = (read, googleAddress ?? read.googleAddress ?? "")
         // One account and he already tapped Sign in: nothing left to choose.
         if opensAtOnce, !isGoogle, read.accounts.count == 1 { signInToFirst() }
     }

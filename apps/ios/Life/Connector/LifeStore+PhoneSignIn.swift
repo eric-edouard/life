@@ -53,6 +53,19 @@ extension LifeStore {
         }
     }
 
+    /// The Google accounts Life uses there (`GET /google-accounts`).
+    func readGoogleAccounts() async throws -> GoogleAccounts {
+        if let why = whyOutOfReach { throw MCPError.failed(why) }
+        return try await api.readGoogleAccounts()
+    }
+
+    /// Forgets one there, with what Life's settings kept on it (`POST /google-accounts/remove`).
+    func removeGoogleAccount(_ address: String) async throws {
+        if let why = whyOutOfReach { throw MCPError.failed(why) }
+        try await api.removeGoogleAccount(address)
+        await refreshSettings()
+    }
+
     /// Its own task: it still goes when the sign-in's was cancelled.
     private func dropSignIn(_ flow: String) {
         Task {

@@ -7,7 +7,7 @@ enum ComputerStepWords {
         "ai": ("Life starts to remember.", "Choose your AI and sign in"),
         "agents": ("Agents can work for you.", "Sign in to an AI account"),
         "transcription": ("Life understands more languages.", "Choose your languages"),
-        "google": ("Life reads your Gmail, Calendar and Drive.", "Sign in to Google"),
+        "google": ("Life reads your mail, calendar, tasks and contacts.", "Sign in to Google"),
         "pair": ("Claude or ChatGPT can use your memory.", "Use the code it shows in your app"),
         "reach": ("Life answers when you are away from home.", "Choose your web address"),
         "computer_screen": ("See your computer here, and use it.", "Allow Life when your computer asks"),

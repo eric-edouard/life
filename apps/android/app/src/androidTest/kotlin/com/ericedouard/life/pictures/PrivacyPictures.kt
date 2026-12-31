@@ -114,6 +114,38 @@ class PrivacyPictures : Pictures() {
         see("Hidden from memory")
     }
 
+    @Test fun googleAccounts() = at("settings-google-accounts", "Settings, Google accounts", "Each account and what Life does with it, one to sign in to again.", "privacy/google-accounts", Light, Dark, LargeText, life = ::withGoogle) {
+        see("nora@home.example")
+        scrollTo("Add another")
+    }
+
+    @Test fun googleAccount() = at("settings-google-account", "Settings, removing a Google account", "What its removal changes, before anything does.", "privacy/google-accounts", Light, LargeText, life = ::withGoogle) {
+        tap("nora@home.example")
+        scrollTo("Remove")
+        tap("Remove")
+        see("Remove nora@home.example?")
+        tap("Remove")
+        see("is removed")
+    }
+
+    @Test fun googleAdd() = at("settings-google-add", "Settings, one more Google account", "Which address, then Google's own page.", "privacy/google-accounts", Light, Dark, life = ::withGoogle) {
+        scrollTo("Add another")
+        tap("Add another")
+        see("Which Google address?")
+    }
+
+    @Test fun googleUnread() = at("settings-google-unread", "Settings, Google accounts unread", "A read that failed says so, never none.", "privacy/google-accounts") {
+        see("Try again")
+    }
+
+    private fun withGoogle() = MadeUpLife(
+        plain = mapOf(
+            "/google-accounts" to MadeUpLife.fixture("google-accounts")!!,
+            "/google-accounts/remove" to """{"done":true}""",
+            "/computer-sign-in" to MadeUpLife.fixture("computer-sign-in")!!,
+        ),
+    )
+
     @Test fun hide() = at("settings-source-hide", "Settings, hiding a data source", "What hiding does, before anything changes.", "privacy") {
         scrollTo("Data sources")
         tap("Data sources")
