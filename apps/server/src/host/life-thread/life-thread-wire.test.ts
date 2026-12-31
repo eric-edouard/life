@@ -311,6 +311,9 @@ test("closed-card-keeps-outcome: a closed card carries what his answer added, ne
   expect(voided).toContain('"added":null');
 });
 
+/** When he sent it: a minute before its send ended. */
+const HIS_SEND = new Date(Date.now() - 60_000).toISOString();
+
 /** A made-up message he typed himself into the card's chat, and how its send ended. */
 const typedInto = (
   id: string,
@@ -342,7 +345,13 @@ const typedInto = (
       recommended: "send",
       title: "Your message",
     },
-    { ...line, kind: "answered", options: ["send"], via: "connector" },
+    {
+      ...line,
+      at: HIS_SEND,
+      kind: "answered",
+      options: ["send"],
+      via: "connector",
+    },
     { ...line, ...end, kind: "error" in end ? "send-failed" : "sent" },
   ];
   appendFileSync(
@@ -394,6 +403,7 @@ test("own-message-over-draft: a draft his own message took the place of says so 
   // It landed after all and he deleted it: Life never had its id, so any deletion since hides the words.
   const since = spyOn(corrections, "hasDeletedSince").mockReturnValue(true);
   await expectOwn({ isSent: false, words: null });
+  expect(since).toHaveBeenCalledWith(new Date(HIS_SEND));
   since.mockReturnValue(false);
   await expectOwn({ isSent: false, words });
   since.mockRestore();

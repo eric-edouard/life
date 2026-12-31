@@ -86,14 +86,14 @@ export function readOwnMessagesOf(
   const found = new Map<string, OwnMessage>();
   for (const { id, withdrawn } of drafts) {
     const own = typed.get(withdrawn?.replacedBy ?? "");
-    if (own?.send && own.draft) {
+    if (own?.answer && own.send && own.draft) {
       const { isTraced, refs } = readSentRefsOf(own);
       const isSent = own.send.kind === "sent";
-      // One that may have gone names no message, or only its first ones: what landed since can't be told.
+      // One that may have gone names no message, or only its first ones: what landed since his Send can't be told.
       const isGone =
         isHiddenByDeletion(gone, own) ||
         refs.some((r) => gone.has(r)) ||
-        (!(isTraced && isSent) && hasDeletedSince(new Date(own.send.at)));
+        (!(isTraced && isSent) && hasDeletedSince(new Date(own.answer.at)));
       const words = bubblesOf(own.draft).filter((b) => b.trim() !== "");
       found.set(id, {
         at: own.send.at,
