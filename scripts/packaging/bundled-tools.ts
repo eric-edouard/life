@@ -29,6 +29,7 @@ import {
   SYNAPSE_SOURCE,
   SYNAPSE_VERSION,
 } from "@life/server/src/core/pinned";
+import { H264_ENCODER } from "@life/server/src/core/platform";
 import { allowlistEnv, exec, execOk } from "@life/server/src/core/proc";
 import { NETWORKS } from "@life/server/src/sources/shared/networks";
 
@@ -497,7 +498,7 @@ export async function bundleFfmpeg(tools: string, cache: string, sign: Sign) {
     );
     const program = join(src, "ffmpeg");
     await checkMacOSMinimum(program);
-    await checkConverts(program, "h264_videotoolbox");
+    await checkConverts(program);
     await rename(program, built);
     await rm(partial, { force: true, recursive: true });
   }
@@ -506,8 +507,8 @@ export async function bundleFfmpeg(tools: string, cache: string, sign: Sign) {
   await sign(join(tools, "bin", "ffmpeg"));
 }
 
-/** Throws unless `ffmpeg` makes what Life asks of it: Ogg Opus, AAC, a JPEG and H.264 (`h264`, the system's encoder), from made-up sound and picture. */
-export async function checkConverts(ffmpeg: string, h264: string) {
+/** Throws unless `ffmpeg` makes what Life asks of it: Ogg Opus, AAC, a JPEG and H.264, from made-up sound and picture. */
+export async function checkConverts(ffmpeg: string) {
   const dir = await mkdtemp(join(tmpdir(), "life-ffmpeg-"));
   const make = (args: string[], out: string) =>
     execOk([ffmpeg, "-loglevel", "error", "-y", ...args, join(dir, out)]);
@@ -523,7 +524,7 @@ export async function checkConverts(ffmpeg: string, h264: string) {
     await make(
       [
         ...["-f", "lavfi", "-i", "testsrc=duration=1:size=640x480"],
-        ...["-c:v", h264, "-pix_fmt", "yuv420p"],
+        ...["-c:v", ...H264_ENCODER, "-pix_fmt", "yuv420p"],
       ],
       "v.mp4"
     );

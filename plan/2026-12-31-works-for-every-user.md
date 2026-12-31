@@ -61,21 +61,24 @@ Found by four hunters, each checked again in code or on a clean HOME and stock P
 
 ## Fix 2: Life ships ffmpeg
 
-- Mac: built from pinned source beside git and gog (`bundled-tools.ts`), LGPL, with Opus and macOS's own H.264 encoder, no network and no
-  library found by chance. Windows: a pinned LGPL release. Each build converts made-up sound and video before it is packed.
-- Callers are unchanged: `resolveBinary` already looks in `tools/bin`. The one GPL encoder asked for (libx264) becomes the system's.
+- Mac: built from pinned source beside git and gog (`bundled-tools.ts`), LGPL, with Opus and macOS's own H.264 encoder (software where a virtual Mac has no chip), no network and no
+  library found by chance, after the parallel wave. Windows: a pinned LGPL release. Each build converts made-up sound and video before it is packed.
+- Callers are unchanged: `resolveBinary` already looks in `tools/bin`. The one GPL encoder asked for (libx264) becomes macOS's, or openh264 on Windows, which that release holds.
 - `toJpeg` uses ffmpeg where there is no `sips`.
-- A gate lists every outside program the code runs, and says for each: shipped, part of the system, or what is lost without it. A new one
+- A gate lists every outside program the servers look for or start by a literal name, and says for each: shipped, part of the system, or what is lost without it. A new one
   fails the check until someone answers, so "works because Homebrew has it" can't come back unseen.
 
 Rejected: macOS's own converters (they can't write Ogg Opus, and leave Windows out).
 
 ## Fix 3: agents know what Life ships
 
-- `life browser pdf <page or file> <out.pdf>`: the bundled browser prints a web address or a local HTML file.
+- `life browser pdf <page or file> <out.pdf>`: the bundled browser prints a web address, or one local
+  self-contained HTML file served alone from loopback, so a page can't put other local files in it.
 - A built-in skill, `files`: read, make and convert documents, sound and video with what Life ships, never the system's `python3`.
 - `uv` on the agents' PATH on Windows, as on the Mac.
 - The hand-over text names a repeating time. The desktop skill names the access card and its checks.
+
+Settled after plan review (`Plan: reshape`, all four blockers folded in above).
 
 ## Guard
 

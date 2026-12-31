@@ -640,7 +640,7 @@ async function build(version: string) {
   ]);
 
   if (isWindows) {
-    await checkConverts(join(bin, "ffmpeg.exe"), "h264_mf");
+    await checkConverts(join(bin, "ffmpeg.exe"));
     await provePageLoads({
       executablePath: join(resources, "browser", "chrome.exe"),
       // Its files were checked against their pinned digests as they were staged.

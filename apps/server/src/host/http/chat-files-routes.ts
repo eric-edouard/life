@@ -17,6 +17,7 @@ import type { ChatFileNamed } from "../../core/chat-file-token";
 import { CHAT_FILES, parseChatFileToken } from "../../core/chat-file-token";
 import { clock } from "../../core/clock";
 import { digest } from "../../core/hash";
+import { H264_ENCODER } from "../../core/platform";
 import { binaryPathOf } from "../../core/proc";
 import { chatFileShownOf } from "../../memory/corrections/chat-deletions";
 import { firstFrameInto, toJpeg } from "../../memory/units/message-files";
@@ -191,14 +192,9 @@ const AUDIO = {
   ext: "m4a",
   type: "audio/mp4",
 };
-/** The system's own H.264 encoder: the ffmpeg Life ships has no GPL part (libx264). Linux, with no Life package, uses its distribution's. */
-const H264 =
-  { darwin: "h264_videotoolbox", win32: "h264_mf" }[
-    process.platform as string
-  ] ?? "libx264";
 const VIDEO = {
   args: [
-    ...["-an", "-c:v", H264, "-pix_fmt", "yuv420p"],
+    ...["-an", "-c:v", ...H264_ENCODER, "-pix_fmt", "yuv420p"],
     ...["-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2"],
     ...["-movflags", "+faststart", "-f", "mp4"],
   ],

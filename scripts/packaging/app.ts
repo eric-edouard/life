@@ -483,10 +483,9 @@ await timedStep("parallel parts", () =>
         identity,
       })
     ),
-    // git, gog and ffmpeg on one PATH folder; bridges build after the Swift/Bun/Git wave so 3-core runners don't thrash.
+    // git and gog on one PATH folder; ffmpeg and the bridges build after the Swift/Bun/Git wave so 3-core runners don't thrash.
     timedStep("git", () => bundleGit(tools, BUILD_CACHE, sign)),
     timedStep("gog", () => bundleGog(tools, BUILD_CACHE, sign)),
-    timedStep("ffmpeg", () => bundleFfmpeg(tools, BUILD_CACHE, sign)),
     timedStep("icons", buildIcons),
   ])
 );
@@ -503,6 +502,8 @@ await timedStep("browser loads a page", () =>
     verify: () => Promise.resolve(),
   })
 );
+
+await timedStep("ffmpeg", () => bundleFfmpeg(tools, BUILD_CACHE, sign));
 
 await timedStep("bridges", () =>
   bundleBridges(join(helpers, "bridges"), BUILD_CACHE, { sign })

@@ -281,3 +281,12 @@ export const bundledBridge = (network: string) => {
  */
 export const embeddedT3Dir = () =>
   process.env.LIFE_EMBEDDED_T3_DIR || undefined;
+
+/**
+ * ffmpeg's H.264 encoder and its options here: one the ffmpeg Life ships has, which has no GPL part (libx264). On a Mac, macOS's
+ * own, by software where there is no chip for it (a virtual Mac). Linux has no package and uses its distribution's.
+ */
+export const H264_ENCODER: readonly string[] =
+  process.platform === "darwin"
+    ? ["h264_videotoolbox", "-allow_sw", "1"]
+    : [WINDOWS ? "libopenh264" : "libx264"];
