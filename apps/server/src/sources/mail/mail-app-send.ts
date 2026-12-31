@@ -52,7 +52,7 @@ const TAKES: ChatTakes = {
 /** Mailboxes that hold what has not gone, as servers name them; a language missing here says "sent" too early. */
 const UNSENT =
   /outbox|draft|brouillon|entw[uü]rf|borrador|bozz|rascunho|concept|utkast|kladde|luonno|чернов|taslak|草稿|下書き|임시/iu;
-const SEND_SHAPE: StoreShape = {
+export const MAIL_SEND_SHAPE: StoreShape = {
   addresses: ["ROWID", "address"],
   mailboxes: ["ROWID", "url"],
   message_global_data: ["ROWID", "message_id_header"],
@@ -127,7 +127,11 @@ export function mailAppSend({
   staging = APP_FILES_FOLDER,
 }: Options = {}): SendPath {
   const read = <T>(f: (db: ReturnType<typeof openNativeStore>) => T) => {
-    const db = openNativeStore(mailIndexFileOf(root()), "mail", SEND_SHAPE);
+    const db = openNativeStore(
+      mailIndexFileOf(root()),
+      "mail",
+      MAIL_SEND_SHAPE
+    );
     try {
       return f(db);
     } finally {

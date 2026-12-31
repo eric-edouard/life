@@ -6,7 +6,7 @@ import { BlockList, isIP, isIPv4 } from "node:net";
 
 import { clock, MIN, SECOND } from "../../core/clock";
 import { notDone } from "../../core/refused";
-import type { FetchedFile, ShownPage } from "./signed-in-page";
+import type { FetchedFile, ShownPage } from "./shown-page";
 
 // A file the signed-in site keeps on another address: an invoice's signed link on a storage host (his yes of 31 Dec
 // 2026). The worker never gives that address: it names a link Life saw on the last page it read there, or a file of the
