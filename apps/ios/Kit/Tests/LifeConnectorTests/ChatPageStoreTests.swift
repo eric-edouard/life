@@ -714,6 +714,16 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     #expect(page.shownCount(after: msg(4)) == 0)
 }
 
+@Test @MainActor func hisOwnMessagesFromAnotherDeviceAreNotNewToHim() async throws {
+    let life = FakeLife()
+    life.paged = { _ in try pageText([1, 2, 3, 4], fromMe: [3]) }
+    let page = quietMessaging(life).page(.chat(ben))
+    await page.open()
+    #expect(page.newCount(after: msg(1)) == 2)
+    #expect(page.newCount(after: msg(2)) == 1)
+    #expect(page.newCount(after: msg(4)) == 0)
+}
+
 /// Case `marks-changed-elsewhere-show-on-open-page`: a mark changed elsewhere after his tap here settled shows on the
 /// open page; one read while his tap runs keeps it.
 @Test @MainActor func marksReadAfterATapShow() async throws {
@@ -863,6 +873,51 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     await page.readEarlier()
     #expect(!page.isAtNewest && page.messages.first?.id == msg(1))
     #expect(captured == [msg(1)])
+}
+
+/// The arrow goes to the chat's newest message in one read, however many pages lie between; a failed one keeps the page.
+@Test @MainActor func theArrowGoesToTheNewestFromAnOlderMessage() async throws {
+    let life = FakeLife()
+    let isDown = Mutex(true)
+    life.paged = { ask in
+        if ask.after != nil { return try pageText([6, 7], later: "l2") }
+        if ask.around != nil { return try pageText([4, 5], earlier: "c0", later: "l1") }
+        if isDown.withLock({ $0 }) { throw URLError(.timedOut) }
+        return try pageText([20, 21], earlier: "c9")
+    }
+    let page = quietMessaging(life).page(.chat(ben))
+    await page.open(around: msg(4))
+    page.goToFoot()
+    try await until { page.messages.last?.id == msg(7) }
+    #expect(page.hasLater && page.messages.first?.id == msg(4))
+    isDown.withLock { $0 = false }
+    page.goToFoot()
+    try await until { !page.hasLater }
+    #expect(page.messages.map(\.id) == [msg(20), msg(21)] && page.isAtNewest)
+}
+
+/// The chat closed and opened again while the arrow still reads: the next arrow goes, and the old answer changes nothing.
+@Test @MainActor func anArrowLeftBehindNeverHoldsTheNextOne() async throws {
+    let life = FakeLife()
+    let slow = Held<String>()
+    let isSlow = Mutex(true)
+    life.paged = { ask in
+        if ask.after != nil { return try pageText([6, 7], later: "l2") }
+        if ask.around != nil { return try pageText([4, 5], earlier: "c0", later: "l1") }
+        return isSlow.withLock({ $0 }) ? try await slow.wait() : try pageText([20, 21], earlier: "c9")
+    }
+    let page = quietMessaging(life).page(.chat(ben))
+    await page.open(around: msg(4))
+    page.goToFoot()
+    try await until { slow.waiting == 1 }
+    page.close()
+    #expect(!page.isGoingToNewest)
+    isSlow.withLock { $0 = false }
+    await page.open(around: msg(4))
+    page.goToFoot()
+    try await until { !page.hasLater }
+    slow.give(.success(try pageText([1, 2])))
+    #expect(page.messages.map(\.id) == [msg(20), msg(21)] && !page.isGoingToNewest)
 }
 
 /// A long chat read to its start and left keeps only its newest page, which is not the chat's start.

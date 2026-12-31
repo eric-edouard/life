@@ -90,7 +90,7 @@ struct MessageFocus: View {
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .frame(width: Metrics.Chat.focusMenu)
         .clipShape(.rect(cornerRadius: Metrics.Radius.pill))
-        .glassEffect(.regular, in: .rect(cornerRadius: Metrics.Radius.pill))
+        .glassEffect(.bar, in: .rect(cornerRadius: Metrics.Radius.pill))
     }
 
     private func press(_ act: MessageFocusAct) {

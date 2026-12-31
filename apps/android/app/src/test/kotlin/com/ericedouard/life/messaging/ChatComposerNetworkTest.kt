@@ -75,9 +75,26 @@ class ChatComposerNetworkTest {
         assertEquals(tg, state.resolveInto(personTarget, emptySlot, afterTelegram))
     }
 
+    /** A dictated Send lands and goes in one step: the lock its words took goes with them. */
+    @Test fun aDictatedSendLeavesTheNextMessageFree() {
+        val store = ComposerStore<ThreadFile>()
+        val wasWhatsApp = mergedChat(waIncomingAt = 100, tgIncomingAt = 50)
+        // The recording is over and its lock released, then its words go in and are sent.
+        store.setNetwork(personTarget, ComposerNetworkState().syncedWithSlot(isSlotEmpty = false, currentInto = wa).syncedWithSlot(isSlotEmpty = true, currentInto = wa))
+        val words = store[personTarget].withText("On my way")
+        applyComposerInput(store, personTarget, words, wa)
+        assertEquals(wa, store.network(personTarget).begunIn)
+        store[personTarget] = words.clear()
+        store.setNetwork(personTarget, store.network(personTarget).afterSend(wa, store[personTarget].isEmpty))
+        val nowTelegram = mergedChat(waIncomingAt = 100, tgIncomingAt = 200)
+        assertEquals(wa, store.network(personTarget).sentInto)
+        assertEquals(tg, store.network(personTarget).resolveInto(personTarget, store[personTarget], nowTelegram))
+        assertEquals(wa, store.network(personTarget).copy(begunIn = null).afterSend(wa, isSlotEmpty = false).resolveInto(personTarget, words, wasWhatsApp))
+    }
+
     @Test fun returnedWordsToEmptyFieldRestoreSentIntoNetwork() {
         val afterTelegram = mergedChat(waIncomingAt = 100, tgIncomingAt = 200)
-        var state = ComposerNetworkState().afterSend(wa)
+        var state = ComposerNetworkState().afterSend(wa, isSlotEmpty = true)
 
         // Empty field receives returned words -> restores `via` to `wa` (not Telegram).
         state = state.onGiveBack(isFieldEmpty = true)
@@ -85,7 +102,7 @@ class ChatComposerNetworkTest {
         assertEquals(wa, state.resolveInto(personTarget, ComposerStore.Slot(), afterTelegram))
 
         // Non-empty field keeps current `via` when give-back arrives.
-        val alreadyOnTg = ComposerNetworkState(via = tg).afterSend(wa).onGiveBack(isFieldEmpty = false)
+        val alreadyOnTg = ComposerNetworkState(via = tg).afterSend(wa, isSlotEmpty = true).onGiveBack(isFieldEmpty = false)
         assertEquals(tg, alreadyOnTg.via)
     }
 

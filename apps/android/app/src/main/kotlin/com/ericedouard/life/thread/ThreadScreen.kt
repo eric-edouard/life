@@ -33,7 +33,6 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -103,9 +102,12 @@ import com.ericedouard.life.thread.ThreadTimeline.Line
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.DesignBasic
+import com.ericedouard.life.ui.JumpPill
 import com.ericedouard.life.ui.LocalDesign
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
+import com.ericedouard.life.ui.newMessagesWords
+import com.ericedouard.life.ui.rememberIsFarUp
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.voice.OwnerVoiceCandidateBatcher
 import com.ericedouard.life.voice.OwnerVoiceRecovery
@@ -861,36 +863,16 @@ private fun JumpButton(
     hideFloatingPills: Boolean = false,
     go: () -> Unit,
 ) {
-    val brand = Brand.current
-    val haptics = LocalHapticFeedback.current
-    val isFar by remember(list) { derivedStateOf { list.isFarUp } }
-    val onClick = {
-        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-        go()
-    }
+    val isFar = rememberIsFarUp(list) { belowPx }
     // Its words stay as it leaves.
     val lastCount = remember { mutableIntStateOf(0) }
     if (unreadAbove != null) lastCount.intValue = unreadAbove
     Box(contentAlignment = Alignment.BottomCenter) {
         AnimatedVisibility(unreadAbove != null && !hideFloatingPills, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
-            val count = unreadAbove ?: lastCount.intValue
-            // Messaging's own words for it (`WaitingPill`).
-            val words = if (count == 1) "1 new message" else "$count new messages"
-            Row(
-                Modifier.heightIn(min = 48.dp).clip(CircleShape).background(brand.card).clickable(role = Role.Button, onClick = onClick)
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
-                    .semantics { contentDescription = "$words. Goes to where you left off" },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                BasicText(words, style = small(brand.ink))
-                Icon(painterResource(R.drawable.ic_arrow_up), contentDescription = null, Modifier.size(16.dp), tint = brand.ink)
-            }
+            JumpPill(newMessagesWords(unreadAbove ?: lastCount.intValue), "Goes to where you left off", isUp = true, onClick = go)
         }
         AnimatedVisibility(isFar && unreadAbove == null && !hideFloatingPills, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
-            SmallFloatingActionButton(onClick, containerColor = brand.card, contentColor = brand.ink) {
-                Icon(painterResource(R.drawable.ic_arrow_down), contentDescription = "Scroll to bottom")
-            }
+            JumpPill(words = null, hint = "", onClick = go)
         }
     }
 }
