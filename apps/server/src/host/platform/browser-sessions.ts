@@ -12,6 +12,8 @@ import { isScreenOnPhone } from "../../core/settings";
 import type { IsolatedBrowserSession } from "./browser-broker";
 import { launchIsolatedBrowser } from "./browser-broker";
 import type { BrowserUse, BrowserUseAnswer } from "./browser-use";
+import type { CardPart } from "./card-field";
+import { typeCard, typeTapped } from "./card-field";
 import { hostPlatform } from "./host-platform";
 
 // Life's isolated browser, kept open between an agent's `life browser` commands: a throwaway profile with no sign-in, one
@@ -349,6 +351,40 @@ const handToOwner = async (
       "the hand-over failed halfway, and the page may be in front of the owner: ask whether it is there and whether they paid, before you close this browser or start the purchase again."
     );
   }
+};
+
+/** Whether a browser of Life's is in his hands now, so his phone offers to fill his card there. */
+export const isBrowserHis = (): boolean =>
+  [...open.values()].some(({ isHis }) => isHis);
+
+/**
+ * Types his card into a browser handed to him, never one an agent still has: into the fields the page names for it, or,
+ * `isTapped`, its one part into the field he tapped. Which parts the page then holds. It stops once `mayGoOn` says no.
+ */
+export const fillCard = async (
+  parts: CardPart[],
+  isTapped: boolean,
+  mayGoOn: () => boolean
+): Promise<CardPart["part"][]> => {
+  const type = isTapped ? typeTapped : typeCard;
+  const failures: unknown[] = [];
+  for (const { browser, isHis } of open.values()) {
+    if (isHis) {
+      try {
+        const filled = await type(browser.send, parts, mayGoOn);
+        if (filled.length > 0) {
+          return filled;
+        }
+      } catch (error) {
+        // One he just closed: the other may be the shop's.
+        failures.push(error);
+      }
+    }
+  }
+  if (failures.length > 0) {
+    throw failures[0];
+  }
+  return [];
 };
 
 const runUse = async (
