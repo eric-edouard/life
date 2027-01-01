@@ -106,7 +106,7 @@ const isPhraseIn = (
 export const isLocalPhrase = (phrase: Phrase) => isPhraseIn(OURS, phrase);
 
 // Every language Parakeet writes in its own letters, more than Life sets a computer up for. Made-up dictations (1 Jan
-// 2027) kept 96 to 100% of their letters in 21 of them and 88% in Greek; et, lt, lv and mt are the model's word alone.
+// 2027) kept 96 to 100% of their letters in 20 of them and 88% in Greek; et, lt, lv and mt are the model's word alone.
 // Any other (Thai, Hindi, Japanese, Arabic, Turkish) it writes as Latin sound-alikes.
 const WRITTEN = new Set(
   "bg cs da de el en es et fi fr hr hu it lt lv mt nl pl pt ro ru sk sl sv uk".split(

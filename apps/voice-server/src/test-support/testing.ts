@@ -305,7 +305,8 @@ const handleDictate = async (
   fake.dictates += 1;
   const isPreview = req.headers.get("X-Preview") === "1";
   fake.previews.push(isPreview);
-  fake.resumables.push(req.headers.get("X-Resumable") === "1");
+  const isResumable = req.headers.get("X-Resumable") === "1";
+  fake.resumables.push(isResumable);
   fake.priorities.push(req.headers.get("X-Priority") ?? "ordinary");
   fake.meanwhile();
   if (fake.failing) {
@@ -314,14 +315,15 @@ const handleDictate = async (
   return Response.json({
     durationSeconds: fake.heard.durationSeconds,
     models: fake.heard.models,
-    phrases: isPreview
-      ? []
-      : (fake.phrases ??
-        (fake.heard.turns.length > 0
-          ? fake.heard.turns.flatMap((t) =>
-              t.language === null ? [] : [spokenPhrase(t.language)]
-            )
-          : [spokenPhrase("und")])),
+    phrases:
+      isPreview && !isResumable
+        ? []
+        : (fake.phrases ??
+          (fake.heard.turns.length > 0
+            ? fake.heard.turns.flatMap((t) =>
+                t.language === null ? [] : [spokenPhrase(t.language)]
+              )
+            : [spokenPhrase("und")])),
     words: fake.heard.words,
   });
 };
