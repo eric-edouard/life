@@ -8,9 +8,11 @@ import { ARCHIVE } from "../../sources/archive/archived";
 import { copyWhatsapp } from "../../sources/whatsapp/whatsapp-copy";
 import { whatsappFixture } from "../../test-data/store-fixtures";
 import { loadTruth } from "../identity/read-truth";
-import { CORRECTIONS, FILES } from "../store/memory-paths";
+import { CORRECTIONS, FILES, UNITS } from "../store/memory-paths";
 import { localDate } from "../time/zone-store";
 import { gather } from "./gather";
+import { readRawUnitDays, readUnitDays } from "./read-units";
+import { publishUnits } from "./unit-writer";
 
 // Midday in the test zone (Lagos), and still: a message minutes before "now" is on today's date whatever the real hour
 // (they failed in the minutes after its midnight).
@@ -66,5 +68,50 @@ test("a processing run shows a file he deleted as a tag, never its description",
     rmSync(FILES, { force: true });
     rmSync(CORRECTIONS, { force: true });
     rmSync(ARCHIVE, { force: true, recursive: true });
+  }
+});
+
+// Regression case: deleted-unit-never-rebuilt (the chat's words came back from its source, for the next model step to read).
+test("deleted-unit-never-rebuilt: a chat-day he deleted whole is not gathered again, and its row stays out of every read", async () => {
+  const before = readSettings().sources;
+  const { add, now, source } = whatsappFixture();
+  add(1, "P1", 0, "Made-up words about the harbour", 300, null);
+  copyWhatsapp(source, ARCHIVE, now);
+  const day = localDate(new Date(now).toISOString());
+  const run = async () =>
+    await gather(
+      { from: day, to: day },
+      { resolve: () => null, truth: await loadTruth() },
+      { files: false }
+    );
+  try {
+    setSettings({ sources: ["whatsapp"] });
+    const first = await run();
+    expect(first.built.map((b) => b.text).join("\n")).toContain("harbour");
+    await publishUnits(first);
+    const ids = first.built.map((b) => b.unit.id);
+    writeFileSync(
+      CORRECTIONS,
+      `${JSON.stringify(
+        Correction.parse({
+          at: new Date(now).toISOString(),
+          kind: "deleted",
+          refs: ids,
+          said: "that goes",
+          schemaVersion: 1,
+          withSources: false,
+        })
+      )}\n`
+    );
+    const after = await run();
+    expect(after.built).toEqual([]);
+    await publishUnits(after);
+    expect(readUnitDays([day])).toEqual([]);
+    expect(readRawUnitDays([day]).map((u) => u.id)).toEqual(ids);
+  } finally {
+    setSettings({ sources: before });
+    rmSync(CORRECTIONS, { force: true });
+    rmSync(ARCHIVE, { force: true, recursive: true });
+    rmSync(UNITS, { force: true, recursive: true });
   }
 });

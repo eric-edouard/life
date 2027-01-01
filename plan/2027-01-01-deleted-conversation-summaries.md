@@ -82,3 +82,7 @@ cards' read did the same. Both now cut their conversations through `readSpokenCo
 in the index, which can be a write behind: it is read from the day files (`readDeletedUnitOf`), replacing step 4's `readRawUnitsByIds`.
 Summaries such nights already stored are newer than the deletion, so the reader without a store also hides every line on a day
 a whole unit was deleted, whenever it was made. Left: one made again after a unit deletion that recorded no day.
+
+The recheck found the same cause one layer down: a conversation-day deleted whole was built again from its turns by the watcher's
+arrival reads and by `gather`, for the naming, matter, episode and extraction models. A chat-day had it too. `gather` and
+`voiceUnits` now leave out a deleted unit, and `writeUnits` keeps its row.

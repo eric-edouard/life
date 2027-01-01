@@ -8,8 +8,10 @@ import { cursorAt } from "../../memory/asks/draft";
 import { readCorrections } from "../../memory/corrections/corrections";
 import { deletionsOf, isDeleted } from "../../memory/corrections/deletions";
 import { observationStatusOf } from "../../memory/corrections/status-folds";
-import { readChatHistory } from "../../memory/lookups/chat-events";
+import { loadTruth } from "../../memory/identity/read-truth";
 import { readRawUnitsByIds } from "../../memory/index/memory-reads";
+import { readRecentVoice } from "../../memory/intake/arrival-intake";
+import { readChatHistory } from "../../memory/lookups/chat-events";
 import { readFetch } from "../../memory/lookups/words";
 import { readObservationStatusInputs } from "../../memory/observations/observation-status";
 import { wroteSince } from "../../memory/owner-requests/draft-send";
@@ -27,8 +29,10 @@ import {
 } from "../../memory/store/memory-paths";
 import { readIndex } from "../../memory/store/read-index";
 import { dayRange } from "../../memory/time/zone-store";
-import { readUnitDays } from "../../memory/units/read-units";
+import { gather } from "../../memory/units/gather";
+import { readRawUnitDays, readUnitDays } from "../../memory/units/read-units";
 import { deletedReadOf, tablesOf } from "../../memory/units/sources";
+import { voiceUnitId } from "../../memory/units/unit-ids";
 import { transcripts } from "../../memory/units/unit-words";
 import { syncVoiceUnits, writeUnits } from "../../memory/units/unit-writer";
 import { turnKey } from "../../memory/units/voice-units";
@@ -593,6 +597,52 @@ test("deleted-chapter-forgotten: a chapter deleted whole keeps its row, leaves e
   } finally {
     server.close();
     rmSync(where, { force: true, recursive: true });
+    rmSync(CORRECTIONS, { force: true });
+    setSettings({ sources: before });
+  }
+});
+
+// Regression case: deleted-unit-never-rebuilt (the watcher and the night built it again from its turns, for their models to read).
+test("deleted-unit-never-rebuilt: a conversation-day deleted whole is not built again by the watcher, its arrival reads or a gather", async () => {
+  const before = settings().sources;
+  const server = fakeVoiceServer();
+  setSettings({ sources: ["voice"] });
+  try {
+    rmSync(CORRECTIONS, { force: true });
+    rmSync(UNITS, { force: true, recursive: true });
+    recorded();
+    const id = voiceUnitId("c1", DAY);
+    const sync = async () => {
+      const store = openStore();
+      await syncVoiceUnits(store, new Date(AT));
+      store.close();
+    };
+    const truth = await loadTruth();
+    const built = async () => ({
+      arrival: (await readRecentVoice(DAY, truth)).built.map((b) => b.unit.id),
+      gathered: (
+        await gather({ from: DAY, to: DAY }, { resolve: () => null, truth })
+      ).built.map((b) => b.unit.id),
+    });
+    await sync();
+    await reindex();
+    expect(await built()).toEqual({ arrival: [id], gathered: [id] });
+
+    const ask = { refs: [id], said: "that talk goes" };
+    const preview = await deleteFromMemoryAndTodoItems(
+      ask,
+      deletionThreadReads
+    );
+    await deleteFromMemoryAndTodoItems(
+      { ...ask, confirm: "reaches" in preview ? preview.confirm : "" },
+      deletionThreadReads
+    );
+    expect(await built()).toEqual({ arrival: [], gathered: [] });
+    await sync();
+    expect(readUnitDays([DAY])).toEqual([]);
+    expect(readRawUnitDays([DAY]).map((u) => u.id)).toEqual([id]);
+  } finally {
+    server.close();
     rmSync(CORRECTIONS, { force: true });
     setSettings({ sources: before });
   }
