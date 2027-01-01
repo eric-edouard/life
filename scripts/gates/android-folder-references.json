@@ -251,7 +251,9 @@
   "share": ["files", "pairing", "thread"],
   "shell": [
     "answers",
+    "cards",
     "connector",
+    "matters",
     "messaging",
     "onboarding",
     "pairing",
