@@ -1,4 +1,4 @@
-# TestFlight measures chat speed again [IMPLEMENTING]
+# TestFlight measures chat speed again [DONE]
 
 Created: 2027-01-01
 Branch: t3/chat-speed-check-measures
@@ -41,3 +41,11 @@ Budget: the command has its own 48 min and runs before the archive, so TestFligh
 - Tests with made-up commands: exit 0 with the commit's archive passes and never starts the local gate; 65 rejects with its reason; 75, a crash, no archive and another commit's stamp are "could not check"; unset, empty and uncommitted use the local gate; the value is found in the main checkout's `.env` from a worktree; `--launch-checked` with another commit or a changed tree still runs the local gate; only the speed line is relayed from noisy output.
 - Live: the real command route on this commit through the build queue gives an instruction count.
 - Not run: an upload or a full delivery.
+
+## Outcome
+
+PR #6908. The command route on commit `57f982a431`, through the build queue, passed in 13.9 min and printed `Heavy chat 1: 188883614732 instructions` (limit 332 billion). That is higher than the 95 and 118 billion measured earlier on the same account; the Mac was under heavy load, and why it varies is not proven.
+
+The first live run passed but printed no count: the owner's command ran its build through a terminal, which puts errors on stdout, where Life does not read. The command now sends that output to stderr, which also brings back the reason for a 65. `docs/releasing.md` says so.
+
+Not run: an upload or a full delivery.
