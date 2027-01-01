@@ -239,6 +239,30 @@ const isOnCaptcha = (
     );
   });
 
+/** Run in the page before a click is sent through it: a disabled control ignores that click, as it does a mouse's. */
+const IGNORE_DISABLED = `addEventListener("click", (e) => {
+  if (e.composedPath()[0].closest?.(":disabled")) { e.preventDefault(); e.stopImmediatePropagation(); }
+}, { capture: true, once: true })`;
+
+/** Makes the next click sent through the page count as a mouse's: its new tab opens, and a disabled control ignores it. */
+const readyForSentClick = async (
+  { send }: KeptBrowser,
+  page: Page
+): Promise<void> => {
+  const { sessionId } = z.object({ sessionId: z.string() }).parse(
+    await send("Target.attachToTarget", {
+      flatten: true,
+      targetId: page.pageId,
+    })
+  );
+  await send(
+    "Runtime.evaluate",
+    { expression: IGNORE_DISABLED, userGesture: true },
+    sessionId
+  );
+  await send("Target.detachFromTarget", { sessionId });
+};
+
 const act = async (
   { browser, isShopping, shown }: OpenBrowser,
   use: Exclude<
@@ -283,6 +307,7 @@ const act = async (
   if (use.kind === "click" && isShopping) {
     // Chrome silently drops real mouse clicks in a minimised window.
     // shortcut: a control that answers only to pointer events stays still, when a shop needs one.
+    await readyForSentClick(browser, page);
     await element.sendClickEvent();
   } else if (use.kind === "click") {
     await element.click();
