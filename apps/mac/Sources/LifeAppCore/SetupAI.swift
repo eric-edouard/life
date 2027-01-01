@@ -323,7 +323,7 @@ extension Setup {
         defer { deferringAI = false }
         deferAIWhy = nil
         // Record the first post-init destination before dispatching fresh init; ignored until started == true.
-        host.defaults.set(SetupStep.sources.rawValue, forKey: Self.keptStep)
+        host.defaults.set(SetupStep.computerScreen.rawValue, forKey: Self.keptStep)
         let result = await host.run(command)
         if result.code == 0 {
             aiDeferred = true
@@ -513,7 +513,7 @@ extension Setup {
         }
         if command.first == "init" {
             // Record the first post-init destination before dispatching fresh init; ignored until started == true.
-            host.defaults.set(SetupStep.sources.rawValue, forKey: Self.keptStep)
+            host.defaults.set(SetupStep.computerScreen.rawValue, forKey: Self.keptStep)
             host.defaults.removeObject(forKey: Self.aiDeferredInSetup)
         }
         let started: SetupHost.Ran = await host.run(command)

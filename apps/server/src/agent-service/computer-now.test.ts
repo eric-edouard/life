@@ -27,7 +27,7 @@ const Said = z.object({
         z.object({
           gives: z.string(),
           name: z.string(),
-          openStep: z.string(),
+          openStep: z.string().optional(),
           status: z.string(),
         })
       ),
@@ -183,6 +183,22 @@ describe("computer_now", () => {
     expect(said.permissionsOff).toMatchObject([
       { openStep: "permission:reminders", status: "unknown" },
       { openStep: "permission:screen_recording", status: "refused" },
+    ]);
+  });
+
+  it("names Messages automation without a step, and never calls it off while Messages may only be closed", async () => {
+    const automationAs = async (automation: "missing" | "refused") =>
+      (
+        await read(unlocked, undefined, true, {
+          readAccess: () =>
+            Promise.resolve({ statuses: { ...ALL_ON.statuses, automation } }),
+        })
+      ).permissionsOff;
+    const [refused] = await automationAs("refused");
+    expect(refused).toMatchObject({ status: "refused" });
+    expect(refused).not.toHaveProperty("openStep");
+    expect(await automationAs("missing")).toMatchObject([
+      { status: "unknown" },
     ]);
   });
 

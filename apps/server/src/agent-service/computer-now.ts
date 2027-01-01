@@ -48,8 +48,8 @@ const inTime = async <T>(read: () => Promise<T>): Promise<T | null> =>
   ]);
 
 /** The macOS permissions Life uses that are off; Photos and Contacts are never asked for (Full Disk Access covers them). Pure. */
-const permissionsOffOf = ({ statuses }: AccessStatuses) =>
-  FIXED_MAC_STEPS.flatMap(({ caption, id, label, permission }) => {
+const permissionsOffOf = ({ statuses }: AccessStatuses) => [
+  ...FIXED_MAC_STEPS.flatMap(({ caption, id, label, permission }) => {
     if (
       permission === undefined ||
       permission === "photos" ||
@@ -60,7 +60,19 @@ const permissionsOffOf = ({ statuses }: AccessStatuses) =>
     }
     const status = statuses[permission] ?? "unknown";
     return [{ gives: caption, name: label, openStep: id, status }];
-  });
+  }),
+  // No step opens it. macOS also says `missing` while Messages is closed, so only a refusal is known.
+  ...(statuses.automation === "done"
+    ? []
+    : [
+        {
+          allowAt: "System Settings, Privacy & Security, Automation",
+          gives: "React, reply, edit and unsend in Messages",
+          name: "Automation of Messages",
+          status: statuses.automation === "refused" ? "refused" : "unknown",
+        },
+      ]),
+];
 
 /** The computer's own features the owner can turn on, while they are off. Pure. */
 const featuresOffOf = (

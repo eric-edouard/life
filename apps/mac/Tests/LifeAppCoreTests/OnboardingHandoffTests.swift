@@ -7,7 +7,7 @@ import Wire
 @testable import LifeAppCore
 
 /// Focused regressions for plan/2026-12-29-onboarding-handoff.md (including revision 3) using the full
-/// desktop-first catalog (`computer -> permissions -> ai -> sources -> messaging -> far -> backup -> pair`).
+/// desktop-first catalog (`FIRST_RUN_PAGES`).
 @MainActor @Suite struct OnboardingHandoffTests {
     private static let handoffFirstRunPages = [
         "computer", "permissions", "ai", "computer_screen", "sources", "messaging", "far", "backup", "pair", "unlock",
@@ -106,10 +106,10 @@ import Wire
     }
 
     @Test(
-        "handoff-init-cursor: pre-init cursor ignored on failure, enters sources on deferred AI, returns to AI on interrupted sign-in"
+        "handoff-init-cursor: pre-init cursor ignored on failure, enters Screen on deferred AI, returns to AI on interrupted sign-in"
     )
     func preInitCursorAcrossTermination() async throws {
-        // 1. Failed fresh init: keptStep was pre-recorded as "sources", ignored until started == true.
+        // 1. Failed fresh init: keptStep was pre-recorded as "computer_screen", ignored until started == true.
         let failed = try Replay(started: false, paired: false)
         defer { failed.supervisor.stop() }
         failed.info = try Self.handoffInfo(started: false, paired: false)
@@ -120,10 +120,10 @@ import Wire
         setupFail.name = "Ada"
         setupFail.confirmYou()
         await setupFail.startWithoutAI()
-        #expect(failed.defaults.string(forKey: Setup.keptStep) == "sources")
+        #expect(failed.defaults.string(forKey: Setup.keptStep) == "computer_screen")
         #expect(setupFail.step == .ai)
 
-        // Relaunch while still started == false ignores post-init "sources" cursor and resumes at .ai.
+        // Relaunch while still started == false ignores that post-init cursor and resumes at .ai.
         let relaunchedFail = failed.setup()
         defer { relaunchedFail.pause() }
         await relaunchedFail.refresh()

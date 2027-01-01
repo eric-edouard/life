@@ -816,6 +816,8 @@ func replayEverySetupPage() async throws {
     #expect(setup.step == .ai)
     await setup.pick(.claude)
     #expect(setup.aiAnswer == "Continue")
+    // Closed right here, it reopens at the page after the AI.
+    #expect(replay.defaults.string(forKey: Setup.keptStep) == "computer_screen")
     setup.advance()
     #expect(setup.step == .computerScreen)
     setup.advance()
