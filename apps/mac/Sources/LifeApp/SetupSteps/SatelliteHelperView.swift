@@ -403,13 +403,13 @@ struct SatelliteHelperView: View {
         errorText = nil
         notice = nil
         let raw = NSPasteboard.general.string(forType: .string) ?? ""
-        do {
-            let parsed = try SatellitePairKey.parse(raw)
+        switch SatellitePairKey.parseResult(raw) {
+        case .success(let parsed):
             connectPhotos = true
             connectScreen = true
             connectFiles = false
             pendingKey = parsed
-        } catch {
+        case .failure:
             errorText = "There’s no key to paste yet. Click Copy key on your main Mac first."
         }
     }
@@ -417,7 +417,7 @@ struct SatelliteHelperView: View {
     private func pollStatus() async {
         while !Task.isCancelled {
             await refreshStatus()
-            do { try await Task.sleep(for: Self.pollInterval) } catch { break }
+            guard await Setup.wait(Self.pollInterval) else { break }
         }
     }
 

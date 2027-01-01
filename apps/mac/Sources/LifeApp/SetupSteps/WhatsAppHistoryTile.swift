@@ -89,7 +89,7 @@ struct WhatsAppHistoryTile: View {
             busy = false
             guard next?.phase == .copying else { return }
             start = false
-            do { try await Task.sleep(for: .seconds(4)) } catch { return }
+            guard await Setup.wait(Setup.PollInterval.whatsAppHistory) else { return }
         } while !Task.isCancelled
     }
 
