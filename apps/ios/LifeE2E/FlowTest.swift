@@ -21,6 +21,7 @@ class FlowTest: XCTestCase {
         "MS19DraftSuggestionsOnChatTests", "MS21TranslatedDraftSendsStillTests",
         "MS23DraftSendsStillInALongChatTests", "MS23OwnMessageTakesTheDraftsPlaceTests", "NP1SwipeBackTests",
         "PH1PhoneHeaderTests",
+        "SB1SentBubbleRisesTests",
         "SF1SpeaksFirstTests",
     ]
     private func watchPause() { if Self.isWatched { Thread.sleep(forTimeInterval: 1.5) } }
