@@ -88,6 +88,7 @@ const Failures = z
     "archive_failed",
     "memory_failed",
     "bridge_failed",
+    "linking_code_stalled",
     "chat_sync_failed",
     "translation_failed",
     "watch_failed",
@@ -150,6 +151,8 @@ const runFailureOf = (step: unknown): z.infer<typeof Failures> => {
       return "backfill_failed";
     case "bridges":
       return "bridge_failed";
+    case "bridge.linking-code":
+      return "linking_code_stalled";
     case "archive":
       return "archive_failed";
     case "watch":
