@@ -417,7 +417,8 @@ restart schedule still own process recovery.
 
 A network can change how it links, and the pinned bridge (`ref` in `NETWORKS`) then fails until it is raised. Life logs a
 `run.error` of step `bridge.linking-code`, with the bridge's version, when the app took the linking code and never linked.
-Where Share error reports is on, the developer gets its category alone (`bridge_failed`).
+Where Share error reports is on, the developer gets its category alone (`linking_code_stalled`), beside the
+release, which tells the pinned bridge.
 
 ## Backups and exports
 

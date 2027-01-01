@@ -870,6 +870,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   A computer update that failed, rolled back or needs help, and a data migration that failed, are fixed categories of
   their own, with no path or data. An update that failed or rolled back adds one fixed word for why (`updateCause`: for
   example `still_running`, `disk_space` or `signature`, and `other` for anything else), never an error's text.
+  A messaging app that took a linking code and never linked is a fixed category of its own (`linking_code_stalled`;
+  only WhatsApp reports it today, so it tells that WhatsApp was being linked), with no number, code or log line.
   Under Share error reports, fixed AI failure categories distinguish Codex, Claude or other, a
   confirmed plan limit, a limit of unknown kind, other provider errors, failed backup
   attempts, sign-ins and updates, and fixed pre-prompt Ask Life refusal reasons (`ask_refused_*`:

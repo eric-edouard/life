@@ -34,6 +34,7 @@ describe("developer reporting", (): void => {
       ["archive.whatsapp", "archive_failed"],
       ["memory.day.today", "memory_failed"],
       ["bridge.run", "bridge_failed"],
+      ["bridge.linking-code", "linking_code_stalled"],
       ["chat-sync.join", "chat_sync_failed"],
       ["watch.translations.chat", "translation_failed"],
       ["watch.today", "watch_failed"],
