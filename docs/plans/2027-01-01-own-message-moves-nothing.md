@@ -78,3 +78,7 @@ Not changed: what is sent, withdrawn, stored, or read; the words of the settled 
   ends; later messages take from the room. Left as is: a person's page where only one of two networks' drafts is replaced, and
   a draft known only from a matter's read, close as before.
 - Not this change: a draft sent from Life's thread itself also folds its card in view.
+- Found on the way: a chat opened on the few messages it holds, then read whole, kept its "oldest drawn" at one of those
+  few, so every message that landed took one off the top and the chat hopped by its height (38 pt). It is held again as
+  older messages come in.
+- After, same flow: 0 pt for everything on screen in the long chat, from his tap to past his message landing (6.2 s).
