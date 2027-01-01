@@ -1,5 +1,6 @@
 import CoreGraphics
 import FieldDictation
+import Foundation
 import LifeThreadState
 import Observation
 
@@ -22,8 +23,15 @@ import Observation
     let page = FieldDictationRun()
     var held: Held?
     var ending: Ending?
-    /// The room the page in front keeps at its bottom (`toastsUnderHeader`), its last while none says.
-    var bottomRoom: CGFloat = 0
+    /// The room the page in front keeps at its bottom (`dictationBarOverFoot`), its last while none says.
+    private(set) var bottomRoom: CGFloat = 0
+    /// What each page in front says: of two side by side, or one in another, the most counts.
+    @ObservationIgnored private var rooms: [UUID: CGFloat] = [:]
+
+    func keep(_ room: CGFloat?, for page: UUID) {
+        rooms[page] = room
+        if let most = rooms.values.max(), most != bottomRoom { bottomRoom = most }
+    }
 
     /// A dictation said in the thread records, or its words are being written.
     var isThreadRunning: Bool {

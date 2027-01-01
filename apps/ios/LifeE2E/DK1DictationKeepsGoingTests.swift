@@ -60,6 +60,26 @@ import XCTest
         vanishes(text("In Life’s chat"), "the bar")
     }
 
+    /// Regression: the chat he had left open was not heard, and the bar stood on its composer.
+    internal func testTheBarStandsOverAChatLeftOpen() {
+        launch("U1")
+        tap(AID.messagingTab)
+        tap(AID.chatRow)
+        let composer = app.textFields.matching(identifier: AID.chatComposer).firstMatch
+        appears(composer, "the chat's composer")
+        for _ in 1...2 {
+            tap(AID.lifeTab)
+            tapAtRest(dictate)
+            appears(stop, "stop key")
+            tap(AID.messagingTab)
+            appears(bar, "the bar")
+            comesToRest(bar)
+            XCTAssertLessThanOrEqual(bar.frame.maxY, composer.frame.minY, "over the composer")
+            tapAtRest(stop)
+            vanishes(text("In Life’s chat"), "the bar")
+        }
+    }
+
     internal func testSentFromAnotherPageWithoutLeavingIt() {
         dictating("U1")
         tap(AID.messagingTab)
