@@ -557,7 +557,7 @@ internal fun FadedDraft(isFaded: Boolean, content: @Composable () -> Unit) {
 }
 
 /** What a draft's row says in place of its buttons. */
-internal sealed interface DraftAside {
+sealed interface DraftAside {
     val words: String
 
     data object RemovedByYours : DraftAside { override val words = "Sending yours removes this draft" }
