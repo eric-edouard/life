@@ -265,6 +265,7 @@ describe("developer reporting", (): void => {
       computer: "unreachable",
       languages: "en",
       missing: "fr",
+      model: "speech:15",
       outcome: "failed",
       platform: "ios",
       phoneBuild: "20261231.1700",
@@ -280,6 +281,7 @@ describe("developer reporting", (): void => {
     for (const hostile of [
       { ...report, languages: "bonjour ana" },
       { ...report, missing: "fr-FR" },
+      { ...report, model: "speech: no model for Ana" },
       { ...report, phone: "said hello" },
       { ...report, text: "words" },
     ]) {

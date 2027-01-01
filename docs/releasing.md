@@ -559,6 +559,9 @@ Once the owner approved a public minor release tag (its `release.yml` run's `pre
 
 The worker verifies the tag (not superseded by a newer published release that ships mobile), audit and production commit, archives a clean detached checkout in the release lane, and uploads to the internal Pilots group (then the external hop below). The Mac must be awake with signing and App Store Connect access. The worker shares a lock and receipt with manual delivery in the Git common directory under `life-release/`. It records the build number before uploading. After the upload it checks Apple itself until the build is valid and links it to Pilots with its notes. On interruption it checks that build with Apple before any further action. If Apple finished processing after the upload command timed out, the worker verifies the internal group again and links the existing valid build without uploading another copy. A valid build linked to Pilots confirms delivery. A final failure sends its own alert even after an earlier processing notice. Check `tools/promote.sh status` for the receipt. An unresolved upload or missing group needs investigation before retrying. Delivery failures and confirmed automatic uploads notify the owner. Desktop publication and promotion can proceed independently.
 
+Before archiving, a first French dictation must bring words on Apple's real engine, with no speech model yet and no computer
+(`scripts/release/first-dictation-check.ts`): none stops the delivery, a Mac that can't check leaves it queued.
+
 The archive is unsigned, so it needs no Xcode account; the export signs it for the App Store with the App Store Connect
 key `asc` uses, after the pinned tree's own entitlements went on ad hoc (`scripts/release/testflight-ipa.ts`).
 

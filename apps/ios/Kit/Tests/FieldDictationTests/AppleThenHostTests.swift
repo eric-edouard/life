@@ -156,7 +156,7 @@ internal struct AppleThenHostTests {
     @Test
     internal func whenBothFailTheComputersReasonIsSaidAndTheRecordingKept() async {
         #expect(await problem { throw URLError(.cannotConnectToHost) } == .notReached(Self.voice))
-        #expect(await problem(Self.never) == .notReached(Self.voice))
+        #expect(await problem(Self.never) == .hostNotReady(Self.voice), "a slow computer is not one out of reach")
         let refused: Dictation.Problem = await problem {
             throw ServerClient.ClientError.server(
                 status: 502, code: "transcription_failed", message: "some of its words are missing")
@@ -254,7 +254,9 @@ internal struct AppleThenHostTests {
     private func phone(
         _ now: Result<Heard, AppleDictationError>, late: Heard?, missing: [String] = ["fr"]
     ) -> AppleThenHost.Phone {
-        .init(hearOnceReady: { _, _, _ in late }, prepare: { missing }, hear: { _ in try now.get() })
+        .init(
+            hearOnceReady: { _, _, _ in late }, prepare: { missing }, whyMissing: { "speech:15" },
+            hear: { _ in try now.get() })
     }
 
     /// A French dictation on a phone still fetching its speech model, its computer out of reach.
@@ -281,9 +283,11 @@ internal struct AppleThenHostTests {
         let away: AppleThenHost = .init(
             host: Computer().host { throw URLError(.cannotConnectToHost) },
             phone: phone(.success(Self.strong), late: nil))
-        let unreached = await #expect(throws: AppleThenHost.HostFailure.self) { try await away.words(Self.voice) }
-        #expect(Dictation.Problem.forFailure(unreached!, audio: Self.voice) == .notReached(Self.voice))
+        // The line says what the phone lacks, not that its stand-in was away.
+        let unreached = await #expect(throws: AppleDictationError.self) { try await away.words(Self.voice) }
+        #expect(Dictation.Problem.forFailure(unreached!, audio: Self.voice) == .localUnavailable(Self.voice))
         #expect(await away.trace.computer == .unreachable)
+        #expect(await away.trace.model == "speech:15")
     }
 
     /// A phone missing one of his languages sends the recording from its first look, never waiting for a doubtful one.

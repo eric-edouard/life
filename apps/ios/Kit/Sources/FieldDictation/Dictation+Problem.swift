@@ -16,7 +16,7 @@ extension Dictation {
         case busy
         /// His computer refused or failed: its own reason for the record, the recording kept (`AppleThenHost`).
         case hostFailed(reason: String, audio: Data)
-        /// His computer answered that its speech service is starting or busy.
+        /// His computer answered that its speech service is starting or busy, or gave no answer in time.
         case hostNotReady(Data)
         /// His computer has no speech service at all.
         case hostOff(Data)
@@ -116,6 +116,7 @@ extension Dictation {
         /// The host's own refusal, or a host never reached.
         private static func forHostFailure(_ error: any Error, audio: Data) -> Self {
             switch error {
+            case is AppleThenHost.OutOfTime: return .hostNotReady(audio)
             case ServerClient.ClientError.server(status: 503, code: "identity_busy", message: _):
                 return .hostNotReady(audio)
             case ServerClient.ClientError.server(status: 503, code: "transcription_off", message: _):

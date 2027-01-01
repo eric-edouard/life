@@ -178,7 +178,11 @@ import os
             // own: a dictation that ends never stops the download.
             for recognizer in missing where await !isDownloading(recognizer) && Self.mayAsk(for: recognizer) {
                 Task {
-                    do { try await install(recognizer) } catch {
+                    do {
+                        try await install(recognizer)
+                        Self.lastFailure.withLock { $0 = nil }
+                    } catch {
+                        Self.lastFailure.withLock { $0 = Self.code(of: error) }
                         Self.log.notice("speech model not here yet: \(String(describing: error), privacy: .public)")
                     }
                 }
@@ -189,6 +193,24 @@ import os
         /// When each model was last asked for. Out of reach the request fails at once, and a wait looks every second.
         private static let askedAt: OSAllocatedUnfairLock<[AppleSpeechDictation.Recognizer: ContinuousClock.Instant]> =
             .init(initialState: [:])
+
+        private static let lastFailure: OSAllocatedUnfairLock<String?> = .init(initialState: nil)
+
+        internal var whyMissing: String? { Self.lastFailure.withLock { $0 } }
+
+        /// An error's family and number alone, never its text: a closed code that may leave in a report.
+        internal static func code(of error: any Error) -> String {
+            let error = error as NSError
+            let family: String =
+                switch error.domain {
+                case SFSpeechError.errorDomain: "speech"
+                case NSURLErrorDomain: "url"
+                case NSCocoaErrorDomain: "cocoa"
+                case NSPOSIXErrorDomain: "posix"
+                default: "other"
+                }
+            return "\(family):\(error.code)"
+        }
 
         private static func mayAsk(for recognizer: AppleSpeechDictation.Recognizer) -> Bool {
             askedAt.withLock { asked in
@@ -219,15 +241,11 @@ import os
 
         /// Downloads Apple's model file for one language; no user audio leaves the device.
         private func install(_ recognizer: AppleSpeechDictation.Recognizer) async throws {
-            do {
-                guard
-                    let request: AssetInstallationRequest = try await AssetInventory.assetInstallationRequest(
-                        supporting: [Self.module(recognizer).raw])
-                else { return }
-                try await request.downloadAndInstall()
-            } catch {
-                throw Self.mapError(error, defaultTo: .modelUnavailable)
-            }
+            guard
+                let request: AssetInstallationRequest = try await AssetInventory.assetInstallationRequest(
+                    supporting: [Self.module(recognizer).raw])
+            else { return }
+            try await request.downloadAndInstall()
         }
 
         internal func hear(

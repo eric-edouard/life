@@ -48,6 +48,8 @@ import Foundation
 
         internal protocol Backend: Sendable {
             var isSpeechTranscriberAvailable: Bool { get }
+            /// Why the last fetch of a model failed, nil when none did (`AppleThenHost.Trace.model`).
+            var whyMissing: String? { get }
             func speechTranscriberLocale(equivalentTo locale: Locale) async -> Locale?
             func dictationTranscriberLocale(equivalentTo locale: Locale) async -> Locale?
             func hasAnyDictationLocale() async -> Bool
@@ -88,6 +90,7 @@ import Foundation
             locale.language.languageCode?.identifier ?? locale.identifier
         }
 
+        internal var whyMissing: String? { backend.whyMissing }
         private let backend: any Backend
         private let checkEvery: Duration
 

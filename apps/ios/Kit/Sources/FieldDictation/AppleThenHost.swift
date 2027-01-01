@@ -71,14 +71,19 @@ public actor AppleThenHost {
         internal let hearOnceReady: @Sendable (Data, [String], Duration) async throws -> AppleSpeechDictation.Heard?
         /// Has every model fetched, and gives the languages still missing one.
         public let prepare: @Sendable () async -> [String]
+        /// Why the last fetch of a model failed (`Trace.model`).
+        internal let whyMissing: @Sendable () -> String?
 
         internal init(
             hearOnceReady: @escaping @Sendable (Data, [String], Duration) async throws -> AppleSpeechDictation.Heard? =
                 { _, _, _ in nil },
             prepare: @escaping @Sendable () async -> [String] = { [] },
+            whyMissing: @escaping @Sendable () -> String? = { nil },
             hear: @escaping @Sendable (Data) async throws -> AppleSpeechDictation.Heard
         ) {
-            (self.hear, self.hearOnceReady, self.prepare) = (hear, hearOnceReady, prepare)
+            (self.hear, self.hearOnceReady, self.prepare, self.whyMissing) = (
+                hear, hearOnceReady, prepare, whyMissing
+            )
         }
 
         /// Apple's speech in the languages `locales` names at each hearing.
@@ -89,6 +94,7 @@ public actor AppleThenHost {
                         pcm16kMono: pcm, locales: await locales(), heardIn: heard, within: limit)
                 },
                 prepare: { await speech.prepare(locales: await locales()) },
+                whyMissing: { speech.whyMissing },
                 hear: { try await speech.hear(pcm16kMono: $0, locales: await locales()) })
         }
     }
@@ -109,6 +115,8 @@ public actor AppleThenHost {
         public var languages: [String] = []
         /// Those whose speech model wasn't on the phone.
         public var missing: [String] = []
+        /// Why Apple last failed to bring one ("speech:15"): an error's family and number, nil when none failed.
+        public var model: String?
 
         public init() {
             // Nothing heard yet.
@@ -289,6 +297,7 @@ public actor AppleThenHost {
             }
         }
         try Task.checkCancellation()
+        if !trace.missing.isEmpty { trace.model = phone.whyMissing() }
         var failure = failure
         if doubtful?.doubt == .strong, kept?.text == doubtful?.text, !(hostError is NoWords), !trace.missing.isEmpty {
             // Likely the sound-alikes of a language whose model is still on its way: his recording is worth more.
@@ -301,6 +310,9 @@ public actor AppleThenHost {
             if let failure { throw failure }
             return .init(text: "")
         case is NoWords: return .init(text: "", isFromHost: true)
+        // The computer only stood in for the phone's missing model: that is what he waits for, and what the line says.
+        case _? where !trace.missing.isEmpty && [.timedOut, .unreachable, .notReady].contains(trace.computer):
+            throw AppleDictationError.modelUnavailable
         case let error?: throw HostFailure(error)
         }
     }
@@ -309,6 +321,7 @@ public actor AppleThenHost {
         Self.log.notice("dictation got no words from the computer: \(String(describing: error), privacy: .public)")
         switch error {
         case is NoWords: trace.computer = .noWords
+        case is OutOfTime: trace.computer = .timedOut
         case ServerClient.ClientError.notPaired: trace.computer = .notPaired
         case ServerClient.ClientError.server(let status, let code, _):
             trace.computer =
@@ -324,7 +337,10 @@ public actor AppleThenHost {
 
     private struct NoWords: Error {}
 
-    /// The host's answer, or `URLError(.timedOut)` past `wait` (the host's call is cancelled).
+    /// His computer was still at it, or asleep, when the wait ended: nothing says it is out of reach.
+    internal struct OutOfTime: Error {}
+
+    /// The host's answer, or `OutOfTime` past `wait` (the host's call is cancelled).
     private func answer(_ host: Host, _ pcm: Data, within wait: Duration) async throws -> Dictation.Written {
         try Task.checkCancellation()
         return try await withThrowingTaskGroup(of: Dictation.Written.self) { group in
@@ -335,10 +351,10 @@ public actor AppleThenHost {
             }
             group.addTask {
                 try await Task.sleep(for: wait)
-                throw URLError(.timedOut)
+                throw OutOfTime()
             }
             defer { group.cancelAll() }
-            guard let first = try await group.next() else { throw URLError(.timedOut) }
+            guard let first = try await group.next() else { throw OutOfTime() }
             return first
         }
     }

@@ -16,6 +16,7 @@ internal struct AppleSpeechDictationTests {
     }
 
     internal final class StubBackend: AppleSpeechDictation.Backend {
+        internal let whyMissing: String? = nil
         private let state: Mutex<StubState>
 
         internal var asked: [[AppleSpeechDictation.Recognizer]] { state.withLock(\.asked) }

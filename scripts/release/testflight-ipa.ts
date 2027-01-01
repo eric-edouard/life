@@ -10,6 +10,7 @@ import { exec } from "@life/server/src/core/proc";
 import { z } from "zod";
 
 import { parseScriptArgs, timedStep } from "../shared/script-cli";
+import { verifyFirstDictation } from "./first-dictation-check";
 import { otaTargetsOf } from "./install-phone-ota";
 import { archivePhone } from "./phone-archive";
 import {
@@ -110,6 +111,9 @@ const run = async (
   );
   if (action === "archive") {
     const archivePath = join(out, "Life.xcarchive");
+    await timedStep("first dictation check", () =>
+      verifyFirstDictation(source)
+    );
     await archivePhone({
       archivePath,
       build,

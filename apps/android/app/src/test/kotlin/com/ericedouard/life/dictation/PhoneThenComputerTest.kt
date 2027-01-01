@@ -56,7 +56,7 @@ class PhoneThenComputerTest {
     @Test fun aMissingModelIsFetchedAndTheRecordingKept() = runBlocking {
         val speech = phone("fr-FR" to PhoneHearing.ModelMissing)
         assertEquals(Dictation.Problem.LocalUnavailable(pcm), problem(speech, null))
-        assertEquals(Dictation.Problem.NotReached(pcm), problem(speech, away))
+        assertEquals("the line says what the phone lacks", Dictation.Problem.LocalUnavailable(pcm), problem(speech, away))
         assertEquals(listOf("fr-FR", "fr-FR"), fetched)
         assertEquals(DictationTrace("model_missing", "unreachable", emptyList(), listOf("fr")), speech.trace)
         val said = Dictation.Written("Bonjour", isFromHost = true)
@@ -68,7 +68,7 @@ class PhoneThenComputerTest {
             "en-US" to PhoneHearing.Words("bone jaw", isUnsure = true, confidence = confidence),
             "fr-FR" to PhoneHearing.ModelMissing,
         )
-        assertEquals(Dictation.Problem.NotReached(pcm), problem(heard(0.3f), away))
+        assertEquals(Dictation.Problem.LocalUnavailable(pcm), problem(heard(0.3f), away))
         assertEquals(Dictation.Problem.LocalUnavailable(pcm), problem(heard(0.3f), null))
         // A recognizer that gives no confidence proves nothing: its words land, marked.
         assertEquals(Dictation.Written("bone jaw", isUnsure = true), heard(null).words(pcm, away))
@@ -80,7 +80,8 @@ class PhoneThenComputerTest {
         assertEquals(Dictation.Problem.HostNotReady(pcm), problem(speech, refused("identity_busy")))
         assertEquals("not_ready", speech.trace.computer)
         assertEquals(Dictation.Problem.HostOff(pcm), problem(speech, refused("transcription_off")))
-        assertEquals(Dictation.Problem.NotReached(pcm), problem(speech) { awaitCancellation() })
+        assertEquals(Dictation.Problem.NotReached(pcm), problem(speech, away))
+        assertEquals("a slow computer is not one out of reach", Dictation.Problem.HostNotReady(pcm), problem(speech) { awaitCancellation() })
         assertEquals("timed_out", speech.trace.computer)
         assertEquals("", speech.words(pcm) { Dictation.Written(" ") }.text)
     }
@@ -169,16 +170,24 @@ class PhoneThenComputerTest {
 
     @Test fun heldReportsWaitForTheComputerAndGoWithConsent() = runBlocking {
         var kept: String? = null
-        val held = HeldReports({ kept }, { kept = it })
+        var now = 0L
+        val held = HeldReports({ kept }, { now }) { kept = it }
         held.add((1..25).map { "r$it" })
         val sent = mutableListOf<String>()
         held.send({ if (it == "r8") null else 204.also { _ -> sent += it } }, { true })
         assertEquals(listOf("r6", "r7"), sent)
         sent.clear()
-        // Refused by an older computer: dropped, never sent for ever.
+        held.clear()
+        // Refused by an older computer: kept for its update, offered hourly, dropped after a week.
+        held.add(listOf("""{"at":0}"""))
+        held.send({ 400 }, { true })
+        held.send({ error("too soon") }, { true })
+        now = 3_600_000L
         held.send({ sent += it; 400 }, { true })
-        assertEquals((8..25).map { "r$it" }, sent)
-        assertTrue(kept == null)
+        assertEquals(listOf("""{"at":0}"""), sent)
+        now = 8 * 86_400_000L
+        held.send({ 400 }, { true })
+        assertNull(kept)
         held.add(listOf("late"))
         held.send({ error("never sent") }, { false })
         assertNull(kept)
