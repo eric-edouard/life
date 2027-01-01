@@ -21,7 +21,7 @@
     "Settings",
     "Toasts"
   ],
-  "Dictation": ["Connector", "Sync"],
+  "Dictation": ["Connector", "Field", "Sync"],
   "E2E": ["Connector", "Playback"],
   "Export": ["Root"],
   "Field": [
