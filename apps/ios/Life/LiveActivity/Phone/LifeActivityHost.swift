@@ -84,7 +84,7 @@ final class LifeActivityHost {
         // one it just started may be what woke the app. A dictation died with the run that recorded it.
         for running in Activity<LifeActivityAttributes>.activities
         where running.activityState == .stale || (running.content.staleDate.map { $0 < .now } ?? false)
-            || running.content.state.value.isRecording
+            || running.content.state.value.isDictation
         {
             endNow(running.id)
         }

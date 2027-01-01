@@ -73,9 +73,9 @@ public struct LifeActivityState: Codable, Hashable, Sendable, Identifiable {
         (self.agents, self.agentCount, self.agentsLead) = (agents, agentCount ?? agents.count, agentsLead)
     }
 
-    /// It leads with a dictation still recording.
-    public var isRecording: Bool {
-        if case .dictating(.recording) = lead { true } else { false }
+    /// It leads with a dictation, recording or stopped: only the run of the app that recorded it can move it on.
+    public var isDictation: Bool {
+        if case .dictating = lead { true } else { false }
     }
 
     /// How long a state only the phone knows holds with the app asleep.

@@ -40,7 +40,7 @@ class DictationService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            onStopRequested?.invoke()
+            onStopRequested?.invoke() ?: stopSelf()
             return START_NOT_STICKY
         }
         val sinceMs = intent?.getLongExtra(SINCE, 0L)?.takeIf { it > 0 }
