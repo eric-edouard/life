@@ -569,8 +569,8 @@ export function createSetupActions(rawCtx) {
       return "Life couldn’t read your setup choices. Choose a provider again.";
     }
     if (args[0] === "init") {
-      // Only a sign-in still in progress should resume at AI. Both success and Later advance to Apps.
-      if (!(await saveCursor(defer ? "sources" : "ai"))) {
+      // Only a sign-in still in progress should resume at AI. Both success and Later go on to the page after it.
+      if (!(await saveCursor(defer ? "computer_screen" : "ai"))) {
         return "Life couldn’t save your place. Check that you can save files and try again.";
       }
     }

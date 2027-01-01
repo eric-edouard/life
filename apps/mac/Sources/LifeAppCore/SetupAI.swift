@@ -135,13 +135,13 @@ extension Setup {
             && (flows["ai"]?.failed == true || (flows["ai"] == nil && !isDeliberatelyDeferredAI))
     }
 
-    /// Deliberately defers AI setup after `init` already succeeded, advancing to sources without repeating `init`.
+    /// Deliberately defers AI setup after `init` already succeeded, going on without repeating `init`.
     public func deferAISetup() {
         guard canDeferAISetup else { return }
         aiDeferred = true
         host.defaults.set(true, forKey: Self.aiDeferredInSetup)
         if explicit == nil && !inSourceFlow {
-            keep(.sources)
+            keep(.computerScreen)
         } else {
             advance()
         }

@@ -202,7 +202,10 @@ func helperReadFailures() throws {
     }
     let info = try HelperRead.decode(Info.self, from: fixture("life_app"))
     #expect(
-        info.setup.firstRunPages == ["computer", "permissions", "ai", "sources", "messaging", "far", "backup", "pair"])
+        info.setup.firstRunPages == [
+            "computer", "permissions", "ai", "computer_screen", "sources", "messaging", "far", "backup", "pair",
+            "unlock",
+        ])
     #expect(info.setup.outsidePages.count == 14)
     #expect(info.setup.teachVoice?.notices["not_set_up"]?.button == "Set up voice")
     #expect(info.setup.moveStages?.leave.last == "Parking this computer")

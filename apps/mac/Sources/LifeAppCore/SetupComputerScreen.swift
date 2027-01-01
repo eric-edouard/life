@@ -89,10 +89,9 @@ extension Setup {
         screenSource == "satellite" ? [.phone] : ScreenUse.allCases
     }
 
-    /// Whether any enabled screen use is missing its required OS permission on this Mac.
-    var hasMissingScreenPermission: Bool {
-        guard !screenAccess.isEmpty else { return false }
-        return localScreenUses.contains { isOn($0) && !$0.parts.allSatisfy(isAllowed) }
+    /// Whether every use this Mac can have is on and allowed by macOS: nothing left to ask.
+    var isEveryScreenUseReady: Bool {
+        localScreenUses.allSatisfy { isOn($0) && $0.parts.allSatisfy(isAllowed) }
     }
 
     public func enterScreen() async {

@@ -333,7 +333,7 @@ struct SetupReplayGateway: WebAddressGateway {
         defer { replay.supervisor.stop() }
         await replay.supervisor.refresh()
         // Started with FDA granted: access is answered, and with nothing connected there is no history to choose.
-        #expect(setup.live == [.computer, .ai, .sources, .messaging, .backup, .pair])
+        #expect(setup.live == [.computer, .ai, .computerScreen, .sources, .messaging, .backup, .pair])
         #expect(setup.step == .computer && !setup.canGoBack)
         setup.advance()
         #expect(setup.step == .ai && setup.canGoBack)
@@ -359,6 +359,31 @@ struct SetupReplayGateway: WebAddressGateway {
         #expect(setup.step == .address && setup.live.contains(.address))
         setup.pause()
         #expect(!setup.live.contains(.address) && !setup.live.contains(.power))
+    }
+
+    @Test("setup-pair-unlock: in first run a paired phone leads to Unlock, whose Not now ends setup connected")
+    func firstRunPairingLeadsToUnlock() async throws {
+        let replay = try Replay()
+        replay.defaults.set(SetupStep.pair.rawValue, forKey: Setup.keptStep)
+        replay.replies["pair --link"] = (0, "https://example.test/pair?code=ABC123\n", "")
+        let setup = replay.setup()
+        defer { replay.supervisor.stop(); setup.pause() }
+        await setup.refresh()
+        #expect(setup.step == .pair && !setup.live.contains(.unlock))
+        setup.enterPair()
+        try await eventually { setup.pairingCode == "ABC123" }
+        let fixture = URL(filePath: #filePath).deletingLastPathComponent()
+            .appending(path: "../../../../fixtures/wire/life/life_app.json").standardized
+        var object = try #require(
+            JSONSerialization.jsonObject(with: Data(contentsOf: fixture)) as? [String: Any])
+        object["started"] = true
+        object["phonePaired"] = true
+        object["unlockFromPhone"] = false
+        replay.info = try JSONDecoder().decode(Info.self, from: JSONSerialization.data(withJSONObject: object))
+        await setup.refresh()
+        #expect(setup.paired && setup.step == .unlock && setup.closingState == nil && !setup.canGoBack)
+        await setup.leaveUnlockOff()
+        #expect(setup.closingState == .connected)
     }
 
     @Test(
@@ -791,6 +816,8 @@ func replayEverySetupPage() async throws {
     #expect(setup.step == .ai)
     await setup.pick(.claude)
     #expect(setup.aiAnswer == "Continue")
+    setup.advance()
+    #expect(setup.step == .computerScreen)
     setup.advance()
     #expect(setup.step == .sources)
     setup.advance()
@@ -2358,5 +2385,5 @@ func freshSetupWithoutAI() async throws {
     #expect(calls.count == 1)
     let args = try #require(calls.first)
     #expect(args.contains("later") && args.contains("sample@example.test"))
-    #expect(setup.step == .sources && replay.streamed.isEmpty)
+    #expect(setup.step == .computerScreen && replay.streamed.isEmpty)
 }

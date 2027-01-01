@@ -26,7 +26,7 @@ extension Setup {
     }
 
     /// A fresh pairing link (`life pair --link`), its QR and the code inside it that an assistant asks him for,
-    /// gone after its 5 minutes: the QR carries voice's device token, so it never sits on an unattended screen.
+    /// gone after its 5 minutes or one use: the QR carries a phone's proof, so it never sits on an unattended screen.
     public func showCode() {
         codeShown?.cancel()
         loadingCode = true
@@ -66,7 +66,7 @@ extension Setup {
     }
 
     /// The phone paired while this step shows (never when he opened it with a phone already paired): confirms pairing
-    /// at once and ends setup.
+    /// at once, then first run asks for Unlock, which needs the phone, and setup ends.
     public func watchPhone() {
         guard pairEntered, step == .pair, !pairedAtEntry, !paired, supervisor.info?.phonePaired == true else {
             return
@@ -74,6 +74,10 @@ extension Setup {
         paired = true
         pairCheckNote = nil
         hideCode()
+        if explicit == nil, live.contains(.unlock) {
+            keep(.unlock)
+            return
+        }
         explicit = nil
         // His phone asks for the rest, his voice too: this window never asks for the same thing beside it.
         end(.connected)

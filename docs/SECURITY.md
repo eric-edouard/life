@@ -44,7 +44,9 @@ models. A zero retention policy limits storage after processing. Exceptions can 
 
 1. **Pairing.** Keep both the short code and the QR image private. The short code can authorize an
    [ordinary connector](../apps/server/src/host/connector/oauth.test.ts). Phone access also requires a short-lived
-   secret in the QR image. [`provePairing` and `spendPairing`](../apps/server/src/host/connector/oauth.ts)
+   secret in the QR image, which works once, for 5 minutes. Asked by the owner, an agent may show the owner a
+   picture of the QR code from the computer's screen in the owner's own thread, without opening it, so it reaches no model
+   provider; after one use or 5 minutes the kept picture opens nothing. [`provePairing` and `spendPairing`](../apps/server/src/host/connector/oauth.ts)
    check the proof and bind the phone's connection identities to a revocable grant.
 2. **Connection.** [The native link](../apps/server/src/host/connector/mac-link.ts) uses iroh to encrypt traffic
    end to end between the phone and computer. It can use a direct path or pass encrypted packets through

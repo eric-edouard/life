@@ -1,4 +1,4 @@
-# Permissions asked early, and known to agents [REVIEWING]
+# Permissions asked early, and known to agents [IMPLEMENTING]
 
 Created: 2027-01-01
 Updated: 2027-01-01
@@ -56,6 +56,15 @@ A prompt on the phone appears in the person's hand at first use, so nothing is l
 ### iPhone
 - Allowing notifications also asks for alarms, after Focus, as alarms ring through it.
 
+## Revision 2, after review (Gemini Helium, `reshape` on e47395fdb2)
+
+- **The pages would be skipped.** `isKnown` counts a screen use that is off as answered, and Unlock as always known. Screen is known only when each local use is on and allowed; Unlock when it is on or no phone is paired. Where setup stands comes from the saved first-run step, so a declined page needs no marker of its own. The separate splices of `computer_screen` go on both hosts; both pages join the steps that wait for Life to have started.
+- **Unlock is never reached.** `watchPhone` goes to Unlock when it is still off, and ends setup otherwise. Pair later still ends setup.
+- **The picture must not reach a model provider.** The agent shows the code without opening the picture or reading its text. On Windows with no private link the code also holds an activity proof, as short-lived. Goes in `docs/SECURITY.md`. The owner's ruling for showing it: "You can get me the QR code and show it to me here" (1 Jan 2027).
+- **Two reads that disagree.** `macSteps` says `done` for a permission no feature that is on needs. Opening one now answers with what macOS says, and `host-access.v3` names the difference.
+- **Kept:** the live read. `ACCESS_STATUSES` is only as fresh as its last reader, and the goal is the live state. It runs beside the lock's read, 81 ms, never past 1 s.
+- **Proof added:** both permissions that need a reopen, one after the other, walked through the real navigation, and the page gate's new order.
+
 ## Safeguards kept
 - Agents never enter passwords, mint codes or flip a macOS permission. Permission is not consent: each screen use and Unlock keep their own yes.
 
@@ -65,6 +74,6 @@ A prompt on the phone appears in the person's hand at first use, so nothing is l
 - Live: a fresh agent session asked the same way on a version with the change, and a clean test Mac taken through setup.
 
 ## Milestones
-- [ ] Agents · live permissions, prompt, help, docs
-- [ ] Setup · Mac, Windows, iPhone alarms, grid
+- [x] Agents · live permissions, prompt, help, docs
+- [x] Setup · Mac, Windows, iPhone alarms, grid
 - [ ] Proof · checks, review, landing, live session, clean install

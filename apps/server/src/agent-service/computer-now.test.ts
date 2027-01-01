@@ -5,6 +5,7 @@ import { z } from "zod";
 import { forgetCached } from "../core/cached";
 import { insideDataTagOf } from "../core/data-tag";
 import type { Integration } from "../host/integrations/integrations";
+import type { AccessStatuses } from "../memory/asks/access";
 import { readComputerNow } from "./computer-now";
 
 // What a full turn is told of the computer as it starts. Made-up connections.
@@ -18,9 +19,24 @@ const Said = z.object({
     z.string(),
     z.array(z.looseObject({ name: z.string() })),
   ]),
+  featuresOff: z.array(z.object({ name: z.string(), setting: z.string() })),
+  permissionsOff: z
+    .union([
+      z.string(),
+      z.array(
+        z.object({
+          gives: z.string(),
+          name: z.string(),
+          openStep: z.string(),
+          status: z.string(),
+        })
+      ),
+    ])
+    .optional(),
   screen: z.string(),
   unlock: z.string().optional(),
 });
+const unlocked = () => Promise.resolve(false);
 const never = () => Promise.withResolvers<never>().promise;
 
 const row = (
@@ -40,18 +56,41 @@ const row = (
   ...(why === undefined ? {} : { why }),
 });
 
+const ALL_ON: AccessStatuses = {
+  statuses: {
+    accessibility: "done",
+    automation: "done",
+    calendars: "done",
+    contacts: "missing",
+    full_disk_access: "done",
+    photos: "missing",
+    reminders: "done",
+    screen_recording: "done",
+  },
+};
+
 const read = async (
   isLocked: () => Promise<boolean | null>,
   readIntegrations: () => Promise<Integration[]> = () => Promise.resolve([]),
-  unlocksFromPhone = true
+  unlocksFromPhone = true,
+  more: Pick<
+    NonNullable<Parameters<typeof readComputerNow>[0]>,
+    "readAccess" | "readSettings"
+  > & { asksFullDiskAccess?: boolean } = {}
 ) =>
   Said.parse(
     JSON.parse(
       insideDataTagOf(
         (await readComputerNow({
           isOwn: true,
-          platform: { readIsLocked: isLocked, unlocksFromPhone },
+          platform: {
+            asksFullDiskAccess: more.asksFullDiskAccess ?? true,
+            readIsLocked: isLocked,
+            unlocksFromPhone,
+          },
+          readAccess: more.readAccess ?? (() => Promise.resolve(ALL_ON)),
           readIntegrations,
+          readSettings: more.readSettings ?? (() => ({})),
         })) ?? "null"
       )
     )
@@ -59,7 +98,6 @@ const read = async (
 
 /** The connections after their background read settled. */
 const settled = async (readIntegrations: () => Promise<Integration[]>) => {
-  const unlocked = () => Promise.resolve(false);
   expect((await read(unlocked, readIntegrations)).connectionsNotWorking).toBe(
     "not checked yet"
   );
@@ -88,10 +126,11 @@ describe("computer_now", () => {
 
   it("never holds a turn on a read that hangs", async () => {
     const started = performance.now();
-    const said = await read(never, never);
-    expect(performance.now() - started).toBeLessThan(2500);
+    const said = await read(never, never, true, { readAccess: never });
+    expect(performance.now() - started).toBeLessThan(1900);
     expect(said).toMatchObject({
       connectionsNotWorking: "not checked yet",
+      permissionsOff: "not checked",
       screen: "unknown",
     });
   });
@@ -130,6 +169,51 @@ describe("computer_now", () => {
       (await settled(() => Promise.reject(new Error("down"))))
         .connectionsNotWorking
     ).toBe("not checked yet");
+  });
+
+  it("names each permission that is off with the step that opens it, never those setup doesn't ask for", async () => {
+    expect((await read(unlocked)).permissionsOff).toStrictEqual([]);
+    const { reminders: _, ...withoutReminders } = ALL_ON.statuses;
+    const said = await read(unlocked, undefined, true, {
+      readAccess: () =>
+        Promise.resolve({
+          statuses: { ...withoutReminders, screen_recording: "refused" },
+        }),
+    });
+    expect(said.permissionsOff).toMatchObject([
+      { openStep: "permission:reminders", status: "unknown" },
+      { openStep: "permission:screen_recording", status: "refused" },
+    ]);
+  });
+
+  it("calls a failed permissions read not checked, and has none to name on Windows", async () => {
+    const readAccess = () => Promise.reject(new Error("no helper"));
+    expect(
+      (await read(unlocked, undefined, true, { readAccess })).permissionsOff
+    ).toBe("not checked");
+    expect(
+      await read(unlocked, undefined, false, {
+        asksFullDiskAccess: false,
+        readAccess,
+      })
+    ).not.toHaveProperty("permissionsOff");
+  });
+
+  it("names the computer's features while they are off, Unlock only where the computer has it", async () => {
+    const off = async (canUnlock: boolean, more: Parameters<typeof read>[3]) =>
+      (await read(unlocked, undefined, canUnlock, more)).featuresOff.map(
+        ({ setting }) => setting
+      );
+    expect(await off(true, {})).toStrictEqual([
+      "host.screenOnPhone",
+      "screen.remembersWords",
+      "host.unlockFromPhone",
+    ]);
+    expect(
+      await off(false, {
+        readSettings: () => ({ host: { screenOnPhone: true } }),
+      })
+    ).toStrictEqual(["screen.remembersWords"]);
   });
 
   it("says nothing on a second Life: that computer isn't its owner's", async () => {

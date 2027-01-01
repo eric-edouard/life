@@ -218,7 +218,9 @@ private actor Gateway {
     #expect(SetupStep.shown(reached: .ai, firstRun: firstRun, explicit: .ai, live: firstRun) == .ai)
     #expect(SetupStep.shown(reached: .computer, firstRun: firstRun, live: firstRun) == .computer)
     #expect(SetupStep.shown(reached: .ai, firstRun: firstRun, live: afterPermissions) == .ai)
-    #expect(SetupStep.shown(reached: .ai, firstRun: firstRun, live: afterPermissions.filter { $0 != .ai }) == .sources)
+    #expect(
+        SetupStep.shown(reached: .ai, firstRun: firstRun, live: afterPermissions.filter { $0 != .ai })
+            == .computerScreen)
     #expect(SetupStep.shown(reached: .backup, firstRun: firstRun, live: [.computer, .sources]) == .computer)
     #expect(SetupStep.shown(reached: .ai, firstRun: firstRun, live: []) == .pair)
     // An obsolete saved step outside `firstRun` (such as `.address` or `.power`) falls back cleanly.

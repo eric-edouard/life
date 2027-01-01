@@ -10,7 +10,7 @@ import Wire
 /// desktop-first catalog (`computer -> permissions -> ai -> sources -> messaging -> far -> backup -> pair`).
 @MainActor @Suite struct OnboardingHandoffTests {
     private static let handoffFirstRunPages = [
-        "computer", "permissions", "ai", "sources", "messaging", "far", "backup", "pair",
+        "computer", "permissions", "ai", "computer_screen", "sources", "messaging", "far", "backup", "pair", "unlock",
     ]
 
     private static func handoffInfo(
@@ -129,7 +129,7 @@ import Wire
         await relaunchedFail.refresh()
         #expect(relaunchedFail.step == .ai)
 
-        // 2. Deliberate AI deferral (init --engine later succeeded) enters sources, never Pair.
+        // 2. Deliberate AI deferral (init --engine later succeeded) enters Screen, never Pair.
         let deferred = try Replay(started: false, paired: false)
         defer { deferred.supervisor.stop() }
         deferred.info = try Self.handoffInfo(started: false, paired: false)
@@ -145,14 +145,14 @@ import Wire
         setupDefer.name = "Ada"
         setupDefer.confirmYou()
         await setupDefer.startWithoutAI()
-        #expect(setupDefer.step == .sources)
-        #expect(deferred.defaults.string(forKey: Setup.keptStep) == "sources")
+        #expect(setupDefer.step == .computerScreen)
+        #expect(deferred.defaults.string(forKey: Setup.keptStep) == "computer_screen")
 
-        // Relaunch after deliberate deferral resumes at sources (no Pair jump).
+        // Relaunch after deliberate deferral resumes at Screen (no Pair jump).
         let relaunchedDefer = deferred.setup()
         defer { relaunchedDefer.pause() }
         await relaunchedDefer.refresh()
-        #expect(relaunchedDefer.step == .sources)
+        #expect(relaunchedDefer.step == .computerScreen)
 
         // 3. Interrupted provider sign-in (started == true, aiDeferred != true, provider waitingOnUser)
         // returns to .ai instead of converting failure into deferral, and lets user defer without repeating init.
@@ -170,7 +170,7 @@ import Wire
         #expect(relaunchedInterrupted.canDeferAISetup)
 
         relaunchedInterrupted.deferAISetup()
-        #expect(relaunchedInterrupted.step == .sources)
+        #expect(relaunchedInterrupted.step == .computerScreen)
         #expect(!interrupted.ran.contains { $0.first == "init" })
     }
 

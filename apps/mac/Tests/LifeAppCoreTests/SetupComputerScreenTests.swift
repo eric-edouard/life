@@ -255,22 +255,41 @@ import Testing
         await mac.replay.supervisor.refresh()
         await setup.readSettings(refreshVoice: false)
         defer { mac.replay.supervisor.stop(); setup.pause() }
-        // Before screenAccess has been read, an already-set-up Mac treats computerScreen as known.
-        #expect(setup.screenAccess.isEmpty && !setup.live.contains(.computerScreen))
+        #expect(setup.screenAccess.isEmpty && setup.step != .computerScreen)
+        #expect(Setup.startPage(mac.replay.info, in: mac.replay.defaults) == nil)
     }
 
     @Test(
         "setup-screen-post-restore-missing-permissions: a restored Mac with enabled screen features missing OS permissions keeps computerScreen in live"
     )
     func postRestoreMissingPermissions() async throws {
-        let mac = try ScreenMac(started: true, settings: ["screen.remembersWords": true])
+        let mac = try ScreenMac(
+            started: true, settings: ["host.screenOnPhone": true, "screen.remembersWords": true])
+        mac.allow(.control)
         let setup = await opened(mac, step: nil)
         defer { mac.replay.supervisor.stop(); setup.pause() }
         #expect(setup.live.contains(.computerScreen))
-        #expect(setup.screenUses == [.find])
+        #expect(setup.screenUses == [.find, .phone])
 
         mac.allow(.screen)
         await setup.readScreenAccess()
         #expect(!setup.live.contains(.computerScreen))
+    }
+
+    @Test("setup-screen-first-run: after the AI both uses are asked for, and the last answer goes on to Sources")
+    func firstRun() async throws {
+        let mac = try ScreenMac()
+        for part in ScreenPart.allCases { mac.allow(part) }
+        mac.replay.info = try answer(started: true, paired: false, wanted: [], fullDiskAccess: true)
+        mac.replay.defaults.set(SetupStep.computerScreen.rawValue, forKey: Setup.keptStep)
+        mac.replay.defaults.set(true, forKey: Setup.aiDeferredInSetup)
+        let setup = await opened(mac, step: nil)
+        defer { mac.replay.supervisor.stop(); setup.pause() }
+        #expect(setup.step == .computerScreen && setup.screenUses == [.find, .phone])
+        await setup.leaveScreenOff()
+        #expect(setup.step == .computerScreen && setup.screenUse == .phone)
+        await setup.answerScreen()
+        #expect(mac.remembersWords == false && mac.screenOnPhone == true)
+        #expect(setup.step == .sources)
     }
 }

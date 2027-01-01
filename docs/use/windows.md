@@ -12,7 +12,7 @@ or 11 on an x64 PC and the link the person who gave you Life sent you.
    or switch it off before choosing AI. Your AI provider can read chats and related records to prepare drafts.
    Life sends a draft only after you approve. Choose **Set up later** to skip both. Memory and Ask Life wait for an AI account. Scan the code or choose **Pair later**.
    Your PC keeps its usual sleep settings. To change them later, open **Computer sleep** in Life.
-   Connect accounts and set up an encrypted backup after this. Open **More settings** and choose **Screen and remote control** for optional screen features.
+   Connect accounts and set up an encrypted backup after this. Setup also offers screen search and using this PC from your phone. Each has **Not now** and stays under **More settings**, **Screen and remote control**.
 
 Life starts every time you sign in. It carries its own git, Google command line, restic and voice server, so you install
 nothing else.

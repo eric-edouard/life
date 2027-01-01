@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 
 import { setupPageUrlOf } from "../../apps/server/src/host/platform/children";
 import { hostPlatformFor } from "../../apps/server/src/host/platform/host-platform";
+import { isSetupCursor } from "../../apps/server/src/host/windows/setup-cursor";
 import {
   FIRST_RUN_STEPS,
   MAC_ONLY,
@@ -53,15 +54,15 @@ test("setup-page-parity: the catalog's pages are exactly Swift's SetupStep cases
     "computer",
     "permissions",
     "ai",
+    "computer_screen",
     "sources",
     "messaging",
     "far",
     "backup",
     "pair",
+    "unlock",
   ]);
   for (const outsideOnly of [
-    "computer_screen",
-    "unlock",
     "langs",
     "address",
     "power",
@@ -72,7 +73,19 @@ test("setup-page-parity: the catalog's pages are exactly Swift's SetupStep cases
     expect(SETUP_CATALOG.outsidePages).toContain(outsideOnly);
   }
   expect(new Set(ALL_SETUP_PAGES).size).toBe(ALL_SETUP_PAGES.length);
-  for (const page of ["sources", "messaging", "backup"] as const) {
+  // A page added here that needs Life started must be one Windows' saved place accepts.
+  for (const page of firstRun.slice(firstRun.indexOf("ai") + 1)) {
+    if (!MAC_ONLY.has(page)) {
+      expect(isSetupCursor(page)).toBe(true);
+    }
+  }
+  for (const page of [
+    "computer_screen",
+    "sources",
+    "messaging",
+    "backup",
+    "unlock",
+  ] as const) {
     expect(SETUP_CATALOG.outsidePages).toContain(page);
   }
   expect(SETUP_CATALOG.outsidePages).not.toContain("far");
@@ -90,7 +103,9 @@ test("setup-page-parity: the catalog's pages are exactly Swift's SetupStep cases
 
 test("desktop first run shares the same decisions and leaves power out of identity", () => {
   expect(FIRST_RUN_STEPS).toEqual(
-    SETUP_CATALOG.firstRunPages.filter((id) => id !== "permissions")
+    SETUP_CATALOG.firstRunPages.filter(
+      (id) => id !== "permissions" && id !== "unlock"
+    )
   );
   const source = (path: string) =>
     readFileSync(new URL(`../../apps/${path}`, import.meta.url), "utf8");

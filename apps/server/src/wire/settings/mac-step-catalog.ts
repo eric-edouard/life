@@ -44,18 +44,18 @@ const FIRST_RUN_PAGES = [
   "computer",
   "permissions",
   "ai",
+  "computer_screen",
   "sources",
   "messaging",
   "far",
   "backup",
   "pair",
+  "unlock",
 ] as const;
 
 /** Every setup page id exactly once, including visits outside first run. */
 export const ALL_SETUP_PAGES = [
   ...FIRST_RUN_PAGES,
-  "computer_screen",
-  "unlock",
   "langs",
   "move",
   "address",

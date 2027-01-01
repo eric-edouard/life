@@ -96,11 +96,13 @@
       "computer",
       "permissions",
       "ai",
+      "computer_screen",
       "sources",
       "messaging",
       "far",
       "backup",
-      "pair"
+      "pair",
+      "unlock"
     ],
     "languages": [
       {

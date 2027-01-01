@@ -15,6 +15,9 @@ steps:
   - await: { visible: { text: "Quit & Reopen" } }
   - tap: { text: "Quit & Reopen" }
   # Only the OS or Life can bring the window back. A second launch here would mask a failed return.
+  # The next permission still off opens; Continue leaves the rest for later.
+  - await: { visible: { text: "Screen Recording" } }
+  - tap: { text: "Continue" }
   - await: { visible: { text: "Is this you?" } }
   - assert: { exists: { text: "Is this you?" } }
   - tap: { text: "That’s me" }
@@ -25,6 +28,10 @@ steps:
       - tap: { text: "{{var:SETUP_AI_PROVIDER}}" }
       - tap: { text: "Continue" }
       - await: { idle: true }
+  - await: { visible: { text: "Find anything you saw" } }
+  - tap: { text: "Not now" }
+  - await: { visible: { text: "Use this computer from your phone" } }
+  - tap: { text: "Not now" }
   - when: { visible: { text: "WhatsApp" } }
     steps:
       - tap: { text: "Connect" }

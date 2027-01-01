@@ -2826,10 +2826,10 @@
     "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change. Then 28 Dec 2026 (Mac Catalyst M07b, PR #6200): paired Mac apps join owner chat acts (`isOwnersApp`), updating help text from phone's Life app to phone or Mac app. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
   },
   {
-    "after": ["sha256:05e05d61ed70b8ac"],
+    "after": ["sha256:9dc574eb26f2293f"],
     "before": ["sha256:c2298b91ee8ae013"],
     "key": "tool:open_mac_setup_step",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. Then the owner, 1 Jan 2027, asking for the pairing code from a phone: \"You can get me the QR code and show it to me here\" (plan/2027-01-01-permissions-early-and-known.md): the help says a step's window may be shown to the owner as a picture the agent doesn't look at; text only, minting unchanged."
   },
   {
     "after": ["sha256:27bd270767c10a63"],
