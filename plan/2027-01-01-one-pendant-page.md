@@ -73,7 +73,7 @@ the move. No relay, no state on the voice server, no push.
   is waiting ("Move to a new phone" there comes with 2c). Under it, "I no longer have that phone" leads to the button guide.
 - The guide asks first whether the phone is lost or only off: waking it saves what the reset erases.
 - Limitless: press once, at once press and hold through red, let go at purple, blue is free. Stays red: hold 10 s until
-  the red clears, try again. Before it: "This erases what it hasn't sent: and Life can't tell how much that is". No time is
+  the red clears, try again. Before it: "This erases what it hasn't sent, and Life can't tell how much that is". No time is
   given, unlike the approved picture: no read says what one pendant still holds. Never "nothing is lost".
 - Omi: no bond, so no reset. Forget it on the old phone, or keep that phone away, then pair.
 - `didNotPair` and Android's `NEVER_RESET` lead here. Replace itself is unchanged: it erases nothing.
