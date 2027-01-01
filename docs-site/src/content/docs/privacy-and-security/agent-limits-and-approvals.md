@@ -33,7 +33,7 @@ Work you start keeps full access unless **Isolated** is on. In **Isolated**, Lif
 
 Before each tool call, Life checks what that agent may do. A background agent cannot:
 
-- send a message or email through Life without your approval
+- send a message or email through Life without your approval (except a recurring task sending a plain text message on its schedule into one specific chat under a time-limited **Send on schedule without asking** rule you granted, which **Always ask before sending** overrides)
 - change the rules for when Life sends on your request, or your **Approvals** preference
 - pair or remove a device, or enable a plugin
 

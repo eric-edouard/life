@@ -36,6 +36,7 @@ code:
   - apps/mac/Sources/ScreenRules/ScreenClipboard.swift
   - apps/ios/Kit/Sources/LifeTransport/ComputerScreenFocus.swift
   - apps/server/src/host/platform/screen-clipboard.ts
+  - apps/server/src/host/platform/card-field.ts
   - apps/android/app/src/main/kotlin/com/ericedouard/life/screen/*.kt
 ---
 
@@ -116,6 +117,10 @@ It works from iPhone or Android, on a Mac or a Windows PC with an HEVC video enc
 - **Clipboard** (Phone): The owner can paste the phone’s text to the computer, or copy the computer’s text to the phone, up to 64 KB.
 
    The phone reads its own clipboard only on that tap. On a Mac, while the view is open, the computer also sends a preview of up to 48 characters of its clipboard text each time it changes, and the clipboard menu shows it.
+
+- **Fill card** (Phone): When an agent hands over a checkout page in Life's browser on a Mac, the phone offers **Fill card** to type a saved payment card from **Your Vault** into the page.
+
+   The phone releases the card only after biometrics or the screen lock, and sends it over the private link to the computer, which types the number, expiry, security code and name into the page without saving them. The owner checks the total and presses the shop's pay button themselves; Life never presses it. Month and year in separate fields are not recognized automatically.
 
 - **Locked computer** (Phone): The phone says that the computer is locked. On a Mac it can offer Unlock, if the owner set that up.
 

@@ -8,6 +8,7 @@ code:
   - apps/server/src/memory/owner-requests/send-outcome.ts
   - apps/server/src/memory/owner-requests/send-files.ts
   - apps/server/src/host/owner-requests/send-on-his-ask.ts
+  - apps/server/src/host/owner-requests/scheduled-sends.ts
   - apps/server/src/agent-service/runtimes/tool-guard.ts
   - apps/ios/Life/Items/DraftCard.swift
   - apps/ios/Life/Items/DraftAnswerBar.swift
@@ -23,6 +24,12 @@ Life writes a draft for one chat or email thread. You approve the exact version 
 
 While a chat draft waits, the message field still sends your own message and removes the waiting draft once yours sends. Tapping the pencil or sparkle switches the field into draft-editing mode, where nothing you type goes directly to the person.
 
+## Schedule a send
+
+A draft can have a future send time, up to 365 days ahead (not for edits to sent messages, drafts with files to review, or emails with people in Cc under direct send). Approving it schedules the send instead of sending right away. In the Life app, you can edit the text (which keeps it scheduled), cancel the schedule, or send it now.
+
+Life sends a scheduled draft once within 2 hours of the set time, checking that no one wrote in the chat since approval and re-checking **Always ask before sending** when scheduled by Ask Life. If your computer is off or asleep past that 2-hour window, or sending fails, Life does not retry; it reopens the draft and notifies you once. A successful scheduled send is silent.
+
 ## Send outcomes
 
 <!-- visual: send-cases -->
@@ -36,7 +43,9 @@ While a chat draft waits, the message field still sends your own message and rem
 
 If you tell Ask Life to send a message, it can send without showing you the draft first. For one person, Life must be certain who they are. For a group, it sends to the group chat it selected. An edit to a sent message, an email with people in Cc, or a request with files to review always waits for your approval.
 
-To stop this, tell Life: "Always ask before sending." An assistant you connected can still approve a draft in your name.
+A recurring task on a matter can also send a plain text message on its own schedule into one specific chat you allowed, when you grant it a **Send on schedule without asking** rule (up to 365 days) in Ask Life. Code enforces the matter, chat, plain-text limit and deadline check; **Always ask before sending** overrides it. Sent messages appear in your thread with **Undo** and one quiet notification.
+
+To stop direct sends, tell Life: "Always ask before sending." An assistant you connected can still approve a draft in your name.
 
 ## Privacy and security
 

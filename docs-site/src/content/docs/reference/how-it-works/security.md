@@ -3,6 +3,7 @@ title: "Security and privacy"
 description: "Where the owner's data is stored, every kind of path out of the computer, and the protection on each path."
 code:
   - apps/ios/Kit/Sources/Glance/ActivityKeys.swift
+  - .github/workflows/relay-proof.yml
   - .github/workflows/release.yml
   - docs/SECURITY.md
   - apps/ios/Kit/Sources/MacLink/Keychain.swift
@@ -56,7 +57,7 @@ Life stores the owner's memory on the owner's own Mac or Windows PC, in files th
 
 Some data has to leave: a model must read text, a phone must receive a notification, a message must reach a person. Each path has its own protection, enforced in code where possible: no Git remote, model calls without tools, end-to-end encryption, notifications that carry only ids, one approval for one send, encrypted backups.
 
-The limits are stated in public. The chosen AI provider reads the text it receives. An agent working at full power has the owner's access to the computer; the tool check only protects Life itself and does not block an agent from sending with its own tools. The computer encrypts Live Activity text for each iPhone. The phone can show it on the Lock Screen. Life does not encrypt its working files itself, so anyone who can use the owner's computer account can read them.
+The limits are stated in public. The chosen AI provider reads the text it receives. An agent working at full power has the owner's access to the computer; the tool check only protects Life itself and does not block an agent from sending with its own tools. The computer encrypts Live Activity text for each iPhone. The phone can show it on the Lock Screen. On Mac (and Windows Home or before backups are verified), Life does not encrypt its working files itself; on supported Windows editions with verified backups, it encrypts its folder with Windows EFS (excluding `logs` and `tray`). On either system, anyone who can use the owner's computer account can read those files.
 
 [Privacy and security](https://github.com/eric-edouard/life/blob/main/docs/SECURITY.md) lists what leaves, who receives it and how to turn it off. It also shows how to verify downloads and inspect the relay code.
 
@@ -162,7 +163,7 @@ The limits are stated in public. The chosen AI provider reads the text it receiv
 
    The Mac app and its updates are signed, and Apple checks the app for known malware. Files built and published by the GitHub workflow also have a public record of their source commit.
 
-   Windows packages are not signed. The Windows app compares each update with the checksum in the release feed. See [Signed, verifiable releases](releases.md).
+   Windows packages are not signed. The Windows app compares each update with the checksum in the release feed. A separate GitHub workflow (`.github/workflows/relay-proof.yml`) also compares the public relay source against the running Fly images and signs matching verification receipts. See [Signed, verifiable releases](releases.md).
 
 Privacy and security: [Overview](../../privacy-and-security/overview.md).
 

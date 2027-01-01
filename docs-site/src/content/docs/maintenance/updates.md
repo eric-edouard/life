@@ -17,7 +17,7 @@ Life checks GitHub for new releases automatically and lets you approve computer 
 
 ## Computer updates
 
-- Mac: keep Life in `Applications` so updates can install. Life downloads signed updates and installs them after you approve. A paired second Mac updates itself to match your main computer's version while **Updates** is on there.
+- Mac: keep Life in `Applications` so updates can install. Life downloads signed updates and installs them after you approve. A Mac on the previous public release downloads only what changed since that release, falling back to the full package if needed. A paired second Mac updates itself to match your main computer's version while **Updates** is on there.
 - Windows: update packages are verified over an encrypted connection against a checksum, though the Windows installer is not code-signed yet.
 
 To make installing faster, turn on **Download updates ahead** in **Settings**, **Computer**, **Updates**. Your computer then downloads and checks each new version as soon as it finds it. Nothing is installed until you choose **Update**. It waits while your computer is on a limited network, like a phone's hotspot. This setting is off by default.

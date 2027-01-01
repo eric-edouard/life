@@ -20,6 +20,7 @@ code:
   - scripts/release/check-mac-dmg.ts
   - scripts/release/check-mac-update.ts
   - scripts/release/embed-release-notes.ts
+  - scripts/release/mac-delta.ts
   - scripts/release/release-assets.ts
   - scripts/release/release-cut.ts
   - scripts/release/release-notes.ts
@@ -79,7 +80,7 @@ The limits: Windows packages are not signed. A Mac file can be published by hand
 
    The Developer ID signature shows who signed the app and whether it was changed. Apple's notarization is an automatic check, not a review of Life's behavior. Its ticket is attached to the app, so a Mac can check it offline.
 
-   The ZIP file for updates gets the separate EdDSA signature, which goes into the update feed. The DMG file for first installation is signed and notarized too.
+   The ZIP file for updates gets the separate EdDSA signature, which goes into the update feed. Beside it, the release job builds a smaller EdDSA-signed delta download containing only what changed since the previous public release; Macs on that exact version take the delta and fall back to the full ZIP if it fails. The DMG file for first installation is signed and notarized too.
 
 7. **Installation and update check** (GitHub): Checks the new app, its update from the previous release and the previous version before publication.
 

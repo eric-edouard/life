@@ -38,7 +38,7 @@ You talk to Life in one running conversation on your iPhone, Android phone or Ma
 - Ask for parts in order, such as one result first and another after it, and each part appears as soon as it is ready.
 - Tap **Stop** to end the answer. Without a connection it says **Stopping…** until your computer confirms it.
 - Tap **Don’t send** under a message that is waiting for a connection to remove it.
-- Answers can include places, photos, link cards, contacts to call, questions you answer with a tap, decision cards, a list of what Life changed, and interactive visuals.
+- Answers can include places, photos, files to open and share (including PDFs from mail or chats and files an agent created), link cards, contacts to call, questions you answer with a tap, decision cards, a list of what Life changed, and interactive visuals.
 - After an answer, the message field can suggest your next question. Turn this off under **Suggestions** in **Settings**, **Phone**.
 
 Ask Life needs your computer awake and reachable.
