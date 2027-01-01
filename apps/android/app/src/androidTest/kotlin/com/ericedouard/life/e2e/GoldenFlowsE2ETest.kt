@@ -230,6 +230,22 @@ class GoldenFlowsE2ETest {
             relaunch()
             see("That is all.")
             assertFalse("read once, read for good", device.hasObject(By.text("1 new message")))
+
+            // He reads far up when Life says more: the arrow says so and takes him to it.
+            repeat(3) {
+                device.swipe(device.displayWidth * 3 / 4, device.displayHeight * 3 / 10, device.displayWidth * 3 / 4, device.displayHeight * 7 / 10, 20)
+                device.waitForIdle()
+            }
+            find(By.desc("Scroll to bottom"), "the arrow")
+            says["read_life_conversation"] = MadeUpDay.thread(
+                listOf(before, MadeUpDay.turn(2, "09:00", "And the week?", week), MadeUpDay.turn(3, "09:30", "", "The parcel came.")),
+            )
+            instrumentation.runOnMainSync { resumedApp()!!.refresh() }
+            see("1 new message")
+            assertFalse("nothing moved under him", device.hasObject(By.textContains("The parcel came.")))
+            tap("1 new message")
+            see("The parcel came.")
+            waitUntilGone(By.text("1 new message"))
         }
     }
 
@@ -659,12 +675,14 @@ class GoldenFlowsE2ETest {
 
     private fun currentReadThrough(): Instant? {
         var result: Instant? = null
-        instrumentation.runOnMainSync {
-            val activity = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).firstOrNull() as? MainActivity
-            result = activity?.let { ViewModelProvider(it)[App::class.java].thread.readThrough }
-        }
+        instrumentation.runOnMainSync { result = resumedApp()?.thread?.readThrough }
         return result
     }
+
+    /** On the main thread alone. */
+    private fun resumedApp(): App? =
+        (ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).firstOrNull() as? MainActivity)
+            ?.let { ViewModelProvider(it)[App::class.java] }
 
     private fun screenSummary(): String {
         val pkg = device.currentPackageName ?: "unknown"
