@@ -303,6 +303,9 @@ export function requestShownOf(
     ...(context ? [context] : []),
     ...reviewFileLinesOf(reviewFiles, ask.options),
     ...(draft ? draftLinesOf(draft) : []),
+    ...(ask.sendAt === undefined
+      ? []
+      : [`Goes by itself at ${ask.sendAt}, once approved`]),
     ...(ask.edits?.length
       ? [
           `Quick edits (iPhone: not on the card until a tap on the sparkle under the draft; Android: on the card, under "Ask Life to change it"): ${ask.edits.map((e) => `[${e}]`).join(" ")}`,

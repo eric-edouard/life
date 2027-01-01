@@ -68,6 +68,17 @@ test("an agent's draft card submits directly in one call and returns shown with 
   expect(agentQuestionsNow(NOW)).toHaveLength(1);
 });
 
+test("a draft with a set time says when it goes", async () => {
+  const sendAt = new Date(NOW.getTime() + 86_400_000).toISOString();
+  const res = await submitOwnerRequest(
+    "planner",
+    { ...card, sendAt },
+    NOW,
+    chatWith("Friday works?")
+  );
+  expect(res.shown).toContain(`Goes by itself at ${sendAt}, once approved`);
+});
+
 // Regression (3 Dec 2026): a draft to the accountant was asked a day after he had mailed them himself from another
 // inbox. When recent owner mail exists, a targeted pre-submission warning fires; acknowledging it submits cleanly.
 test("a mail draft warns before submission only when he recently mailed its recipients, and submits with acknowledgeRecentMail", async () => {
