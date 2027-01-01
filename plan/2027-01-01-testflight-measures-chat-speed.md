@@ -21,21 +21,23 @@ Every other offered build already runs this gate away from that account, through
 
 ## Change
 
-1. `testflight-ipa.ts archive`: when `LIFE_PHONE_COMPILE` is set and `--source` is a clean commit, the gate is that command on that commit, in place of the local simulator. The gate compiles its own simulator app from the commit, so the verdict is about the same source. The App Store archive is still made, signed and exported here; the command's own archive is checked for the commit's stamp, then dropped.
+1. `testflight.ts` runs the gate first, before signing unlocks and before the archive. When `LIFE_PHONE_COMPILE` is set and `--source` is a clean commit, the gate is that command on that commit, through the existing `compileRemotely`, which lends the release lane to other local jobs meanwhile and takes it back after. The gate compiles its own simulator app from the commit, so the verdict is about the same source. The command's archive must carry the commit's stamp, then is dropped: the App Store archive is still made, signed and exported here.
    - exit 65 fails the commit, with the command's reason, as for the phone installer.
-   - any other failure, no archive, or another commit's stamp is "could not check" (75): the delivery waits. No local fallback and no upload.
+   - any other failure, no archive, another commit's stamp or a lane that can't be taken back is "could not check" (75): the delivery waits. No local fallback and no upload.
    - unset, or uncommitted changes: the local gate, as today.
-2. The speed result is heard. `phone-speed-check.ts` says its count on stderr, which is what a compile command passes on. `runCompileCommand` relays only `Heavy chat N: X instructions` or `speed not measured`, never other output, and `testflight.ts` prints the archive step's output.
-3. `docs/releasing.md`: TestFlight uses the command; a manual delivery from another worktree must pass the main checkout's `.env`.
+   - `LIFE_PHONE_COMPILE` comes from the environment (an empty value turns it off), else from the main checkout's `.env`, as `install-phone-usb.ts` reads its devices. Automated deliveries run from the promoter's own checkout, and manual ones often from a worktree: neither has a `.env`.
+   - `testflight-ipa.ts archive --launch-checked <sha>` skips the local gate and its simulator lookup only if `--source` is still exactly that clean commit. Otherwise it runs the local gate.
+2. The speed result is heard. `phone-speed-check.ts` says its count on stderr, which is what a compile command passes on. `runCompileCommand` relays only whole `Heavy chat N: X instructions` or `speed not measured` lines, each once, never other output, and `testflight.ts` prints the archive step's output.
+3. `docs/releasing.md` and `docs/SECURITY.md` say TestFlight uses the command too.
 
 Unchanged: 332 billion instruction limit, three slow runs to fail, all time limits, the 1 MB stack gate, the phone installer's route, GitHub's.
 
 Rejected: longer time limits (an instruction count there includes the constant re-reading, so it is not comparable); restarting the Mac or touching shared memory (it hosts the owner's Life, and the counter would grow back); shipping the command's archive (it carries another version and build number).
 
-Budget: archive 30 min plus command 48 min, inside TestFlight's 90.
+Budget: the command has its own 48 min and runs before the archive, so TestFlight's 90 min archive limit no longer holds the gate.
 
 ## Checks
 
-- Tests with made-up commands: exit 0 with the commit's archive passes and never starts the local gate; 65 rejects with its reason; 75, a crash, no archive and another commit's stamp are "could not check"; unset and uncommitted use the local gate; only the speed line is relayed from noisy output.
+- Tests with made-up commands: exit 0 with the commit's archive passes and never starts the local gate; 65 rejects with its reason; 75, a crash, no archive and another commit's stamp are "could not check"; unset, empty and uncommitted use the local gate; the value is found in the main checkout's `.env` from a worktree; `--launch-checked` with another commit or a changed tree still runs the local gate; only the speed line is relayed from noisy output.
 - Live: the real command route on this commit through the build queue gives an instruction count.
 - Not run: an upload or a full delivery.
