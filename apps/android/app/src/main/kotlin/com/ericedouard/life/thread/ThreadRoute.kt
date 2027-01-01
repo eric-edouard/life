@@ -111,7 +111,8 @@ fun ThreadRoute(app: App) {
         }
         return
     }
-    val isInterviewing = app.showsFirstConversation()
+    val canAnswer = app.canStartFirstConversation()
+    val isInterviewing = canAnswer && app.setup.isInterviewing(app.thread)
     val pendant by app.store.pendant.status.collectAsStateWithLifecycle()
     val focus = LocalFocusManager.current
     // The interview and the main thread share one field and dismiss it after a send.
@@ -124,7 +125,11 @@ fun ThreadRoute(app: App) {
                 onManualCode = { app.openHostMoveScanner(autoScan = false) },
             )
         } else {
-            AskField(app, AskedFrom(tab = if (isInterviewing) INTERVIEW_TAB else THREAD_TAB)) {
+            AskField(
+                app,
+                AskedFrom(tab = if (isInterviewing) INTERVIEW_TAB else THREAD_TAB),
+                prompt = if (canAnswer) "Ask Life anything" else "Ask Life",
+            ) {
                 focus.clearFocus()
                 app.setup.finishInterview()
             }
@@ -274,13 +279,16 @@ fun ThreadRoute(app: App) {
     }
 }
 
-private fun App.showsFirstConversation(): Boolean =
-    store.settingsModel.view?.setupStep("agents")?.state == com.ericedouard.life.settings.ListedSetupStep.State.Done &&
-        setup.isInterviewing(thread)
+internal fun App.canStartFirstConversation(): Boolean =
+    MainSessionPillPresentation.canStartFirstConversation(
+        status = thread.page?.mainSession,
+        settings = store.settingsModel.view,
+        isOutOfReach = thread.outOfReachSince != null,
+    )
 
 @Composable
 internal fun SetupLineNotice(app: App) {
-    if (app.showsFirstConversation() && app.thread.timeline.lines.isEmpty()) return
+    if (app.canStartFirstConversation() && app.setup.isInterviewing(app.thread) && app.thread.timeline.lines.isEmpty()) return
     val isOutOfReach = app.thread.outOfReachSince != null
     val threadPage = app.thread.page
     val pairingId = app.store.api()?.pairingId

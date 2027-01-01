@@ -39,11 +39,14 @@ struct SettingsRowWords: View {
     let title: String
     let detail: String?
     let isFlagged: Bool
+    var detailColor: Color?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
             Text(title).font(.rowTitle).foregroundStyle(Palette.fg)
-            if let detail { Text(detail).font(.line).foregroundStyle(isFlagged ? Palette.flag : Palette.muted) }
+            if let detail {
+                Text(detail).font(.line).foregroundStyle(detailColor ?? (isFlagged ? Palette.flag : Palette.muted))
+            }
         }
         .multilineTextAlignment(.leading)
         .fixedSize(horizontal: false, vertical: true)

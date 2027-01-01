@@ -487,6 +487,8 @@ struct ThreadView: View, Equatable {
                 PageLoadNotice.unreachable { Task { await life.refreshItems() } }
             default: EmptyView()
             }
+        } else if life.isOutOfReach || settings.value == nil {
+            Glyph(.life, size: Metrics.tapTarget).foregroundStyle(Palette.muted)
         } else if asksInterview(isThreadEmpty: true) {
             interview
         } else if !isFirstConversationAvailable {
@@ -512,8 +514,8 @@ struct ThreadView: View, Equatable {
     }
 
     private var isFirstConversationAvailable: Bool {
-        guard let state = settings.value?.setupStep(at: "agents")?.state else { return true }
-        return state == .done || state == .working
+        MainSessionPillPresentation.canStartFirstConversation(
+            status: thread.mainSession, settings: settings.value, isOutOfReach: life.isOutOfReach)
     }
 
     private func asksInterview(isThreadEmpty: Bool) -> Bool {
@@ -1016,13 +1018,15 @@ struct ThreadView: View, Equatable {
     /// Whether the thread itself is what he sees.
     private var isInFront: Bool { scenePhase == .active && isTopLayer }
 
-    /// Says where the unread words start: above him, for the pill, or on the screen, where he reads them.
+    /// Says where the unread words start: above or below him, for the pill, or on the screen, where he reads them.
     private func followUnread(_ unread: ThreadTimeline.Unread?, firstDrawn: Int) {
         let isAbove = unread.map { $0.index < firstDrawn || place.isAbove($0.first) == true } ?? false
         let above = isAbove ? unread : nil
         if thread.unreadAbove != above { thread.unreadAbove = above }
         let seen = unread.flatMap { place.isOnScreen($0.first) ? $0.first : nil }
         if unreadOnScreen != seen { unreadOnScreen = seen }
+        let below = isAbove || seen != nil ? nil : unread
+        if thread.unreadBelow != below { thread.unreadBelow = below }
     }
 
     /// A scroll passing by, or a layout still settling, is no reading.

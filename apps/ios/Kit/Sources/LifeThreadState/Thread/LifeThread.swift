@@ -205,6 +205,8 @@ public final class LifeThread {
     public private(set) var readThrough: Date?
     /// Life's words he hasn't read, while they start above what he sees; drives the pill that takes him there.
     public var unreadAbove: ThreadTimeline.Unread?
+    /// The same, while they start below what he sees.
+    public var unreadBelow: ThreadTimeline.Unread?
     fileprivate struct PendingWakeCancel: Codable, Sendable {
         var cancel: HeyLifeCancel
         var at: Date
@@ -977,7 +979,7 @@ public final class LifeThread {
         historyCursorGeneration &+= 1
         (openQuestions, reopenedQuestions) = ([], [:])
         scroll = ThreadScroll()
-        (readThrough, unreadAbove) = (nil, nil)
+        (readThrough, unreadAbove, unreadBelow) = (nil, nil, nil)
         (replyTarget, changedReminder) = (nil, nil)
         cache?.clear()
     }

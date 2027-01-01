@@ -34,8 +34,12 @@ import MacRecovery
     }
 
     @concurrent nonisolated private static func attempt(_ storage: LifeStorage) async -> Problem? {
+        let wasLocked = !storage.isReady
         let opened = storage.open(key: { storage.volume.flatMap { Keychain.storageKey(of: $0.uuid) } })
-        guard case .failure(let problem) = opened else { return nil }
+        guard case .failure(let problem) = opened else {
+            if wasLocked, storage.folder == LifeStorage.live.folder { StorageConverting.live.recordOpening() }
+            return nil
+        }
         return problem == .noKey ? .noKey : .notOpened
     }
 

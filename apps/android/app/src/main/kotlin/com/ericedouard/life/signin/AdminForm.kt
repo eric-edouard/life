@@ -142,19 +142,7 @@ fun AdminForm(
             }
         } else {
             if (!isKept) {
-                SecureTextField(
-                    state = password,
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Computer password") },
-                    keyboardOptions = KeyboardOptions(
-                        autoCorrectEnabled = false,
-                        keyboardType = KeyboardType.Password,
-                        imeAction = ImeAction.Go,
-                    ),
-                    onKeyboardAction = { submit() },
-                    shape = RoundedCornerShape(Brand.panel),
-                    colors = fieldColors(),
-                )
+                ComputerPasswordField(password, ::submit)
             }
             Pill(
                 text = "Run once",
@@ -166,4 +154,23 @@ fun AdminForm(
         flow.said?.let { BasicText(it, spoken, style = small(brand.flag)) }
         BasicText(biometry.adminNote(command.computer, isKept), style = small(brand.muted))
     }
+}
+
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ComputerPasswordField(password: TextFieldState, submit: () -> Unit) {
+    SecureTextField(
+        state = password,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text("Computer password") },
+        keyboardOptions = KeyboardOptions(
+            autoCorrectEnabled = false,
+            keyboardType = KeyboardType.Password,
+            imeAction = ImeAction.Go,
+        ),
+        onKeyboardAction = { submit() },
+        shape = RoundedCornerShape(Brand.panel),
+        colors = fieldColors(),
+    )
 }

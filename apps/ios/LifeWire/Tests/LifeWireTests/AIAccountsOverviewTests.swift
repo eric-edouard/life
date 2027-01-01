@@ -98,4 +98,23 @@ struct AIAccountsOverviewTests {
             #expect(entry.failureAction == expected)
         }
     }
+
+    @Test func memoryConfiguredProviderExcludesDeferredNotSetUp() throws {
+        func memory(_ provider: String) throws -> AIAccountsOverview.Memory {
+            let json = """
+                {"sections":[],"settings":[],"aiOverview":{
+                  "at":"2026-12-21T22:30:00Z",
+                  "memory":{"provider":"\(provider)"},
+                  "askLife":{"effective":"Off","configured":"Off","source":"unset"},
+                  "agents":{"effective":"Off","configured":"Off"}
+                }}
+                """
+            return try #require(
+                try JSONDecoder.wire.decode(SettingsView.self, from: Data(json.utf8)).aiOverview?.memory)
+        }
+        #expect(try memory("Claude").configuredProvider == "Claude")
+        #expect(try memory("Not set up").configuredProvider == nil)
+        #expect(try memory("not set up").configuredProvider == nil)
+        #expect(try memory("  ").configuredProvider == nil)
+    }
 }

@@ -66,6 +66,7 @@ import { satelliteRoutes } from "./satellite-routes";
 import { secondMacRoutes } from "./second-mac-routes";
 import { signInRoutes } from "./sign-in-routes";
 import { BODY, createStatusReads } from "./status-reads";
+import { storageRoutes } from "./storage-routes";
 import { warmChatFold } from "./tools/messaging-tools";
 import { unlockRoutes } from "./unlock-routes";
 import { vaultConnectRoute } from "./vault-connect-route";
@@ -465,7 +466,7 @@ export const voiceAddressOf = ({
 
 /**
  * The connector's parts: its issuer, /mcp (behind Life's own tokens) and Life's brand, bodies up to 256 KiB; Ask Life's
- * files (`/files`, his token, any size); a chat message's files (`/chat-files`, his token); the phone's web address proof (`/web-address/proof`, his token); his card's sign-in form (`/sign-in`, `/sign-in/code`, owner apps only); his phone's onboarding steps (`/reporting/phone`, his phone's app only); the AI and Google sign-ins he finishes in an owner app (`/computer-sign-in`); and the voice server's routes under `/voice` (`voiceAddressOf`).
+ * files (`/files`, his token, any size); a chat message's files (`/chat-files`, his token); the phone's web address proof (`/web-address/proof`, his token); his card's sign-in form (`/sign-in`, `/sign-in/code`, `/sign-in/captcha`, owner apps only); his phone's onboarding steps (`/reporting/phone`, his phone's app only); the AI and Google sign-ins he finishes in an owner app (`/computer-sign-in`); and the voice server's routes under `/voice` (`voiceAddressOf`).
  */
 export function publicPortRoutes(
   voice = voiceAddressOf({ own: isOwnLife(), set: settings().voice?.url }),
@@ -505,6 +506,7 @@ export function publicPortRoutes(
     .route("/", webAddressRoutes())
     .route("/", signInRoutes())
     .route("/", adminRoutes())
+    .route("/", storageRoutes())
     .route("/", computerScreenRoutes())
     .route("/", liveVoiceRoutes())
     .route("/", unlockRoutes())

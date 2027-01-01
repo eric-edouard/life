@@ -29,7 +29,7 @@ import SwiftUI
             case .settingsPage(let page): SettingsPageView(page: page)
             // Sheets, pickers and dialogs presented modally over the root (never pushed here).
             case .ownerVoiceClips, .voiceNamePicker, .settingInfo, .settingDetail, .voiceLanguages,
-                .computerSleepNow, .computerBackup, .computerUnlock, .computerSpeechModels,
+                .computerSleepNow, .computerBackup, .computerEncryption, .computerUnlock, .computerSpeechModels,
                 .finishAtComputer, .settingsWaiting, .setupStep, .reachComputer, .aiSheet,
                 .ownWords, .savedWords, .privacySheet, .phoneSheet, .pendantSheet, .settingsAsk,
                 .pendantPair, .pendantReplace, .pendantLightGuide, .confirm, .filesPicker,

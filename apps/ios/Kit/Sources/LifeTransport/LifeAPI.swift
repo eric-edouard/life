@@ -202,10 +202,14 @@ public protocol LifeAPI: Sendable {
         -> WebAddressProof.Answer
     /// His card's sign-in form (`POST /sign-in`): what the site showed.
     func signIn(_ form: SiteSignIn.Form, for target: PairingTarget) async throws -> SiteSignIn.Answer
-    /// His "Run once" on an admin command card (`POST /admin/run`).
+    func isHostWindow(for target: PairingTarget) async throws -> Bool
+    func changeEncryption(password: String?, deleteOriginal: Int64?, for target: PairingTarget) async throws
+        -> EncryptionAnswer
     func runAsAdmin(_ form: AdminRun.Form, for target: PairingTarget) async throws -> AdminRun.Answer
     /// The one-use code a sign-in waits on (`POST /sign-in/code`): what the site showed.
     func enterSignInCode(_ code: SiteSignIn.Code, for target: PairingTarget) async throws -> SiteSignIn.Answer
+    /// A look at, or a press on, the CAPTCHA a sign-in waits on (`POST /sign-in/captcha`): its picture, or what the site showed.
+    func solveSignInCaptcha(_ look: SiteSignIn.CaptchaLook, for target: PairingTarget) async throws -> SiteSignIn.Answer
     /// Saved logins matching an open sign-in card (`POST /sign-in/matches`).
     func signInMatches(_ request: SiteSignIn.MatchesRequest, for target: PairingTarget) async throws
         -> SiteSignIn.MatchesAnswer
@@ -792,12 +796,28 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.signIn(form, path: "sign-in", for: target)
     }
 
+    public func isHostWindow(for target: PairingTarget) async throws -> Bool {
+        try await client.isHostWindow(for: target)
+    }
+
+    public func changeEncryption(password: String?, deleteOriginal: Int64?, for target: PairingTarget) async throws
+        -> EncryptionAnswer
+    {
+        try await client.changeEncryption(password: password, deleteOriginal: deleteOriginal, for: target)
+    }
+
     public func runAsAdmin(_ form: AdminRun.Form, for target: PairingTarget) async throws -> AdminRun.Answer {
         try await client.runAsAdmin(form, for: target)
     }
 
     public func enterSignInCode(_ code: SiteSignIn.Code, for target: PairingTarget) async throws -> SiteSignIn.Answer {
         try await client.signIn(code, path: "sign-in/code", for: target)
+    }
+
+    public func solveSignInCaptcha(_ look: SiteSignIn.CaptchaLook, for target: PairingTarget) async throws
+        -> SiteSignIn.Answer
+    {
+        try await client.signIn(look, path: "sign-in/captcha", for: target)
     }
 
     public func signInMatches(_ request: SiteSignIn.MatchesRequest, for target: PairingTarget) async throws

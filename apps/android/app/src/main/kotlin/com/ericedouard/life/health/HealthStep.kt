@@ -25,7 +25,7 @@ import kotlinx.coroutines.launch
 object HealthStep : SetupStep {
     override val id = "health"
     override val title = "How did you sleep?"
-    override val lead = "Life reads your sleep and workouts from Health Connect.\nYour computer and the AI provider you chose see them when planning your day."
+    override val lead = "Life reads your sleep and workouts from Health Connect.\nYour computer receives them. If you set up AI, your provider can use them to plan your day."
 
     override fun isDone(app: App): Boolean = app.store.healthGranted.value.let { granted ->
         HealthPermissions.READ_SLEEP in granted || HealthPermissions.READ_EXERCISE in granted

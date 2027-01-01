@@ -130,6 +130,9 @@ const pickProblemOf = (
   if (unknown.length > 0) {
     return `${unknown.join(", ")} not among ${d.id}'s options.`;
   }
+  if (d.asker === "life" && options.includes("open_encryption")) {
+    return "Open Encryption in Settings on your phone or Mac.";
+  }
   if (picked.some((o) => o.showsComputer)) {
     return "it only opens your computer's screen, in the newest Life app: the card waits for your answer.";
   }

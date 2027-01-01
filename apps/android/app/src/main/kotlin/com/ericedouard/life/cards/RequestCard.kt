@@ -142,6 +142,7 @@ fun RequestCard(
     api: () -> LifeAPI? = { null },
     onOpenMedia: ((List<RequestMediaItem>, Int) -> Unit)? = null,
     adminRuns: AdminRuns? = null,
+    onOpenEncryption: (() -> Unit)? = null,
     onOpenComputerScreen: ((ComputerScreenLaunch) -> Unit)? = null,
     onLocalActivityChanged: ((Boolean) -> Unit)? = null,
     onSignInNetwork: ((String) -> Unit)? = null,
@@ -574,6 +575,10 @@ fun RequestCard(
             if (!(isSendWaiting && option.outgoing) && !card.isProofBlocked(option, failedReviewFileIDs, activeLoadedReviewIDs)) {
                 tappedId = option.id
                 when {
+                    card.asker == "life" && option.id == "open_encryption" -> {
+                        tappedId = null
+                        onOpenEncryption?.invoke()
+                    }
                     option.takes == Option.Takes.PERSON_OR_NAME -> {
                         answers.forget(ask.ref)
                         openComposer(option.id, "Who is this?", naming = true)

@@ -148,6 +148,7 @@ struct RootView: View {
             .computerUnlock, .finishAtComputer, .gallery, .voiceLanguages:
             "settings"
         case .computerBackup: "backup"
+        case .computerEncryption: "encryption"
         case .computerScreen: "computer_screen"
         case .pendant, .pendantSheet, .pendantLightGuide: "pendant_sync"
         case .pendantPair, .pendantReplace: "pendant_pair"
@@ -1686,19 +1687,21 @@ extension EnvironmentValues {
     }
 }
 
-/// The one button floating over the thread's foot: up to Life's words he hasn't read, else down to the newest. Isolated so
-/// crossing a scroll threshold never invalidates `RootView.body`.
+/// The one button floating over the thread's foot: to Life's words he hasn't read, above or below him, else down to the
+/// newest. Isolated so crossing a scroll threshold never invalidates `RootView.body`.
 private struct ThreadJumpButton: View {
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeThread.self) private var thread
 
     var body: some View {
-        let unread = thread.unreadAbove
+        let isAbove = thread.unreadAbove != nil
+        // What comes in while he is near the end is read as it comes: only from far up does it wait below him.
+        let unread = thread.unreadAbove ?? (thread.showsScrollToBottom ? thread.unreadBelow : nil)
         let isShown = door.selectedTab == .life && (unread != nil || thread.showsScrollToBottom)
         let isFaded = thread.hidesFloatingPills
         GlassEffectContainer {
             if isShown {
-                NewMessagesPill(waiting: unread.map { .unreadAbove($0.count) } ?? .nothing) {
+                NewMessagesPill(waiting: unread.map { .unread($0.count, isAbove: isAbove) } ?? .nothing) {
                     Haptics.play(.selection)
                     thread.scroll.go(unread.map { .unread($0.first) } ?? .bottom)
                 }

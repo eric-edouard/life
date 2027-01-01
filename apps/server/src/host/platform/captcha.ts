@@ -1,0 +1,345 @@
+import { setTimeout as delay } from "node:timers/promises";
+
+import { z } from "zod";
+
+import type { Send } from "./browser-pipe";
+
+// A site's CAPTCHA in a browser of Life's, for the owner to solve from his phone or Mac app: whether one waits, a picture
+// of its box and a press inside it. Life never solves, scores or skips one, and never hides that its browser is automated.
+// A picture stays in memory: never a log, a file, a model or a record (`plan/2026-12-30-life-browser.md`, "CAPTCHA from
+// the phone").
+
+/** The CAPTCHA companies Life knows: the exact hosts and path their widget loads from, and the page's field its answer lands in. */
+const PROVIDERS = [
+  {
+    field: "g-recaptcha-response",
+    hasHost: (host: string): boolean =>
+      host === "www.google.com" || host === "www.recaptcha.net",
+    path: "/recaptcha/",
+  },
+  {
+    field: "h-captcha-response",
+    hasHost: (host: string): boolean =>
+      host === "hcaptcha.com" || host.endsWith(".hcaptcha.com"),
+    path: "/",
+  },
+  {
+    field: "cf-turnstile-response",
+    hasHost: (host: string): boolean => host === "challenges.cloudflare.com",
+    path: "/",
+  },
+] as const;
+type Provider = (typeof PROVIDERS)[number];
+
+/** The company whose CAPTCHA `url` belongs to, over https on its standard port alone. */
+const providerOf = (url: string): Provider | undefined => {
+  if (!URL.canParse(url)) {
+    return undefined;
+  }
+  const { host, pathname, protocol } = new URL(url);
+  return protocol === "https:"
+    ? PROVIDERS.find((p) => p.hasHost(host) && pathname.startsWith(p.path))
+    : undefined;
+};
+
+export const isCaptchaUrl = (url: string): boolean =>
+  providerOf(url) !== undefined;
+
+/** An open puzzle, not the checkbox before it: Cloudflare has the checkbox alone. */
+const PUZZLE = /\/recaptcha\/(api2|enterprise)\/bframe|[#&]frame=challenge/u;
+/** A badge of a CAPTCHA that asks nothing by itself. */
+const BADGE = /[?&#]size=invisible|[#&]frame=checkbox-invisible/u;
+/** Smaller than this, a frame shows no one a CAPTCHA. */
+const MIN_SIDE = 40;
+
+/**
+ * The viewport while he solves one: a phone's width, tall enough for a whole puzzle. Its sharpness comes from the
+ * picture (`PICTURE_SCALE`): at a density of 2, Chrome cuts and misplaces a frame it runs apart.
+ */
+const VIEWPORT = {
+  deviceScaleFactor: 1,
+  height: 760,
+  mobile: false,
+  width: 400,
+};
+const JPEG_QUALITY = 60;
+const PICTURE_SCALE = 2;
+/** What the page needs to show a press. */
+const PRESS_SETTLE_MS = 350;
+
+interface Box {
+  height: number;
+  width: number;
+  x: number;
+  y: number;
+}
+
+/** A CAPTCHA the page shows, still unsolved. */
+export interface Captcha {
+  box: Box;
+  /** Changes with the page's document or the box: a press on an older picture is refused. */
+  key: string;
+  /** Its puzzle is open, not only its checkbox. */
+  isPuzzle: boolean;
+}
+
+/** One picture of what he presses, `width` by `height` in the page's own points (its pixels are twice that). */
+export interface CaptchaPicture {
+  generation: string;
+  height: number;
+  /** JPEG, base64. */
+  picture: string;
+  width: number;
+}
+
+/** A page of a browser of Life's. */
+export interface CaptchaPage {
+  send: Send;
+  session: string;
+}
+
+interface FrameNode {
+  childFrames?: FrameNode[] | undefined;
+  frame: {
+    id: string;
+    loaderId: string;
+    url: string;
+    urlFragment?: string | undefined;
+  };
+}
+const FrameNode: z.ZodType<FrameNode> = z.object({
+  childFrames: z.array(z.lazy(() => FrameNode)).optional(),
+  frame: z.object({
+    id: z.string(),
+    loaderId: z.string(),
+    url: z.string(),
+    urlFragment: z.string().optional(),
+  }),
+});
+const FrameTree = z.object({ frameTree: FrameNode });
+const Targets = z.object({
+  targetInfos: z.array(
+    z.object({ targetId: z.string(), type: z.string(), url: z.string() })
+  ),
+});
+const Owner = z.object({ backendNodeId: z.number() });
+const Resolved = z.object({ object: z.object({ objectId: z.string() }) });
+const Called = z.object({
+  result: z.object({
+    value: z
+      .object({
+        height: z.number(),
+        width: z.number(),
+        x: z.number(),
+        y: z.number(),
+      })
+      .nullable(),
+  }),
+});
+const Flags = z.object({ result: z.object({ value: z.array(z.boolean()) }) });
+const Shot = z.object({ data: z.string() });
+const Layout = z.object({
+  cssVisualViewport: z.object({ pageX: z.number(), pageY: z.number() }),
+});
+
+/** The frame element's box in the viewport once scrolled to, or null when no one can see it, or a frame of the site's holds it: its box there is no place on the page. */
+const BOX_OF_FRAME = `function () {
+  if (window !== window.top) return null;
+  if (!this.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return null;
+  const at = () => { const r = this.getBoundingClientRect(); return { height: r.height, width: r.width, x: r.x, y: r.y }; };
+  const isIn = (r) => r.x >= 0 && r.y >= 0 && r.x + r.width <= innerWidth && r.y + r.height <= innerHeight;
+  if (!isIn(at())) this.scrollIntoView({ behavior: "instant", block: "center", inline: "center" });
+  const r = at();
+  const x = Math.max(0, r.x), y = Math.max(0, r.y);
+  return { height: Math.min(innerHeight, r.y + r.height) - y, width: Math.min(innerWidth, r.x + r.width) - x, x, y };
+}`;
+
+/** Which companies' answer fields are filled: true or false alone leaves the page, never the answer. */
+const SOLVED = `${JSON.stringify(PROVIDERS.map((p) => p.field))}.map((name) => [...document.getElementsByName(name)].some((e) => Boolean(e.value)))`;
+
+const nodesOf = (node: FrameNode): FrameNode[] => [
+  node,
+  ...(node.childFrames ?? []).flatMap(nodesOf),
+];
+
+/** Every frame the page may hold: its own process's, and the ones Chrome runs apart (the browser's other pages' too). */
+const framesOf = async ({
+  send,
+  session,
+}: CaptchaPage): Promise<{
+  document: string;
+  frames: { id: string; url: string }[];
+}> => {
+  const [tree, targets] = await Promise.all([
+    send("Page.getFrameTree", {}, session),
+    // Every kind: by default Chrome leaves the frames out.
+    send("Target.getTargets", { filter: [{}] }),
+  ]);
+  const { frameTree } = FrameTree.parse(tree);
+  const { targetInfos } = Targets.parse(targets);
+  return {
+    document: frameTree.frame.loaderId,
+    frames: [
+      ...nodesOf(frameTree)
+        .slice(1)
+        .map(({ frame }) => ({
+          id: frame.id,
+          url: `${frame.url}${frame.urlFragment ?? ""}`,
+        })),
+      ...targetInfos
+        .filter((t) => t.type === "iframe")
+        .map((t) => ({ id: t.targetId, url: t.url })),
+    ],
+  };
+};
+
+/** Frame `id`'s box as the page shows it, or undefined when it shows none: hidden, gone or another page's. */
+const boxOf = async (
+  { send, session }: CaptchaPage,
+  id: string
+): Promise<Box | undefined> => {
+  try {
+    const { backendNodeId } = Owner.parse(
+      await send("DOM.getFrameOwner", { frameId: id }, session)
+    );
+    const { object } = Resolved.parse(
+      await send("DOM.resolveNode", { backendNodeId }, session)
+    );
+    const { result } = Called.parse(
+      await send(
+        "Runtime.callFunctionOn",
+        {
+          functionDeclaration: BOX_OF_FRAME,
+          objectId: object.objectId,
+          returnByValue: true,
+        },
+        session
+      )
+    );
+    const box = result.value;
+    return box !== null && box.width >= MIN_SIDE && box.height >= MIN_SIDE
+      ? box
+      : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/** The CAPTCHA the page waits on, its open puzzle first; undefined when it shows none or it is solved. */
+export const findCaptcha = async (
+  page: CaptchaPage
+): Promise<Captcha | undefined> => {
+  const { document, frames } = await framesOf(page);
+  const known = frames.flatMap(({ id, url }) => {
+    const provider = providerOf(url);
+    return provider === undefined || BADGE.test(url)
+      ? []
+      : [{ id, isPuzzle: PUZZLE.test(url), provider }];
+  });
+  if (known.length === 0) {
+    return undefined;
+  }
+  const { result } = Flags.parse(
+    await page.send(
+      "Runtime.evaluate",
+      { expression: SOLVED, returnByValue: true },
+      page.session
+    )
+  );
+  // One at a time: finding a box may scroll the page.
+  for (const { id, isPuzzle, provider } of known.toSorted(
+    (a, b) => Number(b.isPuzzle) - Number(a.isPuzzle)
+  )) {
+    if (result.value[PROVIDERS.indexOf(provider)] === true) {
+      continue;
+    }
+    const box = await boxOf(page, id);
+    if (box !== undefined) {
+      const at = [box.x, box.y, box.width, box.height].map(Math.round);
+      return { box, isPuzzle, key: [document, id, ...at].join(":") };
+    }
+  }
+  return undefined;
+};
+
+/** Gives the page a phone's shape while he solves its CAPTCHA, so a puzzle is never cut off. */
+export const shapeForCaptcha = async ({
+  send,
+  session,
+}: CaptchaPage): Promise<void> => {
+  await send("Emulation.setDeviceMetricsOverride", VIEWPORT, session);
+};
+
+/** Gives the page its own shape back. */
+export const unshapeForCaptcha = async ({
+  send,
+  session,
+}: CaptchaPage): Promise<void> => {
+  await send("Emulation.clearDeviceMetricsOverride", {}, session);
+};
+
+/** The picture of `captcha`'s box alone, nothing else of the page. */
+export const pictureOfCaptcha = async (
+  { send, session }: CaptchaPage,
+  { box, key }: Captcha
+): Promise<CaptchaPicture> => {
+  // A picture is cut from the document, the box is where the viewport shows it.
+  const { cssVisualViewport: at } = Layout.parse(
+    await send("Page.getLayoutMetrics", {}, session)
+  );
+  const { data } = Shot.parse(
+    await send(
+      "Page.captureScreenshot",
+      {
+        captureBeyondViewport: false,
+        clip: {
+          ...box,
+          scale: PICTURE_SCALE,
+          x: box.x + at.pageX,
+          y: box.y + at.pageY,
+        },
+        format: "jpeg",
+        quality: JPEG_QUALITY,
+      },
+      session
+    )
+  );
+  return {
+    generation: key,
+    height: box.height,
+    picture: data,
+    width: box.width,
+  };
+};
+
+/** Whether `x`, `y` is a point of the picture. */
+export const isInPicture = (
+  { box }: Captcha,
+  { x, y }: { x: number; y: number }
+): boolean => x >= 0 && y >= 0 && x < box.width && y < box.height;
+
+/** His press at `x`, `y` of the picture. */
+export const pressCaptcha = async (
+  { send, session }: CaptchaPage,
+  { box }: Captcha,
+  { x, y }: { x: number; y: number }
+): Promise<void> => {
+  const at = { x: box.x + x, y: box.y + y };
+  const button = { button: "left", clickCount: 1, ...at };
+  await send(
+    "Input.dispatchMouseEvent",
+    { type: "mouseMoved", ...at },
+    session
+  );
+  await send(
+    "Input.dispatchMouseEvent",
+    { type: "mousePressed", ...button },
+    session
+  );
+  await send(
+    "Input.dispatchMouseEvent",
+    { type: "mouseReleased", ...button },
+    session
+  );
+  await delay(PRESS_SETTLE_MS);
+};

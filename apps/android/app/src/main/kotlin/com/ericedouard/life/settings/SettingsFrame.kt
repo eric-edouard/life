@@ -104,9 +104,9 @@ fun TryAgain(app: App, words: String, retry: () -> Unit = app::refreshSettings) 
 
 /** A line of a page: quiet, or in `flag` when something needs him. */
 @Composable
-fun Said(words: String, isProblem: Boolean = false, isLarge: Boolean = false) {
+fun Said(words: String, isProblem: Boolean = false, isLarge: Boolean = false, isEmphasized: Boolean = false) {
     val brand = Brand.current
-    val color = if (isProblem) brand.flag else brand.muted
+    val color = if (isProblem) brand.flag else if (isEmphasized) brand.ink else brand.muted
     BasicText(words, Modifier.inset.padding(vertical = 6.dp), style = if (isLarge) body(color) else small(color))
 }
 

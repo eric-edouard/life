@@ -65,7 +65,7 @@ administrator account. Keeping macOS away from it does: without an entry in `/et
 unlock the disk" at every sign-in, even though Life.app opens the volume by itself. The entry is
 `UUID=<volume> none apfs rw,noauto,nobrowse`; `nobrowse` also hides the volume from Finder.
 
-- Ask through what Life already has: setup's macOS administrator dialog, or an admin command he approves on his iPhone.
+- Ask through what Life already has: an admin command he approves on his phone.
 - Add only Life's own line and keep every other. Check that it is there before copying anything. No approval, no encryption.
 - If the line is lost later, Life still opens the volume and only the dialog comes back. Life says so and offers the repair.
 
@@ -78,8 +78,14 @@ Life's Keychain calls started by a login job:
 | Key also saved as macOS's own volume password | 3 | 3 | every time: macOS trusts only an item it made |
 | `fstab` entry | 3 | 3, in 1.4 to 2.7 s | none |
 
-The key was read without a dialog after replacing one Developer ID build with another. Not tested: macOS 27, which the
-owner's host runs, and Life's own updater. Both are checked before the original is deleted.
+The key was read without a dialog after replacing one Developer ID build with another. Life's own updater is
+checked before the original is deleted.
+
+**Full app**, 1 Jan 2027, disposable Macs: on macOS 26.6 and 27.2 the move, two unattended restarts, backup, restore and deletion passed
+from a phone. On macOS 27.2, macOS refuses the `fstab` line from its own administrator dialog, with or without Full Disk Access, so the
+phone is the only approval. On macOS 15, `diskutil mount` asks for an administrator every time, so encryption needs macOS 26. With
+40,000 more files, Spotlight reading them made Life give up a good copy: Spotlight's read-only files no longer count as using the folder. The
+move then took 41 s, with Spotlight still reading and every file equal.
 
 Creating with `-nomount` leaves the volume owned by root, so create and mount in one step. A launchd user job opened the
 volume over an immutable folder, and a wrong key was refused.
@@ -112,7 +118,7 @@ Needs the owner's yes on evidence from a copy, because it moves the only live ar
   and metadata, then swap by renaming the original aside and mounting in its place. Never delete entry by entry.
 - Refuse without room for the full copy and a margin. About 27 GB on the owner's host is release builds, debug symbols
   and downloadable models. Move the release output out of Life's folder first.
-- Before copying: a verified backup from the same day that the owner's own copy of the recovery key opens, and no active
+- Before copying: a verified backup less than 48 hours old that the owner's own copy of the recovery key opens, and no active
   update or Move. Record each launchd job's state in the journal, then disable the jobs, not only stop them, so a restart
   cannot start them.
 - Swap in this order: rename the original aside, create the immutable mount point, mount, check the mounted UUID, restore
@@ -125,6 +131,38 @@ Needs the owner's yes on evidence from a copy, because it moves the only live ar
 - The key is random and never in arguments, logs or settings.
 - An older app cannot open the volume after a restart. Add the unlock code to `rollback-shape.ts`, and convert only when
   the installed app and the copy that rollback would restore both can. Check those binaries, not the release number.
+
+## The switch
+
+The owner's pick, 31 Dec 2026: `docs/design/2026-12-31-encryption/visual.html`, with Life asking once. One **Encryption** row
+under Backup on the Computer page, its sheet, and one request from Life. Same on iPhone, Mac and Android.
+
+- **One status, read and never guessed:** `storageEncryption` from #6876, also in `read_settings` and never cached there. On a Mac
+  it comes from the control folder: `off` with its reason (and the bytes missing, when it is space), `encrypting`, `on`, and `on` with the
+  original's size, recorded at the swap. Windows keeps its own states and shows no button: it encrypts by itself.
+- **The tap.** Only the owner's paired phone may ask. Life never does it alone, and no connector tool can. The server
+  checks that this is a Mac host with a proven recovery key, then writes one request with a fresh `id`
+  into the control folder. Life.app picks it up and runs `prepare` while Life still works, puts the `id` in the journal, then starts itself
+  again, and that launch copies and swaps.
+- **The one approval, on the phone.** macOS refuses it from a dialog on the Mac (see the full app trial):
+  - Face ID or fingerprint and the computer's password, over the Mac link only. The server takes the same single-run lock as an
+    administrator card and checks `adminRunProblem` and the password before it writes the request. It waits at most 60 s for the journal
+    with that `id`, checks that the volume exists and has a valid UUID, and adds Life's fixed `fstab` line through `run-admin-command.ts`. Nothing in
+    that command comes from a caller. The password is dropped however it ends. Life.app waits for the line, two minutes at most.
+  - A window on the Mac shows the state and points to the phone. It can only delete the original.
+  - `.claude/rules/acts-and-sends.md` and `docs/SECURITY.md` name this second user of the administrator runner in the same PR.
+- **Nothing else moves meanwhile.** `prepare` refuses while an update is active, and no update starts while it runs. Quitting ends it. If
+  Life.app can't start itself again after `ready`, it undoes the empty volume and records why, so no journal waits for a surprise launch.
+- **While it copies** Life answers nothing. An app says "Encrypting" in place of "Not connected" only after it has read `encrypting`, for an
+  hour at most, and stops at the first fresh answer that says otherwise. A refused tap shows its reason at once.
+- **Life asks once:** a fixed card only the server can make, when a Mac could encrypt and has not. "Encrypt" opens the sheet and
+  answers nothing by itself; "Not now", or encrypting, settles it for good. The request log is the only memory of it.
+- **Delete original** cannot be undone, and it is the only other copy of the archive. The swap records `swappedAt` and the Mac's boot session. The
+  server offers it only when a memory backup and, where recordings exist, a voice backup were both verified by this computer after
+  `swappedAt` with no error since, read by the same gate as Windows. Then only the owner's tap, confirmed once. Life.app itself, right before deleting, checks again: another boot
+  session in which it opened the volume, the volume mounted at Life's folder with the recorded UUID, no unfinished journal, no update, the
+  original a real folder (not a link, not a mount point) at exactly the recorded path. It deletes that folder only and reports the space that came back.
+- A refusal shows its one reason in plain words and Try again.
 
 ## Build notes
 
@@ -155,8 +193,9 @@ Needs the owner's yes on evidence from a copy, because it moves the only live ar
 - [x] Plan review · Passed on 31 Dec after two reshapes. Its notes are under Build notes.
 - [x] Control folder · `app.lock` and `host-update` outside Life's folder, satellite job, release output moved out.
 - [x] Mac storage · Create, unlock before any helper, fail closed, fresh install, sealed key copy.
-- [ ] Windows storage · EFS, moved files, truthful status on Home.
-- [ ] Conversion · Whole copy, swap and undo, on a synthetic folder then a copy.
-- [ ] Recovery · Backup, restore, Move, update and rollback on both hosts.
+- [x] Windows storage · EFS, moved files, truthful status on Home. Merged as #6876. Not run on a physical Windows Home PC.
+- [x] Conversion · Whole copy, swap and undo, on made-up data in disposable Macs (macOS 26 and 27).
+- [x] The switch · Status, tap, approval on the phone, one request, deletion of the original, on three apps. Merged as #6886.
+- [ ] Recovery · Backup, restore, update and rollback passed. Left: an update between two signed builds on an encrypted Mac, before the owner's conversion.
 - [ ] Live · Owner's yes, conversion, unattended restart, readings before and after.
-- [ ] Docs · `PRIVACYANDSECURITY.md`, `docs/SECURITY.md` and both plans match what shipped.
+- [x] Docs · `PRIVACYANDSECURITY.md`, `docs/SECURITY.md` and both plans match what shipped.

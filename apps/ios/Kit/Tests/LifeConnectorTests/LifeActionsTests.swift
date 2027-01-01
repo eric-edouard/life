@@ -352,11 +352,20 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func enterSignInCode(_: SiteSignIn.Code, for _: PairingTarget) async throws -> SiteSignIn.Answer {
         SiteSignIn.Answer(outcome: .signedIn, why: "signed in")
     }
+    func solveSignInCaptcha(_: SiteSignIn.CaptchaLook, for _: PairingTarget) async throws -> SiteSignIn.Answer {
+        SiteSignIn.Answer(outcome: .signedIn, why: "signed in")
+    }
     func signInMatches(_: SiteSignIn.MatchesRequest, for _: PairingTarget) -> SiteSignIn.MatchesAnswer {
         SiteSignIn.MatchesAnswer(matches: [])
     }
     func signInWithOnePassword(_: SiteSignIn.OnePasswordSignIn, for _: PairingTarget) -> SiteSignIn.Answer {
         SiteSignIn.Answer(outcome: .signedIn, why: "signed in")
+    }
+    func isHostWindow(for target: PairingTarget) async throws -> Bool { false }
+    func changeEncryption(password: String?, deleteOriginal: Int64?, for target: PairingTarget) async throws
+        -> EncryptionAnswer
+    {
+        throw MCPError.notPaired
     }
     func runAsAdmin(_: AdminRun.Form, for _: PairingTarget) -> AdminRun.Answer { .init(outcome: .accepted) }
     var codeRead: @Sendable () throws -> CodeSaves? = { throw MCPError.notPaired }

@@ -47,7 +47,7 @@ android {
     buildFeatures.buildConfig = true
 
     // The pictures (`androidTest`), taken by `.github/workflows/android-pictures.yml`: Life's shared answers, on an emulator Gradle makes.
-    sourceSets.getByName("androidTest").assets.directories.add("../../../fixtures/wire/life")
+    sourceSets.getByName("androidTest").assets.directories.addAll(listOf("../../../fixtures/wire/life", "../../../fixtures/e2e/files"))
     testOptions {
         animationsDisabled = true
         unitTests.isIncludeAndroidResources = true

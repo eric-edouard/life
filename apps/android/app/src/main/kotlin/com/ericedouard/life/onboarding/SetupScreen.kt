@@ -34,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -336,25 +337,7 @@ fun SetupScreen(app: App) {
                                                 leave = onLeave,
                                                 picture = { SleepPicture() },
                                             )
-                                            SetupPage.Notifications -> {
-                                                val refusalRevision by app.store.refusals.revision.collectAsStateWithLifecycle()
-                                                val isRefused = remember(refusalRevision, isLit) {
-                                                    !NotificationsStep.isDone(app) &&
-                                                        app.store.refusals.wasRefused(Manifest.permission.POST_NOTIFICATIONS)
-                                                }
-                                                PhoneStepInDay(
-                                                    app = app,
-                                                    step = NotificationsStep,
-                                                    isLit = isLit,
-                                                    leave = onLeave,
-                                                    picture = {
-                                                        DayLockPicture(
-                                                            isOn = !isRefused,
-                                                            modifier = Modifier.alpha(if (isRefused) 0.55f else 1f),
-                                                        )
-                                                    },
-                                                )
-                                            }
+                                            SetupPage.Notifications -> NotificationsInDay(app, isLit, onLeave)
                                             SetupPage.Place -> {
                                                 val refusalRevision by app.store.refusals.revision.collectAsStateWithLifecycle()
                                                 val isRefused = remember(refusalRevision, isLit) {
@@ -417,6 +400,35 @@ fun SetupScreen(app: App) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun NotificationsInDay(app: App, isLit: Boolean, onLeave: (DayLeave) -> Unit) {
+    val refusalRevision by app.store.refusals.revision.collectAsStateWithLifecycle()
+    val isRefused = remember(refusalRevision, isLit) {
+        !NotificationsStep.isDone(app) &&
+            app.store.refusals.wasRefused(Manifest.permission.POST_NOTIFICATIONS)
+    }
+    var retry by rememberSaveable(refusalRevision) { mutableStateOf(false) }
+    if (isRefused && !retry) {
+        DayPage(
+            heading = "No alerts for now",
+            lead = "You’ll see what’s new when you open Life.",
+            picture = { DayLockPicture(isOn = false, modifier = Modifier.alpha(0.55f)) },
+            foot = {
+                Pill("Go on", primary = true, Modifier.fillMaxWidth()) { onLeave(DayLeave.Later) }
+                Pill("Change my mind", primary = false, Modifier.fillMaxWidth()) { retry = true }
+            },
+        )
+    } else {
+        PhoneStepInDay(
+            app = app,
+            step = NotificationsStep,
+            isLit = isLit,
+            leave = onLeave,
+            picture = { DayLockPicture(isOn = true) },
+        )
     }
 }
 

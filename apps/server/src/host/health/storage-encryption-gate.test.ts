@@ -6,10 +6,12 @@ import { join } from "node:path";
 import { writeJson } from "../../core/files";
 import { readOrCreateHostId } from "../../core/host-lease";
 import { readSettings, setSettings } from "../../core/settings";
-import { storageEncryptionEligibilityOf } from "../platform/storage-encryption-windows";
+import { storageEncryptionEligibilityOf } from "../platform/host-platform";
 import { BACKUP_STATUS } from "./backup-status";
 import {
   hasLocalVoiceRecordings,
+  encryptionBackupCutoff,
+  isBackupVerifiedHere,
   readStorageEncryptionEligibility,
   voiceBackupStatusFileOf,
 } from "./storage-encryption-gate";
@@ -26,9 +28,10 @@ describe("readStorageEncryptionEligibility", () => {
     const voiceFile = voiceBackupStatusFileOf(machineDir);
     const hostId = readOrCreateHostId(machineDir);
     const repo = join(machineDir, "repo");
-    const read = (hasVoice = false) =>
+    const read = (hasVoice = false, after?: number) =>
       storageEncryptionEligibilityOf(
         readStorageEncryptionEligibility({
+          after,
           backupKeyPath: keyPath,
           hasVoiceRecordings: () => hasVoice,
           machineDir,
@@ -96,6 +99,39 @@ describe("readStorageEncryptionEligibility", () => {
         verifiedSnapshot: "abc12345",
       });
       expect(read(true)).toEqual({ eligible: true });
+      const swap = Date.now() - 10_000;
+      const verified = {
+        verifiedHostId: hostId,
+        verifiedAt: new Date(swap + 5000).toISOString(),
+      };
+      writeJson(prevBackup, {
+        ...verified,
+        verifiedAt: new Date(Date.now() - 49 * 3600000).toISOString(),
+      });
+      expect(
+        readStorageEncryptionEligibility({
+          machineDir,
+          backupKeyPath: keyPath,
+          after: encryptionBackupCutoff(Date.now()),
+          hasVoiceRecordings: () => false,
+        }).hasOldBackup
+      ).toBe(true);
+      writeJson(prevBackup, verified);
+      writeJson(voiceFile, verified);
+      expect(read(true, swap).eligible).toBe(true);
+      for (const path of [prevBackup, voiceFile]) {
+        for (const issue of [
+          { verifiedAt: new Date(swap).toISOString() },
+          { verifiedAt: new Date(Date.now() + 60_000).toISOString() },
+          { verifiedHostId: "other" },
+          { error: "backup failed" },
+          { verifyError: "check failed" },
+        ]) {
+          writeJson(path, { ...verified, ...issue });
+          expect(read(true, swap).eligible).toBe(false);
+        }
+        writeJson(path, verified);
+      }
     } finally {
       setSettings({ backup: prevSettings.backup ?? null });
       rmSync(prevBackup, { force: true });
@@ -125,4 +161,20 @@ describe("readStorageEncryptionEligibility", () => {
       rmSync(dir, { force: true, recursive: true });
     }
   });
+});
+
+test("the verified backup must be less than 48 hours old", () => {
+  const now = Date.now();
+  for (const hours of [47, 48]) {
+    expect(
+      isBackupVerifiedHere(
+        {
+          verifiedAt: new Date(now - hours * 3600000).toISOString(),
+          verifiedHostId: "here",
+        },
+        "here",
+        encryptionBackupCutoff(now)
+      )
+    ).toBe(hours === 47);
+  }
 });

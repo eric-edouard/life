@@ -90,6 +90,38 @@ class ThreadUxDriftAT0bTest {
         assertEquals("GPT-5", fallback.modelTitle)
         assertTrue(fallback.hasKnownModel)
         assertEquals("GPT-5", fallback.talkBackLabel)
+        assertTrue(MainSessionPillPresentation.canStartFirstConversation(status = null, settings = fallbackSettings))
+
+        val deferredSettings = SettingsView(
+            sections = emptyList(),
+            settings = emptyList(),
+            setupSteps = listOf(com.ericedouard.life.settings.ListedSetupStep("ai", "AI", "Life remembers", state = com.ericedouard.life.settings.ListedSetupStep.State.Needed)),
+            aiOverview = AiOverview(
+                memory = AiOverview.Memory("Not set up"),
+                askLife = AiOverview.User("Off"),
+                agents = AiOverview.User("Off"),
+            ),
+        )
+        val cached = MainSessionStatus(model = "Example Main")
+        assertFalse(MainSessionPillPresentation.canStartFirstConversation(cached, null))
+        assertFalse(MainSessionPillPresentation.canStartFirstConversation(cached, deferredSettings))
+        assertFalse(MainSessionPillPresentation.canStartFirstConversation(cached, fallbackSettings, isOutOfReach = true))
+        val deferredPill = MainSessionPillPresentation.of(status = null, settings = deferredSettings, now = now)
+        assertFalse(deferredPill.hasKnownModel)
+        assertEquals("Model unavailable", deferredPill.modelTitle)
+        assertFalse(MainSessionPillPresentation.canStartFirstConversation(status = null, settings = deferredSettings))
+
+        val noAccountSettings = SettingsView(
+            sections = emptyList(),
+            settings = emptyList(),
+            aiOverview = AiOverview(
+                memory = AiOverview.Memory("Claude"),
+                askLife = AiOverview.User("No account", hasNoAccount = true),
+                agents = AiOverview.User("No account", hasNoAccount = true),
+            ),
+        )
+        assertFalse(MainSessionPillPresentation.of(status = null, settings = noAccountSettings, now = now).hasKnownModel)
+        assertFalse(MainSessionPillPresentation.canStartFirstConversation(status = null, settings = noAccountSettings))
 
         val blankProvider = MainSessionPillPresentation.of(
             status = MainSessionStatus(providerName = "", model = "Example Main", effort = "  "),

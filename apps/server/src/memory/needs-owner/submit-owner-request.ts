@@ -532,6 +532,12 @@ async function submitRequestForOwner(
     typed,
     verifiesOwner,
   });
+  if (
+    asker !== LIFE_ASKER &&
+    ask.options.some((o) => o.id === "open_encryption")
+  ) {
+    throw notDone("Only Life can offer Encryption.");
+  }
   if (ask.answersAsk !== undefined && assignment === undefined) {
     throw notDone(
       "`answersAsk` is for an agent's card on work he handed it; leave it out."

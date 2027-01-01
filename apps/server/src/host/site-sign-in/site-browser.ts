@@ -12,18 +12,22 @@ import { errorOf } from "../../core/log-line";
 import { verifyLifeBrowser } from "../platform/browser-binary";
 import type { Listen, Send } from "../platform/browser-pipe";
 import { attachToPage, pipeOf } from "../platform/browser-pipe";
+import { isCaptchaUrl } from "../platform/captcha";
 import { makeThrowawayProfile } from "../platform/throwaway-profile";
 
 // The browser Life signs in with and reads his kept sign-ins in: Life's own, invisible, on a pipe
 // (`--remote-debugging-pipe`), never a port, so no other process can attach, held to one exact HTTPS origin. The browser
 // itself refuses, at the network and for every target (the page, a popup, a frame, a worker), any HTTP request but an
 // https GET to another origin, and any page load of another origin for its whole life (a form's `action`, a redirect, a
-// downgrade to http, a frame, a popup). A WebSocket is outside that guard: only the site's own scripts open one, and
+// downgrade to http, a frame, a popup). One exception, on a card's sign-in alone (`allowsCaptcha`): the CAPTCHA companies
+// Life knows (`captcha.ts`) load their widget in a frame of the page and answer it. A WebSocket is outside that guard: only the site's own scripts open one, and
 // those could as well forward his login from the site's own server. It gets none of Life's environment. A fresh profile
 // is deleted once it stopped, on every path; a kept one (`BrowserProfileStore`) stays, its cookies written first.
 
 /** Where the browser stands on the card's origin: what it refused to send elsewhere, and the main page's last status. */
 interface Guard {
+  /** A CAPTCHA company's widget may load in a frame of the page and answer its own requests. */
+  allowsCaptcha: boolean;
   /** The next page load is answered blank by Life (`answerNextPageBlank`). */
   answersBlank?: boolean;
   /** Since the last submit, the first host a form, a page or a redirect was refused on (a form's `action`, a navigation, a popup, a redirect); never a third-party frame. */
@@ -96,10 +100,28 @@ const Cookies = z.object({
 const originOrNoneOf = (url: string): string | undefined =>
   URL.canParse(url) ? new URL(url).origin : undefined;
 
-/** Whether the browser may send `request` from the card's `origin`: anything there; elsewhere an https GET that loads no page. */
-const isAllowedOf = (
+const isGetOf = (request: z.infer<typeof Paused>): boolean =>
+  ["GET", "HEAD"].includes(request.request.method);
+
+/**
+ * Whether `request` is a CAPTCHA company's widget at work: its page by GET alone, so no form posts there, in a frame
+ * Chrome names that is no page's top; any request of its own that loads no page.
+ */
+const isCaptchaOf = (
   request: z.infer<typeof Paused>,
-  origin: string
+  topFrames: ReadonlySet<string>
+): boolean =>
+  isCaptchaUrl(request.request.url) &&
+  (request.resourceType !== "Document" ||
+    (isGetOf(request) &&
+      request.frameId !== undefined &&
+      !topFrames.has(request.frameId)));
+
+/** Whether the browser may send `request` from the card's `origin`: anything there; elsewhere an https GET that loads no page, or a CAPTCHA's own when the guard allows one. */
+export const isAllowedOf = (
+  request: z.infer<typeof Paused>,
+  origin: string,
+  guard: Pick<Guard, "allowsCaptcha" | "topFrames">
 ): boolean => {
   if (
     request.request.url.startsWith("data:") ||
@@ -111,11 +133,25 @@ const isAllowedOf = (
   if (at === origin) {
     return true;
   }
-  const isGet = ["GET", "HEAD"].includes(request.request.method);
   return (
-    at?.startsWith("https://") === true &&
-    isGet &&
-    request.resourceType !== "Document"
+    (at?.startsWith("https://") === true &&
+      isGetOf(request) &&
+      request.resourceType !== "Document") ||
+    (guard.allowsCaptcha && isCaptchaOf(request, guard.topFrames))
+  );
+};
+
+/** Whether `request`, let through, may be the site's own submit: not a GET, a beacon, nor what Cloudflare sends from the site's own address. */
+export const isOwnSubmitOf = (
+  request: z.infer<typeof Paused>,
+  origin: string
+): boolean => {
+  const { url } = request.request;
+  return (
+    !isGetOf(request) &&
+    request.resourceType !== "Ping" &&
+    originOrNoneOf(url) === origin &&
+    !new URL(url).pathname.startsWith("/cdn-cgi/")
   );
 };
 
@@ -128,15 +164,16 @@ const isAllowedOf = (
 const noteRequest = (
   guard: Guard,
   request: z.infer<typeof Paused>,
-  isAllowed: boolean
+  isAllowed: boolean,
+  origin: string
 ): void => {
-  const isGet = ["GET", "HEAD"].includes(request.request.method);
+  const isGet = isGetOf(request);
   const isTopPage =
     request.resourceType === "Document" &&
     request.frameId !== undefined &&
     guard.topFrames.has(request.frameId);
   if (isAllowed) {
-    guard.hasOwnSubmit ||= !isGet;
+    guard.hasOwnSubmit ||= isOwnSubmitOf(request, origin);
     return;
   }
   const host = hostWordsOf(request.request.url);
@@ -208,12 +245,13 @@ const guardOrigin = async (
     const { requestId } = paused.data;
     const isAllowed =
       !isFileLeaving(b.guard, paused.data, origin) &&
-      isAllowedOf(paused.data, origin);
-    noteRequest(b.guard, paused.data, isAllowed);
+      isAllowedOf(paused.data, origin, b.guard);
+    noteRequest(b.guard, paused.data, isAllowed, origin);
     if (
       isAllowed &&
       b.guard.answersBlank === true &&
-      paused.data.resourceType === "Document"
+      paused.data.resourceType === "Document" &&
+      originOrNoneOf(paused.data.request.url) === origin
     ) {
       b.guard.answersBlank = false;
       b.send(
@@ -378,6 +416,8 @@ export const cleanupProfileAndNotify = async (
 
 /** How a site browser starts. */
 export interface SiteBrowserOptions {
+  /** A card's sign-in alone: a CAPTCHA's widget may load (`Guard.allowsCaptcha`). */
+  allowsCaptcha?: boolean | undefined;
   /** Extra switches, for tests (a self-signed test site). */
   browserArgs?: readonly string[] | undefined;
   /** Another browser than Life's installed one, for tests; its signature is checked all the same. */
@@ -405,6 +445,7 @@ export const closeSiteBrowsers = async (): Promise<void> => {
 export const launchSiteBrowser = async (
   origin: string,
   {
+    allowsCaptcha = false,
     browserArgs = [],
     browserPath = findLifeBrowser(),
     onClosed = (): void => undefined,
@@ -500,7 +541,7 @@ export const launchSiteBrowser = async (
         b.guard.answersBlank = true;
       },
       close,
-      guard: { hasOwnSubmit: false, topFrames: new Set() },
+      guard: { allowsCaptcha, hasOwnSubmit: false, topFrames: new Set() },
       isClosed: (): boolean => isGone || closing !== undefined,
       send,
       session: sessionId,

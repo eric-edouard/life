@@ -683,7 +683,7 @@ private struct ScrollsToBottomWithKeyboard: ViewModifier {
                     let target = new.showing(foot: editedFoot)
                     if ride == nil { Motion.animate(Motion.keyboard) { position.scrollTo(y: target) } }
                     ride = target
-                } else if editedFoot != nil, new.height < old.height {
+                } else if editedFoot != nil, new.height < old.height || new.end > old.end {
                     keepEditedInView()
                 } else if new.height >= old.height {
                     // Not as the height shrinks: the keyboard shrinks it a frame before its notice and the inset come.

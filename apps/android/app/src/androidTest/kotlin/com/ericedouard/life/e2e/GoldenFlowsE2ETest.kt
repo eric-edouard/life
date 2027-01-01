@@ -128,7 +128,7 @@ class GoldenFlowsE2ETest {
         see("Scan the code")
 
         withSetup("power" to "needed", "backup" to "needed").use { life ->
-            launch(life = life, setup = SetupRecord(isBegun = true, isOpen = true), cursor = SetupWalkCursor(laterPages = listOf(SetupPage.Health.id, SetupPage.Notifications.id)))
+            launch(life = life, setup = SetupRecord(isBegun = true, isOpen = true), cursor = SetupWalkCursor(laterPages = listOf(SetupPage.Health.id)))
             see("Let’s switch on your day")
             see("Continue")
             waitUntil("settings and integrations loaded") {
@@ -137,12 +137,18 @@ class GoldenFlowsE2ETest {
             }
 
             tap("Continue")
+            tap("Allow notifications")
+            click(By.res(java.util.regex.Pattern.compile(".*:id/permission_deny_button")), "Deny notifications")
+            see("No alerts for now")
+            assertFalse(device.hasObject(By.text("Allow notifications")))
+            tap("Go on")
             see("Allow location")
 
             tap("Not now")
             see("Do you wear a pendant?")
 
             val persisted = Store.of(context).setup.cursor
+            assertTrue("declined alerts stay off for this walk", SetupPage.Notifications.id in persisted.laterPages)
             assertTrue("deferred location should be recorded", SetupPage.Place.id in persisted.laterPages)
             assertEquals("walk cursor should advance to pendant", SetupPage.Pendant.id, persisted.page)
 
@@ -224,6 +230,22 @@ class GoldenFlowsE2ETest {
             relaunch()
             see("That is all.")
             assertFalse("read once, read for good", device.hasObject(By.text("1 new message")))
+
+            // He reads far up when Life says more: the arrow says so and takes him to it.
+            repeat(3) {
+                device.swipe(device.displayWidth * 3 / 4, device.displayHeight * 3 / 10, device.displayWidth * 3 / 4, device.displayHeight * 7 / 10, 20)
+                device.waitForIdle()
+            }
+            find(By.desc("Scroll to bottom"), "the arrow")
+            says["read_life_conversation"] = MadeUpDay.thread(
+                listOf(before, MadeUpDay.turn(2, "09:00", "And the week?", week), MadeUpDay.turn(3, "09:30", "", "The parcel came.")),
+            )
+            instrumentation.runOnMainSync { resumedApp()!!.refresh() }
+            see("1 new message")
+            assertFalse("nothing moved under him", device.hasObject(By.textContains("The parcel came.")))
+            tap("1 new message")
+            see("The parcel came.")
+            waitUntilGone(By.text("1 new message"))
         }
     }
 
@@ -653,12 +675,14 @@ class GoldenFlowsE2ETest {
 
     private fun currentReadThrough(): Instant? {
         var result: Instant? = null
-        instrumentation.runOnMainSync {
-            val activity = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).firstOrNull() as? MainActivity
-            result = activity?.let { ViewModelProvider(it)[App::class.java].thread.readThrough }
-        }
+        instrumentation.runOnMainSync { result = resumedApp()?.thread?.readThrough }
         return result
     }
+
+    /** On the main thread alone. */
+    private fun resumedApp(): App? =
+        (ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).firstOrNull() as? MainActivity)
+            ?.let { ViewModelProvider(it)[App::class.java] }
 
     private fun screenSummary(): String {
         val pkg = device.currentPackageName ?: "unknown"

@@ -1,0 +1,69 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Life · A site's CAPTCHA on your phone</title>
+<style>
+.bc{--bg:#000;--fg:#fff8ea;--card:#0b0c0e;--tile:#111214;--muted:#8a867e;--flag:#f0896f;--ok:#78b88a;--on:#000;font:15px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif;max-width:728px;margin:0 auto}
+.bc.light{--bg:#f3f4f5;--fg:#0d0e11;--card:#e8e9eb;--tile:#dfe0e3;--muted:#57544f;--flag:#b3412b;--ok:#2c7a4b;--on:#f3f4f5}
+.bc *{box-sizing:border-box}.bc button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+.bc button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.bc .ctl{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px;color:var(--foreground,#888)}
+.bc .ctl span{flex:0 0 72px;align-self:center;opacity:.7;font-size:13px}
+.bc .ctl button{padding:7px 12px;border-radius:99px;font-size:13px;background:color-mix(in srgb,currentColor 9%,transparent)}
+.bc .ctl button[aria-pressed=true]{background:var(--foreground,#888);color:var(--background,#fff)}
+.bc .dev{margin:20px auto 0;background:var(--bg);color:var(--fg);overflow:hidden;position:relative}
+.bc .phone{width:min(100%,375px);height:760px;border-radius:44px;padding:56px 16px 20px}
+.bc .mac{width:100%;min-height:640px;border-radius:14px;padding:32px 24px}
+.bc .mac .kard{max-width:560px;margin:0 auto}
+.bc .kard{background:var(--card);border-radius:22px;padding:18px}
+.bc h2{font-size:19px;line-height:1.25;font-weight:600;margin:0 0 4px}.bc p{margin:0}.bc .sub{color:var(--muted);font-size:13.5px}
+.bc .step{font-weight:600;margin:16px 0 10px}
+.bc .pic{position:relative;width:100%;max-width:340px;aspect-ratio:320/400;border-radius:12px;overflow:hidden;background:var(--tile);touch-action:none}
+.bc .mac .pic{margin:0}
+.bc .wait{position:absolute;inset:0;display:grid;place-items:center;background:color-mix(in srgb,var(--tile) 70%,transparent)}
+.bc .spin{width:22px;height:22px;border-radius:50%;border:2px solid color-mix(in srgb,var(--fg) 20%,transparent);border-top-color:var(--fg);animation:bcspin .8s linear infinite}
+@keyframes bcspin{to{transform:rotate(1turn)}}
+.bc .site{position:absolute;inset:0;background:#fff;color:#222;padding:8px;display:flex;flex-direction:column;gap:6px;font-family:Arial,sans-serif}
+.bc .ask{background:#4a6fa5;color:#fff;padding:12px;font-size:13px}.bc .ask b{display:block;font-size:21px}
+.bc .grid{flex:1;display:grid;grid-template-columns:repeat(3,1fr);gap:4px;min-height:0}
+.bc .grid button{position:relative;overflow:hidden}.bc .grid svg{width:100%;height:100%;display:block;transition:transform .12s}
+.bc .grid button[aria-pressed=true] svg{transform:scale(.8)}
+.bc .grid button[aria-pressed=true]:after{content:"✓";position:absolute;left:4px;top:4px;width:20px;height:20px;border-radius:50%;background:#4a6fa5;color:#fff;font:700 13px/20px Arial;text-align:center}
+.bc .site .go{align-self:flex-end;background:#4a6fa5;color:#fff;padding:9px 18px;font-weight:700;font-size:13px}
+.bc .foot{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.bc .pill{min-height:44px;padding:0 18px;border-radius:99px;font-weight:600;background:color-mix(in srgb,var(--fg) 10%,transparent)}
+.bc .pill.main{background:var(--fg);color:var(--on)}
+.bc .cap{color:var(--muted);font-size:13.5px;margin-top:12px}.bc .flag{color:var(--flag);font-size:13.5px;margin-top:12px}.bc .ok{color:var(--ok);margin-top:16px}
+.bc .bar{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;font-weight:600}
+.bc .bar button{width:44px;height:44px;border-radius:50%;background:color-mix(in srgb,var(--fg) 10%,transparent)}
+.bc .full .pic{max-width:none;aspect-ratio:320/440}
+.bc .note{color:var(--foreground,#888);opacity:.75;font-size:13px;margin:14px auto 0;max-width:560px}
+@media (prefers-reduced-motion:reduce){.bc .spin{animation-duration:3s}.bc .grid svg{transition:none}}
+</style></head><body><div class="bc" id="bc"></div>
+<script>
+(()=>{const root=document.getElementById('bc'),s={layout:'card',when:'signin',device:'phone',state:'solve',mode:'dark'};let picked=new Set();
+const opts={layout:['Layout',{card:'A. On the card',full:'B. Its own screen'}],when:['When',{signin:'Signing in',page:'Reading a site'}],device:['On',{phone:'Phone',mac:'Mac app'}],
+state:['State',{open:'Opening',solve:'CAPTCHA',checking:'Checking',again:'Another round',passed:'Passed',refused:'Site refuses',ended:'Timed out'}],mode:['Look',{dark:'Dark',light:'Light'}]};
+const buses=[1,3,8],svg=(i)=>{const sky=['#b9cfdf','#d6cdbd','#a9bfae'][i%3],bus=buses.includes(i);return `<svg viewBox="0 0 90 90" preserveAspectRatio="xMidYMid slice"><rect width="90" height="90" fill="${sky}"/><rect y="62" width="90" height="28" fill="#777b80"/>${bus?'<rect x="12" y="26" width="66" height="42" rx="5" fill="#c8963e"/><path d="M18 33h15v13H18zM37 33h15v13H37zM56 33h16v13H56z" fill="#35505f"/><circle cx="27" cy="69" r="7" fill="#222"/><circle cx="63" cy="69" r="7" fill="#222"/>':i%2?'<path d="M44 34h4v34h-4z" fill="#6b4e35"/><circle cx="46" cy="28" r="18" fill="#4f7a55"/>':'<path d="M14 22h28v46H14zM48 34h30v34H48z" fill="#92796a"/><path d="M20 29h6v8h-6zM31 29h6v8h-6zM54 41h7v8h-7z" fill="#e2d9c5"/>'}</svg>`};
+const pic=()=>{if(s.state==='open')return '<div class="pic" role="status" aria-label="Opening the CAPTCHA"><div class="wait"><div class="spin"></div></div></div>';
+return `<div class="pic"><div class="site"><div class="ask">Select all squares with<b>buses</b></div><div class="grid">${[...Array(9).keys()].map(i=>`<button data-t="${i}" aria-label="Square ${i+1}" aria-pressed="${picked.has(i)}">${svg(s.state==='again'?(i+4)%9:i)}</button>`).join('')}</div><button class="go" data-v>Verify</button></div>${s.state==='checking'?'<div class="wait"><div class="spin"></div></div>':''}</div>`};
+const site='example.com';
+const title=()=>s.when==='signin'?`Sign in to ${site}`:`${site} is showing a CAPTCHA`;
+const sub=()=>s.when==='signin'?'To download your December invoice.':'Life is reading its opening hours for you.';
+const leave=()=>s.when==='signin'?'Start over':'Skip this site';
+const body=()=>{
+if(s.state==='passed')return `<p class="ok">✓ ${s.when==='signin'?`Signed in to ${site}`:'Done. Life is reading the site again.'}</p>`;
+if(s.state==='refused')return `<p class="flag">${site} does not accept Life's browser, even with the CAPTCHA solved. Open the site yourself for this one.</p><div class="foot"><button class="pill main">Open ${site}</button></div>`;
+if(s.state==='ended')return `<p class="flag">The CAPTCHA timed out.</p><div class="foot"><button class="pill main" data-s="open">Try again</button><button class="pill">${leave()}</button></div>`;
+return `<p class="step">Solve the CAPTCHA to continue</p>${pic()}${s.state==='again'?`<p class="flag">${site} wants one more.</p>`:''}<div class="foot"><button class="pill">${leave()}</button></div><p class="cap">Your taps go to ${site}, open in Life's browser on your computer.</p>`};
+const live=()=>!['passed','refused','ended'].includes(s.state);
+const draw=()=>{root.className='bc '+s.mode;let main;
+if(s.layout==='full'&&s.full&&live())main=`<div class="full"><div class="bar"><button data-close aria-label="Close">✕</button><span>${site}</span><span style="width:44px"></span></div>${pic()}${s.state==='again'?`<p class="flag">${site} wants one more.</p>`:''}<p class="cap">Your taps go to ${site}, open in Life's browser on your computer.</p></div>`;
+else main=`<div class="kard"><h2>${title()}</h2><p class="sub">${sub()}</p>${s.layout==='full'&&live()?`<div class="foot" style="margin-top:16px"><button class="pill main" data-open>Solve the CAPTCHA</button><button class="pill">${leave()}</button></div>`:body()}</div>`;
+root.innerHTML=Object.entries(opts).map(([k,[l,o]])=>`<div class="ctl" role="group" aria-label="${l}"><span>${l}</span>${Object.entries(o).map(([v,t])=>`<button data-k="${k}" data-val="${v}" aria-pressed="${s[k]===v}">${t}</button>`).join('')}</div>`).join('')+`<div class="dev ${s.device}">${main}</div><p class="note">The puzzle is a made-up example. The site's real one appears there, with its own look. Tap the buses, then Verify.</p>`};
+let timer;root.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;clearTimeout(timer);
+if(d.k){s[d.k]=d.val;if(d.k==='layout')s.full=false;if(d.k==='state'){picked.clear();s.full=true}}
+else if('t'in d){const i=+d.t;picked.has(i)?picked.delete(i):picked.add(i)}
+else if('v'in d){const want=s.state==='again'?buses.map(b=>(b+5)%9):buses;const good=want.length===picked.size&&want.every(x=>picked.has(x));s.state='checking';timer=setTimeout(()=>{picked.clear();s.state=good?'passed':'again';draw()},900)}
+else if('open'in d){s.full=true;s.state='open';timer=setTimeout(()=>{s.state='solve';draw()},700)}
+else if('close'in d)s.full=false;
+else if(d.s){s.state='open';s.full=true;timer=setTimeout(()=>{s.state='solve';draw()},700)}
+draw()});draw()})();
+</script></body></html>

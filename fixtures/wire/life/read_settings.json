@@ -4055,5 +4055,9 @@
       "value": null
     }
   ],
+  "storageEncryption": {
+    "reason": "no_backup",
+    "state": "off"
+  },
   "version": "0123456789abcdef"
 }

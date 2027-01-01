@@ -96,6 +96,10 @@ import com.ericedouard.life.cards.rowLongPressLaterEffect
 import com.ericedouard.life.spokenask.HeyLifeAskRow
 import java.time.Instant
 import java.time.LocalDate
+import com.ericedouard.life.settings.SettingsArea
+import com.ericedouard.life.settings.SettingsOpening
+import com.ericedouard.life.settings.SettingsPath
+import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.shell.OnMore
 import com.ericedouard.life.shell.READING_WIDTH
 import com.ericedouard.life.thread.ThreadTimeline.Line
@@ -680,9 +684,10 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             JumpButton(
                 list = list,
                 unreadAbove = unread?.takeIf { unreadStart == UnreadStart.Above }?.count,
+                unreadBelow = unread?.takeIf { unreadStart == UnreadStart.Elsewhere }?.count,
                 hideFloatingPills = hideFloatingPills,
             ) {
-                val target = unread?.first?.takeIf { unreadStart == UnreadStart.Above }
+                val target = unread?.first?.takeIf { unreadStart != UnreadStart.OnScreen }
                 model.go(if (target != null) Jump.Target.Row(target) else Jump.Target.Bottom)
             }
             heyLifeState?.takeIf { it.showsBanner }?.let { active ->
@@ -855,11 +860,13 @@ private fun gapBetween(above: Line, line: Line, model: ThreadModel) = remember(l
 /** More than a screen above the newest words. */
 private val LazyListState.isFarUp get() = layoutInfo.run { belowPx > viewportEndOffset - afterContentPadding }
 
-/** The one button floating over the thread's foot: up to the words he hasn't read, else down to the newest. */
+/** The one button floating over the thread's foot: to the words he hasn't read, above or below him, else down to
+ * the newest. */
 @Composable
 private fun JumpButton(
     list: LazyListState,
     unreadAbove: Int?,
+    unreadBelow: Int?,
     hideFloatingPills: Boolean = false,
     go: () -> Unit,
 ) {
@@ -872,7 +879,7 @@ private fun JumpButton(
             JumpPill(newMessagesWords(unreadAbove ?: lastCount.intValue), "Goes to where you left off", isUp = true, onClick = go)
         }
         AnimatedVisibility(isFar && unreadAbove == null && !hideFloatingPills, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
-            JumpPill(words = null, hint = "", onClick = go)
+            JumpPill(unreadBelow?.let(::newMessagesWords), "Goes to where you left off", onClick = go)
         }
     }
 }
@@ -895,7 +902,15 @@ private fun NothingYet(app: App, padding: PaddingValues, isLoadingEntry: Boolean
             }
             app.thread.page != null -> {
                 Icon(painterResource(R.drawable.ic_mark), contentDescription = null, Modifier.size(48.dp), tint = Brand.current.muted)
-                QuietNote("Ask Life anything")
+                if (app.store.settingsModel.view == null || app.thread.outOfReachSince != null) return@Column
+                if (!app.canStartFirstConversation()) {
+                    QuietNote("Set up AI in Settings to ask Life questions.")
+                    Pill("Set up AI", primary = false) {
+                        app.openSettings(SettingsOpening(listOf(SettingsPath.Area(SettingsArea.AiUsage))))
+                    }
+                } else {
+                    QuietNote("Ask Life anything")
+                }
             }
             problem != null -> {
                 QuietNote(problem)

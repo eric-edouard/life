@@ -78,6 +78,7 @@ data class SettingsView(
     val analyticsSince: Long? = null,
     val diagnosticsSince: Long? = null,
     val reportingUnanswered: Boolean? = null,
+    val storageEncryption: StorageEncryption? = null,
 ) {
     @Serializable data class Section(val id: String, val title: String)
 
@@ -243,6 +244,7 @@ data class SettingsView(
                 answer["version"]?.text, sections, settings, macSteps, automation, stepWords, part("connectorAddress")?.text,
                 hostComputer, hostPower, aiOverview, openRouterModels, openRouterPauses, hostScreen, hostUnlock, speechModels, unread, pairedApps, readFrom, setupSteps, profile, hiddenInLife,
                 ownSounds, nightlyReport, myConversationsNeeds, plugins, liveVoice,
+                storageEncryption = part("storageEncryption")?.let { reading { LifeAPI.json.decodeFromJsonElement<StorageEncryption>(it) } },
                 analyticsSince = (part("analyticsSince") as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull,
                 diagnosticsSince = (part("diagnosticsSince") as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull,
                 reportingUnanswered = when (part("reportingUnanswered")) {

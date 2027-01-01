@@ -158,6 +158,7 @@ enum AID {
     static func signInSubmit(_ ref: String) -> String { "ask.signIn.submit.\(ref)" }
     static func signInMatch(_ ref: String, _ itemId: String) -> String { "ask.signIn.match.\(ref).\(itemId)" }
     static func signInVerify(_ ref: String) -> String { "ask.signIn.verify.\(ref)" }
+    static func signInCaptcha(_ ref: String) -> String { "ask.signIn.captcha.\(ref)" }
     static func signInSaid(_ ref: String) -> String { "ask.signIn.said.\(ref)" }
     static func adminPassword(_ ref: String) -> String { "ask.admin.password.\(ref)" }
     static func adminRun(_ ref: String) -> String { "ask.admin.run.\(ref)" }

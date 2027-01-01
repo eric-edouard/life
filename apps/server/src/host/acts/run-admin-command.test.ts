@@ -100,6 +100,19 @@ describe.skipIf(WINDOWS)("the admin command's sudo", () => {
     expect(ran.output).not.toContain("91d2");
   });
 
+  test("the encryption approval ends a stuck command at its own deadline", async () => {
+    const slow = fakeSudo({
+      password: PASSWORD,
+      waitFor: join(tmpdir(), crypto.randomUUID()),
+    });
+    const result = await runAdminCommand(COMMAND, PASSWORD, {
+      commandTimeoutMs: 500,
+      sudo: slow.path,
+    });
+    expect(result.result).toBe("failed");
+    expect(result.output).not.toContain(PASSWORD);
+  });
+
   test("a command is waited for however long it takes, past the check's limits", async () => {
     const release = join(mkdtempSync(join(tmpdir(), "life-admin-")), "release");
     const slow = fakeSudo({ password: PASSWORD, waitFor: release });

@@ -59,7 +59,7 @@ extension OnboardingStore {
     }
 
     /// The memory AI by name, for a line that says who reads what.
-    var memoryAI: String { life.settings.value?.aiOverview?.memory.provider ?? "Your AI" }
+    var memoryAI: String? { life.settings.value?.aiOverview?.memory.configuredProvider }
 
     /// The computer's own steps and what can be connected, read again.
     func rereadComputer() async {

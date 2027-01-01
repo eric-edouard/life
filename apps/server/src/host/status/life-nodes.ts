@@ -455,6 +455,7 @@ export function phoneNodeOf(r: PhoneRead): OverviewNode {
 // ── AI ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface AIRead {
+  isDeferred?: boolean;
   /** The accounts and what is left on them; absent when they could not be read. */
   accounts?: AIAccountsOverview;
   /** OpenRouter's prepaid dollars left; absent when unknown or with another engine. */
@@ -565,7 +566,7 @@ const isCreditUnread = (r: AIRead) =>
   (r.creditUsd === undefined || r.creditUsd > 0);
 
 function memoryAccountOf(r: AIRead): Account[] {
-  if (r.accounts === undefined) {
+  if (r.isDeferred === true || r.accounts === undefined) {
     return [];
   }
   const { engine, usage } = r.accounts.memory;
@@ -666,6 +667,15 @@ export function aiNodeOf(r: AIRead): OverviewNode {
     name: "AI usage",
     privacy: r.engine.privacy,
   };
+  if (r.isDeferred === true) {
+    return overviewNodeOf({
+      ...base,
+      action: page("Choose AI", "ai"),
+      health: "broken",
+      line: "Not set up",
+      status: "Choose an AI account to start memory.",
+    });
+  }
   const problem = aiProblemOf(r, accounts);
   if (problem) {
     return overviewNodeOf({ ...base, ...problem, health: "broken" });

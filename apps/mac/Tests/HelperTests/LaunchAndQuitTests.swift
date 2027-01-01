@@ -35,6 +35,11 @@ internal struct LaunchAndQuitTests {
     internal func aMachineOpensNothing() {
         #expect(origin(event(kAEOpenApplication, prop: keyAELaunchedAsLogInItem)) == .machine)
         #expect(origin(event(kAEOpenApplication), [LaunchArgument.byMachine]) == .machine)
+        for isOpen in [false, true] {
+            let words = LaunchArgument.byMachine(reopensWindow: isOpen)
+            #expect(origin(event(kAEOpenApplication), words) == .machine && LaunchArgument.use(of: words) == .start)
+            #expect(words.contains(LaunchArgument.reopensWindow) == isOpen)
+        }
         #expect(origin(event(kAEOpenApplication), updated: Date(timeIntervalSinceNow: -20)) == .machine)
     }
 
@@ -66,12 +71,40 @@ internal struct LaunchAndQuitTests {
     @Test("launch-locked: the menu offers nothing of Life, an update check included, until this is the one Life")
     internal func theMenuStartsLocked() {
         #expect(!StorageState().isOpen)
+        let previous = StorageState.shared.isOpen
+        defer { StorageState.shared.isOpen = previous }
+        StorageState.shared.isOpen = false
+        let delegate = AppDelegate()
+        #expect(!StorageState.shared.isOpen)
+        #expect(!delegate.shouldLiftNeverSleep)
     }
 
     @Test("launch-link: a setup link opens its own page, not the map")
     internal func aLinkOpensItsPage() {
         #expect(origin(nil) == .link)
         #expect(origin(event(kAEOpenDocuments)) == .link)
+    }
+
+    @Test("launch-native-window-policy: returning from Settings keeps Life regular so Quit & Reopen stays in front")
+    internal func nativeWindowAtLaunchPolicy() {
+        #expect(
+            AppDelegate.showsNativeWindowAtLaunch(
+                origin: .person, role: .host, hasLinks: false, isReturningFromSettings: true, needsSetup: false))
+        #expect(
+            AppDelegate.showsNativeWindowAtLaunch(
+                origin: .person, role: .host, hasLinks: false, isReturningFromSettings: false, needsSetup: true))
+        #expect(
+            !AppDelegate.showsNativeWindowAtLaunch(
+                origin: .person, role: .host, hasLinks: false, isReturningFromSettings: false, needsSetup: false))
+        #expect(
+            !AppDelegate.showsNativeWindowAtLaunch(
+                origin: .machine, role: .host, hasLinks: false, isReturningFromSettings: true, needsSetup: true))
+        #expect(
+            !AppDelegate.showsNativeWindowAtLaunch(
+                origin: .person, role: .host, hasLinks: true, isReturningFromSettings: true, needsSetup: true))
+        #expect(
+            !AppDelegate.showsNativeWindowAtLaunch(
+                origin: .person, role: .helper, hasLinks: false, isReturningFromSettings: true, needsSetup: true))
     }
 
     @Test("launch-update-mark: an update's mark is read once")

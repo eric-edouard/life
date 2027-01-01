@@ -21,8 +21,12 @@ export interface Deletions {
   hidden: ReadonlyMap<string, string>;
   /** A unit's hash as it stood before a deletion of its words: what was read under it is gone, never history. */
   oldHashes: ReadonlySet<string>;
+  /** The newest deletion of a unit's or a turn's words that recorded no day (`shownKeyOf.dayRecord`): which days it touched is unknown. */
+  undatedAt?: string;
   /** The refs whose line is gone whole (a unit, a fact, an episode, a message, a turn, a file, a matter or its event, a card). */
   refs: ReadonlySet<string>;
+  /** The day records (`shownKeyOf.dayRecord`) shown the words of a unit he deleted whole. */
+  unitDays?: ReadonlySet<string>;
 }
 
 /** No deletion at all: a process's, a test's, or a read of words nothing touched. */
@@ -79,6 +83,16 @@ export const isCut = (ref: string, d: Deletions) => cutsOn(ref, d).length > 0;
 export const deletedAtOf = (ref: string, d: Deletions) =>
   d.deletedAt?.get(ref) ?? d.deletedAt?.get(refKeyOf(ref));
 
+const DAY_RECORD = "day-record:";
+/** A unit's ref, or a turn's with or without its instant: never a thread entry or screen words, which are numbered alike. */
+const UNIT_OR_TURN =
+  /^(?:unit_|(?!(?:file|msg|quiet|screen-words|thread):)[^:\s]+:\d+(?:@|$))/u;
+const isUndated = (c: Extract<Correction, { kind: "deleted" }>) =>
+  !c.shown.some((key) => key.startsWith(DAY_RECORD)) &&
+  [...c.refs, ...c.cuts.map((cut) => cut.ref)].some((r) =>
+    UNIT_OR_TURN.test(r)
+  );
+
 /** Every deletion among his corrections, as the reads apply them. Pure. */
 export function deletionsOf(corrections: readonly Correction[]): Deletions {
   const refs = new Set<string>();
@@ -86,6 +100,8 @@ export function deletionsOf(corrections: readonly Correction[]): Deletions {
   const cuts = new Map<string, ReadCut[]>();
   const deletedAt = new Map<string, string>();
   const hidden = new Map<string, string>();
+  const unitDays = new Set<string>();
+  let undatedAt: string | undefined;
   const markAt = (
     times: Map<string, string>,
     key: string,
@@ -113,11 +129,29 @@ export function deletionsOf(corrections: readonly Correction[]): Deletions {
       cuts.set(ref, [...(cuts.get(ref) ?? []), { ...cut, batch }]);
       markAt(deletedAt, ref, c.at);
     }
+    const isUnitDeleted = c.refs.some((r) => r.startsWith("unit_"));
     for (const key of c.shown) {
       markAt(hidden, key, c.at);
+      if (isUnitDeleted && key.startsWith(DAY_RECORD)) {
+        unitDays.add(key);
+      }
+    }
+    if (
+      isUndated(c) &&
+      (undatedAt === undefined || Date.parse(c.at) > Date.parse(undatedAt))
+    ) {
+      undatedAt = c.at;
     }
   }
-  return { cuts, deletedAt, hidden, oldHashes, refs };
+  return {
+    cuts,
+    deletedAt,
+    hidden,
+    oldHashes,
+    refs,
+    unitDays,
+    ...(undatedAt === undefined ? {} : { undatedAt }),
+  };
 }
 
 /**
@@ -224,7 +258,7 @@ export const deletedEventsOf = (
 /** The key a derived read is known by in a deletion's `shown`: an episode's words, a situation (a person's or a project's), a communication style, a day's record; add-ons name their own (`personal/`). */
 export const shownKeyOf = {
   communicationStyle: (page: string) => `communication-style:${page}`,
-  dayRecord: (day: string) => `day-record:${day}`,
+  dayRecord: (day: string) => `${DAY_RECORD}${day}`,
   episode: (id: string) => `episode:${id}`,
   projectSituation: (project: string) => `project-situation:${project}`,
   situation: (ref: string) => `situation:${ref}`,
@@ -242,6 +276,25 @@ export const isHiddenUntilRedone = (
   const at = d.hidden.get(key);
   return at !== undefined && Date.parse(built) < Date.parse(at);
 };
+
+/**
+ * Whether a text read from words of `days` was made before a deletion that touched one of them, or that recorded no day:
+ * for a reader that can't ask which words it reached, so it hides one too many rather than show words he deleted.
+ */
+export const isMadeBeforeDeletionOn = (
+  days: readonly string[],
+  built: string,
+  d: Deletions
+) =>
+  (d.undatedAt !== undefined && Date.parse(built) < Date.parse(d.undatedAt)) ||
+  days.some((day) => isHiddenUntilRedone(shownKeyOf.dayRecord(day), built, d));
+
+/**
+ * Whether a unit he deleted whole may be on one of `days`, whenever a text read from them was made: nights before 2027 read
+ * such a unit's words again and stored summaries newer than its deletion.
+ */
+export const hasDeletedUnitOn = (days: readonly string[], d: Deletions) =>
+  days.some((day) => d.unitDays?.has(shownKeyOf.dayRecord(day)) === true);
 
 /** What a record read from words rests on: its own id, the channel and line it cites, its unit and the unit's hash then. */
 export interface ReadFrom {

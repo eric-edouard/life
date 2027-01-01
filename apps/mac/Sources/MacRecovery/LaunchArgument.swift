@@ -16,7 +16,15 @@ public enum LaunchArgument {
     /// further.
     public static let relaunched = "--life-relaunched"
 
-    private static let known: Set<String> = [byMachine, relaunched]
+    /// The app window was open before Life started itself again, so it comes back.
+    public static let reopensWindow = "--reopens-window"
+
+    private static let known: Set<String> = [byMachine, relaunched, reopensWindow]
+
+    /// The same words on every try, so a second launch knows what the first did.
+    public static func byMachine(reopensWindow isOpen: Bool) -> [String] {
+        isOpen ? [byMachine, reopensWindow] : [byMachine]
+    }
 
     /// `arguments` without the program's own path. Only a `--` word can be refused: macOS and Xcode pass theirs with one
     /// dash (`-psn_…`, `-NS…`, `-Apple…`) and values with none, and those always start Life.
