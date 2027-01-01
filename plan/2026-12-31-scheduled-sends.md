@@ -135,5 +135,5 @@ files in unattended sends. Each falls back to a card or to asking Life.
 - [x] Server: sendAt · D02 (#6862)
 - [x] Three apps: scheduled state · D03 (#6862)
 - [x] Server: standing permission · D04
-- [ ] Docs, rules, SECURITY, prompts · D05
+- [x] Docs, rules, SECURITY, prompts · D05
 - [ ] Landed and proved live · D06

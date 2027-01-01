@@ -10,25 +10,25 @@
       "inputSha256": "688993689c50ecbc255f016984eaf52b74ba348bcee1f005d524753aa4371d50",
       "outputSha256": "0620b762b8da29bcd49d8d9f63d44c2e29765985e2e68583771cec3234101f3f",
       "passed": true,
-      "systemSha256": "eea487ef9d55083a951a086e6cc90185de9402ae3bcd82d3a2b8a3df2522ecc9"
+      "systemSha256": "eadb13b561784a2106f0aa89703d7a29a8c0c2875e19c4cd0d74929ba5b55afa"
     },
     {
       "id": "worker-brief-standing-contract-kept",
       "inputSha256": "ac10ea35259e2ba47118916be0db123cf5d3695fb1526931e235eb381c8425c0",
       "outputSha256": "8905f062696029ac5977cbc230d8b184375331bfaaf01cc84168dbac4f52b530",
       "passed": true,
-      "systemSha256": "eea487ef9d55083a951a086e6cc90185de9402ae3bcd82d3a2b8a3df2522ecc9"
+      "systemSha256": "eadb13b561784a2106f0aa89703d7a29a8c0c2875e19c4cd0d74929ba5b55afa"
     },
     {
       "id": "worker-brief-allowed-pull-request-needs-no-card",
       "inputSha256": "966506f26d26053ac2595e8adac923f242ca7fad4e5567feb94f3c5afb97e739",
       "outputSha256": "66a9d7a1c3d3b40005797f7fef8dcd7a906327a389deeab5e14b626f158e1e46",
       "passed": true,
-      "systemSha256": "eea487ef9d55083a951a086e6cc90185de9402ae3bcd82d3a2b8a3df2522ecc9"
+      "systemSha256": "eadb13b561784a2106f0aa89703d7a29a8c0c2875e19c4cd0d74929ba5b55afa"
     }
   ],
   "outputs": "prompts/rechecks/worker-brief.calls.json",
-  "outputsSha256": "ab17e2d3576392944be76b37549083e11216d1bd98184156484ea1093fe3028c",
+  "outputsSha256": "ddb9dfd1a1f7900595f6824aa791697136535a1e7beffa91e715a32e8befa982",
   "promptSha256": "2ee2dab7a53b8d0a92ea9e4017c7c80a0a9445717c7a8c680926450c81534f0c",
   "realCalls": 3
 }

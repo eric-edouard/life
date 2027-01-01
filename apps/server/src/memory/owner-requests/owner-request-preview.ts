@@ -8,7 +8,7 @@ import {
 } from "../../sources/shared/format-message";
 import { optionRoleOf } from "../../wire/answer-icon";
 import type { StoredDraft } from "../asks/draft";
-import { bubblesOf, quotedWordsOf } from "../asks/draft";
+import { bubblesOf, isSendable, quotedWordsOf } from "../asks/draft";
 import { needsShownOf } from "../asks/needs";
 import type { StoredReviewFile } from "../asks/review-files";
 import { sourceByName } from "../units/sources";
@@ -303,6 +303,9 @@ export function requestShownOf(
     ...(context ? [context] : []),
     ...reviewFileLinesOf(reviewFiles, ask.options),
     ...(draft ? draftLinesOf(draft) : []),
+    ...(ask.sendAt !== undefined && isSendable(draft)
+      ? [`Goes by itself at ${ask.sendAt}, once approved`]
+      : []),
     ...(ask.edits?.length
       ? [
           `Quick edits (iPhone: not on the card until a tap on the sparkle under the draft; Android: on the card, under "Ask Life to change it"): ${ask.edits.map((e) => `[${e}]`).join(" ")}`,
