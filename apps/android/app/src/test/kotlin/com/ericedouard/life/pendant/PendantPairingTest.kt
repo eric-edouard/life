@@ -129,15 +129,14 @@ class PendantPairingTest {
         }
     }
 
-    /** A press, then a hold, is how its factory reset begins; and a reset shows blue in the end. */
+    /** A reset erases what it hasn't sent, so a failure never suggests it: only the guide does, once it has said so (`PendantFreeing`). */
     @Test fun noReasonLeadsALimitlessPendantToItsReset() {
         val reasons = listOf(
             Reason.NotAllowed, Reason.BluetoothOff, Reason.NoneHeard, Reason.NothingAnswered, Reason.DidNotPair, Reason.NotBonded, Reason.TooOld("3.0.19"),
         )
         for (reason in reasons) for (part in reason.words.split("\n\n")) {
             if (part.startsWith("Omi:") || part.startsWith("This Omi")) continue
-            val warned = "Never hold its button until purple" in part && "erases" in part
-            for (risk in listOf("button", "steady blue", "press ", "reset", "off and on")) assertTrue("$reason: $risk", warned || risk !in part.lowercase())
+            for (risk in listOf("button", "purple", "press ", "reset", "off and on")) assertFalse("$reason: $risk", risk in part.lowercase())
         }
     }
 

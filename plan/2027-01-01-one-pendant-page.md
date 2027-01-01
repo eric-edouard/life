@@ -69,12 +69,12 @@ Names: "Pair a pendant" everywhere (not Add, Connect or Look for it); "What its 
 the move. No relay, no state on the voice server, no push.
 
 ### 2a. The button guide and true advice (ships first)
-- New phone, pendant held elsewhere: "Move it here" says: open Life on the old phone, Pendant, "Move to a new phone".
-  Under it, "I no longer have that phone" leads to the button guide.
+- New phone, pendant held elsewhere: "Move it here" says: open Life’s Pendant page on the old phone and wait until nothing
+  is waiting ("Move to a new phone" there comes with 2c). Under it, "I no longer have that phone" leads to the button guide.
 - The guide asks first whether the phone is lost or only off: waking it saves what the reset erases.
 - Limitless: press once, at once press and hold through red, let go at purple, blue is free. Stays red: hold 10 s until
-  the red clears, try again. Before it: "This erases what it hasn't sent: anything since <when the computer last had it>" (`sentThrough`, never `lastCaughtUp`), or "Life can't
-  tell what is still on it". Never "nothing is lost".
+  the red clears, try again. Before it: "This erases what it hasn't sent: and Life can't tell how much that is". No time is
+  given, unlike the approved picture: no read says what one pendant still holds. Never "nothing is lost".
 - Omi: no bond, so no reset. Forget it on the old phone, or keep that phone away, then pair.
 - `didNotPair` and Android's `NEVER_RESET` lead here. Replace itself is unchanged: it erases nothing.
 
@@ -139,8 +139,8 @@ every shipped build. Any "no" goes back to the owner.
 
 ## Milestones
 
-- [ ] One page on iPhone and Mac · P01
-- [ ] One page on Android · P02
+- [x] One page on iPhone and Mac · P01 (#6936)
+- [x] One page on Android · P02 (#6936)
 - [ ] Button guide and the corrected pairing advice, both phones · P03
 - [ ] Old phone shows the new phone's code · P05
 - [ ] The release, proven on a real pendant · P06
