@@ -8,10 +8,12 @@ extension Pairing {
         public init() { /* constructed when keep fails */  }
     }
 
-    /// Probes the switches through the phone's Life session before saving the voice endpoint. A refused or unreachable
-    /// candidate throws with its reason and `keep` is never called, so the pairing in use stays.
+    /// The host may still be starting voice after accepting the phone. Repeat only the switches read.
     public func pair(
-        life: LifeSession, session: URLSession = MacLinkURLProtocol.makeURLSession(), keep: @Sendable (Pairing) -> Bool
+        life: LifeSession,
+        session: URLSession = MacLinkURLProtocol.makeURLSession(),
+        sleep: @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        keep: @Sendable (Pairing) -> Bool
     )
         async throws
     {
@@ -19,7 +21,26 @@ extension Pairing {
             server: { server }, session: session, token: { nil }, macLink: { macLink }, life: life)
         var request = try client.request("switches")
         request.timeoutInterval = 15
-        _ = try await client.send(request)
+        try Task.checkCancellation()
+        do {
+            _ = try await client.send(request)
+        } catch {
+            guard Self.isTransientProbeFailure(error) else { throw error }
+            try await sleep(.seconds(1))
+            try Task.checkCancellation()
+            _ = try await client.send(request)
+        }
+        try Task.checkCancellation()
         guard keep(self) else { throw NotKept() }
+    }
+
+    private static func isTransientProbeFailure(_ error: any Error) -> Bool {
+        if case ServerClient.ClientError.server(let status, _, _) = error {
+            return [502, 503, 504, 530].contains(status)
+        }
+        if let urlError = error as? URLError {
+            return urlError.code == .timedOut
+        }
+        return false
     }
 }

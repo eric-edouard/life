@@ -24,8 +24,15 @@ Use existing permission and pairing facts. No new transport, credentials, data m
 - ThreadView and ThreadScreen must handle an absent agents step. Route deferred users to AI settings, preserve ready chat and avoid claiming readiness while loading. Check existing Windows deferred completion action and Catalyst via shared view. SettingsHome and SetupRow distinguish “On this phone” from “Overall” in the progress text. Check singular and plural. Use Life UI and surface rules on all three apps and record each in PR proof.
 - In NotificationsInDay both refusals get “No alerts for now”. Go on records Later. Change my mind reveals Android's existing Allow button after one denial or Open Settings after permanent denial. Refresh once per result, not at launch. Leave shared AskPermission behavior intact. Check refusal revisions, grant and existing location behavior, and use the managed emulator golden flow to deny then continue.
 
+## Scope after tracing the failure
+
+The host had already accepted pairing. Only the subsequent voice switches read needs a new retry.
+Retry once after one second on a gateway error or timeout. Leave proof, discovery, registration,
+authorization, token exchange and the existing dropped connection handling unchanged. Test a recovered
+502, persistent failure, cancellation and refusal. Keep the two Mac network permission decisions separate.
+
 ## Milestones
 
 - [x] Inventory · compare the seven recording observations with current callers
-- [ ] Clients · integrate the scoped corrections and regression tests
+- [x] Clients · integrate the scoped corrections and regression tests
 - [ ] Proof · verify the diff, hosted checks and independent review before landing

@@ -22,6 +22,9 @@ enum SetupWindow {
     /// Whether setup was unfinished when it opened: only then does its last page show.
     @MainActor private static var isFirstRun = false
     @MainActor internal static var activate: @MainActor () -> Void = {
+        if NSApp.activationPolicy() != .regular {
+            NSApp.setActivationPolicy(.regular)
+        }
         NSApp.unhide(nil)
         NSApp.activate()
     }
@@ -42,6 +45,7 @@ enum SetupWindow {
     private static func front(_ window: NSWindow) {
         if window.isMiniaturized { window.deminiaturize(nil) }
         activate()
+        window.orderFrontRegardless()
         window.makeKeyAndOrderFront(nil)
     }
 

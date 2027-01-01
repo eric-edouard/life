@@ -14,6 +14,7 @@ internal struct SetupPermissionsTests {
         var asked: [PermissionID] = []
         var onRead: (@MainActor (Bool) async -> Void)?
         var askedAs: [PermissionState] = []
+        var activations = 0
         var closed = false
         var reopened = false
         var cleared: [PermissionID] = []
@@ -58,7 +59,7 @@ internal struct SetupPermissionsTests {
                 languageMode: { _, _ in .failure(.unreachable) },
                 icloudAccounts: { "" },
                 open: { _ in },
-                activate: {},
+                activate: { box?.activations += 1 },
                 closeWindow: { box?.closed = true },
                 signIn: { _, _, _, _ in },
                 qrImage: { _ in nil },
@@ -224,6 +225,7 @@ internal struct SetupPermissionsTests {
         await reopened.setup.enterPermissions()
         #expect(reopened.setup.step != .permissions)
         #expect(reopened.setup.isPermissionsCompleted)
+        #expect(reopened.activations == 1)
         #expect(reopened.setup.permissionState(.fullDiskAccess).isOn)
         #expect(ud.string(forKey: Setup.returningPermissionRow) == nil)
     }
