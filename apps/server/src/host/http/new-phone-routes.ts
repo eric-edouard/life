@@ -19,7 +19,11 @@ export const newPhoneRoutes = (
 ): Hono<Admitted> =>
   new Hono<Admitted>().post(
     "/phone/new-phone-code",
-    requireOwnerRoute("phone", { macLink: true }),
+    requireOwnerRoute("phone", {
+      macLink: true,
+      macLinkMessage:
+        "Show the code on your computer: open Life there, then Pair an app.",
+    }),
     async (c) => {
       const minted = await mint();
       if ("problem" in minted) {

@@ -45,6 +45,11 @@ private struct PhoneAreaContent: View {
         } choices: {
             if view != nil {
                 AreaSettingLine(key: SettingsMap.haptics)
+                if PhoneServices.needsPhoneSetup {
+                    SettingsRowButton(
+                        title: NewPhoneStage.name, detail: "Show its pairing code here", id: "phone.move",
+                        zooming: { door.open(.phoneSheet(.newPhone), zoom: .from($0)) })
+                }
                 namedPlaceRow { NamedPlaceRow(area: .phone) }
             }
         }

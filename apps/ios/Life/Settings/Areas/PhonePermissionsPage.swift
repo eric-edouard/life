@@ -9,6 +9,7 @@ import SwiftUI
 /// What opens over the phone's settings, one sheet at a time.
 enum PhoneSheet {
     case permissions
+    case newPhone
     case signIn(source: String, label: String)
     case removeNetwork(source: String, label: String)
 }
@@ -23,6 +24,7 @@ struct PhoneSheetView: View {
             PhonePermissionsView()
                 .sheetScroll { SheetHeader(title: "Permissions", close: close) }
                 .fittedSheet()
+        case .newPhone: NewPhoneSheet(close: close)
         case .signIn(let source, let label): NetworkSignIn(source: source, label: label, close: close)
         case .removeNetwork(let source, let label): RemoveNetworkSheet(source: source, label: label, close: close)
         }

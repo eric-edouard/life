@@ -246,6 +246,8 @@ public protocol LifeAPI: Sendable {
     func readGoogleAccounts() async throws -> GoogleAccounts
     /// Forgets one account's sign-in there (`POST /google-accounts/remove`).
     func removeGoogleAccount(_ address: String) async throws
+    /// The code that pairs a new phone (`POST /phone/new-phone-code`), over the Mac link only.
+    func makeNewPhoneCode() async throws -> NewPhoneCode
     /// One real notification with fixed words, to prove they arrive: whether Apple took it (`POST /notifications-test`).
     func sendTestNotification() async throws -> Bool
     /// Turns a 1-tap plugin annotation action into an owner approval card (`POST /plugins/propose-action`).
@@ -912,6 +914,8 @@ public struct MCPLifeAPI: LifeAPI {
     public func readGoogleAccounts() async throws -> GoogleAccounts { try await client.readGoogleAccounts() }
 
     public func removeGoogleAccount(_ address: String) async throws { try await client.removeGoogleAccount(address) }
+
+    public func makeNewPhoneCode() async throws -> NewPhoneCode { try await client.makeNewPhoneCode() }
 
     public func sendTestNotification() async throws -> Bool { try await client.sendTestNotification() }
 

@@ -201,6 +201,8 @@ public enum Metrics {
 
     /// A payment code's QR.
     public static let payCode: CGFloat = 168
+    /// The room of "Move to a new phone"'s picture: its code is long, and is scanned from another phone.
+    public static let newPhoneCode: CGFloat = 264
     /// The Watch remote's buttons, at their smallest.
     public static let watchButton: CGFloat = 54
     /// The dictation waveform.
