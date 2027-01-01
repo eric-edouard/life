@@ -802,7 +802,9 @@ const checks: Record<string, () => void> = {
     );
   },
   "thread-catch-up-pill": () => {
-    expect(app("Root/RootView")).toContain(".unreadAbove($0.count)");
+    expect(app("Root/RootView")).toContain(
+      ".unread($0.count, isAbove: isAbove)"
+    );
     expect(app("Messaging/NewMessagesPill")).toContain(
       "Goes to where you left off"
     );

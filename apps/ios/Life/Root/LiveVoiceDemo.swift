@@ -168,7 +168,7 @@
             .defaultScrollAnchor(.center)
             .safeAreaBar(edge: .bottom) {
                 VStack(spacing: Metrics.Spacing.s) {
-                    NewMessagesPill(waiting: .unreadAbove(9)) {}
+                    NewMessagesPill(waiting: .unread(9, isAbove: true)) {}
                     AskField(
                         owner: .thread, text: $text, attachments: $attachments, isWorking: false,
                         isFocused: $focused,

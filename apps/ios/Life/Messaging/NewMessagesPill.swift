@@ -4,11 +4,11 @@ import UIKit
 
 /// What waits below him at a chat's foot: "2 new messages", Life's draft ("Draft ready"), someone's reaction to a
 /// message of his out of sight ("❤️ to your message"); with nothing new, the arrow down. In the Life thread, what Life
-/// said since he last read it stands above him, and the arrow points up.
+/// said since he last read it, and the arrow points to where it starts.
 struct NewMessagesPill: View {
     enum Waiting: Equatable {
         case messages(Int)
-        case unreadAbove(Int)
+        case unread(Int, isAbove: Bool)
         case reaction(String)
         case draft
         case nothing
@@ -40,12 +40,12 @@ struct NewMessagesPill: View {
 
     private var isReaction: Bool { if case .reaction = waiting { true } else { false } }
 
-    private var isAbove: Bool { if case .unreadAbove = waiting { true } else { false } }
+    private var isAbove: Bool { if case .unread(_, isAbove: true) = waiting { true } else { false } }
 
     private var words: String? {
         switch waiting {
-        case .messages(1), .unreadAbove(1): "1 new message"
-        case .messages(let count), .unreadAbove(let count): "\(count) new messages"
+        case .messages(1), .unread(1, _): "1 new message"
+        case .messages(let count), .unread(let count, _): "\(count) new messages"
         case .reaction(let key): "\(key) to your message"
         case .draft: GlanceCopy.draftReady
         case .nothing: nil
@@ -55,7 +55,7 @@ struct NewMessagesPill: View {
     private var hint: String {
         switch waiting {
         case .messages, .nothing: "Goes to the newest"
-        case .unreadAbove: "Goes to where you left off"
+        case .unread: "Goes to where you left off"
         case .reaction: "Goes to the message"
         case .draft: "Goes to the draft"
         }

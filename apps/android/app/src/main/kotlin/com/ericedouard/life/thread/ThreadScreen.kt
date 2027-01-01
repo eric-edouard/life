@@ -680,9 +680,10 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             JumpButton(
                 list = list,
                 unreadAbove = unread?.takeIf { unreadStart == UnreadStart.Above }?.count,
+                unreadBelow = unread?.takeIf { unreadStart == UnreadStart.Elsewhere }?.count,
                 hideFloatingPills = hideFloatingPills,
             ) {
-                val target = unread?.first?.takeIf { unreadStart == UnreadStart.Above }
+                val target = unread?.first?.takeIf { unreadStart != UnreadStart.OnScreen }
                 model.go(if (target != null) Jump.Target.Row(target) else Jump.Target.Bottom)
             }
             heyLifeState?.takeIf { it.showsBanner }?.let { active ->
@@ -855,11 +856,13 @@ private fun gapBetween(above: Line, line: Line, model: ThreadModel) = remember(l
 /** More than a screen above the newest words. */
 private val LazyListState.isFarUp get() = layoutInfo.run { belowPx > viewportEndOffset - afterContentPadding }
 
-/** The one button floating over the thread's foot: up to the words he hasn't read, else down to the newest. */
+/** The one button floating over the thread's foot: to the words he hasn't read, above or below him, else down to
+ * the newest. */
 @Composable
 private fun JumpButton(
     list: LazyListState,
     unreadAbove: Int?,
+    unreadBelow: Int?,
     hideFloatingPills: Boolean = false,
     go: () -> Unit,
 ) {
@@ -872,7 +875,7 @@ private fun JumpButton(
             JumpPill(newMessagesWords(unreadAbove ?: lastCount.intValue), "Goes to where you left off", isUp = true, onClick = go)
         }
         AnimatedVisibility(isFar && unreadAbove == null && !hideFloatingPills, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
-            JumpPill(words = null, hint = "", onClick = go)
+            JumpPill(unreadBelow?.let(::newMessagesWords), "Goes to where you left off", onClick = go)
         }
     }
 }

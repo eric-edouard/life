@@ -58,7 +58,8 @@ import XCTest
         XCTAssertFalse(pill.exists, "read once, read for good")
     }
 
-    /// He reads older messages when it lands (`#3`): nothing under his eyes moves, and the arrow takes him to its end (`#4`).
+    /// He reads older messages when it lands (`#3`): nothing under his eyes moves, and the
+    /// arrow says a message came and takes him to its start (`#26`).
     internal func testReadingOlderMessagesIsNeverPulledDown() {
         relaunchAllAnswered(holdingTheRead: true)
         app.swipeDown(velocity: .fast)
@@ -72,8 +73,15 @@ import XCTest
         poll("the read") { self.answerEnd.exists }
         Thread.sleep(forTimeInterval: 1)
         XCTAssertEqual(questionsInView(), before)
-        arrow.tap()
-        theAnswerEndsAboveTheComposer()
+        let pill = app.buttons["1 new message"]
+        appears(pill, "the arrow says what came below him")
+        XCTAssertFalse(arrow.exists, "one button, never two")
+        keep("Came while he read further up")
+        pill.tap()
+        let start = text("Here is your whole week")
+        poll("the answer's start") { self.isInView(start) && start.frame.minY > 0 }
+        vanishes(pill, "the pill, once he reads from there")
+        keep("At its start")
     }
 
     /// He closes the app while Life writes a long answer and opens it again.
