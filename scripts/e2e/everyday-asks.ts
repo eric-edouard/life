@@ -333,10 +333,15 @@ async function until<T>(
 }
 
 const ENTRY = join(REPO, "apps/server/src/agent-service/life-entry.ts");
+const MESSAGES = ["--preload", join(import.meta.dir, "made-up-messages.ts")];
+
 async function startServices() {
   for (const [name, preload] of [
-    ["gateway", []],
-    ["agent-service", ["--preload", join(import.meta.dir, "as-own-life.ts")]],
+    ["gateway", MESSAGES],
+    [
+      "agent-service",
+      [...MESSAGES, "--preload", join(import.meta.dir, "as-own-life.ts")],
+    ],
   ] as const) {
     const log = openSync(join(root, `${name}.log`), "a");
     services.push(
@@ -385,7 +390,7 @@ async function entryOf(phone: PairedPhone, id: string, words: string) {
 let tries = 0;
 
 /** Turns on iMessage in the made-up Life: its made-up store holds one message, a minute old, with a ticket. */
-function connectMessages(settingsFile: string) {
+async function connectMessages(settingsFile: string) {
   const messages = join(clean.homeDir, "Library/Messages");
   mkdirSync(join(messages, "Attachments"), { recursive: true });
   writeFileSync(join(messages, "Attachments/ticket.pdf"), pdfOf(TICKET));
@@ -406,6 +411,17 @@ function connectMessages(settingsFile: string) {
     settingsFile,
     JSON.stringify({ ...settings, sources: ["imessage"] })
   );
+  // No watcher runs here: its own step reads the message into memory.
+  const index = join(REPO, "apps/server/src/host/watcher/watch-index.ts");
+  const read = await run([
+    BUN,
+    ...MESSAGES,
+    "-e",
+    `const { evidence } = await (await import(${JSON.stringify(index)})).publishToday(); console.log("read", evidence.read.imessage); process.exit(0);`,
+  ]);
+  if (!/^read 1$/mu.test(read)) {
+    throw new Error(`the made-up message was not read: ${read}`);
+  }
 }
 
 let failed = 0;
@@ -458,7 +474,7 @@ try {
     // A new source restarts Life's services, as its app does.
     await stopServices();
     if (withMessages) {
-      connectMessages(settingsFile);
+      await connectMessages(settingsFile);
     }
     await startServices();
     const link = (await run([BUN, ENTRY, "pair", "--link"])).trim();
