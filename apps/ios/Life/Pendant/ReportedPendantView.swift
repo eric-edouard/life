@@ -70,7 +70,7 @@ struct ReportedPendantView: View {
             headline: ReportedPendant.stateLine(facts: facts), isFlag: false, line: linked(canPair: pairTitle != nil),
             latest: isAway ? latest?.withoutProgress : latest,
             isVoiceServerReachable: !isAway,
-            allowsVoiceConfirmation: false
+            allowsVoiceConfirmation: false, hasAction: pairTitle != nil
         ) {
             if isAway, toasts?.stack.holds(.connection) != true {
                 Text(outOfReachLine)
@@ -86,12 +86,12 @@ struct ReportedPendantView: View {
             } else {
                 Text("Battery unknown").font(.line).foregroundStyle(Palette.muted)
             }
+        } action: {
             if let pairTitle {
                 let source = zoomID(zoomScope, "pair")
                 Button(pairTitle) { door?.open(.pendantPair, zoom: .from(source)) }
                     .buttonStyle(.pill(.quiet)).pageZoomSource(source)
                     .accessibilityIdentifier("pendant.pairHere")
-                    .padding(.top, Metrics.Spacing.s)
             }
         } details: {
             EmptyView()

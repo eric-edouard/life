@@ -92,10 +92,10 @@ struct PendantSettingsRows: View {
                 title: LightGuide.title, id: "pendant.settings.lightGuide",
                 zooming: { door.openSettings(.lightGuide, zoom: .from($0)) })
         }
-        if place == .here {
+        if place != .none, !isMac {
             SettingsRowButton(
-                title: "Replace this pendant", id: "pendant.replace",
-                zooming: { door.open(.pendantReplace, zoom: .from($0)) })
+                title: PendantChangePage.title, id: "pendant.change",
+                zooming: { door.openSettings(.pendantChange, zoom: .from($0)) })
         }
     }
 }

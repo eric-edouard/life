@@ -72,6 +72,8 @@ public enum SettingsPath: Hashable, Sendable {
     case lightGuide
     /// How bright it is.
     case pendantLight
+    /// A new phone, or another pendant.
+    case pendantChange
     case speechToText, recordingPrivacy, newVoices
     case textAndSpacing
     case profile(ProfilePart)

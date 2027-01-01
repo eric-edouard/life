@@ -26,7 +26,7 @@ Life connects over Bluetooth to a Limitless Pendant or an Omi from your iPhone o
 2. Open **Settings**, **Pendant**, tap **Pair a pendant** and follow the steps.
 3. For an Omi on older firmware, Life offers a firmware update before the first sync.
 
-To switch hardware later, open **Settings**, **Pendant** and choose **Replace this pendant**.
+To switch hardware later, open **Settings**, **Pendant**, tap **Change phone or pendant** and choose **My pendant**.
 
 ## Move it to a new phone
 
@@ -36,7 +36,7 @@ A Limitless Pendant stays paired with one phone and ignores commands from any ot
 2. For a Limitless Pendant, free it with its button. This erases recordings that are still on it, and Life can’t tell how much that is. Press once, then immediately press and hold. Keep holding through red and let go at purple. The light goes off, then turns blue. If it stays red, the two presses were too far apart: hold the button for 10 seconds until the red clears, then try again. An Omi needs no reset.
 3. Pair it on the new phone.
 
-If pairing fails because another phone holds the pendant, tap **It’s paired with another phone** to open the same steps. If an iPhone restored from a backup already shows a pendant there, choose **Replace this pendant** first.
+If pairing fails because another phone holds the pendant, tap **It’s paired with another phone** to open the same steps. If an iPhone restored from a backup already shows a pendant there, tap **Change phone or pendant**, then **My pendant** first.
 
 To move the rest of Life, see [Change phones](../devices-and-connections/pair-or-remove-a-device.md#change-phones).
 
@@ -59,7 +59,7 @@ If syncing stalls, open **Settings**, **Pendant** and tap **Sync now**. Check th
 - Stored: Buffered audio stays on your phone (encrypted until first unlock on iPhone; readable in app storage on Android) until uploaded, then stays on your computer unencrypted by Life.
 - Leaves your computer: Uploads go over the encrypted link to your computer. Removing a phone in **Settings**, **Security**, **Connected apps** ends its access, recordings included.
 - Who approves: You grant Bluetooth permission and pair the pendant on your phone.
-- Turn it off: Pause recording. On Android, **Forget this pendant** on the **Pendant** page also disconnects it. If you have no pendant, tap **I don’t use one** during pairing on iPhone.
+- Turn it off: Pause recording. On Android, **Forget this pendant** under **Change phone or pendant** on the **Pendant** page also disconnects it. If you have no pendant, tap **I don’t use one** during pairing on iPhone.
 - Limits: Limitless Pendant does not encrypt its Bluetooth connection, so someone nearby could read or erase a pendant that is not paired with a phone. Some Omi firmware erases audio as it sends it, so closing Life before your phone saves it can lose audio.
 
 Next: [Record and replay](record-and-replay.md).

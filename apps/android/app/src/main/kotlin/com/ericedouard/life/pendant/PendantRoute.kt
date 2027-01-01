@@ -31,7 +31,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.ericedouard.life.App
-import com.ericedouard.life.settings.AreYouSure
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.openSettings
@@ -129,7 +128,6 @@ data object PendantPage : Page {
             }
         }
         val update by app.store.omiUpdater.step.collectAsStateWithLifecycle()
-        var isConfirmingForget by remember { mutableStateOf(false) }
         KeepScreenOn(update.isRunning || status.catchUp != null || status.isUploading && status.queued >= CatchUp.BACKLOG)
 
         val syncNow = { SyncService.syncNow(context) }
@@ -155,7 +153,7 @@ data object PendantPage : Page {
                         val view = settingsModel.view
                         val problem = settingsModel.problem
                         if (view != null) {
-                            PendantSettingsRows(app, view, forget = { isConfirmingForget = true })
+                            PendantSettingsRows(app, view)
                         } else if (problem != null) {
                             Said(problem)
                             TryAgain(app, "Try again")
@@ -197,20 +195,6 @@ data object PendantPage : Page {
                             latest = latestTurns?.let { if (app.isLifeReached == false) it.withoutProgress() else it },
                             settings = settings,
                         )
-                    }
-                    if (isConfirmingForget) {
-                        val held = NotOnComputer.of(status, now)
-                        val message = if (held.isNothing) {
-                            "This phone will forget your pendant. Past recordings stay on your computer."
-                        } else {
-                            "Some recordings may still be on your pendant. They reach your computer only if you pair it again."
-                        }
-                        AreYouSure("Forget pendant?", message, "Forget", isDestructive = true) { isYes ->
-                            isConfirmingForget = false
-                            if (!isYes) return@AreYouSure
-                            forgetPendant(context, app.store)
-                            app.pages.open(PairPendantPage)
-                        }
                     }
                 }
             }

@@ -18,7 +18,7 @@
     /// the voice server kept on the Mac, so a design can be judged on real speech that never enters the repo.
     struct PendantDemo: View {
         enum State: String {
-            case live, settled, away, low, localPaused
+            case live, settled, away, low, localPaused, change
             case elsewhereRecording, elsewherePaused, elsewhereOld, elsewhereAway, elsewhereNoPendant
             case macElsewhere, elsewhereButton, elsewhereSettings, elsewherePendantSettings
             case elsewhereSetup, free, newPhone, newPhoneCode, newPhonePaired
@@ -45,6 +45,10 @@
                 .environment(seededSettings(heyLife: true))
                 .environment(OutsideThreadDoor())
                 .task { if state == .live { await play() } }
+            case .change:
+                PageRouter(path: .constant([OutsideThreadDoor.Shown]())) { PendantChangePage() }
+                    .environment(reportedStore(viewer: .iphone, recording: "recording", age: 60, isAway: false))
+                    .environment(OutsideThreadDoor())
             case .elsewhereRecording:
                 reportedPage(
                     viewer: .iphone, recording: "recording", age: 60, isAway: false, noPendant: false, heyLife: true)
