@@ -332,14 +332,3 @@ internal fun fix(app: App, context: Context, fix: PendantFix, syncNow: () -> Uni
         app.toasts.say("Open your phone’s settings to do this.")
     }
 }
-
-/** The same lights, on a page of their own. */
-data object LightGuidePage : Page {
-    @Composable override fun Content(app: App) {
-        val chosen by app.store.pendant.chosen.collectAsStateWithLifecycle()
-        PageFrame(app, LIGHT_GUIDE_TITLE) { padding ->
-            // A pendant another phone holds: this one doesn't know its model.
-            ScrollingColumn(padding) { Lights(if (chosen != null) app.store.pendant.kind else null) }
-        }
-    }
-}
