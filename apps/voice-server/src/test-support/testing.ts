@@ -459,9 +459,15 @@ export const NO_SPEECH_SERVICE = {
   IDENTITY_SECRET: undefined,
   IDENTITY_URL: undefined,
 };
+// Of any other language, the three it asks about hold next to nothing.
+const OTHER = { en: 0.01, fr: 0.01, th: 0.001 };
 const SCORES = {
+  el: OTHER,
   en: { en: 0.95, fr: 0.02, th: 0.001 },
   fr: { en: 0.02, fr: 0.95, th: 0.001 },
+  hi: OTHER,
+  nl: OTHER,
+  pl: OTHER,
   th: { en: 0.02, fr: 0.01, th: 0.9 },
 };
 export const spokenTurn = (
