@@ -101,12 +101,20 @@ describe("computer_now", () => {
       Promise.resolve([
         row("Works", "working"),
         row("Off", "off"),
-        row("Chat", "broken", "Signed out."),
+        {
+          ...row("Chat", "broken", "Signed out."),
+          canReconnectFromPhone: true,
+        },
         row("Mail", "waiting_on_user", "Needs a sign-in."),
       ])
     );
     expect(said.connectionsNotWorking).toStrictEqual([
-      { name: "Chat", state: "broken", why: "Signed out." },
+      {
+        fixAt: "life://open?screen=settings/phone/messaging-networks",
+        name: "Chat",
+        state: "broken",
+        why: "Signed out.",
+      },
       { name: "Mail", state: "waiting_on_user", why: "Needs a sign-in." },
     ]);
     expect(Date.parse(said.connectionsCheckedAt ?? "")).not.toBeNaN();

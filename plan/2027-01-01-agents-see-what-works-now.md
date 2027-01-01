@@ -27,7 +27,7 @@ The owner approved all three parts below on 1 Jan 2027 ("Yes, build all three"),
   `{ screen: "locked" | "unlocked" | "unknown", unlock?, connectionsNotWorking, connectionsCheckedAt? }`.
 - `screen`: `hostPlatform.readIsLocked()` at dispatch, 1 s at most, then `unknown`. Null is `unknown`, never `unlocked`.
 - `unlock`, only when not unlocked: `ask_owner_to_unlock_host` where the host `unlocksFromPhone`, else "only at the computer".
-- `connections`: from `integrationsNow()`, those `broken` or `waiting_on_user`, each `name`, `state`, `why`. Never read while a turn waits:
+- `connections`: from `integrationsNow()`, those `broken` or `waiting_on_user`, each `name`, `state`, `why`, and `fixAt` where his app reconnects it. Never read while a turn waits:
   a cached background read (5 min), warmed by the turns themselves. Until one has settled, or when it fails, `"not checked yet"`, never an empty list.
   A failed read is tried again after 10 s, not 5 min.
 - It goes in the turn's message as data, just before the ask or after the worker's packet or wake. Not in its instructions: those would change each turn.
@@ -36,7 +36,8 @@ The owner approved all three parts below on 1 Jan 2027 ("Yes, build all three"),
 - A failure of any part never holds or fails a turn.
 - `host-access.v2` says how to read it: what isn't named wasn't checked; while locked, no window can be seen or clicked and a timeout there
   usually means the lock; the terminal, files and `life browser` still work; ask for the unlock only when the work needs the screen;
-  `open_mac_setup_step` opens the step that mends a connection.
+  a connection the owner's app reconnects carries
+  that page (`fixAt`); another may have a computer step (`open_mac_setup_step`).
 
 ## 2. The setup list · N02
 
@@ -64,7 +65,7 @@ The owner's Send, read-only turns for strangers' work, Face ID to unlock. No age
 ## Checks
 
 - `computer-now.test.ts`: locked, unlocked, null, a read that hangs, one that throws; both platforms' `unlock`; connections not settled, failed, all
-  working, one broken; no more than `name`, `state`, `why` leaves the list.
+  working, one broken; nothing but those fields leaves the list.
 - Who gets it, by role and power: main, full worker (first turn and resumed), reads worker, reminder, Isolated, second Life, steer.
 - `/reads` tool lists for each role above: `read_integrations` on two, absent on the rest. The live answer, nearly
   everything connected, is 14,000 characters of the 30,000 budget.
@@ -88,6 +89,6 @@ fix, above; its build hazards (`reader`, steers, failed reads cached 5 min, a la
 
 ## Results, 1 Jan 2027
 
-- Live prompt cases, all passed: host-access 15, agent-service-brief 45, approvals-preference 10, worker-brief 3 (claude/haiku).
+- Live prompt cases, all passed: host-access 16, agent-service-brief 45, approvals-preference 10, worker-brief 3 (claude/haiku).
 - Live on the host: 32 ms a turn, the lock read right, connections settled by the second read.
 - Replays in the made-up Life (Sonnet 5.6): see the pull request.

@@ -5,6 +5,7 @@ import { isOwnLife } from "../core/platform";
 import { integrationsNow } from "../host/integrations/integrations";
 import type { Integration } from "../host/integrations/integrations";
 import { hostPlatform } from "../host/platform/host-platform";
+import { settingsPage } from "../memory/units/sources";
 
 // What works on the owner's computer as a full turn starts (`AgentService.computerNow`): the screen and the connections that
 // don't work. Facts only; `prompts/host-access.vN.md` says how to read them.
@@ -22,7 +23,15 @@ const connectionsNow = (read: () => Promise<Integration[]>) =>
       at: clock().toISOString(),
       notWorking: (await read())
         .filter((i) => i.state === "broken" || i.state === "waiting_on_user")
-        .map(({ name, state, why }) => ({ name, state, why })),
+        .map(({ canReconnectFromPhone, name, state, why }) => ({
+          name,
+          state,
+          why,
+          // Setup on the computer refuses these (`openMacSetupStep`): they reconnect in his app.
+          ...(canReconnectFromPhone === true
+            ? { fixAt: settingsPage("phone/messaging-networks") }
+            : {}),
+        })),
     }),
     retryNullAfter: 10_000,
   }).value;
