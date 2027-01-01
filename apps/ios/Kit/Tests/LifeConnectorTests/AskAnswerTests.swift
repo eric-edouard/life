@@ -311,6 +311,7 @@ private func signInCard() throws -> RequestForOwner {
     #expect(card.filledPick == nil)
     #expect(!card.takesSomethingElse)
     // Its notification and the Watch: Skip alone, never Later or a Reply, for a page that waits only minutes.
+    #expect(OwnerRequestNotification.of(card, card: "").category == OwnerRequestNotification.whoCategory)
     #expect(OwnerRequestNotification.actions(card).map(\.identifier) == ["option:skip"])
     #expect(OwnerRequestNotification.onlyInLife(card) == nil)
     #expect(OwnerRequestNotification.answer(OwnerRequestNotification.later, typed: nil, to: card) == nil)
