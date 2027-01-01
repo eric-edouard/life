@@ -29,7 +29,7 @@ struct FreePendant: View {
             title: page.title, lead: page.lead(holder: holder), button: page.button, id: "pendant.free.act", act: next,
             others: others,
             picture: {
-                PendantPicture(light: 0, led: page.light?.led, isSquare: model == .limitless)
+                PendantPicture(light: 0, isSquare: model == .limitless, led: page.light?.led)
                     .frame(height: Metrics.Settings.pairLamp)
             },
             extra: {
