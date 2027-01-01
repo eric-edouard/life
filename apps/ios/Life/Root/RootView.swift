@@ -454,6 +454,18 @@ struct RootView: View {
             capture.notifier.isOnMainThread = onThread
             thread.isOnMainThread = onThread
         }
+        // A draft his own message replaced keeps its place while he looks, then settles out of sight.
+        .task(id: door.isRequestInFront && scenePhase != .background) {
+            guard door.isRequestInFront, scenePhase != .background else {
+                // Past the motion of what comes over it.
+                if scenePhase != .background {
+                    do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
+                }
+                cards.isLookedAt = false
+                return
+            }
+            cards.isLookedAt = true
+        }
         // His "Hey Life" ask as soon as Life hears it, then its steps, whatever became of its bubble.
         .task(id: visibility.isOnScreen && life.isPaired) {
             guard visibility.isOnScreen, life.isPaired else { return }

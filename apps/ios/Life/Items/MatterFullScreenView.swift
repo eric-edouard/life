@@ -128,11 +128,12 @@ struct MatterFullScreenView: View {
                 .arrivesAfterLoading(1)
         }
 
-        if !matter.requestsForOwner.isEmpty {
+        let refs = cards.withReplacedInView(matter.requestsForOwner.map(\.ref), of: presentation.matterId)
+        if !refs.isEmpty {
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                 sectionHeading("Needs you")
                 CardList(
-                    rows: CardRow.rows(of: matter.requestsForOwner.map(\.ref), ask: cards.askOnAMatter),
+                    rows: CardRow.rows(of: refs, ask: cards.askOnAMatter),
                     isOnTheirMatter: true
                 )
             }
@@ -143,7 +144,7 @@ struct MatterFullScreenView: View {
         if !parts.isEmpty {
             let hasAnyDay = parts.contains { $0.date != nil }
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                sectionHeading(matter.requestsForOwner.isEmpty ? "Still open" : "Also open")
+                sectionHeading(refs.isEmpty ? "Still open" : "Also open")
                 LabelledRows(count: parts.count, hasLabels: hasAnyDay) { n in
                     if let day = parts[n].date {
                         DayNumeral(day: day)

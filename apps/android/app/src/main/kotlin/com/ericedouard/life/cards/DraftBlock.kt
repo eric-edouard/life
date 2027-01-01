@@ -1,6 +1,9 @@
 package com.ericedouard.life.cards
 
 import android.text.format.Formatter
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -23,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
@@ -53,6 +58,7 @@ import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.dashedOutline
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.isLargeText
+import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.ui.title
 
@@ -81,6 +87,8 @@ fun DraftBlock(
     landed: Int = 0,
     /** Bubbles already confirmed on closed `remainderOf` ancestors, drawn solid above this card's unsent bubbles. */
     priorBubbles: List<String> = emptyList(),
+    /** His own message in the draft's place: his words where its bubbles stand, their room kept. */
+    own: OwnInPlace? = null,
 ) {
     val brand = Brand.current
     val isGuessed = card?.isRecipientGuessed == true
@@ -96,7 +104,7 @@ fun DraftBlock(
             style = small(brand.muted).copy(fontWeight = FontWeight.SemiBold),
         )
         if (shownDraft.isMail) MailDraft(shownDraft, isGuessed, card?.draftNote, clock, delivery, editingBubble, onTapBubble)
-        else ChatDraft(shownDraft, card?.draftNote, clock, delivery, landed, priorBubbles, editingBubble, onTapBubble)
+        else ChatDraft(shownDraft, card?.draftNote, clock, delivery, landed, priorBubbles, editingBubble, onTapBubble, own)
         shownDraft.sendBlocked?.let { BasicText(it, style = small(brand.flag)) }
     }
 }
@@ -111,9 +119,45 @@ private fun ChatDraft(
     priorBubbles: List<String> = emptyList(),
     editingBubble: Int? = null,
     onTapBubble: ((Int) -> Unit)? = null,
+    own: OwnInPlace? = null,
 ) {
     val brand = Brand.current
     for (line in draft.chatLines(clock)) Received(line, clock, draft.formatting, draft.channel)
+    Box(contentAlignment = Alignment.TopEnd) {
+        val alpha by animateFloatAsState(if (own == null) 1f else 0f, if (isReducedMotion) snap() else tween(180), label = "draftGivesWay")
+        Column(
+            Modifier.fillMaxWidth().alpha(alpha).then(if (own == null) Modifier else Modifier.clearAndSetSemantics {}),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) { OutgoingDraft(draft, note, delivery, landed, priorBubbles, editingBubble, onTapBubble.takeIf { own == null }) }
+        if (own != null) Column(Modifier.fillMaxWidth().alpha(1f - alpha), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            own.words.forEachIndexed { i, words ->
+                val spoken = (if (own.isGoing) "Sending" else "Yours") + if (own.words.size > 1) ", message ${i + 1} of ${own.words.size}" else ""
+                Bubble(isMine = true, spoken, look(isDrafted = false).alpha(if (own.isGoing) 0.6f else 1f)) {
+                    ChatFormattedText(
+                        text = words, formatting = draft.formatting, channel = draft.channel, style = body(brand.ink), ink = brand.ink,
+                        linkColour = brand.ai, mentionColour = brand.ai, mentions = emptyList(), showLinkDestinations = true,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** His words in a draft's place; `isGoing`: on their way. */
+data class OwnInPlace(val words: List<String>, val isGoing: Boolean)
+
+/** The draft's own messages, on his side. */
+@Composable
+private fun OutgoingDraft(
+    draft: Draft,
+    note: String?,
+    delivery: DraftDelivery,
+    landed: Int,
+    priorBubbles: List<String>,
+    editingBubble: Int?,
+    onTapBubble: ((Int) -> Unit)?,
+) {
+    val brand = Brand.current
     note?.let { BasicText(it, Modifier.fillMaxWidth(), style = small(brand.muted).copy(textAlign = TextAlign.End)) }
     val words = draft.bubbleWords
     // A reaction alone has no bubble; files or a quote alone still have one.

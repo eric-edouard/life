@@ -125,6 +125,11 @@ public struct OwnerComposedMessage: Encodable, Sendable, Equatable {
     /// The words it sends, one per bubble; files alone, one empty bubble (the one his page draws them going with).
     public var words: [String] { draft.bubbles ?? draft.text.map { [$0] } ?? (draft.files == nil ? [] : [""]) }
 
+    /// The same as he reads them: files alone by their names.
+    public var shownWords: [String] {
+        words.map { $0.isEmpty ? draft.files?.map(\.name).joined(separator: ", ") ?? $0 : $0 }
+    }
+
     /// The messages it goes as: its first file captioned by its first words, then each other file, then its other words;
     /// through Messages.app each file alone, then its words (`partsOf`, `matrix-content.ts`; `imessage-takes.ts`).
     public var parts: [Part] {

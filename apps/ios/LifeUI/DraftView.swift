@@ -95,6 +95,13 @@ public struct DraftView: View {
     public var maxChatHeight: CGFloat?
     /// Opens the draft's chat page ("See full chat", the head): only the app hands it, with the tapped source ID.
     public var openChat: ((String?) -> Void)?
+    /// His own message in the draft's place: his words where its bubbles stand, their room kept.
+    public var own: OwnMessage?
+    public struct OwnMessage: Equatable, Sendable {
+        let words: [String]
+        let isGoing: Bool
+        public init(words: [String], isGoing: Bool) { (self.words, self.isGoing) = (words, isGoing) }
+    }
     /// The part drawn (`all` but on iPhone Duo's split card).
     public var section: Section = .all
 
@@ -328,10 +335,34 @@ public struct DraftView: View {
             }
             if showsOutgoing {
                 // One shared outgoing chat draft composition across chat, card, matter and notification.
-                OutgoingDraftStack(note: shownNote) {
-                    outgoingChatBubbles
+                ZStack(alignment: .topTrailing) {
+                    OutgoingDraftStack(note: shownNote) {
+                        outgoingChatBubbles
+                    }
+                    .opacity(own == nil ? 1 : 0).accessibilityHidden(own != nil).allowsHitTesting(own == nil)
+                    if let own { ownBubbles(own).transition(.opacity) }
                 }
+                .motion(Motion.standard, value: own)
                 .padding(.top, recentLines.isEmpty ? Metrics.Spacing.zero : Metrics.Spacing.row)
+            }
+        }
+    }
+
+    /// His words as they go, solid once they went.
+    private func ownBubbles(_ own: OwnMessage) -> some View {
+        let run = DraftRunLayout(total: own.words.count, continuesRun: false)
+        return OutgoingDraftStack {
+            ForEach(Array(own.words.enumerated()), id: \.offset) { i, words in
+                DraftBubble(look: look, isFirstOfRun: run.isFirst(at: i), isLastOfRun: run.isLast(at: i), isSolid: true)
+                {
+                    Text(
+                        ChatFormattedText.attributed(
+                            words, formatting: draft.formatting, channel: draft.channel, linkColour: Palette.ai)
+                    ).font(.body15)
+                }
+                .opacity(own.isGoing ? Metrics.Opacity.pending : 1)
+                .messageSide(isMine: true)
+                .stands(as: "own: \(words)")
             }
         }
     }

@@ -1,3 +1,5 @@
+import LifeMessaging
+import LifeThreadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -90,11 +92,59 @@ struct DraftAnswerBar: View {
     @State private var isTicking = false
     private static let tick: Duration = .seconds(1)
 
-    enum Aside: String {
+    enum Aside: Equatable {
         /// He writes it.
-        case removedByYours = "Sending yours removes this draft"
+        case removedByYours
         /// It is on its way, or went.
-        case replaced = "Your message takes its place"
+        case replaced
+        /// The card ended with it while he looks (`ThreadRequests.replacedInView`).
+        case ended(String, isSent: Bool)
+
+        var words: String {
+            switch self {
+            case .removedByYours: "Sending yours removes this draft"
+            case .replaced: "Your message takes its place"
+            case .ended(let line, _): line
+            }
+        }
+
+        /// His own message in the place of draft `ref`, nil when none is.
+        @MainActor static func replacing(_ ref: String, cards: ThreadRequests, messaging: MessagingStore) -> Self? {
+            if let ended = cards.replacedInView(ref), let line = ended.ownMessageLine {
+                return .ended(line, isSent: ended.ownMessage?.isSent == true)
+            }
+            return messaging.replacedDrafts[ref] == nil ? nil : .replaced
+        }
+    }
+
+    /// What an `Aside` says, one cross-fading into the next where it stands.
+    struct AsideLine: View {
+        let aside: Aside?
+        let ref: String
+        var alignment = Alignment.topTrailing
+        /// In a folded row's second line, not a row of buttons' room.
+        var isInRow = false
+
+        var body: some View {
+            ZStack(alignment: alignment) {
+                if let aside {
+                    HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.xs) {
+                        if case .ended(_, let isSent) = aside {
+                            Glyph(isSent ? .tick : .clock, size: 12)
+                                .foregroundStyle(isSent ? Palette.ok : Palette.muted).accessibilityHidden(true)
+                        }
+                        Text(aside.words).font(.line).foregroundStyle(Palette.muted)
+                            .multilineTextAlignment(alignment == .topTrailing ? .trailing : .leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier(AID.draftFaded(ref))
+                    }
+                    .frame(minHeight: isInRow ? nil : Metrics.tapTarget - 2 * DraftPill.margin)
+                    .id(aside.words)
+                    .transition(.opacity)
+                }
+            }
+            .motion(Motion.standard, value: aside)
+        }
     }
 
     struct BlockedBy: Equatable {
@@ -112,13 +162,7 @@ struct DraftAnswerBar: View {
         answersView
             .heldOutOfSight(aside != nil || isRested)
             .overlay(alignment: .topTrailing) {
-                if let aside {
-                    Text(aside.rawValue).font(.line).foregroundStyle(Palette.muted)
-                        .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
-                        .frame(minHeight: Metrics.tapTarget - 2 * DraftPill.margin)
-                        .accessibilityIdentifier(AID.draftFaded(ref))
-                        .appears(Motion.fade)
-                }
+                AsideLine(aside: aside, ref: ref)
             }
             .motion(Motion.standard, value: aside)
             .task(id: goesAt) { await watchItsTime() }

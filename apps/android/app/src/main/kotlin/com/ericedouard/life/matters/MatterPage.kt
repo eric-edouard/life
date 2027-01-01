@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -75,7 +76,9 @@ import com.ericedouard.life.cards.holdsStill
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.proposePluginAction
 import com.ericedouard.life.evidence.Evidence
-import com.ericedouard.life.messaging.RemovedByYours
+import com.ericedouard.life.messaging.AsideLine
+import com.ericedouard.life.messaging.ownInPlaceOf
+import com.ericedouard.life.messaging.replacing
 import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.settings.AreYouSure
 import com.ericedouard.life.settings.HiddenInLifeTarget
@@ -110,8 +113,9 @@ import com.ericedouard.life.ui.QuietSectionLabel
 import com.ericedouard.life.ui.RowDay
 import com.ericedouard.life.ui.RowWords
 import com.ericedouard.life.ui.body
-import com.ericedouard.life.ui.headline
 import com.ericedouard.life.ui.heading
+import com.ericedouard.life.ui.headline
+import com.ericedouard.life.ui.holdsHeight
 import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.rowDayOf
 
@@ -217,15 +221,16 @@ data class MatterPage(val id: String, val name: String? = null) : Page {
                     SealedVisualBlock(app, visual)
                 }
 
-                if (matter.requestsForOwner.isNotEmpty()) {
+                val requests = app.requestsOn(matter)
+                if (requests.isNotEmpty()) {
                     Spacer(Modifier.height(12.dp))
-                    NeedsYouSection(app, matter, clock.zone)
+                    NeedsYouSection(app, requests, clock.zone)
                 }
 
                 val parts = matter.openParts
                 if (parts.isNotEmpty()) {
                     Spacer(Modifier.height(12.dp))
-                    OpenPartsSection(matter.openPartsHeading, parts)
+                    OpenPartsSection(matter.copy(requestsForOwner = requests).openPartsHeading, parts)
                 }
 
                 Spacer(Modifier.height(4.dp))
@@ -354,15 +359,21 @@ private fun MatterMenu(
     }
 }
 
+/** What waits on him about `matter`, and where it stood each draft his own message just replaced. */
+private fun App.requestsOn(matter: Matter): List<Matter.Request> {
+    val read = matter.requestsForOwner.associateBy { it.ref }
+    return thread.withReplacedInView(matter.requestsForOwner.map { it.ref }, matter.id)
+        .map { ref -> read[ref] ?: Matter.Request(ref = ref, title = thread.replacedInView(ref)?.title) }
+}
+
 @Composable
-private fun NeedsYouSection(app: App, matter: Matter, zone: java.time.ZoneId) {
+private fun NeedsYouSection(app: App, requests: List<Matter.Request>, zone: java.time.ZoneId) {
     val brand = Brand.current
     val gone by app.discards.gone.collectAsStateWithLifecycle()
     val states by app.store.answers.states.collectAsStateWithLifecycle()
     val queued by app.store.answers.queued.collectAsStateWithLifecycle()
     val savingRefs by app.store.answers.savingRefs.collectAsStateWithLifecycle()
-    val page = app.thread.page
-    val requests = matter.requestsForOwner
+    val page = app.thread.shownPage
 
     fun resolveAsk(ref: String): RequestThreadItem? {
         val latest = page?.let { RequestThreadItem.latestRef(ref, it::card) } ?: ref
@@ -537,7 +548,7 @@ private fun MatterInlineRequestRow(
     }
     val requiresExpandGate = rowState.requiresExpandGate(plannedMode, defaultGate)
     // His own message, on its way or gone, took its place.
-    val isReplaced = ask.isAnswerable && ask.ref in app.chats.replacedDrafts
+    val replacing = app.replacing(ask.ref).takeIf { ask.isAnswerable }
     val title = ask.title ?: fallbackTitle
     val preview = when (presentation) {
         is ThreadRequestPresentation.InlineDraft -> presentation.collapsedPreview
@@ -554,6 +565,7 @@ private fun MatterInlineRequestRow(
             if (requiresExpandGate) {
                 Column(
                     Modifier
+                        .holdsHeight(replacing != null)
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(Brand.block))
                         .background(brand.card)
@@ -564,11 +576,11 @@ private fun MatterInlineRequestRow(
                         BasicText(title, style = heading(brand.ink))
                     }
                     if (preview.isNotBlank()) {
-                        BasicText(preview, style = body(if (isReplaced) brand.muted else brand.ink), maxLines = 4, overflow = TextOverflow.Ellipsis)
+                        BasicText(preview, style = body(if (replacing != null) brand.muted else brand.ink), maxLines = 4, overflow = TextOverflow.Ellipsis)
                     } else {
                         QuietNote("Long content collapsed until opened.")
                     }
-                    if (isReplaced) RemovedByYours(isReplaced = true) else Pill(
+                    if (replacing != null) AsideLine(replacing, textAlign = TextAlign.Start) else Pill(
                         text = if (presentation is ThreadRequestPresentation.InlineDraft) "Show full draft" else "Show details",
                         primary = false,
                     ) { rowState = rowState.expandFullContent() }
@@ -596,8 +608,9 @@ private fun MatterInlineRequestRow(
                     showHeader = showHeader, framed = false,
                     showDeadlineLine = day == null,
                     isSentOnRecord = isSentOnRecord,
-                    isFaded = isReplaced,
-                    isReplaced = isReplaced,
+                    isFaded = replacing != null,
+                    replacing = replacing,
+                    own = app.ownInPlaceOf(ask.ref),
                 )
                 if (rowState.isFullContentExpanded && (isHeld || (!isBusy && !hasCardLocalState))) {
                     // Out of sight while his answer runs, its room kept.

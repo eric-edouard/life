@@ -170,17 +170,25 @@ struct DraftCard: View {
     private var field: ChatPageTarget? { context == .matter ? nil : card.chatTarget }
     /// The message he writes, or just sent, over this draft takes its place: it stands aside, with no Send of its own.
     private var isFaded: Bool {
+        // In its chat it is leaving, whatever stands for it elsewhere.
+        if replacing != nil, context != .chat, card.active == nil { return true }
         guard let field, let draft = card.draft, card.active == nil, cards.draftEdit(in: field) == nil else {
             return false
         }
         switch barState {
         case .open, .notSent, .partlySent, .later, .redrafting:
-            return composers.removes(draft, in: field) || isReplaced
+            return composers.removes(draft, in: field) || replacing != nil
         case .writing, .suggesting, .busy, .sending, .done, .mayHaveGone, .scheduled: return false
         }
     }
     /// His own message, on its way or gone, took its place (its own page and Life's thread; the chat leaves it out).
-    private var isReplaced: Bool { messaging.replacedDrafts.contains(card.ref) }
+    private var replacing: DraftAnswerBar.Aside? { .replacing(card.ref, cards: cards, messaging: messaging) }
+    /// His words in its place, as Life has them once it went.
+    private var own: DraftView.OwnMessage? {
+        guard let replacing, context != .chat, card.draft?.isMail != true else { return nil }
+        let words = cards.replacedInView(card.ref)?.ownMessage?.words ?? messaging.replacedDrafts[card.ref]
+        return words.map { .init(words: $0, isGoing: replacing == .replaced) }
+    }
     /// This draft in the field: he writes in one of its messages, or says what Life should change.
     private var inField: DraftEdit? { cards.draftEdit(in: field).flatMap { $0.ref == card.ref ? $0 : nil } }
     private var editSession: String {
@@ -321,7 +329,7 @@ struct DraftCard: View {
         let isInChat: Bool = context == .chat
         // A scheduled one opens on a tap of its words, and stays scheduled.
         let isOpen: Bool = state.controls.contains(.edit) || state.controls.contains(.unschedule)
-        return DraftView(
+        var view = DraftView(
             card: card.ref, draft: draft, recipient: card.recipient, context: context, delivery: delivery,
             note: card.note, isHandEdited: card.isHandEdited, isSending: state == .sending,
             confirmed: ownConfirmedCount, priorBubbles: priorBubbles, step: card.step,
@@ -331,7 +339,7 @@ struct DraftCard: View {
             isRedrafting: isRedrafting,
             // While he says what to change, its bubbles only show what that is about. Faded under a message he only writes,
             // a tap still opens it, his own words kept; under one on its way, it is going.
-            edit: isOpen && card.canHandEdit && !isAsking && !isReplaced && !life.isOutOfReach
+            edit: isOpen && card.canHandEdit && !isAsking && replacing == nil && !life.isOutOfReach
                 ? { beginEdit($0) } : nil,
             editing: editing, isAside: isAsking || isFaded,
             thumbnails: life.draftThumbnails,
@@ -339,6 +347,8 @@ struct DraftCard: View {
             continuesRun: continuesRun, openChat: isInChat ? nil : openChat,
             section: context == .card && (isDuoSplitPane || card.activeVisual != nil) ? .outgoing : .all,
             isGuessed: card.isGuessed)
+        view.own = own
+        return view
     }
 
     private func answerBar(_ draft: RequestForOwner.Draft, state: DraftBarState) -> DraftAnswerBar {
@@ -376,7 +386,7 @@ struct DraftCard: View {
             // its way holds Send everywhere: what goes is what Life has.
             isEditing: inField != nil || isSavingEdit, open: inField.map { $0.isByHand ? .edit : .change },
             // In its chat it is leaving: its line goes with it, as it read.
-            aside: isFaded ? (isReplaced && context != .chat ? .replaced : .removedByYours) : nil,
+            aside: isFaded ? (context == .chat ? nil : replacing) ?? .removedByYours : nil,
             isRested: rested != nil)
     }
 

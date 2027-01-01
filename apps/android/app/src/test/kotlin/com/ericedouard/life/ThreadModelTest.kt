@@ -238,6 +238,33 @@ class ThreadModelTest {
         }
     }
 
+    /** Regression case `own-message-moves-nothing`: a draft his own message replaced stands as it was while he looks, and
+     * takes its settled form once he looks elsewhere. */
+    @Test fun aCardHeLooksAtStandsAsItWas() {
+        val ended = fixture("read_life_conversation_own_message.json")
+        val open = ended.replace("\"isOpen\": false", "\"isOpen\": true").replace("\"state\": \"outdated\"", "\"state\": \"needs_you\"")
+        for (isSeen in listOf(true, false)) runBlocking {
+            val model = model(this)
+            model.looks(isSeen)
+            life.answer = { open }
+            model.refresh()
+            val ref = model.shownPage!!.cards.single().ref
+            assertTrue(model.shownPage!!.card(ref)!!.isAnswerable)
+            assertNull(model.replacedInView(ref))
+            assertEquals(listOf("a", ref, "b"), model.withReplacedInView(listOf("a", ref, "b"), "mat"))
+            life.answer = { ended }
+            repeat(2) { model.refresh() }
+            assertEquals(isSeen, model.shownPage!!.card(ref)!!.isAnswerable)
+            assertEquals("You answered Kit Moreau".takeIf { isSeen }, model.replacedInView(ref)?.ownMessageLine)
+            assertEquals(if (isSeen) listOf("a", ref, "b") else listOf("a", "b"), model.withReplacedInView(listOf("a", "b"), "mat"))
+            assertFalse("never answered again", model.knownPage!!.card(ref)!!.isAnswerable)
+            model.looks(false)
+            model.looks(true)
+            assertNotNull("compact when he comes back", model.shownPage!!.card(ref)!!.ownMessage)
+            assertNull(model.replacedInView(ref))
+        }
+    }
+
     /** A 502 or a cut answer is no sign Life is back; a page or a refusal is. */
     @Test fun lifeIsBackOnlyOnceItAnswers() {
         life.answer = { fixture("read_life_conversation.json") }

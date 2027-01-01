@@ -24,10 +24,11 @@ struct ThreadDraftRequestBody: View {
     @ScaledMetric(relativeTo: .body) private var faceSize: CGFloat = 15
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(MessagingStore.self) private var messaging
+    @Environment(ThreadRequests.self) private var cards
 
     private var showsFullDraft: Bool { !requiresExpandGate }
     /// His own message, on its way or gone, took its place.
-    private var isReplaced: Bool { messaging.replacedDrafts.contains(card.ref) }
+    private var replacing: DraftAnswerBar.Aside? { .replacing(card.ref, cards: cards, messaging: messaging) }
 
     private var shownFace: ItemFace? {
         if let party = card.draftParty { return .party(party) }
@@ -168,7 +169,7 @@ struct ThreadDraftRequestBody: View {
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .opacity(isReplaced ? Metrics.Opacity.pending : 1)
+                    .opacity(replacing == nil ? 1 : Metrics.Opacity.pending)
             }
             Button {
                 Motion.animate(Motion.standard) { rowState.expandFullContent() }
@@ -178,15 +179,13 @@ struct ThreadDraftRequestBody: View {
             .buttonStyle(.plain)
             .frame(minHeight: Metrics.tapTarget)
             .accessibilityIdentifier(AID.draftExpand(ask.ref))
-            .heldOutOfSight(isReplaced)
+            .heldOutOfSight(replacing != nil)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .overlay(alignment: .leading) {
-                if isReplaced {
-                    Text(DraftAnswerBar.Aside.replaced.rawValue).font(.line).foregroundStyle(Palette.muted)
-                        .fixedSize().accessibilityIdentifier(AID.draftFaded(ask.ref)).appears(Motion.fade)
-                }
+                DraftAnswerBar.AsideLine(aside: replacing, ref: ask.ref, alignment: .leading)
             }
         }
-        .motion(Motion.standard, value: isReplaced)
+        .motion(Motion.standard, value: replacing)
     }
 
     private var menu: some View {

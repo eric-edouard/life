@@ -17,7 +17,9 @@ struct RequestRowMenu: View {
         if let onDismiss {
             Button(PhoneCopy.hideFromThread, action: onDismiss)
         }
-        if let laterEffect = ask.rowLongPressLaterEffect(isQueued: cards.isQueued(ask.ref), now: life.now()) {
+        if cards.replacedInView(ask.ref) == nil,
+            let laterEffect = ask.rowLongPressLaterEffect(isQueued: cards.isQueued(ask.ref), now: life.now())
+        {
             Button(action: later) {
                 Text(UICopy.later)
                 Text(laterEffect)

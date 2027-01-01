@@ -95,7 +95,7 @@ struct ChatRowCell: View {
 
     /// Out from his tap on Send of a message that takes its place, as in its chat.
     private var draft: String? {
-        row.draft.flatMap { messaging.replacedDrafts.contains($0.requestForOwner) ? nil : $0.preview }
+        row.draft.flatMap { messaging.replacedDrafts[$0.requestForOwner] == nil ? $0.preview : nil }
     }
 
     private var label: some View {

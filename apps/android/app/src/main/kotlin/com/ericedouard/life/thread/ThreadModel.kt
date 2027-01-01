@@ -71,7 +71,49 @@ class ThreadModel(
     var page by mutableStateOf<ThreadPage?>(null)
         private set
     /** The newest page read, overlaid with any local remainders synthesized between a partial stop and the next read. */
-    val shownPage: ThreadPage? get() = page?.withLocalRemainders(answers.localRemainders.value)
+    val shownPage: ThreadPage? get() = knownPage?.let(::asHeLooks)
+    /** The same with each draft his own message replaced as it ended, whatever he looks at: what an answer checks. */
+    val knownPage: ThreadPage? get() = page?.withLocalRemainders(answers.localRemainders.value)
+
+    private var isLookedAt by mutableStateOf(false)
+    /** Each open draft as the last read had it. */
+    private var openDrafts by mutableStateOf<Map<String, RequestThreadItem>>(emptyMap())
+
+    /** Something that shows requests came in front of him, or left (`Shell`). */
+    fun looks(isAt: Boolean) {
+        isLookedAt = isAt
+        openDrafts = openDrafts.filterKeys { page?.card(it)?.ownMessage == null }
+    }
+
+    /** How draft `ref` ended when his own message took its place while he looked. `shownPage` still gives the open card, so
+     * nothing on screen moves; once he looks elsewhere it is the closed one. */
+    fun replacedInView(ref: String): RequestThreadItem? =
+        if (isLookedAt && ref in openDrafts) page?.card(ref)?.takeIf { it.ownMessage != null } else null
+
+    /** `page` with each draft replaced in view as it stood. */
+    fun asHeLooks(page: ThreadPage): ThreadPage {
+        val standing = openDrafts.filterKeys { replacedInView(it) != null }
+        return if (standing.isEmpty()) page else page.copy(cards = page.cards.map { standing[it.ref] ?: it })
+    }
+
+    private fun keepOpenDrafts(read: ThreadPage) {
+        openDrafts = openDrafts.filterKeys { isLookedAt && read.card(it)?.ownMessage != null } +
+            read.cards.filter { it.isAnswerable && it.card?.draft != null }.associateBy { it.ref }
+    }
+
+    private val matterRefs = mutableMapOf<String, List<String>>()
+    /** The refs a matter's page lists: `shown`, as Life reads them now, and where it last stood each replaced in view. */
+    fun withReplacedInView(shown: List<String>, matter: String): List<String> {
+        val refs = shown.toMutableList()
+        matterRefs[matter].orEmpty().forEachIndexed { place, ref ->
+            if (ref !in refs && replacedInView(ref) != null) refs.add(minOf(place, refs.size), ref)
+        }
+        matterRefs[matter] = refs
+        return refs
+    }
+
+    /** A read of the thread asked then landed (`Chats.readThread`). */
+    var onRead: (askedAtMs: Long) -> Unit = {}
     /** The refs of the thread's rows on screen, top to bottom, read when he asks; none while it is not drawn (`ThreadScreen`). */
     var rowsInView: () -> List<String> = { emptyList() }
     /** The thread as it stands before him, sent with what he says or taps in it. */
@@ -283,7 +325,7 @@ class ThreadModel(
     private fun holds(api: LifeAPI) = current()?.pairingId == api.pairingId
 
     private fun startOver() {
-        page = null; problem = null; failuresInARow = 0; missedSince = null; outOfReachReason = null; isLiveCompacting = false
+        page = null; openDrafts = emptyMap(); matterRefs.clear(); problem = null; failuresInARow = 0; missedSince = null; outOfReachReason = null; isLiveCompacting = false
         history = History(); rows = emptyMap(); receipts = emptyMap(); reacted = emptyMap(); clearedReactions = emptySet(); reactionTokens.clear()
         streams.clear(); flying.clear(); pausing.clear(); tried.clear(); held.clear(); applyingSettings.clear()
         suggestion = null; replyingTo = null; answeringQuestion = null; reopenedQuestions = emptyMap(); jump = null
@@ -296,6 +338,8 @@ class ThreadModel(
     /** Clears revealed/hidden in-memory history and optionally disk caches while keeping unsent asks safe. */
     fun clearRevealedHistory(clearDisk: Boolean = true) {
         page = null
+        openDrafts = emptyMap()
+        matterRefs.clear()
         history = History()
         rows = emptyMap()
         suggestion = null
@@ -323,6 +367,7 @@ class ThreadModel(
         restore(api)
         val turn = ++readTurn
         val readStarted = answers.beginRead()
+        val askedAtMs = System.currentTimeMillis()
         val includeHidden = showsHiddenInLife()
         val epoch = hiddenEpoch()
         try {
@@ -339,6 +384,8 @@ class ThreadModel(
             if (turn < lastRead) return true
             lastRead = turn
             answers.saw(newest.cards, readStarted)
+            keepOpenDrafts(newest)
+            onRead(askedAtMs)
             // The same words change nothing, unless an ask of his still waits for its end.
             if (text != newestText || asks.isNotEmpty()) {
                 newestText = text
@@ -407,6 +454,7 @@ class ThreadModel(
         if (!holds(api)) return
         if (page == null) {
             page = kept
+            kept?.let(::keepOpenDrafts)
             cursor = kept?.earlier
         }
         val seen = history.entries.map { it.id }.toSet()

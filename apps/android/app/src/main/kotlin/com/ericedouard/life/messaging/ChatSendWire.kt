@@ -170,6 +170,9 @@ data class OwnerComposedMessage(
     val words: List<String>
         get() = draft.bubbles ?: draft.text?.let { listOf(it) } ?: if (draft.files == null) emptyList() else listOf("")
 
+    /** The same as he reads them: files alone by their names. */
+    val shownWords: List<String> get() = words.map { said -> said.ifEmpty { draft.files?.joinToString { it.name }.orEmpty() } }
+
     /** Drops the first `sent` bubbles that already went in a partial stopped run, keeping only the unsent suffix. */
     fun remainder(sent: Int): OwnerComposedMessage {
         if (sent <= 0) return this

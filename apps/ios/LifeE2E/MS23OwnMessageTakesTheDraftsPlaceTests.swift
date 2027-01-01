@@ -97,7 +97,7 @@ import XCTest
         XCTAssertFalse(draftSend.exists, "no Send of the draft")
         shot("4 its card, sending")
         letSlowAnswersLand()
-        appears(text("You answered Ben · "), "the card settles by itself")
+        appears(text("You answered Ben"), "the same row says he answered")
         appears(text(Self.own), "his message, where the draft was")
         XCTAssertFalse(saying(Self.draft).exists)
         Thread.sleep(forTimeInterval: 1)
@@ -135,6 +135,12 @@ import XCTest
         try nothingMoves(during: 6) { letSlowAnswersLand() }
         appears(text("You answered Ben"), "it says he answered")
         shot("settled")
+        // Out of sight it takes its settled form.
+        tap(AID.messagingTab)
+        Thread.sleep(forTimeInterval: 1)
+        tap(AID.lifeTab)
+        poll("its settled row") { self.row.exists && self.row.label.contains("You answered Ben") }
+        shot("back in the thread")
     }
 
     internal func testNothingMovesOnItsCard() throws {

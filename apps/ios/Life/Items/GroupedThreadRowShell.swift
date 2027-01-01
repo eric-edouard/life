@@ -47,6 +47,11 @@ struct GroupedThreadRowShell<ExpandedBody: View>: View {
         card.notSentLine(answer: life.cardActionState(for: card.ref, version: card.cardVersion))
     }
 
+    /// Folded, its second line says his own message took its place.
+    private var replacing: DraftAnswerBar.Aside? {
+        messaging.flatMap { .replacing(card.ref, cards: cards, messaging: $0) }
+    }
+
     private var isOnCard: Bool { isInThread && !isOnTheirMatter }
 
     var body: some View {
@@ -68,6 +73,7 @@ struct GroupedThreadRowShell<ExpandedBody: View>: View {
                     heading: heading,
                     subtitle: notSentLine ?? subtitle,
                     isSubtitleTrouble: notSentLine != nil,
+                    replacing: isExpanded ? nil : replacing,
                     verb: verb,
                     isPrimaryVerb: isSoloOpen,
                     isExpanded: isExpanded,

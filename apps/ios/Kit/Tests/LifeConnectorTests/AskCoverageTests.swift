@@ -214,6 +214,41 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "draftVe
     #expect(other.threadRows { _ in false }.map(\.ref) == [ask.ref])
 }
 
+/// Regression case `own-message-moves-nothing`: a card his own message ends while he looks at requests stands open until
+/// he looks elsewhere, with no answer to give; unseen, it ends at once.
+@MainActor @Test(arguments: [true, false]) func aCardHeLooksAtStandsAsItWas(isSeen: Bool) throws {
+    func read(_ text: String) throws -> ThreadRead {
+        try JSONDecoder.wire.decode(ThreadRead.self, from: Data(text.utf8))
+    }
+    let ended = try read(wireText("life/read_life_conversation_own_message.json"))
+    let open = try read(
+        wireText("life/read_life_conversation_own_message.json")
+            .replacingOccurrences(of: #""isOpen": false"#, with: #""isOpen": true"#)
+            .replacingOccurrences(of: #""state": "outdated""#, with: #""state": "needs_you""#))
+    let before = try #require(open.cards.first)
+    try #require(before.isAnswerable)
+    let ref = before.ref
+    let cards = ThreadRequests(cache: nil)
+    cards.isLookedAt = isSeen
+    cards.read.apply(.succeeded(open, .now))
+    cards.reconcile(open, asked: .now)
+    #expect(cards.replacedInView(ref) == nil)
+    #expect(cards.withReplacedInView(["ask_a", ref, "ask_b"], of: "mat_a") == ["ask_a", ref, "ask_b"])
+    cards.read.apply(.succeeded(ended, .now))
+    // Before `reconcile` too: no frame between them shows it closed.
+    #expect(cards.ask(ref)?.isAnswerable == isSeen)
+    for _ in 0..<2 { cards.reconcile(ended, asked: .now) }
+    #expect(cards.ask(ref)?.isAnswerable == isSeen)
+    #expect(cards.replacedInView(ref)?.ownMessageLine == (isSeen ? "You answered Kit Moreau" : nil))
+    let listed = isSeen ? ["ask_a", ref, "ask_b"] : ["ask_a", "ask_b"]
+    #expect(cards.withReplacedInView(["ask_a", "ask_b"], of: "mat_a") == listed, "its matter keeps its row's place")
+    #expect(!cards.canAnswerCardInThread(ref, cardVersion: nil))
+    #expect(!cards.canEditDraftInThread(ref) { _ in false })
+    cards.isLookedAt = false
+    cards.isLookedAt = true
+    #expect(cards.ask(ref)?.ownMessage != nil && cards.replacedInView(ref) == nil, "compact when he comes back")
+}
+
 /// Regression closed-card-ignores-stale-done-seen: a withdrawn card kept the not_found or maybe it had when it was
 /// withdrawn, so its page read "Not seen yet. I look again" instead of why it was withdrawn.
 @Test func closedCardIgnoresStaleDoneSeen() throws {
