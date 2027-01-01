@@ -339,6 +339,8 @@ if [ "$MODE" = error ]; then exit 1; fi`
     ["GROUP_MODE", options.groupMode ?? "pilots"],
     ["HEAVY_HELD", "1"],
     ["HOME", home],
+    // Empty turns it off: a test never runs the owner's own command.
+    ["LIFE_PHONE_COMPILE", ""],
     ["LIFE_TESTFLIGHT_STATE_DIR", stateDir],
     ["MODE", options.mode ?? "complete"],
     ["PATH", `${home}:/usr/bin:/bin`],
@@ -446,6 +448,80 @@ describe("private TestFlight symbols and receipt safety", () => {
       expect(result.stderr).toContain("no available iOS Simulator runtime");
       expect(result.stderr).not.toContain("testflight-ipa archive failed");
       expect(result.events).toStrictEqual(["archive"]);
+    },
+    25_000
+  );
+
+  it.skipIf(process.platform !== "darwin")(
+    "runs this Mac's launch gate when the commit that passed elsewhere is not the source's",
+    async () => {
+      using ws = testWorkspace();
+      await prepareRealIpa(ws.path);
+      const result = execSyncResult(
+        [
+          process.execPath,
+          join(import.meta.dir, "testflight-ipa.ts"),
+          "archive",
+          "--source",
+          REPO_ROOT,
+          "--out",
+          join(ws.path, "out"),
+          "--build",
+          "1",
+          "--marketing",
+          "1.0.0",
+          "--launch-checked",
+          "0".repeat(40),
+        ],
+        {
+          env: Object.fromEntries([
+            ["HOME", ws.path],
+            ["PATH", `${ws.path}:/usr/bin:/bin`],
+            ["SIM_RUNTIME_MODE", "missing"],
+          ]),
+        }
+      );
+      expect(result.code, result.stderr).toBe(75);
+      expect(result.stderr).toContain("no available iOS Simulator runtime");
+    },
+    25_000
+  );
+
+  // Only a committed tree goes to the command.
+  const isCommitted = gitOut(REPO_ROOT, ["status", "--porcelain"]) === "";
+  it.skipIf(process.platform !== "darwin" || !isCommitted).each([
+    {
+      body: `app=made/Life.xcarchive/Products/Applications/Life.app
+mkdir -p "$app"; echo "$1" >"$app/build-stamp.txt"
+echo "Heavy chat 1: 95400000000 instructions (good 1)" >&2
+tar -czf "$2" -C made Life.xcarchive`,
+      events: ["gate", "archive", "export", "publish"],
+      exit: 0,
+      said: "Heavy chat 1: 95400000000 instructions\n",
+      verdict: "passes",
+    },
+    {
+      body: 'echo "Life (pid 7) died after 2 s" >&2; exit 65',
+      events: ["gate"],
+      exit: 1,
+      said: "Life (pid 7) died after 2 s",
+      verdict: "fails",
+    },
+  ])(
+    "a compile command that $verdict the commit decides before the archive, without this Mac's simulator",
+    async ({ body, events, exit, said }) => {
+      using ws = testWorkspace();
+      await stub(ws.path, "command", `echo gate >>"$HOME/events"\n${body}`);
+      const result = await simulate({
+        exportMode: "works",
+        extraEnv: {
+          LIFE_PHONE_COMPILE: join(ws.path, "command"),
+          SIM_RUNTIME_MODE: "missing",
+        },
+      });
+      expect(result.code, result.stderr).toBe(exit);
+      expect(result.stdout + result.stderr).toContain(said);
+      expect(result.events).toStrictEqual([...events]);
     },
     25_000
   );

@@ -27,7 +27,8 @@ export async function chatSlowdown(
       if (!Number.isSafeInteger(n) || n <= 0) {
         throw new Error("zero or invalid instruction count");
       }
-      process.stdout.write(
+      // On stderr: all a compile command passes back (`runCompileCommand`).
+      process.stderr.write(
         `Heavy chat ${run}: ${n} instructions (good ${GOOD})\n`
       );
       if (n <= 2 * GOOD) {
