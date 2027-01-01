@@ -73,7 +73,7 @@ struct PairPendant: View {
         }
     }
 
-    private var pairing: some View {
+    @ViewBuilder private var pairing: some View {
         let stage = stage
         let isWaiting = PendantPairing.waitsForBluetooth(connection)
         VStack(spacing: Metrics.Spacing.l) {
