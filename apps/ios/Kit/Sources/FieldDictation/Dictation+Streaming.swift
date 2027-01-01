@@ -7,7 +7,7 @@ extension Dictation {
     /// words: the recording then waits for Try again.
     func keepTrying(_ problem: Problem, _ current: Int) {
         guard problem.passesByItself, let audio = problem.savedAudio else { return }
-        let (words, waitForRetry) = (words, waitForRetry)
+        let (words, waitForRetry, settled) = (words, waitForRetry, settled)
         retrying = Task { [weak self] in
             for attempt in 0..<Self.ownTries {
                 do { try await waitForRetry(attempt) } catch { return }
@@ -16,21 +16,21 @@ extension Dictation {
                     let written = try await self.bounded { try await words(audio) }
                     guard self.isStillTrying(problem, current) else { return }
                     self.land(written, audio: audio, isRetry: true)
-                    self.settled?(self.problem == nil ? .recoveredByItself : .retryFailed)
+                    settled?(self.problem == nil ? .recoveredByItself : .retryFailed)
                     return
                 } catch {
                     guard self.isStillTrying(problem, current) else { return }
                     let next = Problem.forFailure(error, audio: audio)
                     guard next.passesByItself else {
                         self.fail(next)
-                        self.settled?(.retryFailed)
+                        settled?(.retryFailed)
                         return
                     }
                 }
             }
             guard let self, self.isStillTrying(problem, current) else { return }
             self.fail(.notWrittenRetry(audio))
-            self.settled?(.retryFailed)
+            settled?(.retryFailed)
         }
     }
 

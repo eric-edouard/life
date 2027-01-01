@@ -44,6 +44,15 @@ class PhoneThenComputerTest {
         }
     }
 
+    @Test fun aPhoneThatNeverAnswersHandsOverToTheComputer() = runBlocking {
+        val speech = PhoneThenComputer(
+            languages = { listOf("fr-FR") }, hear = { _, _ -> awaitCancellation() }, fetchModel = {}, phoneWaitMs = 30L,
+        )
+        val said = Dictation.Written("Bonjour", isFromHost = true)
+        assertEquals(said, withTimeout(5_000L) { speech.words(pcm) { said } })
+        assertEquals("failed" to "heard", speech.trace.phone to speech.trace.computer)
+    }
+
     @Test fun aMissingModelIsFetchedAndTheRecordingKept() = runBlocking {
         val speech = phone("fr-FR" to PhoneHearing.ModelMissing)
         assertEquals(Dictation.Problem.LocalUnavailable(pcm), problem(speech, null))

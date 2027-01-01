@@ -472,7 +472,8 @@ public final class Dictation {
 
     private func write(_ audio: Data, _ current: Int, isRetry: Bool = false) async {
         guard run == current, !Task.isCancelled else { return }
-        let words = words
+        // Both of this recording: a page opened meanwhile points the field at new ones, which heard nothing of it.
+        let (words, settled) = (words, settled)
         do {
             let written = try await bounded { try await words(audio) }
             guard run == current, !Task.isCancelled else { return }

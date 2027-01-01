@@ -43,6 +43,9 @@ public actor AppleThenHost {
         /// The host's whole answer to Apple's failure, under the field's own 120 s bound, so a slow host says
         /// "did not answer" rather than an on-device problem.
         public var hostWait: Duration = .seconds(90)
+        /// How long the phone may take before the computer is asked, and a tenth of the recording when that is longer:
+        /// Apple's engine can hang, and the field gives up on both after 120 s.
+        public var phoneWait: Duration = .seconds(25)
         /// How long doubtful Apple words wait for the host's before they land as they are.
         public var doubtfulWait: Duration = .seconds(15)
         /// The same for mild doubt while the host hasn't answered at all: likely asleep, and the words likely right.
@@ -183,8 +186,11 @@ public actor AppleThenHost {
         if host == nil { trace.computer = .notPaired }
         let heard: AppleSpeechDictation.Heard
         do {
-            heard = try await phone.hear(pcm)
-        } catch let failure as AppleDictationError {
+            heard = try await phoneHears(pcm)
+        } catch {
+            // Cancelled from outside: nobody waits for these words.
+            try Task.checkCancellation()
+            let failure: AppleDictationError = error as? AppleDictationError ?? .transcriptionFailed
             trace.phone =
                 switch failure {
                 case .modelUnavailable: .modelMissing
@@ -204,6 +210,22 @@ public actor AppleThenHost {
         trace.phone = doubt == .sure ? .sure : .doubtful
         guard doubt != .sure else { return .init(text: heard.text) }
         return try await helped(pcm, heardIn: heard.languages, doubtful: (heard.text, doubt))
+    }
+
+    /// The phone's hearing, or `transcriptionFailed` past `phoneWait` when a computer can take over.
+    private func phoneHears(_ pcm: Data) async throws -> AppleSpeechDictation.Heard {
+        guard host != nil else { return try await phone.hear(pcm) }
+        let wait: Duration = max(limits.phoneWait, .seconds(pcm.count / 32_000 / 10))
+        return try await withThrowingTaskGroup(of: AppleSpeechDictation.Heard.self) { [phone] group in
+            group.addTask { try await phone.hear(pcm) }
+            group.addTask {
+                try await Task.sleep(for: wait)
+                throw AppleDictationError.transcriptionFailed
+            }
+            defer { group.cancelAll() }
+            guard let first = try await group.next() else { throw AppleDictationError.transcriptionFailed }
+            return first
+        }
     }
 
     private enum Help: Sendable {
