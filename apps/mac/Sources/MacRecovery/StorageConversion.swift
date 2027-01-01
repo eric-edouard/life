@@ -161,7 +161,7 @@ public struct StorageConversion: Sendable {
             try Files.prepare(storage.control)
             Files.remove(failureFile)
             var old = stat()
-            guard lstat(original.path, &old) != 0, errno == ENOENT else { return .failure(.busy) }
+            guard lstat(original.path, &old) != 0, errno == ENOENT else { return .failure(.changed) }
             let deficit = try Self.size(storage.folder) + Self.margin + 1 - machine.free(storage.folder)
             guard deficit <= 0 else {
                 missing = deficit

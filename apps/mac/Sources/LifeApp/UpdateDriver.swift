@@ -465,8 +465,10 @@ extension MacUpdates: SPUUserDriver {
         // Dismissing a resumed install would still install it at quit.
         let refusal: SPUUserUpdateChoice = state.stage == .installing ? .skip : .dismiss
         cancelPrompt = { [weak self] in self?.session.take(id)?(refusal) }
-        standard.showUpdateFound(with: item, state: state) { [weak self] choice in
+        standard.showUpdateFound(with: item, state: state) { [weak self] clicked in
             guard let self, let winner = self.session.take(id) else { return }
+            // Life is about to move its files and open again, where the update is offered once more.
+            let choice = clicked == .install && StorageState.shared.isPreparing ? .dismiss : clicked
             self.session.status.phase = choice == .install ? "downloading" : "desktop"
             self.session.status.deferred = choice != .install
             if choice == .skip {
