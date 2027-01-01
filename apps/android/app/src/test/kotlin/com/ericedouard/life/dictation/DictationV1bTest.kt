@@ -152,6 +152,56 @@ class DictationV1bTest {
         }
     }
 
+    /** His words to Life go on over a card, a chat or a field in Settings, and land in the thread; a recording begun there
+     * ends the thread's, whose words still land. */
+    @Test fun aThreadDictationGoesOnWhileAnotherFieldHasHim() = runBlocking {
+        for (other in listOf(ComposerOwner.Ask("dec_1", "dec_1"), ComposerOwner.Chat("chat:1"), ComposerOwner.Naming("settings:words"))) {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            try {
+                val landed = mutableListOf<String>()
+                lateinit var host: DictationHost
+                fun engine(words: String): Dictation {
+                    lateinit var made: Dictation
+                    made = Dictation(
+                        scope = scope,
+                        begin = {
+                            host.yieldTo(made)
+                            DictationRun(level = { 0f }, finish = { byteArrayOf(1, 2, 3) })
+                        },
+                        transcribe = { Dictation.Written(words) },
+                        isPermissionRefused = { false },
+                        sampleEveryMs = Long.MAX_VALUE,
+                    )
+                    return made
+                }
+                val main = engine("to Life")
+                host = DictationHost(
+                    main, scope, newPage = { engine("to the page") },
+                    landAside = { run, words -> if (run.claimLanded(words)) landed += words.words },
+                )
+                host.focus(ComposerOwner.Thread, "thread", "thread")
+                main.start()
+                host.focus(other, "other", "other")
+                assertEquals(Dictation.Phase.Listening, main.state.value.phase)
+                assertEquals("the other field is at rest", Dictation.Phase.Rest, host.dictation.state.value.phase)
+                host.focus(ComposerOwner.Thread, "thread", "thread")
+                assertTrue(host.dictation === main)
+                assertEquals(Dictation.Phase.Listening, main.state.value.phase)
+                assertEquals(null, main.state.value.problem)
+
+                host.focus(other, "other", "other")
+                host.dictation.start()
+                assertEquals(listOf("to Life"), landed)
+                assertEquals(Dictation.Phase.Listening, host.dictation.state.value.phase)
+                host.dictation.pause()
+                assertEquals("its own field takes those", listOf("to Life"), landed)
+                assertEquals("other", host.dictation.state.value.landed?.recoveryTarget)
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
     @Test fun changingAnswersWhileWritingKeepsTheOriginalTargetAndDisarmsSend() = changeAnswer(false)
 
     @Test fun retryAfterChangingAnswersKeepsTheOriginalTargetAndDisarmsSend() = changeAnswer(true)

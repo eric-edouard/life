@@ -56,8 +56,8 @@ class DictationCapture(
     private val nowMs: () -> Long = System::currentTimeMillis,
 ) {
     /** True while the phone microphone is actively capturing dictation audio. */
-    @Volatile var isRecording: Boolean = false
-        private set
+    val isRecording: Boolean get() = open != null
+    @Volatile private var open: AudioRecord? = null
 
     fun isPermissionRefused(): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
@@ -143,10 +143,10 @@ class DictationCapture(
             if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
                 throw DictationStartException(DictationStartFailure.Busy)
             }
-            isRecording = true
+            open = record
             reader.start()
         } catch (e: Throwable) {
-            isRecording = false
+            if (open === record) open = null
             running.set(false)
             runCatching { awake?.release() }
             runCatching { fileOut?.close() }
@@ -169,7 +169,8 @@ class DictationCapture(
                     try {
                         // Stop -> join reader -> release so the reader thread never calls read() on a released AudioRecord.
                         running.set(false)
-                        isRecording = false
+                        // A recording begun meanwhile in another field stays open.
+                        if (open === record) open = null
                         runCatching { record.stop() }
                         runCatching { reader.join(1_500L) }
                         if (started != null && reader.isAlive) recoveryStore.markIncomplete(started.recording.id)

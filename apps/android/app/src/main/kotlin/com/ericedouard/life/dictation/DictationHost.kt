@@ -1,5 +1,8 @@
 package com.ericedouard.life.dictation
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -11,13 +14,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Coordinates the app's single shared [Dictation] instance with [ComposerOwner] transitions (`#5342`) and pairing
+ * Coordinates the app's [Dictation] with [ComposerOwner] transitions (`#5342`) and pairing
  * resets so dictation survives `Matter -> Thread` while disarming pending auto-send, and never leaks across pairings.
+ * A dictation begun in the thread goes on while another field has his attention: that field gets the engine
+ * `newPage` makes, and the thread's words land through `landAside`.
  */
 class DictationHost(
-    val dictation: Dictation,
+    private val main: Dictation,
     private val scope: CoroutineScope,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    newPage: (() -> Dictation)? = null,
+    private val landAside: (Dictation, Dictation.Landed) -> Unit = { _, _ -> },
     private val resetUpload: suspend () -> Unit = {},
 ) {
     private data class Entry(
@@ -25,6 +32,13 @@ class DictationHost(
         val recoveryTarget: String,
         val destination: String,
     )
+
+    /** The engine of the field he is in. */
+    var dictation: Dictation by mutableStateOf(main)
+        private set
+
+    private val page: Dictation? by lazy { newPage?.invoke()?.also(::landsAside) }
+    init { if (newPage != null) landsAside(main) }
 
     private val defaultEntry = Entry(ComposerOwner.Thread, "thread", "thread")
     private val stack = ArrayDeque<Entry>()
@@ -43,6 +57,20 @@ class DictationHost(
         if (existing >= 0) stack.removeAt(existing)
         stack.addLast(Entry(next, recoveryTarget, destination))
         _owner.value = next
+        if (next == ComposerOwner.Thread && dictation !== main) {
+            returnToMain(carries = previous.continuesComposer(next))
+            // What goes on there is as he left it.
+            if (main.isUnfinished && main.recoveryTarget == recoveryTarget) return
+            return focus(next, recoveryTarget, destination)
+        }
+        val other = page
+        if (next != ComposerOwner.Thread && dictation === main && other != null && main.isUnfinished &&
+            main.recoveryTarget == defaultEntry.recoveryTarget
+        ) {
+            dictation = other
+            other.suspend(clearProblem = true)
+            return point(next, recoveryTarget, destination)
+        }
         if (previousTarget != recoveryTarget &&
             (isPinnedTarget(previousTarget) || isPinnedTarget(recoveryTarget))
         ) dictation.disarmSend()
@@ -57,6 +85,39 @@ class DictationHost(
                 !previous.continuesComposer(next) -> dictation.suspend(clearProblem = true)
             }
         }
+        point(next, recoveryTarget, destination)
+    }
+
+    private fun landsAside(engine: Dictation) {
+        scope.launch {
+            engine.state.collect { now -> if (engine !== dictation) now.landed?.let { landAside(engine, it) } }
+        }
+    }
+
+    /** He is back in the thread: what he said on a page he `carries` with him joins it once written. */
+    private fun returnToMain(carries: Boolean) {
+        val page = dictation
+        dictation = main
+        if (carries && page.state.value.phase != Dictation.Phase.Rest) {
+            page.disarmSend()
+            page.recoveryTarget = defaultEntry.recoveryTarget
+            page.pause()
+        } else page.suspend(clearProblem = true)
+    }
+
+    /** A new recording takes the microphone: the one in the field he left is written. */
+    fun yieldTo(engine: Dictation) {
+        if (engine !== main) main.pause()
+    }
+
+    /** Live voice takes the microphone: every recording is written. */
+    fun stop() {
+        main.stop()
+        if (dictation !== main) dictation.stop()
+    }
+
+    /** Points the field's engine at `next`. */
+    private fun point(next: ComposerOwner, recoveryTarget: String, destination: String) {
         dictation.recoveryTarget = recoveryTarget
         dictation.keepsRecovery = next.keepsDictationRecovery
         dictation.liveDestination = { destination }
@@ -73,9 +134,12 @@ class DictationHost(
         val wasTop = idx == stack.lastIndex
         stack.removeAt(idx)
         if (!wasTop) return
-        dictation.suspend(clearProblem = true)
         val restored = stack.lastOrNull() ?: defaultEntry
         _owner.value = restored.owner
+        if (restored.owner == ComposerOwner.Thread && dictation !== main) {
+            returnToMain(carries = false)
+            if (main.isUnfinished) return
+        } else dictation.suspend(clearProblem = true)
         dictation.recoveryTarget = restored.recoveryTarget
         dictation.keepsRecovery = restored.owner.keepsDictationRecovery
         dictation.liveDestination = { restored.destination }
@@ -131,6 +195,8 @@ class DictationHost(
         restoreJob = null
         stack.clear()
         _owner.value = ComposerOwner.Thread
+        if (dictation !== main) dictation.onPairingChanged()
+        dictation = main
         dictation.recoveryTarget = defaultEntry.recoveryTarget
         dictation.keepsRecovery = true
         dictation.liveDestination = { defaultEntry.destination }
