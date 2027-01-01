@@ -41,7 +41,12 @@ test.each(["deadline", "release stop"])(
       const marker = Bun.file(join(scratch, "child"));
       const check = checkChatSpeed(
         {
-          build: ["sh", "-c", "sleep 60 & echo $! > child; wait", "build"],
+          build: [
+            "sh",
+            "-c",
+            "sleep 60 & echo $! > child.tmp && mv child.tmp child; wait",
+            "build",
+          ],
           bundleId: "test",
           ios: scratch,
           scratch,
@@ -60,6 +65,7 @@ test.each(["deadline", "release stop"])(
       expect(await check).toBeUndefined();
       expect(stop.signal.aborted).toBe(true);
       const pid = Number(await marker.text());
+      expect(Number.isInteger(pid) && pid > 0).toBe(true);
       expect(() => process.kill(pid, 0)).toThrow();
       return scratch;
     });
