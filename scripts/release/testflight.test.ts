@@ -339,6 +339,8 @@ if [ "$MODE" = error ]; then exit 1; fi`
     ["GROUP_MODE", options.groupMode ?? "pilots"],
     ["HEAVY_HELD", "1"],
     ["HOME", home],
+    // Empty turns it off: a test never runs the owner's own command.
+    ["LIFE_PHONE_COMPILE", ""],
     ["LIFE_TESTFLIGHT_STATE_DIR", stateDir],
     ["MODE", options.mode ?? "complete"],
     ["PATH", `${home}:/usr/bin:/bin`],
@@ -446,6 +448,54 @@ describe("private TestFlight symbols and receipt safety", () => {
       expect(result.stderr).toContain("no available iOS Simulator runtime");
       expect(result.stderr).not.toContain("testflight-ipa archive failed");
       expect(result.events).toStrictEqual(["archive"]);
+    },
+    25_000
+  );
+
+  // Only a committed tree goes to the command: with local changes these see this Mac's gate instead.
+  it
+    .skipIf(process.platform !== "darwin")
+    .each([{ verdict: "passes" }, { verdict: "fails" }] as const)(
+    "a compile command that $verdict the commit decides before the archive, without this Mac's simulator",
+    async ({ verdict }) => {
+      const isClean = gitOut(REPO_ROOT, ["status", "--porcelain"]) === "";
+      using ws = testWorkspace();
+      await stub(
+        ws.path,
+        "command",
+        verdict === "fails"
+          ? 'echo gate >>"$HOME/events"; echo "Life (pid 7) died after 2 s" >&2; exit 65'
+          : `echo gate >>"$HOME/events"
+app=made/Life.xcarchive/Products/Applications/Life.app
+mkdir -p "$app"; echo "$1" >"$app/build-stamp.txt"
+echo "Heavy chat 1: 95400000000 instructions (good 1)" >&2
+tar -czf "$2" -C made Life.xcarchive`
+      );
+      const result = await simulate({
+        exportMode: "works",
+        extraEnv: {
+          LIFE_PHONE_COMPILE: join(ws.path, "command"),
+          SIM_RUNTIME_MODE: "missing",
+        },
+      });
+      if (!isClean) {
+        expect(result.events).toStrictEqual(["archive"]);
+      } else if (verdict === "fails") {
+        expect(result.code).not.toBe(0);
+        expect(result.stderr).toContain("Life (pid 7) died after 2 s");
+        expect(result.events).toStrictEqual(["gate"]);
+      } else {
+        expect(result.code, result.stderr).toBe(0);
+        expect(result.stdout).toContain(
+          "Heavy chat 1: 95400000000 instructions\n"
+        );
+        expect(result.events).toStrictEqual([
+          "gate",
+          "archive",
+          "export",
+          "publish",
+        ]);
+      }
     },
     25_000
   );

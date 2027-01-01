@@ -1,5 +1,6 @@
 // TestFlight's archive and IPA, as two commands so testflight.ts can keep the symbols in between:
 //   bun scripts/release/testflight-ipa.ts archive|export --source <tree> --out <folder> --build <number> --marketing <version>
+// `archive --launch-checked <sha>` skips the launch gate, only while `--source` is exactly that commit.
 // The archive is unsigned, like the phone installer's: no development profile, so no Xcode account. `--source`'s own
 // entitlements go on ad hoc, and Xcode's export signs for the App Store with the App Store Connect key `asc` uses.
 import { homedir } from "node:os";
@@ -17,6 +18,7 @@ import {
   verifyExportedEntitlements,
 } from "./phone-ci-archive";
 import { exitForLaunchError } from "./phone-launch-check";
+import { isCleanCommit } from "./testflight-launch-check";
 import { readIosProjectConfig, RELEASE_TIMEOUT } from "./testflight-state";
 
 const KEY_ID = "key_id";
@@ -90,9 +92,15 @@ const exportIpa = async (out: string, teamId: string): Promise<void> => {
 
 const run = async (
   action: string | undefined,
-  input: { build: string; marketing: string; out: string; source: string }
+  input: {
+    build: string;
+    launchChecked?: string;
+    marketing: string;
+    out: string;
+    source: string;
+  }
 ): Promise<void> => {
-  const { build, marketing, out, source } = input;
+  const { build, launchChecked, marketing, out, source } = input;
   const ios = join(source, "apps/ios");
   const { bundleId, developmentTeam } = await readIosProjectConfig(source);
   const declared = await declaredEntitlements(
@@ -108,6 +116,8 @@ const run = async (
       configuration: "Release",
       derived: join(out, "derived"),
       ios,
+      isLaunchChecked:
+        launchChecked !== undefined && isCleanCommit(source, launchChecked),
       marketingVersion: marketing,
       packages: join(out, "packages"),
     });
@@ -127,18 +137,30 @@ if (import.meta.main) {
   const text = { type: "string" } as const;
   const {
     positionals: [action],
-    values: { build = "", marketing = "", out = "", source = "" },
+    values: {
+      build = "",
+      "launch-checked": launchChecked,
+      marketing = "",
+      out = "",
+      source = "",
+    },
   } = parseScriptArgs({
     allowPositionals: true,
-    options: { build: text, marketing: text, out: text, source: text },
+    options: {
+      build: text,
+      "launch-checked": text,
+      marketing: text,
+      out: text,
+      source: text,
+    },
     usage:
-      "usage: bun scripts/release/testflight-ipa.ts archive|export --source <tree> --out <folder> --build <number> --marketing <version>",
+      "usage: bun scripts/release/testflight-ipa.ts archive|export --source <tree> --out <folder> --build <number> --marketing <version> [--launch-checked <sha>]",
   });
   if ([build, marketing, out, source].includes("")) {
     throw new Error("--source, --out, --build and --marketing are required");
   }
   try {
-    await run(action, { build, marketing, out, source });
+    await run(action, { build, launchChecked, marketing, out, source });
   } catch (error) {
     exitForLaunchError(error);
     throw error;

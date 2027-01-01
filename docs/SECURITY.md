@@ -604,7 +604,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 - On the owner's release Mac, `LIFE_PHONE_COMPILE` in `.env` names the owner's own command that compiles the iPhone
   app elsewhere (`scripts/release/phone-ci-archive.ts`). Life gives it the public commit sha and none of its secrets;
   where it connects is that command's doing. What it returns is signed and installed on the owner's iPhone, so it must be
-  a machine the owner trusts. Off: unset it.
+  a machine the owner trusts. A TestFlight delivery gives it the same sha and takes only its launch and chat speed verdict. Off: unset it.
 - On Mac one WhatsApp linked device receives messages and sends approved drafts. Disconnect it from Linked Devices on the phone. The optional Desktop import reads local history only after a request and checks the account before copying. Opening the Mac App Store sends Apple the public WhatsApp app ID, with no chat or account details.
 - On Windows WhatsApp uses the same bridge. Nothing is copied into saved chats until a sent message, or the owner's Yes about
   the number shown, proves the account. A No signs that account out of the bridge.

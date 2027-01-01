@@ -1,4 +1,4 @@
-# TestFlight measures chat speed again [READY]
+# TestFlight measures chat speed again [IMPLEMENTING]
 
 Created: 2027-01-01
 Branch: t3/chat-speed-check-measures

@@ -21,6 +21,7 @@ import {
   LaunchCheckUnavailable,
 } from "./phone-launch-check";
 import { latestMergedVersionTagOf, releaseVersionOf } from "./release-version";
+import { checkLaunchAway } from "./testflight-launch-check";
 import type {
   AscRunner,
   ConfirmedDelivery,
@@ -151,7 +152,7 @@ const uploadToPilots = async (
 };
 
 /**
- * Unlocks distribution signing, archives `sourceDir` unsigned (`testflight-ipa.ts`), retains & verifies dSYMs
+ * Runs the launch gate through the compile command when it is set, unlocks distribution signing, archives `sourceDir` unsigned (`testflight-ipa.ts`), retains & verifies dSYMs
  * against `commit`, exports a signed IPA, invokes `beforeUpload` for the durable attempted receipt, then publishes to Pilots.
  */
 const archiveExportAndPublish = async (
@@ -159,6 +160,10 @@ const archiveExportAndPublish = async (
 ): Promise<void> => {
   const runAsc = options.runAsc ?? defaultAscRunner;
   const scriptRoot = options.scriptRoot ?? ROOT;
+  const isLaunchChecked = await checkLaunchAway(
+    options.sourceDir,
+    options.commit
+  );
 
   // Unlocked here, before the export signs: a locked signing keychain makes codesign ask the owner for its password.
   await execOk(
@@ -189,10 +194,16 @@ const archiveExportAndPublish = async (
           options.buildNumber,
           "--marketing",
           marketingVersion,
+          ...(isLaunchChecked && action === "archive"
+            ? ["--launch-checked", options.commit]
+            : []),
         ],
         { cwd: scriptRoot, timeout: IPA_LIMIT }
       );
       if (result.code === 0) {
+        // The chat speed result is in here, or that there was none.
+        process.stdout.write(result.stdout);
+        process.stderr.write(result.stderr);
         return;
       }
       const detail =

@@ -13,7 +13,11 @@ import {
   withScratchDir,
 } from "../shared/script-cli";
 import type { OtaTargetSpec } from "./ota-signing";
-import { LAUNCH_FAILED_EXIT, LaunchCheckFailed } from "./phone-launch-check";
+import {
+  LAUNCH_FAILED_EXIT,
+  LaunchCheckFailed,
+  LaunchCheckUnavailable,
+} from "./phone-launch-check";
 
 // The iPhone app compiled on GitHub (.github/workflows/phone-build.yml) and signed here: the certificate never leaves
 // this Mac. Xcode's export reads a bundle's entitlements from the archive's signature and an unsigned archive has none,
@@ -247,6 +251,12 @@ const checkReason = (output: string) =>
     output
   )?.[0];
 
+/** The chat speed result in one whole line, without the free text around it. */
+const speedResultOf = (line: string): string | undefined =>
+  /^(?:Heavy chat \d: \d{1,16} instructions|speed not measured)\b/u.exec(
+    line
+  )?.[0];
+
 /** Only the workflow's Archive step failing is the commit's fault. An unreadable answer says nothing. */
 const hasFailedArchiveStep = async (gh: Gh, run: string): Promise<boolean> =>
   (
@@ -316,7 +326,7 @@ const isReleaseChild =
   process.env.HEAVY_RELEASE_OWNER === String(process.ppid) &&
   process.env.HEAVY_LANE === "release";
 
-const compileRemotely = async (run: () => Promise<string>): Promise<string> => {
+const compileRemotely = async <T>(run: () => Promise<T>): Promise<T> => {
   if (!isReleaseChild) {
     return await run();
   }
@@ -372,6 +382,13 @@ const unpackArchive = async (
   await execOk(["/usr/bin/tar", "-xzf", tar, "-C", parent]);
 };
 
+const requireStampOf = async (app: string, commit: string): Promise<void> => {
+  const stamp = (await Bun.file(join(app, "build-stamp.txt")).text()).trim();
+  if (!isStampOf(stamp, commit)) {
+    throw new Error(`It compiled ${stamp}, not ${commit}`);
+  }
+};
+
 /**
  * The same for every route: accepted only when the commit's stamp, every declared bundle, their dSYMs and the ad hoc
  * signature all pass. Returns its build number.
@@ -382,10 +399,7 @@ const acceptArchive = async ({
   declared,
 }: ArchiveRequest): Promise<string> => {
   const app = join(archivePath, APP_PATH);
-  const stamp = (await Bun.file(join(app, "build-stamp.txt")).text()).trim();
-  if (!isStampOf(stamp, commit)) {
-    throw new Error(`It compiled ${stamp}, not ${commit}`);
-  }
+  await requireStampOf(app, commit);
   const bundles = await signedBundlesOf(app);
   if (bundles.length !== declared.size) {
     throw new Error(
@@ -469,7 +483,7 @@ const compileCommandOf = (
 };
 
 /**
- * Keep only a bounded stderr tail. Never wait for a descendant to close the pipe.
+ * Keep only a bounded stderr tail, and print the chat speed result. Never wait for a descendant to close the pipe.
  * The group ends with its leader, at the limit, or with this process.
  */
 const runCompileCommand = async (
@@ -487,6 +501,7 @@ const runCompileCommand = async (
   });
   const reader = child.stderr.getReader();
   let tail = "";
+  let unfinished = "";
   let reason: string | undefined;
   const drain = (async () => {
     for (;;) {
@@ -494,7 +509,16 @@ const runCompileCommand = async (
       if (done) {
         return;
       }
-      const text = tail + new TextDecoder().decode(value);
+      const chunk = new TextDecoder().decode(value);
+      const lines = (unfinished + chunk).split("\n");
+      unfinished = (lines.pop() ?? "").slice(0, 8192);
+      for (const line of lines) {
+        const result = speedResultOf(line);
+        if (result !== undefined) {
+          process.stdout.write(`${result}\n`);
+        }
+      }
+      const text = tail + chunk;
       // Read whole lines before trimming: cleanup noise must not push the summary out.
       reason = checkReason(text.slice(0, text.lastIndexOf("\n") + 1)) ?? reason;
       tail = text.slice(-8192);
@@ -524,8 +548,8 @@ const runCompileCommand = async (
     if (state.isLate) {
       throw new Error("the command exited 124");
     }
+    await Promise.race([drain, Bun.sleep(200)]);
     if (code === LAUNCH_FAILED_EXIT) {
-      await Promise.race([drain, Bun.sleep(200)]);
       throw new LaunchCheckFailed(
         reason ?? `the command's 1 MB launch check failed (exit ${code})`
       );
@@ -563,6 +587,37 @@ const archiveByCommand = async (opts: AwayRequest): Promise<string> =>
     await opts.onStep("sign");
     return await (opts.accept ?? acceptArchive)(opts);
   });
+
+/**
+ * `commit`'s launch gate and chat speed check, run by the command. Its archive only proves which commit passed. Without
+ * a verdict the release waits: never GitHub, never this Mac.
+ */
+const checkLaunchByCommand = async (
+  command: string,
+  commit: string
+): Promise<void> => {
+  try {
+    await compileRemotely(() =>
+      withScratchDir("life-phone-command-", async (dir) => {
+        const tar = join(dir, `${ARTIFACT}.tar.gz`);
+        await timedStep("launch gate by command", () =>
+          runCompileCommand([command, commit, tar], dir)
+        );
+        const archivePath = join(dir, "checked/Life.xcarchive");
+        await unpackArchive(tar, archivePath);
+        await requireStampOf(join(archivePath, APP_PATH), commit);
+      })
+    );
+  } catch (error) {
+    if (error instanceof LaunchCheckFailed) {
+      throw error;
+    }
+    throw new LaunchCheckUnavailable(
+      `The compile command gave no launch verdict: ${reasonOf(error)}`,
+      { cause: error }
+    );
+  }
+};
 
 const archiveByCommandThenGitHub = async (
   opts: AwayRequest
@@ -630,6 +685,7 @@ export {
   archivePhoneAway,
   archivePhoneOnGitHub,
   archiveWithFallback,
+  checkLaunchByCommand,
   compileCommandOf,
   compileRemotely,
   declaredEntitlements,

@@ -34,6 +34,8 @@ interface PhoneArchive {
   derived: string;
   /** The apps/ios folder to compile. */
   ios: string;
+  /** This exact tree already passed the launch gate elsewhere. */
+  isLaunchChecked?: boolean;
   /** The release's version; without it the project's own. */
   marketingVersion?: string;
   packages: string;
@@ -78,7 +80,10 @@ const archivePhone = async (
     verifyPhoneLaunch?: typeof verifyPhoneLaunch;
   } = {}
 ): Promise<void> => {
-  await (deps.resolveLaunchRuntime ?? resolveLaunchRuntime)();
+  const isLaunchChecked = archive.isLaunchChecked === true;
+  if (!isLaunchChecked) {
+    await (deps.resolveLaunchRuntime ?? resolveLaunchRuntime)();
+  }
   await timedStep(
     "xcodegen",
     deps.generateProject ??
@@ -107,13 +112,15 @@ const archivePhone = async (
         }
       }
     );
-    await timedStep("launch gate (1 MB stack)", () =>
-      (deps.verifyPhoneLaunch ?? verifyPhoneLaunch)({
-        derived: archive.derived,
-        ios: archive.ios,
-        packages: archive.packages,
-      })
-    );
+    if (!isLaunchChecked) {
+      await timedStep("launch gate (1 MB stack)", () =>
+        (deps.verifyPhoneLaunch ?? verifyPhoneLaunch)({
+          derived: archive.derived,
+          ios: archive.ios,
+          packages: archive.packages,
+        })
+      );
+    }
   } catch (error) {
     await rm(archive.archivePath, { force: true, recursive: true }).catch(
       (): undefined => undefined
