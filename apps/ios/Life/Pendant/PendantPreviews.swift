@@ -61,8 +61,7 @@ import CaptureTypes
                 batteryLife: BatteryLife(recording: 6), pairedKind: pairedKind, uploads: uploads),
             actions: actions
         )
-        .previewSync()
-        .environment(CaptureStore.preview())
+        .areaPreview()
         .preferredColorScheme(.dark)
     }
 

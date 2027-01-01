@@ -200,11 +200,12 @@ class FlowTest: XCTestCase {
         watchPause()
     }
 
-    /// The pendant's page one level down, whose row rests under the floating field until the page is scrolled.
-    func openPendantMore() {
-        appears(element(AID.settingsMore("pendant")), "the pendant's page one level down")
-        app.swipeUp()
-        tap(AID.settingsMore("pendant"))
+    /// A row of the Pendant page's settings, below its state until the page is scrolled.
+    func tapPendantRow(_ id: String) {
+        let row = element(id)
+        appears(row, id)
+        for _ in 0..<4 where !row.isHittable { app.swipeUp() }
+        tap(id)
     }
 
     /// Every call the app made to a fake Life, in order.

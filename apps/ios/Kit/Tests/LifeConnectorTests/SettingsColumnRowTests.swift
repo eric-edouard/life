@@ -43,7 +43,10 @@ struct SettingsColumnRowTests {
             (.ownerVoicePractice, .pendant),
             (.voiceRecognition, .pendant),
             (.lightGuide, .pendant),
-            (.speechToText, .computer),
+            (.pendantLight, .pendant),
+            (.speechToText, .pendant),
+            (.recordingPrivacy, .pendant),
+            (.newVoices, .pendant),
             (.textAndSpacing, .phone),
             (.profile(.called), .privacy),
             (.privacy(.sources), .privacy),
@@ -88,10 +91,10 @@ struct SettingsColumnRowTests {
         #expect(SettingsColumnRow.row(for: .computerSetup) == .computer)
     }
 
-    @Test func macSectionsHidePendantAndToggleDeveloper() {
+    @Test func macSectionsShowPendantAndToggleDeveloper() {
         let withoutDev = SettingsColumnRow.macSections(showsDeveloper: false).flatMap { $0 }
         let withDev = SettingsColumnRow.macSections(showsDeveloper: true).flatMap { $0 }
-        #expect(!withoutDev.contains(.pendant))
+        #expect(withoutDev.contains(.pendant))
         #expect(!withoutDev.contains(.developer))
         #expect(withDev.contains(.developer))
         #expect(withoutDev.first == .overview)
