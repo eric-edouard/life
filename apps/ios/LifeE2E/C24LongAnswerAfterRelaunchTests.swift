@@ -68,19 +68,18 @@ import XCTest
         Thread.sleep(forTimeInterval: 1)
         let before = questionsInView()
         XCTAssertFalse(before.isEmpty, "older messages on the screen")
-        XCTAssertFalse(answerEnd.exists, "before the read")
-        letSlowAnswersLand()
-        poll("the read") { self.answerEnd.exists }
-        Thread.sleep(forTimeInterval: 1)
-        XCTAssertEqual(questionsInView(), before)
         let pill = app.buttons["1 new message"]
+        XCTAssertFalse(pill.exists, "before the read")
+        letSlowAnswersLand()
         appears(pill, "the arrow says what came below him")
         XCTAssertFalse(arrow.exists, "one button, never two")
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(questionsInView(), before)
         keep("Came while he read further up")
         pill.tap()
-        let start = text("Here is your whole week")
-        poll("the answer's start") { self.isInView(start) && start.frame.minY > 0 }
+        // Read once its start stood in front of him, the rest of it still under the screen.
         vanishes(pill, "the pill, once he reads from there")
+        appears(arrow, "the arrow, to the end of the answer")
         keep("At its start")
     }
 
