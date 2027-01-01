@@ -37,6 +37,7 @@ import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.settings.phone.LatestTurns
 import com.ericedouard.life.settings.phone.PendantSettingsRows
+import com.ericedouard.life.settings.phone.isLifeReached
 import com.ericedouard.life.settings.phone.isMyConversationsChosen
 import com.ericedouard.life.settings.TryAgain
 import com.ericedouard.life.shell.Page
@@ -154,11 +155,13 @@ data object PendantPage : Page {
                 },
             ) {
                 ScrollingColumn(padding) {
-                    val settings = @Composable {
+                    val settings: @Composable () -> Unit = {
                         val view = settingsModel.view
-                        if (view != null) PendantSettingsRows(app, view, forget = { isConfirmingForget = true })
-                        else settingsModel.problem?.let {
-                            Said(it)
+                        val problem = settingsModel.problem
+                        if (view != null) {
+                            PendantSettingsRows(app, view, forget = { isConfirmingForget = true })
+                        } else if (problem != null) {
+                            Said(problem)
                             TryAgain(app, "Try again")
                         }
                     }

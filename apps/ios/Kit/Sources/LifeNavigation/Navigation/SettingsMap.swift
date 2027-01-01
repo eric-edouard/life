@@ -376,6 +376,8 @@ public enum SettingsMap {
             case .more(let area): return Place(path: [.area(area), .more(area)], setting: raw)
             case .privacy(let part):
                 return Place(path: [.area(.privacy), .privacy(part)], setting: isInPlace(raw) ? nil : raw)
+            // Off is a level of the light: changed where the light is.
+            case .developer where raw == lightOff: return Place(path: [.area(.pendant), .pendantLight])
             case .developer: return Place(path: [.developer], setting: raw)
             case .section(let id):
                 // A plugin's setting opens over that plugin's page.
