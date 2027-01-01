@@ -566,7 +566,7 @@ const isCreditUnread = (r: AIRead) =>
   (r.creditUsd === undefined || r.creditUsd > 0);
 
 function memoryAccountOf(r: AIRead): Account[] {
-  if (r.accounts === undefined) {
+  if (r.isDeferred || r.accounts === undefined) {
     return [];
   }
   const { engine, usage } = r.accounts.memory;

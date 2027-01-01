@@ -209,7 +209,9 @@ test("AI: Set up later is known even before integrations load", () => {
     undefined,
     { isOffline: false, isWaiting: false },
   ]) {
-    expect(ai({ integration, isDeferred: true })).toMatchObject({
+    const node = ai({ integration, isDeferred: true });
+    expect(node.accounts.map((account) => account.use)).toEqual(["Agent AI"]);
+    expect(node).toMatchObject({
       action: { does: { kind: "page", page: "ai" } },
       health: "broken",
       line: "Not set up",
