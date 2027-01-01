@@ -31,6 +31,11 @@ import Observation
             && thread.dictation.recoveryTarget == ComposerOwner.thread.recoveryTargetKey
     }
 
+    /// When the one said in the thread began, while it records.
+    var threadRecordsSince: Date? {
+        isThreadRunning && thread.dictation.phase != .writing ? thread.dictation.runStarted : nil
+    }
+
     /// A dictation said in the thread isn't over, or waits there with its words.
     var isThreadKept: Bool {
         held != nil

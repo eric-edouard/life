@@ -38,7 +38,7 @@ Widgets show what the app last read. Tapping opens Life; no widget tap sends a m
 
 ## Live progress
 
-- iPhone: A Live Activity on the Lock Screen and Dynamic Island shows your question, Life's step, the answer's first line or failure reason, and working agents.
+- iPhone: A Live Activity on the Lock Screen and Dynamic Island shows your question, Life's step, the answer's first line or failure reason, and working agents. It also runs the time of a dictation you left the app with.
 - Android: An ongoing notification shows the same progress, written on the phone, so its text does not pass through a push service.
 
 ## Privacy and security

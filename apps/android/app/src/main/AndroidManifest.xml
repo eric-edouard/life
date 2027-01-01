@@ -163,6 +163,9 @@
         <service android:name=".livevoice.LiveVoiceService" android:exported="false"
             android:foregroundServiceType="microphone" />
 
+        <service android:name=".dictation.DictationService" android:exported="false"
+            android:foregroundServiceType="microphone" />
+
         <service android:name=".pendant.PendantPresence" android:exported="true"
             android:permission="android.permission.BIND_COMPANION_DEVICE_SERVICE">
             <intent-filter>

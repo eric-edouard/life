@@ -50,6 +50,8 @@ Tap the microphone in Ask Life or a chat composer. Your phone transcribes on the
 
 Start dictating in Life's chat and you can use the rest of the app while you talk. A bar at the bottom shows that Life still hears you, with **Stop** and **Send**. Tap its words to go back to the chat.
 
+You can leave the app too: Life keeps recording. iPhone shows the time in the Dynamic Island and on the Lock Screen. Android shows a notification with **Stop**. Tap either to go back.
+
 A pendant that is recording can also record and transcribe what you dictate. Pause it before you dictate something private. Unfinished dictation audio stays on your phone for up to 7 days.
 
 On iPhone, **“Hey Life” questions** in **Settings**, **Pendant**, **Speech to text** chooses whether your computer or the cloud transcribes these questions. The default is your computer. Android lists the setting, but does not use it yet.

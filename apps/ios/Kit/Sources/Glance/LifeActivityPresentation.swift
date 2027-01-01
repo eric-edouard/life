@@ -24,6 +24,8 @@ public struct LifeActivityPresentation: Hashable, Sendable {
     public let words: String?
     /// The answer's first line: it takes the title's place.
     public let answer: String?
+    /// When the recording that leads began: each surface runs its time from here.
+    public let recordingSince: Date?
     /// Life is on it now: the title takes the thread's shimmer, once a step.
     public let isWorking: Bool
     /// The state in one or two words, where only that fits (the island's compact side).
@@ -36,16 +38,16 @@ public struct LifeActivityPresentation: Hashable, Sendable {
 
     private init(
         mark: Mark, title: String, detail: String? = nil, words: String? = nil, answer: String? = nil,
-        isWorking: Bool = false, word: String, link: URL
+        recordingSince: Date? = nil, isWorking: Bool = false, word: String, link: URL
     ) {
         (self.mark, self.title, self.detail, self.words, self.answer) = (mark, title, detail, words, answer)
-        (self.isWorking, self.word, self.link) = (isWorking, word, link)
+        (self.recordingSince, self.isWorking, self.word, self.link) = (recordingSince, isWorking, word, link)
         (agents, agentsLine) = ([], nil)
     }
 
     private init(_ lead: Self, beside state: LifeActivityState) {
         (mark, title, detail, words, answer) = (lead.mark, lead.title, lead.detail, lead.words, lead.answer)
-        (isWorking, word, link) = (lead.isWorking, lead.word, lead.link)
+        (recordingSince, isWorking, word, link) = (lead.recordingSince, lead.isWorking, lead.word, lead.link)
         agents = state.agents
         agentsLine = state.agentCount == 1 ? state.agents.first?.line : Self.agentsWorking(state.agentCount)
     }
@@ -59,7 +61,7 @@ public struct LifeActivityPresentation: Hashable, Sendable {
         ].compactMap { $0 }
         detail = facts.isEmpty ? nil : facts.joined(separator: " · ")
         word = only.map { $0.step.map { "\($0.at) of \($0.of)" } ?? "Working" } ?? "\(state.agentCount)"
-        (words, answer, isWorking, agentsLine) = (nil, nil, false, nil)
+        (words, answer, recordingSince, isWorking, agentsLine) = (nil, nil, nil, false, nil)
         agents = state.agents
         self.link = link
     }
@@ -135,7 +137,7 @@ public struct LifeActivityPresentation: Hashable, Sendable {
                 case .answered(let entry, let firstLine): self = .answered(entry: entry, firstLine: firstLine)
                 case .entryEnded(let entry, let line, _): self = .ended(entry: entry, line: line)
                 }
-            case .send: return nil
+            case .send, .dictating: return nil
             }
         }
 
@@ -146,7 +148,7 @@ public struct LifeActivityPresentation: Hashable, Sendable {
         }
     }
 
-    /// What only the phone knows: his voice being heard, words on their way, a send.
+    /// What only the phone knows: his voice being heard, words on their way, a send, a dictation.
     private init(sendOrVoice lead: LifeActivityState.Lead, isStale: Bool) {
         let thread = HeyLifePresentation.link(entry: nil, action: nil)
         switch lead {
@@ -204,6 +206,14 @@ public struct LifeActivityPresentation: Hashable, Sendable {
         case .send(.failed(let line)):
             let (first, rest) = Self.sentences(line)
             self.init(mark: .ask(.ended, level: nil), title: first, detail: rest, word: "Not sent", link: thread)
+        case .dictating(.recording(let since)) where !isStale:
+            self.init(
+                mark: .ask(.listening, level: nil), title: "Dictating to Life", detail: "Tap to go back",
+                recordingSince: since, word: "Recording", link: thread)
+        case .dictating:
+            self.init(
+                mark: .ask(.ended, level: nil), title: "Recording stopped", detail: "Open Life for your words",
+                word: "Stopped", link: thread)
         }
     }
 

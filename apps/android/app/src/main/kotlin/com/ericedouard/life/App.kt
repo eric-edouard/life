@@ -481,7 +481,7 @@ class App(application: Application) : AndroidViewModel(application) {
                 }
             },
             isAwayFromThread = { !pages.isThreadOnTop },
-        ) { store.resetComposerUpload() }
+        ) { store.resetComposerUpload() }.also { it.showOutside(getApplication()) { store.isAppInFront } }
     }
 
     /** Sends the thread's dictated words from wherever he is. What a tap would have to look at first stays in the field. */

@@ -292,6 +292,9 @@ struct RootView: View {
             dictations.ending = .failed(problem.title)
         }
         .onChange(of: isAwayFromLife) { if !isAwayFromLife { dictations.ending = nil } }
+        .onChange(of: dictations.threadRecordsSince) { _, since in
+            life.dictationChanged?(since, scenePhase != .active)
+        }
         .onChange(of: fieldOwner) { old, new in
             handleComposerOwnerChange(from: old, to: new)
         }
@@ -300,6 +303,7 @@ struct RootView: View {
         }
         // Back after 5 minutes away, the app is on Life again; sooner, on the tab he left; on a link's or push's tab.
         .onChange(of: scenePhase) { _, phase in
+            life.dictationChanged?(dictations.threadRecordsSince, phase != .active)
             if phase == .background {
                 life.leaveCurrentSurface()
                 life.endSession()

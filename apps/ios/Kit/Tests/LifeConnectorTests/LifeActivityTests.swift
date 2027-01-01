@@ -129,6 +129,22 @@ private let step = AskedState.Phase.answering(entry: 4, step: "Checking your cal
     #expect((failed.title, failed.detail, failed.word) == ("WhatsApp didn’t take it", "Try again.", "Not sent"))
 }
 
+@Test func aDictationWithTheAppAwayRunsItsTimeThenSaysItStopped() {
+    func shown(_ state: DictatingState, isStale: Bool = false) -> LifeActivityPresentation {
+        LifeActivityPresentation(LifeActivityState(id: id, lead: .dictating(state: state)), isStale: isStale)
+    }
+    let recording = shown(.recording(since: t0))
+    #expect((recording.title, recording.recordingSince) == ("Dictating to Life", t0))
+    // An app that died can't say so: nothing heard from it for two minutes reads as stopped, its time gone.
+    for ended in [shown(.stopped), shown(.recording(since: t0), isStale: true)] {
+        #expect((ended.title, ended.detail) == ("Recording stopped", "Open Life for your words"))
+        #expect(ended.recordingSince == nil)
+    }
+    let state = LifeActivityState(id: id, lead: .dictating(state: .recording(since: t0)))
+    #expect(state.staleAt(now: t0) == t0.addingTimeInterval(LifeActivityState.phoneStaleAfter))
+    #expect(DictatingState.renewsEvery < LifeActivityState.phoneStaleAfter)
+}
+
 @Test func onlyAStateThatMayStillChangeGoesStale() {
     #expect(asked(.sending, at: nil).staleAt(now: t0) == t0.addingTimeInterval(LifeActivityState.phoneStaleAfter))
     // From when his computer last spoke, not from when the phone redraws it.
