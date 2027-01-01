@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
+import * as clocks from "../../core/clock";
 import { readChangeStamp } from "../../core/file-stamp";
 import { writeJson } from "../../core/files";
 import { PERSON_PICTURES, pictureFileOf } from "../../memory/identity/party";
@@ -241,6 +242,10 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
     ...over,
   });
   const spies = [
+    // Quotes in fixtures/wire/life/read_pending_owner_requests.json omit 2026 (`plain` in doubts.ts).
+    spyOn(clocks, "clock").mockReturnValue(
+      new Date("2026-12-20T12:00:00.000Z")
+    ),
     spyOn(msgById, "readMessageById").mockImplementation((ref) =>
       ref.source === "whatsapp" &&
       ref.message === "whatsapp:155@s.whatsapp.net/M7"
