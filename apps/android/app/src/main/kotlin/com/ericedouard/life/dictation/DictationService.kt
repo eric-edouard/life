@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.os.Build
 import android.os.IBinder
 import androidx.core.net.toUri
 import com.ericedouard.life.MainActivity
@@ -80,8 +81,14 @@ class DictationService : Service() {
 
         /** `sinceMs`: when the recording began; null once it stopped and its words are being written. */
         private fun notification(context: Context, sinceMs: Long?): Notification {
-            context.getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "Dictation", NotificationManager.IMPORTANCE_LOW),
+            val manager = context.getSystemService(NotificationManager::class.java)
+            // A low channel's notifications fold under "Silent", Stop hidden: this one only makes no sound.
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "Dictation", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    setSound(null, null)
+                    enableVibration(false)
+                    setShowBadge(false)
+                },
             )
             val open = Intent(Intent.ACTION_VIEW, ScreenLink.THREAD_LINK.toUri(), context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -92,6 +99,8 @@ class DictationService : Service() {
                 .setLocalOnly(true)
                 .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
                 .setContentIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE))
+            // Android 16: its time in the status bar, and the card open with Stop.
+            if (Build.VERSION.SDK_INT >= 36 && manager.canPostPromotedNotifications()) builder.setRequestPromotedOngoing(true)
             if (sinceMs == null) {
                 return builder.setContentTitle("Writing your words").setContentText("They go in Life’s chat").build()
             }
