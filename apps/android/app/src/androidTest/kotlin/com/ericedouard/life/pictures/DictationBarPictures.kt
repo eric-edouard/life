@@ -17,7 +17,7 @@ class DictationBarPictures : Pictures() {
 
     @Test fun overMessaging() = picture(
         "dictation-bar", "Messaging, while he dictates to Life", "The bar floats over the search field: his voice, the time, Stop and Send. No row moved.",
-        Light, Dark, LargeText, Wide, life = ::withChats,
+        Light, Dark, LargeText, Wide, life = ::life,
     ) {
         tapIcon("Dictate")
         seeIcon("Stop dictation")
@@ -28,19 +28,19 @@ class DictationBarPictures : Pictures() {
 
     @Test fun overAChat() = picture(
         "dictation-bar-chat", "A chat, while he dictates to Life", "The bar floats over the chat's own composer, whose microphone is at rest.",
-        life = ::withChats,
+        life = ::life,
     ) {
         tapIcon("Dictate")
         seeIcon("Stop dictation")
         tap("Messaging")
-        tapRow("Inês Carvalho")
-        seeIcon("Back")
+        tapRow("Família")
+        see("And there is no bus back")
         seeIcon("Dictating to Life")
     }
 
     @Test fun back() = picture(
         "dictation-bar-back", "Life's chat, back from Messaging", "A tap on the bar brings him to Life's chat, where the recording goes on and the bar is gone.",
-        life = ::withChats,
+        life = ::life,
     ) {
         tapIcon("Dictate")
         seeIcon("Stop dictation")
@@ -49,4 +49,11 @@ class DictationBarPictures : Pictures() {
         waitUntilGone("Dictating to Life")
         seeIcon("Stop dictation")
     }
+
+    private fun life() = MadeUpLife(
+        mapOf(
+            "read_life_conversation" to MadeUpDay.thread, "read_chat_list" to MadeUpChats.list,
+            "read_people_and_organization_pictures" to MadeUpChats.pictures, "read_messaging_chat_page" to MadeUpChats.familia,
+        ),
+    )
 }

@@ -349,7 +349,7 @@ class MessagingPictures : Pictures() {
 private const val PAGE = "read_messaging_chat_page"
 
 /** Nobody here exists. */
-private object MadeUpChats {
+internal object MadeUpChats {
     private val INES = "a".repeat(32)
     private val THEO = "b".repeat(32)
     private val BAKERY = "c".repeat(32)
