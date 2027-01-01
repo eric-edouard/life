@@ -89,7 +89,7 @@ struct ReportedPendantView: View {
             if let pairTitle {
                 let source = zoomID(zoomScope, "pair")
                 Button(pairTitle) { door?.open(.pendantPair, zoom: .from(source)) }
-                    .buttonStyle(.pill(.filled)).pageZoomSource(source)
+                    .buttonStyle(.pill(.quiet)).pageZoomSource(source)
                     .accessibilityIdentifier("pendant.pairHere")
                     .padding(.top, Metrics.Spacing.s)
             }

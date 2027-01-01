@@ -203,7 +203,7 @@ fun ReportedPendantSheet(
         if (facts.isLow) BasicText("Charge it soon.", style = heading(brand.flag))
     }
     ReportedPendant.pairHereTitle(ReportedPendant.Viewer.Android)?.let { title ->
-        Wide(title, primary = true, pairHere)
+        Wide(title, primary = false, pairHere)
     }
     settings()
     noPendant?.let { Wide("I don’t use one", primary = false, it) }
