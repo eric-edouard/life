@@ -74,6 +74,8 @@ import com.ericedouard.life.settings.phone.ComputerSleep
     /** One of them, with the sounds to choose from. */
     @Serializable data class NotificationSound(val place: SoundPlace) : SettingsPath
     @Serializable data object MessagingNetworks : SettingsPath
+    /** The code that pairs a new phone, shown on this one. */
+    @Serializable data object NewPhone : SettingsPath
     @Serializable data object OwnerVoice : SettingsPath
     @Serializable data object RecordingPrivacy : SettingsPath
     /** How bright the pendant's light is. */

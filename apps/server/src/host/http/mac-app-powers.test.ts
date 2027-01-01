@@ -101,6 +101,7 @@ const calls = [
   ],
 ] as const;
 const closed = [
+  ["POST", "/phone/new-phone-code"],
   ["POST", "/unlock/start"],
   ["POST", "/unlock/finish"],
   ["POST", "/admin/run"],

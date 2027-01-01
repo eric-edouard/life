@@ -75,6 +75,10 @@ data class SettingsView(
     val liveVoice: List<LiveVoiceProvider> = emptyList(),
     /** When this read landed on the phone (used to clear `unsure` account acts after a fresh refresh). */
     val readAt: Instant? = null,
+    /** What became of the pairing codes, each told by when it runs out, never by the code: the one waiting, the one wrong tries ended, the last one used. */
+    val openPairingExpiresAt: Instant? = null,
+    val lockedPairingExpiresAt: Instant? = null,
+    val usedPairingExpiresAt: Instant? = null,
     val analyticsSince: Long? = null,
     val diagnosticsSince: Long? = null,
     val reportingUnanswered: Boolean? = null,
@@ -240,10 +244,12 @@ data class SettingsView(
             val liveVoice = rows("liveVoice").mapNotNull { reading { LifeAPI.json.decodeFromJsonElement<LiveVoiceProvider>(it) } }
             val stepWords = part("macStepWords")?.parts?.get("statuses")?.parts.orEmpty()
                 .mapNotNull { (status, word) -> word.text?.let { status to it } }.toMap()
+            fun codeEnd(which: String) = part("${which}PairingExpiresAt")?.text?.let { runCatching { Instant.parse(it) }.getOrNull() }
             return SettingsView(
                 answer["version"]?.text, sections, settings, macSteps, automation, stepWords, part("connectorAddress")?.text,
                 hostComputer, hostPower, aiOverview, openRouterModels, openRouterPauses, hostScreen, hostUnlock, speechModels, unread, pairedApps, readFrom, setupSteps, profile, hiddenInLife,
                 ownSounds, nightlyReport, myConversationsNeeds, plugins, liveVoice,
+                openPairingExpiresAt = codeEnd("open"), lockedPairingExpiresAt = codeEnd("locked"), usedPairingExpiresAt = codeEnd("used"),
                 storageEncryption = part("storageEncryption")?.let { reading { LifeAPI.json.decodeFromJsonElement<StorageEncryption>(it) } },
                 analyticsSince = (part("analyticsSince") as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull,
                 diagnosticsSince = (part("diagnosticsSince") as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull,

@@ -20,7 +20,7 @@ extension SettingsFind {
     /// Excludes phone-only pages and settings (`MacSettingsAvailability`) from Mac Settings search.
     static func isAvailableOnPlatform(_ target: Target) -> Bool {
         switch target {
-        case .pairPendant, .computerScreen:
+        case .pairPendant, .computerScreen, .newPhone:
             return false
         case .path(let path):
             return MacSettingsAvailability.isPathAvailable(path)

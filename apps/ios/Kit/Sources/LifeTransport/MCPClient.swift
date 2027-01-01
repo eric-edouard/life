@@ -519,6 +519,12 @@ public struct MCPClient: Sendable {
         _ = try await post("google-accounts/remove", ["address": address], as: Done.self, timeout: 60)
     }
 
+    /// The code that pairs a new phone (`new-phone-routes.ts`), for this phone to draw and never keep.
+    func makeNewPhoneCode() async throws -> NewPhoneCode {
+        try NewPhoneCode.parsed(
+            try await files(method: "POST", path: "phone/new-phone-code", body: nil, type: nil, timeout: 30))
+    }
+
     private struct Done: Decodable { let done: Bool }
 
     func sendTestNotification() async throws -> Bool {
@@ -749,12 +755,13 @@ public struct MCPClient: Sendable {
                 && answer.value(forHTTPHeaderField: "content-type")?.lowercased().hasPrefix("text/plain") == true:
                 throw MCPError.refused(words(data))
             // His sign-in, admin and vault refusals are Life's own words (`sign-in-routes.ts`, `admin-routes.ts`,
-            // `vault-routes.ts`, `backup-routes.ts`, `computer-sign-in-routes.ts`, `google-accounts-routes.ts`): never secrets.
+            // `vault-routes.ts`, `backup-routes.ts`, `computer-sign-in-routes.ts`, `google-accounts-routes.ts`,
+            // `new-phone-routes.ts`): never secrets.
             case let status
             where
                 (path.hasPrefix("sign-in") || path.hasPrefix("admin/") || path.hasPrefix("vault/")
                 || path == "code-saves" || path.hasPrefix("backup") || path.hasPrefix("computer-sign-in")
-                || path.hasPrefix("google-accounts"))
+                || path.hasPrefix("google-accounts") || path == "phone/new-phone-code")
                 && [400, 403, 409, 413].contains(status):
                 throw MCPError.failed(words(data))
             // A Life too old to know this report: anything else that fails is worth the same report again.

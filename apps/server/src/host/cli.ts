@@ -62,12 +62,7 @@ import { buildVisualCommand } from "./commands/visual-command";
 import { buildVoiceCommand, voiceCommand } from "./commands/voice-command";
 import { buildWatchCommand } from "./commands/watch-command";
 import { buildWebAddressCommand } from "./commands/web-address-command";
-import {
-  connectorOrigin,
-  phonePairProblemOf,
-} from "./connector/connector-http";
-import { macLinkAddress } from "./connector/mac-link";
-import { pair, pairPhone } from "./connector/oauth-store";
+import { pair } from "./connector/oauth-store";
 import { gateway } from "./gateway";
 import { readStorageEncryptionEligibility } from "./health/storage-encryption-gate";
 import { waitForEvents } from "./http/event-poll";
@@ -83,11 +78,8 @@ import {
 } from "./platform/host-platform";
 import type { NonHostRole } from "./platform/host-role";
 import { nonHostRole } from "./platform/host-role";
-import {
-  mintVoiceSecrets,
-  pairLinkOf,
-  prepareVoiceSecrets,
-} from "./processes/voice";
+import { mintPhonePairLink } from "./processes/phone-pair-link";
+import { mintVoiceSecrets, prepareVoiceSecrets } from "./processes/voice";
 import { changeSetting, deferInitialAI } from "./settings/settings-gate";
 import {
   applyGoogleConnectDefaults,
@@ -237,24 +229,12 @@ function buildPairCommand(slot: ExitSlot): Command {
         console.log(pair(agent));
         return 0;
       }
-      const origin = connectorOrigin() ?? "";
-      const mac = origin
-        ? await hostPlatform.pairAddress(macLinkAddress)
-        : undefined;
-      const problem = phonePairProblemOf(origin, {
-        hasMacLink: mac !== undefined,
-        windows: hostPlatform.windows,
-      });
-      if (typeof problem === "string" && problem.length > 0) {
-        console.error(problem);
+      const minted = await mintPhonePairLink();
+      if ("problem" in minted) {
+        console.error(minted.problem);
         return 2;
       }
-      const direct = hostPlatform.windows && !mac;
-      const life = direct ? origin.replace(/\/+$/, "") : origin;
-      const { code, phoneProof, activityProof } = pairPhone(
-        direct ? life : undefined
-      );
-      console.log(pairLinkOf(life, code, mac, phoneProof, activityProof));
+      console.log(minted.link);
       return 0;
     },
     {

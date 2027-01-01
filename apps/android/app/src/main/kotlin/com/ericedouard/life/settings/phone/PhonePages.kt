@@ -122,7 +122,7 @@ private val WAVES = listOf(
 )
 
 /** The phone, one notification lit and one dimmed, in the middle of a box 160 by 150. */
-private fun DrawScope.handset(brand: Brand) {
+internal fun DrawScope.handset(brand: Brand) {
     fun bar(x: Float, y: Float, width: Float, height: Float, radius: Float, color: Color) =
         drawRoundRect(color, Offset(42f + x, y), Size(width, height), CornerRadius(radius))
     val frame = brand.ink.copy(alpha = 0.22f).compositeOver(brand.page)

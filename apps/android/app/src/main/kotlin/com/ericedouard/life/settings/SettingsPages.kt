@@ -90,6 +90,8 @@ import com.ericedouard.life.settings.phone.connectionWord
 import com.ericedouard.life.settings.phone.isLifeReached
 import com.ericedouard.life.settings.ai.limitsSummary
 import com.ericedouard.life.settings.privacy.listed
+import com.ericedouard.life.settings.phone.NewPhone
+import com.ericedouard.life.settings.phone.NewPhoneStage
 import com.ericedouard.life.settings.phone.permissionsSummary
 import com.ericedouard.life.settings.privacy.sourcesLine
 import com.ericedouard.life.shell.PageFrame
@@ -224,6 +226,9 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.Phone(PhonePage.Diagnostics) -> DiagnosticsContent(app)
     SettingsPath.Phone(PhonePage.Permissions) -> PermissionsContent(app)
     SettingsPath.TextAndSpacing -> TextAndSpacingContent(app)
+    SettingsPath.NewPhone -> SettingsFrame(app, NewPhoneStage.NAME, ask = SettingsAsk.of(SettingsArea.Phone)) { view ->
+        NewPhone(view, app.store::api, app.store.ownerPrompt::check, { app.store.settingsModel.refresh() }) { app.pages.back() }
+    }
     SettingsPath.History -> SettingsFrame(app, "Earlier instructions", "What you changed or ended", SettingsAsk.of(SettingsArea.Automation)) { EarlierInstructions(app) }
     SettingsPath.Agents -> AgentsContent(app)
     is SettingsPath.ReconnectNetwork -> NetworkSignInContent(app, path.network, path.name)
@@ -435,6 +440,7 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
                 PhoneLook(model.shown(it), isHapticsOn = view.setting("phone.haptics")?.let(model::shown)?.isOn == true)
             }
             lines(except = listOf(PhoneSettings.APPEARANCE))
+            SettingsRow(app, SettingsPath.NewPhone, NewPhoneStage.NAME, "Show its pairing code here")
         }
         SettingsArea.Computer -> {
             val sleep = ComputerSleep.of(view, model::shown)
