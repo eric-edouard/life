@@ -42,6 +42,7 @@ struct SoundJourneyView: View {
                         .modifier(SpokenStop(place: place, holding: journey.holding(place)))
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             Text(line).font(.line)
                 .foregroundStyle(standing.needsOwner ? Palette.flag : Palette.muted)
@@ -148,7 +149,7 @@ extension SoundJourney.Holding {
         case .some(let duration?): duration.heldWords
         case .some(nil): "Queued"
         case .nothing: "0"
-        case .unknown: "—"
+        case .unknown: "Unknown"
         }
     }
 
