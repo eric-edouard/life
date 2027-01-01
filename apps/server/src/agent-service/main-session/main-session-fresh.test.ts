@@ -253,6 +253,19 @@ describe("isolated mode session selection, rotation and cross-mode steering", ()
     mock.restore();
   });
 
+  it("computer-now-before-his-words: a full ask carries what works now before his words; an Isolated one never", async () => {
+    t.agentService.computerNow = () => Promise.resolve("COMPUTER NOW");
+    const { message } = await asked("Fill in the made-up form");
+    expect(message).toContain("COMPUTER NOW\n\n");
+    expect(message.indexOf("COMPUTER NOW")).toBeLessThan(
+      message.indexOf("Fill in the made-up form")
+    );
+    setIsolated(true);
+    const isolated = await asked("And the next one");
+    expect(isolated.ref).toStartWith("life-isolated-");
+    expect(isolated.message).not.toContain("COMPUTER NOW");
+  });
+
   it("rotates Full -> Isolated -> Isolated -> Full with fresh carried history, no opposite-mode stop and no isolated native resume", async () => {
     const fullFirst = await asked("Full access fact: invoice is due Tuesday");
     expect(fullFirst.ref).toBeDefined();

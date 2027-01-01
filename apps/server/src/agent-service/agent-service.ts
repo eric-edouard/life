@@ -25,6 +25,7 @@ import { dayNow } from "../memory/time/zone-store";
 import { intakeIfOn, tickIfOn, tickOnWrites } from "./agent-service-cycle";
 import { startAgentToolServer } from "./agent-tool-port";
 import { reconcileAgentService } from "./agent-turns/recover-agent-turns";
+import { readComputerNow } from "./computer-now";
 import type { ChatPluginReader } from "./contracts/contract";
 import { startPluginChat } from "./main-session/plugin-chat";
 import { resetHelperActivity } from "./runtimes/t3/t3-helper-activity";
@@ -150,6 +151,7 @@ export async function openAgentService(
   }
   const d: AgentService = {
     chatPlugins,
+    computerNow: readComputerNow,
     db,
     // Any instance id runs on the embedded T3; one its catalog doesn't list refuses (`block`, each turn's check).
     instances: T3_RUNTIMES,

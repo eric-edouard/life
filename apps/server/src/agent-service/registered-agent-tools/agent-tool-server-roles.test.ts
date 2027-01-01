@@ -403,6 +403,7 @@ test("each role's agent tool server lists its own tools alone, within its descri
         "read_agent_work",
         "read_design_catalog",
         "read_events_since_cursor",
+        "read_integrations",
         "read_memory_changes",
         "read_processing_runs",
         "read_system_resource_samples",
@@ -412,6 +413,20 @@ test("each role's agent tool server lists its own tools alone, within its descri
           `${narrow} /reads omits ${omitted}`
         ).toBe(false);
       }
+    }
+    // The setup list is for the turns that can act on the computer: the main session's and a worker's full ones.
+    const worker = agent("Test brief: a made-up worker");
+    for (const [id, power, isListed] of [
+      [ofRole("main"), "full", true],
+      [worker, "full", true],
+      [worker, "reads", false],
+    ] as const) {
+      expect(
+        (await readsListOf(id, power)).some(
+          (t) => t.name === "read_integrations"
+        ),
+        `${id} ${power}`
+      ).toBe(isListed);
     }
   } finally {
     own.mockRestore();

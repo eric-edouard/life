@@ -1,9 +1,11 @@
-import { describe, expect, test as it } from "bun:test";
+import { describe, expect, test as it, spyOn } from "bun:test";
 
+import * as selection from "../../agent-service-reads/agent-service-read";
 import { agentOf } from "../../agent-service-reads/agent-service-read";
 import { isReadsSession } from "../../agent-service-reads/agent-service-turn-reads";
 import { parkedSessionOf } from "../../agent-service-reads/move-read";
 import { clock, HOUR } from "../../core/clock";
+import { setSettings } from "../../core/settings";
 import { openAssignment, register } from "../assignments/assignment-writes";
 import type { setup as setupOf } from "../test-support/test-agent-service";
 import { advance, seeding, setup } from "../test-support/test-agent-service";
@@ -197,6 +199,58 @@ describe("read-only power and sessions", () => {
     expect(t.fake.said[0]?.ref).not.toBe("ses_busy_sibling");
     expect(agentOf(t.agentService.db, id)?.session).toBe(t.fake.said[0]?.ref);
     expect(target).toBeTruthy();
+  });
+
+  it("computer-now-on-full-turns: a worker's full turns carry it, first and resumed; a read-only or Isolated one never", async () => {
+    const t = setup();
+    t.agentService.computerNow = () => Promise.resolve("COMPUTER NOW");
+    const id = register(t.agentService, {
+      brief: "Test brief",
+      runtime: "fake",
+    });
+    seeding(t.agentService.db).run(
+      "update assignment set wait_until = ? where agent_id = ?",
+      [LATER, id]
+    );
+    const work = openAssignment(t.agentService, id, {
+      matter: "mat_owner_work",
+      openedBy: "owner",
+    });
+    await wakeDue(t.agentService);
+    endAndWait(t, id, work);
+    await wakeDue(t.agentService);
+    expect(t.fake.said[1]?.ref).toBe(t.fake.said[0]?.ref ?? "");
+    endAndWait(t, id, work);
+    // Isolated runs on OpenRouter models alone.
+    const selected = selection.runSelectionOf;
+    const isolatedModel = spyOn(selection, "runSelectionOf").mockImplementation(
+      (...args) => ({
+        ...selected(...args),
+        model: "openrouter/example/test",
+      })
+    );
+    setSettings({ agentAccess: "isolated" });
+    try {
+      await wakeDue(t.agentService);
+    } finally {
+      isolatedModel.mockRestore();
+      setSettings({ agentAccess: null });
+    }
+    endAndWait(t, id, work);
+    seeding(t.agentService.db).run(
+      "update assignment set wait_until = ? where id = ?",
+      [LATER, work]
+    );
+    strangers(t.agentService)(id);
+    await wakeDue(t.agentService);
+    expect(
+      t.fake.said.map((s) => [s.power, s.message.includes("COMPUTER NOW")])
+    ).toEqual([
+      ["full", true],
+      ["full", true],
+      ["full", false],
+      ["reads", false],
+    ]);
   });
 
   it("same-assignment reads wakes reuse their own reads session without killing a sibling full session", async () => {
