@@ -108,7 +108,7 @@ extension Setup {
             remembersWords = settings.screen?.remembersWords
             screenSource = settings.screen?.source
         }
-        screenUses = (isScreenAlone || supervisor.info?.started == true) ? usesToFix : localScreenUses
+        screenUses = isScreenAlone || usesToAsk.isEmpty ? usesToFix : usesToAsk
         // Fixing a permission can remove this use from usesToFix during Quit & Reopen.
         if let returned, localScreenUses.contains(returned), !screenUses.contains(returned) {
             screenUses = [returned]
@@ -117,7 +117,16 @@ extension Setup {
         saidYesToUse = returned == screenUse
     }
 
-    /// From his settings: the uses that are on and missing something, else those still off, else the last one, to look at.
+    /// In setup: the uses he has not answered yet, and those that are on and missing something (after a move). Opened
+    /// again midway, one he said no to is not asked twice.
+    private var usesToAsk: [ScreenUse] {
+        localScreenUses.filter { use in
+            let answer = use == .find ? remembersWords : screenOnPhone
+            return answer == nil || (isOn(use) && !use.parts.allSatisfy(isAllowed))
+        }
+    }
+
+    /// From his settings, or with every use answered: the uses that are on and missing something, else those still off, else the last one, to look at.
     private var usesToFix: [ScreenUse] {
         let missing = localScreenUses.filter { isOn($0) && !$0.parts.allSatisfy(isAllowed) }
         let off = localScreenUses.filter { !isOn($0) }

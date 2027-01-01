@@ -217,6 +217,19 @@ test.skipIf(!browser)(
 );
 
 test.skipIf(!browser)(
+  "opened again midway, setup goes on at the use not answered yet, never at one he said no to",
+  async () => {
+    const { page } = await open({
+      settings: { screen: { remembersWords: false } },
+    });
+    await title(page, PHONE);
+    await skip(page).click();
+    await left(page);
+  },
+  30_000
+);
+
+test.skipIf(!browser)(
   "on a PC set up already it shows only what is broken, else what is off, and Not now changes nothing",
   async () => {
     const isOn = {

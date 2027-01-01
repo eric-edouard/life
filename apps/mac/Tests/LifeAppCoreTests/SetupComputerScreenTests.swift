@@ -292,4 +292,15 @@ import Testing
         #expect(mac.remembersWords == false && mac.screenOnPhone == true)
         #expect(setup.step == .sources)
     }
+
+    @Test("setup-screen-first-run-resumed: opened again midway, a use he said no to is not asked twice")
+    func firstRunResumed() async throws {
+        let mac = try ScreenMac(settings: ["screen.remembersWords": false])
+        mac.replay.info = try answer(started: true, paired: false, wanted: [], fullDiskAccess: true)
+        mac.replay.defaults.set(SetupStep.computerScreen.rawValue, forKey: Setup.keptStep)
+        mac.replay.defaults.set(true, forKey: Setup.aiDeferredInSetup)
+        let setup = await opened(mac, step: nil)
+        defer { mac.replay.supervisor.stop(); setup.pause() }
+        #expect(setup.step == .computerScreen && setup.screenUses == [.phone])
+    }
 }
