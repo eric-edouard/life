@@ -50,7 +50,10 @@ import XCTest
         tap(AID.signInSubmit(Self.ask))
         let captcha = element(AID.signInCaptcha(Self.ask))
         appears(captcha, "the CAPTCHA")
-        poll("its picture, whole") { captcha.frame.height > captcha.frame.width }
+        // What stands under it can be tapped, so Life's field covers none of it.
+        poll("its picture, whole above Life's field") {
+            captcha.frame.height > captcha.frame.width && app.buttons["Start over"].isHittable
+        }
         keep("the CAPTCHA")
         captcha.tap()
         appears(app.textFields["Verification code"], "the code step, after the CAPTCHA")

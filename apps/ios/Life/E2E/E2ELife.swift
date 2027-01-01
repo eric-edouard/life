@@ -627,7 +627,7 @@ import SwiftUI
                     return Self.json([
                         "outcome": "captchaNeeded", "why": "the site shows a CAPTCHA",
                         "captcha": [
-                            "generation": "made-up", "width": 360, "height": 480,
+                            "generation": "made-up", "width": 360, "height": 520,
                             "picture": picture.base64EncodedString(),
                         ] as [String: Any],
                     ])

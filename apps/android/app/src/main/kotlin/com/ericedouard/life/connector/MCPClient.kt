@@ -520,7 +520,8 @@ class MCPClient(
         const val NOT_ENCRYPTED = "Passwords leave this phone only over Life’s encrypted link. Pair it again by scanning the code on your computer."
         /** His computer answered, but gave no new token. Never that nothing was sent: an earlier try may have gone. */
         const val NOT_SIGNED_IN = "Life could not sign this phone in just now."
-        private const val MAX_PLAIN_BYTES = 32_768L
+        /** Room for the largest: a site's CAPTCHA, its picture in base64. */
+        private const val MAX_PLAIN_BYTES = 2_097_152L
         private const val MARGIN_MILLIS = 60_000L
         /** How long past its wait a held poll may take before the computer counts as out of reach. */
         private const val POLL_MARGIN_MILLIS = 15_000L

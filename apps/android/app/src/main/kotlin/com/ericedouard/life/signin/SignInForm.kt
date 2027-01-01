@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.KeyboardOptions
@@ -158,8 +160,13 @@ fun SignInForm(
                 val following = lifecycleScope.launch { signIns.followCaptcha(ref) }
                 onStopOrDispose { following.cancel() }
             }
-            CaptchaPicture(flow, "CAPTCHA from $site") { x, y -> signIns.pressCaptcha(ref, x, y) }
-            Pill("Start over", primary = false) { signIns.startOver(ref) }
+            // Whole on his screen, above the field, as its picture lands or grows.
+            val whole = remember { BringIntoViewRequester() }
+            LaunchedEffect(flow.captcha?.height) { if (flow.captcha != null) whole.bringIntoView() }
+            Column(Modifier.bringIntoViewRequester(whole), Arrangement.spacedBy(10.dp)) {
+                CaptchaPicture(flow, "CAPTCHA from $site") { x, y -> signIns.pressCaptcha(ref, x, y) }
+                Pill("Start over", primary = false) { signIns.startOver(ref) }
+            }
             BasicText("Your taps go to $site, open in Life’s browser on your computer.", style = small(brand.muted))
             return@Column
         } else {

@@ -193,7 +193,7 @@ class SignInPictures : Pictures() {
         const val NO_VAULT = """{"connected":false,"opFound":true,"opSupported":true}"""
         val CAPTCHA by lazy {
             val picture = InstrumentationRegistry.getInstrumentation().context.assets.open("captcha.jpg").use { Base64.encodeToString(it.readBytes(), Base64.NO_WRAP) }
-            """{"outcome":"captchaNeeded","why":"the site shows a CAPTCHA","captcha":{"generation":"made-up","width":360,"height":480,"picture":"$picture"}}"""
+            """{"outcome":"captchaNeeded","why":"the site shows a CAPTCHA","captcha":{"generation":"made-up","width":360,"height":520,"picture":"$picture"}}"""
         }
         const val TITLE = "A login for the train site"
         const val SAVED = "Sign in with saved login · ines@example.com"

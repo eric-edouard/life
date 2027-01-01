@@ -94,7 +94,7 @@ class LiveVoiceVoicesTest {
             exchange.answer(200, voicesJson, "application/json")
         }
         life.route("/plain-large") { exchange ->
-            exchange.answer(200, voicesJson, "application/json")
+            exchange.answer(200, "p".repeat(2_097_153), "application/json")
         }
 
         val credentials = life.pair()
@@ -106,7 +106,10 @@ class LiveVoiceVoicesTest {
         assertEquals("v_0", voices.first().id)
         assertEquals("v_${count - 1}", voices.last().id)
 
-        // Plain reads still stop at 32 KiB (MAX_PLAIN_BYTES).
+        // A plain read takes a CAPTCHA's picture, and still stops at 2 MiB (MAX_PLAIN_BYTES).
+        val picture = "p".repeat(300_000)
+        life.route("/plain-picture") { it.answer(200, picture, "application/json") }
+        assertEquals(picture, client.exchange(credentials.pairingId, "/plain-picture").text)
         val plainFailure = runCatching { client.exchange(credentials.pairingId, "/plain-large") }.exceptionOrNull()
         assertTrue(plainFailure is LifeError.Failed)
         assertEquals("Life's answer is too long.", (plainFailure as LifeError.Failed).reason)
