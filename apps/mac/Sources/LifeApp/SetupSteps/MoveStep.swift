@@ -196,7 +196,7 @@ struct MoveStep: View {
         while !Task.isCancelled && !hasMovedElsewhere {
             await setup.discoverMoveSources(extraFolder: repository, silent: true)
             if hasMovedElsewhere { return }
-            do { try await Task.sleep(for: .seconds(4)) } catch { return }
+            guard await Setup.wait(Setup.PollInterval.moveStatus) else { return }
         }
     }
 
@@ -313,7 +313,7 @@ struct MoveStep: View {
         .task(id: pollKey) {
             guard isSelectedActiveElsewhere, isIdle else { return }
             while !Task.isCancelled, setup.moveBusy == nil, isSelectedActiveElsewhere {
-                do { try await Task.sleep(for: .seconds(4)) } catch { return }
+                guard await Setup.wait(Setup.PollInterval.moveStatus) else { return }
                 guard !Task.isCancelled, setup.moveBusy == nil else { return }
                 await setup.discoverMoveSources(extraFolder: setup.moveFolder, silent: true)
             }
@@ -585,7 +585,7 @@ struct MoveStep: View {
             }
             icloudUploadState = pending ? .syncing : .synced
             if !pending { return }
-            do { try await Task.sleep(for: .seconds(5)) } catch { return }
+            guard await Setup.wait(Setup.PollInterval.icloudUpload) else { return }
         }
     }
 

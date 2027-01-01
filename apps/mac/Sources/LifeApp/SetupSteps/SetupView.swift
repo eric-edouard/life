@@ -88,20 +88,14 @@ struct SetupView: View {
 
     @discardableResult
     internal static func exportDiagnostics(for setup: Setup) -> Result<String, any Error> {
-        let downloads: URL =
-            FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
         let summary: DiagnosticsExport.Summary = setup.supervisor.diagnosticsSummary(
             currentStep: setup.step
         )
-        do {
-            let url: URL = try DiagnosticsExport.writeArchive(
-                to: downloads, summary: summary, events: setup.host.progress.recentEvents)
+        return DiagnosticsExport.export(
+            summary: summary, events: setup.host.progress.recentEvents
+        ).map { url in
             NSWorkspace.shared.activateFileViewerSelecting([url])
-            return .success(url.lastPathComponent)
-        } catch {
-            HelperRead.log(error)
-            return .failure(error)
+            return url.lastPathComponent
         }
     }
 }

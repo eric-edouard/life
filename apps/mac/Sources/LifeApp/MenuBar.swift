@@ -455,19 +455,16 @@ struct MenuBar: View {
     }
 
     private func exportDiagnostics() {
-        let downloads: URL =
-            FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
         let summary: DiagnosticsExport.Summary = supervisor.diagnosticsSummary(
             currentStep: SetupWindow.currentStep
         )
-        do {
-            let url: URL = try DiagnosticsExport.writeArchive(
-                to: downloads, summary: summary, events: SetupWindow.recentDiagnosticsEvents)
+        switch DiagnosticsExport.export(
+            summary: summary, events: SetupWindow.recentDiagnosticsEvents
+        ) {
+        case .success(let url):
             NSWorkspace.shared.activateFileViewerSelecting([url])
             didDiagnosticsFail = false
-        } catch {
-            HelperRead.log(error)
+        case .failure:
             didDiagnosticsFail = true
         }
     }

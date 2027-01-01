@@ -225,4 +225,15 @@ public struct SatellitePairKey: Equatable, Sendable {
         let name = (trimmedName?.isEmpty == false ? trimmedName : nil) ?? host
         return SatellitePairKey(raw: trimmed, origin: payload.o, host: host, name: name)
     }
+
+    /// Parses a pairing key into a `Result` without requiring callers in SwiftUI views to handle thrown errors.
+    public static func parseResult(_ raw: String) -> Result<SatellitePairKey, ParseError> {
+        do {
+            return .success(try parse(raw))
+        } catch let error as ParseError {
+            return .failure(error)
+        } catch {
+            return .failure(.invalidPayload)
+        }
+    }
 }

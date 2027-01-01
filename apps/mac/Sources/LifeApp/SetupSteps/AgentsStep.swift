@@ -394,11 +394,7 @@ private struct SignInPreparation: View {
     }
 
     private func waitForSignInLink() async {
-        do {
-            try await Task.sleep(for: .seconds(15))
-        } catch {
-            return
-        }
+        guard await Setup.wait(Setup.PollInterval.signInDelayedNotice) else { return }
         delayed = true
     }
 }
