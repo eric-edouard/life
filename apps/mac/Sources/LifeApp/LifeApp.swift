@@ -99,7 +99,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let origin = LaunchOrigin.of(
             NSAppleEventManager.shared().currentAppleEvent, arguments: ProcessInfo.processInfo.arguments,
             updated: updated?.at)
-        let reopens = updated?.hadWindow == true
+        let reopens =
+            updated?.hadWindow == true || ProcessInfo.processInfo.arguments.contains(LaunchArgument.reopensWindow)
         if RunningLife.mayRun(with: RunningLife.takeLock()) {
             openThenRun(origin, reopens: reopens)
             return
@@ -156,9 +157,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     applyUnlockDaemonSetting(false)
                 }
                 if origin == .person && links.isEmpty { showLife() }
-                if reopens { Task { await launcher.reopen(role: role) } }
                 observeHelperSleep()
             })
+        if reopens {
+            Task {
+                await healing?.value
+                await launcher.reopen(role: role)
+            }
+        }
         if Bundle.main.bundleURL.path == Files.app.path {
             storageLoop = Task { [updates] in await StorageConverting.listen(updates) }
             helperLoop = Task { [weak self] in

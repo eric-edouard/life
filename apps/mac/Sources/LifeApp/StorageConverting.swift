@@ -50,11 +50,12 @@ internal enum StorageConverting {
                 let ready = await handle(tap, busy: busy)
                 if ready && Task.isCancelled { await cancel(tap.id); return }
                 if ready {
-                    // Asked from a phone as often as here: no window opens on this Mac unless one was open.
-                    LaunchOrigin.markUpdate(hadWindow: AppLauncher().isRunning)
+                    // Asked from a phone: no window opens on this Mac unless one was open.
+                    let arguments = LaunchArgument.byMachine(reopensWindow: AppLauncher().isRunning)
                     let started = await RunningLife.requestRelaunch {
                         let config = NSWorkspace.OpenConfiguration()
                         config.createsNewApplicationInstance = true
+                        config.arguments = arguments
                         do {
                             let child = try await NSWorkspace.shared.openApplication(
                                 at: Bundle.main.bundleURL, configuration: config)
@@ -65,7 +66,6 @@ internal enum StorageConverting {
                         if request?.id == tap.id { Files.remove(file) }
                         RunningLife.terminateForReplacement()
                     }
-                    LaunchOrigin.forgetUpdate()
                     await cancel(tap.id)
                 }
             }

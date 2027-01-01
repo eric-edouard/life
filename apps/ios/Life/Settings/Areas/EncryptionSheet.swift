@@ -103,7 +103,7 @@ struct EncryptionSheet: View {
                         Text("Life’s files on this computer can be read by anyone who copies them.")
                         Text(
                             PhoneServices.canUnlockComputer
-                                ? "Your computer asks once for its administrator. Life stops while it encrypts."
+                                ? "Approve once with your computer’s password. Life stops while it encrypts."
                                 : "Turn it on in Life on your phone.")
                     } else {
                         LabeledContent("Computer") { Text(state.words).foregroundStyle(state.statusColor) }

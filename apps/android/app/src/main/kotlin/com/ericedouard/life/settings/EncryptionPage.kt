@@ -165,7 +165,7 @@ data class StorageEncryption(
                 if (status.reason == null && note == null && status.mac && status.state == "off") {
                     StoragePicture(false)
                     Said("Life’s files on this computer can be read by anyone who copies them.", isLarge = true)
-                    Said("Your computer asks once for its administrator. Life stops while it encrypts.")
+                    Said("Approve once with your computer’s password. Life stops while it encrypts.")
                 } else {
                     if (status.failed || note != null) Said("Nothing changed. Life is running as before.")
                     PlainRow("Computer", status.words, detailColor = status.color)

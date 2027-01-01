@@ -35,7 +35,7 @@ export async function offerEncryption(
       title: "Encrypt Life’s files",
       question: "Encrypt Life’s files?",
       context:
-        "Life’s files on this computer can be read by anyone who copies them.\n\nYour computer asks once for its administrator. Life stops while it encrypts.",
+        "Life’s files on this computer can be read by anyone who copies them.\n\nApprove once with your computer’s password. Life stops while it encrypts.",
       deadline: new Date(now.getTime() + 30 * DAY).toISOString(),
       onSilence: null,
       options: [
