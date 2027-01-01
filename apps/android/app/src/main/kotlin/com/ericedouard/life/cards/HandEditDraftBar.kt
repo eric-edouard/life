@@ -2,6 +2,7 @@ package com.ericedouard.life.cards
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +29,7 @@ import com.ericedouard.life.answers.DraftEdit
 import com.ericedouard.life.dictation.DictationHost
 import com.ericedouard.life.dictation.DictationMicKey
 import com.ericedouard.life.dictation.DictationStatusBar
+import com.ericedouard.life.dictation.LiveWords
 import com.ericedouard.life.dictation.applyLandedText
 import com.ericedouard.life.dictation.bindFieldDictation
 import com.ericedouard.life.ui.Brand
@@ -64,7 +66,7 @@ fun HandEditDraftBar(
     val fieldDictation = bindFieldDictation(dictationHost, dictationTarget) { dictation, landed, target ->
         applyLandedText(
             dictation, landed, target, words, onApply = onWordsChange,
-            onInserted = { range, text -> landedWords.land(range, text, fadesWords) },
+            onInserted = { range, text -> landedWords.land(range, text, fadesWords && dictation.state.value.heardSoFar == null) },
         )
     }
     val isOwnerActive = fieldDictation.isOwnerActive
@@ -90,17 +92,23 @@ fun HandEditDraftBar(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
-            LandingTextField(
-                words,
-                onTextChange = onWordsChange,
-                landedWords,
-                modifier = Modifier
+            Box(
+                Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(12.dp))
                     .background(brand.tint)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
-                fieldModifier = Modifier.focusRequester(focus).then(fieldDictation.modifier),
-            )
+            ) {
+                val live = fieldDictation.liveWords
+                LandingTextField(
+                    words,
+                    onTextChange = onWordsChange,
+                    landedWords,
+                    modifier = Modifier.alpha(if (live == null) 1f else 0f),
+                    fieldModifier = Modifier.focusRequester(focus).then(fieldDictation.modifier),
+                )
+                if (live != null) LiveWords(words, live, maxLines = 8)
+            }
             if (dictationHost != null && isOwnerActive) {
                 DictationMicKey(dictationHost.dictation)
             }

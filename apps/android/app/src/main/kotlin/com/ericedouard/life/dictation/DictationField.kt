@@ -320,6 +320,8 @@ internal fun dictationMicSemantics(phase: Dictation.Phase): DictationMicSemantic
 internal data class FieldDictation(
     val isOwnerActive: Boolean,
     val modifier: Modifier,
+    /** What his computer hears for this field while he speaks, for [LiveWords]. */
+    val liveWords: String? = null,
 )
 
 /**
@@ -365,7 +367,7 @@ internal fun bindFieldDictation(
             dictationHost.focus(fieldOwner, recoveryTarget = dictationTarget, destination = dictationTarget)
         }
     }
-    return FieldDictation(isOwnerActive = isOwnerActive, modifier = focusModifier)
+    return FieldDictation(isOwnerActive, focusModifier, dictationState.liveWords.takeIf { isOwnerActive })
 }
 
 /** Inserts newly landed words at the draft's caret, confirms recovery deletion, and triggers auto-send only when allowed.
