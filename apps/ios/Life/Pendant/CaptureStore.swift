@@ -146,7 +146,9 @@ final class CaptureStore {
 
     private static func forgetPairedPeripheral() {
         if pairedPeripheral != nil { UserDefaults.standard.set(deviceID, forKey: lastDeviceIDKey) }
-        for key in [knownDeviceKey, savedRecordingModeKey, stampKey] { UserDefaults.standard.removeObject(forKey: key) }
+        UserDefaults.standard.removeObject(forKey: knownDeviceKey)
+        UserDefaults.standard.removeObject(forKey: savedRecordingModeKey)
+        UserDefaults.standard.removeObject(forKey: stampKey)
     }
 
     /// Marks the pendant just connected as this phone's.
