@@ -309,9 +309,10 @@ export const composerDictation = ({
             };
       }
       const { phrases, words } = result.answer;
-      // One stretch in another language is enough for the turn by turn hearing, where MAI hears it.
+      // One stretch in another language is enough for a final's turn by turn hearing, where MAI hears it.
       if (
         routedFinal &&
+        !isPreview &&
         !phrases.every(isLocalPhrase) &&
         effectiveTranscriber(config) === "hybrid"
       ) {
