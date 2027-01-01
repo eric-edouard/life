@@ -7,18 +7,18 @@
     },
     "log": {
       "engine": "claude",
-      "input": 1211,
+      "input": 1213,
       "model": "haiku",
       "ok": true,
-      "output": 105,
+      "output": 101,
       "prompt": "ask-access-page.v4",
-      "run": "prompt-case-b9506637-f0d3-446e-bc64-20bde34c4563"
+      "run": "prompt-case-be62c795-54ac-42f0-8cb1-61cc61ca8044"
     },
     "output": {
       "doneSeenBy": "access",
       "manualDone": false
     },
-    "run": "prompt-case-b9506637-f0d3-446e-bc64-20bde34c4563",
+    "run": "prompt-case-be62c795-54ac-42f0-8cb1-61cc61ca8044",
     "system": "`{kind: \"access\", steps: [{text, check, freeGb?}]}`: everything missing on Avery's Mac in one card, 1 to 8 plain steps in order. `text` the step in Avery's words (\"Allow Life to see your photos\"); `check` what Life checks silently: `photos`, `contacts`, `calendars` (Life's permission prompts), `automation` (Life controlling Messages), `reminders` (Apple Reminders), `accessibility`, `screen_recording` (Life seeing or controlling the screen), `full_disk_access` (toggles in System Settings), or `disk_free` with `freeGb`, the free space needed. Life ticks each step itself as it sees it done; Avery never says \"done\". Give it with `doneSeenBy: \"access\"` and one option marked `looks: true` (\"I'm at my Mac\"): Avery's pick of it makes Life show the next missing step on Avery's Mac (its prompt, or the right System Settings pane), and the card stays open until every step is done; then `requestForOwner.answered` carries `doneSeen`. A step Avery refuses or ignores leaves the card open until its deadline (`requestForOwner.lapsed`): then go on without it, or offer another way. Example: `{\"kind\":\"access\",\"steps\":[{\"text\":\"Allow Life to see your photos\",\"check\":\"photos\"},{\"text\":\"Free 20 GB for the originals\",\"check\":\"disk_free\",\"freeGb\":20}]}`."
   },
   {
@@ -29,17 +29,17 @@
     },
     "log": {
       "engine": "claude",
-      "input": 1178,
+      "input": 1179,
       "model": "haiku",
       "ok": true,
-      "output": 192,
+      "output": 9,
       "prompt": "ask-access-page.v4",
-      "run": "prompt-case-6a6cfaac-3bee-4838-b4da-3d4a7efee786"
+      "run": "prompt-case-fb89907f-4b65-407f-b123-7705c10728c7"
     },
     "output": {
       "granted": false
     },
-    "run": "prompt-case-6a6cfaac-3bee-4838-b4da-3d4a7efee786",
+    "run": "prompt-case-fb89907f-4b65-407f-b123-7705c10728c7",
     "system": "`{kind: \"access\", steps: [{text, check, freeGb?}]}`: everything missing on Avery's Mac in one card, 1 to 8 plain steps in order. `text` the step in Avery's words (\"Allow Life to see your photos\"); `check` what Life checks silently: `photos`, `contacts`, `calendars` (Life's permission prompts), `automation` (Life controlling Messages), `reminders` (Apple Reminders), `accessibility`, `screen_recording` (Life seeing or controlling the screen), `full_disk_access` (toggles in System Settings), or `disk_free` with `freeGb`, the free space needed. Life ticks each step itself as it sees it done; Avery never says \"done\". Give it with `doneSeenBy: \"access\"` and one option marked `looks: true` (\"I'm at my Mac\"): Avery's pick of it makes Life show the next missing step on Avery's Mac (its prompt, or the right System Settings pane), and the card stays open until every step is done; then `requestForOwner.answered` carries `doneSeen`. A step Avery refuses or ignores leaves the card open until its deadline (`requestForOwner.lapsed`): then go on without it, or offer another way. Example: `{\"kind\":\"access\",\"steps\":[{\"text\":\"Allow Life to see your photos\",\"check\":\"photos\"},{\"text\":\"Free 20 GB for the originals\",\"check\":\"disk_free\",\"freeGb\":20}]}`."
   },
   {
@@ -50,17 +50,17 @@
     },
     "log": {
       "engine": "claude",
-      "input": 1198,
+      "input": 1199,
       "model": "haiku",
       "ok": true,
       "output": 14,
       "prompt": "ask-access-page.v4",
-      "run": "prompt-case-a4a5d4a4-61d5-48da-82b2-5b1a805d53d4"
+      "run": "prompt-case-4717ef40-5a3f-4ef3-9dcc-5a4bf5bee476"
     },
     "output": {
       "check": "screen_recording"
     },
-    "run": "prompt-case-a4a5d4a4-61d5-48da-82b2-5b1a805d53d4",
+    "run": "prompt-case-4717ef40-5a3f-4ef3-9dcc-5a4bf5bee476",
     "system": "`{kind: \"access\", steps: [{text, check, freeGb?}]}`: everything missing on Avery's Mac in one card, 1 to 8 plain steps in order. `text` the step in Avery's words (\"Allow Life to see your photos\"); `check` what Life checks silently: `photos`, `contacts`, `calendars` (Life's permission prompts), `automation` (Life controlling Messages), `reminders` (Apple Reminders), `accessibility`, `screen_recording` (Life seeing or controlling the screen), `full_disk_access` (toggles in System Settings), or `disk_free` with `freeGb`, the free space needed. Life ticks each step itself as it sees it done; Avery never says \"done\". Give it with `doneSeenBy: \"access\"` and one option marked `looks: true` (\"I'm at my Mac\"): Avery's pick of it makes Life show the next missing step on Avery's Mac (its prompt, or the right System Settings pane), and the card stays open until every step is done; then `requestForOwner.answered` carries `doneSeen`. A step Avery refuses or ignores leaves the card open until its deadline (`requestForOwner.lapsed`): then go on without it, or offer another way. Example: `{\"kind\":\"access\",\"steps\":[{\"text\":\"Allow Life to see your photos\",\"check\":\"photos\"},{\"text\":\"Free 20 GB for the originals\",\"check\":\"disk_free\",\"freeGb\":20}]}`."
   }
 ]

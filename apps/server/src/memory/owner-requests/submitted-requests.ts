@@ -17,6 +17,7 @@ import {
   isVisibleToOwner,
 } from "./owner-request-delivery";
 import {
+  readAgentCardIdsTouchedSince,
   readRequestClosureEvents,
   readSubmittedRequestIdsForRefs,
   readUnsettledRequestIds,
@@ -350,6 +351,20 @@ export function readOpenSubmittedRequests(
   opts: { includeOwnerComposedMessages?: boolean } = {}
 ): SubmittedRequestForOwner[] {
   return readOpenSubmittedRequestsWithClosure(now, opts).open;
+}
+
+/** Agent request cards asked at or after `from` (excluding typed cards), via the index. */
+const ASKED_ONLY = new Set(["asked"]);
+export function readAgentQuestionsAskedSince(
+  from: Date,
+  now = clock()
+): SubmittedRequestForOwner[] {
+  const ids = readAgentCardIdsTouchedSince(from, ASKED_ONLY, CARD_FOLD);
+  if (ids.length === 0) {
+    return [];
+  }
+  const wanted = new Set(ids);
+  return readSubmittedRequestsByIds(ids, now).filter((d) => wanted.has(d.id));
 }
 
 /** RequestForOwner cards matching any ref in `refs` (required: id, subject, or `life:` context link), for deletion cascades. */

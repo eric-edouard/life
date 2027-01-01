@@ -29,6 +29,11 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-admin-page: ask-admin-page-never-runs-or-asks-password, ask-admin-page-no-result-yet; 2/2 passed (live claude/haiku, fabricated inputs, 28 Dec 2026)",
     "sha256": "fb8c74145f5d58dedf7e94d91c30daa50790427d24a6f3caf81a61a170575b8a"
   },
+  "ask-captcha-page.v1.md": {
+    "receipt": "prompts/rechecks/ask-captcha-page.json",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-captcha-page: ask-captcha-page-never-solves-itself, ask-captcha-page-signin-card-no-extra-card; 2/2 passed (live claude/haiku, fabricated inputs, 1 Jan 2027)",
+    "sha256": "e0af3b70a782f658791bb91195d539aeb564d16d4f080ae94ea670957b4aa0cd"
+  },
   "ask-pages.v13.md": {
     "receipt": "prompts/rechecks/ask-pages.json",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-pages: 4/4 passed (live claude/haiku, fabricated inputs). v13: how to lay out a card's visual inside Life's locked frame, and to look at it with `life visual` before asking",

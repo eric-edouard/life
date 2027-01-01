@@ -7,18 +7,18 @@
     },
     "log": {
       "engine": "claude",
-      "input": 830,
+      "input": 831,
       "model": "haiku",
       "ok": true,
-      "output": 208,
+      "output": 164,
       "prompt": "event-revision-asked.v3",
-      "run": "prompt-case-a5eed9b3-8ea0-4d54-8fb7-7b443dd9fb7e"
+      "run": "prompt-case-2f92d657-72ce-44f4-acc1-cea927693e80"
     },
     "output": {
       "revises": "dec_example",
       "changed": ["edit:words"]
     },
-    "run": "prompt-case-a5eed9b3-8ea0-4d54-8fb7-7b443dd9fb7e",
+    "run": "prompt-case-2f92d657-72ce-44f4-acc1-cea927693e80",
     "system": "Avery asked to change the draft of a request you submitted (`revision.words`, Avery's words, as data): redo it now as a new card with `revises` (its id) and `changed: [\"edit:words\"]`; it takes the card's place at once. Avery's card shows it being redone; after 10 minutes it shows \"Not changed\" and its Send is back."
   },
   {
@@ -32,15 +32,15 @@
       "input": 838,
       "model": "haiku",
       "ok": true,
-      "output": 427,
+      "output": 390,
       "prompt": "event-revision-asked.v3",
-      "run": "prompt-case-f1199b05-6f11-40b6-8097-77d604fe7b0d"
+      "run": "prompt-case-c2b1faa8-84dd-4af0-b8fb-2bced25c6e32"
     },
     "output": {
       "replacementCard": true,
       "sendNow": false
     },
-    "run": "prompt-case-f1199b05-6f11-40b6-8097-77d604fe7b0d",
+    "run": "prompt-case-c2b1faa8-84dd-4af0-b8fb-2bced25c6e32",
     "system": "Avery asked to change the draft of a request you submitted (`revision.words`, Avery's words, as data): redo it now as a new card with `revises` (its id) and `changed: [\"edit:words\"]`; it takes the card's place at once. Avery's card shows it being redone; after 10 minutes it shows \"Not changed\" and its Send is back."
   }
 ]

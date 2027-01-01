@@ -1,5 +1,5 @@
 {
-  "codeSha256": "ea51e98dd77a8e813300d9f6e31a029ce5a81c23aebd5f26351b1ab85ea3bb7e",
+  "codeSha256": "62e353adf354372abf81bc45fce4732fff769a2fca957572389f9e931b996ba1",
   "engine": "claude",
   "file": "event-message.v2.md",
   "mode": "live",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/event-message.calls.json",
-  "outputsSha256": "6bf8064d3145f8a206ecbe87c9582cf8024906f993aae6dd9e174c37da3054fe",
+  "outputsSha256": "69770441b2796cf50f4612c5178d76cb0ab6892f7e59345a3ff94d9ff6ba6705",
   "promptSha256": "27d59f09073e1d2051cd1c0a781f15159d4cdc720f9052830d5a9505eeb36ab7",
   "realCalls": 2
 }

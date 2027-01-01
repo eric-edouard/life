@@ -258,53 +258,56 @@ const KINDS: {
     page: briefText("ask-admin-page.v1", [], { owner: "{{owner}}" }),
   },
   amount: {
-    about: "what to pay (value, currency)",
+    about: "amount (value, currency)",
     line: (n) => amountWordsOf(n.value, n.currency),
     page: '`{kind: "amount", value, currency, payer?}`: `value` a positive number, `currency` its ISO code (`THB`, `EUR`); `payer` only when he pays as a project or organization of his directory (its `project:` or `person:` ref). He copies the plain number. Life adds the app he pays with in that currency, as that payer, when his settings name one. With `doneSeenBy: "payment"`, Life looks for a payment of exactly this amount in this currency to the payee (`fetch("ask/payment")`). Example: `{"kind":"amount","value":4500,"currency":"THB"}`.',
   },
   app: {
-    about: "an app (name, link)",
+    about: "app (name, link)",
     line: (n) => `In ${n.name}`,
     page: '`{kind: "app", name, url?}`: a step he does in another app (a bank app, a booking app). `name` as the app is called; `url` an `https` link into it (a universal link or its store page), opened by his own tap (his phone shows its host), never a custom scheme. Never guess a link. Example: `{"kind":"app","name":"Grab","url":"https://grab.example.com/open"}`.',
   },
   call: {
-    about: "a call (name, number)",
+    about: "call (name, number)",
     line: (n) => `Call ${n.name}, ${numberWordsOf(n.number)}`,
     page: '`{kind: "call", name, number, source, role?, ref?}`: a phone call only he can make, when writing or acting for him can\'t settle it. `number` as found, never guessed, in full international form: `+`, its country code, then digits only (a local, short, emergency or service number is refused). `source` where it was found, in a few words he knows, and `ref` the message, file or observation holding it, when there is one. `name` who answers; `role` what they are. His phone shows them beside one button that calls; the tap tells Life nothing, so give an option "I called", with `ends: "step"` only when the card\'s `subject` is an open step (refused elsewhere; `fetch("ask/options")`), and say in `context` why now and what to settle on the call. Example: `{"kind":"call","name":"Kit Rowan","role":"Notary","number":"+33199001234","source":"Kit\'s mail of 20 Nov"}`.',
   },
   captcha: {
-    about: "a public page's CAPTCHA",
+    about: "a CAPTCHA",
     line: (n: Of<"captcha">): string => `CAPTCHA on ${n.site}`,
-    page: `\`{kind: "captcha", browser, site}\`: a CAPTCHA a public page shows in your open browser, which {{owner}} solves on the card. Never solve, guess or press one yourself: Life refuses it. First run \`life browser captcha <id>\`: it holds the page for {{owner}} and prints this need, ready to paste. Ask the card at once: a worker's alone, on its own assignment, with no \`draft\`, its \`deadline\` at most ${CAPTCHA_MINUTES} minutes ahead, \`onSilence: null\`. \`title\` names the site ("example.com is showing a CAPTCHA"), \`question\` what you need there ("Solve it so Life can read the opening hours?"), and its one option, a plain one and your \`recommended\`, lets {{owner}} leave it ("Skip this site"). Until the card closes, you can only close the browser. Solved, you are woken with \`doneSeen\` and no \`answer\`, and the browser is yours again: look at the page, since a site may still refuse or ask once more. Withdrawn by Life, the browser closed or nobody solved it in time. A CAPTCHA on a \`signin\` card's page is solved on that same card: ask nothing more.`,
+    page: briefText("ask-captcha-page.v1", [], {
+      minutes: String(CAPTCHA_MINUTES),
+      owner: "{{owner}}",
+    }),
   },
   event: {
-    about: "an event (title, times)",
+    about: "event (title, times)",
     line: eventLine,
     page: '`{kind: "event", title, start, end, reminders, place?}`: a busy event he may add to his calendar. Never substitute it for a reminder without his choice. `start` and `end` RFC 3339 with an offset, `end` after `start`, ahead; `reminders` 1 to 3 popup times in minutes before the start (`[0]` at the start, `[30, 1440]` earlier); `place` where, as written somewhere. With one option marked `adds: true` ("Add to calendar"), his pick of it alone makes Life write this one event, with those reminders, into his calendar, once: never guests, never a mail; an event he deletes is never written again; the answer carries `added` (the event\'s id, or the error). The card is the ask: an agent\'s event is never one Life is sure of, so Life never adds it unasked (what Life itself reads as agreed reaches his calendar as an appointment). Give no `adds` option without this need, nor this need without it. Example: `{"kind":"event","title":"Dive course, day 1","start":"2026-12-01T08:00:00+07:00","end":"2026-12-01T12:00:00+07:00","reminders":[60,1440],"place":"Blue Reef Diving, Chalong"}`.',
   },
   link: {
-    about: "a web page (url, vendor)",
+    about: "link (url, vendor)",
     line: (n) => `${n.vendor ? `${n.vendor}: ` : ""}${new URL(n.url).host}`,
     page: '`{kind: "link", url, vendor?}`: a page he opens by his own tap (a checkout, a login, a form), `https` or `http` only; `vendor` who runs it. His phone shows the page\'s host in full and never opens it by itself. Example: `{"kind":"link","url":"https://pay.example.com/i/123","vendor":"Fibrenet"}`.',
   },
   place: {
-    about: "a place (name, links)",
+    about: "place (name, links)",
     line: (n) => (n.address ? `${n.name}, ${n.address}` : n.name),
     page: '`{kind: "place", name, address?, googleMapsUrl?, appleMapsUrl?, boltUrl?}`: where he goes to do the step. `name` as the place is known; `address` only as written somewhere; the links `https` only, each opened by his own tap: Google Maps, Apple Maps, and a Bolt ride there. Never guess one. Example: `{"kind":"place","name":"Chatuchak vehicle office","googleMapsUrl":"https://www.google.com/maps/search/?api=1&query=Chatuchak%20vehicle%20office"}`.',
   },
   signin: {
-    about: "a sign-in (url)",
+    about: "sign-in (url)",
     line: (n: Of<"signin">): string =>
       `Sign in${n.interactive === true ? " to act on" : " to"} ${new URL(n.url).host}${n.account ? ` as ${n.account}` : ""}`,
     page: briefText("ask-sign-in-page.v3", [], { owner: "{{owner}}" }),
   },
   qr: {
-    about: "a payee's QR (source)",
+    about: "QR (source)",
     line: (n) => `QR code from ${n.source}${n.payload ? `: ${n.payload}` : ""}`,
     page: briefText("ask-qr-page.v3", [], { owner: "{{owner}}" }),
   },
   text: {
-    about: "a reference or code",
+    about: "reference or code",
     line: (n) => (n.label ? `${n.label}: ${n.text}` : n.text),
     page: '`{kind: "text", text, label?, copy?}`: a fact or message he needs in hand: a payment reference, an invoice number, a code, or text to paste. `label` names it ("Reference"); it carries a copy button by default (`copy: false` only to hide it). Example: `{"kind":"text","label":"Reference","text":"INV-2041"}`.',
   },
