@@ -10,13 +10,14 @@ import SourceStore
 import SwiftUI
 import Upload
 
-func pendantRecordingLine(since: Date?) -> String {
-    since.map { "Recording since \($0.formatted(date: .omitted, time: .shortened))" } ?? "Recording"
-}
-
 /// Both devices draw the same page. Only the device holding the pendant supplies controls.
-struct PendantScreen<Controls: View, Details: View>: View {
+struct PendantScreen<Controls: View, Details: View, Rows: View>: View {
+    /// Its light as it shines now: lit only while it is known to record.
     let isOn: Bool
+    /// The light's own colour when it says something else than recording.
+    var led: Color?
+    var isSquare = false
+    let headline: String
     let isFlag: Bool
     let line: String?
     let latest: LatestTurns?
@@ -26,6 +27,7 @@ struct PendantScreen<Controls: View, Details: View>: View {
     var confirmOwnerVoice: (@MainActor @Sendable (OwnerVoiceCandidate) async throws -> OwnerVoiceConfirmation)?
     @ViewBuilder let controls: Controls
     @ViewBuilder let details: Details
+    @ViewBuilder let rows: Rows
     @Environment(Toasts.self) private var toasts: Toasts?
     @State private var readRow: String?
 
@@ -33,16 +35,13 @@ struct PendantScreen<Controls: View, Details: View>: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Metrics.gutter) {
                 VStack(spacing: Metrics.Spacing.m) {
-                    Circle().fill(Palette.tint).frame(width: Metrics.Tile.light, height: Metrics.Tile.light)
-                        .overlay {
-                            if isOn {
-                                StateDot(color: Palette.fg, isLit: true).scaleEffect(1.15)
-                            } else {
-                                StillRing(progress: 0)
-                            }
-                        }
-                        .accessibilityHidden(true)
-                    Text(GlanceCopy.pendant).font(.profileName).accessibilityIdentifier("pendant.status")
+                    PendantPicture(light: isOn ? 1 : 0, isHanging: true, isSquare: isSquare, led: led)
+                        .frame(height: Metrics.Settings.pendantOnStatus)
+                        .motion(Motion.standard, value: isOn)
+                    Text(headline).font(.settingsTitle).foregroundStyle(Palette.fg)
+                        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                        .contentTransition(.opacity).motion(Motion.standard, value: headline)
+                        .accessibilityAddTraits(.isHeader).accessibilityIdentifier("pendant.status")
                     if let line {
                         Text(line).font(.line).foregroundStyle(isFlag ? Palette.flag : Palette.muted)
                             .multilineTextAlignment(.center)
@@ -51,6 +50,8 @@ struct PendantScreen<Controls: View, Details: View>: View {
                 }
                 .frame(maxWidth: .infinity)
                 details
+                rows
+                // Last: it grows while he looks, and nothing above it moves.
                 if let latest {
                     LatestTurnsView(
                         latest: latest, isVoiceServerReachable: isVoiceServerReachable,
@@ -68,6 +69,7 @@ struct PendantScreen<Controls: View, Details: View>: View {
         .scrollBounceBehavior(.basedOnSize)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .background(Palette.bg)
+        .navigationTitle(GlanceCopy.pendant)
     }
 }
 
@@ -86,10 +88,13 @@ struct CapturePendantScreen: View {
     var confirmOwnerVoice: (@MainActor @Sendable (OwnerVoiceCandidate) async throws -> OwnerVoiceConfirmation)?
     let actions: PendantActions
     var firmwareBusy = false
+    /// "I don't use one", while he hasn't said.
+    var sayNone: (() -> Void)?
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.pageZoom) private var pageZoom
     @Environment(\.pageID) private var pageID
+    @Environment(\.systemRailEdge) private var rail
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     /// The recovery button tapped last, and what came of it (`RowState.tap`).
     @State private var recovering: Recovery?
@@ -103,7 +108,8 @@ struct CapturePendantScreen: View {
             let reading = capture.reading(at: now)
             PendantScreen(
                 isOn: (reading.state == .recording || reading.state == .syncing) && !reading.isFlag,
-                isFlag: reading.isFlag, line: line(reading),
+                led: led(reading), isSquare: reading.state != .noPendant && capture.pairedKind == .limitless,
+                headline: headline(reading), isFlag: reading.isFlag, line: line(reading),
                 latest: reading.state == .noPendant ? nil : latest,
                 isVoiceServerReachable: isVoiceServerReachable,
                 loadCandidates: loadCandidates, confirmOwnerVoice: confirmOwnerVoice
@@ -118,6 +124,16 @@ struct CapturePendantScreen: View {
                 } else if let journey, journey.hasPhoneUploadsWaiting {
                     SoundJourneyView(journey: journey, reading: reading)
                 }
+            } rows: {
+                if reading.state != .noPendant {
+                    RemindAgain(ids: ["pendantFull"], about: "When it’s full")
+                    let heyLife = heyLife(reading)
+                    PendantSettingsRows(
+                        place: .here, heyLife: heyLife?.line(isReading: isReadingHeyLife),
+                        heyLifeNeedsHim: heyLife?.next.needsHim == true)
+                } else {
+                    PendantSettingsRows(place: .none)
+                }
             }
             .refreshes { await actions.refresh() }
             .safeAreaBar(edge: .bottom) { if reading.state == .noPendant { pairButton } }
@@ -127,7 +143,10 @@ struct CapturePendantScreen: View {
         .overlay { if let pageZoom { BarZoomSources(places: barPlaces, zoom: pageZoom) } }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { settingsButton }.prefersVerticalRail()
+            // In the Duo's rail on every page (the owner, 23 Dec 2026); elsewhere this page holds all its own settings.
+            if rail != nil {
+                ToolbarItem(placement: .topBarTrailing) { settingsButton }.prefersVerticalRail()
+            }
         }
         .accessibilityIdentifier("pendant.sheet")
     }
@@ -160,25 +179,6 @@ struct CapturePendantScreen: View {
             if reading.state != .noPendant, let battery = capture.battery(now: now) {
                 BatteryLine(battery: battery)
             }
-            if reading.state != .noPendant {
-                Button {
-                    door?.openSettings(.area(.pendant), zoom: .from(zoomID(zoomScope, "pendant")))
-                } label: {
-                    HStack(spacing: Metrics.Spacing.xs) {
-                        Glyph(.settings, size: 13)
-                        Text("Pendant settings").font(.metaStrong)
-                    }
-                    .foregroundStyle(Palette.fg.opacity(Metrics.Opacity.notSent))
-                    .padding(.horizontal, Metrics.Spacing.m)
-                    .frame(minHeight: Metrics.chip)
-                    .glassEffect(.bar.interactive(), in: .rect(cornerRadius: Metrics.Radius.pill))
-                    .frame(minHeight: Metrics.tapTarget)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .pageZoomSource(zoomID(zoomScope, "pendant"))
-                .accessibilityIdentifier("pendant.settings.section")
-            }
             if capture.pairedKind == .omi, capture.status.completedBatchAt != nil, !reading.isFlag, !firmwareBusy {
                 Text("A steady red light is normal between syncs off the charger.")
                     .font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
@@ -187,25 +187,10 @@ struct CapturePendantScreen: View {
             if reading.lowBattery != nil { Text("Charge it soon.").font(.bodyStrong).foregroundStyle(Palette.flag) }
             let showsRecordSwitch =
                 reading.conditions.isEmpty && (reading.state == .recording || reading.pausedAt != nil)
-            let heyLife = heyLife(reading)
-            if showsRecordSwitch || heyLife != nil {
+            if showsRecordSwitch {
                 SettingsBlock {
-                    VStack(spacing: Metrics.Spacing.zero) {
-                        if showsRecordSwitch {
-                            SettingSwitchRow(title: "Recording", isOn: reading.pausedAt == nil) { records in
-                                Task { await actions.setPaused(!records) }
-                            }
-                        }
-                        if showsRecordSwitch, heyLife != nil {
-                            Divider()
-                        }
-                        if let heyLife {
-                            SettingsRowButton(
-                                title: "Hey Life", detail: heyLife.line(isReading: isReadingHeyLife),
-                                isFlagged: heyLife.next.needsHim, id: AID.heyLifeRow
-                            ) { door?.openSettings(.ownerVoice, zoom: .from(zoomID(zoomScope, "voice"))) }
-                            .pageZoomSource(zoomID(zoomScope, "voice"))
-                        }
+                    SettingSwitchRow(title: "Recording", isOn: reading.pausedAt == nil) { records in
+                        Task { await actions.setPaused(!records) }
                     }
                 }
                 .padding(.top, Metrics.Spacing.s)
@@ -265,27 +250,47 @@ struct CapturePendantScreen: View {
         return setup
     }
 
-    /// The state in one line: since when it records, since when it does not.
+    /// Its light's own colour, only where the light says something else than recording (`PendantLight`).
+    private func led(_ reading: PendantReading) -> Color? {
+        if reading.state == .full, capture.pairedKind == .limitless { return PendantLight.Colour.red.led }
+        let isOn = (reading.state == .recording || reading.state == .syncing) && !reading.isFlag
+        return isOn && capture.pairedKind == .omi ? PendantLight.Colour.blue.led : nil
+    }
+
+    /// The state, as the page's large words.
+    private func headline(_ reading: PendantReading) -> String {
+        if capture.pairedKind == .omi, reading.isSavingBacklog, !reading.isFlag { return "Syncing" }
+        if case .resting = capture.status.connection, reading.state == .notConnected {
+            if case .failed = capture.status.sync { return "Sync paused" }
+            if capture.status.completedBatchAt != nil, !reading.isFlag, !firmwareBusy { return "Synced" }
+        }
+        switch reading.state {
+        case .recording: return "Recording"
+        case .notRecording: return reading.pausedAt == nil ? "Not recording" : "Paused"
+        default: return String(reading.state.word.dropLast())
+        }
+    }
+
+    /// The fact under it: since when, or how far.
     private func line(_ reading: PendantReading) -> String? {
         func clock(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }
         if capture.pairedKind == .omi, reading.isSavingBacklog, !reading.isFlag {
-            if case .catchingUp(let progress) = SyncSummary(capture.status.sync, lastCaughtUp: capture.lastCaughtUp) {
-                let percent = min(99, Int(Double(progress.settled) * 100 / Double(progress.expected)))
-                return "Syncing · \(percent)%"
-            }
-            return "Syncing"
+            guard case .catchingUp(let progress) = SyncSummary(capture.status.sync, lastCaughtUp: capture.lastCaughtUp),
+                progress.expected > 0
+            else { return nil }
+            return "\(min(99, Int(Double(progress.settled) * 100 / Double(progress.expected))))%"
         }
         if case .resting = capture.status.connection, reading.state == .notConnected {
-            if case .failed = capture.status.sync { return "Sync paused" }
+            if case .failed = capture.status.sync { return nil }
             if let at = capture.status.completedBatchAt, !reading.isFlag, !firmwareBusy {
-                return "Synced to this phone at \(clock(at))"
+                return "To this phone at \(clock(at))"
             }
         }
         switch reading.state {
-        case .recording: return pendantRecordingLine(since: reading.since)
-        case .notRecording: return reading.pausedAt.map { "Paused at \(clock($0))" } ?? "Not recording"
-        case .noPendant: return nil
-        default: return String(reading.state.word.dropLast())
+        case .recording: return reading.since.map { "Since \(clock($0))" }
+        case .notRecording: return reading.pausedAt.map { "Since \(clock($0))" }
+        case .noPendant: return "It hears your day, so you never take notes."
+        default: return nil
         }
     }
 
@@ -337,11 +342,16 @@ struct CapturePendantScreen: View {
 
     private var pairButton: some View {
         let pairSource = zoomID(zoomScope, "pair")
-        return Button("Pair a pendant") { door?.open(.pendantPair, zoom: .from(pairSource)) }.buttonStyle(
-            .pill(.filled)
-        )
-        .pageZoomSource(pairSource)
-        .accessibilityIdentifier("pendant.pair")
+        return VStack(spacing: Metrics.Spacing.s) {
+            Button("Pair a pendant") { door?.open(.pendantPair, zoom: .from(pairSource)) }
+                .buttonStyle(.pill(.filled))
+                .pageZoomSource(pairSource)
+                .accessibilityIdentifier("pendant.pair")
+            if let sayNone {
+                Button("I don’t use one", action: sayNone).buttonStyle(.pill(.quiet))
+                    .accessibilityIdentifier("pendant.noPendant")
+            }
+        }
         .padding(.horizontal, Metrics.gutter).padding(.bottom, Metrics.Spacing.l)
     }
 }

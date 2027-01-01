@@ -607,6 +607,17 @@ const integrationReads = async (page: Page, count: number): Promise<void> => {
 };
 
 /** Messaging comes after Sources: its own answer moves on. */
+/** Right after the AI: each use of the screen asked for, and left off. */
+const passScreen = async (page: Page): Promise<void> => {
+  for (const use of [
+    "Find anything you saw",
+    "Use this computer from your phone",
+  ]) {
+    await page.locator("h2.q", { hasText: use }).waitFor();
+    await page.locator("#skip", { hasText: "Not now" }).click();
+  }
+};
+
 const passMessaging = async (page: Page): Promise<void> => {
   await page.locator("h2.q", { hasText: "Any messaging apps?" }).waitFor();
   await page.locator("#go:enabled").click();
@@ -824,6 +835,7 @@ for (const [id, name] of [
         expect(said.split(why).length - 1).toBe(1);
         await captureOf(page, `windows-f1-${id}-later`);
         await later.click();
+        await passScreen(page);
         await page.locator("[data-skip-sources]").waitFor();
         await page.reload();
         await page.locator("[data-skip-sources]").click();
@@ -4251,6 +4263,7 @@ test.skipIf(!browser)(
       await page.locator("#name").fill("Sample Owner");
       await page.locator("#go", { hasText: "That’s me" }).click();
       await page.locator("[data-defer-ai]").click();
+      await passScreen(page);
       await page.locator("[data-skip-sources]").waitFor();
       await page.reload();
       await page.locator("[data-skip-sources]").click();

@@ -12,7 +12,8 @@ Then continue [on your iPhone](#on-your-iphone) or [on your Android phone](#on-y
 1. Download `Life-<version>.dmg` from the link you were given and open it.
 2. Drag **Life** onto **Applications**, then open it from there. The first time, macOS says it was downloaded from the
    internet; press **Open**. Life is signed and checked by Apple, so nothing else is asked.
-3. Choose **Start**. To use protected data such as Messages, call history or app activity, choose **Open Settings**,
+3. Choose **Start**. Setup lists what your Mac can allow Life, one row at a time. Turn on what you want: some can only be
+   allowed at the Mac, so it is easiest now. To use protected data such as Messages, call history or app activity, choose **Open Settings**,
    turn on **Life** under **Full Disk Access**, approve the change and choose **Quit & Reopen**. Life checks access when
    it returns. If the window doesn't return, open Life from Applications. You can also choose **Skip for now**.
    Google and new chats from linked WhatsApp work without this permission.
@@ -22,7 +23,8 @@ Then continue [on your iPhone](#on-your-iphone) or [on your Android phone](#on-y
    wait for an AI account. Scan the code or choose **Pair later** to open AI accounts, connect apps or set up backup. Your Mac sleeps as usual unless you change it in the **L** menu.
    Choose **Keep Mac awake…** → **Awake while plugged in** to prevent idle sleep without an administrator
    password. On a laptop, keeping it awake with the lid closed may need administrator approval.
-   **Unlock from phone…** and **Screen and remote control…** are separate, optional choices.
+   Setup also offers screen search, using this Mac from your phone and, once a phone is paired, unlocking it from there.
+   Each has **Not now** and stays in the **L** menu, as **Screen and remote control…** and **Unlock from phone…**.
    Setup ends on a map of what Life takes in and does. Choose anything on it for details.
 
 Life is in the Dock and, as an **L**, in the menu bar. Closing the window leaves it running. To stop it, choose **Quit

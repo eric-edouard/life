@@ -324,7 +324,7 @@ const isFalseWake = (a: LedgerEntry, why: string) =>
 
 /** What he sees instead of either voice line while Life has never recognized his voice (a fresh install whose voice setup was skipped or not ready): repeating can't help, setting up his voice can. */
 export const VOICE_NOT_SET_UP =
-  "Life doesn’t know your voice yet. Teach it in Life’s setup on your computer, or in Settings › Pendant › Voice and alerts › Voice recognition on iPhone.";
+  "Life doesn’t know your voice yet. Teach it in Life’s setup on your computer, or in Settings › Pendant › Voices and words › Voice recognition on iPhone.";
 const wakeFailures = new Map([
   [VOICE_UNVERIFIED, "wake_voice_unverified"],
   [VOICE_NOT_SET_UP, "wake_voice_not_set_up"],

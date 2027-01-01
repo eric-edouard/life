@@ -29,6 +29,7 @@ ask several questions, and system dialogs are extra. Use the commits to compare 
 | Dec 28 | `1d829b99d3`, `18f85b6549`, `b35c89d46c`, `78b7d50004`, `e33b29979a` | Computer call recording was removed. Screen and unlock became optional visits. Identity moved inside AI. Power left identity on both hosts. | The phone still derives night work from the saved sleep choice. |
 | Dec 28–29 | `bf630ba12d`, `105f4beb09`, `6cb4180f6a`, `29b5efd20b`, `14b111493f`, `d4ff482bd9` | Separate Mac client pairing. Visible optional email, deferred AI, clearer pairing and return actions. | Recording privacy follows voice. A pendant reported on another device can count as paired. |
 | Dec 29 | [Handoff plan](../plan/2026-12-29-onboarding-handoff.md) | Sources, chats, eligible history and backup return before Pair. | Only phone permissions and local pendant questions remain in Day. |
+| Jan 1, 2027 | [Permissions plan](../plan/2027-01-01-permissions-early-and-known.md), the owner: "properly already on the onboarding as early as possible" | Permissions lists every one Life uses, before any feature needs it. Screen returns after AI, on Windows too. Unlock follows Pair on a Mac. | Allowing notifications on iPhone also asks for alarms. |
 
 ## Master grid
 
@@ -41,7 +42,7 @@ The Mac column covers the host except where marked client. Settings remain avail
 | H0 Install | Install | Drag Life to Applications | Run installer | Install for pairing | Install for pairing | Before setup | Mac 1.7.0 had no drag instruction. Windows has no drag step. |
 | H1 Welcome (computer) | Guided | Mac readiness, reporting choice | Folder, startup registration, reporting choice | — | — | First on both | Registration does not prove a restart. |
 | H1a Existing Life (move) | Conditional | Restore or start new. Recheck after access | Discover copies from Welcome | Recovery key if saved | Recovery key if saved | Added #5784 | Check for a copy before creating a second Life. Restore is separate from making a new backup. |
-| H2 Access (permissions, full_disk_access) | Guided | Guided Settings visit, Login Items status, verify after reopen | No equivalent global grant | — | — | Early #4424, optional #6262 | Skip keeps Google, linked chats and backup available. Revisit for protected sources. |
+| H2 Access (permissions, full_disk_access) | Guided | Every permission Life uses: disk, screen, control, Login Items, Calendars, Reminders, Messages. Next row still off opens, verify after reopen | No equivalent global grant | — | — | Early #4424, optional #6262 | Skip keeps Google, linked chats and backup available. Revisit for protected sources. |
 | H3 Identity (inside ai) | Merged | Name, optional email, phone tucked away | Name, optional email, phone tucked away | — | — | Former you page #6262 | Edit before choosing AI. No sleep decision. |
 | H4 Memory AI (ai) | Guided | Choose provider or defer | Choose provider or defer | Later in AI settings | Later in AI settings | Later added #6345 | Deferral creates local state and pauses AI processing. Choosing a provider can incur costs. |
 | H5 Connection (address, reach) | Automatic | Automatic address, repair separately | Automatic address, repair separately | Needs reachable host | Needs reachable host | Former address page #4464 | Local setup and remote reach are separate. |
@@ -70,8 +71,8 @@ The Mac column covers the host except where marked client. Settings remain avail
 | L3 Accounts and tasks | Later | Google or Apple services | Google | Connected apps, tasks | Connected apps, tasks | Google, calendar, task backend, Apple Reminders on Mac | At the first event or task, identify the account and destination. |
 | L4 Messaging | Later | Link or Desktop history | Link or file import | Chats, filters, receipts | Chats, filters, receipts | WhatsApp, Telegram, Messenger, Instagram, LinkedIn, LINE. Older WhatsApp chats use Mac Desktop access or Windows export. | Separate historical import from live linking. Explain approval before the first send. |
 | L5 Files and imports | Later | Imports and repositories | Imports and repositories | Share to Life | Share to Life | Existing chat exports, assistant history, repository sources | Offer import when adding an account. Show what was included and what failed. |
-| L6 Screen (computer_screen) | Later | Screen access | Screen and OCR | Screen and clipboard | Screen and clipboard | Find screen words or allow phone control. Mac recording and control permissions, Windows OCR availability | Ask per use. Repair an enabled use after restore. |
-| L7 Power and unlock (unlock) | Later | Sleep and unlock helper | Sleep only | Sleep, Mac unlock | Sleep, Mac unlock | Mac plugged-in wake without admin. Optional laptop lid approval. Windows sleep settings | At first remote use, explain local versus remote approval. Keep separate from identity. |
+| L6 Screen (computer_screen) | Guided | Screen access | Screen and OCR | Screen and clipboard | Screen and clipboard | Find screen words or allow phone control. Mac recording and control permissions, Windows OCR availability | After AI, each use its own yes or Not now. Repair an enabled use after restore. |
+| L7 Power and unlock (unlock) | Guided on Mac | Unlock after Pair. Sleep later | Sleep only | Sleep, Mac unlock | Sleep, Mac unlock | Mac plugged-in wake without admin. Optional laptop lid approval. Windows sleep settings | Unlock has Not now and is skipped with no phone. Keep sleep separate from identity. |
 | L8 More devices | Later | Move or add Mac | Move or pair | Linked devices | Linked devices | Move host, attach satellite Mac or pair another client | Distinguish replacing the host from adding a device. |
 | L9 AI and spend | Later | AI accounts | AI accounts | Models and limits | Models and limits | Memory provider, agent accounts, backup accounts | Before paid processing explain cost, what is paused and how to resume. |
 | L10 Agents and automation | Later | Agent accounts | Agent accounts | Automation and activity | Automation and activity | Service, accounts, workspace and project access | At first delegated task, show what needs approval and where to stop work. |
@@ -84,8 +85,8 @@ The Mac column covers the host except where marked client. Settings remain avail
 | R1 Separate About you | Merged | Inside AI | Inside AI | — | — | #6262 / #6292 | Still a visible identity decision. |
 | R2 Always on at identity | Moved | Computer sleep | Computer sleep | Computer sleep | Computer sleep | #6289 / #6292 | Do not imply silence was refusal. |
 | R3 Standalone disk access | Merged | Permissions | — | — | — | #6063 | Retain early guided access. |
-| R4 Computer screen on first run | Moved | Optional visit | Optional visit | Control settings | Control settings | #6262 | Repair existing uses only. |
-| R5 Unlock on first run | Moved | Optional visit | — | Mac unlock | Mac unlock | #6262 / #6289 | Keep approval separate. |
+| R4 Computer screen on first run | Returned | See L6 | See L6 | Control settings | Control settings | Left in #6262, back Jan 1, 2027 | A computer set up before stays out of setup. |
+| R5 Unlock on first run | Returned | See L7 | — | Mac unlock | Mac unlock | Left in #6262 / #6289, back Jan 1, 2027 | Keep approval separate. |
 | R6 Remember computer calls | Removed | Removed | Removed | — | — | #6205 | Remove residual promises. Call history is separate. |
 | R7 Computer microphone for calls | Removed | Removed | Removed | — | — | #6205 | Do not restore the request. |
 | R8 Phone microphone checklist | Moved | — | — | First use | First use | iPhone #5180 | Reconcile Settings status. |
@@ -100,7 +101,8 @@ The Mac column covers the host except where marked client. Settings remain avail
 - For phone custody, skip computer backup before creating a key and choose Backup in phone Settings.
   The phone checks the saved key before confirming it to the same computer. Save another copy elsewhere.
   A saved key and a finished backup are different facts.
-- First use handles screen access, unlock and microphone. A local pendant may need a trip to the computer
+- What only a person at the computer can allow is asked in its first setup. First use handles the phone's microphone,
+  whose question appears in the person's hand. A local pendant may need a trip to the computer
   for transcription. A pendant elsewhere never starts voice teaching here.
 
 ## Regression checklist from revision 2

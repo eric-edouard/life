@@ -363,7 +363,7 @@ export const OPEN_MAC_SETUP_STEP = sharedWrite({
     return opened;
   },
   says: [
-    "Open one setup or permission step on {{owner}}'s Mac (`step`, from `read_settings`' `macSteps`) for {{owner}} to finish there; it changes nothing itself.",
-    "Open one Mac step on {{owner}}'s Mac: `step`, a step's `id` as `read_settings`' `macSteps` give it (with its status: `done`, `needed`, `waiting`, `broken`). Its pane opens there (Life's setup window, or System Settings for a permission) with a notification, in case {{owner}}'s Mac is locked; the step then reads `waiting` until its status changes. It changes nothing itself: {{owner}} takes the key or sign-in on {{owner}}'s Mac. Never take a key, a password or a sign-in in words: say it is a Mac step and open it. Returns `{id, status}`.",
+    "Open a setup/permission step (`macSteps` in `read_settings`) on {{owner}}'s Mac. Asked to see it (pairing QR too), show {{owner}} its picture without viewing it.",
+    "Open one Mac step on {{owner}}'s Mac: `step`, a step's `id` as `read_settings`' `macSteps` give it (with its status: `done`, `needed`, `waiting`, `broken`). Its pane opens there (Life's setup window, or System Settings for a permission) with a notification, in case {{owner}}'s Mac is locked; the step then reads `waiting` until its status changes. It changes nothing itself: {{owner}} takes the key or sign-in on {{owner}}'s Mac. Never take a key, a password or a sign-in in words: say it is a Mac step and open it. What a step shows is {{owner}}'s to see from afar: asked for it (the QR code of `pair`, say), open the step, save a picture of that window to a file and show {{owner}} the file in this thread, without looking at the picture or reading its text yourself. A pairing code works once, for 5 minutes: never use it, type it or show it to anyone else. Returns `{id, status}`.",
   ],
 });

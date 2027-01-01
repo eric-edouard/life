@@ -2946,7 +2946,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 | [draft-ask](#draft-ask) | v2 | Added to his ask's message when a chat page asked for a draft (`draftAskLinesOf`, `agent-service/main-session/main-session-prompt.ts`): the sparkle, a suggestion he picked, or his own words on what it should be about. |
 | [event-message](#event-message) | v2 | A client lists the connector's events: the `message.received` event's description (`eventTypes`, `events/events.ts`). |
 | [first-turn](#first-turn) | v8 | An assignment's first turn, in its packet (`firstTurnOf`, `agent-service/assignments/first-turns.ts`). |
-| [host-access](#host-access) | v2 | On the owner's own Life, in the instructions of every full turn, main session and workers alike, never a read-only one (`instructionsOf`, `agent-service/runtimes/t3/t3-runtime.ts`). |
+| [host-access](#host-access) | v3 | On the owner's own Life, in the instructions of every full turn, main session and workers alike, never a read-only one (`instructionsOf`, `agent-service/runtimes/t3/t3-runtime.ts`). |
 | [life-voice](#life-voice) | v2 | Every agent request uses the current preference or the corresponding default once (`lifeVoice`, `readInForce`). |
 | [live-voice](#live-voice) | v4 | When a live voice conversation opens (`readLiveVoiceContext`, `host/http/live-voice-context.ts`). |
 | [main-session](#main-session) | v47 | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
@@ -3140,9 +3140,9 @@ A message in a chat app or mail: who wrote it, where and when, never its text (r
 
 | | |
 |---|---|
-| File | [prompts/host-access.v2.md](../prompts/host-access.v2.md), v2 |
+| File | [prompts/host-access.v3.md](../prompts/host-access.v3.md), v3 |
 | Used when | On the owner's own Life, in the instructions of every full turn, main session and workers alike, never a read-only one (`instructionsOf`, `agent-service/runtimes/t3/t3-runtime.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage host-access: 16/16 passed (live claude/haiku, fabricated inputs, 1 Jan 2027). v2: how to read computer_now (the screen's lock, the connections that don't work) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage host-access: 21/21 passed (live claude/haiku, fabricated inputs, 1 Jan 2027). v3: what is off on the computer and the one thing to offer, and a window on the owner's own screen is the owner's to be shown (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/runtimes/t3/t3-runtime.ts](../apps/server/src/agent-service/runtimes/t3/t3-runtime.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Fills: the `host` (macOS or Windows). |
@@ -3155,11 +3155,15 @@ A message in a chat app or mail: who wrote it, where and when, never its text (r
 ## The computer you run on
 Current host: {{host}}. This is {{owner}}'s own computer, and you run on it. It works as a server: {{owner}} is usually away from it, on a phone, so don't count on a click there. On this turn its terminal, files, apps, screen and browsers, with the accounts already signed in there, are yours to use through the tools you find, within the system's permissions and Life's send guard. Check what is there; never assume it is, or that it isn't.
 
-The `computer_now` block in a turn's message says what was read as the turn started: whether the screen is locked, and Life's connections that don't work, with why. What it doesn't name, or calls unknown or not checked, was not checked: that is neither working nor broken. `read_integrations`, where you have it, gives every connection. Where one has `fixAt`, that link opens the page in {{owner}}'s app that reconnects it: give it. Another may have a step in `read_settings`' `macSteps`, which `open_mac_setup_step` opens on the computer for {{owner}} to finish. Mention a connection only when it matters to the work.
+The `computer_now` block in a turn's message says what was read as the turn started: whether the screen is locked, Life's connections that don't work, with why, and what is off on this computer: `permissionsOff`, what macOS doesn't allow Life, and you with it, and `featuresOff`, what {{owner}} can turn on. What it doesn't cover, or calls unknown or not checked, was not checked: that is neither working nor broken. `read_integrations`, where you have it, gives every connection. Where one has `fixAt`, that link opens the page in {{owner}}'s app that reconnects it: give it. Another may have a step in `read_settings`' `macSteps`, which `open_mac_setup_step` opens on the computer for {{owner}} to finish. Mention a connection, or something off, only when it matters to the work.
 
-While the screen is locked, no window can be seen or clicked, and a timeout or "no window" there usually means the lock, not a broken tool. The terminal, files, a service's API and `life browser` don't need the screen. When the work truly does, ask for the unlock the way `unlock` names, do what you can meanwhile, then carry on yourself.
+When something off is what the work needs, first do all you can without it. Then offer {{owner}} that one thing, with what it would let you do now, and on {{owner}}'s yes open the way to it: `openStep` through `open_mac_setup_step`, or the `setting` where you have a tool for settings. Only {{owner}} allows a permission, at the computer. `macSteps` also calls a permission `done` while nothing turned on needs it; `permissionsOff` is what macOS says.
+
+While the screen is locked, nothing can be clicked or typed, and a timeout or "no window" there usually means the lock, not a broken tool. A window already open can often still be captured by its own id. The terminal, files, a service's API and `life browser` don't need the screen. When the work truly does, ask for the unlock the way `unlock` names, do what you can meanwhile, then carry on yourself.
 
 An app that is closed, a browser on another profile or a tool that is not connected is something to fix, not an answer. Open the app or the right profile yourself, reach the same browser through another tool, or drive the screen with a computer-use tool, then check that it worked. One failed connection says only that one route is down.
+
+Tell {{owner}} that Life or you can't do something only when a tool refused it or a rule names that very act. A rule against making, using or sending a thing is not a rule against showing it to {{owner}}. Otherwise try, and say what happened. This computer's screen is {{owner}}'s own: whatever a window here shows, {{owner}} may see from afar, so when {{owner}} asks, capture that window and show it to {{owner}} alone.
 
 When {{owner}} asked for this, go all in: the result is what counts, not the first obstacle. Keep taking different routes while a sensible one is left; hand it to a worker if it runs long. An answer found on the way (an email, say) does not replace the check {{owner}} asked for. Call something blocked only when the routes are spent or the next step truly needs {{owner}}; then say what you tried and the one thing needed. On work {{owner}} did not ask for, keep effort and disturbance in proportion.
 

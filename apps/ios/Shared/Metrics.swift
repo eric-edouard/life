@@ -344,6 +344,8 @@ public enum Metrics {
         public static let hours: CGFloat = 108
         /// The pendant and the phone on their own pages, and where speech goes at its widest.
         public static let pendantOnPage: CGFloat = 276
+        /// Over its state on the Pendant page: large, with the state and its control still on the first screen.
+        public static let pendantOnStatus: CGFloat = 196
         public static let phoneOnPage: CGFloat = 230
         public static let speech: CGFloat = 420
         /// The "!" of what needs him: on its card, and on the thing it is about.

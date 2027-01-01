@@ -21,6 +21,8 @@ Pair an iPhone or Android phone by scanning a 5-minute QR code on your computer.
 
 Each QR code works once for 5 minutes. Keep the screen private while it is shown.
 
+Away from your computer? Ask Life on a phone that is already paired to show you the QR code. It opens the code on your computer and shows you a picture of it.
+
 ## Pair a Mac
 
 Opening the Mac app on the same Mac running Life pairs it locally without a QR code. For a second Mac that sends photos and screen words, and for the app there, see [Add a second Mac](add-a-second-mac.md).
@@ -51,7 +53,7 @@ Removing a phone ends its access to Life, including screen control and recording
 - Reads: The pairing code and device identity during setup.
 - Stored: Your computer keeps the list of paired devices and what it needs to recognize them, not their sign-in tokens. Connection keys stay in Keychain on iPhone or Android Keystore on Android.
 - Leaves your computer: Traffic with your phone is end-to-end encrypted on your local network or through the phone relay.
-- Who approves: You, by scanning the QR code on your computer or opening the local Mac app.
+- Who approves: You, by scanning the QR code on your computer, or the picture of it you asked Life for, or by opening the local Mac app.
 - Turn it off: Tap **Revoke** in **Settings**, **Security**, **Connected apps**, or turn off **Other apps can connect** (**App connections** on Android) in **Settings**, **Computer**, **Connection and setup**, **Connection**.
 - Limits: Anyone holding your unlocked paired phone can read chats, approve drafts and control your screen until you revoke it.
 

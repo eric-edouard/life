@@ -317,7 +317,9 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   ordinary-app pairing code via `mintPairingCode` in `host/connector/oauth.ts`, never phone authority, never an agent or another
   paired app), and `manage_connected_life` (Connected Lives invite, join, trust/instructions, pause/resume, and confirmed disconnect, `host/http/tools/peer-connector-tools.ts`), an owner app (`isOwnersApp`)
 - `open_mac_setup_step` (his token, or the main session or a worker through the agent tool server on his words): opens one Mac step's pane on his Mac
-  (`openMacSetupStep`, `host/setup/mac-steps.ts`) and changes nothing itself; `revoke_paired_app` (his token after his "Are you
+  (`openMacSetupStep`, `host/setup/mac-steps.ts`) and changes nothing itself. What the step shows is his to see from afar: an agent he asks
+  shows him a picture of that window in his own thread, the pairing QR code included ("You can get me the QR code and show it to me here", 1 Jan 2027),
+  never opening the picture itself, using the code or showing it to anyone else; minting stays his app's alone. `revoke_paired_app` (his token after his "Are you
   sure?" tap, or the main session on his typed words): one paired app's tokens end at once (`revokePairedApp`,
   `host/connector/oauth-store.ts`); `change_design` (his token, or the main session or a worker on his words): a thread design basic
   (`designCatalogAt().change`). All three his yes of 9 Dec 2026, each also `bun life` (`settings mac-step`, `pair revoke`)

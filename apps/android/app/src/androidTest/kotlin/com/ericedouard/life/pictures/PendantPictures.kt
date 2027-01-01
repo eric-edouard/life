@@ -20,12 +20,13 @@ class PendantPictures : Pictures() {
     @After fun clearPendant() {
         pendantStore.recorder = null
     }
-    @Test fun pendant() = at("settings-pendant", "Settings, Pendant", "The light with its picture, then speech to text and Hey Life.", "pendant", Light, Dark, LargeText, Wide) { see("Light brightness") }
+    @Test fun pendant() = at("settings-pendant", "Settings, Pendant", "Its state, then how it hears him and the pendant’s own settings.", "pendant", Light, Dark, LargeText, Wide) { scrollTo("What its light means") }
 
-    @Test fun pendantMore() = at("settings-pendant-more", "Settings, Voice and alerts", "Voice, alerts, names, custom words and sync.", "pendant", life = ::withVoice) {
-        see("Light brightness")
-        scrollTo("Voice and alerts")
-        tap("Voice and alerts")
+    @Test fun light() = at("settings-pendant-light", "Settings, Light", "How bright the light is, on the pendant.", "pendant/light") { see("Light brightness") }
+
+    @Test fun pendantMore() = at("settings-pendant-more", "Settings, Voices and words", "Voice, speech to text, names, custom words and sync.", "pendant", life = ::withVoice) {
+        scrollTo("Voices and words")
+        tap("Voices and words")
         see("Not confirmed")
     }
 
@@ -37,9 +38,8 @@ class PendantPictures : Pictures() {
     }
 
     @Test fun voice() = at("settings-voice", "Settings, Voice recognition", "Not confirmed yet, and two clips to say yes or no to.", "pendant", Light, Dark, LargeText, life = ::withVoice) {
-        see("Light brightness")
-        scrollTo("Voice and alerts")
-        tap("Voice and alerts")
+        scrollTo("Voices and words")
+        tap("Voices and words")
         tap("Voice recognition")
         scrollTo("call me back")
     }

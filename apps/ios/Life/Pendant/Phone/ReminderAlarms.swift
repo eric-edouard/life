@@ -179,4 +179,10 @@ extension PermissionsStore {
         default: .notAsked
         }
     }
+
+    /// Setup's question for alarms, once; unanswered, the first alarm asks again (`SystemAlarmCenter.isAllowed`).
+    func askForAlarms() async {
+        guard AlarmManager.shared.authorizationState == .notDetermined else { return }
+        do { _ = try await AlarmManager.shared.requestAuthorization() } catch { _ = report(error) }
+    }
 }

@@ -81,7 +81,12 @@ public final class Setup {
     }
 
     /// Post-init first-run steps whose pre-recorded cursor is ignored until `info.started == true`.
-    static let postInitFirstRunSteps: Set<SetupStep> = [.sources, .messaging, .far, .backup, .pair]
+    static let postInitFirstRunSteps: Set<SetupStep> = [
+        .computerScreen, .sources, .messaging, .far, .backup, .pair, .unlock,
+    ]
+
+    /// Where an AI sign-in cut short after `init` may have left the saved place: he comes back to the AI.
+    private static let stepsAfterAI: Set<SetupStep> = [.computerScreen, .sources]
 
     public let supervisor: Supervisor
     /// Step 10: his Life's web address.
@@ -545,7 +550,7 @@ public final class Setup {
             return
         }
         let page = Self.startPage(info, in: host.defaults) ?? .computer
-        current = page == .sources && isInterruptedAISignIn ? .ai : page
+        current = Self.stepsAfterAI.contains(page) && isInterruptedAISignIn ? .ai : page
     }
 
     /// True when `init` succeeded (`started == true`) with a real provider choice (not deferred) whose sign-in did not finish.
@@ -737,8 +742,8 @@ public final class Setup {
         else { return }
         if !info.started, Self.postInitFirstRunSteps.contains(current) {
             current = .ai
-        } else if info.started, current == .sources, ai == nil, flows["ai"] == nil,
-            Self.savedStep(in: host.defaults) == .sources, isInterruptedAISignIn
+        } else if info.started, Self.stepsAfterAI.contains(current), ai == nil, flows["ai"] == nil,
+            Self.savedStep(in: host.defaults) == current, isInterruptedAISignIn
         {
             current = .ai
         }
@@ -856,9 +861,6 @@ public final class Setup {
     /// The steps whose answer he still has to give, in order: one whose answer is known is skipped.
     public var live: [SetupStep] {
         var pages = catalog.map(SetupStep.firstRun) ?? []
-        if supervisor.info?.started == true, let index = pages.firstIndex(of: .ai) {
-            pages.insert(.computerScreen, at: index)
-        }
         if current == .pair, explicit == nil, checkedFolders, folders.isEmpty, backupWhy == nil {
             pages.removeAll { $0 == .backup }
         }
@@ -902,7 +904,8 @@ public final class Setup {
 
     /// Whether he has a step to go back to.
     public var canGoBack: Bool {
-        guard !deferringAI, closingState == nil, !(step == .pair && paired) else { return false }
+        // Unlock comes once his phone is paired: there is nothing left to go back to.
+        guard !deferringAI, closingState == nil, !(step == .pair && paired), step != .unlock else { return false }
         if isRecoveringKey || (step == .backup && (backupKey != nil || isKeyUnread)) { return false }
         if returnsToMoveList { return true }
         if step == .move {
@@ -1092,8 +1095,12 @@ public final class Setup {
     private func isKnown(_ step: SetupStep) -> Bool {
         switch step {
         case .permissions: return isPermissionsCompleted || supervisor.info?.started == true
-        case .computerScreen: return !hasMissingScreenPermission
-        case .unlock: return true
+        case .computerScreen:
+            // Its last yes makes it known while it still shows: it leaves by its own answer.
+            return current != .computerScreen && isEveryScreenUseReady
+        case .unlock:
+            guard current != .unlock else { return false }
+            return supervisor.info?.phonePaired != true || supervisor.info?.unlockFromPhone != false
         case .ai:
             return supervisor.info?.started == true && ai == nil
                 && (aiIntegration?.state == .working || isDeliberatelyDeferredAI)

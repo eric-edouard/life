@@ -39,8 +39,12 @@
         var body: some View {
             switch state {
             case .live, .settled, .away, .low, .localPaused:
-                CapturePendantScreen(capture: facts, latest: latest, journey: journey, actions: .demo)
-                    .task { if state == .live { await play() } }
+                PageRouter(path: .constant([OutsideThreadDoor.Shown]())) {
+                    CapturePendantScreen(capture: facts, latest: latest, journey: journey, actions: .demo)
+                }
+                .environment(seededSettings(heyLife: true))
+                .environment(OutsideThreadDoor())
+                .task { if state == .live { await play() } }
             case .elsewhereRecording:
                 reportedPage(
                     viewer: .iphone, recording: "recording", age: 60, isAway: false, noPendant: false, heyLife: true)
@@ -82,7 +86,7 @@
                 .onAppear { onboarding.setNoPendant(false, writesToLife: false) }
             case .elsewherePendantSettings:
                 PageRouter(path: .constant([OutsideThreadDoor.Shown]())) {
-                    PendantPage()
+                    PendantLightPage()
                 }
                 .environment(seededSettings(heyLife: true))
                 .environment(reportedStore(viewer: .iphone, recording: "recording", age: 60, isAway: false))
