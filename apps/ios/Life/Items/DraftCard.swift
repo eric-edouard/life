@@ -24,6 +24,8 @@ struct DraftCard: View {
     let context: DraftView.Context
     /// The card still waits on him (the card page's ask); answered elsewhere, its answers go.
     var isAnswerable = true
+    /// Settled by his own message, which is what it draws.
+    var isHisOwn = false
     /// Life says it went (the card page's closed ask).
     var isSent = false
     /// On the chat page: it goes right after another message of his.
@@ -60,9 +62,11 @@ struct DraftCard: View {
     /// A card as Life gives it, on the card page or the matter page.
     init(
         requestForOwner: RequestForOwner, context: DraftView.Context, isAnswerable: Bool = true, isSent: Bool = false,
-        isBusyFromRelaunch: Bool = false, failedReviewFileIDs: Set<String> = [], answered: ((String) -> Void)? = nil
+        isHisOwn: Bool = false, isBusyFromRelaunch: Bool = false, failedReviewFileIDs: Set<String> = [],
+        answered: ((String) -> Void)? = nil
     ) {
         card = .request(requestForOwner)
+        self.isHisOwn = isHisOwn
         (
             self.context, self.isAnswerable, self.isSent, self.isBusyFromRelaunch, self.failedReviewFileIDs,
             self.answered
@@ -182,9 +186,9 @@ struct DraftCard: View {
         }
     }
     /// His own message, on its way or gone, took its place (its own page and Life's thread; the chat leaves it out). Once
-    /// the card is settled it says so itself, and this only draws his message.
+    /// the card is settled it says so itself, and this only draws his message (`isHisOwn`).
     private var replacing: DraftAnswerBar.Aside? {
-        isAnswerable ? .replacing(card.ref, cards: cards, messaging: messaging) : nil
+        isHisOwn ? nil : .replacing(card.ref, cards: cards, messaging: messaging)
     }
     /// His words in its place, as Life has them once it went.
     private var own: DraftView.OwnMessage? {

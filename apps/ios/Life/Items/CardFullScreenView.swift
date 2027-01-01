@@ -660,7 +660,7 @@ struct CardFullScreenView: View {
                 if let card, let words = own.words {
                     DraftCard(
                         requestForOwner: card.withOwnMessage(words), context: .card, isAnswerable: false,
-                        isSent: own.isSent)
+                        isSent: own.isSent, isHisOwn: true)
                 } else if let card, let target = card.chatPage {
                     let source = zoomID(zoomScope, "ownMessageChat")
                     Button(PhoneCopy.seeFullChat) {
