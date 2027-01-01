@@ -1,6 +1,7 @@
 package com.ericedouard.life.pictures
 
 import android.content.Context
+import android.util.Base64
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ericedouard.life.pictures.Look.Dark
 import com.ericedouard.life.pictures.Look.LargeText
@@ -29,6 +30,17 @@ class SignInPictures : Pictures() {
         writeInCard("made-up-password")
         tap("Sign in")
         see("Enter the code")
+    }
+
+    @Test fun captcha() = picture("sign-in-captcha", "A sign-in card", "The site's CAPTCHA, whole, on the card: the puzzle from its first line to its button, and Start over, with no scrolling.", Light, Dark, life = {
+        life("""{"outcome":"captchaNeeded","why":"the site shows a CAPTCHA"}""")
+    }) {
+        open()
+        writeInCard("made-up-password")
+        tap("Sign in")
+        // Where the page stops by itself: nobody scrolls to the puzzle.
+        seeSpoken("CAPTCHA from")
+        see("Start over")
     }
 
     @Test fun refused() = picture("sign-in-refused", "A sign-in card", "The site refused the password: why, and an empty field.", life = {
@@ -174,12 +186,16 @@ class SignInPictures : Pictures() {
         val asked = JsonObject(card.getValue("requestForOwner").jsonObject + ("needs" to needs))
         return MadeUpLife(
             mapOf("read_life_conversation" to MadeUpDay.thread(listOf(JsonObject(card + ("requestForOwner" to asked))))),
-            plain = mapOf("/sign-in" to answer, "/sign-in/matches" to matches, "/vault/1password" to NO_VAULT),
+            plain = mapOf("/sign-in" to answer, "/sign-in/captcha" to CAPTCHA, "/sign-in/matches" to matches, "/vault/1password" to NO_VAULT),
         )
     }
 
     private companion object {
         const val NO_VAULT = """{"connected":false,"opFound":true,"opSupported":true}"""
+        val CAPTCHA by lazy {
+            val picture = InstrumentationRegistry.getInstrumentation().context.assets.open("captcha.jpg").use { Base64.encodeToString(it.readBytes(), Base64.NO_WRAP) }
+            """{"outcome":"captchaNeeded","why":"the site shows a CAPTCHA","captcha":{"generation":"made-up","width":360,"height":520,"picture":"$picture"}}"""
+        }
         const val TITLE = "A login for the train site"
         const val SAVED = "Sign in with saved login · ines@example.com"
     }

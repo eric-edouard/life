@@ -4,7 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { isMac, WINDOWS } from "../../core/platform";
-import { cleanupProfileAndNotify } from "./site-browser";
+import {
+  cleanupProfileAndNotify,
+  isAllowedOf,
+  isOwnSubmitOf,
+} from "./site-browser";
 import { isCodeFieldNameOf, signInOnSite } from "./site-sign-in";
 
 /** Only macOS has codesign: on Linux the check can't finish, and the browser is refused all the same. */
@@ -172,5 +176,68 @@ describe("sign-in profile cleanup retry on Windows locks", () => {
     expect(removed).toBe(false);
     expect(attempts).toBe(1);
     expect(closed).toBe(1);
+  });
+});
+
+describe("what a sign-in's browser may ask of a CAPTCHA company", () => {
+  const ORIGIN = "https://shop.example.com";
+  const ANCHOR = "https://www.google.com/recaptcha/api2/anchor?k=1";
+  const requestOf = (
+    url: string,
+    over: { frameId?: string; method?: string; resourceType?: string } = {}
+  ) => ({
+    frameId: "inner",
+    request: { method: over.method ?? "GET", url },
+    requestId: "r1",
+    resourceType: "Document",
+    ...over,
+  });
+  const guard = { allowsCaptcha: true, topFrames: new Set(["top", "popup"]) };
+  const isAllowed = (...request: Parameters<typeof requestOf>): boolean =>
+    isAllowedOf(requestOf(...request), ORIGIN, guard);
+
+  test.each([
+    ANCHOR,
+    "https://www.recaptcha.net/recaptcha/enterprise/bframe",
+    "https://newassets.hcaptcha.com/captcha/v1/x/static/hcaptcha.html",
+    "https://hcaptcha.com/checksiteconfig",
+    "https://challenges.cloudflare.com/cdn-cgi/challenge-platform/x",
+  ])("%s loads in a frame and answers its own requests", (url) => {
+    expect(isAllowed(url)).toBe(true);
+    for (const method of ["POST", "OPTIONS"]) {
+      expect(isAllowed(url, { method, resourceType: "XHR" })).toBe(true);
+    }
+    // Never on a sign-in he kept, nor on any other use of this browser.
+    const off = { ...guard, allowsCaptcha: false };
+    expect(isAllowedOf(requestOf(url), ORIGIN, off)).toBe(false);
+  });
+
+  test.each([
+    ["the page itself", ANCHOR, { frameId: "top" }],
+    ["a popup", ANCHOR, { frameId: "popup" }],
+    ["a frame Chrome doesn't name", ANCHOR, { frameId: undefined }],
+    ["a form posted into its frame", ANCHOR, { method: "POST" }],
+    ["plain http", ANCHOR.replace("https", "http"), {}],
+    ["another port", "https://www.google.com:8443/recaptcha/api2/anchor", {}],
+    ["Google elsewhere", "https://www.google.com/search?q=recaptcha/", {}],
+    ["out of its path", "https://www.google.com/recaptcha/../search", {}],
+    ["a look-alike host", "https://nothcaptcha.com/x", {}],
+    ["its name inside another", "https://hcaptcha.com.example.net/x", {}],
+    ["a company Life doesn't know", "https://captcha.example.net/x", {}],
+  ])("refuses %s", (_what, url, over) => {
+    expect(isAllowed(url, over)).toBe(false);
+  });
+
+  test("only the site's own request that may carry a sign-in counts as its submit", () => {
+    const own = (url: string, resourceType = "XHR", method = "POST") =>
+      isOwnSubmitOf(requestOf(url, { method, resourceType }), ORIGIN);
+    expect(own(`${ORIGIN}/login`)).toBe(true);
+    expect(own(`${ORIGIN}/login`, "Document")).toBe(true);
+    expect([
+      own(ANCHOR),
+      own(`${ORIGIN}/seen`, "Ping"),
+      own(`${ORIGIN}/cdn-cgi/rum`),
+      own(`${ORIGIN}/login`, "XHR", "GET"),
+    ]).toEqual([false, false, false, false]);
   });
 });

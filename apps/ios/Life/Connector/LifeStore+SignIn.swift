@@ -29,6 +29,13 @@ extension LifeStore {
         try await signInStep(ref: code.ref, for: life) { try await $0.enterSignInCode(code, for: life.target) }
     }
 
+    /// A look at the CAPTCHA a sign-in waits on, with his press (`POST /sign-in/captcha`), to the same Life.
+    func solveSignInCaptcha(_ look: SiteSignIn.CaptchaLook, for life: PairedLife) async throws -> SiteSignIn.Answer {
+        try await signInStep(ref: look.ref, for: life, isLook: true) {
+            try await $0.solveSignInCaptcha(look, for: life.target)
+        }
+    }
+
     /// Saved logins matching an open sign-in card (`POST /sign-in/matches`), bound to `life`. Never cached on disk.
     func signInMatches(_ request: SiteSignIn.MatchesRequest, for life: PairedLife) async throws
         -> SiteSignIn.MatchesAnswer
@@ -81,9 +88,11 @@ extension LifeStore {
     func dropPendingLogin() { savedLogins.drop() }
 
     /// One step, kept running while he leaves the app (to read a code elsewhere), refused once another pairing began.
-    /// A code asked keeps a typed login waiting; signed in offers to save it; anything else drops it.
+    /// A code or a CAPTCHA asked keeps a typed login waiting, and so does a look at one (`isLook`) the connection dropped;
+    /// signed in offers to save it; anything else drops it.
     private func signInStep(
-        ref: String, for life: PairedLife, _ call: (any LifeAPI) async throws -> SiteSignIn.Answer
+        ref: String, for life: PairedLife, isLook: Bool = false,
+        _ call: (any LifeAPI) async throws -> SiteSignIn.Answer
     ) async throws -> SiteSignIn.Answer {
         let answer: SiteSignIn.Answer
         do {
@@ -93,14 +102,14 @@ extension LifeStore {
             defer { awake.end() }
             answer = try await call(api)
         } catch {
-            savedLogins.drop()
+            if !isLook || SiteSignIn.endsCaptcha(MCPError.of(error)) { savedLogins.drop() }
             throw error
         }
         switch answer.outcome {
         case .signedIn:
             offerToSaveLogin(ref: ref)
             await refreshItems()
-        case .codeNeeded: break
+        case .captchaNeeded, .codeNeeded: break
         case .failed, .unknown: savedLogins.drop()
         }
         return answer

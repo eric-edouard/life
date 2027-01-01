@@ -137,6 +137,7 @@ const HIS_DATA = [
   "/chat-files/x",
   "/web-address/proof",
   "/sign-in",
+  "/sign-in/captcha",
   "/sign-in/code",
   "/sign-in/matches",
   "/sign-in/1password",

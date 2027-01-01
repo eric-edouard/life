@@ -11,10 +11,17 @@ import com.ericedouard.life.connector.readable
 
 /** What the site showed after a step, and why, in Life's words with no secret in them (`SiteSignIn.Answer`). */
 @Serializable
-data class SiteSignInAnswer(val outcome: Outcome = Outcome.Unknown, val why: String = "") {
+data class SiteSignInAnswer(val outcome: Outcome = Outcome.Unknown, val why: String = "", val captcha: SiteCaptcha? = null) {
     @Serializable
-    enum class Outcome { @SerialName("signedIn") SignedIn, @SerialName("codeNeeded") CodeNeeded, @SerialName("failed") Failed, @SerialName("unknown") Unknown }
+    enum class Outcome { @SerialName("signedIn") SignedIn, @SerialName("captchaNeeded") CaptchaNeeded, @SerialName("codeNeeded") CodeNeeded, @SerialName("failed") Failed, @SerialName("unknown") Unknown }
 }
+
+/** The site's CAPTCHA as his computer's browser shows it now: a JPEG in base64, and its size in points. In memory alone. */
+@Serializable
+data class SiteCaptcha(val generation: String, val width: Double, val height: Double, val picture: String)
+
+/** Where he pressed, in the picture's own points. One on a picture since replaced does nothing on his computer. */
+data class CaptchaPress(val generation: String, val x: Double, val y: Double)
 
 /** His card's sign-in form, to his computer alone, which signs in on the card's site and keeps nothing. `account`: only
  * one he changed. `cardVersion`: of the card his form was opened on. */
@@ -36,6 +43,16 @@ suspend fun LifeAPI.signIn(
 /** The one-use code a sign-in waits on. */
 suspend fun LifeAPI.enterSignInCode(ref: String, code: String): SiteSignInAnswer =
     signInStep("/sign-in/code", buildJsonObject { put("ref", ref); put("code", code) })
+
+/** A look at the CAPTCHA a sign-in waits on, with his press on its last picture: the next one, or what the site showed. */
+suspend fun LifeAPI.solveSignInCaptcha(ref: String, cardVersion: String, press: CaptchaPress?): SiteSignInAnswer =
+    signInStep("/sign-in/captcha", buildJsonObject {
+        put("ref", ref)
+        put("cardVersion", cardVersion)
+        press?.let {
+            put("press", buildJsonObject { put("generation", it.generation); put("x", it.x); put("y", it.y) })
+        }
+    })
 
 /** Sent once. A refusal comes back in Life's own words (`sign-in-routes.ts`). */
 private suspend fun LifeAPI.signInStep(path: String, body: JsonObject): SiteSignInAnswer =
