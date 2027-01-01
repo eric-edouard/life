@@ -14,7 +14,7 @@ import conversion from "../../../../../fixtures/storage-conversion.json";
 import {
   originalMatches,
   storageFailureOf,
-  progressOf,
+  conversionProgressOf,
 } from "./storage-encryption";
 
 test("the server offers only the recorded original on this later boot and mounted device, outside updates", () => {
@@ -81,9 +81,11 @@ test("the server offers only the recorded original on this later boot and mounte
 });
 
 test("approval precedes encryption and temporary reasons disappear", () => {
-  expect(progressOf(conversion.journal)).toEqual({ state: "waiting" });
-  expect(progressOf({ step: 1 })).toEqual({ state: "encrypting" });
-  expect(progressOf(conversion.leftover)).toEqual({
+  expect(conversionProgressOf(conversion.journal)).toEqual({
+    state: "waiting",
+  });
+  expect(conversionProgressOf({ step: 1 })).toEqual({ state: "encrypting" });
+  expect(conversionProgressOf(conversion.leftover)).toEqual({
     state: "off",
     canEncrypt: false,
     reason: "pending_restart",

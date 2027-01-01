@@ -16,7 +16,7 @@ import { withAdminLock } from "../acts/admin-by-his-word";
 import {
   approvalVolumeOf,
   withStorageRequest,
-  refusalOf,
+  encryptionRefusalOf,
   storageMountLineOf,
 } from "../acts/encrypt-by-his-word";
 import * as macLink from "../connector/mac-link";
@@ -178,11 +178,13 @@ test("a request belongs to one tap until timeout, even when a second tap arrives
 });
 test("an update in the way is said apart, and another tap's failure is no answer", () => {
   const failure = { id: "tap", why: "busy" };
-  expect(refusalOf("tap", failure, "reported")).toEqual({ outcome: "busy" });
-  expect(refusalOf("next", failure, "reported")).toBeUndefined();
-  expect(refusalOf("tap", undefined, "refused")).toBeUndefined();
+  expect(encryptionRefusalOf("tap", failure, "reported")).toEqual({
+    outcome: "busy",
+  });
+  expect(encryptionRefusalOf("next", failure, "reported")).toBeUndefined();
+  expect(encryptionRefusalOf("tap", undefined, "refused")).toBeUndefined();
   expect(
-    refusalOf("tap", { ...failure, why: "changed" }, "refused")
+    encryptionRefusalOf("tap", { ...failure, why: "changed" }, "refused")
   ).toEqual({ outcome: "refused" });
 });
 

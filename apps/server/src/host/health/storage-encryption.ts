@@ -69,7 +69,10 @@ export function originalMatches(
     return false;
   }
 }
-export function progressOf(journal: { step: number; isLeftover?: boolean }) {
+export function conversionProgressOf(journal: {
+  step: number;
+  isLeftover?: boolean;
+}) {
   // It failed, and the Mac couldn't remove the volume it had made: only Life's next launch does.
   if (journal.isLeftover === true)
     return {
@@ -102,8 +105,9 @@ export function readEncryption() {
     return readStorageEncryptionStatus(readStorageEncryptionEligibility());
   const mac = true;
   const failure = controlRecord<Failure>("conversion-failed");
-  const journal = controlRecord<Parameters<typeof progressOf>[0]>("conversion");
-  if (journal) return { mac, ...progressOf(journal) };
+  const journal =
+    controlRecord<Parameters<typeof conversionProgressOf>[0]>("conversion");
+  if (journal) return { mac, ...conversionProgressOf(journal) };
   const volume = controlRecord<{ uuid: string }>("volume");
   if (volume) {
     const original = controlRecord<Original>("original");
