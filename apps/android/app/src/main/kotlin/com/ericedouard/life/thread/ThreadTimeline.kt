@@ -24,6 +24,7 @@ class ThreadTimeline private constructor(val lines: List<Line>) {
         @Immutable
         data class Turn(
             val entry: ThreadEntry,
+            /** The ask a late reply answers, while this phone holds it: a daily report outlives the pages its ask is on. */
             val origin: ThreadEntry?,
             override val day: LocalDate?,
             val isAnsweredAbove: Boolean = false,
@@ -31,16 +32,17 @@ class ThreadTimeline private constructor(val lines: List<Line>) {
             val isPendingPress: Boolean = false,
         ) : Line {
             override val key get() = entry.id
+            val isLateReply: Boolean get() = entry.follows != null
             /** A late reply, a notice of Life's own, or an answer sitting directly under its question block has no bubble of his. */
-            val hasQuestion: Boolean get() = origin == null && entry.isAsked && !isAnsweredAbove
+            val hasQuestion: Boolean get() = !isLateReply && entry.isAsked && !isAnsweredAbove
 
             /** Quiet right-aligned pendant button line shown above every press turn, live or in history. */
-            val hasPressLine: Boolean get() = origin == null && entry.pressId != null
+            val hasPressLine: Boolean get() = !isLateReply && entry.pressId != null
 
             val hasPressStep get() = isPendingPress && entry.pressStep != null
 
             /** Whether anything of Life's stands under his words. With nothing there, his next words follow them closely. */
-            fun showsLife(live: LiveAnswer?, isWorking: Boolean): Boolean = origin != null || isWorking || hasPressStep || entry.isPendantPaused || entry.isTimedOutPress ||
+            fun showsLife(live: LiveAnswer?, isWorking: Boolean): Boolean = isLateReply || isWorking || hasPressStep || entry.isPendantPaused || entry.isTimedOutPress ||
                 !entry.answer.isNullOrBlank() || entry.phase == ThreadEntry.Phase.Failed || entry.phase == ThreadEntry.Phase.Stopped ||
                 live?.runs?.isNotEmpty() == true || live?.isCutOff == true || live?.faceID != null || entry.handed.any { it.standing != null } ||
                 entry.memoryReceipt?.isEmpty == false
@@ -79,13 +81,13 @@ class ThreadTimeline private constructor(val lines: List<Line>) {
         private val RequestThreadItem.isRow: Boolean
             get() = card?.let { it.group != YOUR_MOVE && it.group != ENDING && it.group != VOICE && !it.isBrokenSetup } ?: true
 
-        /** `entries` oldest first; `late` gives the replies that came later to an entry of Life's. */
-        fun of(entries: List<ThreadEntry>, late: Map<Int, List<ThreadEntry>>, cards: List<RequestThreadItem>, zone: ZoneId): ThreadTimeline {
-            val turns = (entries.map { Line.Turn(it, null, null) } +
-                entries.flatMap { origin -> origin.entry?.let { late[it] }.orEmpty().map { Line.Turn(it, origin, null) } })
+        /** `entries` oldest first; `late` the replies that came later, whether or not the ask each answers is among them. */
+        fun of(entries: List<ThreadEntry>, late: List<ThreadEntry>, cards: List<RequestThreadItem>, zone: ZoneId): ThreadTimeline {
+            val asks = entries.associateBy { it.entry }
+            val turns = (entries.map { Line.Turn(it, null, null) } + late.map { Line.Turn(it, asks[it.follows], null) })
                 .sortedBy { it.entry.at }.toMutableList()
             for (index in 1 until turns.size) {
-                if (turns[index].origin != null || turns[index - 1].origin != null) continue
+                if (turns[index].isLateReply || turns[index - 1].isLateReply) continue
                 val asked = turns[index].entry.answersQuestionsOf ?: continue
                 val above = turns[index - 1]
                 val isAnsweredAbove = above.entry.entry == asked ||

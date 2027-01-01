@@ -19,7 +19,7 @@ private func said(
 }
 
 private func timeline(_ entries: [ThreadEntry], _ requests: [RequestThreadItem] = []) -> ThreadTimeline {
-    ThreadTimeline(entries: entries, lateReplies: { _ in [] }, calendar: .current, requests: requests)
+    ThreadTimeline(entries: entries, lateReplies: [], calendar: .current, requests: requests)
 }
 
 @Test func unreadStartsAtTheOldestWordsLifeSaidSinceHeRead() throws {

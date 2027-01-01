@@ -571,7 +571,7 @@ final class LifeStore {
     /// Shows one exchange where it stands in the thread, reading the page that ends on it when this phone doesn't hold it.
     func openTurn(_ entry: Int, askedAt: Date?) async {
         thread.focusExchange(entryId: entry)
-        guard let askedAt, !thread.entries.contains(where: { $0.entry == entry }) else { return }
+        guard let askedAt, thread.entry(number: entry) == nil else { return }
         let resetEpoch = hiddenResetEpoch
         do {
             let page = try await api.readLifeConversation(

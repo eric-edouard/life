@@ -109,7 +109,7 @@ private func tempCache() -> (cache: ReadCache, directory: URL) {
 
     let rows = cards.threadRows { _ in false }
     let beforeTimeline = ThreadTimeline(
-        entries: [unrelated, explicit], lateReplies: { _ in [] }, calendar: calendar, requests: rows,
+        entries: [unrelated, explicit], lateReplies: [], calendar: calendar, requests: rows,
         dismissedIndependent: cards.dismissedIndependentRefs(among: rows))
     let originalIndLine = try #require(beforeTimeline.lines.first { $0.id == "ask dec_ind" })
     let originalTurnID = originalIndLine.turnID
@@ -121,7 +121,7 @@ private func tempCache() -> (cache: ReadCache, directory: URL) {
 
     let dismissed = cards.dismissedIndependentRefs(among: rows)
     let afterTimeline = ThreadTimeline(
-        entries: [unrelated, explicit], lateReplies: { _ in [] }, calendar: calendar, requests: rows,
+        entries: [unrelated, explicit], lateReplies: [], calendar: calendar, requests: rows,
         dismissedIndependent: dismissed)
     #expect(!afterTimeline.lines.contains { $0.id == "ask dec_ind" })
     #expect(afterTimeline.lines.contains { $0.id == "ask dec_att" })
@@ -136,7 +136,7 @@ private func tempCache() -> (cache: ReadCache, directory: URL) {
     // Undo restores the independent appearance with the exact same scroll identity (`turnID`).
     #expect(cards.undoDismissIndependentAppearance("dec_ind", pairing: pairing))
     let undoneTimeline = ThreadTimeline(
-        entries: [unrelated, explicit], lateReplies: { _ in [] }, calendar: calendar, requests: rows,
+        entries: [unrelated, explicit], lateReplies: [], calendar: calendar, requests: rows,
         dismissedIndependent: cards.dismissedIndependentRefs(among: rows))
     let restoredLine = try #require(undoneTimeline.lines.first { $0.id == "ask dec_ind" })
     #expect(restoredLine.turnID == originalTurnID)
@@ -169,7 +169,7 @@ private func tempCache() -> (cache: ReadCache, directory: URL) {
     let turnEntry = ThreadEntry(
         id: UUID(), at: Date(timeIntervalSince1970: 1_766_500_100), words: "Hello", key: "", phase: .answered)
     let withTurn = ThreadTimeline(
-        entries: [turnEntry], lateReplies: { _ in [] }, calendar: calendar, requests: rows,
+        entries: [turnEntry], lateReplies: [], calendar: calendar, requests: rows,
         dismissedIndependent: cards.dismissedIndependentRefs(among: rows))
     #expect(withTurn.firstDrawn(from: askTurnID, count: 8, isDrawn: { $0 == turnEntry.id }) == 0)
 

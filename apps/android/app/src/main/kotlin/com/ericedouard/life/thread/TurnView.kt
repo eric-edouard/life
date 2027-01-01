@@ -142,7 +142,7 @@ internal fun Turn(
         } else if (line.hasPressLine) {
             PressLine()
         }
-        if (line.origin != null) LateReply(line.origin, entry, app, isNewest, timeline, timelineIndex)
+        if (line.isLateReply) LateReply(line.origin, entry, app, isNewest, timeline, timelineIndex)
         else if (line.showsLife(app.thread.live[entry.id], app.thread.working?.id == entry.id || app.thread.isStopping(entry.id))) {
             Answer(
                 entry, app, isLatest, isNewest, timeline, timelineIndex, suppressesWorking, line.hasPressStep,
@@ -322,17 +322,17 @@ private fun Caption(icon: Int, words: String) = Row(horizontalArrangement = Arra
     BasicText(words, style = small(muted))
 }
 
-/** An agent's late reply: his ask as a quiet line, which takes him back to it, then the reply. */
+/** An agent's late reply: his ask as a quiet line, which takes him back to it, while this phone holds it, then the reply. */
 @Composable
 private fun LateReply(
-    origin: ThreadEntry,
+    origin: ThreadEntry?,
     late: ThreadEntry,
     app: App,
     isNewest: Boolean,
     timeline: ThreadTimeline?,
     timelineIndex: Int,
 ) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-    if (origin.isAsked) {
+    if (origin?.isAsked == true) {
         BasicText(
             origin.words.ifEmpty { origin.files.joinToString { it.name } },
             Modifier.fillMaxWidth().clip(RoundedCornerShape(Brand.control))

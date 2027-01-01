@@ -1065,13 +1065,13 @@ public final class LifeThread {
     }
 
     /// Adopts older paginated entries while keeping `.bottom` anchored on size changes so prepending above never moves
-    /// the visible viewport. Returns the count of newly added primary entries.
+    /// the visible viewport. Returns the count of newly added entries.
     private func adoptEarlier(_ page: [ThreadWireEntry]) -> Int {
         restoreIfNeeded()
         let read = page.filter { !deletedIDs.contains($0.id) }
         contiguousHistoryIDs.formUnion(read.map(\.id))
         let existingIDs = Set(wire.map(\.id))
-        let newPrimaryCount = read.filter { $0.follows == nil && !existingIDs.contains($0.id) }.count
+        let newCount = read.filter { !existingIDs.contains($0.id) }.count
         guard !read.isEmpty else { return 0 }
         let numbers = Set(read.map(\.id))
         var receipts: [String: MemoryReceipt] = [:]
@@ -1082,7 +1082,7 @@ public final class LifeThread {
             return item
         }
         wire = newestRings(wire.filter { !numbers.contains($0.id) } + refreshed).sorted { $0.at < $1.at }
-        return newPrimaryCount
+        return newCount
     }
 
     private(set) var threadRevision: UInt64 = 0
@@ -1090,7 +1090,7 @@ public final class LifeThread {
     @ObservationIgnored var timelineCache: (Calendar, Set<UUID>, [RequestThreadItem], ThreadTimeline)?
     @ObservationIgnored private var timelineCacheDismissed: Set<String> = []
     @ObservationIgnored private var timelineCacheReplaced: Set<String> = []
-    @ObservationIgnored private var lateCache: [Int: [ThreadEntry]]?
+    @ObservationIgnored private var lateCache: [ThreadEntry]?
     @ObservationIgnored private var answerParts: [UUID: (String, [AnswerPart])] = [:]
     @ObservationIgnored private var historyFileIDs: Set<String>?
     @ObservationIgnored private var shownFilesCache: Set<String>?
@@ -1115,7 +1115,7 @@ public final class LifeThread {
         }
         let visibleEntries = hiddenIDs.isEmpty ? entries : entries.filter { !hiddenIDs.contains($0.id) }
         let timeline = ThreadTimeline(
-            entries: visibleEntries, lateReplies: lateReplies(to:), calendar: calendar,
+            entries: visibleEntries, lateReplies: lateReplies, calendar: calendar,
             requests: requests, pendingSpokenWakeID: heyLifeBubble?.id,
             dismissedIndependent: dismissedIndependent, replacedHere: replacedHere)
         timelineCache = (calendar, hiddenIDs, requests, timeline)
@@ -1162,17 +1162,22 @@ public final class LifeThread {
 
     /// The turn `id` of the thread as drawn: his ask, or an agent's late reply.
     public func entry(id: UUID) -> ThreadEntry? {
-        entries.first { $0.id == id } ?? entries.lazy.compactMap(\.entry).flatMap(lateReplies).first { $0.id == id }
+        entries.first { $0.id == id } ?? lateReplies.first { $0.id == id }
     }
 
-    /// The late replies of an agent to his ask `entry` (Life's number), oldest first.
-    public func lateReplies(to entry: Int) -> [ThreadEntry] {
-        if lateCache == nil {
-            lateCache = wire.reduce(into: [:]) { cache, item in
-                if let follows = item.follows { cache[follows, default: []].append(self.entry(of: item)) }
-            }
-        }
-        return lateCache?[entry] ?? []
+    /// The same by Life's number.
+    public func entry(number: Int) -> ThreadEntry? {
+        entries.first { $0.entry == number } ?? lateReplies.first { $0.entry == number }
+    }
+
+    /// Agents' late replies, oldest first, whether or not the ask each answers is loaded; one to an ask he deleted goes
+    /// with it.
+    public var lateReplies: [ThreadEntry] {
+        _ = threadRevision
+        if let lateCache { return lateCache }
+        let replies = wire.filter { $0.follows.map { !deletedIDs.contains($0) } ?? false }.map(entry(of:))
+        lateCache = replies
+        return replies
     }
 
     private func forgetDeleted() {
@@ -1779,7 +1784,7 @@ public final class LifeThread {
 
     private func revealEntry(_ id: Int?, calendar _: Calendar, fallbackLatest: Bool = false) -> Bool {
         let found: ThreadEntry? =
-            id.flatMap { target in entries.first { $0.entry == target } ?? movedRow(of: target) }
+            id.flatMap { entry(number: $0) ?? movedRow(of: $0) }
             ?? (fallbackLatest ? entries.last : nil)
         guard let found else { return false }
         scroll.go(.entry(found.id))

@@ -333,7 +333,7 @@ private let paired = PairedLife(origin: lifeA, clientID: "one", generation: 1)
     thread.adopt(try answer(52, []))
     thread.adopt(try ring(53, 1, id: "rem_c3"))
     let entries = thread.entries.sorted { ($0.entry ?? 0) < ($1.entry ?? 0) }
-    let timeline = ThreadTimeline(entries: entries, lateReplies: { _ in [] }, calendar: gmt())
+    let timeline = ThreadTimeline(entries: entries, lateReplies: [], calendar: gmt())
     let turns = timeline.lines.compactMap { line -> ThreadTimeline.Turn? in
         if case .turn(let turn, _, _, _) = line { turn } else { nil }
     }

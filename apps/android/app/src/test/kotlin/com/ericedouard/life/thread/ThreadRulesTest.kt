@@ -28,20 +28,20 @@ class ThreadRulesTest {
                 // Already the 2nd there, though the 1st in the phone's zone.
                 turn(3, "2026-03-01T21:00:00Z", zone = "Asia/Bangkok"), turn(4, "2026-03-02T09:00:00Z", zone = "not a zone"),
             ),
-            emptyMap(), listOf(RequestThreadItem("dec_a", Instant.parse("2026-03-04T08:00:00Z"))), ZoneOffset.UTC,
+            emptyList(), listOf(RequestThreadItem("dec_a", Instant.parse("2026-03-04T08:00:00Z"))), ZoneOffset.UTC,
         ).lines
         assertEquals(listOf(1, null, 2, null, 4).map { it?.let { day -> LocalDate.of(2026, 3, day) } }, lines.map { it.day })
         assertEquals(listOf("row-1", "row-2", "row-3", "row-4", "ask-dec_a"), lines.map { it.key })
     }
 
     @Test fun aLateReplyStandsWhereItCameAndEachAnswerUnderItsOwnMessage() {
-        val late = turn(9, "2026-03-01T12:00:00Z", words = "")
+        val late = turn(9, "2026-03-01T12:00:00Z", words = "").copy(follows = 4)
         val timeline = ThreadTimeline.of(
             listOf(
                 turn(4, "2026-03-01T10:00:00Z", handed = listOf(Handed("research"))), turn(5, "2026-03-01T10:01:00Z", reply = 4, handed = listOf(Handed("reply"))),
                 turn(6, "2026-03-01T13:00:00Z", words = ""), turn(7, "2026-03-01T14:00:00Z", reply = 3),
             ),
-            mapOf(4 to listOf(late)), emptyList(), ZoneOffset.UTC,
+            listOf(late), emptyList(), ZoneOffset.UTC,
         )
         val turns = timeline.lines.map { it as Line.Turn }
         assertEquals(listOf(4, 5, 9, 6, 7), turns.map { it.entry.entry })

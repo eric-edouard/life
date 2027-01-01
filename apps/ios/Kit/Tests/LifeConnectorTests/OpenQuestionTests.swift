@@ -337,7 +337,7 @@ private let screen = MainSessionScreen(tab: "thread")
         thread.timeline(calendar: .current, hiding: []).lines.map(\.isUnderItsQuestions) == [false, true, true, false])
     // The pin stays on the questions while he answers them, also while he speaks to Life.
     let spoken = ThreadTimeline(
-        entries: Array(thread.entries.dropLast()), lateReplies: { _ in [] }, calendar: .current,
+        entries: Array(thread.entries.dropLast()), lateReplies: [], calendar: .current,
         pendingSpokenWakeID: UUID())
     #expect(spoken.lastRead == 0)
 }

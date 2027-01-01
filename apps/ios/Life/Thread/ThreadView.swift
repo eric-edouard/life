@@ -268,8 +268,8 @@ struct ThreadView: View, Equatable {
     ) -> some View {
         let entry = turn.entry
         let actions = blockActions(of: turn, at: index, in: timeline, isLatest: isLatest)
-        let isPress = entry.pressId != nil && turn.origin == nil
-        let isPausedPress = entry.isPendantPaused == true && turn.origin == nil
+        let isPress = entry.pressId != nil && !turn.isLateReply
+        let isPausedPress = entry.isPendantPaused == true && !turn.isLateReply
         let showsPendingPausedSentence =
             isPausedPress && entry.answer == nil && entry.phase != .failed && entry.phase != .stopped
         return VStack(alignment: .leading, spacing: catalog.number("thread.speakerGap")) {
@@ -308,9 +308,9 @@ struct ThreadView: View, Equatable {
             }
             if !turn.rings.isEmpty {
                 RingsTogether(rings: turn.rings, thread: thread)
-            } else if let origin = turn.origin {
-                LateReplyView(late: entry, origin: origin, actions: actions) {
-                    thread.scroll.go(.entry(origin.id))
+            } else if turn.isLateReply {
+                LateReplyView(late: entry, origin: turn.origin, actions: actions) {
+                    thread.scroll.go(.entry($0))
                 }
             } else if hasResponse, !showsPendingPausedSentence {
                 // A late report on another task must not hide Continue on his last ask.
@@ -362,18 +362,13 @@ struct ThreadView: View, Equatable {
     private var visualMeasure: VisualMeasure {
         // The task only needs a count. Materialize the answers and their rich blocks after
         // the column settles, not for each layout of the composer.
-        let count = thread.entries.reduce(into: 0) { count, entry in
-            if entry.answer != nil { count += 1 }
-            if let number = entry.entry {
-                for reply in thread.lateReplies(to: number) where reply.answer != nil { count += 1 }
-            }
-        }
+        let count = (thread.entries + thread.lateReplies).count { $0.answer != nil }
         return VisualMeasure(
             answers: count, width: columnWidth, textSize: dynamicTypeSize, isActive: scenePhase == .active)
     }
 
     private var answeredEntries: [ThreadEntry] {
-        thread.entries.flatMap { [$0] + ($0.entry.map(thread.lateReplies(to:)) ?? []) }.filter { $0.answer != nil }
+        (thread.entries + thread.lateReplies).filter { $0.answer != nil }.sorted { $0.at < $1.at }
     }
 
     /// Every loaded answer's visuals, newest first: the ones he scrolls to next.
@@ -389,7 +384,7 @@ struct ThreadView: View, Equatable {
     private func lineHasVisibleResponse(_ line: ThreadTimeline.Line, at index: Int, in timeline: ThreadTimeline) -> Bool
     {
         guard case .turn(let turn, _, _, _) = line else { return true }
-        if turn.origin != nil { return true }
+        if turn.isLateReply { return true }
         return hasVisibleResponse(
             turn.entry, suppressesWorkingLine: suppressesWorkingLine(for: turn, at: index, in: timeline))
     }
@@ -1596,17 +1591,22 @@ private struct VoiceExchangeLine: View {
 /// An agent's late reply: his ask as a quiet line (it takes him back to it), then the reply.
 private struct LateReplyView: View {
     let late: ThreadEntry
-    let origin: ThreadEntry
+    /// The ask it answers; nil when it is older than what this phone holds.
+    let origin: ThreadEntry?
     let actions: BlockActions
-    let goBack: () -> Void
+    let goBack: (UUID) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            Button(action: goBack) {
-                Text(origin.words).font(.threadSecondary).foregroundStyle(Palette.muted).lineLimit(2)
-                    .multilineTextAlignment(.leading)
+            if let origin {
+                Button {
+                    goBack(origin.id)
+                } label: {
+                    Text(origin.words).font(.threadSecondary).foregroundStyle(Palette.muted).lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
             if let text = late.answer {
                 let parts = AnswerPart.parts(of: text)
                 AnswerWithActions(entry: late, parts: parts) {

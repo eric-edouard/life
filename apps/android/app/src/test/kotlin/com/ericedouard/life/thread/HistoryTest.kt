@@ -3,6 +3,7 @@ package com.ericedouard.life.thread
 import com.ericedouard.life.thread.ThreadEntry.Phase
 import com.ericedouard.life.thread.ThreadKit.Companion.asked
 import com.ericedouard.life.thread.ThreadKit.Companion.at
+import com.ericedouard.life.thread.ThreadKit.Companion.entry
 import com.ericedouard.life.thread.ThreadKit.Companion.pageOf
 import com.ericedouard.life.thread.ThreadKit.Companion.until
 import kotlinx.coroutines.launch
@@ -48,6 +49,36 @@ class HistoryTest {
         assertEquals(listOf(30, 49, 50, 51), thread.numbers)
         assertFalse(thread.hasEarlier)
         assertEquals(listOf(null, "c1#50", null, "d9#", "d8#", "d7#"), asked)
+    }
+
+    /** Regression late-reply-without-its-ask: an agent's daily report answers an ask days older than the newest page, and was
+     * left out of the thread with no error. Its notification opens the row drawn. */
+    @Test fun aLateReplyIsDrawnWhenItsAskIsNotLoaded() = kit.run { thread ->
+        fun report(id: Int, answer: String) = entry(id, more = """"follows":5,"answer":"$answer"""")
+        var newest = pageOf(asked(90, "Hello", "Hi."), report(91, "Report 2"), more = """"earlier":"p1"""")
+        kit.page = { read ->
+            when (read.cursor()) {
+                null -> newest
+                // A page of late replies alone is something to draw: paging stops on it.
+                "p1#" -> pageOf(report(40, "Report 1"), more = """"earlier":"p2"""")
+                else -> pageOf(asked(5, "Report daily", "I will."))
+            }
+        }
+        val turns = { thread.timeline.lines.filterIsInstance<ThreadTimeline.Line.Turn>() }
+        thread.refresh()
+        assertEquals(listOf("Hi.", "Report 2"), turns().map { it.entry.answer })
+        assertEquals(EntryLoadState.Found(turns().last().key), threadEntryLoadState(EntryToShow(91, thread.pagesRead), thread.timeline.lines, thread.pagesRead))
+        thread.loadEarlier()
+        assertEquals(listOf("Report 1", "Hi.", "Report 2"), turns().map { it.entry.answer })
+        assertTrue(thread.hasEarlier)
+        thread.loadEarlier()
+        assertEquals(listOf("I will.", "Report 1", "Hi.", "Report 2"), turns().map { it.entry.answer })
+        assertEquals(5, turns().last().origin?.entry)
+        assertFalse(turns().last().hasQuestion)
+        // Deleting the ask takes its replies along.
+        newest = pageOf(asked(90, "Hello", "Hi."), report(91, "Report 2"), more = """"deleted":[{"id":5}]""")
+        thread.refresh()
+        assertEquals(listOf("Hi."), turns().map { it.entry.answer })
     }
 
     @Test fun tenQuietPagesStopThePullAndTheNextGoesOn() = kit.run { thread ->

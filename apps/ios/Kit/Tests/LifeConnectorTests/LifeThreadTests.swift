@@ -1220,7 +1220,7 @@ func wireEntry(
     #expect(filtered.latest == firstID)
 
     // Replace the cached value with an empty sentinel for the same key to prove an identical call hits the cache.
-    let sentinel = ThreadTimeline(entries: [], lateReplies: { _ in [] }, calendar: calendar)
+    let sentinel = ThreadTimeline(entries: [], lateReplies: [], calendar: calendar)
     thread.timelineCache = (calendar, hidden, [], sentinel)
     let cached = thread.timeline(calendar: calendar, hiding: hidden)
     #expect(cached.lines.isEmpty && cached.latest == nil)

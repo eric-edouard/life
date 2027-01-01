@@ -389,7 +389,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             if (it.entry.phase == ThreadEntry.Phase.Waiting) ThreadAnswerRoom.WAITING_ROOM_DP else 0f
     } ?: 0f
     val sentEndInsetPx = with(density) { ((ThreadAnswerRoom.SENT_END_INSET_DP + extraRoom) * density.fontScale.coerceAtLeast(1f)).dp.roundToPx() }
-    val lastAsk = remember(lines) { lines.lastOrNull { it is Line.Turn && it.origin == null }?.key }
+    val lastAsk = remember(lines) { lines.lastOrNull { it is Line.Turn && !it.isLateReply }?.key }
     val newest = remember(lines) { lines.lastOrNull { it is Line.Turn }?.key }
     val activeVoicePairingId by app.store.voicePairingIdFlow.collectAsStateWithLifecycle()
     val voiceScope = rememberCoroutineScope()
