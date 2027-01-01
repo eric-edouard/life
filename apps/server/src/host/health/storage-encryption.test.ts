@@ -99,7 +99,11 @@ test("approval precedes encryption and temporary reasons disappear", () => {
     failed: true,
   });
   expect(storageFailureOf(failure, 100)).toEqual({});
-  expect(storageFailureOf({ ...failure, why: "busy" }, 0)).toEqual({});
+  // Another program held the folder after he approved: Life stopped and came back, so the sheet says it.
+  expect(storageFailureOf({ ...failure, why: "busy" }, 0)).toEqual({
+    reason: "busy",
+    failed: true,
+  });
   expect(storageFailureOf({ ...failure, why: "approval" }, 0)).toEqual({
     reason: "approval",
     failed: true,

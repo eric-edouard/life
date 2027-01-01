@@ -94,7 +94,7 @@ export function storageFailureOf(
   failure: Failure | undefined,
   available: number
 ) {
-  if (!failure || failure.why === "busy") return {};
+  if (!failure) return {};
   if (failure.why === "space") {
     const missingBytes = (failure.requiredBytes ?? 0) - available;
     return missingBytes > 0

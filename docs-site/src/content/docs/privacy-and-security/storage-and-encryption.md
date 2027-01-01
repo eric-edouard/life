@@ -29,15 +29,15 @@ The files are in `~/Library/Application Support/Life` on a Mac, and `%LOCALAPPDA
 | Copies of messages, voice recordings, transcripts and voiceprints | When folder encryption is on |
 | Words on screen, if you turn that on | When folder encryption is on |
 | Imported ChatGPT and Claude conversations | When folder encryption is on |
-| Keys, sign-ins and passwords for services | When folder encryption is on. Otherwise no, readable only by your user |
+| Keys, sign-ins and passwords for services | When folder encryption is on. Otherwise no (on a Mac, readable only by your user) |
 | Saved copies in **Codes and passwords** | Yes, with your separate Vault recovery key; the computer holds only ciphertext, record IDs, sizes and deleted IDs |
 | Backups | Yes |
 
 ### Turn on encryption on a Mac
 
-Life asks once, and the switch stays in **Settings → Computer → Encryption**. It needs macOS 26 or later, and free space for a second copy of Life's folder plus 10 GiB.
+Life asks once, and the switch stays in **Settings → Computer → Encryption**. It needs macOS 26 or later, a backup verified on this Mac in the last 48 hours (voice backups too when recordings exist), a saved recovery key, and free space for a second copy of Life's folder plus 10 GiB.
 
-1. Tap **Encrypt** on your paired phone and approve with your computer's password.
+1. Tap **Encrypt Life’s files** on your paired phone and approve with your computer's password.
 2. Life stops, copies its folder to an encrypted volume and compares every file. If anything differs or another program is using the folder, Life returns to the original and says so.
 3. Life comes back by itself. Later restarts ask for nothing new: the volume's key is in the Mac's login Keychain.
 4. The readable original stays until you tap **Delete original**. The button appears after a later restart and new verified backups.
