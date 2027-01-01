@@ -299,6 +299,13 @@ const fakeBridgeResponse = (
   if (path === "login/step/WA1/phone-input/user_input") {
     return jsonReply(isTwoFactor ? TWO_FACTOR_JSON : PAIR_CODE_JSON);
   }
+  if (path === "login/step/PASSKEY/phone-input/user_input") {
+    return Response.json({
+      login_id: "PASSKEY",
+      step_id: "passkey",
+      type: "webauthn",
+    });
+  }
   // A failed link, by what the login is named: the bridge's code, and words that name an account.
   const failed = /^login\/step\/FAIL-(\d+)-(\w+)\//u.exec(path);
   if (failed) {
@@ -1074,6 +1081,29 @@ describe("phone bridge reconnect: why a link failed", () => {
       const words = await loggedFor("FAIL-500-for33600000000");
       expect(words.map((e) => [e.step, e.error])).toEqual([
         ["bridge.link", "No code from the bridge"],
+      ]);
+    });
+  });
+
+  test("a step Life doesn't know is said and logged, never handed on", async (): Promise<void> => {
+    await withFakeBridge(async (): Promise<void> => {
+      const before = (await linkErrors()).length;
+      await expect(
+        reconnectMessagingNetwork(
+          {
+            answers: { phone: "+33600000000" },
+            loginId: "PASSKEY",
+            network: "whatsapp",
+            stepId: "phone-input",
+            type: "user_input",
+          },
+          PHONE
+        )
+      ).rejects.toThrow(
+        "WhatsApp asked for a step this version of Life can't do yet."
+      );
+      expect((await linkErrors()).slice(before).map((e) => e.step)).toEqual([
+        "bridge.link.unknown-step",
       ]);
     });
   });

@@ -323,6 +323,14 @@ const logLinkFailure = (error: unknown, n: Network, isCodeTaken: boolean) => {
   });
 };
 
+/** The steps Life can show. A bridge may ask for another, such as a passkey, which no app of Life's can draw. */
+const KNOWN_STEPS = new Set<string>([
+  "complete",
+  "cookies",
+  "display_and_wait",
+  "user_input",
+] satisfies LoginStep["type"][]);
+
 /** The bridge's next step; once it is `complete`, the network linked (`afterLinked`), whether or not he is still here. */
 const linkedOf = (
   n: Network,
@@ -331,6 +339,17 @@ const linkedOf = (
 ) =>
   step.then(
     (s) => {
+      if (!KNOWN_STEPS.has(s.type)) {
+        log("run.error", {
+          bridge: n.ref,
+          error: "The bridge asked for a kind of step Life doesn't know",
+          network: n.name,
+          step: "bridge.link.unknown-step",
+        });
+        throw notDone(
+          `${n.label} asked for a step this version of Life can't do yet.`
+        );
+      }
       if (s.type === "complete") {
         afterLinked(n);
       }
