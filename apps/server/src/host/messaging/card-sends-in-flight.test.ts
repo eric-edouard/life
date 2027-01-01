@@ -627,9 +627,16 @@ describe("draft-send-in-place on the wire", () => {
   });
 
   // Regression case `own-message-over-draft`: his phone's E2E flow MS23 replays it.
-  it("own-message-over-draft-wire: his own message went, and the draft it took the place of is on no page", async () => {
+  it.each([
+    { hasHistory: false, name: "own_message" },
+    { hasHistory: true, name: "draft_full_own_message" },
+  ])("own-message-over-draft-wire: his own message went, and the draft it took the place of is on no page ($name)", async ({
+    hasHistory,
+    name,
+  }) => {
     const { chatsNow, lands, pageNow, state } = pageFixture({
       bubbles: [HIS_OWN],
+      hasHistory,
     });
     lands(1);
     const typed = cardOf({
@@ -653,8 +660,10 @@ describe("draft-send-in-place on the wire", () => {
       sentByCard: TYPED,
       text: HIS_OWN,
     });
-    expectWire("read_messaging_chat_page_own_message", page);
-    expectWire("read_chat_list_own_message", await chatsNow());
+    expectWire(`read_messaging_chat_page_${name}`, page);
+    if (!hasHistory) {
+      expectWire("read_chat_list_own_message", await chatsNow());
+    }
   });
 
   // The chat was quiet for more than an hour before it: its first message opens a date line.

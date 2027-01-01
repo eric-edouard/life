@@ -318,6 +318,7 @@ struct ThreadRequestView: View {
             contentView(perItemDismiss: perItemDismiss)
         }
         .settlesInPlace(liveAsk.state)
+        .stands(as: "request: \(ask.ref)")
         .id(liveAsk.ref)
     }
 

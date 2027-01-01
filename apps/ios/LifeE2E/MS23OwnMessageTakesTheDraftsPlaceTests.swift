@@ -104,6 +104,53 @@ import XCTest
         shot("5 its card, sent")
     }
 
+    private static let draftWords = ["bubble: Perfect", "bubble: I'll bring", "bubble: Table is at"]
+
+    /// "No layout shifts" (the owner, 1 Jan 2027): in a chat longer than the screen, from his tap to his message sent.
+    internal func testNothingMovesInALongChat() throws {
+        launch("MS26", clock: "2026-12-09T12:00:00Z")
+        tap(AID.messagingTab)
+        tap(AID.chatRow)
+        poll("the draft, with its Send") { self.draftSend.exists && self.draftSend.isHittable }
+        composer.tap()
+        app.typeText(Self.own)
+        appears(faded, "the draft's row says his own removes it")
+        Thread.sleep(forTimeInterval: 1.5)
+        try nothingMoves(during: 7, mayGo: Self.draftWords + ["answer: "]) {
+            app.buttons.matching(NSPredicate(format: "label == 'Send' AND NOT identifier BEGINSWITH 'ask.answer.'"))
+                .firstMatch.tap()
+        }
+        XCTAssertTrue(app.staticTexts["Sent"].firstMatch.exists, "his message, sent")
+        shot("sent")
+    }
+
+    /// The same while he looks at Life's thread, then at the card, as his message goes and the card settles.
+    internal func testNothingMovesInLifesThread() throws {
+        sendsHisOwn("MS23Slow")
+        goBack("the chat")
+        tap(AID.lifeTab)
+        appears(faded, "its row in the thread")
+        Thread.sleep(forTimeInterval: 1.5)
+        shot("sending")
+        try nothingMoves(during: 6) { letSlowAnswersLand() }
+        appears(text("You answered Ben"), "it says he answered")
+        shot("settled")
+    }
+
+    internal func testNothingMovesOnItsCard() throws {
+        sendsHisOwn("MS23Slow")
+        goBack("the chat")
+        tap(AID.lifeTab)
+        appears(faded, "its row in the thread")
+        row.tap()
+        appears(text("Your message takes its place"), "the card's row says so")
+        Thread.sleep(forTimeInterval: 1.5)
+        shot("sending")
+        try nothingMoves(during: 6, mayGo: Self.draftWords) { letSlowAnswersLand() }
+        appears(text("You answered Ben"), "it says he answered")
+        shot("settled")
+    }
+
     /// The screen as it is now, kept with the run.
     private func shot(_ name: String) {
         let shot = XCTAttachment(screenshot: app.screenshot())
