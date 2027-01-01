@@ -137,6 +137,7 @@ const Targets = z.object({
 });
 /** An element: a frame's own, or the one at a point. */
 const PageNode = z.object({ backendNodeId: z.number() });
+const Hit = PageNode.extend({ frameId: z.string() });
 const Resolved = z.object({ object: z.object({ objectId: z.string() }) });
 const Called = z.object({
   result: z.object({
@@ -201,7 +202,10 @@ const BOX_OF_FRAME = `function (field) {
     return { box: { height: bottom - top, width: right - left, x: left, y: top }, isWhole };
   };
   if (!at().isWhole) this.scrollIntoView({ behavior: "instant", block: "center", inline: "center" });
-  return at().box;
+  // Whole points alone: Chrome may give the site a press on a part of one.
+  const { x, y, width, height } = at().box;
+  const left = Math.ceil(x), top = Math.ceil(y);
+  return { height: Math.floor(y + height) - top, width: Math.floor(x + width) - left, x: left, y: top };
 }`;
 
 const nodesOf = (node: FrameNode): FrameNode[] => [
@@ -372,12 +376,20 @@ const pressCaptcha = async (
     y: Math.floor(box.y + y + view.pageY),
   };
   try {
-    const [owner, hit] = await Promise.all([
+    const [owner, hit, tree] = await Promise.all([
       send("DOM.getFrameOwner", { frameId: id }, session),
       send("DOM.getNodeForLocation", spot, session),
+      send("Page.getFrameTree", {}, session),
     ]);
+    // Run apart, the CAPTCHA is its frame's element. On a page of its company's own address, Chrome looks inside it.
+    const captcha = nodesOf(FrameTree.parse(tree).frameTree).find(
+      ({ frame }) => frame.id === id
+    );
+    const inside = captcha === undefined ? [] : nodesOf(captcha);
+    const { backendNodeId, frameId } = Hit.parse(hit);
     if (
-      PageNode.parse(hit).backendNodeId !== PageNode.parse(owner).backendNodeId
+      backendNodeId !== PageNode.parse(owner).backendNodeId &&
+      !inside.some(({ frame }) => frame.id === frameId)
     ) {
       return;
     }

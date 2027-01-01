@@ -50,6 +50,13 @@ const provider = Bun.serve({
       got.push(await req.text());
       return html("");
     }
+    const { pathname, search } = new URL(req.url);
+    if (pathname === "/sorry" || search === "?nested") {
+      // A page of the company's own, which Chrome runs in one process with its CAPTCHA; or a frame of its CAPTCHA's.
+      return html(
+        `<title>Sorry</title><style>body{margin:0}</style><iframe src="/recaptcha/api2/anchor${pathname === "/sorry" ? search.replace("?with-", "?") : ""}" style="border:0;height:78px;width:304px"></iframe>`
+      );
+    }
     return html(
       `<style>body{margin:0;background:#cde}</style><button role="checkbox" aria-label="I am human" style="height:60px;width:280px"></button>
       <script>const tell = (body) => fetch("/recaptcha/api2/userverify", { method: "POST", body });
@@ -252,6 +259,23 @@ try {
     await lookAtHeldCaptcha(id, { generation, x: 20, y: 10 });
     await Bun.sleep(300);
     assert.deepEqual(got, ["press"], path);
+    await releaseCaptcha(id);
+  }
+  // On a page of the CAPTCHA company's own address, a press lands too, in a frame of its CAPTCHA's as well.
+  for (const query of ["", "?with-nested"]) {
+    got.length = 0;
+    await words({
+      id,
+      kind: "goto",
+      url: `https://www.google.com/sorry${query}`,
+    });
+    await Bun.sleep(1000);
+    await words({ id, kind: "captcha" });
+    const own = await lookAtHeldCaptcha(id, undefined);
+    assert.ok(typeof own === "object", JSON.stringify(own));
+    await lookAtHeldCaptcha(id, { generation: own.generation, x: 20, y: 20 });
+    await Bun.sleep(300);
+    assert.deepEqual(got, ["press"], `a page of its own address${query}`);
     await releaseCaptcha(id);
   }
   // The border and padding of its own frame are the site's: they are not in the picture.
