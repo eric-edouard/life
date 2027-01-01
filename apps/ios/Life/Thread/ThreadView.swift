@@ -31,6 +31,7 @@ struct ThreadView: View, Equatable {
         guard case .sent(let id) = thread.scroll.jump?.target else { return nil }
         return id
     }
+    @State private var sentLaunch = SentBubbleLaunch()
     @State private var answerRoom = AnswerRoomViewport()
     @ScaledMetric(relativeTo: .body) private var sentEndInset = Metrics.sentEndInset
     /// The thread's height with what lies under its bars, which the composer's size never changes.
@@ -292,7 +293,8 @@ struct ThreadView: View, Equatable {
                             ? { Task { await thread.stop(entry.id) } } : nil,
                         dropWaiting: { withAnimation(Motion.standard) { thread.drop(waiting: entry.id) } }
                     ) { thread.askAgain(entry.id, screen: cards.threadScreen()) }
-                    .modifier(SentBubbleArrival(isNew: isNew))
+                    .stands(as: "his words: \(questionWords)")
+                    .modifier(SentBubbleArrival(turn: turn.id, isNew: isNew, launch: sentLaunch))
                     if isLastOwnerBubble {
                         SentBubbleEndAnchor(
                             hasReplyHeader: entry.about != nil, hasPressLine: isPress,
@@ -737,8 +739,10 @@ struct ThreadView: View, Equatable {
         // rendering, or keyboard focus while scrolled up never jumps; keyboard resize uses `isAnchoringViewportShrink`
         // so `.defaultScrollAnchor(.bottom)` runs during the animation, and composer growth is followed in
         // `onScrollGeometryChange`.
+        // A message being sent is no size change to follow: `scrollToSentBottom` takes him there.
         .defaultScrollAnchor(
-            (scrollState.anchorsBottomOnSizeChanges || isAnchoringViewportShrink) ? .bottom : .top,
+            sentBubbleID == nil && (scrollState.anchorsBottomOnSizeChanges || isAnchoringViewportShrink)
+                ? .bottom : .top,
             for: .sizeChanges
         )
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
@@ -752,6 +756,10 @@ struct ThreadView: View, Equatable {
             if isAnchoringViewportShrink {
                 place.scrollToBottom(animated: true)
                 isAnchoringViewportShrink = false
+            } else if place.phase == .idle, let scroll = place.scroll {
+                // Until something places it, SwiftUI holds the thread to the bottom it opened on, whatever the anchor
+                // says: what he sends next would be at its end in one frame. Placed where it is, it scrolls there.
+                position.scrollTo(y: scroll.contentOffset.y + scroll.adjustedContentInset.top)
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
@@ -930,10 +938,10 @@ struct ThreadView: View, Equatable {
             switch jump.target {
             case .bottom, .firstMessage:
                 scrollToBottom(animated: place.viewportHeight > 0, token: jump.token)
-            case .sent:
+            case .sent(let id):
                 if place.viewportHeight > 0 { answerRoom.height = place.viewportHeight }
                 door?.interviewAsks = 0
-                scrollToSentBottom(token: jump.token)
+                scrollToSentBottom(id, token: jump.token)
             case .entry(let entry), .unread(let entry):
                 let id = timeline.turnID(of: entry)
                 if let target = lines[..<first].firstIndex(where: { $0.turnID == id }) {
@@ -1032,7 +1040,7 @@ struct ThreadView: View, Equatable {
         thread.hasRead(through: at)
     }
 
-    private func scrollToSentBottom(token: UUID) {
+    private func scrollToSentBottom(_ id: UUID, token: UUID) {
         Task { @MainActor in
             await Task.yield()
             guard thread.scroll.jump?.token == token else { return }
@@ -1043,6 +1051,9 @@ struct ThreadView: View, Equatable {
                 let visible = max(
                     0, scroll.bounds.height - scroll.adjustedContentInset.top - scroll.adjustedContentInset.bottom)
                 let target = max(0, scroll.contentSize.height - visible)
+                // It comes to rest `sentEndInset` under the top: what the scroll does not travel, the bubble does.
+                let scrolled = target - (scroll.contentOffset.y + scroll.adjustedContentInset.top)
+                sentLaunch.go(id, from: visible - sentEndInset - scrolled)
                 Motion.animate(Motion.standard) { position.scrollTo(y: target) }
             } else {
                 Motion.animate(Motion.standard) { position.scrollTo(edge: .bottom) }
@@ -1088,30 +1099,38 @@ struct ThreadView: View, Equatable {
     }
 }
 
-/// Launches a freshly sent owner bubble straight up from the composer (`BubbleTravel`).
+/// The launch of the bubble he just sent: how far under its place the field is, known once the thread has made room for it.
+/// Only that bubble reads it, so a launch never redraws the thread.
+@Observable private final class SentBubbleLaunch {
+    private(set) var turn: UUID?
+    private(set) var distance: CGFloat = 0
+
+    func go(_ turn: UUID, from distance: CGFloat) {
+        (self.turn, self.distance) = (turn, max(Metrics.Spacing.xxl, distance))
+    }
+    func landed(_ turn: UUID) { if self.turn == turn { self.turn = nil } }
+}
+
+/// Launches a freshly sent owner bubble straight up from the composer (`BubbleTravel`), in sight all the way: unseen only
+/// until the thread has made room for it. One that is never launched (he scrolled, or sent another) is simply there.
 private struct SentBubbleArrival: ViewModifier {
+    let turn: UUID
     let isNew: Bool
+    let launch: SentBubbleLaunch
     @State private var isLanded = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        let shouldAnimate = isNew && !isLanded
+        let isLaunched = launch.turn == turn
+        let isThere = isLanded || !(isNew || isLaunched)
         content
-            .opacity(shouldAnimate ? 0 : 1)
-            .modifier(BubbleTravel(way: .fromField, isThere: !shouldAnimate || reduceMotion))
-            .onAppear {
-                landIfNeeded()
+            .opacity(isThere || (isLaunched && !reduceMotion) ? 1 : 0)
+            .modifier(BubbleTravel(way: .fromField, isThere: isThere || reduceMotion, distance: launch.distance))
+            .onChange(of: isLaunched, initial: true) {
+                guard isLaunched, !isLanded else { return }
+                withAnimation(reduceMotion ? Motion.standard : Motion.turn) { isLanded = true }
+                launch.landed(turn)
             }
-            .onChange(of: isNew) {
-                landIfNeeded()
-            }
-    }
-
-    private func landIfNeeded() {
-        guard isNew, !isLanded else { return }
-        Motion.animate(reduceMotion ? Motion.standard : Motion.turn) {
-            isLanded = true
-        }
     }
 }
 
