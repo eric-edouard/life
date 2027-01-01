@@ -6,15 +6,18 @@ code:
   - apps/server/src/core/secret.ts
   - apps/server/src/core/restic.ts
   - apps/server/src/host/backups/*.ts
+  - apps/server/src/host/platform/mac-storage.ts
   - apps/server/src/host/platform/storage-encryption-windows.ts
   - apps/server/src/host/health/storage-encryption-gate.ts
   - apps/server/src/host/http/code-save-routes.ts
+  - apps/mac/Sources/MacRecovery/Storage*.swift
+  - apps/ios/Life/Settings/Areas/EncryptionSheet.swift
   - apps/server/src/memory/store/commit-memory.ts
   - apps/ios/Kit/Sources/MacLink/Keychain.swift
   - apps/ios/Kit/Sources/MacLink/SavedLogins.swift
 ---
 
-Life stores your memory, recordings and keys on your computer. On Windows editions and NTFS volumes that support Encrypting File System (EFS), Life encrypts its folder at rest once backups are verified and your recovery key is saved; on a Mac, and on Windows without EFS or verified backups, those files are not encrypted by Life. Backups are encrypted, and phones encrypt keys and passwords.
+Life stores your memory, recordings and keys on your computer. Life can encrypt that folder once a backup is verified and your recovery key is saved: after your approval on a Mac with macOS 26 or later, and automatically on Windows editions and NTFS volumes that support Encrypting File System (EFS). Otherwise Life does not encrypt those files. Backups are encrypted, and phones encrypt keys and passwords.
 
 ## On your computer
 
@@ -22,15 +25,28 @@ The files are in `~/Library/Application Support/Life` on a Mac, and `%LOCALAPPDA
 
 | Data | Encrypted by Life |
 | --- | --- |
-| Memory, people and matters | On Windows with EFS and verified backups: yes (except `logs` and `tray`). On Mac and Windows Home: no |
-| Copies of messages, voice recordings, transcripts and voiceprints | On Windows with EFS and verified backups: yes. On Mac and Windows Home: no |
-| Words on screen, if you turn that on | On Windows with EFS and verified backups: yes. On Mac and Windows Home: no |
-| Imported ChatGPT and Claude conversations | On Windows with EFS and verified backups: yes. On Mac and Windows Home: no |
-| Keys, sign-ins and passwords for services | On Windows with EFS and verified backups: yes. On Mac: no, readable only by your user |
+| Memory, people and matters | When folder encryption is on (on Windows, except `logs` and `tray`) |
+| Copies of messages, voice recordings, transcripts and voiceprints | When folder encryption is on |
+| Words on screen, if you turn that on | When folder encryption is on |
+| Imported ChatGPT and Claude conversations | When folder encryption is on |
+| Keys, sign-ins and passwords for services | When folder encryption is on. Otherwise no, readable only by your user |
 | Saved copies in **Codes and passwords** | Yes, with your separate Vault recovery key; the computer holds only ciphertext, record IDs, sizes and deleted IDs |
 | Backups | Yes |
 
-On Windows, EFS encryption runs at startup before helpers open stores once backups are on, verified on this computer (including voice backups when recordings exist), and your recovery key is saved. File and folder names remain readable, programs running as your Windows user can still read decrypted files, and resetting your Windows password as an administrator or reinstalling Windows loses the EFS key (restore from backup with your recovery key). EFS is not available on Windows Home or non-NTFS volumes.
+### Turn on encryption on a Mac
+
+Life asks once, and the switch stays in **Settings → Computer → Encryption**. It needs macOS 26 or later, and free space for a second copy of Life's folder plus 10 GiB.
+
+1. Tap **Encrypt** on your paired phone and approve with your computer's password.
+2. Life stops, copies its folder to an encrypted volume and compares every file. If anything differs or another program is using the folder, Life returns to the original and says so.
+3. Life comes back by itself. Later restarts ask for nothing new: the volume's key is in the Mac's login Keychain.
+4. The readable original stays until you tap **Delete original**. The button appears after a later restart and new verified backups.
+
+Programs running as your user can read the files while the volume is open. With FileVault off and automatic sign-in on, someone who has the whole disk may recover the key. Deleting the original does not erase old disk blocks or system snapshots.
+
+### Encryption on Windows
+
+EFS encryption runs at startup before helpers open stores once backups are on, verified on this computer (including voice backups when recordings exist), and your recovery key is saved. File and folder names remain readable, programs running as your Windows user can still read decrypted files, and resetting your Windows password as an administrator or reinstalling Windows loses the EFS key (restore from backup with your recovery key). EFS is not available on Windows Home or non-NTFS volumes.
 
 The memory's version history is a local Git repository. Life refuses to save new versions if someone adds a remote.
 
