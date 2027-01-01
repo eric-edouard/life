@@ -1,0 +1,88 @@
+<style>
+.dx{--g:color-mix(in srgb,var(--fg) 13%,var(--bg));--w:color-mix(in srgb,var(--fg) 12%,transparent);font:15px/1.4 -apple-system,system-ui,sans-serif;color:var(--fg)}
+.dx *{box-sizing:border-box}
+.dx button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer}
+.dx .seg{display:flex;gap:4px;margin:0 0 12px}
+.dx .seg button{flex:1;min-height:44px;border-radius:22px;padding:6px 8px;color:var(--muted);font-weight:600;line-height:1.2}
+.dx .seg [aria-pressed=true]{background:var(--w);color:var(--fg)}
+.dx .why{margin:0 0 14px;min-height:42px}
+.dx .ph{position:relative;max-width:340px;height:452px;margin:0 auto;background:var(--card);border-radius:34px;overflow:hidden;font-size:14px;line-height:1.35}
+.dx .hd{position:absolute;top:12px;left:12px;right:12px;height:44px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.dx .rd{width:40px;height:40px;border-radius:20px;background:var(--g);display:grid;place-items:center;flex:none}
+.dx .tt{font-weight:650;font-size:16px}
+.dx .nm{display:flex;align-items:center;gap:8px;height:40px;border-radius:20px;background:var(--g);padding:0 16px 0 6px;font-weight:600;margin-right:auto}
+.dx .fc{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:600;font-size:13px;color:var(--bg);flex:none}
+.dx svg{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block}
+.dx .rw{display:flex;gap:12px;align-items:center;padding:9px 16px}
+.dx .rw .fc{width:42px;height:42px;font-size:17px}
+.dx .rw b{display:block;font-weight:600}.dx .rw div span{color:var(--muted)}
+.dx .list{position:absolute;top:70px;left:0;right:0}
+.dx .msgs{position:absolute;left:12px;right:12px;bottom:128px;display:flex;flex-direction:column;gap:6px}
+.dx .in,.dx .out{max-width:78%;padding:8px 13px;border-radius:18px;background:var(--w);align-self:flex-start}
+.dx .out{align-self:flex-end;background:#0a6fe6;color:#fff}
+.dx .ft{position:absolute;left:12px;right:12px;bottom:12px}
+.dx .fd{height:48px;border-radius:24px;background:var(--g);display:flex;align-items:center;gap:10px;padding:0 6px 0 16px;color:var(--muted);margin-bottom:8px}
+.dx .fd i{flex:1;font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dx .fd i.on{color:var(--fg)}
+.dx .tb{height:44px;display:flex}
+.dx .tb div{flex:1;border-radius:22px;display:flex;align-items:center;justify-content:center;gap:6px;color:var(--muted);font-weight:600;font-size:13px}
+.dx .tb .on{background:var(--w);color:var(--fg)}
+.dx .pl{position:absolute;left:50%;transform:translateX(-50%);height:44px;border-radius:22px;background:var(--g);display:flex;align-items:center;gap:4px;padding:0 4px 0 14px;white-space:nowrap;font-weight:600;font-variant-numeric:tabular-nums}
+.dx .pl .go{display:flex;align-items:center;gap:8px;height:44px;padding-right:8px}
+.dx .pl.say{width:max-content;padding:0 16px;gap:8px}
+.dx .pl.say button{height:44px;color:var(--ai)}
+.dx .ky{width:36px;height:36px;min-height:36px;border-radius:18px;background:var(--w);display:grid;place-items:center;flex:none}
+.dx .ky.s{background:var(--fg);color:var(--bg)}
+.dx .bar{position:absolute;left:12px;right:12px;height:56px;border-radius:28px;background:var(--g);display:flex;align-items:center;gap:8px;padding:0 10px 0 16px}
+.dx .bar .wd{flex:1;min-width:0;text-align:left}
+.dx .bar .wd b{display:block;font-weight:600;font-variant-numeric:tabular-nums}
+.dx .bar .wd span{display:block;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+.dx .wv{display:flex;align-items:center;gap:2px;height:18px}
+.dx .wv i{width:3px;border-radius:2px;background:currentColor}
+.dx .ok{color:var(--ok)}
+.dx .isl{position:absolute;top:12px;left:50%;transform:translateX(-50%);width:236px;height:40px;border-radius:20px;background:#000;color:#fff8ea;display:flex;align-items:center;justify-content:space-between;padding:0 16px;font-weight:600;font-variant-numeric:tabular-nums}
+.dx .hs{position:absolute;inset:0;background:var(--w)}
+.dx .ic{position:absolute;top:92px;left:26px;right:26px;display:grid;grid-template-columns:repeat(4,1fr);gap:22px}
+.dx .ic i{aspect-ratio:1;border-radius:14px;background:var(--w)}
+.dx .sc{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:12px 0 0}
+.dx .sc button{min-height:44px;padding:4px 14px;border-radius:22px;color:var(--muted);font-weight:600}
+.dx .sc [aria-pressed=true]{background:var(--w);color:var(--fg)}
+.dx .cap{text-align:center;margin:10px auto 22px;max-width:36ch;min-height:42px}
+.dx h3{font-size:17px;font-weight:650;margin:0 0 8px}
+.dx dl{margin:0}.dx dt{font-weight:600;margin-top:12px}.dx dd{margin:0;color:var(--muted)}
+@media (max-width:290px){.dx .pl .wv{display:none}.dx .pl .go{padding-right:4px}.dx .pl.say{padding:0 12px}.dx .pl.say .ok{display:none}}
+.dx button:focus-visible{outline:2px solid var(--ai);outline-offset:2px}
+</style>
+<div class="dx" id="dx"></div>
+<script>
+(()=>{
+const R=document.getElementById('dx'),s={v:'a',p:'list',d:'rec'};
+const ic=(p,f)=>`<svg viewBox="0 0 24 24" aria-hidden="true"${f?' style="fill:currentColor;stroke:none"':''}>${p}</svg>`;
+const up=ic('<path d="M12 19V5M5 12l7-7 7 7"/>'),sq=ic('<rect x="6" y="6" width="12" height="12" rx="2.5"/>',1),tick=ic('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),back=ic('<path d="M15 5l-7 7 7 7"/>'),gear=ic('<circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="8"/>'),mic=ic('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>'),pend=ic('<circle cx="12" cy="15" r="5"/><path d="M8 11L5 3M16 11l3-8"/>');
+const wv=`<span class="wv" aria-hidden="true">${[7,14,18,10,15,6].map(h=>`<i style="height:${h}px"></i>`).join('')}</span>`;
+const fc=(l,c)=>`<span class="fc" style="background:${c}">${l}</span>`;
+const keys=`<button class="ky" data-d="stop" aria-label="Stop">${sq}</button><button class="ky s" data-d="sent" aria-label="Send to Life">${up}</button>`;
+const V={a:['Pill at the top','A small pill follows you. Tap it to go back, or use Stop and Send right there.'],b:['Bar at the bottom','A wider bar above the tabs also shows your last words. It covers more of the page.'],c:['On the Life tab','The Life tab itself shows the recording. Nothing floats, but you go back to Life to stop it.']};
+const P={list:'Messaging',chat:'In a chat',out:'Outside Life'};
+function rec(){
+ const done={stop:`<span class="ok">${tick}</span>In Life’s chat<button data-d="rec">Open</button>`,sent:`<span class="ok">${tick}</span>Sent to Life`}[s.d];
+ const top=s.p=='chat'?62:12,bot=s.p=='chat'?120:116;
+ if(s.v=='a')return done?`<div class="pl say" style="top:${top}px">${done}</div>`:`<div class="pl" style="top:${top}px"><button class="go" data-d="rec" aria-label="Back to Life, recording">${wv}0:42</button>${keys}</div>`;
+ if(s.v=='b')return done?`<div class="pl say" style="bottom:${bot}px">${done}</div>`:`<div class="bar" style="bottom:${bot}px">${wv}<button class="wd" data-d="rec"><b>0:42</b><span>and book the table for Friday</span></button>${keys}</div>`;
+ return ''}
+function tabs(){const on=s.v=='c'&&s.d=='rec';return `<div class="tb"><div>${on?wv+'0:42':'Life'}</div><div class="on">Messaging</div><div>Search</div></div>`}
+function screen(){
+ if(s.p=='out')return `<div class="hs"></div><div class="ic">${'<i></i>'.repeat(16)}</div><div class="isl">${wv}<span>0:42</span></div>`;
+ if(s.p=='list'){const t=s.v=='a'?'<span></span>':'<span class="tt">Messaging</span>';
+  return `<div class="hd"><span class="rd">${gear}</span>${t}<span class="rd">${pend}</span></div><div class="list">${[['A','Ana','See you at eight?','light-dark(#1f5f8b,#86c5f0)'],['N','Noah','Photo','light-dark(#3f6b35,#a7cf96)'],['M','Mila','The keys are with the neighbour','light-dark(#a3345e,#ee8fb1)'],['L','Leo','Haha yes','light-dark(#8f5510,#f2ad5b)']].map(r=>`<div class="rw">${fc(r[0],r[3])}<div><b>${r[1]}</b><span>${r[2]}</span></div></div>`).join('')}</div><div class="ft"><div class="fd"><i>Search chats</i></div>${tabs()}</div>${rec()}`}
+ return `<div class="hd"><span class="rd">${back}</span><span class="nm">${fc('A','light-dark(#1f5f8b,#86c5f0)')}Ana</span></div><div class="msgs"><div class="in">Dinner on Friday?</div><div class="out">Yes! I’ll book something</div><div class="in">See you at eight?</div></div><div class="ft"><div class="fd"><i>Message Ana</i><span class="rd" style="background:none">${mic}</span></div>${tabs()}</div>${rec()}`}
+function cap(){
+ if(s.p=='out')return 'Lock the phone or open another app: it keeps recording, shown in the Dynamic Island. Tap it to come back.';
+ if(s.v=='c')return s.p=='list'?'Tap Life to go back, then Stop or Send as you do today.':'Same in a chat: only the Life tab changes.';
+ if(s.d=='stop')return 'Stopped. Your words wait in Life’s chat, not sent. This goes away by itself.';
+ if(s.d=='sent')return 'Sent to Life, and you never left the page.';
+ return s.v=='a'?(s.p=='list'?'It takes the title’s place, so nothing moves and nothing is covered. Try Stop and Send.':'In a chat it floats just under the name. Nothing moves.'):(s.p=='list'?'It floats above the search field, over the last rows.':'It floats above the field, over the newest messages.')}
+function draw(){
+ R.innerHTML=`<div class="seg">${Object.keys(V).map(k=>`<button data-v="${k}" aria-pressed="${s.v==k}">${V[k][0]}</button>`).join('')}</div><p class="why">${V[s.v][1]}</p><div class="ph">${screen()}</div><div class="sc">${Object.keys(P).map(k=>`<button data-p="${k}" aria-pressed="${s.p==k}">${P[k]}</button>`).join('')}</div><p class="cap muted">${cap()}</p><h3>The same in all three</h3><dl><dt>Your words</dt><dd>Always land in Life’s chat, never in the chat you are looking at.</dd><dt>To cancel</dt><dd>Go back to Life and tap ✕, as today. Stop always keeps your words, and only Send sends them.</dd><dt>Dictate somewhere else, or start live voice</dt><dd>The first recording stops and its words wait in Life’s chat.</dd><dt>Mac and Android</dt><dd>The same. Outside Life, Android shows a notification with Stop; the Mac keeps recording.</dd></dl>`}
+R.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const{v,p,d}=b.dataset;if(v){s.v=v;s.d='rec'}if(p){s.p=p;s.d='rec'}if(d)s.d=d;draw()});
+draw()})();
+</script>

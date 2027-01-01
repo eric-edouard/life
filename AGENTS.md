@@ -190,7 +190,7 @@ doc named.
   in `truth/me.md`; no separate record about him.
 - **Nothing draws over the thread except `OutsideThread`'s cases, the tabs (`TabStack`, the Life, Messaging and Search tabs
   over Life's `CompactTabBar`; the system `TabView` on the Duo's rail) and the toasts (`ToastHost` alone draws them, the owner's rulings of
-  17 Dec 2026); the check enforces it.** Each tab has its own path on the one door. `.claude/rules/surfaces.md`.
+  17 Dec 2026); the check enforces it.** `DictationBar` shows only away from the thread. Each tab has its own path on the one door. `.claude/rules/surfaces.md`.
 - **Prompts name the owner (`{{owner}}`), never a pronoun.** Model calls go only through the provider he chose.
   `models-and-prompts.md`.
 - **Dependencies point one way** between the server's layers (`docs/architecture.md`, "The code"); fallow and

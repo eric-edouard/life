@@ -1047,4 +1047,5 @@ Reversed later:
 
 ### 31 Dec 2026
 
+- **A dictation for Life, from anywhere:** dictating in Life's chat and going to read something else stopped the recording with an error. It goes on, and away from that chat a bar over the page's foot shows the time, his last words, Stop and Send, and moves nothing. Chosen over a pill at the top and over the microphone alone, knowing it covers the newest messages of a chat (`docs/design/2027-01-01-dictation-everywhere/visual.html`, "Bottom bar", owner, 1 Jan 2027).
 - **One glass for everything that floats:** the unread pill had been given a denser glass of its own the day before and read as a black pill. Every pill, menu and round button over a page now wears the composer's glass, words on it or not ("we should have a single kind of style for all of the pills that are overlaying the UI", "it should be using the same shade as the composer", "maybe even gated", owner, 31 Dec 2026). Extends `soft-glass-composer`. <!-- picks: one-floating-glass -->

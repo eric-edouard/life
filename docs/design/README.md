@@ -74,6 +74,7 @@ Picked scenes and proposals. A pick governs its scope immediately; "In App v4" r
 
 | Design | What it is | Where it stands |
 |---|---|---|
+| [Dictating to Life from anywhere](2027-01-01-dictation-everywhere/visual.html) | A dictation begun in Life's chat goes on while he uses the rest of the app: three ways to show it from another screen. Picked (1 Jan 2027): "Bottom bar", on iPhone, Mac and Android. | Picked |
 | [A site's CAPTCHA, on the card](2026-12-30-browser-check/index.html) | A CAPTCHA Life's browser meets is solved by him, from his phone or the Mac app. Picked (31 Dec 2026): on the card. | Picked |
 | [Notification sounds](2026-12-30-notification-sounds/visual.html) | Choosing the sound of a person, a chat or a kind of notification, with sounds you can hear. Three structures: one Sounds page, a row in each chat, words only. Build: its [plan](../../plan/2026-12-30-notification-sounds.md). | Open |
 | [Your own message while a draft waits](2026-12-30-draft-composer/visual.html) | The composer sends his own message with a draft waiting, and changing the draft is a mode of its own. Three structures. Picked (30 Dec 2026): A, "Edit from the draft", for chat drafts on iPhone, Mac and Android. Build: its [plan](../../plan/2026-12-30-draft-composer.md). | Picked |
