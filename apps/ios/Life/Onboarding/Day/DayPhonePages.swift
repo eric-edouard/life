@@ -32,9 +32,11 @@ struct SleepPage: View {
 
     private var lead: String {
         if !isLit, onboarding.wasNotAsked(.health) { return didNotAsk }
-        return isLit
-            ? "iPhone never tells Life what you allowed.\nLife looks after your next night."
-            : "Life reads your sleep and workouts.\n\(onboarding.memoryAI) sees them when it plans your day."
+        if isLit { return "iPhone never tells Life what you allowed.\nLife looks after your next night." }
+        let sharing =
+            onboarding.memoryAI.map { "\($0) sees them when it plans your day." }
+            ?? "If you set up AI, your provider can use them to plan your day."
+        return "Life reads your sleep and workouts.\n\(sharing)"
     }
 
     private func ask() {

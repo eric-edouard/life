@@ -62,16 +62,7 @@ public struct MainSessionPillPresentation: Equatable, Sendable {
         let resolvedDriver = status?.provider ?? overviewAccount?.driver
         let resolvedProviderName = status?.providerName ?? overviewAccount?.label
 
-        let rawModel = status?.model?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let fallbackModel: String? = {
-            guard overview?.hasNoAccount != true,
-                let effective = overview?.effective, !effective.isEmpty,
-                effective != "Off", effective != "No account", effective != "Not set"
-            else { return nil }
-            let pieces = effective.components(separatedBy: " · ")
-            return pieces.count > 1 ? pieces[1] : effective
-        }()
-        let chosenModel = (rawModel?.isEmpty == false ? rawModel : nil) ?? fallbackModel
+        let chosenModel = Self.modelName(status, settings)
         self.driver = resolvedDriver
         self.providerName = resolvedProviderName
         self.hasKnownModel = chosenModel != nil
@@ -116,29 +107,26 @@ public struct MainSessionPillPresentation: Equatable, Sendable {
         }
     }
 
-    /// Whether Life can answer and remember a first conversation (setup interview) right now:
-    /// requires an available model (not "Model unavailable"), agents not pending/broken, and Memory AI not deferred.
+    private static func modelName(_ status: MainSessionStatus?, _ settings: SettingsView?) -> String? {
+        if let model = status?.model?.trimmingCharacters(in: .whitespacesAndNewlines), !model.isEmpty {
+            return model
+        }
+        guard let user = settings?.aiOverview?.askLife, user.hasNoAccount != true else { return nil }
+        let pieces = user.effective.components(separatedBy: " · ")
+        let name = pieces[pieces.count > 1 ? 1 : 0].trimmingCharacters(in: .whitespacesAndNewlines)
+        return ["", "Off", "No account", "Not set", "Not set up"].contains(name) ? nil : name
+    }
+
     public static func canStartFirstConversation(
         status: MainSessionStatus?,
         settings: SettingsView?,
         isOutOfReach: Bool = false
     ) -> Bool {
-        guard !isOutOfReach else { return false }
-        let presentation = MainSessionPillPresentation(
-            status: status, settings: settings, isCompacting: false, isWorking: false,
-            isOutOfReach: false, now: .now)
-        guard presentation.hasKnownModel else { return false }
-        if let agentsState = settings?.setupSteps?.first(where: { $0.id == "agents" })?.state,
-            agentsState != .done && agentsState != .working
-        {
-            return false
+        guard !isOutOfReach, let settings, modelName(status, settings) != nil else { return false }
+        for step in settings.setupSteps ?? [] where step.id == "ai" || step.id == "agents" {
+            if step.state != .done && step.state != .working { return false }
         }
-        if let aiState = settings?.setupSteps?.first(where: { $0.id == "ai" })?.state,
-            aiState != .done && aiState != .working
-        {
-            return false
-        }
-        if let overview = settings?.aiOverview {
+        if let overview = settings.aiOverview {
             if overview.askLife.hasNoAccount == true || overview.memory.configuredProvider == nil { return false }
         }
         return true

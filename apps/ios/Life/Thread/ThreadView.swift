@@ -487,9 +487,11 @@ struct ThreadView: View, Equatable {
                 PageLoadNotice.unreachable { Task { await life.refreshItems() } }
             default: EmptyView()
             }
+        } else if life.isOutOfReach || settings.value == nil {
+            Glyph(.life, size: Metrics.tapTarget).foregroundStyle(Palette.muted)
         } else if asksInterview(isThreadEmpty: true) {
             interview
-        } else if !isFirstConversationAvailable, settings.value != nil || thread.mainSession != nil {
+        } else if !isFirstConversationAvailable {
             VStack(spacing: Metrics.Spacing.m) {
                 Glyph(.life, size: Metrics.tapTarget).foregroundStyle(Palette.muted)
                 Text("Set up AI in Settings to ask Life questions.")

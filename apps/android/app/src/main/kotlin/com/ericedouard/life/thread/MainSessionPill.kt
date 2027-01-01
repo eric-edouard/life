@@ -78,6 +78,7 @@ import com.ericedouard.life.R
 import com.ericedouard.life.pluginchat.PluginChatAppearance
 import com.ericedouard.life.settings.AGENT_DISC
 import com.ericedouard.life.settings.Setting
+import com.ericedouard.life.settings.ListedSetupStep
 import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.settings.WorkRing
 import com.ericedouard.life.settings.agents.AgentWork
@@ -150,20 +151,7 @@ data class MainSessionPillPresentation(
             val resolvedDriver = status?.provider ?: overviewAccount?.driver
             val resolvedProviderName = (status?.providerName ?: overviewAccount?.label)?.trim()?.ifEmpty { null }
 
-            val rawModel = status?.model?.trim()?.ifEmpty { null }
-            val fallbackModel = overview?.effective
-                ?.takeIf {
-                    overview.hasNoAccount != true &&
-                        it.isNotEmpty() &&
-                        it != "Off" &&
-                        it != "No account" &&
-                        it != "Not set"
-                }
-                ?.let { eff ->
-                    val parts = eff.split(" · ")
-                    if (parts.size > 1) parts[1] else eff
-                }
-            val chosenModel = rawModel ?: fallbackModel
+            val chosenModel = modelName(status, settings)
             val modelTitle = chosenModel ?: if (isOutOfReach) "Offline" else "Model unavailable"
             val effort = status?.effort?.trim()?.ifEmpty { null }
 
@@ -208,39 +196,29 @@ data class MainSessionPillPresentation(
             )
         }
 
-        /**
-         * Whether Life can answer and remember a first conversation (setup interview) right now:
-         * requires an available model (not "Model unavailable"), agents not pending/broken, and Memory AI not deferred.
-         */
+        private fun modelName(status: MainSessionStatus?, settings: SettingsView?): String? {
+            status?.model?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+            val user = settings?.aiOverview?.askLife ?: return null
+            if (user.hasNoAccount == true) return null
+            val parts = user.effective.split(" · ")
+            val name = (parts.getOrNull(1) ?: parts.first()).trim()
+            return when (name) {
+                "", "Off", "No account", "Not set", "Not set up" -> null
+                else -> name
+            }
+        }
+
         fun canStartFirstConversation(
             status: MainSessionStatus?,
             settings: SettingsView?,
             isOutOfReach: Boolean = false,
         ): Boolean {
-            if (isOutOfReach) return false
-            val presentation = of(
-                status = status,
-                settings = settings,
-                isCompacting = false,
-                isWorking = false,
-                isOutOfReach = false,
-            )
-            if (!presentation.hasKnownModel) return false
-            val agentsState = settings?.setupStep("agents")?.state
-            if (agentsState != null &&
-                agentsState != com.ericedouard.life.settings.ListedSetupStep.State.Done &&
-                agentsState != com.ericedouard.life.settings.ListedSetupStep.State.Working
-            ) {
-                return false
+            if (isOutOfReach || settings == null || modelName(status, settings) == null) return false
+            for (step in settings.setupSteps.orEmpty()) {
+                if (step.id != "ai" && step.id != "agents") continue
+                if (step.state != ListedSetupStep.State.Done && step.state != ListedSetupStep.State.Working) return false
             }
-            val aiState = settings?.setupStep("ai")?.state
-            if (aiState != null &&
-                aiState != com.ericedouard.life.settings.ListedSetupStep.State.Done &&
-                aiState != com.ericedouard.life.settings.ListedSetupStep.State.Working
-            ) {
-                return false
-            }
-            val overview = settings?.aiOverview
+            val overview = settings.aiOverview
             if (overview != null && (overview.askLife.hasNoAccount == true || overview.memory.configuredProvider == null)) {
                 return false
             }

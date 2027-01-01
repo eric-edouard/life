@@ -909,7 +909,8 @@ private fun NothingYet(app: App, padding: PaddingValues, isLoadingEntry: Boolean
                     isOutOfReach = app.thread.outOfReachSince != null,
                 )
                 Icon(painterResource(R.drawable.ic_mark), contentDescription = null, Modifier.size(48.dp), tint = Brand.current.muted)
-                if (!canStart && (settingsView != null || mainSession != null)) {
+                if (settingsView == null || app.thread.outOfReachSince != null) return@Column
+                if (!canStart) {
                     QuietNote("Set up AI in Settings to ask Life questions.")
                     Pill("Set up AI", primary = false) {
                         app.openSettings(SettingsOpening(listOf(SettingsPath.Area(SettingsArea.AiUsage))))
