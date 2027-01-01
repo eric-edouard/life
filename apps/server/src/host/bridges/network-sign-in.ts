@@ -262,17 +262,10 @@ const otherWayOf = (n: Network, step: LoginStep) => {
 };
 
 /** The network's app took the code and never linked: said as it is, with the way that does not need a code. */
-const codeStalled = (n: Network) => {
-  log("run.error", {
-    bridge: n.ref,
-    error: "The app took the linking code and never linked",
-    network: n.name,
-    step: "bridge.linking-code",
-  });
-  return notDone(
+const codeStalled = (n: Network) =>
+  notDone(
     `${n.label} took the code but didn't finish linking. Scan the QR code in Life on your computer instead, with ${n.label} on your phone.`
   );
-};
 
 /** Whether an added network must be signed in (signed out, or never linked); one not added is refused. */
 async function readNeedsSignIn(n: Network, signal?: AbortSignal) {
@@ -291,8 +284,51 @@ const alreadyLinked = (n: Network) => {
   return { network: n.name, status: "done" as const };
 };
 
+/** The run step of each reason a bridge gives for a link that failed through no act of his. */
+const LINK_FAILURES = new Map<unknown, string>([
+  ["FI.MAU.WHATSAPP.CLIENT_OUTDATED", "bridge.link.client-outdated"],
+  ["FI.MAU.WHATSAPP.LOGIN_UNEXPECTED_EVENT", "bridge.link.disconnected"],
+  ["FI.MAU.WHATSAPP.PAIR_ERROR", "bridge.link.pairing-failed"],
+  ["FI.MAU.WHATSAPP.RATE_LIMITED", "bridge.link.rate-limited"],
+]);
+
+/** The run step a login error of the bridge's is logged under; none for his own slips (a wrong number, a code left to expire). */
+const linkFailureOf = (error: unknown) =>
+  error instanceof Error
+    ? (LINK_FAILURES.get(error.cause) ??
+      (/^5\d\d /u.test(error.message) ? "bridge.link" : undefined))
+    : undefined;
+
+/** What a code of the bridge's looks like: anything else may be words that name an account, and is not logged. */
+const BRIDGE_CODE = /^[A-Z_.]+$/u;
+
+/**
+ * Logs why a link failed, once the bridge ends it: its own reason, by its code alone, else that the app took the linking
+ * code (`isCodeTaken`) and never linked. Never while the link may still finish.
+ */
+const logLinkFailure = (error: unknown, n: Network, isCodeTaken: boolean) => {
+  const reason = linkFailureOf(error);
+  if (reason === undefined && !isCodeTaken) {
+    return;
+  }
+  const code = error instanceof Error ? error.cause : undefined;
+  log("run.error", {
+    bridge: n.ref,
+    error:
+      typeof code === "string" && BRIDGE_CODE.test(code)
+        ? code
+        : "No code from the bridge",
+    network: n.name,
+    step: reason ?? "bridge.linking-code",
+  });
+};
+
 /** The bridge's next step; once it is `complete`, the network linked (`afterLinked`), whether or not he is still here. */
-const linkedOf = (n: Network, step: Promise<LoginStep>) =>
+const linkedOf = (
+  n: Network,
+  step: Promise<LoginStep>,
+  codeTakenAt?: () => number | undefined
+) =>
   step.then(
     (s) => {
       if (s.type === "complete") {
@@ -301,6 +337,7 @@ const linkedOf = (n: Network, step: Promise<LoginStep>) =>
       return s;
     },
     (error: unknown) => {
+      logLinkFailure(error, n, codeTakenAt?.() !== undefined);
       throw refusalOf(error, n);
     }
   );
@@ -340,16 +377,17 @@ async function heldWait<A>(
     return format(n, { ...step, type: "complete" });
   }
   if (w?.stepId !== step.step_id) {
+    const codeTakenAt =
+      n.linkingCode?.stepId === step.step_id ? followLinkingCode(n) : undefined;
     const next = linkedOf(
       n,
-      submitLoginStep(n.name, { ...step, type: "display_and_wait" }, {})
+      submitLoginStep(n.name, { ...step, type: "display_and_wait" }, {}),
+      codeTakenAt
     );
     next.catch(() => undefined);
     w = {
       at: now,
-      ...(n.linkingCode?.stepId === step.step_id
-        ? { codeTakenAt: followLinkingCode(n) }
-        : {}),
+      ...(codeTakenAt ? { codeTakenAt } : {}),
       next,
       stepId: step.step_id,
     };
@@ -402,7 +440,7 @@ async function heldWait<A>(
       };
     }
     waits.delete(key);
-    // The bridge gives up by itself too, saying only that it timed out.
+    // The bridge gives up by itself too, mostly saying only that it timed out.
     if (
       "stalled" in settled ||
       ("e" in settled && codeTakenAt?.() !== undefined)

@@ -502,7 +502,7 @@ export const CALL_MS = 10_000;
 /** A refusal `matrixCall` threw before the homeserver stored anything: a 4xx. A 5xx may come after it stored the event. */
 export const REFUSED = /^4\d\d /;
 
-/** A call to the homeserver or a bridge as `auth`; throws `<status> <error>` when it refuses or answers nothing readable. */
+/** A call to the homeserver or a bridge as `auth`; throws `<status> <error>`, its `errcode` as the cause, when it refuses or answers nothing readable. */
 export async function matrixCall<T = Record<string, unknown>>(
   url: string,
   auth: string,
@@ -518,7 +518,10 @@ export async function matrixCall<T = Record<string, unknown>>(
   });
   const body = await res.json().catch(() => undefined); // Unreadable: failed.
   if (!(res.ok && body)) {
-    throw new Error(`${res.status} ${body?.error ?? body?.errcode ?? url}`);
+    const errcode: unknown = body?.errcode;
+    throw new Error(`${res.status} ${body?.error ?? errcode ?? url}`, {
+      cause: errcode,
+    });
   }
   return body;
 }
