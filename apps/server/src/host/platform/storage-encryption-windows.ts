@@ -1,5 +1,6 @@
 import { dlopen, FFIType } from "bun:ffi";
-import { existsSync, lstatSync, readdirSync, type Dirent } from "node:fs";
+import { existsSync, lstatSync, readdirSync } from "node:fs";
+import type { Dirent } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep, win32 } from "node:path";
 
 import { clock, MIN, SECOND } from "../../core/clock";
