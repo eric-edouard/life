@@ -358,6 +358,12 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func signInWithOnePassword(_: SiteSignIn.OnePasswordSignIn, for _: PairingTarget) -> SiteSignIn.Answer {
         SiteSignIn.Answer(outcome: .signedIn, why: "signed in")
     }
+    func isHostWindow(for target: PairingTarget) async throws -> Bool { false }
+    func changeEncryption(password: String?, deleteOriginal: Int64?, for target: PairingTarget) async throws
+        -> EncryptionAnswer
+    {
+        throw MCPError.notPaired
+    }
     func runAsAdmin(_: AdminRun.Form, for _: PairingTarget) -> AdminRun.Answer { .init(outcome: .accepted) }
     var codeRead: @Sendable () throws -> CodeSaves? = { throw MCPError.notPaired }
     var codeWrite: @Sendable (CodeSaves.Change) throws -> Void = { _ in throw MCPError.notPaired }

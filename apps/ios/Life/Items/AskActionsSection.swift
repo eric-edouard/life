@@ -488,6 +488,10 @@ struct AskActionsSection: View {
                     guard donePicksProofReason == nil else { return }
                     return answerPicks(tickedInOrder)
                 }
+                if requestForOwner.asker == "life", id == "open_encryption" {
+                    door?.open(.computerEncryption, zoom: .system)
+                    return
+                }
                 // See my computer opens its screen and answers nothing: the card is still here when he is back.
                 if requestForOwner.options.contains(where: { $0.id == id && $0.showsComputer == true }) {
                     door?.open(

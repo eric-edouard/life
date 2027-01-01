@@ -97,25 +97,26 @@ public struct StorageConversion: Sendable {
     // MARK: - While Life runs
 
     /// The recovery key once it is worth something: the owner said they saved it, and this Mac checked a backup with it
-    /// in the last day. A lost disk or a lost Keychain then loses nothing.
+    /// in the last 48 hours. A lost disk or a lost Keychain then loses nothing.
     public func provenRecoveryKey(now: Date = .now) -> String? {
         let state = storage.folder.appending(path: "state")
         guard access(storage.folder.appending(path: "backup-key-unsaved").path, F_OK) != 0, errno == ENOENT,
             let backup = Files.read(StorageConversionBackup.self, state.appending(path: "backup.json")),
             backup.verifyError == nil,
-            let checked = backup.verifiedAt.flatMap({ Self.date($0) }), now.timeIntervalSince(checked) < 24 * 3600,
+            let checked = backup.verifiedAt.flatMap({ Self.date($0) }),
+            (0..<(48 * 3600.0)).contains(now.timeIntervalSince(checked)),
             let host = Self.text(storage.folder.appending(path: "host-id")), host == backup.verifiedHostId
         else { return nil }
         return Self.text(state.appending(path: "backup.key"))
     }
 
-    private static func date(_ text: String) -> Date? {
+    static func date(_ text: String) -> Date? {
         let format = ISO8601DateFormatter()
         format.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return format.date(from: text)
     }
 
-    private static func text(_ file: URL) -> String? {
+    static func text(_ file: URL) -> String? {
         guard let bytes = FileManager.default.contents(atPath: file.path),
             let text = String(data: bytes, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
         else { return nil }
@@ -132,18 +133,46 @@ public struct StorageConversion: Sendable {
     }
 
     /// Makes the volume and asks for the one approval. Life's own files are not touched.
-    public func prepare(recoveryKey: String) -> Result<Void, Refusal> {
+    public func refuse(_ id: String?, _ why: Refusal, missing: Int64? = nil) {
+        do {
+            try Files.prepare(storage.control)
+            var report = Failure(id: id, missingBytes: missing, why: why, at: Files.now)
+            if let missing { report.requiredBytes = machine.free(storage.folder) + missing }
+            try Files.saveDurably(report, failureFile)
+        } catch { HelperRead.log(error) }
+    }
+
+    public func cancelReady(_ id: String) {
+        guard let journal, journal.id == id, journal.step == .ready, journal.jobs.isEmpty else { return }
+        undo(journal, .busy)
+    }
+
+    public func prepare(recoveryKey: String, id: String? = nil) -> Result<Void, Refusal> {
+        var missing: Int64?
+        let result = prepare(recoveryKey, id, &missing)
+        if case .failure(let why) = result { refuse(id, why, missing: missing) }
+        return result
+    }
+
+    private func prepare(_ recoveryKey: String, _ id: String?, _ missing: inout Int64?) -> Result<Void, Refusal> {
         guard !storage.isEncrypted, !isUnfinished else { return .failure(.volume) }
         guard !machine.isUpdating() else { return .failure(.busy) }
         do {
             try Files.prepare(storage.control)
             Files.remove(failureFile)
-            guard machine.free(storage.folder) > (try Self.size(storage.folder)) + Self.margin
-            else { return .failure(.space) }
-            var journal = Journal(name: "Life-" + UUID().uuidString.prefix(8), uuid: "", step: .making, jobs: [])
+            var old = stat()
+            guard lstat(original.path, &old) != 0, errno == ENOENT else { return .failure(.changed) }
+            let deficit = try Self.size(storage.folder) + Self.margin + 1 - machine.free(storage.folder)
+            guard deficit <= 0 else {
+                missing = deficit
+                return .failure(.space)
+            }
+            var journal = Journal(
+                id: id, name: "Life-" + UUID().uuidString.prefix(8), uuid: "", step: .making, jobs: [])
             try Files.saveDurably(journal, journalFile)
             let made = make(&journal, recoveryKey)
             guard case .success = made else {
+                if case .failure(let why) = made { refuse(id, why) }
                 undo(journal, nil)
                 return made
             }
@@ -165,7 +194,8 @@ public struct StorageConversion: Sendable {
             else { return .failure(.volume) }
             // Only root may choose the place here, and unmounted it would belong to root: it opens in `/Volumes`.
             let add = ["apfs", "addVolume", container, "APFS", journal.name, "-stdinpassphrase"]
-            guard machine.disks(add, key).code == 0, let uuid = info(journal.name)?["VolumeUUID"] as? String
+            guard machine.disks(add, key).code == 0, let uuid = info(journal.name)?["VolumeUUID"] as? String,
+                UUID(uuidString: uuid) != nil
             else { return .failure(.volume) }
             journal.uuid = uuid
             try Files.saveDurably(journal, journalFile)
@@ -268,6 +298,7 @@ public struct StorageConversion: Sendable {
         try copyUpdates()
         guard flush(), !machine.isInUse(storage.folder), try FolderCopy.look(storage.folder) == before
         else { return .changed }
+        journal.bytes = before.values.reduce(0) { $0 + $1.size }
         journal.seen = FolderCopy.digest(before)
         journal.step = .copied
         try Files.saveDurably(journal, journalFile)
@@ -345,6 +376,7 @@ public struct StorageConversion: Sendable {
             return true
         }
         guard isOpen else { return .mount }
+        try recordOriginal(journal)
         journal.step = .inPlace
         try Files.saveDurably(journal, journalFile)
         return nil
@@ -374,12 +406,13 @@ public struct StorageConversion: Sendable {
         rmdir(staging.path)
         machine.resume(journal.jobs)
         if let why {
-            do { try Files.saveDurably(Failure(why: why, at: Files.now), failureFile) } catch { HelperRead.log(error) }
+            refuse(journal.id, why)
         }
         guard isGone else {
             // The next launch tries again: left behind, macOS would ask for its password at every sign-in.
             var journal = journal
             journal.step = .making
+            journal.isLeftover = true
             do { try Files.saveDurably(journal, journalFile) } catch { HelperRead.log(error) }
             return
         }

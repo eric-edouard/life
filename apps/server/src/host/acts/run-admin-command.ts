@@ -47,7 +47,7 @@ const keptOf = (buffer: Buffer, isCut: boolean, password: string): string => {
 
 /**
  * One sudo call: `args` after this run's prompt flags, the password written once when it asks. `giveUpMs` ends a call
- * that never finishes (the check's alone).
+ * that never finishes (the password check or storage approval).
  */
 const callSudo = (
   args: readonly string[],
@@ -151,7 +151,7 @@ export const checkAdminPassword = async (
 export const runAdminCommand = async (
   command: readonly string[],
   password: string,
-  options: SudoOptions = {}
+  options: SudoOptions & { commandTimeoutMs?: number } = {}
 ): Promise<{
   exitCode?: number;
   lastLine: string;
@@ -160,7 +160,7 @@ export const runAdminCommand = async (
 }> => {
   const { exitCode, output } = await callSudo(["--", ...command], password, {
     ...options,
-    giveUpMs: undefined,
+    giveUpMs: options.commandTimeoutMs,
   });
   return {
     ...(exitCode === null ? {} : { exitCode }),

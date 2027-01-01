@@ -143,6 +143,7 @@ class MacPassword(
         typed: String?,
         link: String,
         reason: String,
+        keepTyped: Boolean = true,
         send: suspend (String) -> Verdict,
     ): Approval {
         if (link.isBlank()) return Approval.NotSent("Running as administrator needs Life’s encrypted link.")
@@ -183,7 +184,7 @@ class MacPassword(
         val verdict = send(password)
         when (verdict) {
             Verdict.Accepted -> {
-                if (typed != null && canKeep && pairing == sweeps && encryptCipher != null) {
+                if (keepTyped && typed != null && canKeep && pairing == sweeps && encryptCipher != null) {
                     withContext(Dispatchers.IO) {
                         sealAndStore(password, link, encryptCipher, expectedSweeps = pairing)
                     }

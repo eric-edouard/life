@@ -392,3 +392,33 @@ func appAnswerVoiceVisibilityFlagsDecode() throws {
     let updated = try JSONDecoder().decode(Info.self, from: JSONSerialization.data(withJSONObject: obj))
     #expect(updated.showTeachVoice == true && updated.showExportRecordings == false)
 }
+
+@Test("The server reads the exact journal and refusal written by the Mac")
+func conversionWire() throws {
+    let file = fixtures.appending(path: "../../storage-conversion.json").standardized
+    let records = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: NSDictionary])
+    let id = "42bfdd56-e481-4a46-8546-eaeebcd3fd20"
+    var journal = StorageConversionJournal(
+        id: id, bytes: 69_000_000_000, name: "Life-12345678",
+        uuid: "5F1C0E1A-0000-4000-8000-000000000002", step: .making, jobs: [])
+    var failure = StorageConversionFailure(id: id, missingBytes: 32_000_000_000, why: .space, at: 1_800_000_000_000)
+    failure.requiredBytes = 80_000_000_000
+    func encoded(_ value: some Encodable) throws -> NSDictionary {
+        try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(value)) as? NSDictionary)
+    }
+    let request = try JSONDecoder().decode(
+        StorageConversionRequest.self, from: JSONSerialization.data(withJSONObject: try #require(records["request"])))
+    #expect(request.id == id && request.hasVoice == true)
+    #expect(request.at == 1_800_000_000_000 && request.swappedAt == 1_799_999_999_000)
+    var original = StorageConversionOriginal(
+        uuid: journal.uuid, name: "Life Before Encryption", inode: "123", bytes: 69_000_000_000,
+        swappedAt: 1_799_999_999_000, boot: "before")
+    original.device = 44
+    original.opened = "after"
+    #expect(try encoded(original) == records["original"])
+    #expect(try encoded(StorageDeletion(id: id, freedBytes: 64_000_000_000)) == records["deleted"])
+    #expect(try encoded(journal) == records["journal"])
+    journal.isLeftover = true
+    #expect(try encoded(journal) == records["leftover"])
+    #expect(try encoded(failure) == records["failure"])
+}

@@ -260,7 +260,9 @@ internal fun ComputerArea(app: App) {
     DisposableEffect(app) {
         onDispose { app.store.unlockStore.dismiss() }
     }
-    SettingsFrame(app, SettingsArea.Computer.title, state.line(app.isLifeReached), SettingsAsk.of(SettingsArea.Computer)) { view ->
+    val encrypting = app.isLifeReached == false && viewNow?.storageEncryption?.state == "encrypting" &&
+        viewNow.readAt?.isAfter(java.time.Instant.now().minusSeconds(3600)) == true
+    SettingsFrame(app, SettingsArea.Computer.title, if (encrypting) "Encrypting. Life comes back by itself." else state.line(app.isLifeReached), SettingsAsk.of(SettingsArea.Computer)) { view ->
         LaptopPicture(
             state = state,
             still = still.takeIf { canShowStill },

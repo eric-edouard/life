@@ -45,7 +45,8 @@ enum FolderCopy {
     /// Every folder, file and link under `root`, folders before what is in them. Pipes and sockets carry nothing and are
     /// left out. A folder on another disk inside is refused: it is not Life's to move.
     private static func walk(
-        _ root: URL, _ each: (_ path: String, _ found: stat, _ isLeaving: Bool) throws -> Void
+        _ root: URL, skipSystemFolders: Bool = true,
+        _ each: (_ path: String, _ found: stat, _ isLeaving: Bool) throws -> Void
     ) throws {
         guard let top = strdup(root.path) else { throw Failed(path: "", code: ENOMEM) }
         defer { free(top) }
@@ -61,13 +62,13 @@ enum FolderCopy {
             let info = Int32(entry.pointee.fts_info)
             guard ![FTS_DNR, FTS_ERR, FTS_NS, FTS_DC].contains(info) else {
                 // macOS's own folders at the top of a volume can't be read.
-                if macOSOwn.contains(path) { continue }
+                if skipSystemFolders && macOSOwn.contains(path) { continue }
                 throw Failed(path: path, code: entry.pointee.fts_errno)
             }
             let found = entry.pointee.fts_statp.pointee
             if path.isEmpty { disk = found.st_dev }
             guard found.st_dev == disk else { throw Failed(path: path, code: EXDEV) }
-            if macOSOwn.contains(path) {
+            if skipSystemFolders && macOSOwn.contains(path) {
                 fts_set(tree, entry, FTS_SKIP)
                 continue
             }
@@ -114,20 +115,25 @@ enum FolderCopy {
     /// Empties a volume a copy was cut short on.
     static func empty(_ root: URL) throws {
         for name in try FileManager.default.contentsOfDirectory(atPath: root.path) where !macOSOwn.contains(name) {
-            let entry = root.appending(path: name)
-            try walk(entry) { path, found, isLeaving in
-                guard !isLeaving else { return }
-                // The copy keeps locks, read-only folders and "deny delete" rules, and each would stop its removal.
-                let full = place(path, in: entry)
-                if found.st_flags != 0 { _ = lchflags(full, 0) }
-                if let none = acl_init(1) {
-                    _ = acl_set_link_np(full, ACL_TYPE_EXTENDED, none)
-                    acl_free(UnsafeMutableRawPointer(none))
-                }
-                if found.st_mode & S_IFMT == S_IFDIR { _ = chmod(full, 0o700) }
-            }
-            try FileManager.default.removeItem(at: entry)
+            try removeTree(root.appending(path: name))
         }
+    }
+
+    static func removeTree(_ entry: URL, original: Bool = false) throws {
+        try walk(entry, skipSystemFolders: !original) { path, found, isLeaving in
+            guard !isLeaving else { return }
+            // Unlink shared files without changing permissions on their other names.
+            if original && found.st_mode & S_IFMT != S_IFDIR && found.st_nlink > 1 { return }
+            // The copy keeps locks, read-only folders and "deny delete" rules, and each would stop its removal.
+            let full = place(path, in: entry)
+            if found.st_flags != 0 { _ = lchflags(full, 0) }
+            if let none = acl_init(1) {
+                _ = acl_set_link_np(full, ACL_TYPE_EXTENDED, none)
+                acl_free(UnsafeMutableRawPointer(none))
+            }
+            if found.st_mode & S_IFMT == S_IFDIR { _ = chmod(full, 0o700) }
+        }
+        try FileManager.default.removeItem(at: entry)
     }
 
     static func look(_ root: URL) throws -> [String: Look] {

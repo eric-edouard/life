@@ -27,3 +27,8 @@ public enum AdminRun {
         public init(outcome: Outcome) { self.outcome = outcome }
     }
 }
+
+public struct EncryptionAnswer: Decodable, Sendable {
+    public let outcome: String
+    public let freedBytes: Int64?
+}

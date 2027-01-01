@@ -148,6 +148,7 @@ struct RootView: View {
             .computerUnlock, .finishAtComputer, .gallery, .voiceLanguages:
             "settings"
         case .computerBackup: "backup"
+        case .computerEncryption: "encryption"
         case .computerScreen: "computer_screen"
         case .pendant, .pendantSheet, .pendantLightGuide: "pendant_sync"
         case .pendantPair, .pendantReplace: "pendant_pair"

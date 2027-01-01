@@ -435,12 +435,12 @@ extension SetupHost {
             }
             guard SetupWindow.open != nil, SetupWindow.setup?.permissionAttempt == attempt,
                 UserDefaults.standard.bool(forKey: Setup.returningFromSettings)
-            else { return }
-            if ready == true {
-                NSApp.terminate(nil)
-            } else {
-                SetupWindow.setup?.reportReopenFailure()
+            else {
+                if ready == true { RunningLife.cancelRelaunch() }
+                return
             }
+            if ready == true { RunningLife.terminateForReplacement() }
+            if ready != nil { SetupWindow.setup?.reportReopenFailure() }
         }
     }
 

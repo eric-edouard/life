@@ -6,7 +6,7 @@ import MacRecovery
 enum LaunchOrigin: Equatable {
     /// Finder, the Dock, Spotlight, macOS's "Quit & Reopen", or a move to Applications he agreed to.
     case person
-    /// Login, a release swapped in, Sparkle's relaunch or a recovery.
+    /// Login, a release swapped in, Sparkle's relaunch, a move to encrypted storage or a recovery.
     case machine
     /// A `life-setup://` link, which opens its own page.
     case link

@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, type Dirent } from "node:fs";
 import { join } from "node:path";
 
+import { DAY, realTime } from "../../core/clock";
 import { readJson } from "../../core/files";
 import { readExistingHostId } from "../../core/host-lease";
 import { isOn } from "../../core/outputs";
@@ -16,6 +17,7 @@ import { readBackup } from "./backup-status";
 // Single recovery-key gate for host storage encryption, used everywhere (`appAnswer`, Windows supervisor, CLI).
 
 export interface VoiceBackupVerification {
+  error?: string;
   verifiedAt?: string;
   verifiedHostId?: string;
   verifiedSnapshot?: string;
@@ -26,20 +28,28 @@ export interface VoiceBackupVerification {
 export const voiceBackupStatusFileOf = (machineDir = MACHINE_DIR): string =>
   join(machineDir, "voice", "voice-backup.json");
 
-function isBackupVerifiedHere(
+export const encryptionBackupCutoff = (now: number) => now - 2 * DAY;
+
+export function isBackupVerifiedHere(
   record:
     | {
+        error?: string;
         verifiedAt?: string;
         verifiedHostId?: string;
         verifyError?: string;
       }
     | undefined,
-  hostId: string | undefined
+  hostId: string | undefined,
+  after?: number
 ): boolean {
   return (
     typeof record?.verifiedAt === "string" &&
     record.verifiedAt.length > 0 &&
     record.verifyError === undefined &&
+    (after === undefined ||
+      (record.error === undefined &&
+        Date.parse(record.verifiedAt) > after &&
+        Date.parse(record.verifiedAt) <= realTime())) &&
     hostId !== undefined &&
     record.verifiedHostId === hostId
   );
@@ -121,13 +131,14 @@ export function hasLocalVoiceRecordings(
 /** Reads every fact the storage encryption recovery gate requires, from one place. */
 export function readStorageEncryptionEligibility(
   options: {
+    after?: number;
     backupKeyPath?: string;
     hasVoiceRecordings?: () => boolean;
     machineDir?: string;
     voiceBackupFile?: string;
     watchDir?: string;
   } = {}
-): StorageEncryptionEligibilityInput {
+): StorageEncryptionEligibilityInput & { hasOldBackup?: boolean } {
   const current = settings();
   const machineDir = options.machineDir ?? MACHINE_DIR;
   const hostId = readExistingHostId(machineDir);
@@ -145,14 +156,26 @@ export function readStorageEncryptionEligibility(
         options.voiceBackupFile ?? voiceBackupStatusFileOf(machineDir)
       )
     : undefined;
+  const expired = (record: VoiceBackupVerification | undefined) =>
+    options.after !== undefined &&
+    record?.error === undefined &&
+    isBackupVerifiedHere(record, hostId) &&
+    Date.parse(record?.verifiedAt ?? "") <= options.after;
   return {
+    ...(options.after !== undefined
+      ? { hasOldBackup: expired(backup) || expired(voiceBackup) }
+      : {}),
     backupOn: isOn("backup") && Boolean(current.backup?.repository),
     hasBackupKey: hasReadableBackupKey(
       current.backup?.password,
       options.backupKeyPath
     ),
-    hasVerifiedBackup: isBackupVerifiedHere(backup, hostId),
-    hasVerifiedVoiceBackup: isBackupVerifiedHere(voiceBackup, hostId),
+    hasVerifiedBackup: isBackupVerifiedHere(backup, hostId, options.after),
+    hasVerifiedVoiceBackup: isBackupVerifiedHere(
+      voiceBackup,
+      hostId,
+      options.after
+    ),
     hasVoiceRecordings,
     isKeyUnsaved: isBackupKeyUnsaved(),
   };

@@ -185,11 +185,11 @@ public enum LifeProcesses {
     }
 
     /// Whether a program of this user has something under `folder` open, a terminal standing in it too. When `lsof` can't
-    /// say, it counts as yes.
+    /// say, it counts as yes. Only Spotlight reading a file doesn't count: it opens any file at any time.
     public static func isInUse(_ folder: URL) -> Bool {
         let process = Process()
         process.executableURL = URL(filePath: "/usr/sbin/lsof")
-        process.arguments = ["-n", "-P", "-w", "-u", "\(getuid())", "-F", "pn"]
+        process.arguments = ["-n", "-P", "-w", "-u", "\(getuid())", "-F", "pan"]
         let out = Pipe()
         process.standardOutput = out
         process.standardError = FileHandle.nullDevice
@@ -202,14 +202,27 @@ public enum LifeProcesses {
         return isInUse(folder, lsof: bytes, by: getpid())
     }
 
-    /// `lsof -F pn`: a line `p<process>`, then a line `n<file>` for each it has open.
-    static func isInUse(_ folder: URL, lsof: Data, by own: Int32) -> Bool {
+    private static let spotlight =
+        "/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mdworker_shared"
+
+    /// `lsof -F pan`: a line `p<process>`, then for each file it has open `f<number>`, `a<access>` and `n<file>`.
+    static func isInUse(
+        _ folder: URL, lsof: Data, by own: Int32, path: (Int32) -> String? = path,
+        isGone: (Int32) -> Bool = { kill($0, 0) != 0 && errno == ESRCH }
+    ) -> Bool {
         var process: Int32?
+        var access = ""
         for line in lsof.split(separator: UInt8(ascii: "\n")) {
             let value = String(bytes: line.dropFirst(), encoding: .utf8) ?? ""
-            if line.first == UInt8(ascii: "p") { process = Int32(value) }
-            let isUnder = value == folder.path || value.hasPrefix(folder.path + "/")
-            if line.first == UInt8(ascii: "n"), isUnder, process != own { return true }
+            switch line.first {
+            case UInt8(ascii: "p"): process = Int32(value)
+            case UInt8(ascii: "f"): access = ""
+            case UInt8(ascii: "a"): access = value
+            case UInt8(ascii: "n"):
+                guard value == folder.path || value.hasPrefix(folder.path + "/"), process != own else { continue }
+                guard let process, isGone(process) || (access == "r" && path(process) == spotlight) else { return true }
+            default: continue
+            }
         }
         return process == nil
     }
