@@ -1,5 +1,6 @@
 package com.ericedouard.life.settings.phone
 
+import android.os.SystemClock
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -119,6 +120,9 @@ internal class NewPhoneCodeHeld private constructor(val link: String?, private v
     fun dropped() = NewPhoneCodeHeld(null, hasLeft)
 }
 
+/** How long Android's own check may take to uncover the app once it said yes. */
+private const val BACK_IN_FRONT_MS = 3_000L
+
 /** This phone shows the code that pairs the new one, after its own check that it's him. The code lives here alone, and goes as he leaves the app. */
 @Composable
 internal fun NewPhone(
@@ -176,7 +180,10 @@ internal fun NewPhone(
             try {
                 if (checkOwner("Show your new phone’s code") is OwnerCheck.Outcome.Passed) {
                     // Android's own check can cover the app, and say yes before it is back in front: that is no leaving.
+                    // Later than that he left, and it is asked for again. Real time: a timeout stands still as the phone sleeps.
+                    val passedAt = SystemClock.elapsedRealtime()
                     snapshotFlow { isInFront }.first { it }
+                    if (SystemClock.elapsedRealtime() - passedAt > BACK_IN_FRONT_MS) return@launch
                     held = held.asked()
                     val code = life.makeNewPhoneCode()
                     now = Instant.now()
