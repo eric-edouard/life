@@ -24,6 +24,7 @@ public enum SettingsLinks {
             "computer/setup": [.area(.computer), .more(.computer), .computerSetup],
             "computer/updates": [.area(.computer), .updates],
             "pendant/hey-life-practice": [.area(.pendant), .voiceRecognition, .ownerVoicePractice],
+            "pendant/light": [.area(.pendant), .pendantLight],
             "pendant/live-voice": [.area(.pendant), .liveVoice],
             "pendant/speech-to-text": [.area(.pendant), .speechToText],
             "pendant/voice-recognition": [.area(.pendant), .voiceRecognition],

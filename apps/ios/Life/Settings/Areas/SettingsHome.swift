@@ -190,7 +190,7 @@ struct SettingsHome: View {
             .frame(maxWidth: .infinity)
             if !showsPendantThing {
                 SettingsRowButton(
-                    title: "Add a pendant", id: "settings.addPendant",
+                    title: "Pair a pendant", id: "settings.addPendant",
                     zooming: { door.open(.pendantPair, zoom: .from($0)) }
                 )
             }

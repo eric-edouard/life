@@ -21,6 +21,7 @@ struct ReportedPendantView: View {
     @State private var latest: LatestTurns?
     @State private var health = PullHealth()
     @State private var isPreview = false
+    @State private var zoomScope = UUID()
 
     init(latest: LatestTurns? = nil, isPreview: Bool = false) {
         _latest = State(initialValue: latest)
@@ -48,6 +49,14 @@ struct ReportedPendantView: View {
         return enabled ? "On" : "Off"
     }
 
+    /// Whose phone holds it, under its state.
+    private func linked(canPair: Bool) -> String? {
+        pendant.reported.map {
+            canPair && onboarding?.record.hasNoPendant == true
+                ? $0.stillLinkedLine(for: pendant.viewer) : $0.linkedLine(for: pendant.viewer)
+        }
+    }
+
     private var canPollStatus: Bool {
         phase == .active || (PhoneServices.pollsPendantWhileInactive && phase != .background)
     }
@@ -57,8 +66,8 @@ struct ReportedPendantView: View {
         let pairTitle = ReportedPendant.pairHereTitle(for: pendant.viewer)
         let heyLifeDetail = heyLife
         PendantScreen(
-            isOn: facts?.isRecording == true, isFlag: false,
-            line: ReportedPendant.stateLine(facts: facts),
+            isOn: facts?.isRecording == true,
+            headline: ReportedPendant.stateLine(facts: facts), isFlag: false, line: linked(canPair: pairTitle != nil),
             latest: isAway ? latest?.withoutProgress : latest,
             isVoiceServerReachable: !isAway,
             allowsVoiceConfirmation: false
@@ -77,37 +86,22 @@ struct ReportedPendantView: View {
             } else {
                 Text("Battery unknown").font(.line).foregroundStyle(Palette.muted)
             }
-            if let reported = pendant.reported {
-                Text(
-                    pairTitle != nil && onboarding?.record.hasNoPendant == true
-                        ? reported.stillLinkedLine(for: pendant.viewer)
-                        : reported.linkedLine(for: pendant.viewer)
-                )
-                .font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
-                .accessibilityIdentifier(
-                    pairTitle != nil && onboarding?.record.hasNoPendant == true
-                        ? "pendant.stillLinked" : "pendant.linkedLine")
-            }
-            if heyLifeDetail != nil || pairTitle != nil {
-                SettingsBlock {
-                    VStack(spacing: Metrics.Spacing.zero) {
-                        if let heyLifeDetail {
-                            SettingsFactRow(title: "Hey Life", detail: heyLifeDetail)
-                        }
-                        if heyLifeDetail != nil, pairTitle != nil {
-                            Divider()
-                        }
-                        if let pairTitle {
-                            SettingsRowButton(title: pairTitle, id: "pendant.pairHere") {
-                                door?.open(.pendantPair, zoom: .system)
-                            }
-                        }
-                    }
-                }
-                .padding(.top, Metrics.Spacing.s)
+            if let pairTitle {
+                let source = zoomID(zoomScope, "pair")
+                Button(pairTitle) { door?.open(.pendantPair, zoom: .from(source)) }
+                    .buttonStyle(.pill(.filled)).pageZoomSource(source)
+                    .accessibilityIdentifier("pendant.pairHere")
+                    .padding(.top, Metrics.Spacing.s)
             }
         } details: {
             EmptyView()
+        } rows: {
+            PendantSettingsRows(place: pendant.reported.map { .elsewhere($0) } ?? .none, heyLife: heyLifeDetail)
+            if pendant.reported != nil, pairTitle != nil, let onboarding, !onboarding.record.hasNoPendant {
+                Button("I don’t use one") { onboarding.setNoPendant(true) }
+                    .buttonStyle(.pill(.quiet)).frame(maxWidth: .infinity)
+                    .accessibilityIdentifier("pendant.settings.noPendant")
+            }
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)

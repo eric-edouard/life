@@ -178,7 +178,7 @@ struct SettingsColumnRowTests {
     @Test func macSettingsAvailabilityExcludesPhoneOnlyRoutesAndUnlockFromPhone() {
         #expect(!MacSettingsAvailability.isSettingAvailable(SettingsMap.unlockFromPhone))
         #expect(MacSettingsAvailability.isSettingAvailable("host.neverSleep"))
-        #expect(!MacSettingsAvailability.isPathAvailable(.area(.pendant)))
+        #expect(MacSettingsAvailability.isPathAvailable(.area(.pendant)))
         #expect(!MacSettingsAvailability.isPathAvailable(.more(.pendant)))
         #expect(!MacSettingsAvailability.isPathAvailable(.phone(.phoneBackup)))
         #expect(!MacSettingsAvailability.isPathAvailable(.phone(.permissions)))

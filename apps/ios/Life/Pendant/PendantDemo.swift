@@ -82,7 +82,7 @@
                 .onAppear { onboarding.setNoPendant(false, writesToLife: false) }
             case .elsewherePendantSettings:
                 PageRouter(path: .constant([OutsideThreadDoor.Shown]())) {
-                    PendantPage()
+                    PendantLightPage()
                 }
                 .environment(seededSettings(heyLife: true))
                 .environment(reportedStore(viewer: .iphone, recording: "recording", age: 60, isAway: false))
