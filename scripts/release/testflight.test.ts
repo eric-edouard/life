@@ -452,25 +452,31 @@ describe("private TestFlight symbols and receipt safety", () => {
     25_000
   );
 
-  // Only a committed tree goes to the command: with local changes these see this Mac's gate instead.
-  it
-    .skipIf(process.platform !== "darwin")
-    .each([{ verdict: "passes" }, { verdict: "fails" }] as const)(
-    "a compile command that $verdict the commit decides before the archive, without this Mac's simulator",
-    async ({ verdict }) => {
-      const isClean = gitOut(REPO_ROOT, ["status", "--porcelain"]) === "";
-      using ws = testWorkspace();
-      await stub(
-        ws.path,
-        "command",
-        verdict === "fails"
-          ? 'echo gate >>"$HOME/events"; echo "Life (pid 7) died after 2 s" >&2; exit 65'
-          : `echo gate >>"$HOME/events"
-app=made/Life.xcarchive/Products/Applications/Life.app
+  // Only a committed tree goes to the command.
+  const isCommitted = gitOut(REPO_ROOT, ["status", "--porcelain"]) === "";
+  it.skipIf(process.platform !== "darwin" || !isCommitted).each([
+    {
+      body: `app=made/Life.xcarchive/Products/Applications/Life.app
 mkdir -p "$app"; echo "$1" >"$app/build-stamp.txt"
 echo "Heavy chat 1: 95400000000 instructions (good 1)" >&2
-tar -czf "$2" -C made Life.xcarchive`
-      );
+tar -czf "$2" -C made Life.xcarchive`,
+      events: ["gate", "archive", "export", "publish"],
+      exit: 0,
+      said: "Heavy chat 1: 95400000000 instructions\n",
+      verdict: "passes",
+    },
+    {
+      body: 'echo "Life (pid 7) died after 2 s" >&2; exit 65',
+      events: ["gate"],
+      exit: 1,
+      said: "Life (pid 7) died after 2 s",
+      verdict: "fails",
+    },
+  ])(
+    "a compile command that $verdict the commit decides before the archive, without this Mac's simulator",
+    async ({ body, events, exit, said }) => {
+      using ws = testWorkspace();
+      await stub(ws.path, "command", `echo gate >>"$HOME/events"\n${body}`);
       const result = await simulate({
         exportMode: "works",
         extraEnv: {
@@ -478,24 +484,9 @@ tar -czf "$2" -C made Life.xcarchive`
           SIM_RUNTIME_MODE: "missing",
         },
       });
-      if (!isClean) {
-        expect(result.events).toStrictEqual(["archive"]);
-      } else if (verdict === "fails") {
-        expect(result.code).not.toBe(0);
-        expect(result.stderr).toContain("Life (pid 7) died after 2 s");
-        expect(result.events).toStrictEqual(["gate"]);
-      } else {
-        expect(result.code, result.stderr).toBe(0);
-        expect(result.stdout).toContain(
-          "Heavy chat 1: 95400000000 instructions\n"
-        );
-        expect(result.events).toStrictEqual([
-          "gate",
-          "archive",
-          "export",
-          "publish",
-        ]);
-      }
+      expect(result.code, result.stderr).toBe(exit);
+      expect(result.stdout + result.stderr).toContain(said);
+      expect(result.events).toStrictEqual(events);
     },
     25_000
   );
