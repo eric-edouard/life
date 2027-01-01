@@ -25,7 +25,7 @@ struct CaptchaPicture: View {
                 GeometryReader { room in
                     let scale = room.size.width / max(size.width, 1)
                     ZStack {
-                        if let image { Image(uiImage: image).resizable() }
+                        if let image { Image(uiImage: image).resizable().accessibilityHidden(true) }
                         ForEach(Array(presses.enumerated()), id: \.offset) { _, at in
                             Circle().fill(Palette.ai.opacity(Metrics.Opacity.dim))
                                 .frame(width: Self.markSize, height: Self.markSize)
@@ -33,7 +33,8 @@ struct CaptchaPicture: View {
                         }
                     }
                     .contentShape(.rect)
-                    .onTapGesture { at in press(at.x / scale, at.y / scale) }
+                    .gesture(
+                        SpatialTapGesture().onEnded { tap in press(tap.location.x / scale, tap.location.y / scale) })
                 }
             }
             .overlay {
@@ -49,6 +50,7 @@ struct CaptchaPicture: View {
             .clipShape(.rect(cornerRadius: Metrics.Radius.control, style: .continuous))
             .frame(maxWidth: size.width)
             .accessibilityElement(children: .ignore)
-            .accessibilityAddTraits(.isImage)
+            // VoiceOver lets his touches through: where he presses is the answer.
+            .accessibilityAddTraits([.isImage, .allowsDirectInteraction])
     }
 }
