@@ -40,7 +40,7 @@ public struct NewPhoneStage: Hashable, Sendable {
 
     public var title: String {
         switch state {
-        case .start: Self.name
+        case .start: "Bring Life to your new phone"
         case .code: "Scan this with your new phone"
         case .ranOut: "The code ran out"
         case .replaced: "A newer code was made"

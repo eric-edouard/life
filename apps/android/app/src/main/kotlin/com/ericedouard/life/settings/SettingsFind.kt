@@ -2,6 +2,7 @@ package com.ericedouard.life.settings
 
 import com.ericedouard.life.search.GlobalSearch
 import com.ericedouard.life.settings.phone.ComputerSleep
+import com.ericedouard.life.settings.phone.NewPhoneStage
 import com.ericedouard.life.settings.privacy.listed
 import com.ericedouard.life.thread.AskedFrom
 
@@ -32,6 +33,7 @@ data class SettingsFind(
             page("Agents", SettingsArea.Automation, SettingsPath.Agents, "Run agents", "AI accounts"),
             page("Earlier instructions", SettingsArea.Automation, SettingsPath.History, "Preferences", "History"),
             page("Text size and spacing", SettingsArea.Phone, SettingsPath.TextAndSpacing, "Text and spacing", "Font", "Size"),
+            page(NewPhoneStage.NAME, SettingsArea.Phone, SettingsPath.NewPhone, "Change phones", "Switch phone", "Pair a phone", "Pairing code", "QR code"),
             page("Permissions", SettingsArea.Phone, SettingsPath.Phone(PhonePage.Permissions), "This phone allows"),
             page("Connection", SettingsArea.Computer, SettingsPath.Phone(PhonePage.Connection), "Server", "Offline"),
             page("Diagnostics", SettingsArea.Phone, SettingsPath.Phone(PhonePage.Diagnostics), "Log", "Report a problem"),

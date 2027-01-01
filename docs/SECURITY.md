@@ -46,7 +46,10 @@ models. A zero retention policy limits storage after processing. Exceptions can 
    [ordinary connector](../apps/server/src/host/connector/oauth.test.ts). Phone access also requires a short-lived
    secret in the QR image, which works once, for 5 minutes. Asked by the owner, an agent may show the owner a
    picture of the QR code from the computer's screen in the owner's own thread, without opening it, so it reaches no model
-   provider; after one use or 5 minutes the kept picture opens nothing. [`provePairing` and `spendPairing`](../apps/server/src/host/connector/oauth.ts)
+   provider; after one use or 5 minutes the kept picture opens nothing. A phone already paired can show the QR code for a
+   new one ([`POST /phone/new-phone-code`](../apps/server/src/host/http/new-phone-routes.ts)): that phone first checks it is the owner, the computer
+   answers the phone's own app over the Mac link alone, and no agent or other app gets it. The phone keeps no copy. Anyone who scans it in those
+   5 minutes gets a phone's full access, so show it to your new phone only. [`provePairing` and `spendPairing`](../apps/server/src/host/connector/oauth.ts)
    check the proof and bind the phone's connection identities to a revocable grant.
 2. **Connection.** [The native link](../apps/server/src/host/connector/mac-link.ts) uses iroh to encrypt traffic
    end to end between the phone and computer. It can use a direct path or pass encrypted packets through
@@ -1517,7 +1520,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 - Typed cards (his own messages, silent: never pushed, never among his open requests), asked **and answered** (Send, edit), and his
   chat acts (removing a reaction, unsending his message for everyone, read receipts, typing) are taken only from his paired phone or Mac app (`isOwnersApp`),
   never from another app holding his token (claude.ai, ChatGPT), never from the main
-  session and never from `bun life memory answer-request-for-owner`. The six-character code shown beside the QR approves an ordinary app only. New phone OAuth bindings and Mac-link proofs require the separate QR secret; browser and agent pairings grant no phone claim. Existing Mac-link phones retain theirs without re-pairing. Another client on his token can still ask and answer an ordinary card, as today: that card pushes to
+  session and never from `bun life memory answer-request-for-owner`. The six-character code shown beside the QR on the computer approves an ordinary app only. New phone OAuth bindings and Mac-link proofs require the separate QR secret; browser and agent pairings grant no phone claim. Existing Mac-link phones retain theirs without re-pairing. Another client on his token can still ask and answer an ordinary card, as today: that card pushes to
   his phone and stays open.
 - The phone's notification extension uses the app's Life tokens from the shared Keychain group to read a card
   for its notification (`NotificationService`). A draft sent from a notification, on the phone or the Watch, rests on

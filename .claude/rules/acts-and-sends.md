@@ -115,6 +115,10 @@ Models return JSON that zod validates; every quote is checked against its source
   (`isHisPhone`, `isOverMacLink`): an agent, the main session, a connected app and the web address are refused, and no
   tool, command or setting unlocks. Nothing of the password is stored or logged on the Mac; `host.unlockFromPhone` off
   only makes `start` refuse. `ask_owner_to_unlock_host` is a card that runs the same steps on his phone.
+- A new phone's pairing code (his yes of 1 Jan 2027, "Build all of it"): `POST /phone/new-phone-code` (`host/http/new-phone-routes.ts`) gives
+  his paired phone app the link its computer would show (`mintPhonePairLink`: one use, 5 minutes, in place of a live one), over the Mac link only.
+  The phone asks Touch ID, Face ID or its passcode first, draws it, and never stores, logs or copies it; it goes as he leaves the app. An agent, the
+  main session, the Mac app, a connected app and the web address are refused, and no tool makes one: `mint_pairing_code` stays ordinary apps only.
 - His own hands on his computer (22 Dec 2026: "Full on, full disk access, full permission, screen recording,
   everything. They own their own machine."): what he taps and types on its screen from his phone is his act, a send he
   makes there included, never Life's. Only his phone's app (the `phone` claim) and only over the Mac link
@@ -371,7 +375,7 @@ name (`revokePairedApp` for each connected under it at the press), never a prove
 ## Life signs its own tokens
 
 `oauth.ts` is the one source of the issuer's address and the owner's subject; an app is approved by a pairing code from
-the Mac (or, for an ordinary app alone, minted by his phone's app via `mint_pairing_code`, never granting phone authority). The voice server signs nothing for Life.
+the Mac (or, for an ordinary app alone, minted by his phone's app via `mint_pairing_code`, never granting phone authority; a new phone's, shown on his paired phone by `POST /phone/new-phone-code`). The voice server signs nothing for Life.
 
 ## The ledger is the truth
 

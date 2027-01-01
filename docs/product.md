@@ -503,6 +503,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   each with what Life really does with it, a signed-out one with Sign in, one more at the foot, and on an account's own page
   Remove. The words come from the computer, once for the three apps (`host/setup/google-accounts.ts`): mail and contacts are
   read from every account, the calendar and tasks only from the one each is set on. Its warning names what stops with it.
+- **Move to a new phone** (his yes of 1 Jan 2027) is a row of Settings, Phone, on a phone only: after Face ID the phone shows the code that
+  pairs the new one, with the time it has left. The code goes as he leaves the app. The page says when it was used, and what stays on
+  this phone. Nothing under the code moves as it comes or goes.
 - Once paired, the phone has three tabs, Life, Messaging and Search (no tab bar during onboarding). There is no sidebar. On an iPhone and on the
   Duo open upright they are three small icons centred under the field, the chosen one on a flat quiet pill that turns
   to clear glass only while it moves, Messaging's with its count; they hide while he types and on a chat page. A tap changes tab, never a swipe, and the field, the tabs and the
