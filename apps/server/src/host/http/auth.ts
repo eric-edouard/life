@@ -231,6 +231,7 @@ export const PUBLIC_PORT_ROUTES: Readonly<
     "/computer-screen/clipboard",
     "/computer-screen/input",
     "/computer-screen/still",
+    "/phone/new-phone-code",
     "/unlock/start",
     "/unlock/finish",
     "/computer-sign-in",
