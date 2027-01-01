@@ -25,11 +25,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.pendant.PendantLight.Colour
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.ericedouard.life.App
-import com.ericedouard.life.shell.Page
-import com.ericedouard.life.shell.PageFrame
-import com.ericedouard.life.shell.ScrollingColumn
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Panel
 import com.ericedouard.life.ui.Pill
@@ -42,24 +37,13 @@ import com.ericedouard.life.ui.small
 fun LightGuide(kind: PendantKind?) {
     var isOpen by rememberSaveable { mutableStateOf(false) }
     Pill(if (isOpen) "Hide the lights" else LIGHT_GUIDE_TITLE, primary = false) { isOpen = !isOpen }
-    if (isOpen) Lights(kind)
-}
-
-/** The same lights, on a page of their own. */
-data object LightGuidePage : Page {
-    @Composable override fun Content(app: App) {
-        val chosen by app.store.pendant.chosen.collectAsStateWithLifecycle()
-        PageFrame(app, LIGHT_GUIDE_TITLE) { padding ->
-            // A pendant another phone holds: this one doesn't know its model.
-            ScrollingColumn(padding) { Lights(if (chosen != null) app.store.pendant.kind else null) }
-        }
-    }
+    if (isOpen) PendantLights(kind)
 }
 
 internal const val LIGHT_GUIDE_TITLE = "What its light means"
 
 @Composable
-private fun Lights(kind: PendantKind?) {
+fun PendantLights(kind: PendantKind?) {
     // One clock for all, still when he turned animations off.
     val at by produceState<Long?>(null) {
         if (ValueAnimator.areAnimatorsEnabled()) while (true) withFrameMillis { value = it }
@@ -94,7 +78,7 @@ private fun Lamp(light: PendantLight, at: () -> Long?) {
 }
 
 /** The lamp's own colours, not the brand's. */
-private val Colour.shown: Color
+internal val Colour.shown: Color
     get() = when (this) {
         Colour.Red -> Color(0xFFFF453A)
         Colour.Green -> Color(0xFF30D158)

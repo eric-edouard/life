@@ -135,7 +135,7 @@ public struct ReportedPendant: Decodable, Equatable, Sendable {
 
     public static func pairHereTitle(for viewer: Viewer) -> String? {
         switch viewer {
-        case .iphone, .android: "Pair a pendant here"
+        case .iphone, .android: "Move it here"
         case .mac: nil
         }
     }

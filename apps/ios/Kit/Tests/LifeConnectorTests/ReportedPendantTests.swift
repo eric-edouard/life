@@ -242,8 +242,8 @@ func pendantReportNeverTreatsMissingEvidenceAsStopped(status: Int) async throws 
             == "Still linked to your iPhone. If you no longer have that phone, remove it in Connected apps.")
 
     // Pair-here row title.
-    #expect(ReportedPendant.pairHereTitle(for: .iphone) == "Pair a pendant here")
-    #expect(ReportedPendant.pairHereTitle(for: .android) == "Pair a pendant here")
+    #expect(ReportedPendant.pairHereTitle(for: .iphone) == "Move it here")
+    #expect(ReportedPendant.pairHereTitle(for: .android) == "Move it here")
     #expect(ReportedPendant.pairHereTitle(for: .mac) == nil)
 
     // State lines: never a start time, and never repeat "at".

@@ -199,7 +199,14 @@ struct AskComposer<Plus: View>: View {
                         .accessibilityHidden(true)
                         .transition(.opacity)
                     }
-                    if isPendantActive, let pendant {
+                    if showsPreview {
+                        DictationPreview(
+                            draft: run.keptCaret?.text ?? "", words: dictation.preview,
+                            isWriting: dictation.phase == .writing
+                        )
+                        .id(dictation.runStarted)
+                        .transition(.asymmetric(insertion: Motion.fade, removal: .identity))
+                    } else if isPendantActive, let pendant {
                         let shown = HeyLifePresentation(pendant.ask)
                         DictationPreview(
                             draft: "", words: shown.words ?? "",
@@ -457,15 +464,19 @@ struct AskComposer<Plus: View>: View {
         pendant != nil && !isDictationShown && text.isEmpty
     }
 
+    /// His words as his computer hears them; the phone's own hearing shows none, and the field keeps one row.
+    private var showsPreview: Bool { isDictationShown && !run.dictation.preview.isEmpty }
+
     private var hidesTextField: Bool {
-        isPendantActive || (isDictationShown && text.isEmpty)
+        isPendantActive || showsPreview || (isDictationShown && text.isEmpty)
     }
 
     private var isStacked: Bool {
         if isPendantActive { return true }
         if isSearch { return false }
+        if showsPreview { return true }
         // While dictating with an empty draft, collapse to the sleek 1-row pill (waveform between × and keys)
-        // even if the keyboard is open — matching ChatGPT's composer. With existing text, keep the text visible above.
+        // even if the keyboard is open, matching ChatGPT's composer. With existing text, keep the text visible above.
         if isDictationShown && text.isEmpty { return false }
         return Composer.isStacked(isFocused: focused.wrappedValue, text: text)
     }

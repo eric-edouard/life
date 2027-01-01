@@ -513,7 +513,8 @@ class App(application: Application) : AndroidViewModel(application) {
                 val upload = store.composerUpload(engine)
                 speech.words(
                     engine.localPcm(audio),
-                    upload?.let {
+                    hasComputerAnswered = engine.state.value.heardSoFar != null,
+                    computer = upload?.let {
                         suspend {
                             val ogg = if (DictationCapture.isOggAudio(audio)) audio else MediaCodecOpusEncoder.encode(audio)
                             val words = it.words(ogg, isPreview = false)

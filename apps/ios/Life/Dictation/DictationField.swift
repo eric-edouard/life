@@ -182,8 +182,9 @@ struct DictationField: View {
                 text.wrappedValue = completed
                 setSelection(TextSelection(insertionPoint: landing.caret))
                 landedWords = LandedWords(
-                    landed.words.trimmingCharacters(in: .whitespacesAndNewlines), endingAt: landing.caret, in: completed
-                )
+                    landed.words.trimmingCharacters(in: .whitespacesAndNewlines), endingAt: landing.caret,
+                    in: completed,
+                    isFading: dictation.preview.isEmpty)
             }
             hasDictatedText = true
             dictation.confirmLanded(landed.recoveryID)
@@ -194,7 +195,8 @@ struct DictationField: View {
             if !willSend {
                 text.wrappedValue = completed
                 setSelection(TextSelection(insertionPoint: completed.endIndex))
-                landedWords = LandedWords(trimmed, endingAt: completed.endIndex, in: completed)
+                landedWords = LandedWords(
+                    trimmed, endingAt: completed.endIndex, in: completed, isFading: dictation.preview.isEmpty)
             }
             hasDictatedText = true
             dictation.confirmLanded(landed.recoveryID)

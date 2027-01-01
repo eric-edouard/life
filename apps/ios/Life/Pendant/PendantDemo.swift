@@ -21,7 +21,7 @@
             case live, settled, away, low, localPaused
             case elsewhereRecording, elsewherePaused, elsewhereOld, elsewhereAway, elsewhereNoPendant
             case macElsewhere, elsewhereButton, elsewhereSettings, elsewherePendantSettings
-            case elsewhereSetup
+            case elsewhereSetup, free
         }
 
         let state: State
@@ -97,6 +97,12 @@
                     .environment(reportedStore(viewer: .iphone, recording: "recording", age: 60, isAway: false))
                     .background(Palette.bg.ignoresSafeArea())
                     .onAppear { onboarding.setNoPendant(false, writesToLife: false) }
+            case .free:
+                ScrollView {
+                    FreePendant(kind: nil, elsewhere: nil, canPairAnother: true) { _ in /* made up */ }.padding(
+                        Metrics.gutter)
+                }
+                .background(Palette.bg.ignoresSafeArea())
             }
         }
 

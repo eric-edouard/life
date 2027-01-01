@@ -116,7 +116,7 @@ public enum PendantPairing: Hashable, Sendable {
     public static let nothingAnswered =
         "It did not answer. Keep it close and charged. Close its app on other phones, then try again."
     public static let didNotPair =
-        "This iPhone saw the pendant but couldn’t pair. Turn off Bluetooth in Settings on the old phone. Try again and tap Pair if asked. If it still fails, contact support."
+        "This iPhone saw the pendant but couldn’t pair. Try again and tap Pair if asked. Another phone may still hold it."
 
     /// Why the firmware gate let go: its revision, or that it could not be read. One Life's update takes
     /// (`OmiFirmwareUpdate.isUpdatable`) is to be updated, its card beside; any other can't be used.

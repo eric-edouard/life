@@ -2,11 +2,14 @@
 title: Set up a pendant
 description: Pairing a Limitless Pendant or Omi over Bluetooth and checking recording and sync status.
 code:
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/FreePendant.kt
   - apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/LightGuide.kt
   - apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/PairPendantRoute.kt
   - apps/android/app/src/main/kotlin/com/ericedouard/life/settings/phone/HeyLifePage.kt
   - apps/android/app/src/main/kotlin/com/ericedouard/life/settings/phone/PendantPages.kt
+  - apps/ios/Kit/Sources/Incidents/PendantFreeing.swift
   - apps/ios/Kit/Sources/PendantProtocol/DeviceTraits.swift
+  - apps/ios/Life/Pendant/FreePendant.swift
   - apps/ios/Life/Pendant/LatestTurnsView.swift
   - apps/ios/Life/Pendant/LightGuide.swift
   - apps/ios/Life/Pendant/PairPendant.swift
@@ -27,12 +30,13 @@ To switch hardware later, open **Settings**, **Pendant** and choose **Replace th
 
 ## Move it to a new phone
 
-A Limitless Pendant stays paired with one phone and ignores commands from any other. Turning off Bluetooth on the old phone does not free it. Resetting it does.
+A Limitless Pendant stays paired with one phone and ignores commands from any other. Turning off Bluetooth on the old phone does not free it. Resetting it does. On the new phone, open **Settings**, **Pendant** and tap **Move it here**. Life shows each step:
 
-1. On the old phone, open **Settings**, **Pendant** and tap **Sync now**. Wait until nothing is left on the pendant or the phone: the reset erases recordings that are still on the pendant.
-2. Turn off Bluetooth on the old phone, so that it cannot pair with the pendant again.
-3. For a Limitless Pendant, press the button once, then immediately press and hold it. Keep holding through red and let go at purple. The light goes off, then turns blue. If it stays red, the two presses were too far apart: hold the button for 10 seconds until the red clears, then try again. An Omi needs no reset.
-4. On the new phone, open **Settings**, **Pendant** and follow pairing. If an iPhone restored from a backup already shows a pendant there, choose **Replace this pendant** first.
+1. Save its recordings. On the old phone, open **Settings**, **Pendant**, keep the pendant close and wait until nothing is waiting. Then turn off Bluetooth there. Tap **I no longer have that phone** if it is gone.
+2. For a Limitless Pendant, free it with its button. This erases recordings that are still on it, and Life can’t tell how much that is. Press once, then immediately press and hold. Keep holding through red and let go at purple. The light goes off, then turns blue. If it stays red, the two presses were too far apart: hold the button for 10 seconds until the red clears, then try again. An Omi needs no reset.
+3. Pair it on the new phone.
+
+If pairing fails because another phone holds the pendant, tap **It’s paired with another phone** to open the same steps. If an iPhone restored from a backup already shows a pendant there, choose **Replace this pendant** first.
 
 To move the rest of Life, see [Change phones](../devices-and-connections/pair-or-remove-a-device.md#change-phones).
 

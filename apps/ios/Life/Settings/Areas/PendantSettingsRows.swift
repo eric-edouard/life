@@ -47,10 +47,7 @@ struct PendantSettingsRows: View {
             SettingsRowButton(
                 title: "Hey Life", detail: heyLife, isFlagged: heyLifeNeedsHim, id: AID.heyLifeRow,
                 zooming: { door.openSettings(.ownerVoice, zoom: .from($0)) })
-            SettingsRowButton(
-                title: SettingsArea.pendant.placeTitle, detail: voice,
-                id: AID.settingsMore(SettingsArea.pendant.rawValue),
-                zooming: { door.openSettings(.more(.pendant), zoom: .from($0)) })
+            NamedPlaceRow(area: .pendant, detail: voice)
             RecordingPrivacyRows(choice: view.recordingPrivacy)
         } else if let setting = view.setting(SettingsMap.transcriber) {
             SpeechToTextRow(setting: setting)

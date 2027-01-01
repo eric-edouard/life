@@ -82,6 +82,9 @@ that safe.
    The pendant has one page on iPhone, Mac and Android, whichever door he takes (its button, Settings → Pendant, a link, a
    notification): the pendant drawn with its state as the large words, the one thing to do, its settings, then what was just
    heard (the owner, 1 Jan 2027). On the Mac it holds what the Mac can change and says the rest is on the phone.
+   A pendant another phone holds is moved here by a guide, in the pairing sheet and in setup (`PendantFreeing`, both phones): save its
+   recordings on that phone first, or say it is gone; then, for a Limitless, what its reset erases, and only then how to do it.
+   Life can’t tell how much is still on it, and says so. An Omi needs no reset.
    “Hey Life” is one page in two places: a page of the phone's setup and a row on the Pendant page. The row says where it stands (`HeyLifeSetup`) and opens the page at the step still missing: speech into words
    at the computer, his voice, saying it once, then ready. A fact that wasn't read never makes a step. One sample is enough:
    more of his voice is asked for only when his computer turned his “Hey Life” down as often as it took it. A pendant he paused
@@ -683,6 +686,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   never moves; the rest waits under Life's own spinner, centred, once 0.3 s passed; then the spinner leaves and the
   sections come in from the top. Nothing made up is ever drawn in place of what is coming, and a read that can't run
   shows its notice, never a spinner. A quick read shows no spinner. Pull to refresh turns the same spinner.
+- Dictating in a message field, his words show as he speaks once his computer is hearing him, at the field's own size; settled words stay put, and the final ones replace them when he stops. Heard on the phone alone, they come when he stops.
 - Haptics: every microphone taps as the finger starts a dictation, and lighter as it stops (stopped within half a second, it
   closes at once, with nothing to transcribe). An ask he sends gives a light
   tap, and so does a new card's notification while the app is open, once for each card. With the thread in front, an answer to

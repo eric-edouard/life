@@ -34,7 +34,7 @@ private struct PendantMoreContent: View {
     private static let androidSync = "phone.androidSyncOn"
     private static let noPendant = "phone.noPendant"
     private static let drawn = Set(
-        SettingsMap.speakerNames + SettingsMap.pendantAlerts + [SettingsMap.customWords, androidSync, noPendant])
+        SettingsMap.speakerNames + [SettingsMap.customWords, androidSync, noPendant])
 
     private var isPaired: Bool { capture.hasKnownPendant }
     var body: some View {

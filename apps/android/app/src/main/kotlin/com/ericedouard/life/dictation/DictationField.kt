@@ -17,12 +17,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -42,6 +45,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -57,6 +61,7 @@ import com.ericedouard.life.R
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
+import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.small
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -252,6 +257,22 @@ fun DictationStatusBar(
                 }
             }
         }
+    }
+}
+
+/** What his computer hears while he speaks, after the words the field already holds, until the final ones are in it. */
+internal val Dictation.Snapshot.liveWords: String?
+    get() = heardSoFar?.takeIf { phase == Dictation.Phase.Listening || phase == Dictation.Phase.Writing }
+
+/** [Dictation.Snapshot.liveWords] where the field's own words stand, its newest line in sight. */
+@Composable
+internal fun LiveWords(draft: String, heard: String, maxLines: Int, modifier: Modifier = Modifier) {
+    val style = body(Brand.current.ink)
+    val scroll = rememberScrollState()
+    LaunchedEffect(scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
+    val height = with(LocalDensity.current) { style.lineHeight.toDp() * maxLines }
+    Box(modifier.fillMaxWidth().heightIn(max = height).verticalScroll(scroll)) {
+        BasicText(if (draft.isBlank()) heard else "$draft\n$heard", style = style)
     }
 }
 
