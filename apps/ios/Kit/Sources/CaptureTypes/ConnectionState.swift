@@ -22,8 +22,8 @@ public enum ConnectionState: Sendable, Equatable {
     case scanning
     /// An explicit discovery attempt exhausted its scan budget; only Discover retries it.
     case scanTimedOut
-    /// Pairing a new pendant, the scan heard several (someone else's nearby): nothing connects until the owner picks
-    /// his, since draining a neighbour's Omi deletes its audio. Closest first.
+    /// Pairing a new pendant, the scan heard several, or any other than the one remembered (someone else's
+    /// nearby): nothing connects until the owner picks his, since draining a neighbour's Omi deletes its audio. Closest first.
     case choosing([DiscoveredPendant])
     /// Pending connect to a known Pendant. Never times out.
     case connecting(UUID)

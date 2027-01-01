@@ -130,14 +130,15 @@ public struct ConnectionMachine: Sendable {
             found = nil
             return ended
         case .discovered(let heard):
-            // Scanning means no known pendant: one heard is his, several wait for his pick. Connecting to a
-            // neighbour's Omi would drain it, and a drain deletes what it read.
+            // With none remembered, one heard is his and several wait for his pick. With one remembered, any other
+            // waits for it too, even alone: his may only be flat. Connecting to a neighbour's would drain it, and a
+            // drain deletes what it read.
             guard state == .scanning else { return [] }
             let candidates = heard.filter { $0.id != forgotten }
             guard let first = candidates.first else { return [] }
             // The remembered one, heard under this phone's own id, is his whoever else is near.
             let known = candidates.first { $0.id == device }
-            guard let only = known ?? (candidates.count == 1 ? first : nil) else {
+            guard let only = known ?? (device == nil && candidates.count == 1 ? first : nil) else {
                 state = .choosing(candidates)
                 return [.stopScan]
             }

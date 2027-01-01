@@ -8,8 +8,8 @@ import ServerAPI
 import SwiftUI
 
 /// Pairing a pendant, in place on a page or as a sheet: it looks nearby and says each step as the pendant reports it.
-/// One pendant heard is taken; several ask which one is his, so a neighbour's is never read. The first sync carries on
-/// in the background once paired.
+/// One pendant heard is taken; several, or one other than the remembered one, ask which is his, so a neighbour's is
+/// never read. The first sync carries on in the background once paired.
 struct PairPendant: View {
     /// He asked to pair; false on a page that only offers it.
     @Binding var hasStarted: Bool

@@ -167,13 +167,16 @@ import Testing
         return machine
     }
 
-    @Test func pairingScansBesideTheRememberedOneAndTakesTheOneHeard() {
+    @Test func pairingScansBesideTheRememberedOneAndAsksBeforeTakingAnother() {
         let (old, new) = (UUID(), DiscoveredPendant(id: UUID(), name: "Pendant"))
         var machine = remembering(old)
         #expect(machine.found == nil, "a pending connect finds nothing")
         #expect(machine.handle(.pair) == [.scan, .connect(old)])
         #expect(machine.state == .scanning && machine.found == nil)
-        #expect(machine.handle(.discovered([new])) == [.stopScan, .disconnect, .connect(new.id)])
+        // Even alone it may be a neighbour's, his own being flat: nothing connects before his pick.
+        #expect(machine.handle(.discovered([new])) == [.stopScan])
+        #expect(machine.state == .choosing([new]) && machine.device == old && machine.found == nil)
+        #expect(machine.handle(.choose(new.id)) == [.disconnect, .connect(new.id)])
         #expect(machine.found == new.id)
         // The old pending connect ending late changes nothing.
         #expect(machine.handle(.disconnected(old, .cancelled)).isEmpty)
@@ -213,7 +216,9 @@ import Testing
         #expect(machine.state == .connecting(old))
         // Left with another one half paired: that one is let go.
         _ = machine.handle(.pair)
-        _ = machine.handle(.discovered([DiscoveredPendant(id: UUID(), name: nil)]))
+        let other = DiscoveredPendant(id: UUID(), name: nil)
+        _ = machine.handle(.discovered([other]))
+        _ = machine.handle(.choose(other.id))
         #expect(machine.handle(.cancelPairing(returningTo: old)) == [.disconnect, .connect(old)])
         #expect(machine.device == old && machine.found == nil)
     }
@@ -262,6 +267,12 @@ import Testing
             // Launched long before he taps Pair.
             #expect(await eventually { await harness.status().connection == .connecting(restored) })
             await harness.coordinator.pair()
+            #expect(
+                await eventually {
+                    if case .choosing = await harness.status().connection { true } else { false }
+                })
+            #expect(await harness.fake.connectionCount == 0, "nothing is read before his pick")
+            await harness.coordinator.choose(harness.fake.id)
             #expect(
                 await eventually {
                     await harness.status().connection == .ready(harness.fake.id)
