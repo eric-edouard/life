@@ -52,6 +52,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -73,7 +74,9 @@ import com.ericedouard.life.dictation.ComposerOwner
 import com.ericedouard.life.dictation.Dictation
 import com.ericedouard.life.dictation.DictationMicKey
 import com.ericedouard.life.dictation.DictationStatusBar
+import com.ericedouard.life.dictation.LiveWords
 import com.ericedouard.life.dictation.consumeDictationLanded
+import com.ericedouard.life.dictation.liveWords
 import com.ericedouard.life.files.AttachKey
 import com.ericedouard.life.files.AttachmentTray
 import com.ericedouard.life.livevoice.LiveVoiceBar
@@ -187,13 +190,15 @@ internal fun ComposerField(
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.spacedBy(4.dp), Alignment.Bottom) {
                 attachKey?.invoke()
                 Box(Modifier.weight(1f).padding(start = if (attachKey == null) 14.dp else 0.dp, top = 14.dp, bottom = 14.dp)) {
-                    if (words.isEmpty()) BasicText(placeholder, style = body(brand.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val live = dictationState?.liveWords
+                    if (words.isEmpty() && live == null) BasicText(placeholder, style = body(brand.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     BasicTextField(
-                        draft, Modifier.fillMaxWidth().shows(landedWords).focusRequester(focusRequester).semantics { contentDescription = placeholder },
+                        draft, Modifier.fillMaxWidth().alpha(if (live == null) 1f else 0f).shows(landedWords).focusRequester(focusRequester).semantics { contentDescription = placeholder },
                         textStyle = body(brand.ink), lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 8),
                         cursorBrush = SolidColor(brand.ink), interactionSource = interactionSource,
                         onTextLayout = { landedWords.layout = it }, scrollState = landedWords.scroll,
                     )
+                    if (live != null) LiveWords(words.toString(), live, maxLines = 8)
                 }
                 val reducedMotion = isReducedMotion
                 val keyEnter = if (reducedMotion) {
@@ -533,7 +538,7 @@ fun AskField(
         } else {
             consumeDictationLanded(
                 dictation, landed, draft, expectedTarget = destination,
-                onInserted = { landedWords.land(it, draft.text.toString(), fadesWords) }, onAutoSend = ::sendNow,
+                onInserted = { landedWords.land(it, draft.text.toString(), fadesWords && dictation.state.value.heardSoFar == null) }, onAutoSend = ::sendNow,
             )
         }
     }

@@ -21,7 +21,7 @@ public struct DictationRun: Sendable {
     }
 }
 
-/// One recording per run. Its words come once, at pause.
+/// One recording per run. Its words come once, at pause; what shows before is `preview` alone.
 /// Recovery audio stays on disk until `confirmLanded(_:)` confirms insertion into the destination draft or the user
 /// explicitly cancels/discards.
 @MainActor @Observable
@@ -113,7 +113,8 @@ public final class Dictation {
     public private(set) var problem: Problem?
     /// Last completed result, identified separately even when words repeat.
     public private(set) var landed: Landed?
-    var aheadEvery: Duration = .seconds(2)
+    var aheadEvery: Duration = .seconds(1)
+    var previewEvery: Duration = .milliseconds(450)
     var listeningAhead: Task<Void, Never>?
     public private(set) var target = Target.field
     /// The run's loudness, 0 to 1, one per `sampleEvery`, newest last; `sampledAt` is the newest's time.
@@ -135,9 +136,12 @@ public final class Dictation {
     public private(set) var words: Words
     /// Told the recording so far while he speaks, to have a doubtful one nearly written when he stops; gives the last
     /// words it heard.
-    public private(set) var listenAhead: (@Sendable (Data) async -> String?)?
+    public private(set) var listenAhead: (@Sendable (Data) async -> Written?)?
     /// This run's last words heard while he speaks, only to show it hears him: the final ones may differ.
     public internal(set) var heardSoFar: String?
+    /// The whole of it as his computer hears it while he speaks, empty while the phone alone does. Display only: the
+    /// draft and Send never read it, and it stays until the final words are in.
+    public internal(set) var preview = ""
     /// Optional crash-safe on-disk recovery store; called only on confirmed insertion or explicit discard.
     public var recoveryStore: DictationRecoveryStore?
     /// Destination key, so an explicit discard clears only its own ghosts.
@@ -178,7 +182,7 @@ public final class Dictation {
     @preconcurrency
     public func configure(
         for target: Target, begin: @escaping Begin, words: @escaping Words,
-        listenAhead: (@Sendable (Data) async -> String?)? = nil,
+        listenAhead: (@Sendable (Data) async -> Written?)? = nil,
         suspending: Bool = true
     ) {
         if suspending { suspend(clearProblem: true) }
@@ -198,7 +202,7 @@ public final class Dictation {
     public func start() {
         guard phase == .rest else { return }
         recordingTarget = recoveryTarget
-        heardSoFar = nil
+        (heardSoFar, preview) = (nil, "")
         run += 1
         retrying?.cancel()
         let current = run
@@ -364,7 +368,7 @@ public final class Dictation {
         if let recoveryTarget {
             recoveryStore?.deleteAll(forTarget: recoveryTarget)
         }
-        (problem, problemCreatedAt, problemTarget) = (nil, nil, nil)
+        (problem, problemCreatedAt, problemTarget, preview) = (nil, nil, nil, "")
         stopTasks()
     }
 
@@ -389,7 +393,7 @@ public final class Dictation {
     public func suspend(clearProblem: Bool = false) {
         if clearProblem {
             priorSavedProblem = nil
-            (problem, activeRecoveryID, problemCreatedAt, problemTarget) = (nil, nil, nil, nil)
+            (problem, activeRecoveryID, problemCreatedAt, problemTarget, preview) = (nil, nil, nil, nil, "")
         }
         stopTasks()
     }

@@ -96,7 +96,8 @@ extension ServerClient {
         if isPreview {
             request.setValue("1", forHTTPHeaderField: "X-Preview")
         }
-        request.timeoutInterval = 300
+        // A preview is worth nothing late, and one sent to a sleeping computer would hold back every next one.
+        request.timeoutInterval = isPreview ? 15 : 300
         return request
     }
 }

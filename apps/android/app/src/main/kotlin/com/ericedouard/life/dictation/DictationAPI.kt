@@ -147,6 +147,9 @@ class DictationAPI(private val pairing: Pairing, http: OkHttpClient) : Dictation
         .readTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .build()
 
+    /** A preview is worth nothing late, and one sent to a sleeping computer would hold back every next one. */
+    private val previews = this.http.newBuilder().callTimeout(PREVIEW_TIMEOUT_SECONDS, TimeUnit.SECONDS).build()
+
     override suspend fun sendComposer(
         ogg: ByteArray,
         isPreview: Boolean,
@@ -174,7 +177,7 @@ class DictationAPI(private val pairing: Pairing, http: OkHttpClient) : Dictation
             .build()
         try {
             runInterruptible {
-                http.newCall(req).execute().use { response ->
+                (if (isPreview) previews else http).newCall(req).execute().use { response ->
                     val text = response.body.string()
                     if (response.code == 401) throw LifeError.UnknownPhone
                     if (!response.isSuccessful) {
@@ -202,6 +205,7 @@ class DictationAPI(private val pairing: Pairing, http: OkHttpClient) : Dictation
 
     private companion object {
         const val TIMEOUT_SECONDS = 300L
+        const val PREVIEW_TIMEOUT_SECONDS = 15L
         const val UNREADABLE = "This phone can’t read your computer’s answer."
         val OGG_MEDIA_TYPE = "audio/ogg".toMediaType()
     }

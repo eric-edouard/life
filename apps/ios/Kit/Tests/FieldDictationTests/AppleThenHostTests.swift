@@ -160,7 +160,7 @@ internal struct AppleThenHostTests {
             hearOnceReady: { _, _, _ in await withUnsafeContinuation { _ in /* never answers */ } },
             hear: { _ in throw AppleDictationError.modelUnavailable })
         var limits: AppleThenHost.Limits = Self.quick
-        limits.modelWait = (.milliseconds(30), .milliseconds(30))
+        limits.modelWait = .milliseconds(30)
         let answered = AppleThenHost(
             host: Computer().host { .init(text: "Bonjour") }, limits: limits, phone: stuck)
         #expect(try await answered.words(Self.voice) == .init(text: "Bonjour", isFromHost: true))
@@ -285,10 +285,10 @@ internal struct AppleThenHostTests {
         await heard.begin()
         await heard.listenAhead(pcm([(3, -20)]))
         #expect(stretches.withLock { $0.isEmpty }, "too short to judge")
-        #expect(await heard.listenAhead(pcm([(4, -20)])) == "sure")
+        #expect(await heard.listenAhead(pcm([(4, -20)])) == .init(text: "sure"))
         #expect(stretches.withLock { $0 } == [128_000] && computer.asked.isEmpty)
         next.withLock { $0 = .init(text: "sound alike", words: words(0, 4, sure: 0.4)) }
-        #expect(await heard.listenAhead(pcm([(8, -20)])) == "whole")
+        #expect(await heard.listenAhead(pcm([(8, -20)])) == .init(text: "whole", isFromHost: true))
         await heard.listenAhead(pcm([(12, -20)]))
         #expect(stretches.withLock { $0 } == [128_000, 128_000])
         #expect(computer.asked == [.init(bytes: 256_000, isPreview: true), .init(bytes: 384_000, isPreview: true)])
@@ -302,6 +302,97 @@ internal struct AppleThenHostTests {
         await heard.begin()
         await heard.listenAhead(pcm([(4, -20)]))
         #expect(computer.asked.count == 2)
+    }
+
+    /// Apple's engine hangs while he still speaks: the computer has the recording long before he stops.
+    @Test(.timeLimit(.minutes(1)))
+    internal func aLookThatHangsHandsOverWhileHeSpeaks() async throws {
+        var limits: AppleThenHost.Limits = .init()
+        limits.lookWait = .milliseconds(30)
+        let stuck: [AppleThenHost.Phone] = [
+            .init(hear: { _ in await withUnsafeContinuation { _ in /* never answers */ } }),
+            .init(prepare: { await withUnsafeContinuation { _ in /* never answers */ } }, hear: { _ in Self.sure }),
+        ]
+        for phone in stuck {
+            let computer: Computer = .init()
+            let heard: AppleThenHost = .init(
+                host: computer.host { .init(text: "whole") }, limits: limits, phone: phone)
+            await heard.begin()
+            #expect(await heard.listenAhead(Self.voice) == .init(text: "whole", isFromHost: true))
+            #expect(computer.asked == [.init(bytes: Self.voice.count, isPreview: true)])
+        }
+    }
+
+    /// A look that ends after the next recording began says nothing of it.
+    @Test
+    internal func aLateLookNeverTouchesTheNextRecording() async throws {
+        let computer: Computer = .init()
+        let isFirst: Mutex<Bool> = .init(true)
+        let heard: AppleThenHost = .init(
+            host: computer.host { .init(text: "whole") },
+            phone: .init(hear: { _ in
+                let isLate = isFirst.withLock { first in
+                    defer { first = false }
+                    return first
+                }
+                guard isLate else { return Self.sure }
+                try await Task.sleep(for: .milliseconds(100))
+                return Self.strong
+            }))
+        await heard.begin()
+        async let late = heard.listenAhead(Self.voice)
+        try await Task.sleep(for: .milliseconds(30))
+        await heard.begin()
+        #expect(await late == nil)
+        #expect(await heard.listenAhead(Self.voice) == .init(text: Self.sure.text))
+        #expect(computer.asked.isEmpty)
+    }
+
+    /// Slow, not failed: the computer is asked next to it, once, and its good words come first.
+    @Test(.timeLimit(.minutes(1)))
+    internal func aSlowPhoneHasTheComputerNextToIt() async throws {
+        var limits: AppleThenHost.Limits = .init()
+        limits.phoneAlone = (.milliseconds(30), .milliseconds(30))
+        let bonjour: Dictation.Written = .init(text: "Bonjour", isFromHost: true)
+        let computer: Computer = .init()
+        let hung: AppleThenHost = .init(
+            host: computer.host { .init(text: "Bonjour") }, limits: limits,
+            phone: .init(hear: { _ in await withUnsafeContinuation { _ in /* never answers */ } }))
+        #expect(try await hung.words(Self.voice) == bonjour && computer.finals == 1)
+
+        // The phone ends doubtful while the computer is at it: the same answer, never a second call.
+        let late: AppleThenHost = .init(
+            host: computer.host {
+                try await Task.sleep(for: .milliseconds(200))
+                return .init(text: "Bonjour")
+            }, limits: limits,
+            phone: .init(hear: { _ in
+                try await Task.sleep(for: .milliseconds(60))
+                return Self.strong
+            }))
+        #expect(try await late.words(Self.voice) == bonjour && computer.finals == 2)
+    }
+
+    /// A computer that answered nothing while he spoke is likely asleep: his recording is saved soon.
+    @Test(.timeLimit(.minutes(1)))
+    internal func aSilentComputerIsGivenUpOnSoon() async throws {
+        var limits: AppleThenHost.Limits = .init()
+        limits.silentHostWait = .milliseconds(30)
+        let phone: AppleThenHost.Phone = .init(hear: { _ in throw AppleDictationError.unsupportedLanguage })
+        let asleep: AppleThenHost = .init(host: Computer().host(Self.never), limits: limits, phone: phone)
+        await #expect(throws: AppleThenHost.HostFailure.self) { try await asleep.words(Self.voice) }
+        #expect(await asleep.trace.computer == .timedOut)
+
+        let isPreview: Mutex<Bool> = .init(true)
+        let awake: AppleThenHost = .init(
+            host: Computer().host {
+                if !isPreview.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(100)) }
+                return .init(text: "Bonjour")
+            }, limits: limits, phone: phone)
+        await awake.begin()
+        await awake.listenAhead(Self.voice)
+        isPreview.withLock { $0 = false }
+        #expect(try await awake.words(Self.voice).text == "Bonjour")
     }
 
     @Test

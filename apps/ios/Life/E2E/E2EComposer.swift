@@ -7,7 +7,7 @@
 
         /// Lands made-up words in any real field without opening the microphone; `E2E_COMPOSER_UNSURE` marks them.
         @MainActor internal static var replay:
-            (begin: Dictation.Begin, words: Dictation.Words, ahead: @Sendable (Data) async -> String?)?
+            (begin: Dictation.Begin, words: Dictation.Words, ahead: @Sendable (Data) async -> Dictation.Written?)?
         {
             let words: String
             let isUnsure: Bool
@@ -35,7 +35,7 @@
                         finish: { Data(words.utf8) })
                 },
                 words: { .init(text: String(decoding: $0, as: UTF8.self), isUnsure: isUnsure) },
-                ahead: { _ in words }
+                ahead: { _ in .init(text: words, isFromHost: true) }
             )
         }
     }

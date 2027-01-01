@@ -6,6 +6,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
@@ -189,7 +190,7 @@ class Dictation(
         val isSending: Boolean = false,
         val isRefused: Boolean = false,
         val activeRecoveryId: String? = null,
-        /** This run's last words heard while he speaks, only to show it hears him: the final ones may differ. */
+        /** What his computer hears while he speaks, only to show it: the draft and Send never read it. */
         val heardSoFar: String? = null,
     )
 
@@ -683,15 +684,24 @@ class Dictation(
 
     private fun startListenAhead(active: DictationRun, current: Int) {
         val ahead = listenAhead ?: return
+        val stable = StablePreview()
         val audioSoFar = active.audioSoFar ?: return
         listeningAhead = scope.launch {
+            var pause = aheadEveryMs
             while (run == current && _state.value.phase == Phase.Listening) {
-                delay(aheadEveryMs)
+                delay(pause)
+                val asked = System.nanoTime()
                 if (run != current || _state.value.phase != Phase.Listening) return@launch
-                val heard = runCatching { audioSoFar() }.getOrNull() ?: continue
+                // Encodes the recording so far: never on the thread that draws.
+                val heard = withContext(Dispatchers.Default) { runCatching { audioSoFar() }.getOrNull() } ?: continue
                 try {
                     val words = ahead(heard)?.trim()
-                    if (run == current && !words.isNullOrEmpty()) _state.update { it.copy(heardSoFar = words) }
+                    if (run == current && !words.isNullOrEmpty()) {
+                        stable.ingest(words)
+                        _state.update { it.copy(heardSoFar = stable.shown) }
+                    }
+                    // A long recording takes longer to encode and hear: never busier than half the time.
+                    pause = maxOf(aheadEveryMs, (System.nanoTime() - asked) / 1_000_000)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Throwable) {
@@ -727,7 +737,7 @@ class Dictation(
 
     companion object {
         const val SAMPLE_EVERY_MS = 60L
-        const val AHEAD_EVERY_MS = 4_000L
+        const val AHEAD_EVERY_MS = 1_000L
         const val ANSWER_TIMEOUT_MS = 120_000L
         const val SAMPLES_KEPT = 120
         /** How many times a saved recording goes again by itself: about 17 minutes of them. */

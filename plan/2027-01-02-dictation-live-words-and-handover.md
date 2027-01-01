@@ -17,11 +17,11 @@ The owner (1 Jan 2027): if the phone can't hear a dictation, always fall back to
 
 - D01 Live words show in every message field, on iPhone, Mac and Android, only while the computer is hearing. The phone's own hearing shows none, as the owner accepted. No setting returns. This replaces D06's removal of the preview.
 - D02 They are display only. The draft, Send and typing state never read them, and the final words replace them.
-- D03 Words already shown never change or disappear: `StablePreview`, restored from before #5208, ported to Android. An empty answer keeps the last words.
-- D04 One source: `listenAhead` says who heard the words; `heardSoFar` (the bar) and the field read the same run.
+- D03 Words two answers agree on never change or disappear; the newest one or two may be corrected in place (`StablePreview`, restored from before #5208, ported to Android). An empty answer keeps the last words.
+- D04 One source: `listenAhead` gives the words and whether the computer heard them (`Written.isFromHost`). `heardSoFar` (the bar) takes both; the field takes the computer's alone. The field is one row until they come, then the words stand over the keys, drawn per run.
 - D05 While he speaks: the recording is looked at every second, every 450 ms once the computer hears it. Apple has 3 s for a look; past that the computer is asked.
-- D06 After he stops: the computer already hearing him is asked at once, next to the phone. Otherwise it is asked when the phone fails, doubts, or has taken 4 s (or a tenth of the recording). First good words win. Sure words found before that never leave the phone.
-- D07 Waits: a preview request 15 s, the computer 30 s, a missing speech model 45 s. Then he reads that his recording is saved, and Life keeps trying by itself, as today.
+- D06 After he stops: the computer is asked as soon as the phone fails or doubts, or has taken 1 s when the computer already hears him, 4 s (or a tenth of the recording) when it doesn't. First good words win. Sure words found before that never leave the phone. A phone past its time already went to the computer, after 25 s: only the time changes, never who receives what. A look that outlives its recording changes nothing of the next.
+- D07 Waits: a preview request 15 s on both platforms, a missing speech model 45 s, the computer 90 s as today when it answered while he spoke and 30 s when it stayed silent, likely asleep. All stay under the field's own 120 s. Then he reads that his recording is saved, and Life keeps trying by itself, as today.
 - D08 Android has the same rules; its phone sends the recording as he speaks already, so its live words show whenever a computer is paired.
 
 Unchanged: who may receive a recording (his own computer), the cloud rules (a final only, on his switch), recovery files, auto-send rules.

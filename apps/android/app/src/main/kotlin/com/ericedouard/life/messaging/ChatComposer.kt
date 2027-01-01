@@ -68,7 +68,9 @@ import com.ericedouard.life.dictation.ComposerOwner
 import com.ericedouard.life.dictation.Dictation
 import com.ericedouard.life.dictation.DictationMicKey
 import com.ericedouard.life.dictation.DictationStatusBar
+import com.ericedouard.life.dictation.LiveWords
 import com.ericedouard.life.dictation.applyLandedText
+import com.ericedouard.life.dictation.liveWords
 import com.ericedouard.life.files.AttachKey
 import com.ericedouard.life.files.AttachmentTray
 import com.ericedouard.life.files.ThreadFile
@@ -406,7 +408,7 @@ internal fun ChatComposer(
                 typing.isAllowed = typingAllowed
                 typing.changed(words)
             },
-            onInserted = { range, text -> landedWords.land(range, text, fadesWords) },
+            onInserted = { range, text -> landedWords.land(range, text, fadesWords && dictation.state.value.heardSoFar == null) },
             isStillMeant = { stakeAtSend == sendStake() },
             onAutoSend = { if (!isEditorOpen) sendSlot(appliedSlot ?: app.chats.composers[pageTarget]) },
         )
@@ -633,7 +635,8 @@ internal fun ChatComposer(
                 onToast = app.toasts::say,
             )
             Box(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                if (slot.text.isEmpty()) {
+                val live = if (isThisChatDictating) dictationState.liveWords else null
+                if (slot.text.isEmpty() && live == null) {
                     BasicText(prompt, style = body(brand.muted))
                 }
                 key(pageTarget) {
@@ -648,11 +651,13 @@ internal fun ChatComposer(
                             typing.changed(words)
                         },
                         landedWords,
+                        modifier = Modifier.alpha(if (live == null) 1f else 0f),
                         maxLines = 5,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                         keyboardActions = KeyboardActions(onSend = { sendOnce() }),
                     )
                 }
+                if (live != null) LiveWords(slot.text, live, maxLines = 5)
             }
             if (isThisChatDictating) {
                 DictationMicKey(dictation)

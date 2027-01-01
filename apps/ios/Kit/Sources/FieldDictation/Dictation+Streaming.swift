@@ -38,22 +38,35 @@ extension Dictation {
         !Task.isCancelled && run == current && phase == .rest && self.problem == problem
     }
 
-    /// Hands `listenAhead` the recording so far every `aheadEvery`, one at a time, until he stops.
+    /// Hands `listenAhead` the recording so far every `aheadEvery`, one at a time, until he stops; every `previewEvery`
+    /// once his computer hears it, whose words then show as he speaks.
     func listenAheadWhileListening(_ activeRun: DictationRun, current: Int) {
         guard let listenAhead, let audio = activeRun.audioSoFar else { return }
-        let interval: Duration = aheadEvery
+        var interval: Duration = aheadEvery
         listeningAhead = Task { [weak self] in
+            var stable = StablePreview()
+            var took: Duration = .zero
             while !Task.isCancelled {
-                do { try await Task.sleep(for: interval) } catch { return }
+                // A long recording takes longer to encode and hear: never busier than half the time.
+                do { try await Task.sleep(for: max(interval, took)) } catch { return }
                 guard self?.run == current, self?.phase == .listening else { return }
                 let pcm: Data
                 do {
                     guard let soFar = try audio() else { continue }
                     pcm = soFar
                 } catch { continue /* the next one may read */ }
-                let heard = await listenAhead(pcm)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                let asked = ContinuousClock.now
+                let heard = await listenAhead(pcm)
+                took = .now - asked
                 guard let self, self.run == current, self.phase == .listening else { return }
-                if let heard, !heard.isEmpty { self.heardSoFar = heard }
+                guard let heard, !heard.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+                if heard.isFromHost {
+                    interval = self.previewEvery
+                    stable.ingest(heard.text)
+                    self.preview = stable.shown
+                }
+                self.heardSoFar =
+                    heard.isFromHost ? self.preview : heard.text.trimmingCharacters(in: .whitespacesAndNewlines)
             }
         }
     }
