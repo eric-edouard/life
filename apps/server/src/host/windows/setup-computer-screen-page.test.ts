@@ -223,9 +223,10 @@ test.skipIf(!browser)(
       settings: { screen: { remembersWords: false } },
     });
     await title(page, PHONE);
-    await skip(page).click();
+    // The declined use is not behind it either: Back leaves the page.
+    await page.locator("#back").click();
     await left(page);
-    expect(pc.ran).toEqual(["settings set host.screenOnPhone false --setup"]);
+    expect(pc.ran).toEqual([]);
   },
   30_000
 );
