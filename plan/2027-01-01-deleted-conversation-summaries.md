@@ -1,4 +1,4 @@
-# A deleted conversation's summary stays hidden when voice is off or rebuilding [DRAFTING]
+# A deleted conversation's summary stays hidden when voice is off or rebuilding [IMPLEMENTING]
 
 Created: 2027-01-01
 Updated: 2027-01-01
@@ -37,8 +37,9 @@ No stored shape changes and no migration.
    - It is a test of each line alone, before any choice of the newest, so a rebuilt part 1 never shields an old part 2.
    - Later parts are covered across midnight by the three days after; a part spanning two days by testing every turn.
    - It needs no stored unit row.
-2. **Deletions with no recorded day** (24 Nov to 23 Dec 2026, before #4815, and `preserveComputerCallTwinDeletions`): when one names a
-   `unit_…` or a turn, every line made before it hides in this reader.
+2. **Deletions with no recorded day** (24 Nov to 23 Dec 2026, before #4815, and `preserveComputerCallTwinDeletions`): a `deleted` line
+   with no `day-record:` key in `shown` whose `refs` or `cuts` name a `unit_…` or a turn hides every line made before it in
+   this reader. Its newest instant is one field of `Deletions`.
 3. **Writer keeps what it did not read.** `writeUnits` carries kept rows over from the stored file as it is, deleted ones
    included; every read of units still leaves them out (`undeleted`). `voiceUnits` decides which conversations are frozen from the
    stored chapters, deleted ones included, and still returns only undeleted ones.
@@ -59,14 +60,14 @@ break it), opening the voice store while voice is off (`voice-off-summary-no-sto
 
 Each new case fails before the fix. Voice off and rebuilding, each: unit deleted; its row also missing; turn and cut in part 1
 (both parts hide); a part over midnight with the second day's unit deleted; part 1 made again and part 2 not; part 2 after
-midnight, more than 5 minutes later; a deletion with no recorded day, unit and turn; one made after the deletion shows; a day out of
+midnight, more than 5 minutes later; a deletion with no recorded day, for a unit, a turn and a cut; one made after the deletion shows; a day out of
 reach stays; no deletion shows all. Cases use a deletion written by the real door where the day keys matter. Store caught
 up: a chapter deleted through `deleteFromMemory` keeps its row, hides its summary, is absent from every unit read and its
 conversation is not built again; another conversation at the same time stays. Existing cases stay green.
 
 ## Milestones
 
-- [ ] Independent plan review · M1
+- [x] Independent plan review · M1
 - [ ] Reader, writer and regression cases · M2
 - [ ] Independent strict review, land on main · M3
 

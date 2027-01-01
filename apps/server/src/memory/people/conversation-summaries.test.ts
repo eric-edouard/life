@@ -4,7 +4,7 @@ import { appendFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { MIN } from "../../core/clock";
+import { daysBefore, HOUR, MIN } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { setSettings, settings } from "../../core/settings";
@@ -19,11 +19,13 @@ import {
 import { voiceDbOf } from "../../test-data/voice-store-test-db";
 import { apply } from "../../voice-server/voice-server-feed";
 import { openStore, storeFiles } from "../../voice-server/voice-store";
-import { cutOf } from "../corrections/deletions";
+import { turnRef } from "../../voice-server/voice-turns";
+import { cutOf, shownKeyOf } from "../corrections/deletions";
 import { preserveComputerCallTwinDeletions } from "../delete-from-memory";
 import type { Step } from "../runs/run";
 import { CORRECTIONS } from "../store/memory-paths";
-import { time } from "../time/zone-store";
+import { dayStart, time } from "../time/zone-store";
+import { voiceUnitId } from "../units/unit-ids";
 import { turnRefOf } from "../units/voice-units";
 import {
   conversationSummaryPart,
@@ -35,6 +37,7 @@ import {
 } from "./conversation-summaries";
 import { conversationSummaries } from "./conversation-summaries-writer";
 import { READS, readReplies } from "./read-replies";
+import { storeReply } from "./store-reply";
 
 // Made-up conversations: turns of 1,000 characters, him then another voice, a minute apart. A conversation is `job-<n>`.
 const NOW = new Date("2026-10-20T10:00:00.000Z");
@@ -827,3 +830,201 @@ test("summary-keeps-words-cut-mid-call: words he cuts while the call runs are ne
     rmSync(CORRECTIONS, { force: true });
   }
 });
+
+// Deleted words while the voice store can't be asked (voice off, or rebuilding): a stored line names its turns, never their conversation.
+const MADE = "2026-10-20T03:00:00.000Z";
+const DELETED = "2026-10-21T12:00:00.000Z";
+const REMADE = "2026-10-22T03:00:00.000Z";
+const turnAt = (job: string, at: string) => turnRef(job, 0, at);
+/** A trial folder of stored summaries, each of one-turn recordings at `turns`. */
+const storedSummaries = (
+  lines: { at?: string; summary: string; turns: [job: string, at: string][] }[]
+) => {
+  n += 1;
+  const where = join(dir, `stored-${n}`);
+  for (const { at = MADE, summary, turns } of lines) {
+    const firstAt = turns[0]?.[1] ?? "";
+    storeReply(
+      {
+        at,
+        madeBy: {
+          engine: "claude",
+          model: "m",
+          prompt: READS.conversation_summary.prompt,
+          run: "r",
+        },
+        messages: turns.map(([job, t]) => `${turnAt(job, t)} person:me`),
+        promptDigest: "0123456789abcdef",
+        read: "conversation_summary",
+        reply: { ...SAID, summary },
+        schemaVersion: 1,
+        starts: [0],
+      },
+      firstAt,
+      where
+    );
+  }
+  return where;
+};
+type Deleted = Extract<Correction, { kind: "deleted" }>;
+const deletedLine = (o: Partial<Deleted>): Deleted => ({
+  at: DELETED,
+  cuts: [],
+  kind: "deleted",
+  oldHashes: [],
+  refs: [],
+  said: "0123456789abcdef",
+  schemaVersion: 1,
+  shown: [],
+  withSources: false,
+  ...o,
+});
+/** What a deletion on `day` records: that day's record and the three after it, shown its words. */
+const daysShown = (day: string) =>
+  [0, 1, 2, 3].map((k) => shownKeyOf.dayRecord(daysBefore(day, -k)));
+const noon = (day: string) => dayStart(day).getTime() + 12 * HOUR;
+const on = (day: string, minutes = 0) =>
+  new Date(noon(day) + minutes * MIN).toISOString();
+const DAY = "2026-10-10";
+const NEXT = "2026-10-11";
+const FAR = "2026-10-15";
+const FAR_TALK = {
+  summary: "Far.",
+  turns: [["far", on(FAR)]] as [string, string][],
+};
+const PART_1 = {
+  summary: "Part 1.",
+  turns: [["a", on(DAY)]] as [string, string][],
+};
+const PART_2 = {
+  summary: "Part 2.",
+  turns: [["b", on(DAY, 90)]] as [string, string][],
+};
+const UNIT = voiceUnitId("c1", DAY);
+
+const UNASKED: {
+  deleted: Partial<Deleted> | null;
+  name: string;
+  shows: string[];
+  stored: Parameters<typeof storedSummaries>[0];
+}[] = [
+  {
+    deleted: null,
+    name: "no deletion hides nothing",
+    shows: ["Part 1.", "Part 2.", "Far."],
+    stored: [PART_1, PART_2, FAR_TALK],
+  },
+  {
+    deleted: { refs: [UNIT], shown: daysShown(DAY) },
+    name: "a conversation deleted whole hides its summaries, with no stored unit to place it",
+    shows: ["Far."],
+    stored: [PART_1, PART_2, FAR_TALK],
+  },
+  {
+    deleted: { refs: [turnAt("a", on(DAY))], shown: daysShown(DAY) },
+    name: "a turn of part 1 deleted hides part 2, written from part 1's summary",
+    shows: ["Far."],
+    stored: [PART_1, PART_2, FAR_TALK],
+  },
+  {
+    deleted: {
+      cuts: [cutOf(turnAt("a", on(DAY)), "Made-up words", 0, 4)],
+      shown: daysShown(DAY),
+    },
+    name: "a cut in part 1 hides part 2",
+    shows: ["Far."],
+    stored: [PART_1, PART_2, FAR_TALK],
+  },
+  {
+    deleted: { refs: [voiceUnitId("c1", NEXT)], shown: daysShown(NEXT) },
+    name: "a part over midnight hides when its second day is the one deleted",
+    shows: ["Far."],
+    stored: [
+      {
+        summary: "Over midnight.",
+        turns: [
+          ["a", on(DAY, 719)],
+          ["a2", on(NEXT, -719)],
+        ],
+      },
+      FAR_TALK,
+    ],
+  },
+  {
+    deleted: { refs: [UNIT], shown: daysShown(DAY) },
+    name: "a part 2 that starts after midnight, past a long silence, hides too",
+    shows: ["Far."],
+    stored: [
+      PART_1,
+      { summary: "Part 2.", turns: [["b", on(NEXT, -700)]] },
+      FAR_TALK,
+    ],
+  },
+  {
+    deleted: { refs: [UNIT], shown: daysShown(DAY) },
+    name: "part 1 made again after the deletion shows, and never shields the old part 2",
+    shows: ["Part 1 again.", "Far."],
+    stored: [
+      PART_1,
+      PART_2,
+      { ...PART_1, at: REMADE, summary: "Part 1 again." },
+      FAR_TALK,
+    ],
+  },
+  ...(
+    [
+      ["unit", { refs: [UNIT] }],
+      ["turn", { refs: ["a:0"] }],
+      [
+        "cut",
+        { cuts: [cutOf(turnAt("a", on(DAY)), "Made-up words", 0, 4)] },
+      ],
+    ] as [string, Partial<Deleted>][]
+  ).map(([what, names]) => ({
+    // Another derived read may be recorded: what is missing is the day.
+    deleted: { ...names, shown: ["situation:person:me"] },
+    name: `a deleted ${what} with no recorded day hides every summary made before it`,
+    shows: ["Later."],
+    stored: [
+      PART_1,
+      PART_2,
+      FAR_TALK,
+      { at: REMADE, summary: "Later.", turns: [["later", on("2026-10-21")]] },
+    ] as Parameters<typeof storedSummaries>[0],
+  })),
+  {
+    deleted: { refs: ["thread:12", "rem_0123456789ab", "ins_0123456789ab"] },
+    name: "a thread entry, a reminder or an instruction deleted alone hides nothing",
+    shows: ["Part 1.", "Part 2.", "Far."],
+    stored: [PART_1, PART_2, FAR_TALK],
+  },
+];
+
+for (const mode of ["off", "rebuilding"] as const) {
+  test.each(UNASKED)(
+    `deleted-summary-voice-${mode}: $name`,
+    async ({ deleted, shows, stored }) => {
+      const where = storedSummaries(stored);
+      const s = sceneOf([{ day: 0, turns: 2 }]);
+      const before = settings().sources;
+      try {
+        if (mode === "off") {
+          setSettings({ sources: before.filter((x) => x !== "voice") });
+        } else {
+          const store = s.open();
+          voiceDbOf(store).run("update feed_state set refolding = 1");
+          store.close();
+        }
+        if (deleted) {
+          appendJsonl(CORRECTIONS, Correction, [deletedLine(deleted)]);
+        }
+        expect(
+          (await currentSummaries(s.open, where)).map((h) => h.summary)
+        ).toEqual(shows);
+      } finally {
+        setSettings({ sources: before });
+        rmSync(CORRECTIONS, { force: true });
+      }
+    }
+  );
+}

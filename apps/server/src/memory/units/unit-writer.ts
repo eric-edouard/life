@@ -13,7 +13,7 @@ import { unitDays } from "../time/zone-time";
 import type { Evidence } from "./gather";
 import { voiceUnits } from "./gather";
 import { preparePassages } from "./passage-writer";
-import { readUnitDays } from "./read-units";
+import { readRawUnitDays, readUnitDays } from "./read-units";
 import { recordPluginSources } from "./record-plugin-source";
 import { recordPublication } from "./record-publication";
 import {
@@ -62,7 +62,8 @@ export async function publishUnits(evidence: Evidence, passages?: () => void) {
 
 /**
  * Writes memory/units/<date>.jsonl for each of `dates`: that day's units, sorted by start, with the units already there
- * that `keep` keeps (those of a source this write did not read).
+ * that `keep` keeps (those of a source this write did not read), a deleted one too: its row is what says which
+ * conversation a deleted chapter was.
  */
 export async function writeUnits(
   dates: string[],
@@ -72,7 +73,7 @@ export async function writeUnits(
   const ids = new Set(fresh.map((u) => u.id));
   const units = [
     ...fresh,
-    ...readUnitDays(dates)
+    ...readRawUnitDays(dates)
       .filter(keep)
       .filter((u) => !ids.has(u.id)),
   ];

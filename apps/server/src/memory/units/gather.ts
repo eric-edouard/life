@@ -26,7 +26,12 @@ import { unitDays } from "../time/zone-time";
 import { readEventsOf } from "./build-units";
 import { asChatOrNot, describeFiles, hearVoiceNotes } from "./message-files";
 import { readFiles, showFiles } from "./read-files";
-import { readKeptConversations, readUnitDays, readUnits } from "./read-units";
+import {
+  readKeptConversations,
+  readRawUnits,
+  readUnitDays,
+  undeleted,
+} from "./read-units";
 import {
   enabledSources,
   hasReader,
@@ -245,7 +250,7 @@ export const readVoiceHashes = (
  * The voice units from `since` on, composed once for both writers (`gather`, `syncVoiceUnits`): the conversations
  * the voice server has that end at or after it, built into conversation-days; `have`, the stored voice units they replace (of a
  * conversation read, or ending at or after `since`), read from the earliest day either begins; the frozen chapters
- * among them (`frozenUnits`).
+ * among them (`frozenUnits`). A conversation whose chapters he deleted stays frozen, never built again from its turns.
  */
 export async function voiceUnits(store: Store, since: Date, truth: Truth) {
   const conversations = store.transaction(() => {
@@ -256,14 +261,15 @@ export async function voiceUnits(store: Store, since: Date, truth: Truth) {
   const from = [since.toISOString(), ...conversations.map((c) => c.startedAt)]
     .map(localDate)
     .sort()[0] as string;
-  const have = (await readUnits(from)).filter(
+  const stored = (await readRawUnits(from)).filter(
     (u) =>
       kindOf(u.source) === "voice" &&
       (read.has(u.key) || u.end >= since.toISOString())
   );
+  const have = undeleted(stored);
   const chapters = frozenUnits(store, have);
   return {
-    built: builtOf(conversations, chapters, deletionsNow()),
+    built: builtOf(conversations, frozenUnits(store, stored), deletionsNow()),
     chapters,
     conversations,
     have,

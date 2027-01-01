@@ -137,7 +137,7 @@ const MEMORY_COVERAGE: Record<string, Coverage> = {
   "read-replies/*": {
     file: "memory/people/conversation-summaries.ts",
     mechanism: "atRead",
-    why: "summaries of gone or cut turns are dropped, as are arrival appointments and day records; the voice namings hold who spoke, no words; mention replies are the `mentions` gap",
+    why: "summaries of gone or cut turns and deleted conversations are dropped, by the deletion's days when the voice store can't be asked (`isMadeBeforeDeletionOn`), as are arrival appointments and day records; the voice namings hold who spoke, no words; mention replies are the `mentions` gap",
   },
   "requests-for-owner.jsonl": {
     file: "memory/needs-owner/owner-request-model.ts",
