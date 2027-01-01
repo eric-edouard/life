@@ -11,6 +11,8 @@ enum AID {
 
     // The Messaging tab (`MessagingTab`): its tab bar item, its chat list, each chat's row and a chat's page
     static let lifeTab = "life.tab"
+    /// His dictation for Life, over another page: its words, a way back.
+    static let dictationBar = "dictation.bar"
     /// What he replied to, over his words (`ReplyHeader`).
     static let replyHeader = "thread.reply.header"
     static let answerCopy = "thread.answer.copy"

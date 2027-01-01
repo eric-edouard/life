@@ -348,6 +348,7 @@ internal fun PluginChatScreen(
         },
         contentWindowInsets = WindowInsets.safeDrawing,
     ) { padding ->
+        com.ericedouard.life.dictation.SaysFootRoom(padding.calculateBottomPadding())
         Box(Modifier.fillMaxSize().consumeWindowInsets(padding)) {
             when {
                 model.isDeleting -> DeletingBody(

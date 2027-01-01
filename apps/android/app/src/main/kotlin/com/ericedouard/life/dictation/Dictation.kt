@@ -56,7 +56,7 @@ class Dictation(
     private val begin: suspend (ended: () -> Unit) -> DictationRun,
     private val transcribe: suspend (ByteArray) -> Written,
     private val isPermissionRefused: () -> Boolean,
-    private val listenAhead: (suspend (ByteArray) -> Unit)? = null,
+    private val listenAhead: (suspend (ByteArray) -> String?)? = null,
     val recoveryStore: DictationRecoveryStore? = null,
     var recoveryTarget: String? = null,
     var keepsRecovery: Boolean = true,
@@ -82,6 +82,8 @@ class Dictation(
         val sendDestination: String?,
         internal val sends: Boolean,
         val recoveryTarget: String? = null,
+        /** He tapped Send; unsure words wait for him all the same. */
+        val isSendAsked: Boolean = sends,
     ) {
         fun shouldSend(target: Target, currentDestination: String? = null): Boolean {
             if (!sends) return false
@@ -187,6 +189,8 @@ class Dictation(
         val isSending: Boolean = false,
         val isRefused: Boolean = false,
         val activeRecoveryId: String? = null,
+        /** This run's last words heard while he speaks, only to show it hears him: the final ones may differ. */
+        val heardSoFar: String? = null,
     )
 
     private val _state = MutableStateFlow(Snapshot(isRefused = isPermissionRefused()))
@@ -197,7 +201,8 @@ class Dictation(
 
     private var run = 0
     private val abortedRuns = mutableSetOf<Int>()
-    private var runStartedMs = 0L
+    var runStartedMs = 0L
+        private set
     private var recordingTarget: String? = null
     private var sendDestination: String? = null
     private var lastConsumedLandedId: String? = null
@@ -276,6 +281,7 @@ class Dictation(
             it.copy(
                 phase = Phase.Starting,
                 problem = null,
+                heardSoFar = null,
                 levels = emptyList(),
                 isSending = false,
                 isRefused = false,
@@ -622,6 +628,7 @@ class Dictation(
             sendDestination = if (armed) sendDestination else null,
             sends = armed,
             recoveryTarget = transcriptTarget,
+            isSendAsked = _state.value.isSending,
         )
         sendDestination = null
         problemCreatedAtMs = null
@@ -683,7 +690,8 @@ class Dictation(
                 if (run != current || _state.value.phase != Phase.Listening) return@launch
                 val heard = runCatching { audioSoFar() }.getOrNull() ?: continue
                 try {
-                    ahead(heard)
+                    val words = ahead(heard)?.trim()
+                    if (run == current && !words.isNullOrEmpty()) _state.update { it.copy(heardSoFar = words) }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Throwable) {

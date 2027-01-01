@@ -46,7 +46,10 @@ extension Dictation {
             while !Task.isCancelled {
                 do { try await Task.sleep(for: interval) } catch { return }
                 guard self?.run == current, self?.phase == .listening else { return }
-                do { if let heard = try audio() { await listenAhead(heard) } } catch { /* the next one may read */  }
+                guard let pcm = try? audio() else { continue }  // The next one may read.
+                let heard = await listenAhead(pcm)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard let self, self.run == current, self.phase == .listening else { return }
+                if let heard, !heard.isEmpty { self.heardSoFar = heard }
             }
         }
     }

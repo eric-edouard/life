@@ -1,3 +1,5 @@
+import CoreGraphics
+import FieldDictation
 import LifeThreadState
 import Observation
 
@@ -10,9 +12,24 @@ import Observation
         var attachments: [AskAttachment] = []
     }
 
+    /// How a dictation of the thread's ended while he was elsewhere, for the bar to say (`DictationBar`).
+    enum Ending: Equatable {
+        case kept, sent, notSent
+        case failed(String)
+    }
+
     let thread = FieldDictationRun()
     let page = FieldDictationRun()
     var held: Held?
+    var ending: Ending?
+    /// The room the page in front keeps at its bottom (`toastsUnderHeader`), its last while none says.
+    var bottomRoom: CGFloat = 0
+
+    /// A dictation said in the thread records, or its words are being written.
+    var isThreadRunning: Bool {
+        thread.dictation.phase != .rest
+            && thread.dictation.recoveryTarget == ComposerOwner.thread.recoveryTargetKey
+    }
 
     /// A dictation said in the thread isn't over, or waits there with its words.
     var isThreadKept: Bool {
@@ -28,7 +45,7 @@ import Observation
 
     /// Nothing said for one Life goes to another, words already written included.
     func pairingChanged() {
-        held = nil
+        (held, ending) = (nil, nil)
         stop()
         thread.dictation.dropLanded()
         page.dictation.dropLanded()

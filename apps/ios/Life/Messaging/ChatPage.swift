@@ -76,6 +76,8 @@ struct ChatPage: View {
     /// One-shot reveal for send-request arrival, cancelled immediately on manual scroll.
     @State private var draftReveal: ChatDraftReveal
 
+    @Environment(\.dictationBarRoom) private var dictationBarRoom
+
     private static let initialWindow = 24
     private static let windowStep = 24
     /// Past this many, a chat left open at its foot draws its newest few alone again, once it is still.
@@ -109,6 +111,7 @@ struct ChatPage: View {
             BottomTabBlurOverlay(layer: pageID?.uuidString ?? AppTab.messaging.rawValue)
         }
         .background(Palette.bg.ignoresSafeArea())
+        .dictationBarOverFoot()
         .modifier(FollowsDraftReply(target: presentation.target))
         .environment(\.messageTranslationOwner, messaging.list.read.value?.owner)
         // Under the bar, or the composer would lose its own.
@@ -670,11 +673,12 @@ struct ChatPage: View {
                         page.goToFoot()
                     }
                 }
-                .padding(.bottom, Metrics.Spacing.m)
+                .padding(.bottom, Metrics.Spacing.m + dictationBarRoom)
                 .appears(AnyTransition(GlassTravel(edge: .bottom)))
             }
         }
         .motion(Motion.toast, value: waiting)
+        .motion(Motion.toast, value: dictationBarRoom)
     }
 
     /// A draft waits at the foot: not one he discarded or is sending, nor one open in the field.

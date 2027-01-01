@@ -166,7 +166,9 @@ struct Dictating: ViewModifier {
         run.dictation.recoveryTarget = recoveryTargetKey
         #if DEBUG && targetEnvironment(simulator)
             if let replay = E2EComposer.replay {
-                run.dictation.configure(for: target, begin: replay.begin, words: replay.words, suspending: suspending)
+                run.dictation.configure(
+                    for: target, begin: replay.begin, words: replay.words, listenAhead: replay.ahead,
+                    suspending: suspending)
                 return
             }
         #endif

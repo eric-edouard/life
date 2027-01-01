@@ -6,7 +6,9 @@
         @MainActor private static var endBefore: (@MainActor () -> Void)?
 
         /// Lands made-up words in any real field without opening the microphone; `E2E_COMPOSER_UNSURE` marks them.
-        @MainActor internal static var replay: (begin: Dictation.Begin, words: Dictation.Words)? {
+        @MainActor internal static var replay:
+            (begin: Dictation.Begin, words: Dictation.Words, ahead: @Sendable (Data) async -> String?)?
+        {
             let words: String
             let isUnsure: Bool
             if E2E.isOn, let envWords = ProcessInfo.processInfo.environment["E2E_COMPOSER_WORDS"] {
@@ -29,9 +31,11 @@
                             sample += 1
                             return 0.003 + 0.05 * abs(sin(Float(sample) * 0.29) * cos(Float(sample) * 0.12))
                         },
+                        audioSoFar: { Data(words.utf8) },
                         finish: { Data(words.utf8) })
                 },
-                words: { .init(text: String(decoding: $0, as: UTF8.self), isUnsure: isUnsure) }
+                words: { .init(text: String(decoding: $0, as: UTF8.self), isUnsure: isUnsure) },
+                ahead: { String(decoding: $0, as: UTF8.self) }
             )
         }
     }

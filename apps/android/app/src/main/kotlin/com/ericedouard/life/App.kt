@@ -45,6 +45,7 @@ import com.ericedouard.life.thread.PluginChatPage
 import com.ericedouard.life.thread.ThreadPage
 import com.ericedouard.life.dictation.Dictation
 import com.ericedouard.life.dictation.DictationCapture
+import com.ericedouard.life.dictation.DictationEnding
 import com.ericedouard.life.dictation.DictationHost
 import com.ericedouard.life.dictation.MediaCodecOpusEncoder
 import com.ericedouard.life.dictation.OnDeviceSpeech
@@ -458,24 +459,39 @@ class App(application: Application) : AndroidViewModel(application) {
     /** Whether the thread's session pill is open, over Life's model and his agents. */
     var isSessionPillOpen by mutableStateOf(false)
 
+    /** How a dictation of the thread's ended while he was elsewhere, until the bar has said so. */
+    internal var dictationEnding by mutableStateOf<DictationEnding?>(null)
+
     /** App-wide dictation, going on wherever he goes. */
     val dictationHost: DictationHost by lazy {
         DictationHost(
             newDictation(), viewModelScope, newPage = ::newDictation,
             landAside = { engine, landed ->
                 val words = draft("")
-                consumeDictationLanded(engine, landed, words, expectedTarget = "thread", onAutoSend = { sendAside(words) })
+                var isSent = false
+                val hasLanded = consumeDictationLanded(
+                    engine, landed, words, expectedTarget = "thread", onAutoSend = { isSent = sendAside(words) },
+                )
+                if (hasLanded && !pages.isThreadOnTop && landed.words.isNotBlank()) {
+                    dictationEnding = when {
+                        isSent -> DictationEnding.Sent
+                        landed.isSendAsked -> DictationEnding.NotSent
+                        else -> DictationEnding.Kept
+                    }
+                }
             },
+            isAwayFromThread = { !pages.isThreadOnTop },
         ) { store.resetComposerUpload() }
     }
 
     /** Sends the thread's dictated words from wherever he is. What a tap would have to look at first stays in the field. */
-    private fun sendAside(words: TextFieldState) {
+    private fun sendAside(words: TextFieldState): Boolean {
         val files = tray.of("")
-        if (files.any { it.sent == null } || hostMove.isMoving || thread.answeringQuestion != null || thread.replyingTo != null) return
-        if (thread.ask(words.text.toString(), AskedFrom(tab = THREAD_TAB), null, files = files.mapNotNull { it.sent }) == null) return
+        if (files.any { it.sent == null } || hostMove.isMoving || thread.answeringQuestion != null || thread.replyingTo != null) return false
+        if (thread.ask(words.text.toString(), AskedFrom(tab = THREAD_TAB), null, files = files.mapNotNull { it.sent }) == null) return false
         tray.asked("")
         sent(words)
+        return true
     }
 
     private fun newDictation(): Dictation {
@@ -508,7 +524,7 @@ class App(application: Application) : AndroidViewModel(application) {
             },
             isPermissionRefused = { store.dictationCapture.isPermissionRefused() },
             listenAhead = { ogg ->
-                store.composerUpload(engine)?.words(ogg, isPreview = true)
+                store.composerUpload(engine)?.words(ogg, isPreview = true)?.text
             },
             recoveryStore = store.dictationRecovery,
             onCancel = { store.scope.launch { store.composerUpload(engine)?.reset() } },
@@ -985,6 +1001,7 @@ class App(application: Application) : AndroidViewModel(application) {
         entryToShow = null
         hasUnsavedWordingEdit = false
         dictationHost.onPairingChanged()
+        dictationEnding = null
         homeEventReadAt = 0L
         lastHomeThreadRead.value = null
         design = Design.builtIn
