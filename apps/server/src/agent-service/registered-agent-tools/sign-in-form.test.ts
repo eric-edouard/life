@@ -294,12 +294,23 @@ describe("his sign-in form's CAPTCHA step", () => {
     const picture = await post(phone, "/sign-in/captcha", look);
     const solved = await post(phone, "/sign-in/captcha", { ...look, press });
     const again = await post(phone, "/sign-in/captcha", { ...look, press });
+    // The look whose connection dropped as the sign-in went on: told where it is, never to start over.
+    const caughtUp = await post(phone, "/sign-in/captcha", look);
     const isOpen = answerOf(id) === undefined;
     const coded = await post(phone, "/sign-in/code", { code: CODE, ref: id });
     expect(
-      [early, other, odd, stale, code, picture, solved, again, coded].map(
-        (r) => r.status
-      )
+      [
+        early,
+        other,
+        odd,
+        stale,
+        code,
+        picture,
+        solved,
+        again,
+        caughtUp,
+        coded,
+      ].map((r) => r.status)
     ).toEqual([
       CONFLICT,
       FORBIDDEN,
@@ -310,7 +321,9 @@ describe("his sign-in form's CAPTCHA step", () => {
       OK,
       CONFLICT,
       OK,
+      OK,
     ]);
+    expect(await caughtUp.json()).toEqual({ outcome: "codeNeeded", why: "" });
     expect(await picture.json()).toEqual({
       captcha: PICTURE,
       outcome: "captchaNeeded",

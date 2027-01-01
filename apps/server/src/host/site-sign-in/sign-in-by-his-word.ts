@@ -596,7 +596,7 @@ const enterCodeByHisWord = ({
 
 /**
  * The CAPTCHA card `ref`'s sign-in waits on: its picture, after his press on the last one if he made one. Solved, the
- * sign-in goes on by itself and this says what it came to.
+ * sign-in goes on by itself and this says what it came to, again to a look whose connection dropped meanwhile.
  */
 const solveCaptchaByHisWord = ({
   cardVersion,
@@ -604,8 +604,15 @@ const solveCaptchaByHisWord = ({
   ref,
 }: CaptchaByHisWord): Promise<
   SiteSignInResult & { captcha?: CaptchaPicture }
-> =>
-  goOnWith(
+> => {
+  const now = sessions.get(ref);
+  if (press === undefined && now?.cardVersion === cardVersion) {
+    const outcome = running.has(ref) ? "captchaNeeded" : now.state;
+    if (running.has(ref) || outcome !== "captchaNeeded") {
+      return Promise.resolve({ outcome, why: "" });
+    }
+  }
+  return goOnWith(
     ref,
     {
       refusal: "this CAPTCHA is closed: start the sign-in again.",
@@ -620,6 +627,7 @@ const solveCaptchaByHisWord = ({
       return held.session.solveCaptcha(press);
     }
   );
+};
 
 /** A worker's use of card `ref`'s signed-in browser: read the page, open a page of its site, save one file of it, or act on an interactive card. */
 interface SiteRead {

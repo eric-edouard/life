@@ -59,7 +59,9 @@ const page = (body: string, status = 200): Response =>
 const toProvider: string[] = [];
 const provider = Bun.serve({
   fetch: async (req) => {
-    toProvider.push(`${req.method} ${await req.text()}`);
+    toProvider.push(
+      `${req.method} ${new URL(req.url).search} ${await req.text()}`
+    );
     return page(
       `<style>body{margin:0;background:#cde;height:100vh}</style><script>onclick = async () => { await fetch("/recaptcha/api2/userverify", { method: "POST", body: "made-up" }); parent.postMessage("made-up-token", "*"); }</script>`
     );
@@ -99,6 +101,11 @@ const PAGES: Record<string, () => Response> = {
   "/beside": () =>
     page(
       `${loginOf(`${FIELD}<input type="hidden" name="needs" value="1">${boxOf("anchor")}`)}${solvedThen()}`
+    ),
+  // A signed-in page with one, as a contact form has, in the site's own way and by its script.
+  "/after": () =>
+    page(
+      `${boxOf("anchor", "after-sign-in")}<script>fetch("${PROVIDER}/userverify?after-sign-in", { method: "POST", mode: "no-cors" })</script>`
     ),
   // A code asked after it.
   "/coded": () =>
@@ -278,6 +285,26 @@ const proveBadge = async (): Promise<void> => {
   );
 };
 
+/** Signed in, the browser is a worker's: a page with a CAPTCHA reaches its company no more. */
+const proveAfter = async (): Promise<void> => {
+  const { outcome, session } = await signIn("/", `${PASSWORD}/after`);
+  if (session === undefined) {
+    throw new Error(`no session: ${outcome}`);
+  }
+  await session.page.send(
+    "Page.navigate",
+    { url: `https://127.0.0.1:${site.port}/after` },
+    session.page.session
+  );
+  await Bun.sleep(2000);
+  await session.close();
+  expectSame(
+    "the CAPTCHA company, once he is signed in",
+    toProvider.filter((r) => r.includes("after-sign-in")),
+    []
+  );
+};
+
 const proveStolen = async (): Promise<void> => {
   const stolen = await signIn("/steal", `${PASSWORD}/steal`);
   expectSame(
@@ -298,11 +325,12 @@ try {
     proveSolved("/coded", "codeNeeded"),
     proveBadge(),
     proveStolen(),
+    proveAfter(),
   ]);
   expectSame(
     "the CAPTCHA company got its own requests and no password",
     [
-      toProvider.some((r) => r === "POST made-up"),
+      toProvider.some((r) => r === "POST  made-up"),
       toProvider.some((r) => r.includes("marker")),
     ],
     [true, false]
@@ -313,5 +341,5 @@ try {
   await rm(dir, { force: true, recursive: true });
 }
 process.stdout.write(
-  "sign-in CAPTCHA: held on a check page, between account and password, beside the form, as it is filled, and after the submit; solved by one press on its picture, each went on by itself with the password sent once, a code step after included; a stale press and one outside did nothing; a badge asked nothing; a wrong password read as one; no password reached the CAPTCHA company\n"
+  "sign-in CAPTCHA: held on a check page, between account and password, beside the form, as it is filled, and after the submit; solved by one press on its picture, each went on by itself with the password sent once, a code step after included; a stale press and one outside did nothing; a badge asked nothing; a wrong password read as one; no password reached the CAPTCHA company, and nothing at all did once signed in\n"
 );

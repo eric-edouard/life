@@ -142,8 +142,9 @@ const Layout = z.object({
   cssVisualViewport: z.object({ pageX: z.number(), pageY: z.number() }),
 });
 
-/** The frame element's box in the viewport once scrolled to, or null when no one can see it. */
+/** The frame element's box in the viewport once scrolled to, or null when no one can see it, or a frame of the site's holds it: its box there is no place on the page. */
 const BOX_OF_FRAME = `function () {
+  if (window !== window.top) return null;
   if (!this.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return null;
   const at = () => { const r = this.getBoundingClientRect(); return { height: r.height, width: r.width, x: r.x, y: r.y }; };
   const isIn = (r) => r.x >= 0 && r.y >= 0 && r.x + r.width <= innerWidth && r.y + r.height <= innerHeight;
