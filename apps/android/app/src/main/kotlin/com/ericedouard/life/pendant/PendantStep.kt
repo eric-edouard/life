@@ -123,6 +123,7 @@ fun DayPendantPage(
 
     var selectedKind by rememberSaveable { mutableStateOf<PendantKind?>(null) }
     var wantsPairHere by rememberSaveable { mutableStateOf(false) }
+    var isFreeing by rememberSaveable { mutableStateOf(false) }
     var heard by remember { mutableStateOf(emptyList<HeardPendant>()) }
     var passedOver by remember { mutableStateOf(emptySet<String>()) }
     var isScanning by remember { mutableStateOf(true) }
@@ -146,7 +147,7 @@ fun DayPendantPage(
     val elsewhereReport = if (chosen == null && !wantsPairHere) (place as? ReportedPendant.Place.Elsewhere)?.reported else null
 
     val isPicking = elsewhereReport == null && !isConnected && selectedKind == null && !holdsPairing
-    val mayScan = elsewhereReport == null && !isPicking && !isConnected && !holdsPairing && access == NearbyAccess.Allowed && isBluetoothOn && !isPicked
+    val mayScan = !isFreeing && elsewhereReport == null && !isPicking && !isConnected && !holdsPairing && access == NearbyAccess.Allowed && isBluetoothOn && !isPicked
 
     LaunchedEffect(scans, mayScan, selectedKind) {
         if (!mayScan) return@LaunchedEffect
@@ -300,12 +301,26 @@ fun DayPendantPage(
     }
 
     val swapMode = when {
+        isFreeing -> 3
         elsewhereReport != null -> 2
         isPicking -> 1
         else -> 0
     }
     DaySwap(id = swapMode, value = swapMode) { mode ->
-        if (mode == 2 && elsewhereReport != null) {
+        if (mode == 3) {
+            DayPage(
+                heading = "", lead = "", picture = {},
+                middle = {
+                    FreePendant(selectedKind, holderOf(place), canPairAnother = selectedKind == null) { model ->
+                        selectedKind = model
+                        isFreeing = false
+                        sync.askToLook()
+                        rescan()
+                    }
+                },
+                foot = {},
+            )
+        } else if (mode == 2 && elsewhereReport != null) {
             DayPage(
                 heading = "Your pendant is ready",
                 lead = elsewhereReport.linkedLine(ReportedPendant.Viewer.Android),
@@ -313,8 +328,9 @@ fun DayPendantPage(
                 foot = {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Pill("Next", primary = true, Modifier.fillMaxWidth()) { leave(DayLeave.Next) }
-                        Pill(ReportedPendant.pairHereTitle(ReportedPendant.Viewer.Android) ?: "Pair a pendant here", primary = false, Modifier.fillMaxWidth()) {
+                        Pill(ReportedPendant.pairHereTitle(ReportedPendant.Viewer.Android) ?: "Move it here", primary = false, Modifier.fillMaxWidth()) {
                             wantsPairHere = true
+                            isFreeing = true
                         }
                         Pill("I don’t use one", primary = false, Modifier.fillMaxWidth()) {
                             app.sayNoPendant(true)
@@ -488,6 +504,13 @@ fun DayPendantPage(
                                     app.store.reportUiFailure("pendant_pair", "retry")
                                     if (phase.reason == Reason.NoneHeard) passedOver = emptySet()
                                     rescan()
+                                }
+                            }
+                            if (PendantFreeing.mayHelp(phase.reason, activeKind)) {
+                                Pill(PendantFreeing.OFFER, primary = false, Modifier.fillMaxWidth()) {
+                                    letGo()
+                                    hasGivenUp = false
+                                    isFreeing = true
                                 }
                             }
                             Pill("It’s another model", primary = false, Modifier.fillMaxWidth()) {

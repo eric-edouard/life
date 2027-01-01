@@ -279,7 +279,7 @@ private struct LightDot: View {
 }
 
 extension DeviceKind {
-    fileprivate var pickerName: String { self == .omi ? "Omi" : "Limitless" }
+    var pickerName: String { self == .omi ? "Omi" : "Limitless" }
 }
 
 extension PendantLight.Colour {

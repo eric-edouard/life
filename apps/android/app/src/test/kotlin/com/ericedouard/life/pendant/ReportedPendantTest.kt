@@ -100,7 +100,7 @@ class ReportedPendantTest {
             "Still linked to your iPhone. If you no longer have that phone, remove it in Connected apps.",
             report(platform = ReportedPendant.Platform.Ios).stillLinkedLine(ReportedPendant.Viewer.Android),
         )
-        assertEquals("Pair a pendant here", ReportedPendant.pairHereTitle(ReportedPendant.Viewer.Android))
+        assertEquals("Move it here", ReportedPendant.pairHereTitle(ReportedPendant.Viewer.Android))
         assertNull(ReportedPendant.pairHereTitle(ReportedPendant.Viewer.Mac))
 
         // State line never shows a start time and never repeats "at".

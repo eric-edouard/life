@@ -168,7 +168,7 @@ data class ReportedPendant(
             hasNoPendant && place is Place.None
 
         fun pairHereTitle(viewer: Viewer = Viewer.Android): String? = when (viewer) {
-            Viewer.Iphone, Viewer.Android -> "Pair a pendant here"
+            Viewer.Iphone, Viewer.Android -> "Move it here"
             Viewer.Mac -> null
         }
 

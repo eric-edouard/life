@@ -227,9 +227,9 @@ internal fun VoicesAndWordsRows(app: App, view: SettingsView) {
 internal fun SpeechRow(app: App, setting: Setting) =
     SettingsRow(app, SettingsPath.SpeechToText, "Speech to text", SpeechPlace.now(setting, app.store.settingsModel.shown(setting)))
 
-/** The pendant on its cord, its light as bright as `light`, 0 to 1. The words beside it say the same. */
+/** The pendant on its cord, its light as bright as `light`, 0 to 1, or in the lamp’s own colour (`led`). The words beside it say the same. */
 @Composable
-internal fun PendantPicture(light: Float, isSquare: Boolean = false) {
+internal fun PendantPicture(light: Float, isSquare: Boolean = false, led: Color? = null) {
     val brand = Brand.current
     val case = brand.ink.copy(alpha = 0.22f).compositeOver(brand.page)
     Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), Alignment.Center) {
@@ -242,7 +242,8 @@ internal fun PendantPicture(light: Float, isSquare: Boolean = false) {
                 }
                 val center = Offset(60f, 180f)
                 drawPath(cord, case, style = Stroke(width = 4f))
-                drawCircle(brand.ink.copy(alpha = light * 0.13f), 20f + 40f * light, center)
+                if (led != null) drawCircle(led.copy(alpha = 0.2f), 58f, center)
+                else drawCircle(brand.ink.copy(alpha = light * 0.13f), 20f + 40f * light, center)
                 if (isSquare) {
                     drawRoundRect(case, Offset(24f, 144f), Size(72f, 72f), CornerRadius(20f))
                     drawRoundRect(brand.card, Offset(29f, 149f), Size(62f, 62f), CornerRadius(15f))
@@ -250,7 +251,7 @@ internal fun PendantPicture(light: Float, isSquare: Boolean = false) {
                     drawCircle(case, 36f, center)
                     drawCircle(brand.card, 31f, center)
                 }
-                drawCircle(brand.ink.copy(alpha = light), 7f, center)
+                drawCircle(led ?: brand.ink.copy(alpha = light), if (led != null) 8f else 7f, center)
             }
         }
     }
