@@ -33,7 +33,7 @@ class ThreadPictures : Pictures() {
         },
     ) {
         see("Set up AI in Settings to ask Life questions.")
-        see("Set up AI to ask Life")
+        seeIcon("AI not set up")
     }
 
     @Test fun atWork() = picture(

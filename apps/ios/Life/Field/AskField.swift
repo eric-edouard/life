@@ -206,7 +206,7 @@ struct AskField: View {
         if owner == .thread, contextPrompt == nil, messageTarget == nil,
             MainSessionPillPresentation.needsAISetup(settings.value)
         {
-            return "Set up AI to ask Life"
+            return "AI not set up"
         }
         return contextPrompt
             ?? (dynamicTypeSize.isAccessibilitySize ? PhoneCopy.askLifeShort : "Ask Life or hold to talk")
