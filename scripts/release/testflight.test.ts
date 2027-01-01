@@ -521,7 +521,7 @@ tar -czf "$2" -C made Life.xcarchive`,
       });
       expect(result.code, result.stderr).toBe(exit);
       expect(result.stdout + result.stderr).toContain(said);
-      expect(result.events).toStrictEqual(events);
+      expect(result.events).toStrictEqual([...events]);
     },
     25_000
   );
