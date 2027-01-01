@@ -15,8 +15,8 @@ Approved by the owner's tap on the card (1 Jan 2027, "Build all of it"), each wi
    tested on a real pendant before it ships.
 2. The old phone may show a new phone's pairing code: after Face ID, one use, 5 minutes.
 
-Part 1 passed independent review once its six blockers were folded in below. Part 2 is Strict: nothing of it is built
-before its own plan review passes.
+Part 1 passed independent review once its six blockers were folded in below. Part 2, third strict review (1 Jan 2027):
+2a and 2b may be built with the fixes now below; 2c waits for the test on a real pendant.
 
 ## Today
 
