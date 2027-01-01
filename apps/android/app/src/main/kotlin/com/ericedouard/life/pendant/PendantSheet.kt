@@ -148,11 +148,9 @@ fun PendantSheet(
             } else if (catchUp != null) {
                 CatchUpLine(catchUp, now, status.recordMillis)
             }
-            val isLow = batteryTone(status.omi, brand) == brand.flag
-            // A low one is said whatever else is.
-            if (isLow || (problem == null && catchUp == null)) status.omi.battery?.let {
+            status.omi.battery?.let {
                 val words = batteryWords(status.omi, batterySteps.millisLeft(it, now), now) { at -> moment(context, at) }
-                Fact("Battery $words", if (isLow) brand.flag else brand.muted)
+                Fact("Battery $words", if (batteryTone(status.omi, brand) == brand.flag) brand.flag else brand.muted)
             }
         },
         action = {

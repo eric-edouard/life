@@ -21,7 +21,6 @@ struct CatchUpLine: View {
                     .accessibilityIdentifier("pendant.catchUp")
             }
         }
-        .padding(.top, Metrics.Spacing.s)
     }
 
     private func words(now: Date) -> String {

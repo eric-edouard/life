@@ -211,7 +211,7 @@ struct CapturePendantScreen: View {
         condition.means(for: capture.pairedKind ?? CaptureStore.pairedKind)
     }
 
-    /// Its first problem, else how a long sync goes, what came of his tap, then its battery: a low one always.
+    /// Its first problem, else how a long sync goes, what came of his tap, and always its battery.
     @ViewBuilder private func facts(_ reading: PendantReading, now: Date) -> some View {
         let condition = reading.conditions.first
         let hasTapped = recovering != nil && recovered != .known && recovered != .saving
@@ -223,9 +223,7 @@ struct CapturePendantScreen: View {
                 CatchUpLine(progress: capture.catchUp)
             }
             if hasTapped { TapLine(state: recovered) }
-            if reading.state != .noPendant, let battery = capture.battery(now: now),
-                reading.lowBattery != nil || (condition == nil && !isCatchingUp(reading))
-            {
+            if reading.state != .noPendant, let battery = capture.battery(now: now) {
                 BatteryLine(battery: battery, needsCharge: reading.lowBattery != nil)
             }
         }
