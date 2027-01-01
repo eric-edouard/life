@@ -121,10 +121,12 @@ internal struct DictationKeepsTryingTests {
     @Test
     internal func aReportIsAboutItsOwnRecording() async throws {
         let (gate, open) = AsyncStream.makeStream(of: Void.self)
+        let isAsked: Mutex<Bool> = .init(false)
         var told: [String] = []
         let dictation = Dictation(
             begin: { _ in DictationRun(level: { 0.1 }) { Self.audio } },
             words: { _ in
+                isAsked.withLock { $0 = true }
                 for await _ in gate { break }
                 throw AppleDictationError.transcriptionFailed
             },
@@ -134,7 +136,7 @@ internal struct DictationKeepsTryingTests {
         try await until { dictation.phase == .listening }
         dictation.tap()
         // The gate's words are asked before the page opens.
-        try await Task.sleep(for: .milliseconds(40))
+        try await until { isAsked.withLock { $0 } }
         dictation.configure(
             for: .composer, begin: { _ in DictationRun(level: { 0.1 }) { Self.audio } },
             words: { _ in .init(text: "") }, suspending: false)
