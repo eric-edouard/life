@@ -327,7 +327,7 @@ async function checkMacDmg(
 }
 
 if (import.meta.main) {
-  const USAGE =
+  const usage =
     "Usage: bun scripts/release/check-mac-dmg.ts <Life-x.y.z.dmg|zip> [--skip-signature] [--launch-seconds <n>]";
   const {
     positionals: [path],
@@ -338,10 +338,10 @@ if (import.meta.main) {
       "launch-seconds": { type: "string" },
       "skip-signature": { type: "boolean" },
     },
-    usage: USAGE,
+    usage,
   });
   if (path === undefined || path === "") {
-    throw new Error(USAGE);
+    throw new Error(usage);
   }
   const launchSeconds =
     launchRaw === undefined ? 15 : Number.parseInt(launchRaw, 10);
