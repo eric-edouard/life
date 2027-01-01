@@ -1,4 +1,4 @@
-# A deleted conversation's summary stays hidden when voice is off or rebuilding [IMPLEMENTING]
+# A deleted conversation's summary stays hidden when voice is off or rebuilding [REVIEWING]
 
 Created: 2027-01-01
 Updated: 2027-01-01
@@ -24,7 +24,7 @@ It reaches `read_day`, `search` (and `summary-index-work.ts`), `fetch person:me/
 A second cause, for chapter units only (a retired format, stored before conversation-days; nothing makes them now): deleting
 one erases its stored row, because `writeUnits` carries kept rows over through `readUnitDays`, which leaves deleted ones out.
 Life then no longer knows which conversation it was: its summary can show with the store caught up, and its conversation
-stops being "frozen", so `voiceUnitsOf` may build it again as conversation-days. Each to be proven by a failing test first.
+stops being "frozen", so `voiceUnitsOf` builds it again as a conversation-day under a new id, so its words come back to memory. Both shown by a failing test.
 
 ## Approach
 
@@ -68,7 +68,10 @@ conversation is not built again; another conversation at the same time stays. Ex
 ## Milestones
 
 - [x] Independent plan review · M1
-- [ ] Reader, writer and regression cases · M2
+- [x] Reader, writer and regression cases · M2
 - [ ] Independent strict review, land on main · M3
 
 ## Outcome
+
+Both readers and the writer changed as planned. With the chapter kept in place but its conversation no longer frozen, the
+deletion's own rebuild wrote a new undeleted unit for it: the worse half of the second cause, now covered by the same case.
