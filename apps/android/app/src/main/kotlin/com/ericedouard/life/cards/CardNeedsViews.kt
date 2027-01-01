@@ -217,6 +217,8 @@ internal fun CardNeedsSection(
             }
         }
         for (need in card.needs) {
+            // Its own step, with the answers (`PageCaptcha`).
+            if (need.captchaSite != null) continue
             if (payCode != null && (need === heroQr || need === heroAccount || need === heroAmount)) continue
             val amt = need.value
             val call = need.call

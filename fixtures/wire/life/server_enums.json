@@ -177,6 +177,7 @@
       "amount",
       "app",
       "call",
+      "captcha",
       "event",
       "link",
       "place",

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { clock, DAY } from "../../core/clock";
+import { clock, DAY, MIN } from "../../core/clock";
 import { isOn } from "../../core/outputs";
 import { permissionsHelperPath } from "../../core/platform";
 import { isScreenOnPhone } from "../../core/settings";
@@ -11,6 +11,7 @@ import { adminCommandProblemOf } from "../asks/admin-command";
 import type { StoredDraft } from "../asks/draft";
 import {
   adminNeedOf,
+  CAPTCHA_MINUTES,
   accessOf,
   eventOf,
   NEED_KINDS,
@@ -226,6 +227,7 @@ export function requestSubmissionProblemsOf(
     optionNeedProblemOf(ask, silence, "adds", "event", "is added"),
     eventProblemOf(ask),
     signInReadyProblemOf(ask),
+    captchaProblemOf(ask, now),
     optionNeedProblemOf(ask, silence, "runsAdmin", "admin", "runs"),
     adminProblemOf(ask),
     optionNeedProblemOf(ask, silence, "signsIn", "signin", "signs in"),
@@ -493,6 +495,20 @@ const signInReadyProblemOf = (ask: z.infer<typeof Ask>) =>
   ask.needs?.some((n) => n.kind === "signin") === true &&
   !canSignInNow() &&
   "Life can't sign in to websites on this computer yet: ask him to do the step himself (an `app` or `link` need), or work from what you have";
+
+/** What breaks a CAPTCHA card's rules (`fetch("ask/captcha")`), which alone may have one option: solving it is its other answer; false when nothing does. */
+const captchaProblemOf = (ask: z.infer<typeof Ask>, now: Date) => {
+  const asked = ask.needs?.filter((n) => n.kind === "captcha") ?? [];
+  if (asked.length === 0) {
+    return ask.options.length < 2 && "a card has at least 2 `options`";
+  }
+  return (
+    (ask.needs?.length !== 1 && "a `captcha` need is its card's only one") ||
+    (ask.draft !== undefined && "a `captcha` card has no `draft`") ||
+    (Date.parse(ask.deadline) - now.getTime() > CAPTCHA_MINUTES * MIN &&
+      `a \`captcha\` card's \`deadline\` is at most ${CAPTCHA_MINUTES} minutes ahead: the page waits no longer`)
+  );
+};
 
 /** What breaks the rules of a `looks` or `takes` option and of `doneSeenBy`, in words the agent can fix; false when nothing does. */
 function lookProblemOf(

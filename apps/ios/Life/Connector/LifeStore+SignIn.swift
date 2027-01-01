@@ -29,8 +29,8 @@ extension LifeStore {
         try await signInStep(ref: code.ref, for: life) { try await $0.enterSignInCode(code, for: life.target) }
     }
 
-    /// A look at the CAPTCHA a sign-in waits on, with his press (`POST /sign-in/captcha`), to the same Life.
-    func solveSignInCaptcha(_ look: SiteSignIn.CaptchaLook, for life: PairedLife) async throws -> SiteSignIn.Answer {
+    /// A look at the CAPTCHA a card waits on, with his press (`POST /sign-in/captcha`), to the same Life.
+    func solveCaptcha(_ look: SiteSignIn.CaptchaLook, for life: PairedLife) async throws -> SiteSignIn.Answer {
         try await signInStep(ref: look.ref, for: life, isLook: true) {
             try await $0.solveSignInCaptcha(look, for: life.target)
         }
@@ -109,7 +109,7 @@ extension LifeStore {
         case .signedIn:
             offerToSaveLogin(ref: ref)
             await refreshItems()
-        case .captchaNeeded, .codeNeeded: break
+        case .captchaNeeded, .codeNeeded, .solved: break
         case .failed, .unknown: savedLogins.drop()
         }
         return answer

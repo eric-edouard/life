@@ -66,7 +66,7 @@ internal struct SignInChoicesTests {
         submitCount += 1
         flow.finish(answer: .init(outcome: .signedIn, why: "ok"), from: .login)
         #expect(submitCount == 1)
-        #expect(flow.isSignedIn)
+        #expect(flow.isDone)
     }
 
     @Test("Deleted saved login during Face ID reports plain message without submitting")
@@ -175,5 +175,9 @@ internal struct SignInChoicesTests {
         #expect(flow.step == .code)
         #expect(flow.said == nil)
         #expect(flow.captcha == nil)
+        var page = SiteSignIn.Flow(step: .captcha)
+        page.finishLook(answer: try look("solved", "a"), after: nil)
+        #expect(page.isDone)
+        #expect(page.captcha == nil)
     }
 }

@@ -1,12 +1,10 @@
 import { z } from "zod";
 
 import { clock } from "../../core/clock";
-import type { Captcha, CaptchaPicture } from "../platform/captcha";
+import type { CaptchaPicture, CaptchaPress } from "../platform/captcha";
 import {
   findCaptcha,
-  isInPicture,
-  pictureOfCaptcha,
-  pressCaptcha,
+  lookAtCaptcha,
   shapeForCaptcha,
   unshapeForCaptcha,
 } from "../platform/captcha";
@@ -40,13 +38,6 @@ interface SiteSignInResult {
   outcome: SiteSignInOutcome;
   /** Why, in words with no secret: what the page showed. */
   why: string;
-}
-
-/** His press on the CAPTCHA's picture `generation`, in the picture's own points. */
-interface CaptchaPress {
-  generation: string;
-  x: number;
-  y: number;
 }
 
 /** A live sign-in: its browser, held for a CAPTCHA, a code step and the task's work, closed by its owner or its deadline. */
@@ -261,29 +252,6 @@ const pressEnter = async (b: SiteBrowser): Promise<void> => {
 const CAPTCHA_NEEDED: SiteSignInResult = {
   outcome: "captchaNeeded",
   why: "the site shows a CAPTCHA",
-};
-
-/** The CAPTCHA the page still shows; none only when two looks in a row say so: a widget drawn again, or a page on its way to the next, shows none for a moment. */
-const findSteadyCaptcha = async (
-  b: SiteBrowser
-): Promise<Captcha | undefined> => {
-  const until = clock().getTime() + SETTLE_MS;
-  let hasSeenNone = false;
-  for (;;) {
-    try {
-      const captcha = await findCaptcha(b);
-      if (captcha !== undefined || hasSeenNone) {
-        return captcha;
-      }
-      hasSeenNone = true;
-    } catch (error: unknown) {
-      if (b.isClosed() || clock().getTime() >= until) {
-        throw error;
-      }
-      hasSeenNone = false;
-    }
-    await sleep(POLL_MS);
-  }
 };
 
 /** Whether a CAPTCHA waits on the page: one that may pass by itself (Cloudflare's often does) is given `CAPTCHA_SELF_MS` first. */
@@ -540,20 +508,9 @@ const signInOnSite = async ({
         return { outcome: "unknown", why: "the sign-in browser closed" };
       }
       try {
-        let captcha = await findSteadyCaptcha(b);
-        if (
-          press !== undefined &&
-          captcha?.key === press.generation &&
-          isInPicture(captcha, press)
-        ) {
-          await pressCaptcha(b, captcha, press);
-          captcha = await findSteadyCaptcha(b);
-        }
+        const captcha = await lookAtCaptcha(b, press, b.isClosed);
         if (captcha !== undefined) {
-          return {
-            ...CAPTCHA_NEEDED,
-            captcha: await pictureOfCaptcha(b, captcha),
-          };
+          return { ...CAPTCHA_NEEDED, captcha };
         }
         await unshapeForCaptcha(b);
         return await hold(
@@ -601,5 +558,5 @@ const signInOnSite = async ({
   }
 };
 
-export type { CaptchaPress, SiteSession, SiteSignInResult };
+export type { SiteSession, SiteSignInResult };
 export { isCodeFieldNameOf, signInOnSite };

@@ -822,13 +822,14 @@ extension RequestForOwner {
     }
 
     /// Whether the card offers "Something else" as its last quiet answer: only on an agent's question with no draft,
-    /// never on Life's own, sign-in, administrator, or Face ID / unlock cards.
+    /// never on Life's own, sign-in, administrator, CAPTCHA, or Face ID / unlock cards.
     public var takesSomethingElse: Bool {
         group == .agentQuestion
             && draft == nil
             && !isLifesOwn
             && !isSignIn
             && !isAdminRun
+            && captchaSite == nil
             && !options.contains { $0.verifiesOwner == true || $0.unlocksHost == true }
     }
 
@@ -1028,8 +1029,12 @@ extension RequestForOwner {
     /// options.
     public var takesOwnWords: Bool { group == .agentQuestion && !takesNoWords }
 
-    /// A card that asks for a password in its own form: a sign-in or an admin command.
-    public var takesNoWords: Bool { isSignIn || isAdminRun }
+    /// A card that asks for a password in its own form (a sign-in or an admin command), or for a CAPTCHA's solution.
+    public var takesNoWords: Bool { isSignIn || isAdminRun || captchaSite != nil }
+
+    /// Whether it can wait for Later: never a card about who someone is (it waits until he says), nor a CAPTCHA, whose
+    /// page waits only minutes.
+    public var takesLater: Bool { !isAboutWho && captchaSite == nil }
 
     /// An admin command card (an `admin` need, or its `runsAdmin` option).
     public var isAdminRun: Bool {
@@ -1040,6 +1045,9 @@ extension RequestForOwner {
     public var isSignIn: Bool {
         needs?.contains { $0.kind == .signin } == true || options.contains { $0.signsIn == true }
     }
+
+    /// The site of the public page whose CAPTCHA the card asks him to solve (its `captcha` need).
+    public var captchaSite: String? { needs?.lazy.compactMap(\.captchaSite).first }
 
     /// Whether `request` picks an option marked `verifiesOwner` (requiring Face ID or passcode before sending).
     public func verifiesOwner(for request: AnswerRequest) -> Bool {

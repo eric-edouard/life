@@ -134,3 +134,50 @@ test("launchIsolatedBrowser cleans up its temporary profile directory when spawn
   ).rejects.toThrow();
   expect(existsSync(missingDir)).toBe(false);
 });
+
+test("a client hears its own sessions and never Life's: Stagehand would take Life's detach for the page's end", async () => {
+  const heard = new Map<string, Parameters<Listen>[1]>();
+  const tell = (method: string, sessionId: string): void =>
+    heard.get(method)?.({ sessionId, targetInfo: { targetId: "page" } });
+  const broker = await createPipeBroker(
+    (method) => {
+      if (method === "Target.attachToTarget") {
+        tell("Target.attachedToTarget", "life");
+      }
+      return Promise.resolve({ sessionId: "life" });
+    },
+    (method, listener) => {
+      heard.set(method, listener);
+    }
+  );
+  try {
+    const sdk = await openSocket(broker.cdpUrl);
+    const got: unknown[] = [];
+    const last = new Promise<void>((resolve) => {
+      sdk.onmessage = (event) => {
+        const { method, params } = z
+          .object({
+            method: z.string(),
+            params: z.object({ sessionId: z.string() }),
+          })
+          .parse(JSON.parse(String(event.data)));
+        got.push([method, params.sessionId]);
+        if (method === "Target.detachedFromTarget") {
+          resolve();
+        }
+      };
+    });
+    await broker.send("Target.attachToTarget", { targetId: "page" });
+    heard.get("Page.loadEventFired")?.({}, "life");
+    tell("Target.detachedFromTarget", "life");
+    tell("Target.attachedToTarget", "theirs");
+    tell("Target.detachedFromTarget", "theirs");
+    await last;
+    expect(got).toEqual([
+      ["Target.attachedToTarget", "theirs"],
+      ["Target.detachedFromTarget", "theirs"],
+    ]);
+  } finally {
+    await broker.close();
+  }
+});

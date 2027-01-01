@@ -12,6 +12,14 @@ import { isScreenOnPhone } from "../../core/settings";
 import type { IsolatedBrowserSession } from "./browser-broker";
 import { launchIsolatedBrowser } from "./browser-broker";
 import type { BrowserUse, BrowserUseAnswer } from "./browser-use";
+import type { CaptchaPage, CaptchaPicture, CaptchaPress } from "./captcha";
+import {
+  isCaptchaFocused,
+  isCaptchaUrl,
+  lookAtCaptcha,
+  shapeForCaptcha,
+  unshapeForCaptcha,
+} from "./captcha";
 import type { CardPart } from "./card-field";
 import { typeCard, typeTapped } from "./card-field";
 import { hostPlatform } from "./host-platform";
@@ -21,11 +29,15 @@ import { hostPlatform } from "./host-platform";
 // tree and names an element by its id. Chrome may give that id to another element once the page changed, so an act goes on
 // only while the same document still shows the element as the agent saw it. A shopping browser can be handed to the owner,
 // who pays with his own hands on "See my computer": from then on no agent reads it or acts in it, since his card shows there.
+// A page's CAPTCHA is his too: an agent's click, text or key never reaches one, and while he solves it from a card the
+// browser is held for him (`captcha`), then the agent's again.
 
 const IDLE_MS = 10 * MIN;
 /** How long he has a browser handed to him. */
 const HIS_MS = 30 * MIN;
 const HIS_CHECK_MS = 5 * SECOND;
+/** How long a page's CAPTCHA waits on him, before the browser is the agent's again. */
+const CAPTCHA_MS = 30 * MIN;
 /** What the pipe says once Chrome is gone. */
 const BROWSER_GONE = "Chrome closed";
 const USE_LIMIT_MS = 60 * SECOND;
@@ -47,6 +59,15 @@ type KeptBrowser = Pick<
 
 type Launch = (options: { hasWindow: boolean }) => Promise<KeptBrowser>;
 
+/** A page held for him to solve its CAPTCHA. */
+interface CaptchaHold extends CaptchaPage {
+  isLooking: boolean;
+  /** When the hold began. */
+  since: number;
+  /** The site, as its card names it. */
+  site: string;
+}
+
 /** A page's tree and the document it is of (when it began, in Chrome's own fine clock). */
 interface PageTree {
   document: number;
@@ -55,6 +76,7 @@ interface PageTree {
 
 interface OpenBrowser {
   browser: KeptBrowser;
+  captcha?: CaptchaHold | undefined;
   idle: ReturnType<typeof setTimeout>;
   isBusy: boolean;
   /** Handed to the owner: never an agent's again. */
@@ -103,14 +125,18 @@ const frontPageOf = async (browser: KeptBrowser): Promise<Page> => {
 const readTree = async (
   page: Page
 ): Promise<
-  PageTree & { isLoaded: boolean; xpathMap: Record<string, string> }
+  PageTree & {
+    isLoaded: boolean;
+    urlMap: Record<string, string>;
+    xpathMap: Record<string, string>;
+  }
 > => {
   const { document, isLoaded } = await page.evaluate(() => ({
     document: performance.timeOrigin,
     isLoaded: globalThis.document.readyState === "complete",
   }));
-  const { formattedTree, xpathMap } = await page.snapshot();
-  return { document, isLoaded, tree: formattedTree, xpathMap };
+  const { formattedTree, urlMap, xpathMap } = await page.snapshot();
+  return { document, isLoaded, tree: formattedTree, urlMap, xpathMap };
 };
 
 /** The tree once the page loaded and reads the same twice, or as it is after `SETTLE_MS`; a read torn by a navigation is tried again. */
@@ -189,11 +215,35 @@ const viewOf = async (
   };
 };
 
+const CAPTCHA_IS_HIS =
+  "a CAPTCHA is the owner's to solve, never yours: `life browser captcha <id>`, then ask the card it prints.";
+/** Keys that only move on: an agent may leave a CAPTCHA its focus landed in. */
+const MOVES_ON = /^(?:shift\+)?tab$/iu;
+
+/** Whether an act on `xpath` would land in a CAPTCHA: one of its elements, its frame, or what holds it, whose middle it may be. */
+const isOnCaptcha = (
+  xpath: string,
+  {
+    urlMap,
+    xpathMap,
+  }: Pick<Awaited<ReturnType<typeof readTree>>, "urlMap" | "xpathMap">
+): boolean =>
+  Object.entries(urlMap).some(([ref, url]) => {
+    const frame = xpathMap[ref];
+    return (
+      frame !== undefined &&
+      isCaptchaUrl(url) &&
+      (xpath === frame ||
+        xpath.startsWith(frame === "/" ? frame : `${frame}/`) ||
+        frame.startsWith(`${xpath}/`))
+    );
+  });
+
 const act = async (
   { browser, shown }: OpenBrowser,
   use: Exclude<
     BrowserUse,
-    { kind: "close" | "hand" | "look" | "screenshot" | "start" }
+    { kind: "captcha" | "close" | "hand" | "look" | "screenshot" | "start" }
   >
 ): Promise<void> => {
   const page = await frontPageOf(browser);
@@ -206,6 +256,12 @@ const act = async (
     return;
   }
   if (use.kind === "press") {
+    if (
+      !MOVES_ON.test(use.key) &&
+      (await isCaptchaFocused(browser.send, page.pageId))
+    ) {
+      throw notDone(CAPTCHA_IS_HIS);
+    }
     await page.keyPress(use.key);
     return;
   }
@@ -219,6 +275,9 @@ const act = async (
     now.document !== shown?.document
   ) {
     throw notDone(`${use.ref} is no longer what you saw: look again.`);
+  }
+  if (isOnCaptcha(xpath, now)) {
+    throw notDone(CAPTCHA_IS_HIS);
   }
   const element = page.locator(`xpath=${xpath}`);
   if (use.kind === "click") {
@@ -387,25 +446,6 @@ export const fillCard = async (
   return [];
 };
 
-const runUse = async (
-  id: string,
-  session: OpenBrowser,
-  use: Exclude<BrowserUse, { kind: "close" | "start" }>
-): Promise<Exclude<BrowserUseAnswer, { error: string }>> => {
-  if (use.kind === "hand") {
-    return await handToOwner(id, session);
-  }
-  if (use.kind === "screenshot") {
-    const image = await (await frontPageOf(session.browser)).screenshot();
-    return { image: Buffer.from(image).toString("base64") };
-  }
-  if (use.kind === "look") {
-    return await viewOf(id, session, use.from);
-  }
-  await act(session, use);
-  return await viewOf(id, session);
-};
-
 /** Runs `task`, or closes its browser when it takes too long: a stuck browser helps no one. */
 const withinLimit = async <T>(
   task: Promise<T>,
@@ -426,6 +466,148 @@ const withinLimit = async <T>(
   } finally {
     limit.abort();
   }
+};
+
+/** Ends session `id`'s hold: the page has its own shape back and the browser is its agent's again. */
+export const releaseCaptcha = async (id: string): Promise<void> => {
+  const session = open.get(id);
+  const hold = session?.captcha;
+  if (session === undefined || hold === undefined) {
+    return;
+  }
+  session.captcha = undefined;
+  clearTimeout(session.idle);
+  session.idle = idleTimerOf(id);
+  await unshapeForCaptcha(hold);
+  await hold.send("Target.detachFromTarget", { sessionId: hold.session });
+};
+
+/** Gives the browser back once he had his time. */
+const captchaTimerOf = (id: string): ReturnType<typeof setTimeout> => {
+  const timer = setTimeout(() => {
+    releaseCaptcha(id).catch((error: unknown) => {
+      log("run.error", { ...errorOf(error), step: "browser-sessions.captcha" });
+    });
+  }, CAPTCHA_MS);
+  timer.unref();
+  return timer;
+};
+
+/** Holds the page in front for him to solve its CAPTCHA, and says which card asks it. */
+const holdForCaptcha = async (
+  id: string,
+  session: OpenBrowser
+): Promise<{ text: string }> => {
+  const { send } = session.browser;
+  const page = await frontPageOf(session.browser);
+  const { host } = new URL(await page.url());
+  const { sessionId } = z.object({ sessionId: z.string() }).parse(
+    await send("Target.attachToTarget", {
+      flatten: true,
+      targetId: page.pageId,
+    })
+  );
+  session.captcha = {
+    isLooking: false,
+    send,
+    session: sessionId,
+    since: clock().getTime(),
+    site: host,
+  };
+  let picture: CaptchaPicture | undefined;
+  try {
+    await shapeForCaptcha(session.captcha);
+    picture = await lookAtCaptcha(
+      session.captcha,
+      undefined,
+      () => !open.has(id)
+    );
+  } catch (error) {
+    await releaseCaptcha(id);
+    throw error;
+  }
+  if (picture === undefined) {
+    await releaseCaptcha(id);
+    throw notDone(
+      "Life finds no CAPTCHA it can show the owner on this page: look again, or ask the owner to open the site on their own device."
+    );
+  }
+  return {
+    text: [
+      "This browser waits for the owner to solve the CAPTCHA, for 30 minutes. Until then you can only close it.",
+      'Ask the card now, with this need (`fetch("ask/captcha")`):',
+      JSON.stringify({ browser: id, kind: "captcha", site: host }),
+    ].join("\n"),
+  };
+};
+
+/** Session `id`'s hold for a CAPTCHA: when it began and the site it is on; undefined when it has none. */
+export const captchaHoldOf = (
+  id: string
+): { since: number; site: string } | undefined => open.get(id)?.captcha;
+
+export const isBrowserOpen = (id: string): boolean => open.has(id);
+
+/**
+ * His look at the CAPTCHA held in browser `id`, after his press: its picture, `busy` while another look runs, `solved`
+ * once the page shows none; the hold stays until `releaseCaptcha`. A browser that fails him is closed.
+ */
+export const lookAtHeldCaptcha = async (
+  id: string,
+  press: CaptchaPress | undefined
+): Promise<CaptchaPicture | "busy" | "gone" | "solved"> => {
+  const hold = open.get(id)?.captcha;
+  if (hold === undefined) {
+    return "gone";
+  }
+  if (hold.isLooking) {
+    return "busy";
+  }
+  hold.isLooking = true;
+  // Once the hold ended under this look, the browser is its agent's again: the look fails alone.
+  const isOver = (): boolean => open.get(id)?.captcha !== hold;
+  const closeHeld = async (): Promise<void> => {
+    if (!isOver()) {
+      await closeSession(id);
+    }
+  };
+  try {
+    const picture = await withinLimit(
+      lookAtCaptcha(hold, press, isOver),
+      closeHeld
+    );
+    return picture ?? "solved";
+  } catch (error) {
+    if (!isOver()) {
+      log("run.error", { ...errorOf(error), step: "browser-sessions.captcha" });
+    }
+    await closeHeld();
+    return "gone";
+  } finally {
+    hold.isLooking = false;
+  }
+};
+
+const runUse = async (
+  id: string,
+  session: OpenBrowser,
+  use: Exclude<BrowserUse, { kind: "close" | "start" }>
+): Promise<Exclude<BrowserUseAnswer, { error: string }>> => {
+  if (use.kind === "hand") {
+    return await handToOwner(id, session);
+  }
+  if (use.kind === "captcha") {
+    return await holdForCaptcha(id, session);
+  }
+  if (use.kind === "screenshot") {
+    const image = await (await frontPageOf(session.browser)).screenshot();
+    return { image: Buffer.from(image).toString("base64") };
+  }
+  if (use.kind === "look") {
+    return await viewOf(id, session, use.from);
+  }
+  await act(session, use);
+  return await viewOf(id, session);
 };
 
 /** A new browser on `url`, all of it within the limit: one that comes too late is closed, since no one knows its id. */
@@ -495,6 +677,11 @@ export const runBrowserUse = async (
       "the owner has this browser: his answer on your card says how it ended."
     );
   }
+  if (session.captcha !== undefined) {
+    throw notDone(
+      "the owner has this browser to solve its CAPTCHA: your card's answer wakes you. You can only close it."
+    );
+  }
   if (session.isBusy) {
     throw notDone("the browser is still on your last command.");
   }
@@ -514,10 +701,11 @@ export const runBrowserUse = async (
   } finally {
     session.isBusy = false;
     if (open.has(use.id)) {
-      session.idle = idleTimerOf(
-        use.id,
-        use.kind === "hand" ? HIS_MS : IDLE_MS
-      );
+      clearTimeout(session.idle);
+      session.idle =
+        captchaHoldOf(use.id) === undefined
+          ? idleTimerOf(use.id, use.kind === "hand" ? HIS_MS : IDLE_MS)
+          : captchaTimerOf(use.id);
     }
   }
 };

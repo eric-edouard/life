@@ -57,7 +57,6 @@ import {
   latestMessagesOf,
   LatestMessagesQuery,
 } from "../messaging/latest-messages";
-import { runBrowserUse } from "../platform/browser-sessions";
 import { BrowserUse } from "../platform/browser-use";
 import {
   acknowledgeComputerHandoffs,
@@ -73,6 +72,7 @@ import {
 import { changeSetting } from "../settings/settings-gate";
 import { openComputerHandoffAction } from "../setup/open-computer-handoff";
 import { readKeptSite } from "../site-sign-in/kept-sign-ins";
+import { runPublicBrowserUse } from "../site-sign-in/page-captcha";
 import { readSignedInSite } from "../site-sign-in/sign-in-by-his-word";
 import { SiteUse } from "../site-sign-in/signed-in-site-call";
 import {
@@ -128,7 +128,7 @@ const EmbedderToggleBody = z.object({ enabled: z.boolean() }).strict();
 //   gateway holds the Mac link the relay is asked through.
 // - `POST /sign-in/use`: the agent tool server's use of a card's signed-in browser (`readSignedInSite`), which lives here;
 //   the card is checked again before each use.
-// - `POST /browser/use`: `life browser`'s use of an isolated browser kept open between its commands (`runBrowserUse`).
+// - `POST /browser/use`: `life browser`'s use of an isolated browser kept open between its commands (`runPublicBrowserUse`).
 // - `POST /second-mac`: the agent tool server's read-only commands on his second Mac (`askSecondMac`), whose queue lives
 //   here; the tool checks the turn's power at each call.
 // - `GET /running-matters`: the agent service's read of the running matters (`callRunningMatters`), in a worker
@@ -197,7 +197,7 @@ const isOverviewStatusPath = (path: string) =>
 export function createStatusReads(
   refusal: (req: Request) => Promise<Response | null>,
   deps: {
-    browse?: typeof runBrowserUse;
+    browse?: typeof runPublicBrowserUse;
     handoffOps?: {
       ack?: typeof acknowledgeComputerHandoffs;
       clear?: typeof clearComputerHandoff;
@@ -220,7 +220,7 @@ export function createStatusReads(
   } = {}
 ) {
   const {
-    browse = runBrowserUse,
+    browse = runPublicBrowserUse,
     handoffOps = {},
     isBeforeBoundary = () => isBeforeWriteBoundary(),
     pairedPhoneCheck = {},

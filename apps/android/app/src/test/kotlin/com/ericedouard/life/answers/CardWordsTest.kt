@@ -1,6 +1,7 @@
 package com.ericedouard.life.answers
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -69,5 +70,22 @@ class CardWordsTest {
         assertEquals("4,500 THB", (parts[1] as NeedPart.Amount).row.text)
         val reference = NeedRow(NeedRow.Glyph.NOTE, "Reference: R-7", action = NeedRow.Action.Copy("R-7", "Copy Reference"))
         assertEquals(NeedPart.Rows(listOf(reference)), parts[2])
+    }
+
+    @Test fun aCaptchaCardOffersToSolveItOrLeaveTheSite() {
+        val card = decoded<RequestForOwner>(
+            """{"ref":"dec_1","cardVersion":"v1","group":"agent question","title":"example.com is showing a CAPTCHA","question":"Solve it?","asker":"worker","clips":[],"likelyPeople":[],"links":[],
+            "options":[{"id":"skip","label":"Skip this site"}],"recommended":"skip",
+            "needs":[{"kind":"captcha","line":"CAPTCHA on example.com","browser":"web_0123456789abcdef","site":"example.com"}]}""",
+        )
+        assertEquals("example.com", card.captchaSite)
+        assertEquals(emptyList<NeedPart>(), card.needParts)
+        assertNull(card.filledPick)
+        assertFalse(card.takesSomethingElse)
+        // Its notification and the watch: Skip alone, never Later or a Reply, for a page that waits only minutes.
+        assertEquals(listOf("option:skip"), CardNotification.actions(card).map { it.id })
+        assertNull(CardNotification.onlyInLife(card))
+        assertNull(CardNotification.answer(CardNotification.LATER, null, card))
+        assertNull(CardNotification.answer(CardNotification.REPLY, "ok", card))
     }
 }

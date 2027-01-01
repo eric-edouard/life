@@ -31,8 +31,8 @@ fun SignInPart(
     card: RequestForOwner, option: Option, need: Need, held: Flow?, signIns: SiteSignIns, isOutOfReach: Boolean, isPick: Boolean, refresh: () -> Unit,
 ) {
     // A card that changed under his form closes it: he sees the new one before he types.
-    val flow = held?.takeIf { it.isBusy || it.isSignedIn || it.cardVersion == card.cardVersion }
-    val isChoosing = !isOutOfReach && (flow == null || !flow.isBusy && !flow.isSignedIn && flow.step == Step.Login)
+    val flow = held?.takeIf { it.isBusy || it.isDone || it.cardVersion == card.cardVersion }
+    val isChoosing = !isOutOfReach && (flow == null || !flow.isBusy && !flow.isDone && flow.step == Step.Login)
     var tries by remember(card.ref) { mutableIntStateOf(0) }
     // Of this very card: another's logins are never offered on it.
     var found by remember(card.ref, card.cardVersion) { mutableStateOf(OnePasswordMatches()) }

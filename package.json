@@ -38,6 +38,7 @@
     "e2e:browser": "node --import tsx scripts/e2e/browser/isolated.e2e.ts",
     "e2e:browser-sessions": "NODE_ENV=test bun scripts/e2e/browser/sessions.e2e.ts",
     "e2e:demo": "bun scripts/e2e/e2e-demo.ts",
+    "e2e:page-captcha": "NODE_ENV=test bun scripts/e2e/browser/page-captcha.e2e.ts",
     "e2e:phone": "bun scripts/e2e/e2e-phone.ts",
     "e2e:sign-in": "NODE_ENV=test bun scripts/e2e/site-sign-in.ts",
     "e2e:sign-in-captcha": "NODE_ENV=test bun scripts/e2e/site-sign-in-captcha.ts",

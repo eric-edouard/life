@@ -59,8 +59,9 @@ val RequestForOwner.contextLinkTitle: String?
         else -> "Why it asks"
     }
 
-/** The option filled as the card's one pick: Life's, but none beside a call's button, which comes first. */
-val RequestForOwner.filledPick: String? get() = recommended.takeIf { needParts.none { it is NeedPart.Dial } }
+/** The option filled as the card's one pick: Life's, but none beside a call's button, which comes first, nor under a
+ * CAPTCHA, whose option leaves the site. */
+val RequestForOwner.filledPick: String? get() = recommended.takeIf { captchaSite == null && needParts.none { it is NeedPart.Dial } }
 
 val RequestForOwner.needParts: List<NeedPart> get() {
     payCode?.let { return listOf(NeedPart.Pay(it, shownNeedRows)) }
@@ -71,7 +72,7 @@ val RequestForOwner.needParts: List<NeedPart> get() {
         Need.Kind.TEXT -> need.code.takeIf { group == RequestForOwnerGroup.FIX }
         else -> null
     }
-    val (amounts, others) = needs.filter { special(it) == null }.flatMap(Need::rows).partition { it.glyph == NeedRow.Glyph.AMOUNT }
+    val (amounts, others) = needs.filter { special(it) == null && it.captchaSite == null }.flatMap(Need::rows).partition { it.glyph == NeedRow.Glyph.AMOUNT }
     return needs.mapNotNull(::special) + amounts.map(NeedPart::Amount) + listOfNotNull(others.ifEmpty { null }?.let(NeedPart::Rows))
 }
 

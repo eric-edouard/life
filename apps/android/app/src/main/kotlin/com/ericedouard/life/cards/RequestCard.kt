@@ -86,6 +86,7 @@ import com.ericedouard.life.answers.isProofBlocked
 import com.ericedouard.life.answers.isRecipientGuessed
 import com.ericedouard.life.answers.isSend
 import com.ericedouard.life.answers.isSentInPart
+import com.ericedouard.life.answers.captchaSite
 import com.ericedouard.life.answers.laterEffect
 import com.ericedouard.life.answers.line
 import com.ericedouard.life.answers.needsFoot
@@ -102,8 +103,10 @@ import com.ericedouard.life.messaging.aheadOrNull
 import com.ericedouard.life.screen.ComputerScreenLaunch
 import com.ericedouard.life.signin.AdminPart
 import com.ericedouard.life.signin.AdminRuns
+import com.ericedouard.life.signin.PageCaptcha
 import com.ericedouard.life.signin.SignInPart
 import com.ericedouard.life.signin.SiteSignIns
+import com.ericedouard.life.signin.captchaCaption
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.ChoiceCheckbox
 import com.ericedouard.life.ui.ConfirmPill
@@ -656,6 +659,8 @@ fun RequestCard(
         signIn?.let { (option, need) ->
             SignInPart(card, option, need, flows[ask.ref], signIns, isOutOfReach, isPick = card.primaryOption(failedReviewFileIDs, activeLoadedReviewIDs) == null, refresh)
         }
+        val captchaSite = card.captchaSite?.takeIf { ask.isAnswerable }
+        captchaSite?.let { PageCaptcha(card, it, flows[ask.ref], signIns, refresh) }
         if (admin != null && adminRuns != null) {
             AdminPart(
                 card = card,
@@ -857,6 +862,7 @@ fun RequestCard(
         }
         failureLine?.let { Line(it) }
         }
+        captchaSite?.let { BasicText(captchaCaption(it), style = small(brand.muted)) }
         val isAnswering = isAnyBusy || isAnyConfirmed
         FlowRow(
             Modifier.keepsRoomOnly(isAnswering),
@@ -867,7 +873,7 @@ fun RequestCard(
             } else {
                 // Life names when it comes back, or there is no Later.
                 (draft?.laterEffect(now, clock) ?: card.laterEffect(now, clock))
-                    ?.takeIf { card.remainderOf == null && !card.isReplyToALife && !card.isSentInPart(state, given) }?.let { back ->
+                    ?.takeIf { card.remainderOf == null && !card.isReplyToALife && captchaSite == null && !card.isSentInPart(state, given) }?.let { back ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Pill("Later", primary = false) { answers.tell(AnswerRequest.later(ask.ref)) }
                             BasicText(back, Modifier.weight(1f, fill = false), style = small(brand.muted))

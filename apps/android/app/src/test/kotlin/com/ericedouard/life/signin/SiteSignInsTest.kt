@@ -72,7 +72,7 @@ class SiteSignInsTest {
         assertEquals("a wrong code is said", Step.Code to "The site asks for a one-use code", signIns.settled().let { it.step to it.said })
         says(200, """{"outcome":"signedIn","why":"the site's sign-in form is gone"}""")
         signIns.enterCode("dec_1", "123456")
-        assertTrue(signIns.settled().isSignedIn)
+        assertTrue(signIns.settled().isDone)
         assertFalse("123456" in signIns.flows.value.toString())
         assertEquals(
             listOf(
@@ -130,6 +130,14 @@ class SiteSignInsTest {
         says(409, "this CAPTCHA is closed: start the sign-in again.")
         signIns.followCaptcha("dec_1")
         assertEquals(Step.Login to "This CAPTCHA is closed: start the sign-in again.", signIns.flows.value.getValue("dec_1").let { it.step to it.said })
+    }
+
+    @Test fun aPublicPagesCaptchaIsSolvedOnItsOwnCard() = with { _, signIns, says ->
+        signIns.open(card, Step.Captcha)
+        says(200, """{"outcome":"solved","why":""}""")
+        signIns.followCaptcha("dec_1")
+        assertTrue(signIns.flows.value.getValue("dec_1").isDone)
+        assertEquals(listOf("/sign-in/captcha"), sent.map { it.first })
     }
 
     @Test fun whatDidNotSignHimInSaysWhyAndNothingGoesAgain() = with { life, signIns, says ->
@@ -247,7 +255,7 @@ class SiteSignInsTest {
         signIns.left("dec_1")
         sent.clear()
         signIns.signInWith(card, need, login)
-        withTimeout(10_000) { signIns.flows.first { it["dec_1"]?.isSignedIn == true } }
+        withTimeout(10_000) { signIns.flows.first { it["dec_1"]?.isDone == true } }
         assertEquals(listOf("/sign-in" to """{"ref":"dec_1","cardVersion":"v1","password":"hunter2"}"""), sent)
         assertFalse("what was saved already is not offered", saved.save("dec_1"))
     }
@@ -262,7 +270,7 @@ class SiteSignInsTest {
         outcome = Outcome.NotPassed("You cancelled.")
         signIns.signInWith(card, need, login)
         val flow = withTimeout(10_000) { signIns.flows.first { it["dec_1"]?.said != null }.getValue("dec_1") }
-        assertEquals("You cancelled." to false, flow.said to flow.isSignedIn)
+        assertEquals("You cancelled." to false, flow.said to flow.isDone)
         assertTrue(sent.isEmpty())
     }
 

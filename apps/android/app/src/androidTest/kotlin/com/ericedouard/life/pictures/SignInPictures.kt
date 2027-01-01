@@ -43,6 +43,23 @@ class SignInPictures : Pictures() {
         see("Start over")
     }
 
+    @Test fun pageCaptcha() = picture("page-captcha", "A card that waits on a CAPTCHA", "A public page's CAPTCHA, whole, right on the card, then one quiet Skip this site and where his taps go.", Light, Dark, life = {
+        val card = MadeUpDay.card(
+            "dec_made_up_captcha", "09:30", CAPTCHA_TITLE, "Solve it so Life can read the opening hours?", "Life is reading its opening hours for you.",
+            options = listOf(MadeUpDay.option("skip", "Skip this site")), recommended = "skip",
+        )
+        val needs = Json.parseToJsonElement("""[{"kind":"captcha","line":"CAPTCHA on example.com","browser":"web_0123456789abcdef","site":"example.com"}]""")
+        val asked = JsonObject(card.getValue("requestForOwner").jsonObject + ("needs" to needs))
+        MadeUpLife(
+            mapOf("read_life_conversation" to MadeUpDay.thread(listOf(JsonObject(card + ("requestForOwner" to asked))))),
+            plain = mapOf("/sign-in/captcha" to CAPTCHA),
+        )
+    }) {
+        tap(CAPTCHA_TITLE)
+        seeSpoken("CAPTCHA from")
+        see("Skip this site")
+    }
+
     @Test fun refused() = picture("sign-in-refused", "A sign-in card", "The site refused the password: why, and an empty field.", life = {
         life("""{"outcome":"failed","why":"the site shows its password form again"}""")
     }) {
@@ -196,6 +213,7 @@ class SignInPictures : Pictures() {
             val picture = InstrumentationRegistry.getInstrumentation().context.assets.open("captcha.jpg").use { Base64.encodeToString(it.readBytes(), Base64.NO_WRAP) }
             """{"outcome":"captchaNeeded","why":"the site shows a CAPTCHA","captcha":{"generation":"made-up","width":360,"height":520,"picture":"$picture"}}"""
         }
+        const val CAPTCHA_TITLE = "example.com is showing a CAPTCHA"
         const val TITLE = "A login for the train site"
         const val SAVED = "Sign in with saved login · ines@example.com"
     }

@@ -103,6 +103,17 @@ const Call = z
     source: oneLine(80),
   })
   .strict();
+/** The longest a CAPTCHA's card may wait: its page does no longer. */
+export const CAPTCHA_MINUTES = 30;
+/** A CAPTCHA a page shows in a browser of Life's, for him to solve on the card (`life browser captcha` prints it). */
+const CaptchaNeed = z
+  .object({
+    browser: z.string().regex(/^web_[0-9a-f]{16}$/u),
+    kind: z.literal("captcha"),
+    /** The page's host, where his taps go. */
+    site: z.string().regex(/^[a-z0-9.-]{1,253}(?::\d{1,5})?$/u),
+  })
+  .strict();
 const Event = z
   .object({
     end: isoDateTime,
@@ -173,6 +184,7 @@ export const RequestNeed = z.discriminatedUnion("kind", [
   Amount,
   App,
   Call,
+  CaptchaNeed,
   Event,
   Link,
   Place,
@@ -259,6 +271,11 @@ const KINDS: {
     about: "a call (name, number)",
     line: (n) => `Call ${n.name}, ${numberWordsOf(n.number)}`,
     page: '`{kind: "call", name, number, source, role?, ref?}`: a phone call only he can make, when writing or acting for him can\'t settle it. `number` as found, never guessed, in full international form: `+`, its country code, then digits only (a local, short, emergency or service number is refused). `source` where it was found, in a few words he knows, and `ref` the message, file or observation holding it, when there is one. `name` who answers; `role` what they are. His phone shows them beside one button that calls; the tap tells Life nothing, so give an option "I called", with `ends: "step"` only when the card\'s `subject` is an open step (refused elsewhere; `fetch("ask/options")`), and say in `context` why now and what to settle on the call. Example: `{"kind":"call","name":"Kit Rowan","role":"Notary","number":"+33199001234","source":"Kit\'s mail of 20 Nov"}`.',
+  },
+  captcha: {
+    about: "a public page's CAPTCHA",
+    line: (n: Of<"captcha">): string => `CAPTCHA on ${n.site}`,
+    page: `\`{kind: "captcha", browser, site}\`: a CAPTCHA a public page shows in your open browser, which {{owner}} solves on the card. Never solve, guess or press one yourself: Life refuses it. First run \`life browser captcha <id>\`: it holds the page for {{owner}} and prints this need, ready to paste. Ask the card at once: a worker's alone, on its own assignment, with no \`draft\`, its \`deadline\` at most ${CAPTCHA_MINUTES} minutes ahead, \`onSilence: null\`. \`title\` names the site ("example.com is showing a CAPTCHA"), \`question\` what you need there ("Solve it so Life can read the opening hours?"), and its one option, a plain one and your \`recommended\`, lets {{owner}} leave it ("Skip this site"). Until the card closes, you can only close the browser. Solved, you are woken with \`doneSeen\` and no \`answer\`, and the browser is yours again: look at the page, since a site may still refuse or ask once more. Withdrawn by Life, the browser closed or nobody solved it in time. A CAPTCHA on a \`signin\` card's page is solved on that same card: ask nothing more.`,
   },
   event: {
     about: "an event (title, times)",
@@ -480,6 +497,12 @@ export const signInNeedOf = (
   needs: readonly RequestNeed[] = []
 ): Of<"signin"> | undefined =>
   needs.find((n: RequestNeed): n is Of<"signin"> => n.kind === "signin");
+
+/** The card's one `captcha` need, if it has one. */
+export const captchaNeedOf = (
+  needs: readonly RequestNeed[] = []
+): Of<"captcha"> | undefined =>
+  needs.find((n: RequestNeed): n is Of<"captcha"> => n.kind === "captcha");
 
 /** The event a card's `adds` option writes: its one `event` need. */
 export const eventOf = (needs: readonly RequestNeed[] = []) =>

@@ -2,6 +2,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { z } from "zod";
 
+import { clock } from "../../core/clock";
 import type { Send } from "./browser-pipe";
 
 // A site's CAPTCHA in a browser of Life's, for the owner to solve from his phone or Mac app: whether one waits, a picture
@@ -66,6 +67,9 @@ const JPEG_QUALITY = 60;
 const PICTURE_SCALE = 2;
 /** What the page needs to show a press. */
 const PRESS_SETTLE_MS = 350;
+/** The longest a page on its way to the next is looked at again. */
+const STEADY_MS = 8000;
+const POLL_MS = 400;
 
 interface Box {
   height: number;
@@ -90,6 +94,13 @@ export interface CaptchaPicture {
   /** JPEG, base64. */
   picture: string;
   width: number;
+}
+
+/** His press on the picture `generation`, in the picture's own points. */
+export interface CaptchaPress {
+  generation: string;
+  x: number;
+  y: number;
 }
 
 /** A page of a browser of Life's. */
@@ -279,7 +290,7 @@ export const unshapeForCaptcha = async ({
 };
 
 /** The picture of `captcha`'s box alone, nothing else of the page. */
-export const pictureOfCaptcha = async (
+const pictureOfCaptcha = async (
   { send, session }: CaptchaPage,
   { box, key }: Captcha
 ): Promise<CaptchaPicture> => {
@@ -313,13 +324,13 @@ export const pictureOfCaptcha = async (
 };
 
 /** Whether `x`, `y` is a point of the picture. */
-export const isInPicture = (
+const isInPicture = (
   { box }: Captcha,
   { x, y }: { x: number; y: number }
 ): boolean => x >= 0 && y >= 0 && x < box.width && y < box.height;
 
 /** His press at `x`, `y` of the picture. */
-export const pressCaptcha = async (
+const pressCaptcha = async (
   { send, session }: CaptchaPage,
   { box }: Captcha,
   { x, y }: { x: number; y: number }
@@ -342,4 +353,89 @@ export const pressCaptcha = async (
     session
   );
   await delay(PRESS_SETTLE_MS);
+};
+
+/** The CAPTCHA the page still shows; none only when two looks in a row say so: a widget drawn again, or a page on its way to the next, shows none for a moment. */
+const findSteadyCaptcha = async (
+  page: CaptchaPage,
+  isClosed: () => boolean
+): Promise<Captcha | undefined> => {
+  const until = clock().getTime() + STEADY_MS;
+  let hasSeenNone = false;
+  for (;;) {
+    try {
+      const captcha = await findCaptcha(page);
+      if (captcha !== undefined || hasSeenNone) {
+        return captcha;
+      }
+      hasSeenNone = true;
+    } catch (error: unknown) {
+      if (isClosed() || clock().getTime() >= until) {
+        throw error;
+      }
+      hasSeenNone = false;
+    }
+    await delay(POLL_MS);
+  }
+};
+
+/** The CAPTCHA's picture now, after his `press` if it is on the picture as it still is; undefined once the page shows none. */
+export const lookAtCaptcha = async (
+  page: CaptchaPage,
+  press: CaptchaPress | undefined,
+  isClosed: () => boolean
+): Promise<CaptchaPicture | undefined> => {
+  let captcha = await findSteadyCaptcha(page, isClosed);
+  if (
+    press !== undefined &&
+    captcha?.key === press.generation &&
+    isInPicture(captcha, press)
+  ) {
+    await pressCaptcha(page, captcha, press);
+    captcha = await findSteadyCaptcha(page, isClosed);
+  }
+  return captcha === undefined
+    ? undefined
+    : await pictureOfCaptcha(page, captcha);
+};
+
+const Attached = z.object({ sessionId: z.string() });
+const Focus = z.object({
+  result: z.object({ value: z.tuple([z.boolean(), z.string()]) }),
+});
+/** Whether the page has the keyboard, and the address of the frame in it that does. */
+const FOCUS = "[document.hasFocus(), document.activeElement?.src ?? '']";
+
+/** Whether a key pressed now would go into a CAPTCHA: one Chrome runs apart, or one in page `targetId` itself. */
+export const isCaptchaFocused = async (
+  send: Send,
+  targetId: string
+): Promise<boolean> => {
+  const { targetInfos } = Targets.parse(
+    await send("Target.getTargets", { filter: [{}] })
+  );
+  for (const target of targetInfos) {
+    const isPage = target.targetId === targetId;
+    if (isPage || (target.type === "iframe" && isCaptchaUrl(target.url))) {
+      const { sessionId } = Attached.parse(
+        await send("Target.attachToTarget", {
+          flatten: true,
+          targetId: target.targetId,
+        })
+      );
+      const { result } = Focus.parse(
+        await send(
+          "Runtime.evaluate",
+          { expression: FOCUS, returnByValue: true },
+          sessionId
+        )
+      );
+      await send("Target.detachFromTarget", { sessionId });
+      const [hasFocus, frame] = result.value;
+      if (isPage ? isCaptchaUrl(frame) : hasFocus) {
+        return true;
+      }
+    }
+  }
+  return false;
 };

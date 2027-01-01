@@ -1,25 +1,14 @@
 package com.ericedouard.life.signin
 
-import android.graphics.BitmapFactory
-import android.util.Base64
 import androidx.activity.compose.LocalActivity
-import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SecureTextField
 import androidx.compose.material3.Text
@@ -30,30 +19,19 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalAutofillManager
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.LifecycleStartEffect
-import androidx.lifecycle.lifecycleScope
 import com.ericedouard.life.answers.Need
 import com.ericedouard.life.settings.SwitchRow
 import com.ericedouard.life.settings.fieldColors
@@ -64,9 +42,7 @@ import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
-import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.launch
 
 /**
  * A sign-in card's own form (the iPhone's `SignInForm`): his account and password, then the site's CAPTCHA if it shows
@@ -94,7 +70,7 @@ fun SignInForm(
     OutOfRecents()
     OutOfPasswordManager(listOf(password, code), beside = account)
     DisposableEffect(ref) { onDispose { signIns.left(ref) } }
-    LaunchedEffect(flow.isSignedIn, flow.said) { if (flow.isSignedIn || flow.said != null) refresh() }
+    LaunchedEffect(flow.isDone, flow.said) { if (flow.isDone || flow.said != null) refresh() }
 
     /** What was typed, out of the form. */
     fun taken(typed: TextFieldState): String? {
@@ -119,14 +95,14 @@ fun SignInForm(
 
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
         val spoken = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-        if (flow.isSignedIn) {
+        if (flow.isDone) {
             BasicText("Signed in to $site", spoken, style = body(brand.ink))
             return@Column
         }
         BasicText(
             when (flow.step) {
                 Step.Login -> "Sign in to $site"
-                Step.Captcha -> "Solve the CAPTCHA to continue"
+                Step.Captcha -> SOLVE_THE_CAPTCHA
                 Step.Code -> "Enter the code $site sent you"
             },
             Modifier.semantics { heading() },
@@ -156,18 +132,8 @@ fun SignInForm(
             )
             if (password.text.isNotBlank() && !isOutOfReach) Pill("Sign in", primary = true, Modifier.fillMaxWidth(), onClick = ::send)
         } else if (flow.step == Step.Captcha) {
-            LifecycleStartEffect(ref) {
-                val following = lifecycleScope.launch { signIns.followCaptcha(ref) }
-                onStopOrDispose { following.cancel() }
-            }
-            // Whole on his screen, above the field, as its picture lands or grows.
-            val whole = remember { BringIntoViewRequester() }
-            LaunchedEffect(flow.captcha?.height) { if (flow.captcha != null) whole.bringIntoView() }
-            Column(Modifier.bringIntoViewRequester(whole), Arrangement.spacedBy(10.dp)) {
-                CaptchaPicture(flow, "CAPTCHA from $site") { x, y -> signIns.pressCaptcha(ref, x, y) }
-                Pill("Start over", primary = false) { signIns.startOver(ref) }
-            }
-            BasicText("Your taps go to $site, open in Life’s browser on your computer.", style = small(brand.muted))
+            CaptchaStep(ref, site, flow, signIns) { Pill("Start over", primary = false) { signIns.startOver(ref) } }
+            BasicText(captchaCaption(site), style = small(brand.muted))
             return@Column
         } else {
             TextField(
@@ -195,41 +161,6 @@ fun SignInForm(
             },
             style = small(brand.muted),
         )
-    }
-}
-
-/** The site's CAPTCHA (the iPhone's `CaptchaPicture`), never wider than the site draws it, and where he pressed until the
- * next picture answers. `press`: at `x`, `y` of the picture's own points. */
-@Composable
-private fun CaptchaPicture(flow: Flow, words: String, press: (Double, Double) -> Unit) {
-    val brand = Brand.current
-    val captcha = flow.captcha
-    val image = remember(captcha?.picture) {
-        captcha?.let { Base64.decode(it.picture, Base64.DEFAULT) }?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap()
-    }
-    // The room a CAPTCHA's first box takes, until its picture is here.
-    val width = captcha?.width ?: 304.0
-    val height = captcha?.height ?: 78.0
-    val isWaiting = image == null || flow.isChecking
-    val pressed by rememberUpdatedState(press)
-    Box(
-        Modifier.widthIn(max = width.dp).fillMaxWidth().aspectRatio((width / height).toFloat()).clip(RoundedCornerShape(Brand.control)).background(brand.card)
-            .semantics { contentDescription = words }
-            .pointerInput(width, isWaiting) {
-                if (!isWaiting) detectTapGestures { at -> pressed(at.x * width / size.width, at.y * width / size.width) }
-            }
-            .drawWithContent {
-                image?.let { drawImage(it, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt())) }
-                val scale = size.width / width
-                flow.presses.forEach {
-                    drawCircle(brand.ai.copy(alpha = 0.5f), 12.dp.toPx(), Offset((it.x * scale).toFloat(), (it.y * scale).toFloat()))
-                }
-                if (isWaiting && image != null) drawRect(brand.card.copy(alpha = 0.5f))
-                drawContent()
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        if (isWaiting) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = brand.ink)
     }
 }
 

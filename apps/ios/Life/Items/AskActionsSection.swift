@@ -355,6 +355,8 @@ struct AskActionsSection: View {
                 .disabled(inProgress.isLoadingMatches || life.isOutOfReach)
             }
         }
+        let captchaSite: String? = ask.isAnswerable ? requestForOwner.captchaSite : nil
+        if let captchaSite { PageCaptcha(requestForOwner: requestForOwner, site: captchaSite, life: life) }
         let hasGuess = look.guess != nil
         let recommendsSignIn: Bool = requestForOwner.options.contains { option in
             option.id == requestForOwner.recommended && option.signsIn == true
@@ -438,7 +440,8 @@ struct AskActionsSection: View {
             active: activeComposerOption,
             sends: sends,
             // Hide Later when the server has not supplied a return time (`askAgainAt`; SHARED-RULES §11).
-            hasLater: !isPluginCard && !requestForOwner.isAboutWho && requestForOwner.laterEffect(now: now) != nil,
+            hasLater: !isPluginCard && captchaSite == nil && !requestForOwner.isAboutWho
+                && requestForOwner.laterEffect(now: now) != nil,
             laterEffect: laterEffect,
             isOneRow: !isPluginCard && look.isYesNo,
             busy: action.isRunning ? tappedPill : nil,
@@ -516,6 +519,10 @@ struct AskActionsSection: View {
                 answer(id)
             }
         )
+        if let captchaSite {
+            Text(CaptchaStep.caption(captchaSite)).font(.line).foregroundStyle(Palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
         if !PhoneServices.canUnlockComputer, ask.isAnswerable,
             requestForOwner.options.contains(where: { $0.runsAdmin == true })
         {

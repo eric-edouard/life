@@ -41,7 +41,8 @@ class SiteSignIns(
         val pairingId: String, val cardVersion: String, val step: Step = Step.Login, val isBusy: Boolean = false,
         /** What came of his last try, when it did not sign him in. */
         val said: String? = null,
-        val isSignedIn: Boolean = false,
+        /** Signed in, or a public page's CAPTCHA solved. */
+        val isDone: Boolean = false,
         /** The CAPTCHA's last picture; null until the first look comes back. */
         val captcha: SiteCaptcha? = null,
         /** His presses not answered yet, the first one on its way: squares tapped fast all count, in order. */
@@ -54,9 +55,10 @@ class SiteSignIns(
     /** By card. */
     val flows: StateFlow<Map<String, Flow>> get() = held
 
-    fun open(card: RequestForOwner) {
+    /** `step`: a public page's CAPTCHA, the whole of its card, is its first. */
+    fun open(card: RequestForOwner, step: Step = Step.Login) {
         val pairingId = pairing() ?: return
-        held.update { if (it[card.ref]?.isBusy == true) it else it + (card.ref to Flow(pairingId, card.cardVersion)) }
+        held.update { if (it[card.ref]?.isBusy == true) it else it + (card.ref to Flow(pairingId, card.cardVersion, step)) }
     }
 
     /** The pairing ended. */
@@ -66,7 +68,7 @@ class SiteSignIns(
     }
 
     /** The card is off his screen: one that ended is over. */
-    fun left(ref: String) = held.update { if (it[ref]?.isSignedIn == true) it - ref else it }
+    fun left(ref: String) = held.update { if (it[ref]?.isDone == true) it - ref else it }
 
     fun startOver(ref: String) {
         saved.drop(ref)
@@ -92,7 +94,7 @@ class SiteSignIns(
     /** The look at a CAPTCHA on its way: one at a time, finished though he leaves the card. */
     private var looking: Job? = null
 
-    /** Follows card `ref`'s CAPTCHA while it is on his screen, about once a second and at once after each press, until the sign-in goes on. */
+    /** Follows card `ref`'s CAPTCHA while it is on his screen, about once a second and at once after each press, until it goes on. */
     suspend fun followCaptcha(ref: String) {
         looking?.join()
         while (true) {
@@ -126,7 +128,7 @@ class SiteSignIns(
 
     /** Signed in, what he typed may be saved; a code or a CAPTCHA he is asked for keeps it waiting. */
     private suspend fun settle(ref: String, ended: Flow) {
-        if (ended.isSignedIn) saved.signedIn(ref) else if (ended.step == Step.Login) saved.drop(ref)
+        if (ended.isDone) saved.signedIn(ref) else if (ended.step == Step.Login) saved.drop(ref)
     }
 
     /** His tap on one of 1Password's logins for the card. */
@@ -165,7 +167,7 @@ class SiteSignIns(
     }
 
     private fun take(ref: String, before: () -> Unit = {}, step: suspend LifeAPI.(Flow) -> SiteSignInAnswer) {
-        val flow = held.value[ref]?.takeIf { !it.isBusy && !it.isSignedIn } ?: return
+        val flow = held.value[ref]?.takeIf { !it.isBusy && !it.isDone } ?: return
         before()
         change(ref) { it.copy(isBusy = true, said = null) }
         scope.launch {
@@ -185,7 +187,7 @@ class SiteSignIns(
     private fun Flow.after(answer: SiteSignInAnswer): Flow {
         val why = answer.why.replaceFirstChar(Char::uppercase).ifEmpty { "The site didn’t sign you in." }
         return when (answer.outcome) {
-            Outcome.SignedIn -> onStep(Step.Login, null).copy(isSignedIn = true)
+            Outcome.SignedIn, Outcome.Solved -> onStep(Step.Login, null).copy(isDone = true)
             // The first ask for a code is no failure: the step says it.
             Outcome.CodeNeeded -> onStep(Step.Code, why.takeIf { step == Step.Code })
             Outcome.CaptchaNeeded -> copy(step = Step.Captcha, said = null, captcha = answer.captcha ?: captcha)

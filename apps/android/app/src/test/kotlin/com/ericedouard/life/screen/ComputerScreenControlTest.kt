@@ -334,7 +334,7 @@ class ComputerScreenControlTest {
         assertEquals(ComputerScreenView.Phase.Live, view.phase)
         stream.close()
 
-        // HTTP endpoint verification: LINK_ONLY, URL query encoding, and 50 KB clipboard (> 32 KB MAX_PLAIN_BYTES).
+        // HTTP endpoint verification: LINK_ONLY, URL query encoding, and a 50 KB clipboard.
         FakeLife().use { life ->
             val paired = life.pair()
             val store = FakeLife.Memory(paired)
