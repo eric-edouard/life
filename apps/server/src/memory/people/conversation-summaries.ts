@@ -23,6 +23,7 @@ import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import {
   deletedAtOf,
+  hasDeletedUnitOn,
   isCut,
   isGone,
   isMadeBeforeDeletionOn,
@@ -413,7 +414,8 @@ async function heldSummaries(
 
 /**
  * Stored display while voice is off or rebuilding: newest non-overlapping lines. A line names its turns, never their
- * conversation or the part before it, so besides its own turns it hides when made before a deletion on a day it covers.
+ * conversation or the part before it, so besides its own turns it hides when made before a deletion on a day it covers, and
+ * whenever it was made when that deletion took a whole unit.
  */
 function storedSummariesOf(lines: SummaryLine[]) {
   const d = deletionsNow();
@@ -424,12 +426,13 @@ function storedSummariesOf(lines: SummaryLine[]) {
       const hidden = line.messages.some(
         (k) => isGone(turnRefOf(k), d) || isCut(turnRefOf(k), d)
       );
-      const days = new Set(
-        line.messages.map((k) => localDate(instantTextOf(k)))
-      );
+      const days = [
+        ...new Set(line.messages.map((k) => localDate(instantTextOf(k)))),
+      ];
       if (
         hidden ||
-        isMadeBeforeDeletionOn([...days], line.at, d) ||
+        hasDeletedUnitOn(days, d) ||
+        isMadeBeforeDeletionOn(days, line.at, d) ||
         line.messages.some((k) => claimed.has(k))
       ) {
         return [];

@@ -965,6 +965,12 @@ const UNASKED: {
   },
   {
     deleted: { refs: [UNIT], shown: daysShown(DAY) },
+    name: "a summary an earlier night made again from a deleted conversation hides",
+    shows: ["Far."],
+    stored: [PART_1, { ...PART_1, at: REMADE, summary: "Again." }, FAR_TALK],
+  },
+  {
+    deleted: { refs: [turnAt("z", on(DAY))], shown: daysShown(DAY) },
     name: "part 1 made again after the deletion shows, and never shields the old part 2",
     shows: ["Part 1 again.", "Far."],
     stored: [

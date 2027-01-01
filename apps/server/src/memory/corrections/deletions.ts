@@ -25,6 +25,8 @@ export interface Deletions {
   undatedAt?: string;
   /** The refs whose line is gone whole (a unit, a fact, an episode, a message, a turn, a file, a matter or its event, a card). */
   refs: ReadonlySet<string>;
+  /** The day records (`shownKeyOf.dayRecord`) shown the words of a unit he deleted whole. */
+  unitDays?: ReadonlySet<string>;
 }
 
 /** No deletion at all: a process's, a test's, or a read of words nothing touched. */
@@ -98,6 +100,7 @@ export function deletionsOf(corrections: readonly Correction[]): Deletions {
   const cuts = new Map<string, ReadCut[]>();
   const deletedAt = new Map<string, string>();
   const hidden = new Map<string, string>();
+  const unitDays = new Set<string>();
   let undatedAt: string | undefined;
   const markAt = (
     times: Map<string, string>,
@@ -126,8 +129,12 @@ export function deletionsOf(corrections: readonly Correction[]): Deletions {
       cuts.set(ref, [...(cuts.get(ref) ?? []), { ...cut, batch }]);
       markAt(deletedAt, ref, c.at);
     }
+    const isUnitDeleted = c.refs.some((r) => r.startsWith("unit_"));
     for (const key of c.shown) {
       markAt(hidden, key, c.at);
+      if (isUnitDeleted && key.startsWith(DAY_RECORD)) {
+        unitDays.add(key);
+      }
     }
     if (
       isUndated(c) &&
@@ -142,6 +149,7 @@ export function deletionsOf(corrections: readonly Correction[]): Deletions {
     hidden,
     oldHashes,
     refs,
+    unitDays,
     ...(undatedAt === undefined ? {} : { undatedAt }),
   };
 }
@@ -280,6 +288,13 @@ export const isMadeBeforeDeletionOn = (
 ) =>
   (d.undatedAt !== undefined && Date.parse(built) < Date.parse(d.undatedAt)) ||
   days.some((day) => isHiddenUntilRedone(shownKeyOf.dayRecord(day), built, d));
+
+/**
+ * Whether a unit he deleted whole may be on one of `days`, whenever a text read from them was made: nights before 2027 read
+ * such a unit's words again and stored summaries newer than its deletion.
+ */
+export const hasDeletedUnitOn = (days: readonly string[], d: Deletions) =>
+  days.some((day) => d.unitDays?.has(shownKeyOf.dayRecord(day)) === true);
 
 /** What a record read from words rests on: its own id, the channel and line it cites, its unit and the unit's hash then. */
 export interface ReadFrom {

@@ -80,3 +80,5 @@ The strict review found two more, both fixed here. The night read a deleted conv
 them, and the deletion names the unit alone), sent them to the model and stored a summary newer than the deletion; the voice
 cards' read did the same. Both now cut their conversations through `readSpokenConversations`. And a chapter's row was looked up
 in the index, which can be a write behind: it is read from the day files (`readDeletedUnitOf`), replacing step 4's `readRawUnitsByIds`.
+Summaries such nights already stored are newer than the deletion, so the reader without a store also hides every line on a day
+a whole unit was deleted, whenever it was made. Left: one made again after a unit deletion that recorded no day.
