@@ -20,6 +20,7 @@ import SwiftUI
 
     lazy var standard: any SPUUserDriver = SPUStandardUserDriver(hostBundle: .main, delegate: self)
     private lazy var updater = SPUUpdater(hostBundle: .main, applicationBundle: .main, userDriver: self, delegate: self)
+    lazy var lookup: any BackgroundLookup = updater
     weak var supervisor: Supervisor? {
         didSet {
             supervisor?.isUpdateActive = session.isActive
@@ -152,8 +153,9 @@ import SwiftUI
     func checkSilently() -> Bool {
         guard !StorageState.shared.isPreparing else { return false }
         if !started { apply(automatic: false) }
-        guard updater.canCheckForUpdates else { return false }
-        updater.checkForUpdatesInBackground()
+        // While its question is open Sparkle says it can check, yet ignores a background one.
+        guard lookup.canCheckForUpdates, !lookup.sessionInProgress else { return false }
+        lookup.checkForUpdatesInBackground()
         return true
     }
 
@@ -174,6 +176,16 @@ import SwiftUI
         MainActor.assumeIsolated { hasUpdate = false }
     }
 }
+
+/// What a silent check asks of Sparkle.
+@MainActor
+protocol BackgroundLookup {
+    var canCheckForUpdates: Bool { get }
+    var sessionInProgress: Bool { get }
+    func checkForUpdatesInBackground()
+}
+
+extension SPUUpdater: BackgroundLookup {}
 
 struct UpdateRow: View {
     @ObservedObject var updates: MacUpdates

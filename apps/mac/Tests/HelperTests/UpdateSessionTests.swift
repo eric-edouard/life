@@ -883,6 +883,31 @@ import Testing
         #expect(session.status.offerId != nil && session.status.offerId != id)
     }
 
+    @Test("mac-updates-refresh-waits: an offer survives its hourly lookup while Sparkle still ends the old session")
+    func refreshWaitsForSparkle() throws {
+        final class Lookup: BackgroundLookup {
+            let canCheckForUpdates = true
+            var sessionInProgress = true
+            var lookups = 0
+            func checkForUpdatesInBackground() { if !sessionInProgress { lookups += 1 } }
+        }
+        let root = try isolated()
+        defer { Files.remove(root) }
+        let (session, driver, id, _) = try offered(root)
+        let lookup = Lookup()
+        driver.lookup = lookup
+        driver.startUpdater = {}
+        driver.apply(automatic: true, hostHeartbeat: false)
+        session.beginRefresh()
+        driver.tick()
+        // The old session's own end is reported like a lookup that found nothing.
+        driver.lookupEnded(isGone: true)
+        #expect(session.status.offerId == id && session.status.phase == "available" && lookup.lookups == 0)
+        lookup.sessionInProgress = false
+        driver.tick()
+        #expect(lookup.lookups == 1 && session.refresh?.isChecking == true)
+    }
+
     @Test("mac-updates-refresh-ends: a failed lookup keeps the offer, a withdrawn release ends it")
     func refreshEnds() throws {
         for isGone in [false, true] {
