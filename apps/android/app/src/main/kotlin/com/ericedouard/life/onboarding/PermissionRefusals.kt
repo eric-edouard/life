@@ -20,7 +20,6 @@ class PermissionRefusals(
     fun asking(permission: String, isExplained: Boolean) {
         if (isExplained) {
             prefs.edit(commit = true) { putBoolean(key(permission), true) }
-            changes.value += 1
         }
     }
 
@@ -28,10 +27,11 @@ class PermissionRefusals(
     fun isForGood(permission: String, isGranted: Boolean, isExplained: Boolean): Boolean {
         if (isGranted) {
             prefs.edit(commit = true) { remove(key(permission)) }
-            changes.value += 1
         } else {
             asking(permission, isExplained)
         }
+        // A second denial also ends a retry. Starting a request must not remove its launcher.
+        changes.value += 1
         val permanentlyDenied = !isGranted && !isExplained && prefs.getBoolean(key(permission), false)
         val state = when {
             isGranted -> "granted"

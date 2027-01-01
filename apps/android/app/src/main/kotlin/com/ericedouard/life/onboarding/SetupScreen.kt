@@ -410,7 +410,7 @@ private fun NotificationsInDay(app: App, isLit: Boolean, onLeave: (DayLeave) -> 
         !NotificationsStep.isDone(app) &&
             app.store.refusals.wasRefused(Manifest.permission.POST_NOTIFICATIONS)
     }
-    var retry by rememberSaveable { mutableStateOf(false) }
+    var retry by rememberSaveable(refusalRevision) { mutableStateOf(false) }
     if (isRefused && !retry) {
         DayPage(
             heading = "No alerts for now",
