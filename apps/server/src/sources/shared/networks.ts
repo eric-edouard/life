@@ -238,6 +238,23 @@ const DIRECT = "Your direct messages, sent and received.";
 const ON_MAP = { group: 0, noun: "message" } as const;
 
 /**
+ * When a line of WhatsApp's bridge log says the phone took the linking code: the bridge answers with `companion_finish`.
+ * WhatsApp then links within seconds, or never says it won't.
+ */
+const whatsappCodeTakenAt = (line: string): number | undefined => {
+  if (
+    !(
+      line.includes('"phone_code":true') &&
+      line.includes(String.raw`stage=\"companion_finish\"`)
+    )
+  ) {
+    return undefined;
+  }
+  const at = Date.parse(/"time":"([^"]+)"/u.exec(line)?.[1] ?? "");
+  return Number.isNaN(at) ? undefined : at;
+};
+
+/**
  * Every network on a bridge (`bun life bridge`, docs/use/bridges.md), each a source of its own (`memory/units/sources.ts`):
  * what he calls it, the bridge's repository, its pinned git ref (`ref`, a release tag or full commit SHA it is built
  * from) and command to build, how its notices say a call (`callOf`), the config keys he must fill in himself (`appKeys`),
@@ -392,6 +409,10 @@ export const NETWORKS = [
     loginFlow: "qr",
     name: "whatsapp",
     onMap: { about: CHATS, ...ON_MAP, order: 1 },
+    linkingCode: {
+      stepId: "fi.mau.whatsapp.login.code",
+      takenAtOf: whatsappCodeTakenAt,
+    },
     ref: "v0.2611.0",
     repo: "mautrix/whatsapp",
   },
@@ -418,6 +439,11 @@ interface NetworkFacts {
   fallbackLoginFlow?: string;
   loginFlow: string;
   onMap: MapEntry;
+  /** Its step that shows a code to type in its app, and when a line of its bridge's log says the app took that code. */
+  linkingCode?: {
+    stepId: string;
+    takenAtOf: (logLine: string) => number | undefined;
+  };
   /** What a link of its own opens, from the link alone. */
   linkTitleOf?: (url: string) => string | undefined;
   /** Bridge writes a dedicated non-Matrix archive: stays quiet while its source is off, treats a linked empty archive as connected, and masks raw archive errors. */

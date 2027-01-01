@@ -658,10 +658,12 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   Reconnect opens that network directly. Done returns to the chat or list. If a sign-in is waiting for a PIN, **Show PIN** opens its existing card from Chats or Settings.
 - Settings → Phone → Text and messaging → Messaging networks shows sign-in for each added network that needs it, even before its first chat
   (`canReconnectFromPhone`; disabled while out of reach). Tapping Reconnect walks through the bridge's own step on the
-  phone (`reconnect_messaging_network`, phone token only): a pairing code or QR (WhatsApp, Telegram), Telegram's 2FA
+  phone (`reconnect_messaging_network`, phone token only): a linking code or QR (WhatsApp, Telegram), Telegram's 2FA
   password, LINE's saved form PIN or email and password, or a non-persistent web view (Instagram, Messenger, LinkedIn),
   with Copy on codes and PINs and a status refresh once connected. A sign-in fix card (`fix:signed-out/…`,
   `fix:not-linked/…`) opens from Home or a notification. "Sign in on this phone" opens the same page without answering the card. A pending PIN takes its place.
+  When WhatsApp takes the linking code and hasn't linked a minute later, Life says so and offers the QR code, on the
+  phone and the computer (`LINKING`, `host/bridges/network-sign-in.ts`).
   In the phone's setup a network not added yet is added on his tap (`canAddFromPhone`). Only Telegram’s keys (in a build without Life's registration) and, on this
   page, installing a bridge appear as computer setup, below the network controls.
   An optional network never marks the whole Messaging section as needing a computer.

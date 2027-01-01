@@ -23,7 +23,7 @@ export const MESSAGING_WORDS = {
     "{app} hasn’t started yet. Life keeps trying, so you can leave this page open.",
   restartFailed: "Life couldn’t restart {app}. Try again.",
   signIn: {
-    anotherWay: "Try another way",
+    anotherWay: "Use QR code instead",
     byPhone: "Use phone number instead",
     cancel: "Cancel",
     cancelled: "Setup cancelled. You can try again whenever you’re ready.",
