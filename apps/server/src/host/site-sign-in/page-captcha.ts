@@ -8,7 +8,8 @@ import { withdrawRequestsByLife } from "../../memory/needs-owner/submit-owner-re
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { isPendingOrHeld } from "../../memory/owner-requests/submitted-request-state";
 import {
-  agentQuestionsNow,
+  readAgentQuestionsAskedSince,
+  readOpenSubmittedRequestsWithClosure,
   readSubmittedRequestById,
 } from "../../memory/owner-requests/submitted-requests";
 import { readOpenRequestForOwner } from "../open-requests/open-requests";
@@ -30,15 +31,14 @@ const LOOK_MS = 5 * SECOND;
 const BROWSER_CLOSED = "the browser that showed the CAPTCHA closed";
 const TIME_IS_UP = "the CAPTCHA was not solved in time";
 
-const cardsOf = (browser: string): SubmittedRequestForOwner[] =>
-  agentQuestionsNow().filter(
-    (d) => captchaNeedOf(d.needs)?.browser === browser
+const openCardsOf = (browser: string): SubmittedRequestForOwner[] =>
+  readOpenSubmittedRequestsWithClosure().all.filter(
+    (d) => isPendingOrHeld(d) && captchaNeedOf(d.needs)?.browser === browser
   );
 
 /** Brings browser `id`'s hold and its cards in line; false once there is nothing left to watch. */
 const settle = async (id: string): Promise<boolean> => {
-  const cards = cardsOf(id);
-  const open = cards.filter(isPendingOrHeld);
+  const open = openCardsOf(id);
   const hold = captchaHoldOf(id);
   const now = clock().getTime();
   // Past its own deadline a card gives the browser back, though the hold may last longer.
@@ -57,7 +57,10 @@ const settle = async (id: string): Promise<boolean> => {
   // An earlier CAPTCHA of this browser has its own card, closed before this hold began.
   if (
     open.length === late.length &&
-    cards.some((d) => Date.parse(d.at) >= hold.since)
+    readAgentQuestionsAskedSince(new Date(hold.since)).some(
+      (d) =>
+        captchaNeedOf(d.needs)?.browser === id && Date.parse(d.at) >= hold.since
+    )
   ) {
     await releaseCaptcha(id);
     return false;
@@ -104,7 +107,7 @@ export const runPublicBrowserUse: typeof runBrowserUse = async (
 
 /** Withdraws the open CAPTCHA cards a stopped Life left: their browsers went with it. */
 export const closeLeftCaptchaCards = async (): Promise<void> => {
-  const left = agentQuestionsNow().filter((d) => {
+  const left = readOpenSubmittedRequestsWithClosure().all.filter((d) => {
     const need = captchaNeedOf(d.needs);
     return (
       need !== undefined && isPendingOrHeld(d) && !isBrowserOpen(need.browser)

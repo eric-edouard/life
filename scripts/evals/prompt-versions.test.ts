@@ -544,6 +544,7 @@ describe("receiptCodeDigest consumer isolation", (): void => {
       "ask-access-page",
       "ask-account-page",
       "ask-admin-page",
+      "ask-captcha-page",
       "ask-qr-page",
       "ask-sign-in-page",
       "owner-request-rules",

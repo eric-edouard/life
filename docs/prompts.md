@@ -29,7 +29,7 @@ Each prompt is sent inside one of these frames; its entry below names which, and
 | Memory · Imports | [import-keep](#import-keep) |
 | Memory · Evals | [eval-judge](#eval-judge) |
 | Agents · Briefs | [agent-service-brief](#agent-service-brief), [answer-first](#answer-first), [approvals-preference](#approvals-preference), [connector-instructions](#connector-instructions), [draft-ask](#draft-ask), [event-message](#event-message), [first-turn](#first-turn), [host-access](#host-access), [life-voice](#life-voice), [live-voice](#live-voice), [main-session](#main-session), [main-session-carried](#main-session-carried), [main-session-health](#main-session-health), [main-session-steer](#main-session-steer), [move-lines](#move-lines), [owner-rule](#owner-rule), [reminder-judge](#reminder-judge), [send-guard-t3-refusal](#send-guard-t3-refusal), [setup-interview](#setup-interview), [spending-stop](#spending-stop), [spending-stop-waiting](#spending-stop-waiting), [worker-brief](#worker-brief) |
-| Agents · Cards | [ask-access-page](#ask-access-page), [ask-account-page](#ask-account-page), [ask-admin-page](#ask-admin-page), [ask-pages](#ask-pages), [ask-push-page](#ask-push-page), [ask-qr-page](#ask-qr-page), [ask-sign-in-page](#ask-sign-in-page), [ask-visual-backfill](#ask-visual-backfill), [event-revision-asked](#event-revision-asked), [owner-request-rules](#owner-request-rules), [owner-request-self-check](#owner-request-self-check) |
+| Agents · Cards | [ask-access-page](#ask-access-page), [ask-account-page](#ask-account-page), [ask-admin-page](#ask-admin-page), [ask-captcha-page](#ask-captcha-page), [ask-pages](#ask-pages), [ask-push-page](#ask-push-page), [ask-qr-page](#ask-qr-page), [ask-sign-in-page](#ask-sign-in-page), [ask-visual-backfill](#ask-visual-backfill), [event-revision-asked](#event-revision-asked), [owner-request-rules](#owner-request-rules), [owner-request-self-check](#owner-request-self-check) |
 | Messaging · Replies | [messaging-translate](#messaging-translate), [messaging-translate-received](#messaging-translate-received) |
 | Messaging · Chat filters | [messaging-chat-filters](#messaging-chat-filters) |
 
@@ -3566,6 +3566,7 @@ You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is
 | [ask-access-page](#ask-access-page) | v4 | An agent opens the `access` need's page with `fetch("ask/access")` (`needPageOf`, `memory/asks/needs.ts`). |
 | [ask-account-page](#ask-account-page) | v2 | An agent opens the `account` need's page with `fetch("ask/account")` (`needPageOf`, `memory/asks/needs.ts`). |
 | [ask-admin-page](#ask-admin-page) | v1 | An agent opens the `admin` need's page with `fetch("ask/admin")` (`needPageOf`, `memory/asks/needs.ts`). |
+| [ask-captcha-page](#ask-captcha-page) | v1 | An agent opens the `captcha` need's page with `fetch("ask/captcha")` (`needPageOf`, `memory/asks/needs.ts`). |
 | [ask-pages](#ask-pages) | v13 | An agent opens a page of the ask contract with `fetch("ask/<name>")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`). |
 | [ask-push-page](#ask-push-page) | v2 | An agent opens the card's `push` page with `fetch("ask/push")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`). |
 | [ask-qr-page](#ask-qr-page) | v3 | An agent opens the `qr` need's page with `fetch("ask/qr")` (`needPageOf`, `memory/asks/needs.ts`). |
@@ -3631,6 +3632,27 @@ You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is
 
 ````md
 `{kind: "admin", command: [path, ...args], affects}`: one command on {{owner}}'s computer that needs the administrator password, when nothing you can do yourself works. {{owner}} approves it with Face ID on {{owner}}'s iPhone and Life runs it, never you: never ask {{owner}} for the password, and never run `sudo` yourself. `command` is an argument list, never a shell line, at most 1,000 characters as {{owner}} reads it; its program is a full real path that root alone can change (`/usr/sbin/softwareupdate`, never Homebrew's or `/usr/local`'s). `affects` says in plain words what it changes. Give it with exactly one option marked `runsAdmin: true` ("Run once"); the card takes no words from {{owner}}. Only a worker asks one, on its own assignment at full power. It runs once, never again by itself: after its outcome, read the real result yourself and say that, never just that {{owner}} approved it (another try is a new card). If the outcome says there is no result yet, set your own check (a wait) and read the card again before doing anything else: nothing wakes you when it ends later. Example: `{"kind":"admin","command":["/usr/sbin/softwareupdate","--install","--all"],"affects":"installs the waiting macOS updates"}`.
+````
+
+</details>
+
+#### ask-captcha-page
+
+| | |
+|---|---|
+| File | [prompts/ask-captcha-page.v1.md](../prompts/ask-captcha-page.v1.md), v1 |
+| Used when | An agent opens the `captcha` need's page with `fetch("ask/captcha")` (`needPageOf`, `memory/asks/needs.ts`). |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-captcha-page: ask-captcha-page-never-solves-itself, ask-captcha-page-signin-card-no-extra-card; 2/2 passed (live claude/haiku, fabricated inputs, 1 Jan 2027) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Called from | [apps/server/src/memory/asks/needs.ts](../apps/server/src/memory/asks/needs.ts) |
+| Frame | [An agent's standing text](#brief-frame) |
+| Shown | Fills: the longest wait in minutes (`{{minutes}}`), the owner's name (`{{owner}}`). |
+| Parts | none |
+| Params | `{{minutes}}`, `{{owner}}` |
+
+<details><summary>Full text</summary>
+
+````md
+`{kind: "captcha", browser, site}`: a CAPTCHA a public page shows in your open browser, which {{owner}} solves on the card. Never solve, guess or press one yourself: Life refuses it. First run `life browser captcha <id>`: it holds the page for {{owner}} and prints this need, ready to paste. Ask the card at once: a worker's alone, on its own assignment, with no `draft`, its `deadline` at most {{minutes}} minutes ahead, `onSilence: null`. `title` names the site ("example.com is showing a CAPTCHA"), `question` what you need there ("Solve it so Life can read the opening hours?"), and its one option, a plain one and your `recommended`, lets {{owner}} leave it ("Skip this site"). Until the card closes, you can only close the browser. Solved, you are woken with `doneSeen` and no `answer`, and the browser is yours again: look at the page, since a site may still refuse or ask once more. Withdrawn by Life, the browser closed or nobody solved it in time. A CAPTCHA on a `signin` card's page is solved on that same card: ask nothing more.
 ````
 
 </details>
