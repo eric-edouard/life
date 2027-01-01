@@ -18,7 +18,7 @@
     /// the voice server kept on the Mac, so a design can be judged on real speech that never enters the repo.
     struct PendantDemo: View {
         enum State: String {
-            case live, settled, away, low, localPaused, change
+            case live, settled, away, awayLow, low, localPaused, change
             case elsewhereRecording, elsewherePaused, elsewhereOld, elsewhereAway, elsewhereNoPendant
             case macElsewhere, elsewhereButton, elsewhereSettings, elsewherePendantSettings
             case elsewhereSetup, free, newPhone, newPhoneCode, newPhonePaired
@@ -38,7 +38,7 @@
 
         var body: some View {
             switch state {
-            case .live, .settled, .away, .low, .localPaused:
+            case .live, .settled, .away, .awayLow, .low, .localPaused:
                 PageRouter(path: .constant([OutsideThreadDoor.Shown]())) {
                     CapturePendantScreen(capture: facts, latest: latest, journey: journey, actions: .demo)
                 }
@@ -165,16 +165,18 @@
         private static let beat = 2.5
         private static let steps = 9
 
+        private var isAway: Bool { state == .away || state == .awayLow }
+
         private var facts: CaptureFacts {
             let now = Date.now
-            let seen = state == .away ? now.addingTimeInterval(-2_400) : now
+            let seen = isAway ? now.addingTimeInterval(-2_400) : now
             var status = CaptureStatus()
-            status.connection = state == .away ? .disconnected(UUID(), .linkLost(nil)) : .ready(UUID())
+            status.connection = isAway ? .disconnected(UUID(), .linkLost(nil)) : .ready(UUID())
             status.recording =
-                state == .away
+                isAway
                 ? .unknown : state == .localPaused ? .paused(confirmedAt: seen) : .recording(confirmedAt: seen)
             status.lastKnownRecording = Observed(state == .localPaused ? .paused : .recording, at: seen)
-            status.batteryPercent = Observed(state == .low ? 12 : 82, at: seen)
+            status.batteryPercent = Observed(state == .low || state == .awayLow ? 12 : 82, at: seen)
             (status.lastContact, status.lastReply) = (seen, seen)
             return CaptureFacts(
                 status: status, context: CaptureContext(hasKnownPendant: true, connectionSince: seen),
@@ -186,12 +188,12 @@
             let phone: Duration = state == .live && step == 1 ? .seconds(170) : .zero
             return SoundJourney(
                 held: whatIsNotOnTheMac(
-                    backlog: state == .away
+                    backlog: isAway
                         ? nil : Observed(Backlog(pages: pendant.0, estimatedDuration: pendant.1), at: .now),
                     uploads: UploadStatus(
-                        unsent: state == .away ? .seconds(1_260) : phone, sentThrough: .now, heardThrough: .now),
+                        unsent: isAway ? .seconds(1_260) : phone, sentThrough: .now, heardThrough: .now),
                     now: .now),
-                wordless: latest.wordless, isPaired: true, isComputerAway: state == .away, now: .now)
+                wordless: latest.wordless, isPaired: true, isComputerAway: isAway, now: .now)
         }
 
         private static let file: LatestTurns? = argument("-pendantDemoFile").flatMap { path in

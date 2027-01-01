@@ -81,8 +81,8 @@ struct ReportedPendantView: View {
                 BatteryLine(
                     battery: .init(
                         percent: level, isCurrent: facts.isBatteryCurrent,
-                        charge: facts.charge, isLow: facts.isLow, at: facts.batteryAt))
-                if facts.isLow { Text("Charge it soon.").font(.bodyStrong).foregroundStyle(Palette.flag) }
+                        charge: facts.charge, isLow: facts.isLow, at: facts.batteryAt),
+                    needsCharge: facts.isLow)
             } else {
                 Text("Battery unknown").font(.line).foregroundStyle(Palette.muted)
             }

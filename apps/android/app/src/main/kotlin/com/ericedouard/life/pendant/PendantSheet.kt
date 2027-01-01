@@ -62,7 +62,7 @@ private fun PendantHead(words: String, isOn: Boolean, isSquare: Boolean) =
 @Composable
 private fun FactsAndAction(facts: @Composable () -> Unit, action: (@Composable () -> Unit)?) {
     Box(Modifier.fillMaxWidth(), Alignment.TopCenter) {
-        BasicText("", Modifier.clearAndSetSemantics {}, style = body(Brand.current.muted), minLines = 3)
+        Column(Modifier.clearAndSetSemantics {}, Arrangement.spacedBy(4.dp)) { repeat(3) { Fact("") } }
         Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) { facts() }
     }
     action?.let { Box(Modifier.fillMaxWidth().heightIn(min = ACTION_ROOM), Alignment.Center) { it() } }
@@ -147,14 +147,12 @@ fun PendantSheet(
                 PendantLight.hint(problem, store.kind)?.let { Fact(it) }
             } else if (catchUp != null) {
                 CatchUpLine(catchUp, now, status.recordMillis)
-            } else {
-                status.omi.battery?.let {
-                    val words = batteryWords(status.omi, batterySteps.millisLeft(it, now), now) { at -> moment(context, at) }
-                    Fact("Battery $words", if (batteryTone(status.omi, brand) == brand.flag) brand.flag else brand.muted)
-                }
-                val lastRecordAt = store.lastRecordAt
-                // A first copy that stopped halfway brought some all the same: what waits says it.
-                if (lastRecordAt > 0 || status.queued == 0L) Fact("Last recording " + if (lastRecordAt > 0) moment(context, lastRecordAt) else "none yet")
+            }
+            val isLow = batteryTone(status.omi, brand) == brand.flag
+            // A low one is said whatever else is.
+            if (isLow || (problem == null && catchUp == null)) status.omi.battery?.let {
+                val words = batteryWords(status.omi, batterySteps.millisLeft(it, now), now) { at -> moment(context, at) }
+                Fact("Battery $words", if (isLow) brand.flag else brand.muted)
             }
         },
         action = {
@@ -167,6 +165,7 @@ fun PendantSheet(
             }
         },
     )
+    if (problem != null) status.catchUp?.let { CatchUpLine(it, now, status.recordMillis) }
     for (more in problems.drop(1)) ProblemPanel(more, store.kind, fix)
     if (isSyncOn) updateCard()
     if (store.kind == PendantKind.Omi && OmiFirmware.freesOnDelivery(status.omi.firmware)) {
@@ -178,6 +177,9 @@ fun PendantSheet(
         BasicText("A steady red light is normal between syncs off the charger.", style = small(brand.muted))
     }
     Panel {
+        val lastRecordAt = store.lastRecordAt
+        // A first copy that stopped halfway brought some all the same: what waits says it.
+        if (lastRecordAt > 0 || status.queued == 0L) Line("Last recording", brand.muted, if (lastRecordAt > 0) moment(context, lastRecordAt) else "None yet")
         Line("Waiting to upload", if (status.queued > 0) brand.ai else brand.ok, if (status.queued > 0) audioWords(status.queued, status.recordMillis) else "Nothing", isCount = status.queued > 0)
         Line(
             "Last upload",

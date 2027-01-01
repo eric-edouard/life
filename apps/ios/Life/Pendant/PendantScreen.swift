@@ -142,11 +142,13 @@ struct CapturePendantScreen: View {
                 action(reading)
             } details: {
                 if reading.state != .noPendant {
+                    if !reading.conditions.isEmpty, isCatchingUp(reading) { CatchUpLine(progress: capture.catchUp) }
                     // The first is the page's own facts and action.
                     ForEach(reading.conditions.dropFirst().map { (text: means($0), condition: $0) }, id: \.text) {
                         text, condition in
                         VStack(spacing: Metrics.Spacing.s) {
                             Text(text).font(.line).foregroundStyle(Palette.muted)
+                            lightHint(condition)
                             fix(condition)
                         }
                         .multilineTextAlignment(.center).frame(maxWidth: .infinity)
@@ -209,29 +211,34 @@ struct CapturePendantScreen: View {
         condition.means(for: capture.pairedKind ?? CaptureStore.pairedKind)
     }
 
-    /// What came of his tap, else its first problem, else how a long sync goes, else its battery.
+    /// Its first problem, else how a long sync goes, what came of his tap, then its battery: a low one always.
     @ViewBuilder private func facts(_ reading: PendantReading, now: Date) -> some View {
+        let condition = reading.conditions.first
+        let hasTapped = recovering != nil && recovered != .known && recovered != .saving
         Group {
-            if recovering != nil, recovered != .known, recovered != .saving {
-                TapLine(state: recovered)
-            } else if let condition = reading.conditions.first {
+            if let condition {
                 Text(means(condition)).font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
-                if let moment = PendantLight.Moment(condition) {
-                    LightHint(moment: moment, kind: capture.pairedKind, alignment: .center)
-                }
+                if !hasTapped { lightHint(condition) }
             } else if isCatchingUp(reading) {
                 CatchUpLine(progress: capture.catchUp)
-            } else if reading.state != .noPendant {
-                if let battery = capture.battery(now: now) { BatteryLine(battery: battery) }
-                if reading.lowBattery != nil {
-                    Text("Charge it soon.").font(.bodyStrong).foregroundStyle(Palette.flag)
-                }
+            }
+            if hasTapped { TapLine(state: recovered) }
+            if reading.state != .noPendant, let battery = capture.battery(now: now),
+                reading.lowBattery != nil || (condition == nil && !isCatchingUp(reading))
+            {
+                BatteryLine(battery: battery, needsCharge: reading.lowBattery != nil)
             }
         }
         .motion(Motion.standard, value: reading.conditions.map(means))
         // "Still not fixed" holds only while the conditions it was about do.
         .onChange(of: reading.conditions.map(means)) {
             if case .refused = recovered { recovered = .known }
+        }
+    }
+
+    @ViewBuilder private func lightHint(_ condition: CaptureCondition) -> some View {
+        if let moment = PendantLight.Moment(condition) {
+            LightHint(moment: moment, kind: capture.pairedKind, alignment: .center)
         }
     }
 
