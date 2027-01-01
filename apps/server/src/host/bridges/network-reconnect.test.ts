@@ -318,10 +318,16 @@ const fakeBridgeResponse = (
     return new Promise<void>((done: () => void) => {
       onWait(done);
     }).then(() =>
-      Response.json(
-        { errcode: `FI.MAU.WHATSAPP.${givesUp.code}`, error: "gave up" },
-        { status: 400 }
-      )
+      givesUp.code === "PASSKEY"
+        ? Response.json({
+            login_id: "WA9",
+            step_id: "passkey",
+            type: "webauthn",
+          })
+        : Response.json(
+            { errcode: `FI.MAU.WHATSAPP.${givesUp.code}`, error: "gave up" },
+            { status: 400 }
+          )
     );
   }
   if (path === "login/step/WA1/pair-code/display_and_wait") {
@@ -625,6 +631,7 @@ describe("phone bridge reconnect: a code WhatsApp took and never linked", () => 
     for (const [code, step] of [
       ["CLIENT_OUTDATED", "bridge.link.client-outdated"],
       ["LOGIN_TIMEOUT", "bridge.linking-code"],
+      ["PASSKEY", "bridge.link.unknown-step"],
     ] as const) {
       expect(await loggedOf(code, false)).toEqual([[step], [step]]);
       expect(await loggedOf(code, true)).toEqual([[], [step]]);
@@ -1081,6 +1088,27 @@ describe("phone bridge reconnect: why a link failed", () => {
       const words = await loggedFor("FAIL-500-for33600000000");
       expect(words.map((e) => [e.step, e.error])).toEqual([
         ["bridge.link", "No code from the bridge"],
+      ]);
+    });
+  });
+
+  test("LINE's remembered sign-in hands on no unknown step either", async (): Promise<void> => {
+    await withFakeBridge(async (): Promise<void> => {
+      const before = (await linkErrors()).length;
+      await expect(
+        reconnectMessagingNetwork({ network: "line" }, PHONE, noop, {
+          submitRememberedForm: () =>
+            Promise.resolve({
+              outcome: "step",
+              step: {
+                ...LINE_PIN_STEP,
+                ...Object.fromEntries([["type", "webauthn"]]),
+              },
+            }),
+        })
+      ).rejects.toThrow("LINE asked for a step this version of Life");
+      expect((await linkErrors()).slice(before).map((e) => e.step)).toEqual([
+        "bridge.link.unknown-step",
       ]);
     });
   });

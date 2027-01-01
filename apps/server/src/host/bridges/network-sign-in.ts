@@ -459,7 +459,8 @@ async function heldWait<A>(
       };
     }
     waits.delete(key);
-    // The bridge gives up by itself too, mostly saying only that it timed out.
+    // The bridge gives up by itself too, mostly saying only that it timed out. Whatever it says, the QR code is what he
+    // can do next; its reason is logged (`linkedOf`).
     if (
       "stalled" in settled ||
       ("e" in settled && codeTakenAt?.() !== undefined)
@@ -941,10 +942,7 @@ const resolveRememberedStep = async (
     throw refusalOf(error, n);
   });
   if (submitted.outcome === "step") {
-    if (submitted.step.type === "complete") {
-      afterLinked(n);
-    }
-    return submitted.step;
+    return await linkedOf(n, Promise.resolve(submitted.step));
   }
   if (submitted.outcome === "transient") {
     throw notDone(`${n.label} couldn't be reached right now. Try again.`);
