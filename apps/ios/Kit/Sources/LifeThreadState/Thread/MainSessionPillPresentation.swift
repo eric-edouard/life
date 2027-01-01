@@ -52,6 +52,19 @@ public struct MainSessionPillPresentation: Equatable, Sendable {
         isOutOfReach: Bool,
         now: Date
     ) {
+        if Self.needsAISetup(settings) {
+            driver = nil
+            providerName = nil
+            modelTitle = isOutOfReach ? "Offline" : "AI not set up"
+            effort = nil
+            effortFraction = nil
+            self.isCompacting = false
+            context = nil
+            cacheText = ""
+            pendingSwitchText = nil
+            hasKnownModel = false
+            return
+        }
         self.isCompacting = isCompacting
 
         // Prefer live mainSession wire status; fall back to SettingsView's aiOverview.askLife before first thread read.
@@ -62,18 +75,11 @@ public struct MainSessionPillPresentation: Equatable, Sendable {
         let resolvedDriver = status?.provider ?? overviewAccount?.driver
         let resolvedProviderName = status?.providerName ?? overviewAccount?.label
 
-        let needsSetup = Self.needsAISetup(settings)
-        let chosenModel = needsSetup ? nil : Self.modelName(status, settings)
+        let chosenModel = Self.modelName(status, settings)
         self.driver = resolvedDriver
         self.providerName = resolvedProviderName
         self.hasKnownModel = chosenModel != nil
-        if let chosenModel {
-            self.modelTitle = chosenModel
-        } else if isOutOfReach {
-            self.modelTitle = "Offline"
-        } else {
-            self.modelTitle = needsSetup ? "AI not set up" : "Model unavailable"
-        }
+        self.modelTitle = chosenModel ?? (isOutOfReach ? "Offline" : "Model unavailable")
 
         let rawEffort = status?.effort?.trimmingCharacters(in: .whitespacesAndNewlines)
         self.effort = rawEffort?.isEmpty == false ? rawEffort : nil

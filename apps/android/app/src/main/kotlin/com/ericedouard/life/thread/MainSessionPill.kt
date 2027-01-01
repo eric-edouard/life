@@ -146,18 +146,20 @@ data class MainSessionPillPresentation(
             isOutOfReach: Boolean = false,
             now: Instant = Instant.now(),
         ): MainSessionPillPresentation {
+            if (needsAISetup(settings)) {
+                return MainSessionPillPresentation(
+                    driver = null, providerName = null, effort = null, isCompacting = false,
+                    modelTitle = if (isOutOfReach) "Offline" else "AI not set up",
+                    context = null, cacheText = "", pendingSwitchText = null, hasKnownModel = false,
+                )
+            }
             val overview = settings?.aiOverview?.askLife
             val overviewAccount = overview?.instanceId?.let { id -> settings.aiOverview.account(id) }
             val resolvedDriver = status?.provider ?: overviewAccount?.driver
             val resolvedProviderName = (status?.providerName ?: overviewAccount?.label)?.trim()?.ifEmpty { null }
 
-            val needsSetup = needsAISetup(settings)
-            val chosenModel = if (needsSetup) null else modelName(status, settings)
-            val modelTitle = chosenModel ?: when {
-                isOutOfReach -> "Offline"
-                needsSetup -> "AI not set up"
-                else -> "Model unavailable"
-            }
+            val chosenModel = modelName(status, settings)
+            val modelTitle = chosenModel ?: if (isOutOfReach) "Offline" else "Model unavailable"
             val effort = status?.effort?.trim()?.ifEmpty { null }
 
             val context = status?.context?.let { ctx ->
