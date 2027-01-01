@@ -681,6 +681,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   never moves; the rest waits under Life's own spinner, centred, once 0.3 s passed; then the spinner leaves and the
   sections come in from the top. Nothing made up is ever drawn in place of what is coming, and a read that can't run
   shows its notice, never a spinner. A quick read shows no spinner. Pull to refresh turns the same spinner.
+- Dictating in a message field, his words show as he speaks once his computer is hearing him, at the field's own size; settled words stay put, and the final ones replace them when he stops. Heard on the phone alone, they come when he stops.
 - Haptics: every microphone taps as the finger starts a dictation, and lighter as it stops (stopped within half a second, it
   closes at once, with nothing to transcribe). An ask he sends gives a light
   tap, and so does a new card's notification while the app is open, once for each card. With the thread in front, an answer to

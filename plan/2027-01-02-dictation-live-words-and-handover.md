@@ -31,4 +31,4 @@ Unchanged: who may receive a recording (his own computer), the cloud rules (a fi
 - Kit tests: each phone failure (no model, stuck look, stuck final, slow, unsupported, no words) hands over, within its limit, with the whole recording; previews never land, send or outlive their run; the restored `StablePreview` cases.
 - The same on Android's JVM tests.
 - The real speech service and the real app upload on a simulator with a made-up voice clip if the simulator's microphone allows; otherwise the app's replay, and one look at the field, short, wrapped and long.
-- Encoding cost of a 10 minute recording measured, since each preview encodes it again.
+- Each preview encodes the recording again, so the next waits at least as long as the last took: never busier than half the time, however long the recording.

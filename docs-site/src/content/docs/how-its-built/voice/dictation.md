@@ -26,15 +26,15 @@ Apple's recognizer does not return an error for a language it was not configured
 | None | 0.75 or more | 2 seconds or less | Not requested |
 | Mild | Under 0.75 | Over 2 seconds | 4 seconds, or 15 if it answered a preview |
 | Strong | Under 0.5 | Over 3 seconds | 15 seconds |
-| Apple failed, or detected voice for 1 second or more with no words | | | 90 seconds |
+| Apple failed, or detected voice for 1 second or more with no words | | | 90 seconds, or 30 if it answered no preview |
 
 Either condition triggers fallback. A word counts as sure at 0.6 confidence or above. If the wait expires, Apple's text is inserted into the field, marked as uncertain, and is never sent automatically.
 
 ## Preview and final requests
 
-While the owner speaks, the iPhone checks the last 4 seconds every 4 seconds. Starting from the first uncertain stretch, it sends the recording so far to `POST /dictation/composer`. Previews never use the cloud and are not displayed.
+While the owner speaks, the iPhone checks the last 4 seconds every 4 seconds. Starting from the first uncertain stretch, or when Apple's recognizer takes over 3 seconds for one, it sends the recording so far to `POST /dictation/composer`, up to about twice a second. The host's words show in the field as he speaks: words that two previews agree on no longer change, and the newest may be corrected. Previews never use the cloud, and only the final text goes into the draft.
 
-After recording stops, the host transcribes the full recording if uncertainty remains. The host holds the audio in memory only and caches the finished transcript in memory for 10 minutes so retries are not billed twice. If a cloud segment returns no text, the full response fails.
+After recording stops, the host transcribes the full recording if uncertainty remains. It is also asked when the iPhone takes longer than 4 seconds or a tenth of the recording, or 1 second if it was already hearing the recording. The first good text is used. The host holds the audio in memory only and caches the finished transcript in memory for 10 minutes so retries are not billed twice. If a cloud segment returns no text, the full response fails.
 
 Segments sent to the cloud include up to 100 spelling hints, such as names from the directory.
 
@@ -43,8 +43,8 @@ Segments sent to the cloud include up to 100 spelling hints, such as names from 
 Android uses the same order with different thresholds:
 
 - Android's on-device recognizer runs first. Its text is used if every segment has confidence 0.8 or higher.
-- Otherwise the paired host transcribes the recording. There are no 4-second or 15-second limits: Android allows 120 seconds for its own recognizer and the host combined. If no host is paired or it does not respond, any text Android recognized is inserted and marked as uncertain.
-- While the owner speaks, a paired phone sends the recording to the host every 4 seconds regardless of confidence.
+- Otherwise the paired host transcribes the recording. It is also asked when the phone takes longer than 4 seconds or a tenth of the recording, and the first good text is used. Android allows 120 seconds for its own recognizer and the host combined, and waits 30 seconds for a host that answered no preview. If no host is paired or it does not respond, any text Android recognized is inserted and marked as uncertain.
+- While the owner speaks, a paired phone sends the recording to the host about every second regardless of confidence, and shows its words in the field as on the iPhone.
 
 On both platforms a recording stops after 10 minutes. Unfinished audio stays on the phone for up to 7 days (on disk and in memory) for retry in both message fields and ordinary text fields, surviving app restarts and re-pairing.
 

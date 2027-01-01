@@ -38,7 +38,7 @@ Transcribes speech into iPhone app text fields on device, falling back to the pa
 
 The owner taps the microphone in a field of the iPhone app, speaks, and finds the words at the cursor. A tap starts and stops. Holding the button records while it is held.
 
-There is nothing to choose. The iPhone is fast, private and works without the computer, but it knows only the languages in its own settings. It evaluates its own confidence and sends only low-confidence recordings to the paired host, which supports more languages. No words show while the owner speaks.
+There is nothing to choose. The iPhone is fast, private and works without the computer, but it knows only the languages in its own settings. It evaluates its own confidence and sends only low-confidence recordings to the paired host, which supports more languages. Words show while the owner speaks once the computer is hearing him; the phone's own hearing shows none.
 
 The words are inserted as the speech model wrote them. No AI model rewrites, shortens or formats them. Life only adds the needed spaces.
 
@@ -64,13 +64,13 @@ These steps describe the iPhone app. The Android app has dictation too, with its
 
    Life uses Apple's newer on-device speech recognition, and Apple's dictation model where the first does not support the iPhone or the language. No sound goes to Apple. Apple may once download the model for a language to the iPhone.
 
-   The first three languages of the iPhone's language settings are tried, and the result with the highest confidence is used. A language only the older model knows, such as Thai, is tried when the others have low confidence, so it never slows them. So Life needs no language detector. No words show meanwhile, and the owner's list of names is not used.
+   The first three languages of the iPhone's language settings are tried, and the result with the highest confidence is used. A language only the older model knows, such as Thai, is tried when the others have low confidence, so it never slows them. So Life needs no language detector. The owner's list of names is not used.
 
 4. **Confidence check** (Phone): Routes low-confidence results or untranscribed speech to the paired host.
 
    When the owner speaks a language not in the iPhone's language list, Apple does not report an error. It writes similar-sounding words with low confidence, or leaves that part out and stays sure of the rest. So Life looks at two things: the average confidence, and how many seconds of voice have no sure word.
 
-   Sure words are used at once, and nothing leaves the iPhone. Doubtful ones wait for the computer: 4 seconds if the doubt is mild and the computer has not answered yet, 15 seconds otherwise, 90 if Apple gave nothing. Without an answer Apple's words are used, under a line that says some may be wrong, and nothing is sent by itself.
+   Sure words are used at once, and nothing leaves the iPhone. Doubtful ones wait for the computer: 4 seconds if the doubt is mild and the computer has not answered yet, 15 seconds otherwise. If Apple gave nothing, 90 seconds, or 30 if the computer answered nothing while the owner spoke. When Apple takes longer than 4 seconds or a tenth of the recording, or 1 second if the computer was already hearing him, the computer is asked too and the first good words are used. Without an answer Apple's words are used, under a line that says some may be wrong, and nothing is sent by itself.
 
 5. **Host local transcription** (Voice server): After the stop, Parakeet writes the complete text and a second model checks the language of each phrase.
 
@@ -92,9 +92,9 @@ These steps describe the iPhone app. The Android app has dictation too, with its
 
 - **Streaming host pre-transcription** (Voice server): While the owner still speaks, the first doubtful seconds start sending the recording to the computer.
 
-   Every 4 seconds the iPhone checks the last 4 seconds. While they are clear, nothing is sent. From the first doubtful ones on, the recording so far goes to the computer until the owner stops, also if the owner then cancels.
+   Every 4 seconds the iPhone checks the last 4 seconds. While they are clear, nothing is sent. From the first doubtful ones on, or when Apple takes over 3 seconds for a check, the recording so far goes to the computer until the owner stops, also if the owner then cancels.
 
-   Parakeet on the computer transcribes it as it comes. After about 20 seconds the speech service settles the older words at a pause and transcribes only the newer part, so little is left to do at the end. These words are not shown and never use the cloud. The computer keeps the sound in memory only.
+   Parakeet on the computer transcribes it as it comes. After about 20 seconds the speech service settles the older words at a pause and transcribes only the newer part, so little is left to do at the end. These words show in the field as the owner speaks, are replaced by the final ones, and never use the cloud. The computer keeps the sound in memory only.
 
 - **Host transcription routing** (Voice server): What the computer may send on follows its own setting: local, mixed or cloud.
 
