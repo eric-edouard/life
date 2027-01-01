@@ -2,6 +2,7 @@ import { createPrivateKey, createPublicKey, sign } from "node:crypto";
 import { once } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
 import { connect, Socket } from "node:net";
+import { networkInterfaces } from "node:os";
 import type { Duplex } from "node:stream";
 
 import type {
@@ -409,7 +410,12 @@ export interface MacLinkConnection {
   alpn: () => number[];
   close: (errorCode: bigint, reason: number[]) => void;
   closed: () => Promise<string>;
-  paths?: () => { isIp: boolean; isRelay: boolean; isSelected: boolean }[];
+  paths?: () => {
+    remoteAddr?: string;
+    isIp: boolean;
+    isRelay: boolean;
+    isSelected: boolean;
+  }[];
   remoteId: () => { toString: () => string };
 }
 
@@ -481,6 +487,17 @@ export async function handleConnection(
       connection.paths?.().filter((p) => p.isSelected) ?? [];
     return others.length === 0 && path?.isIp === true && path.isRelay === false;
   };
+  const isHere = () => {
+    const paths = connection.paths?.().filter((p) => p.isSelected) ?? [];
+    const path = paths[0];
+    return (
+      paths.length === 1 &&
+      path?.isIp === true &&
+      !path.isRelay &&
+      path.remoteAddr !== undefined &&
+      isHostAddress(path.remoteAddr)
+    );
+  };
   const status = { closed: false };
   const close = (code: bigint) => {
     status.closed = true;
@@ -511,7 +528,7 @@ export async function handleConnection(
       const stream = await connection.acceptBi();
       recheck();
       if (status.closed) return;
-      pipeTo(stream, PUBLIC_PORT, undefined, isDirect);
+      pipeTo(stream, PUBLIC_PORT, undefined, isDirect, false, isHere);
     }
   } finally {
     clearInterval(timer);
@@ -579,7 +596,41 @@ async function waitForPhoneGone(connection: MacLinkConnection) {
  * memory while the socket lives: what tells a request over the Mac link from one through the tunnel. Each says whether
  * its phone reaches this Mac directly now, or through the relay.
  */
-const phoneSockets = new Map<string, () => boolean>();
+export function isHostAddress(
+  remote: string,
+  interfaces = networkInterfaces()
+) {
+  const match =
+    /^(?:\[([a-fA-F0-9:]+)(?:%([\w.-]+))?\]|([0-9.]+)):[0-9]+$/u.exec(remote);
+  const ip = match?.[1] ?? match?.[3];
+  const zone = match?.[2];
+  // Two networks can each have the same link-local address, so it counts only on the interface it names.
+  return (
+    ip !== undefined &&
+    Object.entries(interfaces).some(
+      ([name, rows]) =>
+        rows?.some(
+          (row) =>
+            row.address === ip &&
+            (row.family !== "IPv6" ||
+              (zone === undefined
+                ? row.scopeid === 0
+                : zone === name || zone === String(row.scopeid)))
+        ) === true
+    )
+  );
+}
+const phoneSockets = new Map<
+  string,
+  { isDirect: () => boolean; isHere: () => boolean }
+>();
+export function isHostWindowLink(server: unknown, request: Request) {
+  try {
+    return phoneSocketUnder(server, request)?.isHere() === true;
+  } catch {
+    return false;
+  }
+}
 const phoneSocketOf = (from: number, to: number) => `${from}>${to}`;
 
 /** The live loopback socket of a paired phone's stream that `request` came on, if it did. */
@@ -606,7 +657,7 @@ export function directOverMacLink(
   server: unknown,
   request: Request
 ): () => boolean {
-  const isDirect = phoneSocketUnder(server, request);
+  const isDirect = phoneSocketUnder(server, request)?.isDirect;
   return () => {
     try {
       return isDirect?.() ?? false;
@@ -640,7 +691,8 @@ export async function pipe(
   connectPort: (target: number) => Duplex = (target: number): Duplex =>
     connect({ host: "127.0.0.1", port: target }),
   isDirect: () => boolean = () => false,
-  isWeb = port === WEB_PORT
+  isWeb = port === WEB_PORT,
+  isHere: () => boolean = () => false
 ) {
   const socket = connectPort(port);
   const phone = { isBodyWhole: false, isLost: false };
@@ -651,7 +703,7 @@ export async function pipe(
     // Before a byte is written, so no request is read before its socket is known.
     if (!isWeb && socket instanceof Socket && socket.localPort !== undefined) {
       carried = phoneSocketOf(socket.localPort, port);
-      phoneSockets.set(carried, isDirect);
+      phoneSockets.set(carried, { isDirect, isHere });
     }
     // A GET may have reached EOF long before the first byte of its answer.
     // STOP_SENDING cancels that wait. Raw TLS owns its half-close separately.

@@ -21,6 +21,8 @@ internal struct StorageConversionTests {
             var resumed: [String] = []
             var asked: [[String]] = []
             // What this Mac refuses.
+            var updating = false
+            var originalMounted = false
             var isApproved = true
             var isInUse = false
             var mountsAtLife = true
@@ -30,6 +32,7 @@ internal struct StorageConversionTests {
             var rested = 0
             /// How often the disk is asked before it answers again after a restart.
             var isSlowFor = 0
+            var keepsVolumeFor = 0
         }
 
         let home = FileManager.default.temporaryDirectory.appending(path: "life-conversion-\(UUID().uuidString)")
@@ -65,6 +68,14 @@ internal struct StorageConversionTests {
             get { state.withLock { $0.asked } }
             set { state.withLock { $0.asked = newValue } }
         }
+        var updating: Bool {
+            get { state.withLock { $0.updating } }
+            set { state.withLock { $0.updating = newValue } }
+        }
+        var originalMounted: Bool {
+            get { state.withLock { $0.originalMounted } }
+            set { state.withLock { $0.originalMounted = newValue } }
+        }
         var isApproved: Bool {
             get { state.withLock { $0.isApproved } }
             set { state.withLock { $0.isApproved = newValue } }
@@ -92,6 +103,12 @@ internal struct StorageConversionTests {
         var isSlowFor: Int {
             get { state.withLock { $0.isSlowFor } }
             set { state.withLock { $0.isSlowFor = newValue } }
+        }
+
+        /// How many more times the volume can't be removed.
+        var keepsVolumeFor: Int {
+            get { state.withLock { $0.keepsVolumeFor } }
+            set { state.withLock { $0.keepsVolumeFor = newValue } }
         }
 
         init(_ uuid: String) { self.uuid = uuid }
@@ -141,6 +158,10 @@ internal struct StorageConversionTests {
                 isUnlocked = true
                 return (mount(URL(filePath: arguments.last ?? "")) ? 0 : 1, Data())
             case "apfs deleteVolume":
+                if keepsVolumeFor > 0 {
+                    keepsVolumeFor -= 1
+                    return (1, Data())
+                }
                 unmount()
                 exists = false
                 do { try FileManager.default.removeItem(at: content) } catch { return (1, Data()) }
@@ -181,7 +202,7 @@ internal struct StorageConversionTests {
                         self.paused = $0
                         return true
                     }, resume: { self.resumed = $0 },
-                    isUpdating: { false },
+                    isUpdating: { self.updating },
                     isInUse: { folder in
                         if let lateWrite = self.lateWrite, self.place != nil,
                             FileManager.default.fileExists(atPath: folder.appending(path: "archive").path),
@@ -192,7 +213,10 @@ internal struct StorageConversionTests {
                         }
                         return self.isInUse
                     }, takeLock: { true }, free: { _ in self.free },
-                    mounted: { folder in self.place?.path == folder.path ? self.uuid : nil },
+                    mounted: { folder in
+                        (self.place?.path == folder.path || (self.originalMounted && folder.path == self.original.path))
+                            ? self.uuid : nil
+                    },
                     rest: { self.rested += 1 }))
         }
     }
@@ -241,6 +265,23 @@ internal struct StorageConversionTests {
         #expect(storage.volume?.uuid == uuid)
         #expect(storage.key(recoveredWith: "recovery") == mac.key)
         #expect(FileManager.default.fileExists(atPath: storage.updates.appending(path: "serving.json").path))
+    }
+
+    @Test("A volume that can't be removed is left to the next launch, and only then called left over")
+    internal func leftover() throws {
+        for (refusals, isLeft) in [(1, false), (5, true)] {
+            let (mac, before) = try life()
+            mac.isApproved = false
+            mac.keepsVolumeFor = refusals
+            guard case .failure(.approval) = mac.conversion.prepare(recoveryKey: "recovery", id: "tap") else {
+                Issue.record("not refused")
+                return
+            }
+            #expect(mac.conversion.journal?.isLeftover == (isLeft ? true : nil))
+            #expect(mac.conversion.isUnfinished == isLeft)
+            #expect(mac.conversion.finish())
+            try expectUntouched(mac, before)
+        }
     }
 
     private func expectUntouched(_ mac: Mac, _ before: [String: FolderCopy.Entry]) throws {
@@ -346,17 +387,42 @@ internal struct StorageConversionTests {
         #expect(access(mac.original.path, F_OK) != 0)
     }
 
+    @Test("conversion-in-use: only Spotlight reading a file, or a program that ended, doesn't count")
+    func inUse() {
+        let spotlight =
+            "/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mdworker_shared"
+        let ruby = "/System/Library/Frameworks/Ruby.framework/Versions/2.6/usr/bin/ruby"
+        func isInUse(_ access: String, _ program: String?, isGone: Bool = false, own: Int32 = 1) -> Bool {
+            let open = "p7\nf3\na\(access)\nn/tmp/made-up/Life/a\nf4\nar\nn/tmp/made-up/Life Storage/b\n"
+            return LifeProcesses.isInUse(
+                URL(filePath: "/tmp/made-up/Life"), lsof: Data(open.utf8), by: own, path: { _ in program },
+                isGone: { _ in isGone })
+        }
+        #expect(!isInUse("r", spotlight))
+        for access in ["w", "u", " "] { #expect(isInUse(access, spotlight)) }
+        for program in [ruby, nil] {
+            for access in ["r", "w"] { #expect(isInUse(access, program)) }
+        }
+        #expect(!isInUse("w", ruby, isGone: true))
+        #expect(!isInUse("w", ruby, own: 7))
+        #expect(LifeProcesses.isInUse(URL(filePath: "/tmp/made-up/Life"), lsof: Data(), by: 1))
+    }
+
     @Test("conversion-refused: without room, approval or a quiet folder, nothing changed and Life runs as before")
     internal func refusals() throws {
         for (why, refuse) in [
-            (.space, { $0.free = 1 << 20 }), (.approval, { $0.isApproved = false }),
+            (.space, { $0.free = 1 << 20 }), (.approval, { $0.isApproved = false }), (.busy, { $0.updating = true }),
         ] as [(StorageConversion.Refusal, (Mac) -> Void)] {
             let (mac, before) = try life()
             refuse(mac)
-            guard case .failure(why) = mac.conversion.prepare(recoveryKey: "recovery") else {
+            let id = UUID().uuidString
+            guard case .failure(why) = mac.conversion.prepare(recoveryKey: "recovery", id: id) else {
                 Issue.record("\(why) was not refused")
                 continue
             }
+            #expect(mac.conversion.failure?.id == id)
+            #expect(mac.conversion.failure?.why == why)
+            if why == .space { #expect((mac.conversion.failure?.missingBytes ?? 0) > 0) }
             try expectUntouched(mac, before)
         }
         for (why, refuse) in [
@@ -369,6 +435,18 @@ internal struct StorageConversionTests {
             #expect(mac.conversion.failure?.why == why)
             #expect(mac.resumed == ["com.ericedouard.life.voice-server"])
         }
+    }
+
+    @Test("Only the request that failed to relaunch cancels its ready volume")
+    internal func relaunchRefused() throws {
+        let (mac, before) = try life()
+        let id = UUID().uuidString
+        try mac.conversion.prepare(recoveryKey: "recovery", id: id).get()
+        mac.conversion.cancelReady(UUID().uuidString)
+        #expect(mac.conversion.journal?.id == id)
+        mac.conversion.cancelReady(id)
+        #expect(mac.conversion.failure?.id == id)
+        try expectUntouched(mac, before)
     }
 
     @Test("conversion-late-write: a write while it copies is never lost: it goes back to the original")
@@ -387,5 +465,87 @@ internal struct StorageConversionTests {
         try Data("{".utf8).write(to: mac.control.appending(path: "conversion.json"))
         #expect(!mac.conversion.finish())
         #expect(try FolderCopy.read(mac.folder) == before)
+    }
+
+    @Test("Only the recorded directory after a new boot and new local backups can go")
+    internal func deleting() async throws {
+        let (mac, _) = try prepared()
+        defer { try? FileManager.default.removeItem(at: mac.home) }
+        let move = mac.conversion
+        #expect(move.finish())
+        let file = mac.control.appending(path: "original.json")
+        let saved = try JSONDecoder().decode(StorageConversion.Original.self, from: Data(contentsOf: file))
+        let boot = UUID().uuidString
+        func remove() -> Int64? { move.deleteOriginal(swappedAt: saved.swappedAt, hasVoice: true, boot: boot) }
+        try Data("here".utf8).write(to: mac.folder.appending(path: "host-id"))
+        let voice = mac.folder.appending(path: "voice")
+        try FileManager.default.createDirectory(at: voice, withIntermediateDirectories: true)
+        let backup = mac.folder.appending(path: "state/backup.json")
+        let sound = voice.appending(path: "voice-backup.json")
+        func verify(_ url: URL, host: String = "here", failed: Bool = false, date: Date = .now) throws {
+            var values = [
+                "verifiedHostId": host,
+                "verifiedAt": date.ISO8601Format(Date.ISO8601FormatStyle(includingFractionalSeconds: true)),
+            ]
+            if failed { values["verifyError"] = "failed" }
+            try JSONEncoder().encode(values).write(to: url)
+        }
+        try await Task.sleep(for: .milliseconds(5))
+        try verify(backup)
+        try verify(sound)
+        try Data("saved".utf8).write(to: mac.folder.appending(path: "state/backup.key"))
+        #expect(move.provenRecoveryKey(now: .now.addingTimeInterval(47 * 3600)) == "saved")
+        #expect(move.provenRecoveryKey(now: .now.addingTimeInterval(48 * 3600)) == nil)
+        #expect(remove() == nil)
+        move.recordOpening(boot: boot)
+        let proof = try Data(contentsOf: file)
+        let values = try #require(JSONSerialization.jsonObject(with: proof) as? [String: Any])
+        for (field, bad) in [("uuid", UUID().uuidString), ("name", "Other"), ("inode", "0"), ("boot", boot)] {
+            var changed = values
+            changed[field] = bad
+            try JSONSerialization.data(withJSONObject: changed).write(to: file)
+            #expect(remove() == nil)
+        }
+        try proof.write(to: file)
+        #expect(move.deleteOriginal(swappedAt: saved.swappedAt, hasVoice: true, boot: saved.boot) == nil)
+        #expect(move.deleteOriginal(swappedAt: 0, hasVoice: true, boot: boot) == nil)
+        for url in [backup, sound] {
+            try verify(url, host: "elsewhere")
+            #expect(remove() == nil)
+            try verify(url, failed: true)
+            #expect(remove() == nil)
+            try verify(url, date: .distantFuture)
+            #expect(remove() == nil)
+            try verify(url, date: .distantPast)
+            #expect(remove() == nil)
+            try verify(url)
+        }
+        mac.updating = true
+        #expect(remove() == nil)
+        mac.updating = false
+        mac.originalMounted = true
+        #expect(remove() == nil)
+        mac.originalMounted = false
+        mac.place = nil
+        #expect(remove() == nil)
+        mac.place = mac.folder
+        let journal = mac.control.appending(path: "conversion.json")
+        try Data().write(to: journal)
+        #expect(remove() == nil)
+        try FileManager.default.removeItem(at: journal)
+        let moved = mac.home.appending(path: "other")
+        #expect(rename(mac.original.path, moved.path) == 0)
+        #expect(symlink(moved.path, mac.original.path) == 0)
+        #expect(remove() == nil)
+        #expect(unlink(mac.original.path) == 0)
+        #expect(mkdir(mac.original.path, 0o700) == 0)
+        #expect(remove() == nil)
+        #expect(rmdir(mac.original.path) == 0)
+        #expect(rename(moved.path, mac.original.path) == 0)
+        #expect(remove() != nil)
+        #expect(access(mac.original.path, F_OK) != 0)
+        try proof.write(to: file)
+        move.recordOpening(boot: boot)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
     }
 }

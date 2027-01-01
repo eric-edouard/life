@@ -60,12 +60,12 @@ import com.ericedouard.life.settings.phone.ComputerStepSheet
 
 /** A row that opens something: its name, and what it is now. */
 @Composable
-fun SettingsRow(title: String, detail: String? = null, isFlagged: Boolean = false, isEnabled: Boolean = true, open: () -> Unit) =
+fun SettingsRow(title: String, detail: String? = null, isFlagged: Boolean = false, isEnabled: Boolean = true, detailColor: Color? = null, open: () -> Unit) =
     PlainRow(
         title,
         detail,
         Modifier.alpha(if (isEnabled) 1f else 0.45f).clickable(enabled = isEnabled, role = Role.Button, onClick = open),
-        isFlagged,
+        isFlagged, detailColor = detailColor,
     )
 
 /** A row that opens a page of Settings. */
@@ -76,7 +76,7 @@ fun SettingsRow(app: App, path: SettingsPath, title: String, detail: String? = n
 @Composable
 fun PlainRow(
     title: String, detail: String? = null, modifier: Modifier = Modifier, isFlagged: Boolean = false,
-    leading: (@Composable () -> Unit)? = null, isInset: Boolean = true, trailing: (@Composable () -> Unit)? = null,
+    leading: (@Composable () -> Unit)? = null, isInset: Boolean = true, detailColor: Color? = null, trailing: (@Composable () -> Unit)? = null,
 ) {
     val brand = Brand.current
     val stackTrailing = shouldStackRow(LocalDensity.current.fontScale, hasTrailing = trailing != null)
@@ -88,7 +88,7 @@ fun PlainRow(
                 leading?.invoke()
                 Column(Modifier.weight(1f)) {
                     BasicText(title, style = body(brand.ink))
-                    detail?.let { BasicText(it, style = small(if (isFlagged) brand.flag else brand.muted)) }
+                    detail?.let { BasicText(it, style = small(detailColor ?: if (isFlagged) brand.flag else brand.muted)) }
                 }
             }
             Box(Modifier.align(Alignment.End)) { trailing() }
@@ -99,7 +99,7 @@ fun PlainRow(
             leading?.invoke()
             Column(Modifier.weight(1f).padding(vertical = 12.dp)) {
                 BasicText(title, style = body(brand.ink))
-                detail?.let { BasicText(it, style = small(if (isFlagged) brand.flag else brand.muted)) }
+                detail?.let { BasicText(it, style = small(detailColor ?: if (isFlagged) brand.flag else brand.muted)) }
             }
             trailing?.invoke()
         }

@@ -383,6 +383,23 @@ public struct MCPClient: Sendable {
 
     /// His "Run once" (`POST /admin/run`): macOS checks the password, then the computer answers at once. A refusal comes
     /// back in Life's own words.
+    func isHostWindow(for target: PairingTarget) async throws -> Bool {
+        let data = try await files(
+            method: "GET", path: "storage/encryption", body: nil, type: nil, for: target)
+        return try JSONDecoder().decode(Bool.self, from: data)
+    }
+
+    func changeEncryption(password: String?, deleteOriginal: Int64?, for target: PairingTarget) async throws
+        -> EncryptionAnswer
+    {
+        struct Tap: Encodable { let password: String?; let deleteOriginal: Int64? }
+        let data = try await files(
+            method: "POST", path: "storage/encryption",
+            body: JSONEncoder().encode(Tap(password: password, deleteOriginal: deleteOriginal)),
+            type: "application/json", timeout: 125, for: target)
+        return try JSONDecoder.json().decode(EncryptionAnswer.self, from: data)
+    }
+
     func runAsAdmin(_ form: AdminRun.Form, for target: PairingTarget) async throws -> AdminRun.Answer {
         let data = try await files(
             method: "POST", path: "admin/run", body: try JSONEncoder().encode(form), type: "application/json",
@@ -699,6 +716,7 @@ public struct MCPClient: Sendable {
         of pairing: LifeEndpoint, words: (Answer) -> String,
         exchange: (URLRequest, Bool) async throws -> (Answer, HTTPURLResponse)
     ) async throws -> Answer {
+        if path == "storage/encryption", pairing.macLink == nil { throw MCPError.failed(Self.macLinkRequiredReason) }
         let canRetryDrop = method == "GET"
         var bearer = try await session.bearer(of: pairing)
         var retriedDrop = false
@@ -964,6 +982,7 @@ extension MCPClient {
         timeout: TimeInterval, for target: PairingTarget
     ) async throws -> OverviewHTTPResponse {
         let pairing = try await session.pairing(for: target)
+        if path == "storage/encryption", pairing.macLink == nil { throw MCPError.failed(Self.macLinkRequiredReason) }
         let canRetryDrop = method == "GET"
         var bearer = try await session.bearer(of: pairing)
         var retriedDrop = false

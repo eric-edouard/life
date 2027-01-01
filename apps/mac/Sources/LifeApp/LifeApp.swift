@@ -51,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return code == 0
             },
             follow: { [weak self] in await self?.helperUpdates.follow($0) }))
+    private var storageLoop: Task<Void, Never>?
     private var helperLoop: Task<Void, Never>?
     private(set) lazy var quitting = Quitting(
         stop: { [supervisor] in
@@ -60,11 +61,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             UserDefaults.standard.removeObject(forKey: Setup.returningOrigin)
             supervisor.stop()
         },
-        lift: {
+        lift: { [weak self] in
             // A locked folder says nothing of the role, and nothing may write there.
-            guard LifeStorage.live.isReady, MacRole.at(Helper.support) == .host else { return }
+            guard await self?.shouldLiftNeverSleep == true else { return }
             _ = await Helper.run(["settings", "never-sleep", "lift"])
         }, terminate: { NSApp.terminate(nil) })
+
+    var shouldLiftNeverSleep: Bool {
+        isRunning && LifeStorage.live.isReady && role == .host
+    }
 
     override init() {
         supervisor = Supervisor(
@@ -94,7 +99,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let origin = LaunchOrigin.of(
             NSAppleEventManager.shared().currentAppleEvent, arguments: ProcessInfo.processInfo.arguments,
             updated: updated?.at)
-        let reopens = updated?.hadWindow == true
+        let reopens =
+            updated?.hadWindow == true || ProcessInfo.processInfo.arguments.contains(LaunchArgument.reopensWindow)
         if RunningLife.mayRun(with: RunningLife.takeLock()) {
             openThenRun(origin, reopens: reopens)
             return
@@ -151,10 +157,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     applyUnlockDaemonSetting(false)
                 }
                 if origin == .person && links.isEmpty { showLife() }
-                if reopens { Task { await launcher.reopen(role: role) } }
                 observeHelperSleep()
             })
+        if reopens {
+            Task {
+                await healing?.value
+                await launcher.reopen(role: role)
+            }
+        }
         if Bundle.main.bundleURL.path == Files.app.path {
+            storageLoop = Task { [updates] in await StorageConverting.listen(updates) }
             helperLoop = Task { [weak self] in
                 while !Task.isCancelled {
                     await self?.helperMac.tick()
@@ -477,6 +489,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         UsageReporter.shared.endSession()
         for observer in workspaceObservers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
         workspaceObservers = []
+        storageLoop?.cancel()
         helperLoop?.cancel()
         if isRunning {
             launcher.quit(NSWorkspace.shared.runningApplications, location: \.bundleURL) { _ = $0.terminate() }

@@ -44,6 +44,10 @@ import {
   acknowledgeComputerHandoffs,
   clearComputerHandoffs,
 } from "../platform/computer-handoffs";
+import {
+  isRootAlreadyEncrypted,
+  storageEncryptionEligibilityOf,
+} from "../platform/host-platform";
 import { supervisorJob } from "../platform/job-object";
 import { liftNeverSleep } from "../platform/never-sleep";
 import {
@@ -51,10 +55,6 @@ import {
   windowHelperOnWindows,
 } from "../platform/screen-windows";
 import { speechToRecheck } from "../platform/speech-windows";
-import {
-  isRootAlreadyEncrypted,
-  storageEncryptionEligibilityOf,
-} from "../platform/storage-encryption-windows";
 import { readEmbedderModelStatus } from "../processes/embedder-model";
 import { readVoiceFingerprint } from "../processes/voice";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";

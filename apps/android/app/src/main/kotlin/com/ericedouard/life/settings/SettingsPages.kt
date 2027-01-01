@@ -436,6 +436,10 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
         SettingsArea.Computer -> {
             val sleep = ComputerSleep.of(view, model::shown)
             SettingsRow("Computer sleep", sleep.line) { app.pages.open(SettingsPathPage(SettingsPath.ComputerSleep)) }
+            SettingsRow("Backup", com.ericedouard.life.settings.privacy.ComputerBackup.of(view).words) {
+                app.pages.open(com.ericedouard.life.settings.privacy.BackupPage)
+            }
+            SettingsRow("Encryption", view.storageEncryption?.words ?: "Unknown", detailColor = view.storageEncryption?.color) { app.pages.open(EncryptionPage) }
             WhileInFront { app.hostUpdates.refresh() }
             SettingsRow(app, SettingsPath.Updates, "Updates", app.hostUpdates.summary, isFlagged = app.hostUpdates.hasFailed)
             RememberedScreenRow(
@@ -443,7 +447,7 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
                 open = { app.openSettings(SettingsOpening(listOf(SettingsPath.RememberedScreen))) },
             ) { close -> ComputerStepSheet(app, COMPUTER_SCREEN_STEP, opensAtOnce = true, close = close) }
             view.setting(SettingsMap.TRANSCRIBER)?.takeIf { it in visible }?.let { SpeechRow(app, it) }
-            lines(except = SettingsMap.sleep + SettingsMap.updates + SettingsMap.connection + SettingsMap.rememberedScreen)
+            lines(except = listOf("backup") + SettingsMap.sleep + SettingsMap.updates + SettingsMap.connection + SettingsMap.rememberedScreen)
         }
         SettingsArea.Interruptions -> lines(
             except = listOf(
@@ -595,3 +599,12 @@ internal fun rememberPrivacyFreshness(offline: Boolean, attempt: Int, read: susp
         }
         fresh
     }
+
+
+data object EncryptionPage : SettingsPlace {
+    @Composable override fun Content(app: App) = SettingsFrame(app, "Encryption", ask = SettingsAsk.of(SettingsArea.Computer)) { view ->
+        val target = remember { app.store.pairing.load() }
+        EncryptionContent(view, app.store.adminRuns, target?.endpoint?.macLink?.mac, target?.pairingId,
+            { app.store.api() }, app::refreshSettings)
+    }
+}

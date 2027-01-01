@@ -141,6 +141,7 @@ const HIS_DATA = [
   "/sign-in/matches",
   "/sign-in/1password",
   "/admin/run",
+  "/storage/encryption",
   "/code-saves",
   "/vault/1password",
   "/vault/1password/connect",

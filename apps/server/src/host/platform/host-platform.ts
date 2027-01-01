@@ -18,6 +18,8 @@ export { isValidBcp47Tag } from "./screen-windows";
 export type { StorageEncryptionEligibilityInput } from "./storage-encryption-windows";
 export {
   encryptPathsIfWindowsEncrypted,
+  isRootAlreadyEncrypted,
   readStorageEncryptionStatus,
   runWindowsStorageEncryption,
+  storageEncryptionEligibilityOf,
 } from "./storage-encryption-windows";

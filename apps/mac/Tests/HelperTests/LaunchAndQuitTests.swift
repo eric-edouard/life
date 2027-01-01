@@ -35,6 +35,11 @@ internal struct LaunchAndQuitTests {
     internal func aMachineOpensNothing() {
         #expect(origin(event(kAEOpenApplication, prop: keyAELaunchedAsLogInItem)) == .machine)
         #expect(origin(event(kAEOpenApplication), [LaunchArgument.byMachine]) == .machine)
+        for isOpen in [false, true] {
+            let words = LaunchArgument.byMachine(reopensWindow: isOpen)
+            #expect(origin(event(kAEOpenApplication), words) == .machine && LaunchArgument.use(of: words) == .start)
+            #expect(words.contains(LaunchArgument.reopensWindow) == isOpen)
+        }
         #expect(origin(event(kAEOpenApplication), updated: Date(timeIntervalSinceNow: -20)) == .machine)
     }
 
@@ -66,6 +71,12 @@ internal struct LaunchAndQuitTests {
     @Test("launch-locked: the menu offers nothing of Life, an update check included, until this is the one Life")
     internal func theMenuStartsLocked() {
         #expect(!StorageState().isOpen)
+        let previous = StorageState.shared.isOpen
+        defer { StorageState.shared.isOpen = previous }
+        StorageState.shared.isOpen = false
+        let delegate = AppDelegate()
+        #expect(!StorageState.shared.isOpen)
+        #expect(!delegate.shouldLiftNeverSleep)
     }
 
     @Test("launch-link: a setup link opens its own page, not the map")

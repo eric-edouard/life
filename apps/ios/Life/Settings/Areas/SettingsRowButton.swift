@@ -9,6 +9,7 @@ struct SettingsRowButton: View {
     var detail: String?
     /// What it is now needs him.
     var isFlagged = false
+    var detailColor: Color?
     var tile: ProductTile?
     var mark: Glyph.Mark?
     var id: String?
@@ -31,10 +32,11 @@ struct SettingsRowButton: View {
     init(
         title: String, detail: String? = nil, isFlagged: Bool = false, tile: ProductTile? = nil,
         mark: Glyph.Mark? = nil, id: String? = nil,
-        zooming open: @escaping (_ zoomFrom: String) -> Void
+        detailColor: Color? = nil, zooming open: @escaping (_ zoomFrom: String) -> Void
     ) {
         (self.title, self.detail, self.isFlagged, self.tile, self.mark, self.id, self.zoomKey) =
             (title, detail, isFlagged, tile, mark, id, id ?? title)
+        self.detailColor = detailColor
         self.open = { if let source = $0 { open(source) } }
     }
 
@@ -49,7 +51,7 @@ struct SettingsRowButton: View {
                     Glyph(mark, size: 22).foregroundStyle(Palette.fg).frame(width: Metrics.Settings.rowTile)
                         .accessibilityHidden(true)
                 }
-                SettingsRowWords(title: title, detail: detail, isFlagged: isFlagged)
+                SettingsRowWords(title: title, detail: detail, isFlagged: isFlagged, detailColor: detailColor)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 RowValue()
             }

@@ -243,6 +243,29 @@ import Testing
         }
     }
 
+    @Test("An offer already open can't start an update once Life prepares to move its files")
+    func openOfferWaitsForStorage() throws {
+        let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        defer { StorageState.shared.isPreparing = false }
+        for (isPreparing, expected) in [(true, SPUUserUpdateChoice.dismiss), (false, .install)] {
+            let session = UpdateSession(root: root)
+            let host = MacUpdates(session: session)
+            let window = SparkleWindow()
+            window.showsOffers = true
+            host.standard = window
+            var replies: [SPUUserUpdateChoice] = []
+            host.showUpdateFound(with: try release("9.9.9"), state: try state(.notDownloaded)) { replies.append($0) }
+            let offer = try #require(window.click)
+            StorageState.shared.isPreparing = isPreparing
+            offer(.install)
+            StorageState.shared.isPreparing = false
+            #expect(replies == [expected])
+            #expect(session.isActive == !isPreparing)
+        }
+    }
+
     @Test("parked-then-host-heartbeat: a Mac that opened parked, or was a helper, watches for updates once it hosts")
     func heartbeatStartsWhenItBecomesTheHost() throws {
         let root = URL.temporaryDirectory.appending(path: UUID().uuidString)

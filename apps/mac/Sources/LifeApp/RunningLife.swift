@@ -33,12 +33,16 @@ import MacRecovery
         timeout: Duration = .seconds(6), operation: @escaping @MainActor () async -> Bool
     ) async -> Bool? {
         guard beginRelaunch() else { return nil }
-        defer { cancelRelaunch() }
+        var ready = false
+        defer { if !ready { cancelRelaunch() } }
         for _ in 0..<2 {
             guard !Task.isCancelled else { return false }
             replacement = nil
             receivedReplacementAsk = false
-            if await launchOnce(timeout: timeout, operation: operation) { return true }
+            if await launchOnce(timeout: timeout, operation: operation) {
+                ready = true
+                return true
+            }
         }
         return false
     }
@@ -67,7 +71,14 @@ import MacRecovery
         return true
     }
 
-    private static func cancelRelaunch() {
+    /// NSApplication.terminate returns here only if this process survived the request.
+    static func terminateForReplacement() {
+        MacUpdates.letDialogsQuit(NSApp.windows)
+        NSApp.terminate(nil)
+        cancelRelaunch()
+    }
+
+    static func cancelRelaunch() {
         isRelaunching = false
         replacement = nil
         receivedReplacementAsk = false
@@ -162,6 +173,11 @@ import MacRecovery
             })
     }
 
+    static func answersLaunch(isQuitting: Bool) -> Bool {
+        OneLife.answers(
+            isQuitting: isQuitting || isRelaunching, launchedFrom: launchedFrom, now: .init(at: program))
+    }
+
     private static func hear(_ json: String?, isQuitting: Bool, show: (SecondLaunchAsk) -> Void) {
         guard let json else { return }
         do {
@@ -170,10 +186,7 @@ import MacRecovery
                 receivedReplacementAsk = true
                 return
             }
-            guard
-                OneLife.answers(
-                    isQuitting: isQuitting || isRelaunching, launchedFrom: launchedFrom, now: .init(at: program))
-            else { return }
+            guard answersLaunch(isQuitting: isQuitting) else { return }
             if lastShown != ask { show(ask) }
             lastShown = ask
             center.postNotificationName(answered, object: "\(ask.pid)", userInfo: nil, deliverImmediately: true)
