@@ -555,6 +555,10 @@ func aPhoneThatCannotHearSaysWhichWithoutAskingForWords(_ failure: Dictation.Sta
     rig.asks[3].answer.resume(returning: .success("main words must not leak"))
     for _ in 0..<20 { await Task.yield() }
     #expect(rig.dictation.landed?.id == lateLanded.id)
+
+    // 5. Another pairing: words no field took go with the computer they were said for.
+    rig.dictation.dropLanded()
+    #expect(rig.dictation.landed == nil)
 }
 
 /// R3 review P1: if transcription finishes after Back before SwiftUI runs `onChange(of: owner)` (or finishes just

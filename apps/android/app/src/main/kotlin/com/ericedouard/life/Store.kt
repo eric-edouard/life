@@ -40,6 +40,7 @@ import com.ericedouard.life.thread.stopNotified
 import com.ericedouard.life.cards.setAppointmentKept
 import com.ericedouard.life.thread.ringing
 import com.ericedouard.life.dictation.ComposerUpload
+import com.ericedouard.life.dictation.Dictation
 import com.ericedouard.life.dictation.DictationAPI
 import com.ericedouard.life.dictation.DictationCapture
 import com.ericedouard.life.dictation.DictationRecoveryStore
@@ -1087,22 +1088,20 @@ class Store(private val context: Context) {
         DictationCapture(context, dictationRecovery)
     }
 
-    @Volatile private var uploaderPair: Pair<String, ComposerUpload>? = null
+    private val uploads = java.util.concurrent.ConcurrentHashMap<Dictation, Pair<String, ComposerUpload>>()
 
-    /** Incremental `POST /dictation/composer` uploader bound to the current voice pairing. */
-    fun composerUpload(): ComposerUpload? {
+    /** `of`'s own incremental `POST /dictation/composer` uploader, bound to the current voice pairing. */
+    fun composerUpload(of: Dictation): ComposerUpload? {
         val active = pairing.pairing ?: return null
         val key = voicePairingId(active)
-        uploaderPair?.takeIf { it.first == key }?.let { return it.second }
-        return ComposerUpload(DictationAPI(active, voiceHttp(active))).also {
-            uploaderPair = key to it
-        }
+        uploads[of]?.takeIf { it.first == key }?.let { return it.second }
+        return ComposerUpload(DictationAPI(active, voiceHttp(active))).also { uploads[of] = key to it }
     }
 
     suspend fun resetComposerUpload() {
-        val old = uploaderPair?.second
-        uploaderPair = null
-        old?.reset()
+        val old = uploads.values.toList()
+        uploads.clear()
+        old.forEach { it.second.reset() }
     }
 
     /** The app's one shared audio player, keyed on the **voice server** pairing identity (not Life's connector pairing). */

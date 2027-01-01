@@ -49,6 +49,7 @@ import com.ericedouard.life.dictation.DictationHost
 import com.ericedouard.life.dictation.MediaCodecOpusEncoder
 import com.ericedouard.life.dictation.OnDeviceSpeech
 import com.ericedouard.life.dictation.PhoneThenComputer
+import com.ericedouard.life.dictation.consumeDictationLanded
 import com.ericedouard.life.evidence.EvidencePage
 import com.ericedouard.life.evidence.EvidenceReads
 import com.ericedouard.life.files.FileIntake
@@ -138,6 +139,7 @@ import com.ericedouard.life.thread.Jump
 import com.ericedouard.life.thread.NotificationsStep
 import com.ericedouard.life.thread.QuestionReplyTarget
 import com.ericedouard.life.thread.Reply
+import com.ericedouard.life.thread.THREAD_TAB
 import com.ericedouard.life.thread.ThreadEntry
 import com.ericedouard.life.thread.ThreadModel
 import com.ericedouard.life.thread.add
@@ -176,7 +178,7 @@ class App(application: Application) : AndroidViewModel(application) {
 
     val store = Store.of(application).also { s ->
         s.onLiveVoiceRefreshThread = { viewModelScope.launch { thread.refresh() } }
-        s.onBeforeLiveVoiceStart = { dictationHost.dictation.stop() }
+        s.onBeforeLiveVoiceStart = { dictationHost.stop() }
     }
     val pages = TabbedPages(
         surfaceOf = ::pageSurface,
@@ -456,24 +458,45 @@ class App(application: Application) : AndroidViewModel(application) {
     /** Whether the thread's session pill is open, over Life's model and his agents. */
     var isSessionPillOpen by mutableStateOf(false)
 
-    /** App-wide dictation engine keeping capture alive across `Matter -> Thread` (`#5342`). */
+    /** App-wide dictation, going on wherever he goes. */
     val dictationHost: DictationHost by lazy {
+        DictationHost(
+            newDictation(), viewModelScope, newPage = ::newDictation,
+            landAside = { engine, landed ->
+                val words = draft("")
+                consumeDictationLanded(engine, landed, words, expectedTarget = "thread", onAutoSend = { sendAside(words) })
+            },
+        ) { store.resetComposerUpload() }
+    }
+
+    /** Sends the thread's dictated words from wherever he is. What a tap would have to look at first stays in the field. */
+    private fun sendAside(words: TextFieldState) {
+        val files = tray.of("")
+        if (files.any { it.sent == null } || hostMove.isMoving || thread.answeringQuestion != null || thread.replyingTo != null) return
+        if (thread.ask(words.text.toString(), AskedFrom(tab = THREAD_TAB), null, files = files.mapNotNull { it.sent }) == null) return
+        tray.asked("")
+        sent(words)
+    }
+
+    private fun newDictation(): Dictation {
+        lateinit var engine: Dictation
         val speech = PhoneThenComputer(
             languages = { OnDeviceSpeech.languages(getApplication()) },
             hear = { pcm, language -> OnDeviceSpeech.hear(getApplication(), pcm, language) },
             fetchModel = { OnDeviceSpeech.fetchModel(getApplication(), it) },
         )
-        val engine = Dictation(
+        engine = Dictation(
             scope = viewModelScope,
             begin = { ended ->
-                store.composerUpload()?.begin()
-                val target = dictationHost.dictation.recoveryTarget ?: "thread"
-                store.dictationCapture.begin(target, ended, keepRecovery = dictationHost.dictation.keepsRecovery)
+                dictationHost.yieldTo(engine)
+                store.composerUpload(engine)?.begin()
+                val target = engine.recoveryTarget ?: "thread"
+                store.dictationCapture.begin(target, ended, keepRecovery = engine.keepsRecovery)
             },
             transcribe = { audio ->
-                val upload = store.composerUpload()
+                val upload = store.composerUpload(engine)
                 speech.words(
-                    dictationHost.dictation.localPcm(audio),
+                    engine.localPcm(audio),
                     upload?.let {
                         suspend {
                             val ogg = if (DictationCapture.isOggAudio(audio)) audio else MediaCodecOpusEncoder.encode(audio)
@@ -485,15 +508,15 @@ class App(application: Application) : AndroidViewModel(application) {
             },
             isPermissionRefused = { store.dictationCapture.isPermissionRefused() },
             listenAhead = { ogg ->
-                store.composerUpload()?.words(ogg, isPreview = true)
+                store.composerUpload(engine)?.words(ogg, isPreview = true)
             },
             recoveryStore = store.dictationRecovery,
-            onCancel = { store.scope.launch { store.resetComposerUpload() } },
+            onCancel = { store.scope.launch { store.composerUpload(engine)?.reset() } },
         ).apply {
             configure(Dictation.Target.Composer, suspending = false)
             settled = { store.reportDictationFailure(speech.trace, it.code) }
         }
-        DictationHost(engine, store.scope) { store.resetComposerUpload() }
+        return engine
     }
 
     /** True while a Settings wording editor holds half-typed changes so shares and `talk` links wait. */

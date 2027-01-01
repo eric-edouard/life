@@ -228,6 +228,10 @@ class Dictation(
 
     var settled: ((Settled) -> Unit)? = null
 
+    /** It records, writes, or tries a saved recording again by itself: leaving its field must not end it. */
+    val isUnfinished: Boolean
+        get() = _state.value.phase != Phase.Rest || _state.value.problem?.passesByItself == true
+
     fun configure(target: Target, suspending: Boolean = true) {
         if (suspending) suspend(clearProblem = true)
         this.target = target
