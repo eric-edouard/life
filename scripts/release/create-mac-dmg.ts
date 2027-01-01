@@ -59,3 +59,18 @@ export async function createMacDmg(stage: string, dmg: string) {
     }
   });
 }
+
+/**
+ * Makes the DMG unless `macOnly` (`LIFE_MAC_ONLY`) is exactly "true". The owner's own Mac takes the zip, and nobody gets
+ * that build's DMG: eight minutes of his wait, mostly Apple's.
+ */
+export async function makeDmgUnlessMacOnly(
+  macOnly: string | undefined,
+  make: () => Promise<void>
+): Promise<boolean> {
+  if (macOnly === "true") {
+    return false;
+  }
+  await make();
+  return true;
+}

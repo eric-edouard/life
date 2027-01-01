@@ -10,7 +10,7 @@ import {
   timedStep,
   withScratchDir,
 } from "../shared/script-cli";
-import { createMacDmg } from "./create-mac-dmg";
+import { createMacDmg, makeDmgUnlessMacOnly } from "./create-mac-dmg";
 import { addMacDelta } from "./mac-delta";
 import { sparklePublicKey } from "./sparkle-signature";
 
@@ -175,8 +175,6 @@ await timedStep("zip notarize and staple", async () => {
   await run(["ditto", "-c", "-k", "--norsrc", "--keepParent", app, zip]);
 });
 
-// The owner's own Mac takes the zip, and nobody gets this build's DMG: eight minutes of his wait, mostly Apple's.
-const macOnly = process.env.LIFE_MAC_ONLY === "true";
 const makeDmg = async () => {
   const stage = join(out, "dmg");
   await rm(stage, { force: true, recursive: true });
@@ -188,9 +186,9 @@ const makeDmg = async () => {
   await run(["codesign", "--sign", identity, "--timestamp", dmg]);
   await notarize(dmg, dmg);
 };
-if (!macOnly) {
-  await timedStep("dmg create, sign and notarize", makeDmg);
-}
+const hasDmg = await makeDmgUnlessMacOnly(process.env.LIFE_MAC_ONLY, () =>
+  timedStep("dmg create, sign and notarize", makeDmg)
+);
 
 // The feed: Sparkle's generate_appcast signs the zip with the key read above and lists it, downloaded from this release.
 await timedStep("appcast", async () => {
@@ -223,5 +221,5 @@ if (previousZip !== "") {
   );
 }
 console.log(
-  `built, nothing published: ${zip} ${macOnly ? "(no DMG)" : dmg} ${updates}/appcast.xml`
+  `built, nothing published: ${zip} ${hasDmg ? dmg : "(no DMG)"} ${updates}/appcast.xml`
 );

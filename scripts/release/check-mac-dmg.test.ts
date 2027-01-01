@@ -22,6 +22,7 @@ import {
   parseHdiutilMountPoint,
   verifyDmgVolumeLayout,
 } from "./check-mac-dmg";
+import { makeDmgUnlessMacOnly } from "./create-mac-dmg";
 
 test("parseHdiutilMountPoint extracts mount-point from hdiutil plist and rejects missing entries", () => {
   const sample = `<?xml version="1.0" encoding="UTF-8"?>
@@ -85,12 +86,12 @@ test("the owner's own Mac build makes no DMG and has its zip checked; every othe
     })
     .parse(YAML.parse(read("../../.github/workflows/release.yml")))
     .jobs.release;
-  const build = steps.find(({ run }) => run?.includes("release.ts build"));
+  const build = steps.find(({ run = "" }) => run.includes("release.ts build"));
   expect(build?.env?.LIFE_MAC_ONLY).toBe(expr("inputs.mac_only"));
   expect(read("release.ts")).toContain(
-    'const macOnly = process.env.LIFE_MAC_ONLY === "true";'
+    "await makeDmgUnlessMacOnly(process.env.LIFE_MAC_ONLY, () =>"
   );
-  const check = steps.find(({ run }) => run?.includes("check-mac-dmg.ts"));
+  const check = steps.find(({ run = "" }) => run.includes("check-mac-dmg.ts"));
   expect(check?.if).toBeUndefined();
   expect(check?.run).toContain(
     `dist/Life-$LIFE_VERSION.${expr("inputs.mac_only && 'zip' || 'dmg'")}`
@@ -100,6 +101,21 @@ test("the owner's own Mac build makes no DMG and has its zip checked; every othe
       s.with?.name === "mac-release" && s.if === "github.event_name == 'push'"
   );
   expect(tagged?.with?.path).toContain(".dmg");
+});
+
+test.each([
+  ["true", 0],
+  ["false", 1],
+  ["", 1],
+  [undefined, 1],
+])("LIFE_MAC_ONLY=%p makes %p DMG", async (macOnly, expected) => {
+  let made = 0;
+  const hasDmg = await makeDmgUnlessMacOnly(macOnly, async () => {
+    made += 1;
+    await Promise.resolve();
+  });
+  expect(made).toBe(expected);
+  expect(hasDmg).toBe(expected === 1);
 });
 
 test("the release check takes a DMG or a zip and nothing else", async () => {
