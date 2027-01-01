@@ -508,7 +508,8 @@ final class CaptureStore {
         // Clear last-known recording state and emit a fresh heartbeat immediately so the server exits Paired.
         status.lastKnownRecording = nil
         status.recording = .unknown
-        status.connection = .idle
+        // Only what was the old pendant's: Bluetooth being off is why none is found, and nothing would say it again.
+        if status.connection.peripheral != nil { status.connection = .idle }
         status.batteryPercent = nil
         status.charging = nil
         status.storage = nil

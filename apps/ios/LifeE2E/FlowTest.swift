@@ -200,6 +200,13 @@ class FlowTest: XCTestCase {
         watchPause()
     }
 
+    /// The pendant's page one level down, whose row rests under the floating field until the page is scrolled.
+    func openPendantMore() {
+        appears(element(AID.settingsMore("pendant")), "the pendant's page one level down")
+        app.swipeUp()
+        tap(AID.settingsMore("pendant"))
+    }
+
     /// Every call the app made to a fake Life, in order.
     func calls() -> [[String: Any]] {
         let text = (try? String(contentsOf: dir.appending(path: "calls.jsonl"), encoding: .utf8)) ?? ""

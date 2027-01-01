@@ -654,7 +654,7 @@ import XCTest
         pendant.tap()
         appears(element("pendant.sheet"), "the Pendant sheet")
         tap("pendant.settings.section")
-        tap(AID.settingsMore("pendant"))
+        openPendantMore()
         tap("pendant.replace")
         appears(app.staticTexts["Replace"], "the Replace confirmation sheet")
         let replaceNow = app.buttons["Replace now"]
@@ -664,14 +664,12 @@ import XCTest
         // First replacement connect stalls at iOS Bluetooth pairing -> bounded 60 s give-up shows Not paired + Try again.
         appears(app.staticTexts["Not paired"], "Not paired after replacement pairing timeout", within: 75)
         let tryAgain = app.buttons.matching(
-            NSPredicate(format: "identifier == %@ AND label == %@", "pendant.pairSheet", "Try again")
+            NSPredicate(format: "identifier == %@ AND label == %@", "pendant.pair.act", "Try again")
         ).firstMatch
         appears(tryAgain, "Try again inside PairPendantSheet", within: 5)
         tryAgain.tap()
         // Retry retains the same device (never drops back to Looking nearby on any poll tick) until Paired + Done.
-        let done = app.buttons.matching(
-            NSPredicate(format: "identifier == %@ AND label == %@", "pendant.pairSheet", "Done")
-        ).firstMatch
+        let done = element("pendant.pair.done")
         poll("Done after replacement retry recovers without rescanning", within: 15) {
             XCTAssertFalse(
                 self.app.staticTexts["Looking nearby"].exists,
