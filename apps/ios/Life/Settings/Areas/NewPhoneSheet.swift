@@ -11,13 +11,11 @@ struct NewPhoneSheet: View {
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(\.scenePhase) private var scenePhase
-    @State private var link: String?
+    @State private var held = NewPhoneCodeHeld()
     @State private var ends: Date?
     @State private var now = Date.now
     @State private var isAsking = false
     @State private var failure: String?
-    /// He left the app, a code still on its way included. State, so the task below reads it as it is then.
-    @State private var hasLeft = false
 
     private struct Watch: Equatable {
         let ends: Date?
@@ -25,19 +23,18 @@ struct NewPhoneSheet: View {
     }
 
     var body: some View {
-        let stage = NewPhoneStage(view: settings.value, codeEnds: ends, isShowing: link != nil, now: now)
+        let stage = NewPhoneStage(view: settings.value, codeEnds: ends, isShowing: held.link != nil, now: now)
         // Covered in the app switcher's picture too.
         NewPhoneLook(
-            stage: stage, link: scenePhase == .active ? link : nil, ends: ends, now: life.now, isBusy: isAsking,
+            stage: stage, link: scenePhase == .active ? held.link : nil, ends: ends, now: life.now, isBusy: isAsking,
             failure: failure
         ) { stage.state == .paired ? close() : show() }
         .onChange(of: stage.state) { _, state in
-            if state != .code { link = nil }
+            if state != .code { held.drop() }
             if state == .paired { Haptics.play(.success) }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background { (link, hasLeft) = (nil, true) }
-            if phase == .active { hasLeft = false }
+            if phase == .background { held.leave() }
         }
         .task(id: Watch(ends: ends, isActive: scenePhase == .active)) {
             if scenePhase == .active, ends != nil { await watch() }
@@ -49,10 +46,14 @@ struct NewPhoneSheet: View {
     private func show() {
         guard !isAsking else { return }
         (isAsking, failure) = (true, nil)
+        held.ask()
         Task {
             let asked = await life.makeNewPhoneCode()
             now = life.now()
-            if let code = asked.code { (link, ends) = (hasLeft ? nil : code.link, code.expiresAt) }
+            if let code = asked.code {
+                held.receive(code.link)
+                ends = code.expiresAt
+            }
             (isAsking, failure) = (false, asked.failure)
         }
     }

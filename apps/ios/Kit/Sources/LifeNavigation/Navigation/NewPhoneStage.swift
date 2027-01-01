@@ -70,3 +70,17 @@ public struct NewPhoneStage: Hashable, Sendable {
         }
     }
 }
+
+/// The code its page holds. Leaving the app ends it, one still on its way included: coming back never brings it, only
+/// asking again.
+public struct NewPhoneCodeHeld: Equatable, Sendable {
+    public private(set) var link: String?
+    private var hasLeft = false
+
+    public init() {}
+
+    public mutating func ask() { (link, hasLeft) = (nil, false) }
+    public mutating func leave() { (link, hasLeft) = (nil, true) }
+    public mutating func receive(_ made: String) { link = hasLeft ? nil : made }
+    public mutating func drop() { link = nil }
+}

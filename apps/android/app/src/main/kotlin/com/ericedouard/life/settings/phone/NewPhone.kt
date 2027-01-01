@@ -107,6 +107,16 @@ enum class NewPhoneStage(val title: String, val lead: String, val button: String
     }
 }
 
+/** The code its page holds. Leaving the app ends it, one still on its way included: coming back never brings it, only asking again. */
+internal class NewPhoneCodeHeld private constructor(val link: String?, private val hasLeft: Boolean) {
+    constructor() : this(null, false)
+
+    fun asked() = NewPhoneCodeHeld()
+    fun left() = NewPhoneCodeHeld(null, true)
+    fun received(made: String) = if (hasLeft) this else NewPhoneCodeHeld(made, false)
+    fun dropped() = NewPhoneCodeHeld(null, hasLeft)
+}
+
 /** This phone shows the code that pairs the new one, after its own check that it's him. The code lives here alone, and goes as he leaves the app. */
 @Composable
 internal fun NewPhone(
@@ -117,7 +127,8 @@ internal fun NewPhone(
     done: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    var link by remember { mutableStateOf<String?>(null) }
+    var held by remember { mutableStateOf(NewPhoneCodeHeld()) }
+    val link = held.link
     var ends by remember { mutableStateOf<Instant?>(null) }
     var now by remember { mutableStateOf(Instant.now()) }
     var isAsking by remember { mutableStateOf(false) }
@@ -128,7 +139,7 @@ internal fun NewPhone(
         isInFront = true
         onPauseOrDispose {
             isInFront = false
-            link = null
+            held = held.left()
         }
     }
     LaunchedEffect(ends, isInFront, stage.isOver) {
@@ -144,7 +155,7 @@ internal fun NewPhone(
             delay(1_000)
         }
     }
-    LaunchedEffect(stage) { if (stage != NewPhoneStage.Code) link = null }
+    LaunchedEffect(stage) { if (stage != NewPhoneStage.Code) held = held.dropped() }
     if (link != null) {
         val activity = LocalActivity.current
         DisposableEffect(activity) {
@@ -162,11 +173,12 @@ internal fun NewPhone(
         scope.launch {
             try {
                 if (checkOwner("Show your new phone’s code") is OwnerCheck.Outcome.Passed) {
+                    // Only now: Android's own check can cover the app, which is no leaving.
+                    held = held.asked()
                     val code = life.makeNewPhoneCode()
                     now = Instant.now()
                     ends = code.expiresAt
-                    // He left while it was made: it is asked for again.
-                    link = code.link.takeIf { isInFront }
+                    if (isInFront) held = held.received(code.link)
                 } else {
                     failure = "Needs your fingerprint, face, or screen lock"
                 }

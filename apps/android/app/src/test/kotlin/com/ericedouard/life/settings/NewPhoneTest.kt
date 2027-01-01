@@ -2,6 +2,7 @@ package com.ericedouard.life.settings
 
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.settings.phone.NewPhoneCode
+import com.ericedouard.life.settings.phone.NewPhoneCodeHeld
 import com.ericedouard.life.settings.phone.NewPhoneStage
 import java.time.Instant
 import kotlinx.serialization.json.JsonObject
@@ -40,6 +41,15 @@ class NewPhoneTest {
         assertEquals(NewPhoneStage.Paired, stage(used = ends, isShowing = false))
         // Another code's use says nothing of this one.
         assertEquals(NewPhoneStage.Code, stage(used = ends.minusSeconds(60)))
+    }
+
+    @Test fun aCodeMadeWhileHeLeftTheAppNeverShows() {
+        // He is back before it came.
+        val back = NewPhoneCodeHeld().asked().left().received("first")
+        assertEquals(null, back.link)
+        val again = back.asked().received("second")
+        assertEquals("second", again.link)
+        assertEquals(null, again.left().link)
     }
 
     @Test fun theCodeIsReadAndNeverPrinted() {

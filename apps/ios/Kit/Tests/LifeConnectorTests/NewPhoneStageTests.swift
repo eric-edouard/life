@@ -43,3 +43,17 @@ private func state(
     #expect(code.expiresAt == ends)
     #expect(code.link == "life://pair?code=made-up")
 }
+
+@Test func aCodeMadeWhileHeLeftTheAppNeverShows() {
+    var held = NewPhoneCodeHeld()
+    held.ask()
+    held.leave()
+    // He is back before it came.
+    held.receive("first")
+    #expect(held.link == nil)
+    held.ask()
+    held.receive("second")
+    #expect(held.link == "second")
+    held.leave()
+    #expect(held.link == nil)
+}
