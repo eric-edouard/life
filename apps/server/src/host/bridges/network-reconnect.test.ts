@@ -270,6 +270,15 @@ const staticReplies: Record<string, string> = {
   "login/step/WA1/tg-2fa/user_input": DONE_JSON,
 };
 
+/** The code the fake bridge ends a linking code's wait with. */
+const givesUp = { code: "LOGIN_TIMEOUT" };
+
+/** The failed links logged today, by their step. */
+const linkErrors = async () =>
+  (await recentEvents<{ error: string; step: string }>(1, "run.error")).filter(
+    (e) => /^bridge\.link/u.test(e.step)
+  );
+
 const fakeBridgeResponse = (
   path: string,
   state: string,
@@ -301,7 +310,12 @@ const fakeBridgeResponse = (
   if (path === "login/step/WA9/fi.mau.whatsapp.login.code/display_and_wait") {
     return new Promise<void>((done: () => void) => {
       onWait(done);
-    }).then(() => Response.json({ error: "timed out" }, { status: 400 }));
+    }).then(() =>
+      Response.json(
+        { errcode: `FI.MAU.WHATSAPP.${givesUp.code}`, error: "gave up" },
+        { status: 400 }
+      )
+    );
   }
   if (path === "login/step/WA1/pair-code/display_and_wait") {
     return new Promise<void>((done: () => void) => {
@@ -571,6 +585,27 @@ describe("phone bridge reconnect: a code WhatsApp took and never linked", () => 
         HOLD.ms = WIDE_HOLD_MS;
         releaseWait();
         await reconnectMessagingNetwork(waitStep, PHONE).catch(() => undefined);
+      });
+    }
+  });
+
+  test("one failure is logged once: the bridge's reason when it gives one, else the stall", async (): Promise<void> => {
+    for (const [code, step] of [
+      ["CLIENT_OUTDATED", "bridge.link.client-outdated"],
+      ["LOGIN_TIMEOUT", "bridge.linking-code"],
+    ] as const) {
+      givesUp.code = code;
+      await withFakeBridge(async ({ releaseWait }): Promise<void> => {
+        await waitThen(codeTakenLine(5000));
+        const before = (await linkErrors()).length;
+        HOLD.ms = WIDE_HOLD_MS;
+        releaseWait();
+        await expect(
+          reconnectMessagingNetwork(waitStep, PHONE)
+        ).rejects.toThrow(STALLED);
+        expect((await linkErrors()).slice(before).map((e) => e.step)).toEqual([
+          step,
+        ]);
       });
     }
   });
@@ -998,12 +1033,8 @@ describe("phone bridge reconnect: telegram 2fa password", () => {
 describe("phone bridge reconnect: why a link failed", () => {
   test("the bridge's own reason is logged by its code alone, and his own slips are not", async (): Promise<void> => {
     await withFakeBridge(async (): Promise<void> => {
-      const seen = async () =>
-        (
-          await recentEvents<{ error: string; step: string }>(1, "run.error")
-        ).filter((e) => e.step.startsWith("bridge.link."));
       const loggedFor = async (login: string) => {
-        const before = (await seen()).length;
+        const before = (await linkErrors()).length;
         await reconnectMessagingNetwork(
           {
             answers: { phone: "+33600000000" },
@@ -1014,7 +1045,7 @@ describe("phone bridge reconnect: why a link failed", () => {
           },
           PHONE
         ).catch(() => undefined);
-        return (await seen()).slice(before);
+        return (await linkErrors()).slice(before);
       };
       const outdated = await loggedFor("FAIL-500-CLIENT_OUTDATED");
       expect(outdated.map((e) => e.step)).toEqual([
@@ -1026,6 +1057,10 @@ describe("phone bridge reconnect: why a link failed", () => {
       ).toEqual(["bridge.link.rate-limited"]);
       expect(await loggedFor("FAIL-400-PHONE_NUMBER_TOO_SHORT")).toEqual([]);
       expect(await loggedFor("FAIL-400-LOGIN_TIMEOUT")).toEqual([]);
+      const words = await loggedFor("FAIL-500-for33600000000");
+      expect(words.map((e) => [e.step, e.error])).toEqual([
+        ["bridge.link", "No code from the bridge"],
+      ]);
     });
   });
 });
