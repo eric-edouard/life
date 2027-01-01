@@ -426,8 +426,7 @@ export interface NotConnected {
   what: "calendar" | "mail" | "messages";
 }
 
-export const settingsPage = (place: string) =>
-  `life://open?screen=settings/${place}`;
+const settingsPage = (place: string) => `life://open?screen=settings/${place}`;
 
 /**
  * What an agent would otherwise learn as "nothing found": a source that broke says so in Life's health, one he never
