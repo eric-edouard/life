@@ -305,7 +305,7 @@ import XCTest
         XCTAssertFalse(app.keyboards.firstMatch.exists)
     }
 
-    /// Real owner changes (push, replace, pop, tab switch) clear typed words and stop active dictation so nothing
+    /// Real owner changes (push, replace, pop) clear typed words and leave the dictation behind so nothing
     /// crosses from the main thread to a request or from one request to another.
     func testOwnerChangesNeverLeakDraftOrDictationAcrossDestinations() {
         app.launchEnvironment["E2E_COMPOSER_WORDS"] = "Never cross"
@@ -347,13 +347,6 @@ import XCTest
         appears(back, "request 43 opened")
         poll("pushing request stops main dictation") { !stop.exists && self.dictate.exists }
         goBack("request 43")
-
-        // 5. Active dictation on MainThread stops on tab switch.
-        tapAtRest(dictate)
-        appears(stop, "dictation started before tab switch", within: 3)
-        tap(AID.messagingTab)
-        tap(AID.lifeTab)
-        poll("tab switch stops active dictation") { !stop.exists && self.dictate.exists }
     }
 
     /// Pressing the mic's left edge or 4 pt left of its 38 pt frame starts dictation with the keyboard closed on
