@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { release } from "node:os";
 
 import { LIFE_STATE_DIR } from "../../core/paths";
 import {
@@ -16,6 +17,10 @@ export const canUseMacStorage = () =>
   MACHINE_DIR === APP_MACHINE_DIR &&
   !existsSync(MOVE_PARKED_FILE) &&
   !isMoveSuppressedOnDisk();
+
+/** Before macOS 26 (Darwin 25), macOS asks for an administrator at every mount, even with Life's fstab line. */
+export const canMountUnattended = (darwin = release()) =>
+  Number.parseInt(darwin, 10) >= 25;
 
 // A server process cannot outlive this boot. Read only once, and only after a swap.
 let boot: string | undefined;

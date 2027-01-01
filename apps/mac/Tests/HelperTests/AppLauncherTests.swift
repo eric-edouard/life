@@ -43,7 +43,7 @@ struct AppLauncherTests {
     @Test func onlyCurrentTapsSurvive() throws {
         let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: file) }
-        let tap = Data(#"{"id":"42bfdd56-e481-4a46-8546-eaeebcd3fd20","approval":"mac","at":100000}"#.utf8)
+        let tap = Data(#"{"id":"42bfdd56-e481-4a46-8546-eaeebcd3fd20","at":100000}"#.utf8)
         try tap.write(to: file)
         #expect(StorageConverting.pending(at: file, since: 0, now: 99_000) != nil)
         for (start, now) in [(100_001, 101_000), (0, 161_000), (0, 80_000)] {

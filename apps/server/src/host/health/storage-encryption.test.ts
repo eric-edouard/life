@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import conversion from "../../../../../fixtures/storage-conversion.json";
+import { canMountUnattended } from "../platform/mac-storage";
 import {
   originalMatches,
   storageFailureOf,
@@ -103,4 +104,11 @@ test("approval precedes encryption and temporary reasons disappear", () => {
     reason: "approval",
     failed: true,
   });
+});
+
+test("only a macOS that mounts without asking can encrypt", () => {
+  // Darwin 24 is macOS 15, 25 is macOS 26.
+  expect(
+    ["23.6.0", "24.6.0", "25.0.0", "27.2.0"].map((v) => canMountUnattended(v))
+  ).toEqual([false, false, true, true]);
 });

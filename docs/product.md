@@ -134,9 +134,9 @@ that safe.
 
 ### Encryption
 
-Settings → Computer → Encryption shows whether Life’s files on the computer are encrypted. Windows handles encryption automatically. On a Mac with a verified backup and a saved recovery key, Life asks once. Encrypt opens the sheet. Not now leaves the switch in Settings.
+Settings → Computer → Encryption shows whether Life’s files on the computer are encrypted. Windows handles encryption automatically. On a Mac with macOS 26 or later, a verified backup and a saved recovery key, Life asks once. Encrypt opens the sheet. Not now leaves the switch in Settings.
 
-The owner approves on the phone or Mac. Life stops to copy and check the files, then comes back by itself. Restarts need nothing new. The sheet shows the size of the readable original until the owner confirms Delete original. That choice appears after a later restart and fresh verified backups. The sheet reports how much space came back.
+The owner approves on the phone. Life stops to copy and check the files, then comes back by itself. Restarts need nothing new. The sheet shows the size of the readable original until the owner confirms Delete original. That choice appears after a later restart and fresh verified backups. The sheet reports how much space came back.
 
 ### What Life is doing, outside Life
 

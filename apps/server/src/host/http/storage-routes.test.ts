@@ -24,7 +24,7 @@ import { storageFailureOf } from "../health/storage-encryption";
 import type { Admitted } from "./auth";
 import { storageRoutes } from "./storage-routes";
 
-test("only owner apps on the Mac link can ask; approval follows the token", async () => {
+test("only owner apps on the Mac link can ask, and only the phone starts the move", async () => {
   const link = spyOn(macLink, "isOverMacLink").mockReturnValue(true);
   const here = spyOn(macLink, "isHostWindowLink").mockReturnValue(true);
   const taps: string[] = [];
@@ -36,8 +36,8 @@ test("only owner apps on the Mac link can ask; approval follows the token", asyn
       })
       .route(
         "/",
-        storageRoutes((approval, _, swap) => {
-          taps.push(approval + (swap === undefined ? "" : " delete"));
+        storageRoutes((_, swap) => {
+          taps.push(swap === undefined ? "start" : "delete");
           return Promise.resolve({ outcome: "accepted" as const });
         })
       );
@@ -77,10 +77,10 @@ test("only owner apps on the Mac link can ask; approval follows the token", asyn
     expect(await post(mac, {})).toBe(403);
     expect(await post(mac, deletion)).toBe(403);
     here.mockReturnValue(true);
-    expect(await post(mac, {})).toBe(200);
+    expect(await post(mac, {})).toBe(400);
     expect(await post(mac, deletion)).toBe(200);
     expect(await post(phone, deletion)).toBe(200);
-    expect(taps).toEqual(["phone", "mac", "mac delete", "phone delete"]);
+    expect(taps).toEqual(["start", "delete", "delete"]);
   } finally {
     here.mockRestore();
     link.mockRestore();
@@ -125,13 +125,13 @@ test("approval reads the Mac journal only while making this tap’s volume", () 
 test("a request belongs to one tap until timeout, even when a second tap arrives", async () => {
   const dir = mkdtempSync(join(tmpdir(), "tap-"));
   const file = join(dir, "request.json");
-  const tap = { ...conversion.request, approval: "mac" as const };
+  const tap = conversion.request;
   const next = { ...tap, id: crypto.randomUUID() };
   try {
     for (const bad of [
       "bad",
       JSON.stringify({ ...tap, at: tap.at - 61000 }),
-      JSON.stringify({ ...tap, approval: "other" }),
+      JSON.stringify({ ...tap, id: "other" }),
     ]) {
       writeFileSync(file, bad);
       await withStorageRequest(dir, tap, async () => {

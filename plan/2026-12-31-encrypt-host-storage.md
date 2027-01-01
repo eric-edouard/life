@@ -65,7 +65,7 @@ administrator account. Keeping macOS away from it does: without an entry in `/et
 unlock the disk" at every sign-in, even though Life.app opens the volume by itself. The entry is
 `UUID=<volume> none apfs rw,noauto,nobrowse`; `nobrowse` also hides the volume from Finder.
 
-- Ask through what Life already has: setup's macOS administrator dialog, or an admin command he approves on his iPhone.
+- Ask through what Life already has: an admin command he approves on his phone.
 - Add only Life's own line and keep every other. Check that it is there before copying anything. No approval, no encryption.
 - If the line is lost later, Life still opens the volume and only the dialog comes back. Life says so and offers the repair.
 
@@ -78,8 +78,12 @@ Life's Keychain calls started by a login job:
 | Key also saved as macOS's own volume password | 3 | 3 | every time: macOS trusts only an item it made |
 | `fstab` entry | 3 | 3, in 1.4 to 2.7 s | none |
 
-The key was read without a dialog after replacing one Developer ID build with another. Not tested: macOS 27, which the
-owner's host runs, and Life's own updater. Both are checked before the original is deleted.
+The key was read without a dialog after replacing one Developer ID build with another. Life's own updater is
+checked before the original is deleted.
+
+**Full app**, 1 Jan 2027, disposable Macs: on macOS 26.6 and 27.2 the move, two unattended restarts, backup, restore and deletion passed
+from a phone. On macOS 27.2, macOS refuses the `fstab` line from its own administrator dialog, with or without Full Disk Access, so the
+phone is the only approval. On macOS 15, `diskutil mount` asks for an administrator every time, so encryption needs macOS 26.
 
 Creating with `-nomount` leaves the volume owned by root, so create and mount in one step. A launchd user job opened the
 volume over an immutable folder, and a wrong key was refused.
@@ -134,18 +138,18 @@ under Backup on the Computer page, its sheet, and one request from Life. Same on
 - **One status, read and never guessed:** `storageEncryption` from #6876, also in `read_settings` and never cached there. On a Mac
   it comes from the control folder: `off` with its reason (and the bytes missing, when it is space), `encrypting`, `on`, and `on` with the
   original's size, recorded at the swap. Windows keeps its own states and shows no button: it encrypts by itself.
-- **The tap.** Only the owner's paired phone or this Mac's window may ask. Life never does it alone, and no connector tool can. The server
-  checks that this is a Mac host with a proven recovery key, then writes one request with a fresh `id` and `approval: "phone" | "mac"`
+- **The tap.** Only the owner's paired phone may ask. Life never does it alone, and no connector tool can. The server
+  checks that this is a Mac host with a proven recovery key, then writes one request with a fresh `id`
   into the control folder. Life.app picks it up and runs `prepare` while Life still works, puts the `id` in the journal, then starts itself
   again, and that launch copies and swaps.
-- **The one approval, where the owner is.** One way per tap, never both:
-  - *On the phone:* Face ID or fingerprint and the computer's password, over the Mac link only. The server takes the same single-run lock as an
+- **The one approval, on the phone.** macOS refuses it from a dialog on the Mac (see the full app trial):
+  - Face ID or fingerprint and the computer's password, over the Mac link only. The server takes the same single-run lock as an
     administrator card and checks `adminRunProblem` and the password before it writes the request. It waits at most 60 s for the journal
     with that `id`, checks that the volume exists and has a valid UUID, and adds Life's fixed `fstab` line through `run-admin-command.ts`. Nothing in
-    that command comes from a caller. The password is dropped however it ends. Life.app shows no dialog and waits for the line, two minutes at most.
-  - *On the Mac:* macOS's own dialog. The window never sends a password.
+    that command comes from a caller. The password is dropped however it ends. Life.app waits for the line, two minutes at most.
+  - A window on the Mac shows the state and points to the phone. It can only delete the original.
   - `.claude/rules/acts-and-sends.md` and `docs/SECURITY.md` name this second user of the administrator runner in the same PR.
-- **Nothing else moves meanwhile.** `prepare` refuses while an update is active, and no update starts while it runs. Quitting ends it and its dialog. If
+- **Nothing else moves meanwhile.** `prepare` refuses while an update is active, and no update starts while it runs. Quitting ends it. If
   Life.app can't start itself again after `ready`, it undoes the empty volume and records why, so no journal waits for a surprise launch.
 - **While it copies** Life answers nothing. An app says "Encrypting" in place of "Not connected" only after it has read `encrypting`, for an
   hour at most, and stops at the first fresh answer that says otherwise. A refused tap shows its reason at once.
@@ -189,7 +193,7 @@ under Backup on the Computer page, its sheet, and one request from Life. Same on
 - [x] Mac storage · Create, unlock before any helper, fail closed, fresh install, sealed key copy.
 - [ ] Windows storage · EFS, moved files, truthful status on Home.
 - [ ] Conversion · Whole copy, swap and undo, on a synthetic folder then a copy.
-- [ ] The switch · Status, tap, approval on iPhone or Mac, one request, deletion of the original, on three apps.
+- [ ] The switch · Status, tap, approval on the phone, one request, deletion of the original, on three apps.
 - [ ] Recovery · Backup, restore, Move, update and rollback on both hosts.
 - [ ] Live · Owner's yes, conversion, unattended restart, readings before and after.
 - [ ] Docs · `PRIVACYANDSECURITY.md`, `docs/SECURITY.md` and both plans match what shipped.

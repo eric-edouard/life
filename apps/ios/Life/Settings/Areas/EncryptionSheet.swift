@@ -71,7 +71,7 @@ struct EncryptionSheet: View {
                 if state.mac == true && window == .remote {
                     LabeledContent("Computer") { Text(state.words).foregroundStyle(state.statusColor) }
                         .foregroundStyle(Palette.fg)
-                    Text("Turn it on in Life on that computer, or on your phone.")
+                    if state.state == "off" { Text("Turn it on in Life on your phone.") }
                 } else if state.state == "waiting" {
                     LabeledContent("Computer") { Text(state.words) }.foregroundStyle(Palette.fg)
                 } else if state.state == "on" {
@@ -101,13 +101,16 @@ struct EncryptionSheet: View {
                         Text(problem).foregroundStyle(Palette.fg)
                     } else if state.state == "off", state.mac == true {
                         Text("Life’s files on this computer can be read by anyone who copies them.")
-                        Text("Your computer asks once for its administrator. Life stops while it encrypts.")
+                        Text(
+                            PhoneServices.canUnlockComputer
+                                ? "Your computer asks once for its administrator. Life stops while it encrypts."
+                                : "Turn it on in Life on your phone.")
                     } else {
                         LabeledContent("Computer") { Text(state.words).foregroundStyle(state.statusColor) }
                             .foregroundStyle(Palette.fg)
                     }
-                    if window == .local, state.canEncrypt == true {
-                        if PhoneServices.canUnlockComputer, !life.isMacPasswordKept {
+                    if PhoneServices.canUnlockComputer, state.canEncrypt == true {
+                        if !life.isMacPasswordKept {
                             SignInField(
                                 prompt: "Computer password", text: $password, content: .password, isSecret: true)
                         }
@@ -115,8 +118,8 @@ struct EncryptionSheet: View {
                             submit(nil)
                         }
                         .buttonStyle(.pill(.filled))
-                        .disabled(PhoneServices.canUnlockComputer && !life.isMacPasswordKept && password.isEmpty)
-                    } else if window == .local, state.mac == true {
+                        .disabled(!life.isMacPasswordKept && password.isEmpty)
+                    } else if window == .local, state.mac == true, state.canEncrypt != true {
                         Button("Try again", action: refresh).buttonStyle(.pill(.filled))
                     }
                 }
@@ -169,7 +172,7 @@ struct EncryptionSheet: View {
         Task {
             defer { busy = false }
             do {
-                if swap == nil, PhoneServices.canUnlockComputer {
+                if swap == nil {
                     guard let link = life.pairedComputer else { throw MCPError.notPaired }
                     var reported = false
                     var wasUpdating = false

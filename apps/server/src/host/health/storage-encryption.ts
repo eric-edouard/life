@@ -9,7 +9,11 @@ import {
   readStorageEncryptionStatus,
   storageEncryptionEligibilityOf,
 } from "../platform/host-platform";
-import { canUseMacStorage, currentBoot } from "../platform/mac-storage";
+import {
+  canMountUnattended,
+  canUseMacStorage,
+  currentBoot,
+} from "../platform/mac-storage";
 import {
   encryptionBackupCutoff,
   readStorageEncryptionEligibility,
@@ -103,6 +107,8 @@ export function storageFailureOf(
 export function readEncryption() {
   if (!canUseMacStorage())
     return readStorageEncryptionStatus(readStorageEncryptionEligibility());
+  if (!canMountUnattended())
+    return { reason: "unsupported_os", state: "off" as const };
   const mac = true;
   const failure = controlRecord<Failure>("conversion-failed");
   const journal =

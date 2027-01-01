@@ -6,13 +6,6 @@ import os
 
 /// The conversion of Life's folder on this very Mac (`StorageConversion`): its Keychain, its administrator and its lock.
 internal enum StorageConverting {
-    private static let dialog = OSAllocatedUnfairLock<Process?>(initialState: nil)
-    static func endApproval() {
-        dialog.withLock { if $0?.isRunning == true { $0?.terminate() } }
-    }
-
-    private static let approvalTime: Duration = .seconds(30 * 60)
-
     internal static let live: StorageConversion = .init(
         .live,
         .init(
@@ -57,6 +50,8 @@ internal enum StorageConverting {
                 let ready = await handle(tap, busy: busy)
                 if ready && Task.isCancelled { await cancel(tap.id); return }
                 if ready {
+                    // Asked from a phone as often as here: no window opens on this Mac unless one was open.
+                    LaunchOrigin.markUpdate(hadWindow: AppLauncher().isRunning)
                     let started = await RunningLife.requestRelaunch {
                         let config = NSWorkspace.OpenConfiguration()
                         config.createsNewApplicationInstance = true
@@ -70,6 +65,7 @@ internal enum StorageConverting {
                         if request?.id == tap.id { Files.remove(file) }
                         RunningLife.terminateForReplacement()
                     }
+                    LaunchOrigin.forgetUpdate()
                     await cancel(tap.id)
                 }
             }
@@ -144,46 +140,16 @@ internal enum StorageConverting {
         return String(data: bytes, encoding: .utf8)?.split(separator: "\n").contains(Substring(line)) == true
     }
 
-    /// macOS's own administrator dialog adds the line. An approval that arrives another way, such as an administrator
-    /// command approved on the phone, ends the dialog.
+    /// The owner approves on the phone, and the server adds the line with the administrator's password. macOS 27 refuses
+    /// it from its own administrator dialog on this Mac, even with Full Disk Access.
     private static func approve(_ line: String) -> Bool {
-        guard let tap = active.withLock({ $0 }), live.journal?.id == tap.id, !Task.isCancelled else { return false }
-        if tap.approval == .phone {
-            let until = ContinuousClock.now + .seconds(120)
-            while !Task.isCancelled, ContinuousClock.now < until {
-                if isApproved(line) { return true }
-                if request?.id != tap.id { return isApproved(line) }
-                Thread.sleep(forTimeInterval: 0.25)
-            }
-            return false
+        guard let tap = active.withLock({ $0 }), live.journal?.id == tap.id else { return false }
+        let until = ContinuousClock.now + .seconds(120)
+        while !Task.isCancelled, ContinuousClock.now < until {
+            if isApproved(line) { return true }
+            if request?.id != tap.id { return isApproved(line) }
+            Thread.sleep(forTimeInterval: 0.25)
         }
-        if isApproved(line) { return true }
-        // The line is made of a volume's UUID and fixed words, so it needs no escaping.
-        let add =
-            "[ -s /etc/fstab ] && [ -n \\\"$(tail -c1 /etc/fstab)\\\" ] && echo >> /etc/fstab; "
-            + "echo '\(line)' >> /etc/fstab"
-        let ask = Helper.silentProcess(
-            executable: URL(filePath: "/usr/bin/osascript"),
-            arguments: [
-                "-e",
-                "do shell script \"\(add)\" with administrator privileges with prompt \"Allow Life to encrypt its files on this Mac. macOS asks once.\"",
-            ])
-        defer { dialog.withLock { $0 = nil } }
-        do {
-            try dialog.withLock {
-                try Task.checkCancellation()
-                try ask.run()
-                $0 = ask
-            }
-        } catch {
-            HelperRead.log(error)
-            return false
-        }
-        let until = ContinuousClock.now + approvalTime
-        while !Task.isCancelled, ask.isRunning, !isApproved(line), ContinuousClock.now < until {
-            Thread.sleep(forTimeInterval: 0.5)
-        }
-        if ask.isRunning { ask.terminate() }
-        return !Task.isCancelled && isApproved(line)
+        return false
     }
 }

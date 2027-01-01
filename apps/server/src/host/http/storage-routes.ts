@@ -24,22 +24,17 @@ export const storageRoutes = (change = changeEncryption) =>
       requireOwnerRoute("phoneOrMac", { macLink: true }),
       signInBodyLimit(),
       async (c) => {
-        const approval = isHisPhone(c) ? "phone" : "mac";
-        if (approval === "mac" && !isHostWindowLink(c.env, c.req.raw))
+        const isPhone = isHisPhone(c);
+        if (!isPhone && !isHostWindowLink(c.env, c.req.raw))
           return text("Not approved", 403);
         const body = await signInJsonOf(c);
         const deletion = remove.safeParse(body);
-        const start = (
-          approval === "phone" ? phone : z.strictObject({})
-        ).safeParse(body);
-        if (!deletion.success && !start.success)
-          return text("Not approved", 400);
+        // macOS 27 refuses the approval from a window on the Mac itself: only the phone starts the move.
+        const start = isPhone ? phone.safeParse(body).data : undefined;
+        if (!deletion.success && !start) return text("Not approved", 400);
         try {
           const result = await change(
-            approval,
-            start.success && "password" in start.data
-              ? start.data.password
-              : undefined,
+            start?.password,
             deletion.data?.deleteOriginal
           );
           return Response.json(result, { headers: HEADERS });

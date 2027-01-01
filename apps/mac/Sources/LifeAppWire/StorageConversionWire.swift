@@ -74,10 +74,8 @@ package struct StorageDeletion: Codable, Sendable {
 }
 
 package struct StorageConversionRequest: Codable, Sendable {
-    package enum Approval: String, Codable { case mac, phone }
     package let id: String
     package let at: Int64
-    package let approval: Approval
     package let swappedAt: Int64?
     package let hasVoice: Bool?
 }

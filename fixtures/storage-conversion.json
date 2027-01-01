@@ -26,7 +26,6 @@
   "request": {
     "id": "42bfdd56-e481-4a46-8546-eaeebcd3fd20",
     "at": 1800000000000,
-    "approval": "mac",
     "swappedAt": 1799999999000,
     "hasVoice": true
   },

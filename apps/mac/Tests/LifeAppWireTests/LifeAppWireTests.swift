@@ -408,7 +408,7 @@ func conversionWire() throws {
     }
     let request = try JSONDecoder().decode(
         StorageConversionRequest.self, from: JSONSerialization.data(withJSONObject: try #require(records["request"])))
-    #expect(request.id == id && request.approval == .mac && request.hasVoice == true)
+    #expect(request.id == id && request.hasVoice == true)
     #expect(request.at == 1_800_000_000_000 && request.swappedAt == 1_799_999_999_000)
     var original = StorageConversionOriginal(
         uuid: journal.uuid, name: "Life Before Encryption", inode: "123", bytes: 69_000_000_000,

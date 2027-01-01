@@ -35,7 +35,6 @@ const lifetime = 60_000;
 const tap = z
   .object({
     id: z.guid(),
-    approval: z.enum(["mac", "phone"]),
     at: z.number().int(),
     swappedAt: z.number().positive().optional(),
     hasVoice: z.boolean().optional(),
@@ -127,11 +126,7 @@ echo '${line}' >> /etc/fstab`;
   );
 }
 
-export async function changeEncryption(
-  approval: "mac" | "phone",
-  supplied?: string,
-  swap?: number
-) {
+export async function changeEncryption(supplied?: string, swap?: number) {
   if (!canUseMacStorage()) return refused;
   let password = supplied;
   const id = crypto.randomUUID();
@@ -148,7 +143,6 @@ export async function changeEncryption(
       STORAGE_CONTROL_DIR,
       {
         id,
-        approval,
         at: realTime(),
         swappedAt: swap,
         hasVoice: status.hasVoice,
@@ -172,20 +166,18 @@ export async function changeEncryption(
   const start = async () => {
     const status = readEncryption();
     if (!("canEncrypt" in status) || status.canEncrypt !== true) return refused;
-    if (approval === "phone") {
-      if (
-        password === undefined ||
-        passwordProblemOf(password) !== false ||
-        (await adminRunProblem()) !== false
-      )
-        return refused;
-      const check = await checkAdminPassword(password);
-      if (check === "refused") return { outcome: "wrongPassword" as const };
-      if (check !== "accepted") return refused;
-    }
+    if (
+      password === undefined ||
+      passwordProblemOf(password) !== false ||
+      (await adminRunProblem()) !== false
+    )
+      return refused;
+    const check = await checkAdminPassword(password);
+    if (check === "refused") return { outcome: "wrongPassword" as const };
+    if (check !== "accepted") return refused;
     return withStorageRequest(
       STORAGE_CONTROL_DIR,
-      { id, approval, at: realTime() },
+      { id, at: realTime() },
       async () => {
         const failed = encryptionRefusalOf(
           id,
@@ -195,7 +187,6 @@ export async function changeEncryption(
         if (failed) return failed;
         const uuid = approvalVolumeOf(id, controlRecord("conversion"));
         if (uuid !== undefined) {
-          if (approval === "mac") return accepted;
           // Without Full Disk Access macOS also asks on this computer: the Mac records that nobody answered.
           return password !== undefined && (await approve(id, uuid, password))
             ? accepted
@@ -206,7 +197,7 @@ export async function changeEncryption(
     );
   };
   try {
-    return approval === "phone" ? await withAdminLock(start) : await start();
+    return await withAdminLock(start);
   } finally {
     password = undefined;
   }
