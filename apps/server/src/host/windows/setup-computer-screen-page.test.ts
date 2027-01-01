@@ -223,9 +223,12 @@ test.skipIf(!browser)(
       settings: { screen: { remembersWords: false } },
     });
     await title(page, PHONE);
-    // The declined use is not behind it either: Back leaves the page.
+    // The declined use is not behind it either.
     await page.locator("#back").click();
-    await left(page);
+    await title(page, PHONE);
+    expect(
+      await page.locator("h2.reach-title", { hasText: FIND }).isVisible()
+    ).toBe(false);
     expect(pc.ran).toEqual([]);
   },
   30_000
