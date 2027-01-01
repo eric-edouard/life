@@ -388,6 +388,9 @@ public final class Dictation {
         stopTasks()
     }
 
+    /// Words no field took are dropped: they were said for a computer he left.
+    public func dropLanded() { landed = nil }
+
     private func stopTasks() {
         listeningAhead?.cancel()
         listeningAhead = nil

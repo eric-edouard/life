@@ -26,9 +26,11 @@ import Observation
         page.suspend(clearProblem: true)
     }
 
-    /// Nothing said for one Life goes to another. The run he sees is its field's to stop (`Dictating`).
-    func pairingChanged(shown: FieldDictationRun?) {
+    /// Nothing said for one Life goes to another, words already written included.
+    func pairingChanged() {
         held = nil
-        for run in [thread, page] where run !== shown { run.suspend(clearProblem: true) }
+        stop()
+        thread.dictation.dropLanded()
+        page.dictation.dropLanded()
     }
 }

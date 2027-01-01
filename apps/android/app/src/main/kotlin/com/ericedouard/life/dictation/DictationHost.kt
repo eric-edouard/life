@@ -23,7 +23,7 @@ class DictationHost(
     private val main: Dictation,
     private val scope: CoroutineScope,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    newPage: (() -> Dictation)? = null,
+    private val newPage: (() -> Dictation)? = null,
     private val landAside: (Dictation, Dictation.Landed) -> Unit = { _, _ -> },
     private val resetUpload: suspend () -> Unit = {},
 ) {
@@ -37,7 +37,7 @@ class DictationHost(
     var dictation: Dictation by mutableStateOf(main)
         private set
 
-    private val page: Dictation? by lazy { newPage?.invoke()?.also(::landsAside) }
+    private var page: Dictation? = null
     init { if (newPage != null) landsAside(main) }
 
     private val defaultEntry = Entry(ComposerOwner.Thread, "thread", "thread")
@@ -63,7 +63,7 @@ class DictationHost(
             if (main.isUnfinished && main.recoveryTarget == recoveryTarget) return
             return focus(next, recoveryTarget, destination)
         }
-        val other = page
+        val other = page ?: newPage?.invoke()?.also { page = it; landsAside(it) }
         if (next != ComposerOwner.Thread && dictation === main && other != null && main.isUnfinished &&
             main.recoveryTarget == defaultEntry.recoveryTarget
         ) {
@@ -113,7 +113,7 @@ class DictationHost(
     /** Live voice takes the microphone: every recording is written. */
     fun stop() {
         main.stop()
-        if (dictation !== main) dictation.stop()
+        page?.stop()
     }
 
     /** Points the field's engine at `next`. */
@@ -195,7 +195,7 @@ class DictationHost(
         restoreJob = null
         stack.clear()
         _owner.value = ComposerOwner.Thread
-        if (dictation !== main) dictation.onPairingChanged()
+        page?.onPairingChanged()
         dictation = main
         dictation.recoveryTarget = defaultEntry.recoveryTarget
         dictation.keepsRecovery = true

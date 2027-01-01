@@ -481,7 +481,7 @@ struct RootView: View {
             text = ""
             isAsking = false
             attachments = []
-            dictations.pairingChanged(shown: isLifeComposerVisible ? dictationRun : nil)
+            dictations.pairingChanged()
             dismissKeyboard()
             door.closeAll(animated: false)
         }

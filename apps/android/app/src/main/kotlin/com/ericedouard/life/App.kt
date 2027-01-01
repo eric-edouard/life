@@ -489,12 +489,12 @@ class App(application: Application) : AndroidViewModel(application) {
             scope = viewModelScope,
             begin = { ended ->
                 dictationHost.yieldTo(engine)
-                store.composerUpload()?.begin()
+                store.composerUpload(engine)?.begin()
                 val target = engine.recoveryTarget ?: "thread"
                 store.dictationCapture.begin(target, ended, keepRecovery = engine.keepsRecovery)
             },
             transcribe = { audio ->
-                val upload = store.composerUpload()
+                val upload = store.composerUpload(engine)
                 speech.words(
                     engine.localPcm(audio),
                     upload?.let {
@@ -508,10 +508,10 @@ class App(application: Application) : AndroidViewModel(application) {
             },
             isPermissionRefused = { store.dictationCapture.isPermissionRefused() },
             listenAhead = { ogg ->
-                store.composerUpload()?.words(ogg, isPreview = true)
+                store.composerUpload(engine)?.words(ogg, isPreview = true)
             },
             recoveryStore = store.dictationRecovery,
-            onCancel = { store.scope.launch { store.resetComposerUpload() } },
+            onCancel = { store.scope.launch { store.composerUpload(engine)?.reset() } },
         ).apply {
             configure(Dictation.Target.Composer, suspending = false)
             settled = { store.reportDictationFailure(speech.trace, it.code) }
