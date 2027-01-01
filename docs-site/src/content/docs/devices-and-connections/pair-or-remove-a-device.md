@@ -6,8 +6,11 @@ code:
   - apps/server/src/host/connector/oauth-store.ts
   - apps/server/src/host/connector/link-admission.ts
   - apps/server/src/host/http/tools/pairing-tools.ts
+  - apps/server/src/host/http/new-phone-routes.ts
   - apps/ios/Life/Settings/Areas/ConnectedAppsPage.swift
   - apps/ios/Life/Settings/PairingCard.swift
+  - apps/ios/Life/Settings/Areas/NewPhoneSheet.swift
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/settings/phone/NewPhone.kt
   - apps/android/app/src/main/kotlin/com/ericedouard/life/Pairing.kt
 ---
 
@@ -21,7 +24,7 @@ Pair an iPhone or Android phone by scanning a 5-minute QR code on your computer.
 
 Each QR code works once for 5 minutes. Keep the screen private while it is shown.
 
-Away from your computer? Ask Life on a phone that is already paired to show you the QR code. It opens the code on your computer and shows you a picture of it.
+Away from your computer? Show the code on a phone that is already paired, as in [Change phones](#change-phones). You can also ask Life on a phone that is already paired to show you the QR code. It opens the code on your computer and shows you a picture of it.
 
 ## Pair a Mac
 
@@ -29,7 +32,7 @@ Opening the Mac app on the same Mac running Life pairs it locally without a QR c
 
 ## Change phones
 
-1. Pair the new phone with the QR code from your computer, as above. A phone restored from a backup needs this too.
+1. Install Life on the new phone. On the old one, open **Settings**, **Phone**, **Move to a new phone** and tap **Show the code**. Confirm it's you, then scan the code with the new phone. A phone restored from a backup needs this too. Without the old phone, use the QR code from your computer, as above.
 2. Allow Bluetooth, notifications and the other permissions again when Life asks, or in the phone's own settings.
 3. If you use a pendant, [move it to the new phone](../voice-and-recordings/set-up-a-pendant.md#move-it-to-a-new-phone).
 4. Add your saved logins and cards again, and the computer password if you use Unlock. They never leave the old phone.

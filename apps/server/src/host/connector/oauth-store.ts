@@ -142,7 +142,7 @@ export function pair(
 }
 
 /** Mint the enrollment proof independently of the phone proof sent over HTTPS. */
-export function pairPhone(directOrigin?: string) {
+export function pairPhone(directOrigin?: string, now = clock().getTime()) {
   const phoneProof = randomBytes(32).toString("base64url");
   const direct =
     directOrigin !== undefined
@@ -151,15 +151,13 @@ export function pairPhone(directOrigin?: string) {
           activityProof: randomBytes(32).toString("base64url"),
         }
       : undefined;
-  const code = pair(
-    undefined,
-    undefined,
+  const code = pair(undefined, now, phoneProof, undefined, undefined, direct);
+  return {
+    activityProof: direct?.activityProof,
+    code,
+    expiresAt: new Date(now + PAIRING_MS).toISOString(),
     phoneProof,
-    undefined,
-    undefined,
-    direct
-  );
-  return { activityProof: direct?.activityProof, code, phoneProof };
+  };
 }
 
 /**

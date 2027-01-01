@@ -378,6 +378,19 @@ extension LifeStore {
         }
     }
 
+    /// The code that pairs a new phone, once this phone knows it's him. Only its page holds it.
+    internal func makeNewPhoneCode() async -> (code: NewPhoneCode?, failure: String?) {
+        if let why = whyOutOfReach { return (nil, why) }
+        if let why = await Self.verifyDeviceOwner(reason: PhoneServices.ownerReason) {
+            return (nil, why.replacing(" Nothing was sent.", with: ""))
+        }
+        do {
+            return (try await api.makeNewPhoneCode(), nil)
+        } catch {
+            return (nil, MCPError.of(error).reason)
+        }
+    }
+
     /// A thread basic set, all reset in one step, or the last change undone; the thread draws the catalog read after.
     func changeDesign(_ change: DesignChange) async -> String? {
         await write({ try await $0.changeDesign(change) }) { await self.refreshDesignCatalog() }

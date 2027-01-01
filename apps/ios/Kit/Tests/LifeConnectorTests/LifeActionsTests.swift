@@ -389,6 +389,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func cancelComputerSignIn(flow _: String) { /* nothing to answer */  }
     func readGoogleAccounts() -> GoogleAccounts { GoogleAccounts(accounts: [], summary: "None yet") }
     func removeGoogleAccount(_: String) { /* nothing to answer */  }
+    func makeNewPhoneCode() throws -> NewPhoneCode { throw MCPError.failed("No code here.") }
     func sendTestNotification() -> Bool { true }
     func reportToDeveloper(_: PhoneReport.Submission) {}
     func readActivityOffer() -> ActivityOffer? { nil }

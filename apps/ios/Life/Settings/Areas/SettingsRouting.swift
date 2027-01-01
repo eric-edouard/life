@@ -71,6 +71,7 @@ extension OutsideThreadDoor {
         case .path(let path): openSettings(path, zoom: zoom)
         case .computerScreen: open(.computerScreen(), zoom: zoom)
         case .pairPendant: open(.pendantPair, zoom: zoom)
+        case .newPhone: open(.phoneSheet(.newPhone), zoom: zoom)
         case .setting(let key):
             guard let view, let setting = view.setting(key), let place = SettingsMap.place(of: key, in: view) else {
                 return

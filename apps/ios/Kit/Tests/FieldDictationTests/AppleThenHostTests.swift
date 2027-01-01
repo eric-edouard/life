@@ -324,10 +324,11 @@ internal struct AppleThenHostTests {
     }
 
     /// A look that ends after the next recording began says nothing of it.
-    @Test
+    @Test(.timeLimit(.minutes(1)))
     internal func aLateLookNeverTouchesTheNextRecording() async throws {
         let computer: Computer = .init()
         let isFirst: Mutex<Bool> = .init(true)
+        let hasNextBegun: Mutex<Bool> = .init(false)
         let heard: AppleThenHost = .init(
             host: computer.host { .init(text: "whole") },
             phone: .init(hear: { _ in
@@ -336,13 +337,14 @@ internal struct AppleThenHostTests {
                     return first
                 }
                 guard isLate else { return Self.sure }
-                try await Task.sleep(for: .milliseconds(100))
+                while !hasNextBegun.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(1)) }
                 return Self.strong
             }))
         await heard.begin()
         async let late = heard.listenAhead(Self.voice)
-        try await Task.sleep(for: .milliseconds(30))
+        while isFirst.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(1)) }
         await heard.begin()
+        hasNextBegun.withLock { $0 = true }
         #expect(await late == nil)
         #expect(await heard.listenAhead(Self.voice) == .init(text: Self.sure.text))
         #expect(computer.asked.isEmpty)

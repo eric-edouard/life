@@ -1,7 +1,8 @@
-# One Pendant page, and moving it to a new phone [IMPLEMENTING]
+# One Pendant page, and moving it to a new phone [BLOCKED]
 
 Created: 2027-01-01
-Updated: 2027-01-01
+Updated: 2027-01-02
+Waits for: a Limitless Pendant to try the release on (2c). All the rest is on main.
 Branch: t3/unify-pendant-phone-change
 Design: docs/design/2027-01-01-pendant-and-new-phone/visual.html ("One page" approved by the owner, 1 Jan 2027: "1st option of one screen is good [...] let's just make it look good")
 
@@ -79,7 +80,7 @@ the move. No relay, no state on the voice server, no push.
 - `didNotPair` and Android's `NEVER_RESET` lead here. Replace itself is unchanged: it erases nothing.
 
 ### 2b. The old phone's code
-- "Move to a new phone" (Settings, Phone; and the Pendant page when one is paired here). Face ID first, as for Unlock.
+- "Move to a new phone" (Settings, Phone, and search). Face ID first, as for Unlock.
 - New host route `POST /phone/new-phone-code`, listed in `PUBLIC_PORT_ROUTES["his-app"]` (the port refuses to start with
   an unlisted route) and guarded by `requireOwnerRoute("phone", { macLink: true })`, as `/unlock/start`: Mac link only, so
   the public connector, an agent, the Mac app or another paired app is refused. Windows without a Mac link, or no
@@ -87,8 +88,8 @@ the move. No relay, no state on the voice server, no push.
 - The answer is `pairPhone()`'s link, the one the computer's own screen shows: one use, 5 minutes, replaces a live code.
   Drawn on screen, never stored, logged or copied. `mint_pairing_code` is untouched: ordinary codes only.
 - The full `life://pair` link (`pairLinkOf` with the phone proof): a bare code never makes a phone.
-- One `owner-changes.jsonl` line, and a notification on every paired phone: "A new phone was paired". It hangs on the
-  code's exchange alone, never on `onPhonePaired`, which also fires at every token refresh.
+- One `owner-changes.jsonl` line. No "A new phone was paired" notification: the owner's card never mentioned it, and a new
+  push kind needs his ruling. The page that shows the code says when it was used instead (`usedPairingExpiresAt`).
 
 ### 2c. The release, on the holding phone alone (not built into a release until proven on a pendant)
 One screen on the old phone, started by his tap, in this order:
@@ -141,7 +142,7 @@ every shipped build. Any "no" goes back to the owner.
 
 - [x] One page on iPhone and Mac · P01 (#6936)
 - [x] One page on Android · P02 (#6936)
-- [ ] Button guide and the corrected pairing advice, both phones · P03
-- [ ] Old phone shows the new phone's code · P05
+- [x] Button guide and the corrected pairing advice, both phones · P03 (#6942)
+- [x] Old phone shows the new phone's code · P05 (#6944)
 - [ ] The release, proven on a real pendant · P06
-- [ ] Docs, glossary, names · P04
+- [x] Docs, glossary, names · P04 (with each part; the release brings its own)

@@ -49,7 +49,7 @@ enum OutsideThread {
     case savedWords(String, ref: String?)
     /// Over a page of Privacy: one source, one connected app, a new one, or the other services.
     case privacySheet(PrivacySheet)
-    /// Over the phone's settings: what iOS allows, signing in to a messaging app (`PhoneSheetView`).
+    /// Over the phone's settings: what iOS allows, a new phone's code, signing in to a messaging app (`PhoneSheetView`).
     case phoneSheet(PhoneSheet)
     /// Over the Pendant's pages: a full pendant's sync, who Life names, custom words, a sample of his voice.
     case pendantSheet(PendantSheet)

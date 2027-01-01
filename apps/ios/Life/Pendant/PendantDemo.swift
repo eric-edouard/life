@@ -21,7 +21,7 @@
             case live, settled, away, low, localPaused
             case elsewhereRecording, elsewherePaused, elsewhereOld, elsewhereAway, elsewhereNoPendant
             case macElsewhere, elsewhereButton, elsewhereSettings, elsewherePendantSettings
-            case elsewhereSetup, free
+            case elsewhereSetup, free, newPhone, newPhoneCode, newPhonePaired
         }
 
         let state: State
@@ -103,6 +103,9 @@
                         Metrics.gutter)
                 }
                 .background(Palette.bg.ignoresSafeArea())
+            case .newPhone: NewPhoneSample(ends: nil)
+            case .newPhoneCode: NewPhoneSample(ends: 200)
+            case .newPhonePaired: NewPhoneSample(ends: 200, said: #","usedPairingExpiresAt":"2027-01-15T08:03:20Z""#)
             }
         }
 
