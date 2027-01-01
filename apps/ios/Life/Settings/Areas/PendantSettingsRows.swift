@@ -29,7 +29,7 @@ struct PendantSettingsRows: View {
 
     var body: some View {
         if let view = settings.value {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+            VStack(alignment: .leading, spacing: Metrics.gutter) {
                 LastKnownLine()
                 SettingsBlock { hearing(view) }
                 SettingsBlock { pendant(view) }
@@ -46,7 +46,8 @@ struct PendantSettingsRows: View {
                 title: "Hey Life", detail: heyLife, isFlagged: heyLifeNeedsHim, id: AID.heyLifeRow,
                 zooming: { door.openSettings(.ownerVoice, zoom: .from($0)) })
             SettingsRowButton(
-                title: SettingsArea.pendant.placeTitle, detail: voice, id: AID.settingsMore(SettingsArea.pendant.rawValue),
+                title: SettingsArea.pendant.placeTitle, detail: voice,
+                id: AID.settingsMore(SettingsArea.pendant.rawValue),
                 zooming: { door.openSettings(.more(.pendant), zoom: .from($0)) })
             RecordingPrivacyRows(choice: view.recordingPrivacy)
         } else if let setting = view.setting(SettingsMap.transcriber) {
@@ -82,7 +83,8 @@ struct PendantSettingsRows: View {
                 id: AID.settingsRow(SettingsMap.pendantAlerts.joined(separator: "+")),
                 zooming: {
                     door.open(
-                        .settingDetail(SettingDetail(title: "Pendant alerts", keys: alerts.map(\.key))), zoom: .from($0))
+                        .settingDetail(SettingDetail(title: "Pendant alerts", keys: alerts.map(\.key))), zoom: .from($0)
+                    )
                 })
         }
         AreaSettingLine(key: SettingsMap.pressInstruction)
