@@ -10,8 +10,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import conversion from "../../../../../fixtures/storage-conversion.json";
 import {
-  isStuck,
   originalMatches,
   storageFailureOf,
   progressOf,
@@ -81,8 +81,14 @@ test("the server offers only the recorded original on this later boot and mounte
 });
 
 test("approval precedes encryption and temporary reasons disappear", () => {
-  expect(progressOf(0)).toBe("waiting");
-  expect(progressOf(1)).toBe("encrypting");
+  expect(progressOf(conversion.journal)).toEqual({ state: "waiting" });
+  expect(progressOf({ step: 1 })).toEqual({ state: "encrypting" });
+  expect(progressOf(conversion.leftover)).toEqual({
+    state: "off",
+    canEncrypt: false,
+    reason: "pending_restart",
+    failed: true,
+  });
   const failure = { id: "tap", why: "space", requiredBytes: 100 };
   expect(storageFailureOf(failure, 60)).toEqual({
     reason: "space",
@@ -95,15 +101,4 @@ test("approval precedes encryption and temporary reasons disappear", () => {
     reason: "approval",
     failed: true,
   });
-});
-
-test("a failed try whose volume couldn't be removed waits for a restart, not for an approval", () => {
-  const failure = { id: "tap", why: "approval", at: 1_000_000 };
-  const later = 1_031_000;
-  expect(isStuck({ id: "tap", step: 0 }, failure, later)).toBe(true);
-  // Still being removed, another tap, past making, or nothing failed.
-  expect(isStuck({ id: "tap", step: 0 }, failure, 1_010_000)).toBe(false);
-  expect(isStuck({ id: "next", step: 0 }, failure, later)).toBe(false);
-  expect(isStuck({ id: "tap", step: 1 }, failure, later)).toBe(false);
-  expect(isStuck({ id: "tap", step: 0 }, undefined, later)).toBe(false);
 });

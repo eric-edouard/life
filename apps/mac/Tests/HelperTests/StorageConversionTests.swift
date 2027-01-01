@@ -32,6 +32,7 @@ internal struct StorageConversionTests {
             var rested = 0
             /// How often the disk is asked before it answers again after a restart.
             var isSlowFor = 0
+            var keepsVolumeFor = 0
         }
 
         let home = FileManager.default.temporaryDirectory.appending(path: "life-conversion-\(UUID().uuidString)")
@@ -104,6 +105,12 @@ internal struct StorageConversionTests {
             set { state.withLock { $0.isSlowFor = newValue } }
         }
 
+        /// How many more times the volume can't be removed.
+        var keepsVolumeFor: Int {
+            get { state.withLock { $0.keepsVolumeFor } }
+            set { state.withLock { $0.keepsVolumeFor = newValue } }
+        }
+
         init(_ uuid: String) { self.uuid = uuid }
 
         var folder: URL { home.appending(path: "Life") }
@@ -151,6 +158,10 @@ internal struct StorageConversionTests {
                 isUnlocked = true
                 return (mount(URL(filePath: arguments.last ?? "")) ? 0 : 1, Data())
             case "apfs deleteVolume":
+                if keepsVolumeFor > 0 {
+                    keepsVolumeFor -= 1
+                    return (1, Data())
+                }
                 unmount()
                 exists = false
                 do { try FileManager.default.removeItem(at: content) } catch { return (1, Data()) }
@@ -254,6 +265,23 @@ internal struct StorageConversionTests {
         #expect(storage.volume?.uuid == uuid)
         #expect(storage.key(recoveredWith: "recovery") == mac.key)
         #expect(FileManager.default.fileExists(atPath: storage.updates.appending(path: "serving.json").path))
+    }
+
+    @Test("A volume that can't be removed is left to the next launch, and only then called left over")
+    internal func leftover() throws {
+        for (refusals, isLeft) in [(1, false), (5, true)] {
+            let (mac, before) = try life()
+            mac.isApproved = false
+            mac.keepsVolumeFor = refusals
+            guard case .failure(.approval) = mac.conversion.prepare(recoveryKey: "recovery", id: "tap") else {
+                Issue.record("not refused")
+                return
+            }
+            #expect(mac.conversion.journal?.isLeftover == (isLeft ? true : nil))
+            #expect(mac.conversion.isUnfinished == isLeft)
+            #expect(mac.conversion.finish())
+            try expectUntouched(mac, before)
+        }
     }
 
     private func expectUntouched(_ mac: Mac, _ before: [String: FolderCopy.Entry]) throws {

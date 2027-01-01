@@ -398,7 +398,7 @@ func conversionWire() throws {
     let file = fixtures.appending(path: "../../storage-conversion.json").standardized
     let records = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: NSDictionary])
     let id = "42bfdd56-e481-4a46-8546-eaeebcd3fd20"
-    let journal = StorageConversionJournal(
+    var journal = StorageConversionJournal(
         id: id, bytes: 69_000_000_000, name: "Life-12345678",
         uuid: "5F1C0E1A-0000-4000-8000-000000000002", step: .making, jobs: [])
     var failure = StorageConversionFailure(id: id, missingBytes: 32_000_000_000, why: .space, at: 1_800_000_000_000)
@@ -418,5 +418,7 @@ func conversionWire() throws {
     #expect(try encoded(original) == records["original"])
     #expect(try encoded(StorageDeletion(id: id, freedBytes: 64_000_000_000)) == records["deleted"])
     #expect(try encoded(journal) == records["journal"])
+    journal.isLeftover = true
+    #expect(try encoded(journal) == records["leftover"])
     #expect(try encoded(failure) == records["failure"])
 }

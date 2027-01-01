@@ -19,6 +19,8 @@ public struct StorageConversionJournal: Codable, Equatable, Sendable {
     public var jobs: [String]
     /// The original as it was when the copy matched it: written to since, it is the one to keep.
     public var seen: String?
+    /// It failed, and its volume couldn't be removed: the next launch does it.
+    public var isLeftover: Bool?
 
     public init(
         id: String? = nil, bytes: Int64? = nil, name: String, uuid: String, step: Step, jobs: [String],

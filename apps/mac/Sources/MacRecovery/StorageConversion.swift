@@ -412,6 +412,7 @@ public struct StorageConversion: Sendable {
             // The next launch tries again: left behind, macOS would ask for its password at every sign-in.
             var journal = journal
             journal.step = .making
+            journal.isLeftover = true
             do { try Files.saveDurably(journal, journalFile) } catch { HelperRead.log(error) }
             return
         }
