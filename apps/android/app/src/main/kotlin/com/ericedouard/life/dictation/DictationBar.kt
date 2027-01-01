@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -220,7 +221,8 @@ private fun Running(dictation: Dictation, state: Dictation.Snapshot, open: () ->
         }
         // Sent: Send alone says so. Its room stays.
         Key(
-            "Stop dictation", isOn = isListening, Modifier.alpha(if (state.isSending) 0f else 1f),
+            "Stop dictation", isOn = isListening,
+            if (state.isSending) Modifier.alpha(0f).clearAndSetSemantics { /* gone for TalkBack too */ } else Modifier,
             background = brand.tint, isBusy = isWriting, ink = brand.ink, icon = R.drawable.ic_stop,
         ) {
             haptics.performHapticFeedback(HapticFeedbackType.Confirm)
