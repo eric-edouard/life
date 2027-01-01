@@ -336,14 +336,14 @@ public struct DraftView: View {
             if showsOutgoing {
                 // One shared outgoing chat draft composition across chat, card, matter and notification.
                 ZStack(alignment: .topTrailing) {
-                    OutgoingDraftStack(note: shownNote) {
-                        outgoingChatBubbles
+                    let draftBubbles = OutgoingDraftStack(note: shownNote) { outgoingChatBubbles }
+                    if let own {
+                        // Its room only. `hidden()`, as `opacity(0)` leaves each bubble to VoiceOver.
+                        draftBubbles.hidden()
+                        ownBubbles(own).transition(.opacity)
+                    } else {
+                        draftBubbles.transition(.opacity)
                     }
-                    .opacity(own == nil ? 1 : 0).allowsHitTesting(own == nil)
-                    // Each bubble is an element of its own, which hiding what is around it leaves to VoiceOver.
-                    .accessibilityElement(children: own == nil ? .contain : .ignore)
-                    .accessibilityHidden(own != nil)
-                    if let own { ownBubbles(own).transition(.opacity) }
                 }
                 .motion(Motion.standard, value: own)
                 .padding(.top, recentLines.isEmpty ? Metrics.Spacing.zero : Metrics.Spacing.row)
