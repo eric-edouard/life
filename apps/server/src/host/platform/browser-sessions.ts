@@ -564,15 +564,24 @@ export const lookAtHeldCaptcha = async (
     return "busy";
   }
   hold.isLooking = true;
+  // Once the hold ended under this look, the browser is its agent's again: the look fails alone.
+  const isOver = (): boolean => open.get(id)?.captcha !== hold;
+  const closeHeld = async (): Promise<void> => {
+    if (!isOver()) {
+      await closeSession(id);
+    }
+  };
   try {
     const picture = await withinLimit(
-      lookAtCaptcha(hold, press, () => !open.has(id)),
-      () => closeSession(id)
+      lookAtCaptcha(hold, press, isOver),
+      closeHeld
     );
     return picture ?? "solved";
   } catch (error) {
-    log("run.error", { ...errorOf(error), step: "browser-sessions.captcha" });
-    await closeSession(id);
+    if (!isOver()) {
+      log("run.error", { ...errorOf(error), step: "browser-sessions.captcha" });
+    }
+    await closeHeld();
     return "gone";
   } finally {
     hold.isLooking = false;

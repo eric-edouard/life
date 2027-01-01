@@ -102,7 +102,7 @@ extension RequestForOwner {
             payload = try? c.decodeIfPresent(String.self, forKey: .payload)
             source = try? c.decodeIfPresent(String.self, forKey: .source)
             account = try? c.decodeIfPresent(String.self, forKey: .account)
-            site = try? c.decodeIfPresent(String.self, forKey: .site)
+            site = try c.decodeIfPresent(String.self, forKey: .site)
             interactive = try? c.decodeIfPresent(Bool.self, forKey: .interactive)
             asks = try? c.decodeIfPresent(String.self, forKey: .asks)
             asksOther = try? c.decodeIfPresent(Bool.self, forKey: .asksOther)

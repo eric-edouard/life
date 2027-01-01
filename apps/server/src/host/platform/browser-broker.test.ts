@@ -146,7 +146,9 @@ test("a client hears its own sessions and never Life's: Stagehand would take Lif
       }
       return Promise.resolve({ sessionId: "life" });
     },
-    (method, listener) => heard.set(method, listener)
+    (method, listener) => {
+      heard.set(method, listener);
+    }
   );
   try {
     const sdk = await openSocket(broker.cdpUrl);

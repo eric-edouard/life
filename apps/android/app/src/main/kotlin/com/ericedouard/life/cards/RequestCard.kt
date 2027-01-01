@@ -659,7 +659,7 @@ fun RequestCard(
         signIn?.let { (option, need) ->
             SignInPart(card, option, need, flows[ask.ref], signIns, isOutOfReach, isPick = card.primaryOption(failedReviewFileIDs, activeLoadedReviewIDs) == null, refresh)
         }
-        val captchaSite = card.captchaSite
+        val captchaSite = card.captchaSite?.takeIf { ask.isAnswerable }
         captchaSite?.let { PageCaptcha(card, it, flows[ask.ref], signIns, refresh) }
         if (admin != null && adminRuns != null) {
             AdminPart(

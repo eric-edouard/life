@@ -154,7 +154,7 @@ try {
   );
   await assert.rejects(words({ id, kind: "look" }), /owner has this browser/u);
   const shown = await lookAtHeldCaptcha(id, undefined);
-  assert.ok(typeof shown === "object", String(shown));
+  assert.ok(typeof shown === "object", JSON.stringify(shown));
   const middle = { x: shown.width / 2, y: shown.height / 2 };
   for (const press of [
     { generation: "older", ...middle },

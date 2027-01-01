@@ -182,7 +182,11 @@ fun RequestForOwner.answer(words: String, option: String? = null): AnswerRequest
     return AnswerRequest(ref, listOfNotNull(pick?.id), cardVersion, note = words)
 }
 
-val RequestForOwner.takesOwnWords: Boolean get() = group == AGENT_QUESTION && !isSignIn && !isAdmin
+val RequestForOwner.takesOwnWords: Boolean get() = group == AGENT_QUESTION && !isSignIn && !isAdmin && captchaSite == null
+
+/** Whether it can wait for Later: never a card about who someone is (it waits until he says), nor a CAPTCHA, whose page
+ * waits only minutes. */
+val RequestForOwner.takesLater: Boolean get() = !isAboutWho && captchaSite == null
 
 /** Whether the card offers "Something else" as its last quiet answer: only on an agent's question with no draft,
  * never on Life's own, sign-in, administrator, CAPTCHA, or Face ID / unlock cards. */

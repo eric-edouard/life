@@ -193,7 +193,7 @@ object CardNotification {
      * `isWhole`: the notification shows all of `body`; else he answers its words on the card. */
     fun actions(card: RequestForOwner, isWhole: Boolean = true): List<Action> {
         if (card.isBrokenSetup) return listOf(Action(FIX, "Fix it"))
-        val later = Action(LATER, "Later").takeIf { !card.isAboutWho }
+        val later = Action(LATER, "Later").takeIf { card.takesLater }
         val main = card.recommended ?: card.filled?.id
         val sends = sendOption(card)
         val options = card.optionsInOrder.filter { isWhole && !it.isPutOff && (it.id == sends?.id || isOneTap(it, card)) }
@@ -219,11 +219,11 @@ object CardNotification {
         val buttons = actions(card, isWhole).map { it.id }.toSet()
         val sends = sendOption(card)
         val names = card.optionsInOrder.filter {
-            (!it.isPutOff || card.isAboutWho) && (OPTION + it.id) !in buttons && !(SEND in buttons && it.id == sends?.id)
+            (!it.isPutOff || !card.takesLater) && (OPTION + it.id) !in buttons && !(SEND in buttons && it.id == sends?.id)
         }.map { it.label }.toMutableList()
         val needsWords = card.takesReply && REPLY !in buttons
         if (needsWords) names += "your own words"
-        if (!card.isAboutWho && LATER !in buttons) names += if (needsWords) "or later" else "later"
+        if (card.takesLater && LATER !in buttons) names += if (needsWords) "or later" else "later"
         return if (names.isEmpty()) null else "In Life: " + names.joinToString(", ")
     }
 
@@ -231,7 +231,7 @@ object CardNotification {
     fun answer(action: String, typed: String?, card: RequestForOwner): AnswerRequest? = when (action) {
         FIX -> null
         REPLY -> typed?.wordsOrNull()?.takeIf { card.takesReply }?.let { card.answer(words = it) }
-        LATER -> AnswerRequest.later(card.ref).takeIf { !card.isAboutWho && !card.isBrokenSetup }
+        LATER -> AnswerRequest.later(card.ref).takeIf { card.takesLater && !card.isBrokenSetup }
         SEND -> sendOption(card)?.let(card::answer)
         else -> card.options.firstOrNull { OPTION + it.id == action && isOneTap(it, card) }?.let(card::answer)
     }

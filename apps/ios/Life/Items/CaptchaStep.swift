@@ -118,7 +118,9 @@ struct PageCaptcha: View {
         .onAppear { if paired == nil { paired = life.pairedLife } }
         // Life closed the card, or it changed: the card as it is now.
         .onChange(of: flow.isDone || flow.step != .captcha) { _, isOver in
-            if isOver { Task { await life.refreshItems() } }
+            if isOver { refresh() }
         }
     }
+
+    private func refresh() { Task { await life.refreshItems() } }
 }

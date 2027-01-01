@@ -28,8 +28,7 @@ import type { CaptchaPicture, CaptchaPress } from "../platform/captcha";
 
 const LOOK_MS = 5 * SECOND;
 const BROWSER_CLOSED = "the browser that showed the CAPTCHA closed";
-const TIME_IS_UP =
-  "the page no longer waits for its CAPTCHA: 30 minutes at most";
+const TIME_IS_UP = "the CAPTCHA was not solved in time";
 
 const cardsOf = (browser: string): SubmittedRequestForOwner[] =>
   agentQuestionsNow().filter(
@@ -41,15 +40,25 @@ const settle = async (id: string): Promise<boolean> => {
   const cards = cardsOf(id);
   const open = cards.filter(isPendingOrHeld);
   const hold = captchaHoldOf(id);
-  if (hold === undefined) {
+  const now = clock().getTime();
+  // Past its own deadline a card gives the browser back, though the hold may last longer.
+  const late = open.filter(
+    (d) => hold === undefined || Date.parse(d.deadline) <= now
+  );
+  if (late.length > 0) {
     await withdrawRequestsByLife(
-      open.map((d) => d.id),
+      late.map((d) => d.id),
       isBrowserOpen(id) ? TIME_IS_UP : BROWSER_CLOSED
     );
+  }
+  if (hold === undefined) {
     return false;
   }
   // An earlier CAPTCHA of this browser has its own card, closed before this hold began.
-  if (open.length === 0 && cards.some((d) => Date.parse(d.at) >= hold.since)) {
+  if (
+    open.length === late.length &&
+    cards.some((d) => Date.parse(d.at) >= hold.since)
+  ) {
     await releaseCaptcha(id);
     return false;
   }
@@ -78,7 +87,10 @@ const watchHold = (id: string): void => {
 };
 
 /** `life browser`'s use of an open browser; one held for a CAPTCHA is his until its card closes. */
-export const useBrowser: typeof runBrowserUse = async (use, ...rest) => {
+export const runPublicBrowserUse: typeof runBrowserUse = async (
+  use,
+  ...rest
+) => {
   if (use.kind !== "start" && captchaHoldOf(use.id) !== undefined) {
     // His answer woke the worker: its browser is free at once, not at the next look.
     await settle(use.id);
@@ -106,6 +118,9 @@ export const closeLeftCaptchaCards = async (): Promise<void> => {
   }
 };
 
+const isSolved = (card: SubmittedRequestForOwner | undefined): boolean =>
+  card?.answer === undefined && card?.doneSeen?.state === "seen";
+
 interface PageCaptchaLook {
   captcha?: CaptchaPicture;
   outcome: "captchaNeeded" | "solved";
@@ -131,7 +146,7 @@ export const solvePageCaptcha = async ({
     return undefined;
   }
   // Again after a dropped connection: the card closed as it was solved.
-  if (stored.answer === undefined && stored.doneSeen?.state === "seen") {
+  if (isSolved(stored)) {
     return { outcome: "solved", why: "" };
   }
   const card = await readOpenRequestForOwner(ref);
@@ -144,6 +159,10 @@ export const solvePageCaptcha = async ({
   }
   const seen = await lookAtHeldCaptcha(need.browser, press);
   if (seen === "gone") {
+    // His other device solved it while this one looked.
+    if (isSolved(readSubmittedRequestById(ref))) {
+      return { outcome: "solved", why: "" };
+    }
     await settle(need.browser);
     throw notDone("the CAPTCHA timed out.");
   }

@@ -503,7 +503,7 @@ const captchaProblemOf = (ask: z.infer<typeof Ask>, now: Date) => {
     return ask.options.length < 2 && "a card has at least 2 `options`";
   }
   return (
-    (asked.length > 1 && "at most one `captcha` need") ||
+    (ask.needs?.length !== 1 && "a `captcha` need is its card's only one") ||
     (ask.draft !== undefined && "a `captcha` card has no `draft`") ||
     (Date.parse(ask.deadline) - now.getTime() > CAPTCHA_MINUTES * MIN &&
       `a \`captcha\` card's \`deadline\` is at most ${CAPTCHA_MINUTES} minutes ahead: the page waits no longer`)

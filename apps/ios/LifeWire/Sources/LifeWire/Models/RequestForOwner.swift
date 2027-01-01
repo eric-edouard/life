@@ -1029,8 +1029,12 @@ extension RequestForOwner {
     /// options.
     public var takesOwnWords: Bool { group == .agentQuestion && !takesNoWords }
 
-    /// A card that asks for a password in its own form: a sign-in or an admin command.
-    public var takesNoWords: Bool { isSignIn || isAdminRun }
+    /// A card that asks for a password in its own form (a sign-in or an admin command), or for a CAPTCHA's solution.
+    public var takesNoWords: Bool { isSignIn || isAdminRun || captchaSite != nil }
+
+    /// Whether it can wait for Later: never a card about who someone is (it waits until he says), nor a CAPTCHA, whose
+    /// page waits only minutes.
+    public var takesLater: Bool { !isAboutWho && captchaSite == nil }
 
     /// An admin command card (an `admin` need, or its `runsAdmin` option).
     public var isAdminRun: Bool {

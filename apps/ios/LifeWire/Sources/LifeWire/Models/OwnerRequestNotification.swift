@@ -32,7 +32,7 @@ public struct OwnerRequestNotification: Sendable, Equatable {
     public let thread: String
     /// The card as Life sent it (JSON), kept with the notification for its expanded view and its answer.
     public let card: String
-    /// `whoCategory` for an about-who card (no Watch/collapsed actions), `sendCategory` for a card it can send from,
+    /// `whoCategory` for a card with no Later, about who someone is or a CAPTCHA (no Watch/collapsed actions), `sendCategory` for a card it can send from,
     /// else `category`.
     public let category: String
     /// A chat-draft card's draft-ready ids (its bubbles' digest): then the card itself is not kept (spec §8.1).
@@ -127,7 +127,7 @@ public struct OwnerRequestNotification: Sendable, Equatable {
 
     private static func written(_ requestForOwner: RequestForOwner, card: String) -> Self {
         let category =
-            requestForOwner.isAboutWho
+            !requestForOwner.takesLater
             ? whoCategory
             : requestForOwner.isBrokenSetup
                 ? fixCategory
@@ -308,12 +308,11 @@ public struct OwnerRequestNotification: Sendable, Equatable {
 
     /// Up to 4 smart actions for the expanded notification: the recommended/main option first, then other eligible
     /// one-tap options (in card order), then Reply… (when the card takes his own words, drafts included), then Later
-    /// (never on a card about who someone is) while there is room. What got no button is named (`onlyInLife`).
+    /// (`takesLater`) while there is room. What got no button is named (`onlyInLife`).
     public static func actions(_ requestForOwner: RequestForOwner) -> [UNNotificationAction] {
         if requestForOwner.isBrokenSetup { return [fixAction] }
         let maxActions = 4
-        // A card about who someone is has no Later: it waits until he says.
-        let later = requestForOwner.isAboutWho ? [] : [laterAction]
+        let later = requestForOwner.takesLater ? [laterAction] : []
         let trailing: [UNNotificationAction] = (requestForOwner.takesOwnWords ? [replyAction] : []) + later
 
         let eligible = eligibleActions(requestForOwner)
@@ -337,13 +336,13 @@ public struct OwnerRequestNotification: Sendable, Equatable {
         if requestForOwner.isMultiSelect { return "Pick several in Life" }
         let buttons = Set(actions(requestForOwner).map(\.identifier))
         var names = requestForOwner.optionsInOrder.filter {
-            // A put-off is Later, button or named; a card about who someone is has none, so it keeps its own name.
-            (!$0.isPutOff || requestForOwner.isAboutWho) && !buttons.contains("\(optionPrefix)\($0.id)")
+            // A put-off is Later, button or named; a card with none keeps its own name.
+            (!$0.isPutOff || !requestForOwner.takesLater) && !buttons.contains("\(optionPrefix)\($0.id)")
                 && !(buttons.contains(send) && isSend($0, of: requestForOwner))
         }.map(\.label)
         let needsWords = requestForOwner.takesOwnWords && !buttons.contains(reply)
         if needsWords { names.append("your own words") }
-        if !requestForOwner.isAboutWho && !buttons.contains(later) {
+        if requestForOwner.takesLater && !buttons.contains(later) {
             names.append(needsWords ? "or later" : "later")
         }
         return names.isEmpty ? nil : "In Life: " + names.joined(separator: ", ")
@@ -370,7 +369,7 @@ public struct OwnerRequestNotification: Sendable, Equatable {
             return requestForOwner.answer(words: typed)
         }
         if action == later {
-            return requestForOwner.isAboutWho || requestForOwner.isBrokenSetup ? nil : .later(requestForOwner.ref)
+            return !requestForOwner.takesLater || requestForOwner.isBrokenSetup ? nil : .later(requestForOwner.ref)
         }
         if action == send { return sendOption(requestForOwner).flatMap(requestForOwner.answer) }
         guard let option = requestForOwner.options.first(where: { "\(optionPrefix)\($0.id)" == action }),

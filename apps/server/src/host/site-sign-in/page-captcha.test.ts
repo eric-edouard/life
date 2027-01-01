@@ -1,12 +1,19 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import { rmSync } from "node:fs";
 
+import { z } from "zod";
+
 import { MIN } from "../../core/clock";
+import { recordDoneSeenIfOpen } from "../../memory/needs-owner/answer-owner-request";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
 import { readOpenRequestForOwner } from "../open-requests/open-requests";
-import { closeBrowserSessions } from "../platform/browser-sessions";
+import { undoOf } from "../owner-requests/answer-undo";
+import {
+  closeBrowserSessions,
+  releaseCaptcha,
+} from "../platform/browser-sessions";
 import * as captcha from "../platform/captcha";
 
 // A public page's CAPTCHA on a worker's card, with a made-up browser: what each side may do while the page is his, and
@@ -14,24 +21,27 @@ import * as captcha from "../platform/captcha";
 
 /** What the page shows: a CAPTCHA until he presses it, none, or a browser that broke. */
 let shows: "broken" | "captcha" | "none" = "captcha";
+/** What happens while his look is on its way. */
+let during: () => Promise<void> = () => Promise.resolve();
 const PICTURE = { generation: "now", height: 78, picture: "aGk=", width: 304 };
 const nothing = (): Promise<void> => Promise.resolve();
-mock.module("../platform/captcha", () => ({
+void mock.module("../platform/captcha", () => ({
   ...captcha,
   isCaptchaFocused: () => Promise.resolve(shows === "captcha"),
-  lookAtCaptcha: (_page: unknown, press?: { generation: string }) => {
+  lookAtCaptcha: async (_page: unknown, press?: { generation: string }) => {
+    await during();
     if (shows === "broken") {
-      return Promise.reject(new Error("Chrome closed"));
+      throw new Error("Chrome closed");
     }
     if (press?.generation === "now") {
       shows = "none";
     }
-    return Promise.resolve(shows === "captcha" ? PICTURE : undefined);
+    return shows === "captcha" ? PICTURE : undefined;
   },
   shapeForCaptcha: nothing,
   unshapeForCaptcha: nothing,
 }));
-const { closeLeftCaptchaCards, solvePageCaptcha, useBrowser } =
+const { closeLeftCaptchaCards, solvePageCaptcha, runPublicBrowserUse } =
   await import("./page-captcha");
 
 const TREE = "[1-1] RootWebArea\n  [1-2] button: Search\n  [1-3] div: Check";
@@ -60,24 +70,27 @@ const page = {
   title: () => Promise.resolve("Example"),
   url: () => "https://example.com/hours",
 };
-const launch = (() =>
-  Promise.resolve({
-    browser: {
-      context: {
-        activePage: () => Promise.resolve(page),
-        pages: () => Promise.resolve([page]),
+const launch = z
+  .custom<NonNullable<Parameters<typeof runPublicBrowserUse>[1]>>()
+  .parse(() =>
+    Promise.resolve({
+      browser: {
+        context: {
+          activePage: () => Promise.resolve(page),
+          pages: () => Promise.resolve([page]),
+        },
       },
-    },
-    close: nothing,
-    leaveDialogs: () => undefined,
-    send: () => Promise.resolve({ sessionId: "s" }),
-    takeDialogs: () => [],
-  })) as unknown as Parameters<typeof useBrowser>[1];
+      close: nothing,
+      leaveDialogs: () => undefined,
+      send: () => Promise.resolve({ sessionId: "s" }),
+      takeDialogs: () => [],
+    })
+  );
 
 const wordsOf = async (
-  use: Parameters<typeof useBrowser>[0]
+  use: Parameters<typeof runPublicBrowserUse>[0]
 ): Promise<string> => {
-  const answer = await useBrowser(use, launch);
+  const answer = await runPublicBrowserUse(use, launch);
   return "text" in answer ? answer.text : "";
 };
 const started = async (): Promise<string> =>
@@ -87,7 +100,12 @@ const started = async (): Promise<string> =>
 
 const asked = async (
   browser: string,
-  { assignment = "asg_made_up", minutes = 29, site = "example.com" } = {}
+  {
+    assignment = "asg_made_up",
+    minutes = 29,
+    others = [] as { kind: "link"; url: string }[],
+    site = "example.com",
+  } = {}
 ): Promise<string> => {
   const { id } = await submitOwnerRequest(
     "planner",
@@ -95,7 +113,7 @@ const asked = async (
       ask: "Solve the CAPTCHA",
       context: "Life is reading its opening hours for you.",
       deadline: new Date(Date.now() + minutes * MIN).toISOString(),
-      needs: [{ browser, kind: "captcha", site }],
+      needs: [{ browser, kind: "captcha", site }, ...others],
       onSilence: null,
       options: [{ id: "skip", label: "Skip this site" }],
       question: "Solve it so Life can read the opening hours?",
@@ -116,6 +134,7 @@ const lookAt = async (ref: string, press?: { generation: string }) =>
 
 beforeEach(() => {
   shows = "captcha";
+  during = nothing;
   rmSync(OWNER_REQUESTS, { force: true });
 });
 afterEach(async () => {
@@ -202,11 +221,59 @@ test("a browser that breaks or closes withdraws the card with why, never marks i
   }
 });
 
+test("a look still on its way when another device solved it says solved, and leaves the agent its browser", async () => {
+  const id = await started();
+  await wordsOf({ id, kind: "captcha" });
+  const ref = await asked(id);
+  during = async () => {
+    during = nothing;
+    expect(await lookAt(ref)).toMatchObject({ why: "" });
+    await recordDoneSeenIfOpen(ref, { state: "seen" }, new Date());
+    await releaseCaptcha(id);
+    shows = "broken";
+  };
+  expect(await lookAt(ref)).toMatchObject({ outcome: "solved" });
+  expect(await wordsOf({ id, kind: "look" })).toContain("Search");
+});
+
+test("past its deadline a card is withdrawn and the browser is the agent's again", async () => {
+  const id = await started();
+  await wordsOf({ id, kind: "captcha" });
+  const ref = await asked(id, { minutes: 0.01 });
+  await Bun.sleep(700);
+  expect(await wordsOf({ id, kind: "look" })).toContain("Search");
+  expect(readSubmittedRequestById(ref)?.withdrawn?.why).toBe(
+    "the CAPTCHA was not solved in time"
+  );
+});
+
+test("a skipped one has no Undo: its browser went back", async () => {
+  const card = readSubmittedRequestById(await asked("web_0123456789abcdef"));
+  if (card === undefined) {
+    throw new Error("The card is not stored.");
+  }
+  const answer = {
+    at: card.at,
+    id: card.id,
+    kind: "answered" as const,
+    options: ["skip"],
+    schemaVersion: 3 as const,
+    via: "connector" as const,
+  };
+  expect(undoOf({ ...card, answer, state: "answered" })).toBeNull();
+  expect(
+    undoOf({ ...card, answer, needs: undefined, state: "answered" })
+  ).toEqual({ line: null });
+});
+
 test("only a worker asks one, 30 minutes at most, and its taps go to the site it names alone", async () => {
   const id = await started();
   await wordsOf({ id, kind: "captcha" });
   await expect(asked(id, { assignment: "" })).rejects.toThrow("a worker's");
   await expect(asked(id, { minutes: 40 })).rejects.toThrow("30 minutes ahead");
+  await expect(
+    asked(id, { others: [{ kind: "link", url: "https://example.com/" }] })
+  ).rejects.toThrow("only one");
   const ref = await asked(id, { site: "bank.example" });
   await expect(lookAt(ref)).rejects.toThrow("another site");
   await expect(solvePageCaptcha({ cardVersion: "older", ref })).rejects.toThrow(

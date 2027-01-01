@@ -82,5 +82,10 @@ class CardWordsTest {
         assertEquals(emptyList<NeedPart>(), card.needParts)
         assertNull(card.filledPick)
         assertFalse(card.takesSomethingElse)
+        // Its notification and the watch: Skip alone, never Later or a Reply, for a page that waits only minutes.
+        assertEquals(listOf("option:skip"), CardNotification.actions(card).map { it.id })
+        assertNull(CardNotification.onlyInLife(card))
+        assertNull(CardNotification.answer(CardNotification.LATER, null, card))
+        assertNull(CardNotification.answer(CardNotification.REPLY, "ok", card))
     }
 }

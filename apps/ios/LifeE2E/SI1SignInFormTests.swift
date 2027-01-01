@@ -81,6 +81,7 @@ import XCTest
         keep("a public page's CAPTCHA")
         captcha.tap()
         appears(text("CAPTCHA solved"), "the card, settled")
+        vanishes(app.buttons["Skip this site"], "nothing left to skip")
         keep("solved")
         let looks = calls().filter { $0["signIn"] as? String == "/sign-in/captcha" }
         XCTAssertEqual(looks.filter { ($0["fields"] as? [String])?.contains("press") == true }.count, 1)

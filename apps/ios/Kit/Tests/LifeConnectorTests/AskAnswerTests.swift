@@ -304,10 +304,15 @@ private func signInCard() throws -> RequestForOwner {
 @Test func aCaptchaCardOffersToSolveItOrLeaveTheSite() throws {
     let card = try decoded(
         RequestForOwner.self,
-        #"{"ref":"dec_00000000ca9c","at":"2026-11-18T10:00:00.000Z","asker":"planner","kind":"agent question","group":"agent question","title":"example.com is showing a CAPTCHA","question":"Solve it?","recommended":"skip","cardVersion":"v1","isWaitingOnOwner":true,"options":[{"id":"skip","label":"Skip this site"}],"needs":[{"kind":"captcha","browser":"web_0123456789abcdef","site":"example.com","line":"CAPTCHA on example.com"}]}"#
+        #"{"ref":"dec_00000000ca9c","at":"2026-11-18T10:00:00.000Z","asker":"planner","kind":"agent question","group":"agent question","title":"example.com is showing a CAPTCHA","question":"Solve it?","recommended":"skip","cardVersion":"v1","isWaitingOnOwner":true,"clips":[],"likelyPeople":[],"links":[],"options":[{"id":"skip","label":"Skip this site"}],"needs":[{"kind":"captcha","browser":"web_0123456789abcdef","site":"example.com","line":"CAPTCHA on example.com"}]}"#
     )
     #expect(card.captchaSite == "example.com")
     #expect(card.needParts.isEmpty)
     #expect(card.filledPick == nil)
     #expect(!card.takesSomethingElse)
+    // Its notification and the Watch: Skip alone, never Later or a Reply, for a page that waits only minutes.
+    #expect(OwnerRequestNotification.actions(card).map(\.identifier) == ["option:skip"])
+    #expect(OwnerRequestNotification.onlyInLife(card) == nil)
+    #expect(OwnerRequestNotification.answer(OwnerRequestNotification.later, typed: nil, to: card) == nil)
+    #expect(OwnerRequestNotification.answer(OwnerRequestNotification.reply, typed: "ok", to: card) == nil)
 }
