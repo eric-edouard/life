@@ -88,6 +88,34 @@ describe("composer fast Parakeet", (): void => {
     });
   });
 
+  // Regression case composer-language-heard-and-dropped (1 Jan 2027): Parakeet wrote Greek and Dutch, and the answer was empty.
+  it.each([
+    ["el", "Καλημέρα", "Καλημέρα"],
+    ["nl", "Goedemorgen", "Goedemorgen"],
+    ["hi", "subh", ""],
+  ])(
+    "keeps %s words only when Parakeet writes that language",
+    async (language, said, text) => {
+      await withServers(async (env, mai, speech): Promise<void> => {
+        setSwitches(env.db, { transcriber: "local" });
+        speech.heard = {
+          durationSeconds: SHORT_SECONDS,
+          models: {},
+          turns: [spokenTurn(0, SHORT_SECONDS, language)],
+          words: [spokenWord(0, said)],
+        };
+        const app = createApp(speechServices(mai, speech, env.db));
+        const final = await postDictation(
+          app,
+          "/dictation/composer",
+          pendantOgg(SHORT_SECONDS)
+        );
+        expect(await final.json()).toStrictEqual({ text });
+        expect(mai.calls).toHaveLength(0);
+      });
+    }
+  );
+
   it("skips cache and language gate on preview", async (): Promise<void> => {
     await withServers(async (env, mai, speech): Promise<void> => {
       setSwitches(env.db, { transcriber: "local" });

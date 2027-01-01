@@ -26,7 +26,8 @@ POST /dictate       body: one composer dictation's audio, as above. Header X-Ide
                   models: {name: "id@revision"}}
                   Runs directly on the HTTP handler thread with full priority over background /transcribe and
                   /embed-ranges work: previews run Parakeet Ultra alone; finals add for each phrase VoxLingua107's top
-                  code, its probabilities by code and whether Parakeet wrote words for it (no Nemotron diarization). Of a resumable recording only the
+                  code, its probabilities by code and whether Parakeet wrote words for it (no Nemotron diarization), and
+                  resumable previews the same for their last 4 s. Of a resumable recording only the
                   words settled so far and a digest of their audio wait in memory, about a minute at most, never audio.
 POST /warm          no body. Header X-Identity-Secret. Loads every model /transcribe and /embed-ranges use that an idle
               stretch unloaded, on the handler thread, and hears nothing. -> {ok: true} once they are loaded
@@ -201,6 +202,7 @@ SETTLE_LEAST_SECONDS = 8.0
 # How far a word's time may move between two hearings of it.
 WORD_DRIFT_SECONDS = 0.3
 SETTLE_CONTEXT_SECONDS = 2.0
+PREVIEW_JUDGED_SECONDS = 4.0
 # How long an unfinished dictation's settled words wait for its next request.
 SETTLED_KEPT_SECONDS = 60.0
 # Composer dictation used within this long keeps its models loaded, unless memory is short (`short_of_memory`): a reload
@@ -1014,7 +1016,8 @@ def judged_phrases(models: Models, samples, words: list[dict], start: int, end: 
 def dictate(
     models: Models, samples, *, preview: bool = False, resumable: bool = False, gone=lambda: False
 ) -> dict | None:
-    """Fast composer dictation: Parakeet Ultra directly under full priority, plus the languages spoken on finals.
+    """Fast composer dictation: Parakeet Ultra directly under full priority, plus the languages spoken: all of them on
+    finals, the newest seconds' on the composer's own previews.
     Only what follows the words already settled for this same recording is heard."""
     global settled
     with interactive_gate(dictation=True):
@@ -1054,14 +1057,17 @@ def dictate(
                 elif before.samples:
                     settled = before._replace(at=time.monotonic())
         phrases = []
-        if not preview:
+        if resumable or not preview:
             if gone():
                 return None
-            phrases = [*before.phrases, *judged_phrases(models, samples, words, before.judged, len(samples))]
+            # A composer's preview judges only its newest seconds: enough to hold back another alphabet's sound-alikes.
+            since = max(before.judged, len(samples) - int(PREVIEW_JUDGED_SECONDS * SAMPLE_RATE)) if preview else before.judged
+            heard_before = () if preview else before.phrases
+            phrases = [*heard_before, *judged_phrases(models, samples, words, since, len(samples))]
         return {
             "durationSeconds": duration,
             "phrases": phrases,
-            "models": {name: provenance(name) for name in (("parakeet",) if preview else DICTATION_MODELS)},
+            "models": {name: provenance(name) for name in (DICTATION_MODELS if resumable or not preview else ("parakeet",))},
             "words": words,
         }
 
