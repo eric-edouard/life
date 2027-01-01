@@ -37,11 +37,12 @@ extension SettingsArea {
 /// The door from an area's page to its named place.
 struct NamedPlaceRow: View {
     let area: SettingsArea
+    var detail: String?
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
         SettingsRowButton(
-            title: area.placeTitle, detail: area.placeWords, id: AID.settingsMore(area.rawValue),
+            title: area.placeTitle, detail: detail ?? area.placeWords, id: AID.settingsMore(area.rawValue),
             zooming: { door.openSettings(.more(area), zoom: .from($0)) }
         )
     }
