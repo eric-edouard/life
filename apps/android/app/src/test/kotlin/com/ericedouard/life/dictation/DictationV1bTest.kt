@@ -13,7 +13,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -241,6 +243,47 @@ class DictationV1bTest {
             } finally {
                 scope.cancel()
             }
+        }
+    }
+
+    /** Settings and the chat list have no field of their own: the thread's words still land and his Send still goes. */
+    @Test fun aThreadDictationStoppedOnAPageWithNoFieldLandsAtOnce() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            var isAway = false
+            val landed = mutableListOf<Pair<String, Boolean>>()
+            val engine = Dictation(
+                scope = scope,
+                begin = { DictationRun(level = { 0f }, audioSoFar = { byteArrayOf(1) }, finish = { byteArrayOf(1, 2, 3) }) },
+                transcribe = { Dictation.Written("to Life") },
+                isPermissionRefused = { false },
+                listenAhead = { " to Li " },
+                sampleEveryMs = Long.MAX_VALUE,
+                aheadEveryMs = 5,
+            )
+            val host = DictationHost(
+                engine, scope,
+                landAside = { run, words ->
+                    if (run.claimLanded(words)) landed += words.words to run.shouldSend(words, Dictation.Target.Composer)
+                },
+                isAwayFromThread = { isAway }, newPage = { error("no page has a field") },
+            )
+            engine.configure(Dictation.Target.Composer, suspending = false)
+            engine.recoveryTarget = "thread"
+            engine.liveDestination = { "thread" }
+            host.thread.start()
+            withTimeout(5_000) { engine.state.first { it.heardSoFar == "to Li" } }
+            engine.pause()
+            assertEquals("left to its own field", emptyList<Any>(), landed)
+            assertTrue(engine.claimLanded(checkNotNull(engine.state.value.landed)))
+
+            engine.start()
+            assertEquals("the next one starts over", null, engine.state.value.heardSoFar)
+            isAway = true
+            engine.send()
+            assertEquals(listOf("to Life" to true), landed)
+        } finally {
+            scope.cancel()
         }
     }
 

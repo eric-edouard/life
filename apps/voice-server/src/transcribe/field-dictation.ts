@@ -16,7 +16,7 @@ import type { TranscriptionConfig } from "./config";
 import { effectiveTranscriber } from "./config";
 import { hearFirst, hearRouted, textFrom } from "./hear-routed";
 import type { JobWorker } from "./jobs";
-import { isLocalPhrase, phrasesField } from "./route-turns";
+import { isLocalPhrase, isWrittenPhrase, phrasesField } from "./route-turns";
 import {
   isLocalSpeechService,
   transcribeComposer,
@@ -309,9 +309,10 @@ export const composerDictation = ({
             };
       }
       const { phrases, words } = result.answer;
-      // One stretch in another language is enough for the turn by turn hearing, where MAI hears it.
+      // One stretch in another language is enough for a final's turn by turn hearing, where MAI hears it.
       if (
         routedFinal &&
+        !isPreview &&
         !phrases.every(isLocalPhrase) &&
         effectiveTranscriber(config) === "hybrid"
       ) {
@@ -320,7 +321,7 @@ export const composerDictation = ({
           phrases,
         });
       }
-      const isSupported = phrases.length === 0 || phrases.some(isLocalPhrase);
+      const isSupported = phrases.length === 0 || phrases.some(isWrittenPhrase);
       record(db, "dictation.heard", {
         ...options?.received,
         ...(isPreview ? {} : phrasesField(phrases)),
@@ -338,7 +339,7 @@ export const composerDictation = ({
               .trim()
           : "",
         ...(isPreview ? { words } : {}),
-        ...(!isPreview && isSupported && !phrases.every(isLocalPhrase)
+        ...(!isPreview && isSupported && !phrases.every(isWrittenPhrase)
           ? { unsure: true as const }
           : {}),
       };

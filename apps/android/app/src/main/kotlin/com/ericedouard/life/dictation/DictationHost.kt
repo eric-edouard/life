@@ -25,6 +25,8 @@ class DictationHost(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val newPage: (() -> Dictation)? = null,
     private val landAside: (Dictation, Dictation.Landed) -> Unit = { _, _ -> },
+    /** The thread's own field is not before him, whether or not what is has one. */
+    private val isAwayFromThread: () -> Boolean = { false },
     private val resetUpload: suspend () -> Unit = {},
 ) {
     private data class Entry(
@@ -36,6 +38,9 @@ class DictationHost(
     /** The engine of the field he is in. */
     var dictation: Dictation by mutableStateOf(main)
         private set
+
+    /** The thread's, wherever he is. */
+    val thread: Dictation get() = main
 
     private var page: Dictation? = null
     init { if (newPage != null) landsAside(main) }
@@ -90,7 +95,9 @@ class DictationHost(
 
     private fun landsAside(engine: Dictation) {
         scope.launch {
-            engine.state.collect { now -> if (engine !== dictation) now.landed?.let { landAside(engine, it) } }
+            engine.state.collect { now ->
+                if (engine !== dictation || engine === main && isAwayFromThread()) now.landed?.let { landAside(engine, it) }
+            }
         }
     }
 

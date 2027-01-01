@@ -39,7 +39,7 @@ const COMPOSER_DESCRIPTION =
   "heard on from the last preview, unless `voice.transcriber` and `LIFE_CLOUD_SPEECH_SCOPE` both say `hybrid` and a " +
   "stretch is in a language Parakeet doesn't have (MAI through OpenRouter on Azure, zero data retention requested and " +
   "data collection denied, hears only identified nonlocal turns of at least one second), or both say `mai` (MAI hears " +
-  "it whole). `unsure`: Parakeet kept a stretch in a language it doesn't have, so some words may be wrong. 503 when " +
+  "it whole). `unsure`: Parakeet kept a stretch in a language it can't write, so some words may be wrong; all of it in one, and there are no words. 503 when " +
   "nothing was billed, 502 when MAI failed or left a turn without words. No audio or words are kept past the retry. " +
   "Device token only. A request may carry only what is new: with `X-Recording` (an id for one recording), " +
   "`X-Kept` (how many of its first bytes this computer holds) and `X-Sha256` (of the whole recording so far), " +

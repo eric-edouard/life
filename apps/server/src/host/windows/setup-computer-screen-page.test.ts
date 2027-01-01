@@ -223,9 +223,13 @@ test.skipIf(!browser)(
       settings: { screen: { remembersWords: false } },
     });
     await title(page, PHONE);
-    await skip(page).click();
-    await left(page);
-    expect(pc.ran).toEqual(["settings set host.screenOnPhone false --setup"]);
+    // The declined use is not behind it either.
+    await page.locator("#back").click();
+    await title(page, PHONE);
+    expect(
+      await page.locator("h2.reach-title", { hasText: FIND }).isVisible()
+    ).toBe(false);
+    expect(pc.ran).toEqual([]);
   },
   30_000
 );

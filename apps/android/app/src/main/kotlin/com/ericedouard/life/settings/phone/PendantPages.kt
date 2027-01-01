@@ -49,13 +49,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.pendant.LIGHT_GUIDE_TITLE
-import com.ericedouard.life.pendant.LightGuidePage
 import com.ericedouard.life.pendant.PendantKind
+import com.ericedouard.life.pendant.PendantLights
 import com.ericedouard.life.pendant.PendantState
 import com.ericedouard.life.pendant.ReplacePendantPage
 import com.ericedouard.life.pendant.ReportedPendant
 import com.ericedouard.life.pendant.pendantPlace
 import com.ericedouard.life.pendant.pendantState
+import com.ericedouard.life.shell.Page
+import com.ericedouard.life.shell.PageFrame
+import com.ericedouard.life.shell.ScrollingColumn
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
@@ -169,6 +172,17 @@ internal fun PendantSettingsRows(app: App, view: SettingsView, forget: () -> Uni
         if (place == ReportedPendant.Place.Here) {
             SettingsRow("Replace this pendant") { app.pages.open(ReplacePendantPage) }
             SettingsRow("Forget this pendant", open = forget)
+        }
+    }
+}
+
+/** The pendant's lights, on a page of their own. */
+private data object LightGuidePage : Page {
+    @Composable override fun Content(app: App) {
+        val chosen by app.store.pendant.chosen.collectAsStateWithLifecycle()
+        PageFrame(app, LIGHT_GUIDE_TITLE) { padding ->
+            // A pendant another phone holds: this one doesn't know its model.
+            ScrollingColumn(padding) { PendantLights(if (chosen != null) app.store.pendant.kind else null) }
         }
     }
 }

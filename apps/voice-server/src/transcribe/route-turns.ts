@@ -91,21 +91,36 @@ export function routeIn(
 // VoxLingua107 often gives a short phrase of a local language to a neighbor of it (Occitan, Yiddish), but then leaves
 // the local ones a share: on public clips this keeps a third to over half of those here, and sends 99.7% of the others'.
 const LEAST_LOCAL_SHARE = 0.05;
-const shareOf = (phrase: Phrase) =>
+const shareOf = (phrase: Phrase, languages: Pick<ReadonlySet<string>, "has">) =>
   Object.entries(phrase.scores).reduce(
-    (sum, [language, score]) => (OURS.has(language) ? sum + score : sum),
+    (sum, [language, score]) => (languages.has(language) ? sum + score : sum),
     0
   );
+const isPhraseIn = (
+  languages: Pick<ReadonlySet<string>, "has">,
+  phrase: Phrase
+) =>
+  languages.has(phrase.language) ||
+  (phrase.worded && shareOf(phrase, languages) >= LEAST_LOCAL_SHARE);
 /** Whether a dictated phrase is in a local language, or may be and has its words. */
-export const isLocalPhrase = (phrase: Phrase) =>
-  OURS.has(phrase.language) ||
-  (phrase.worded && shareOf(phrase) >= LEAST_LOCAL_SHARE);
+export const isLocalPhrase = (phrase: Phrase) => isPhraseIn(OURS, phrase);
+
+// Every language Parakeet writes in its own letters, more than Life sets a computer up for. Made-up dictations (1 Jan
+// 2027) kept 96 to 100% of their letters in 20 of them and 88% in Greek; et, lt, lv and mt are the model's word alone.
+// Any other (Thai, Hindi, Japanese, Arabic, Turkish) it writes as Latin sound-alikes.
+const WRITTEN = new Set(
+  "bg cs da de el en es et fi fr hr hu it lt lv mt nl pl pt ro ru sk sl sv uk".split(
+    " "
+  )
+);
+/** Whether Parakeet's words for a dictated phrase are real ones. */
+export const isWrittenPhrase = (phrase: Phrase) => isPhraseIn(WRITTEN, phrase);
 /** A dictation's phrases for its event, as in "oc 0.60 local 0.05, th 0.90 local 0.00 no words": never what was said. */
 export const phrasesField = (phrases: Phrase[]) => ({
   phrases: phrases
     .map(
       (phrase) =>
-        `${phrase.language} ${(phrase.scores[phrase.language] ?? 0).toFixed(2)} local ${shareOf(phrase).toFixed(2)}${phrase.worded ? "" : " no words"}`
+        `${phrase.language} ${(phrase.scores[phrase.language] ?? 0).toFixed(2)} local ${shareOf(phrase, OURS).toFixed(2)}${phrase.worded ? "" : " no words"}`
     )
     .join(", "),
 });

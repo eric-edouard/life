@@ -200,20 +200,9 @@ fun DictationStatusBar(
     val haptics = LocalHapticFeedback.current
     val state by dictation.state.collectAsState()
     val brand = Brand.current
-    var startedAt by remember(state.phase == Dictation.Phase.Listening) { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-    var elapsedSec by remember(state.phase == Dictation.Phase.Listening) { mutableLongStateOf(0L) }
 
     LaunchedEffect(state.problem) {
         if (state.problem != null) haptics.performHapticFeedback(HapticFeedbackType.Reject)
-    }
-
-    LaunchedEffect(state.phase) {
-        if (state.phase != Dictation.Phase.Listening) return@LaunchedEffect
-        startedAt = SystemClock.elapsedRealtime()
-        while (true) {
-            elapsedSec = (SystemClock.elapsedRealtime() - startedAt) / 1000L
-            delay(500L)
-        }
     }
 
     when {
@@ -223,19 +212,8 @@ fun DictationStatusBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(Modifier.weight(1f), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
-                    val bars = state.levels.takeLast(16).ifEmpty { List(8) { 0.08 } }
-                    for (level in bars) {
-                        Box(
-                            Modifier
-                                .width(3.dp)
-                                .height((4 + level * 18).dp)
-                                .clip(CircleShape)
-                                .background(brand.ink),
-                        )
-                    }
-                }
-                BasicText("%d:%02d".format(elapsedSec / 60, elapsedSec % 60), style = small(brand.muted))
+                DictationLevels(state.levels, 16, Modifier.weight(1f))
+                BasicText(dictationClock(dictation), style = small(brand.muted))
                 Pill("Cancel", primary = false) { dictation.cancel() }
             }
         }
@@ -275,6 +253,31 @@ fun DictationStatusBar(
             }
         }
     }
+}
+
+/** His voice's last [count] levels. */
+@Composable
+internal fun DictationLevels(levels: List<Double>, count: Int, modifier: Modifier = Modifier) {
+    val ink = Brand.current.ink
+    Row(modifier, Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
+        for (level in levels.takeLast(count).ifEmpty { List(8) { 0.08 } }) {
+            Box(Modifier.width(3.dp).height((4 + level * 18).dp).clip(CircleShape).background(ink))
+        }
+    }
+}
+
+/** How long he has spoken, wherever he sees it from. */
+@Composable
+internal fun dictationClock(dictation: Dictation): String {
+    val started = dictation.runStartedMs
+    var seconds by remember(started) { mutableLongStateOf((dictation.currentTimeMs() - started) / 1000L) }
+    LaunchedEffect(started) {
+        while (true) {
+            seconds = (dictation.currentTimeMs() - started) / 1000L
+            delay(500L)
+        }
+    }
+    return "%d:%02d".format(seconds / 60, seconds % 60)
 }
 
 /** Accessibility label and disabled state for [DictationMicKey]: disabled while writing so TalkBack announces it. */
@@ -353,9 +356,9 @@ internal fun consumeDictationLanded(
     expectedTarget: String? = null,
     onInserted: (TextRange) -> Unit = {},
     onAutoSend: () -> Unit = {},
-) {
-    if (expectedTarget != null && (landed.recoveryTarget ?: dictation.recoveryTarget) != expectedTarget) return
-    if (!dictation.claimLanded(landed)) return
+): Boolean {
+    if (expectedTarget != null && (landed.recoveryTarget ?: dictation.recoveryTarget) != expectedTarget) return false
+    if (!dictation.claimLanded(landed)) return false
     val current = draft.text.toString()
     val sel = draft.selection
     val caret = DictatedText.Caret(current, sel.start, sel.end)
@@ -369,6 +372,7 @@ internal fun consumeDictationLanded(
     }
     dictation.confirmLanded(landed.recoveryId)
     if (sends) onAutoSend()
+    return true
 }
 
 /**

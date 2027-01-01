@@ -190,11 +190,13 @@ test("the views holding the thread layer only its fixed frame", () => {
       .map((line) => `${file}: ${line.trim()}`)
   );
   // The compact tabs (drawn once, in each tab's kept room), the toasts (the owner's exception, 17 Dec 2026),
+  // the bar of a dictation for Life, drawn only while he is away from the thread (the owner, 1 Jan 2027),
   // and the ask field (on each pushed page, then on the thread).
   // ConnectionToast wraps the tabs to post its toast and draws none of its own.
   expect(layered).toEqual([
     "Root/RootView.swift: .overlay(alignment: .bottom) { CompactTabs() }",
     "Root/RootView.swift: .overlay(alignment: .top) { ToastHost(setupLine: visibleSetupLine) }",
+    "Root/RootView.swift: .overlay(alignment: .bottom) { DictationBar(dictations: dictations, isAway: isAwayFromLife) { toThread() } }",
     "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }",
     // The Mac's: the count on a sidebar tab.
     "Root/Mac/MacShell.swift: .overlay(alignment: .topTrailing) {",

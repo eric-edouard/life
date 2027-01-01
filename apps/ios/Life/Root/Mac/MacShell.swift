@@ -42,6 +42,7 @@ private struct DesktopPage<BottomBar: View>: View {
             .id(page.id)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Palette.bg)
+            .dictationBarOverFoot()
             .modifier(
                 BarWithTranslationReview { review in
                     if page.tab == .life, door.isLifeRootCovered, page.what.isFieldPage {

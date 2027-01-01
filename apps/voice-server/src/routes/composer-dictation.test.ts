@@ -88,13 +88,41 @@ describe("composer fast Parakeet", (): void => {
     });
   });
 
-  it("skips cache and language gate on preview", async (): Promise<void> => {
+  // Regression case composer-language-heard-and-dropped (1 Jan 2027): Parakeet wrote Greek and Dutch, and the answer was empty.
+  it.each([
+    ["el", "Καλημέρα", "Καλημέρα"],
+    ["nl", "Goedemorgen", "Goedemorgen"],
+    ["hi", "subh", ""],
+  ] as const)(
+    "keeps %s words only when Parakeet writes that language",
+    async (language, said, text) => {
+      await withServers(async (env, mai, speech): Promise<void> => {
+        setSwitches(env.db, { transcriber: "local" });
+        speech.heard = {
+          durationSeconds: SHORT_SECONDS,
+          models: {},
+          turns: [spokenTurn(0, SHORT_SECONDS, language)],
+          words: [spokenWord(0, said)],
+        };
+        const app = createApp(speechServices(mai, speech, env.db));
+        const final = await postDictation(
+          app,
+          "/dictation/composer",
+          pendantOgg(SHORT_SECONDS)
+        );
+        expect(await final.json()).toStrictEqual({ text });
+        expect(mai.calls).toHaveLength(0);
+      });
+    }
+  );
+
+  it("never caches a preview, and holds back words Parakeet cannot write", async (): Promise<void> => {
     await withServers(async (env, mai, speech): Promise<void> => {
       setSwitches(env.db, { transcriber: "local" });
       speech.heard = {
         durationSeconds: SHORT_SECONDS,
         models: {},
-        turns: [spokenTurn(0, SHORT_SECONDS, "th")],
+        turns: [spokenTurn(0, SHORT_SECONDS, "pl")],
         words: [spokenWord(0, "Live"), spokenWord(1, "preview")],
       };
       const app = createApp(speechServices(mai, speech, env.db));
@@ -105,6 +133,14 @@ describe("composer fast Parakeet", (): void => {
       expect(await second.json()).toStrictEqual({ text: "Live preview" });
       expect(speech.dictates).toBe(2);
       expect(speech.previews).toStrictEqual([true, true]);
+      speech.phrases = [spokenPhrase("th")];
+      const foreign = await postDictation(
+        app,
+        "/dictation/composer",
+        ogg,
+        true
+      );
+      expect(await foreign.json()).toStrictEqual({ text: "" });
     });
   });
 });
