@@ -88,14 +88,14 @@ import Wire
 
         #expect(setup.step == .sources)
         // Sources and messaging share one progress dot.
-        #expect(setup.progressSteps == [.computer, .sources, .far, .backup, .pair])
+        #expect(setup.progressSteps == [.computer, .computerScreen, .sources, .far, .backup, .pair])
         #expect(setup.sourcesAnswer == "Continue")
 
         // Continue with no local sources still reaches chats (messaging).
         await setup.connectOrAdvance()
         #expect(setup.step == .messaging)
         #expect(replay.defaults.string(forKey: Setup.keptStep) == "messaging")
-        #expect(setup.progressSteps == [.computer, .sources, .far, .backup, .pair])
+        #expect(setup.progressSteps == [.computer, .computerScreen, .sources, .far, .backup, .pair])
 
         // Going back to sources and tapping Set up later bypasses Messaging and History straight to Backup.
         setup.back()

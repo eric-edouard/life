@@ -74,11 +74,11 @@ test("setup-page-parity: the catalog's pages are exactly Swift's SetupStep cases
   }
   expect(new Set(ALL_SETUP_PAGES).size).toBe(ALL_SETUP_PAGES.length);
   // A page added here that needs Life started must be one Windows' saved place accepts.
-  for (const page of firstRun.slice(firstRun.indexOf("ai") + 1)) {
-    if (!MAC_ONLY.has(page)) {
-      expect(isSetupCursor(page)).toBe(true);
-    }
-  }
+  expect(
+    firstRun
+      .slice(firstRun.indexOf("ai") + 1)
+      .filter((page) => !MAC_ONLY.has(page) && !isSetupCursor(page))
+  ).toEqual([]);
   for (const page of [
     "computer_screen",
     "sources",
