@@ -1,4 +1,4 @@
-# His own message takes a draft's place, and nothing moves [IN PROGRESS]
+# His own message takes a draft's place, and nothing moves [DONE]
 
 Created: 2027-01-01
 Branch: t3/own-message-no-shift
@@ -82,3 +82,4 @@ Not changed: what is sent, withdrawn, stored, or read; the words of the settled 
   few, so every message that landed took one off the top and the chat hopped by its height (38 pt). It is held again as
   older messages come in.
 - After, same flow: 0 pt for everything on screen in the long chat, from his tap to past his message landing (6.2 s).
+- Landed 1 Jan as #6914 (583ca3cdec). All 6 flows pass, 3 of them on every drawn frame; the film of the card was looked through. MS21, MS11, MS22, DS1 and RP1 pass.
