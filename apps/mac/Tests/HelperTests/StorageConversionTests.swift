@@ -387,15 +387,25 @@ internal struct StorageConversionTests {
         #expect(access(mac.original.path, F_OK) != 0)
     }
 
-    @Test("conversion-in-use: Spotlight reading a file doesn't count, any other program does")
+    @Test("conversion-in-use: only Spotlight reading a file, or a program that ended, doesn't count")
     func inUse() {
-        let folder = URL(filePath: "/tmp/made-up/Life")
-        let open = Data("p7\nn/tmp/made-up/Life/a\np8\nn/tmp/made-up/Life Storage/b\n".utf8)
-        #expect(LifeProcesses.isInUse(folder, lsof: open, by: 1))
-        #expect(LifeProcesses.isInUse(folder, lsof: open, by: 1) { $0 == 8 })
-        #expect(!LifeProcesses.isInUse(folder, lsof: open, by: 1) { $0 == 7 })
-        #expect(!LifeProcesses.isInUse(folder, lsof: open, by: 7))
-        #expect(LifeProcesses.isInUse(folder, lsof: Data(), by: 1) { _ in true })
+        let spotlight =
+            "/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mdworker_shared"
+        let ruby = "/System/Library/Frameworks/Ruby.framework/Versions/2.6/usr/bin/ruby"
+        func isInUse(_ access: String, _ program: String?, isGone: Bool = false, own: Int32 = 1) -> Bool {
+            let open = "p7\nf3\na\(access)\nn/tmp/made-up/Life/a\nf4\nar\nn/tmp/made-up/Life Storage/b\n"
+            return LifeProcesses.isInUse(
+                URL(filePath: "/tmp/made-up/Life"), lsof: Data(open.utf8), by: own, path: { _ in program },
+                isGone: { _ in isGone })
+        }
+        #expect(!isInUse("r", spotlight))
+        for access in ["w", "u", " "] { #expect(isInUse(access, spotlight)) }
+        for program in [ruby, nil] {
+            for access in ["r", "w"] { #expect(isInUse(access, program)) }
+        }
+        #expect(!isInUse("w", ruby, isGone: true))
+        #expect(!isInUse("w", ruby, own: 7))
+        #expect(LifeProcesses.isInUse(URL(filePath: "/tmp/made-up/Life"), lsof: Data(), by: 1))
     }
 
     @Test("conversion-refused: without room, approval or a quiet folder, nothing changed and Life runs as before")
