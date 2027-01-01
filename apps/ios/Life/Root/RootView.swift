@@ -556,9 +556,8 @@ struct RootView: View {
         }
     }
 
-    /// An address tapped in a chat: at once in the one maps app here, else he picks.
     /// Past the motion of what comes over a request.
-    private static let lookedAway = Duration.milliseconds(600)
+    static let lookedAway = Duration.milliseconds(600)
     /// A draft his own message replaced keeps its place while he looks, then settles out of sight.
     private func noteLooking() async {
         let isLooking = door.isRequestInFront && scenePhase != .background
@@ -568,6 +567,7 @@ struct RootView: View {
         cards.isLookedAt = isLooking
     }
 
+    /// An address tapped in a chat: at once in the one maps app here, else he picks.
     private func openInMaps(_ address: String) {
         let apps = mapsApps
         if apps.count == 1, let only = apps.first { openInMaps(only, address) } else { addressToOpen = address }

@@ -310,7 +310,9 @@ struct ChatPage: View {
         }
         .task(id: isTopLayer && scenePhase != .background) {
             guard !isTopLayer || scenePhase == .background else { return }
-            do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
+            if scenePhase != .background {
+                do { try await Task.sleep(for: RootView.lookedAway) } catch { return }
+            }
             sends.endDraftRoom()
         }
         .onScrollPhaseChange { _, phase in
