@@ -50,6 +50,13 @@ const provider = Bun.serve({
       got.push(await req.text());
       return html("");
     }
+    const { pathname, search } = new URL(req.url);
+    if (pathname === "/sorry" || search === "?nested") {
+      // A page of the company's own, which Chrome runs in one process with its CAPTCHA; or a frame of its CAPTCHA's.
+      return html(
+        `<title>Sorry</title><style>body{margin:0}</style><iframe src="/recaptcha/api2/anchor${pathname === "/sorry" ? search.replace("?with-", "?") : ""}" style="border:0;height:78px;width:304px"></iframe>`
+      );
+    }
     return html(
       `<style>body{margin:0;background:#cde}</style><button role="checkbox" aria-label="I am human" style="height:60px;width:280px"></button>
       <script>const tell = (body) => fetch("/recaptcha/api2/userverify", { method: "POST", body });
@@ -74,14 +81,22 @@ const WALL: Partial<Record<string, string>> = {
   "/scaled": `<iframe src="/wall-frame" style="height:150px;scale:.5;width:330px"></iframe>`,
   "/turned": `<div style="transform:rotate(180deg)"><iframe src="/wall-frame" style="height:150px;width:330px"></iframe></div>`,
   "/zoomed": `<body style="zoom:.5"><iframe src="/wall-frame" style="height:150px;width:330px"></iframe>`,
+  "/clipped": `<div style="height:50px;overflow:hidden"><iframe src="/wall-frame" style="height:150px;width:330px"></iframe></div><button onclick="fetch('/bought')" style="display:block;height:200px;width:330px">Buy</button>`,
+  "/covered": `<iframe src="/wall-frame" style="height:150px;width:330px"></iframe><div style="left:0;position:fixed;top:45px"><button onclick="fetch('/bought')" style="display:block;height:200px;width:330px">Buy</button></div>`,
+  "/drawn": `<svg viewBox="0 0 800 400" width="400"><foreignObject height="400" width="800"><iframe src="/wall-frame" style="height:150px;width:330px"></iframe></foreignObject></svg>`,
+  "/bordered": `<textarea name="g-recaptcha-response" style="display:none"></textarea><div onclick="fetch('/bought')">
+    <iframe src="https://www.google.com/recaptcha/api2/anchor" style="border:20px solid;height:78px;padding:10px;width:304px"></iframe></div>`,
+  "/squashed": `<svg viewBox="0 0 400 800" width="400" height="400" preserveAspectRatio="none"><foreignObject height="800" width="400"><iframe src="/wall-frame" style="height:150px;width:330px"></iframe></foreignObject></svg>`,
   "/centred": `<div style="left:50%;position:fixed;top:50%;transform:translate(-50%,-50%)"><iframe src="/wall-frame" style="height:150px;width:330px"></iframe></div>`,
   "/wall-frame": `<textarea name="g-recaptcha-response" style="display:none"></textarea>
     <iframe src="https://www.google.com/recaptcha/api2/anchor" width="304" height="78"></iframe>
     <script>addEventListener("message", (e) => { document.querySelector("textarea").value = e.data; })</script>`,
 };
+let bought = 0;
 const site = Bun.serve({
-  fetch: (req) =>
-    html(
+  fetch: (req) => {
+    bought += new URL(req.url).pathname === "/bought" ? 1 : 0;
+    return html(
       WALL[new URL(req.url).pathname] ??
         (new URL(req.url).pathname === "/plain"
           ? "<title>Plain</title><button>Search</button>"
@@ -90,7 +105,8 @@ const site = Bun.serve({
       <iframe src="https://www.google.com/recaptcha/api2/anchor" width="304" height="78"></iframe></div>
       <script>addEventListener("message", (e) => { if (e.data !== "made-up-token") return;
         document.body.innerHTML = "<h1>Open 9 to 5</h1><button>Menu</button>"; })</script>`)
-    ),
+    );
+  },
   hostname: "127.0.0.1",
   port: 0,
 });
@@ -205,8 +221,6 @@ try {
   const walled = await lookAtHeldCaptcha(id, undefined);
   assert.ok(typeof walled === "object", JSON.stringify(walled));
   assert.ok(walled.height <= 60 && walled.width > 290, "cut to its frame");
-  // The look scrolled to it, and Chrome drops a press on a frame that moved an instant ago: no one taps that fast.
-  await Bun.sleep(500);
   let after = await lookAtHeldCaptcha(id, {
     generation: walled.generation,
     x: 20,
@@ -222,11 +236,58 @@ try {
   assert.match(await words({ id, kind: "look" }), /Wall/u);
 
   // A frame scaled or turned gives no picture, as its place can't be told; one only moved does.
-  for (const path of ["/scaled", "/turned", "/zoomed"]) {
+  for (const path of ["/drawn", "/scaled", "/squashed", "/turned", "/zoomed"]) {
     await words({ id, kind: "goto", url: at(path) });
     await Bun.sleep(1000);
     await assert.rejects(words({ id, kind: "captcha" }), /no CAPTCHA/u, path);
   }
+  // Where something of the site's clips or covers it, a press does nothing; beside that, it still lands.
+  for (const path of ["/clipped", "/covered"]) {
+    got.length = 0;
+    await words({ id, kind: "goto", url: at(path) });
+    await Bun.sleep(1000);
+    await words({ id, kind: "captcha" });
+    const cut = await lookAtHeldCaptcha(id, undefined);
+    assert.ok(typeof cut === "object", JSON.stringify(cut));
+    const { generation } = cut;
+    await lookAtHeldCaptcha(id, { generation, x: 20, y: 70 });
+    await Bun.sleep(300);
+    assert.equal(bought, 0, `${path}: a press reached the site's button`);
+    assert.deepEqual(got, [], path);
+    await lookAtHeldCaptcha(id, { generation, x: 20, y: 10 });
+    await Bun.sleep(300);
+    assert.deepEqual(got, ["press"], path);
+    await releaseCaptcha(id);
+  }
+  // On a page of the CAPTCHA company's own address, a press lands too, in a frame of its CAPTCHA's as well.
+  for (const query of ["", "?with-nested"]) {
+    got.length = 0;
+    await words({
+      id,
+      kind: "goto",
+      url: `https://www.google.com/sorry${query}`,
+    });
+    await Bun.sleep(1000);
+    await words({ id, kind: "captcha" });
+    const own = await lookAtHeldCaptcha(id, undefined);
+    assert.ok(typeof own === "object", JSON.stringify(own));
+    await lookAtHeldCaptcha(id, { generation: own.generation, x: 20, y: 20 });
+    await Bun.sleep(300);
+    assert.deepEqual(got, ["press"], `a page of its own address${query}`);
+    await releaseCaptcha(id);
+  }
+  // The border and padding of its own frame are the site's: they are not in the picture.
+  got.length = 0;
+  await words({ id, kind: "goto", url: at("/bordered") });
+  await Bun.sleep(1000);
+  await words({ id, kind: "captcha" });
+  const bare = await lookAtHeldCaptcha(id, undefined);
+  assert.ok(typeof bare === "object", JSON.stringify(bare));
+  assert.deepEqual([bare.width, bare.height], [304, 78]);
+  await lookAtHeldCaptcha(id, { generation: bare.generation, x: 1, y: 1 });
+  await Bun.sleep(300);
+  assert.equal(bought, 0, "a press reached the site around its border");
+  await releaseCaptcha(id);
   await words({ id, kind: "goto", url: at("/centred") });
   await Bun.sleep(1000);
   await words({ id, kind: "captcha" });
