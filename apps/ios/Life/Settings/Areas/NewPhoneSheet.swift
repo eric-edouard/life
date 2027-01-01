@@ -16,6 +16,8 @@ struct NewPhoneSheet: View {
     @State private var now = Date.now
     @State private var isAsking = false
     @State private var failure: String?
+    /// He left the app, a code still on its way included. State, so the task below reads it as it is then.
+    @State private var hasLeft = false
 
     private struct Watch: Equatable {
         let ends: Date?
@@ -33,7 +35,10 @@ struct NewPhoneSheet: View {
             if state != .code { link = nil }
             if state == .paired { Haptics.play(.success) }
         }
-        .onChange(of: scenePhase) { _, phase in if phase == .background { link = nil } }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { (link, hasLeft) = (nil, true) }
+            if phase == .active { hasLeft = false }
+        }
         .task(id: Watch(ends: ends, isActive: scenePhase == .active)) {
             if scenePhase == .active, ends != nil { await watch() }
         }
@@ -47,7 +52,7 @@ struct NewPhoneSheet: View {
         Task {
             let asked = await life.makeNewPhoneCode()
             now = life.now()
-            if let code = asked.code { (link, ends) = (code.link, code.expiresAt) }
+            if let code = asked.code { (link, ends) = (hasLeft ? nil : code.link, code.expiresAt) }
             (isAsking, failure) = (false, asked.failure)
         }
     }
@@ -71,7 +76,7 @@ private struct NewPhoneLook: View {
     let stage: NewPhoneStage
     let link: String?
     let ends: Date?
-    /// The computer's time, read each second for the bar under the code.
+    /// Read each second for the bar under the code.
     let now: () -> Date
     var isBusy = false
     var failure: String?
