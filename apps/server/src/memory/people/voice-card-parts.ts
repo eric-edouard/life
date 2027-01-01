@@ -11,7 +11,10 @@ import { READ_REPLIES } from "../store/memory-paths";
 import { voiceNames } from "../units/voice-units";
 import type { People } from "./read-people";
 import type { SpokenPart } from "./spoken-conversations";
-import { readSpokenParts, spokenConversationsOf } from "./spoken-conversations";
+import {
+  readSpokenConversations,
+  readSpokenParts,
+} from "./spoken-conversations";
 import { voiceSuggestionOf, withVoiceGuesses } from "./voice-guesses";
 
 /** The talk around a card's recording its read shows, each side. */
@@ -57,7 +60,7 @@ export async function readVoiceCardParts(
   if (wanted.length === 0) {
     return [];
   }
-  const conversations = spokenConversationsOf(
+  const conversations = await readSpokenConversations(
     await withCaughtUpStore(
       (store) => readSpokenTurns(store, voiceNames(people.truth)),
       open

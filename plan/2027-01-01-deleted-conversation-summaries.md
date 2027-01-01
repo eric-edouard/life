@@ -1,4 +1,4 @@
-# A deleted conversation's summary stays hidden when voice is off or rebuilding [REVIEWING]
+# A deleted conversation's summary stays hidden when voice is off or rebuilding [DONE]
 
 Created: 2027-01-01
 Updated: 2027-01-01
@@ -69,9 +69,14 @@ conversation is not built again; another conversation at the same time stays. Ex
 
 - [x] Independent plan review · M1
 - [x] Reader, writer and regression cases · M2
-- [ ] Independent strict review, land on main · M3
+- [x] Independent strict review, land on main · M3
 
 ## Outcome
 
 Both readers and the writer changed as planned. With the chapter kept in place but its conversation no longer frozen, the
 deletion's own rebuild wrote a new undeleted unit for it: the worse half of the second cause, now covered by the same case.
+
+The strict review found two more, both fixed here. The night read a deleted conversation's words again (the voice server keeps
+them, and the deletion names the unit alone), sent them to the model and stored a summary newer than the deletion; the voice
+cards' read did the same. Both now cut their conversations through `readSpokenConversations`. And a chapter's row was looked up
+in the index, which can be a write behind: it is read from the day files (`readDeletedUnitOf`), replacing step 4's `readRawUnitsByIds`.

@@ -28,23 +28,23 @@ import {
   isMadeBeforeDeletionOn,
 } from "../corrections/deletions";
 import { OWNER } from "../identity/read-truth";
-import { readRawUnitsByIds } from "../index/memory-reads";
 import { chunks } from "../runs/run";
 import { CORRECTIONS, READ_REPLIES } from "../store/memory-paths";
 import { dayStart, localDate, time } from "../time/zone-store";
 import { locate } from "../units/quote-check";
 import { listening } from "../units/sources";
-import { voiceUnitId } from "../units/unit-ids";
 import { transcripts } from "../units/unit-words";
-import { clip, isFrozen } from "../units/units";
+import { clip } from "../units/units";
 import { turnKey, turnRefOf, voiceNames } from "../units/voice-units";
+import type { DeletedUnitOf } from "./deleted-voice-units";
+import { readDeletedUnitOf } from "./deleted-voice-units";
 import type { People } from "./read-people";
 import { READS, readRepliesOfRead } from "./read-replies";
 import type { SpokenPart, SpokenTurn } from "./spoken-conversations";
 import {
   isSummarised,
+  readSpokenConversations,
   readSpokenParts,
-  spokenConversationsOf,
 } from "./spoken-conversations";
 
 // The conversation summaries (docs/glossary.md): one per long conversation recorded in person, written by a model
@@ -117,9 +117,6 @@ function heldOf(
     summary: r.summary,
   };
 }
-
-/** The deleted unit a turn is in, if any: its conversation-day, or a chapter (`isFrozen`) of its conversation around it. */
-type DeletedUnitOf = (turn: SpokenTurn) => string | undefined;
 
 const isTurnInvalidated = (
   k: string,
@@ -208,59 +205,6 @@ const talkIdsOf = (turns: readonly SpokenTurn[]): Int32Array => {
   return talkId;
 };
 
-const MINUTE_BUCKET_LEN = 16;
-
-const cachedMapGet = (
-  map: Map<string, string>,
-  key: string,
-  make: () => string
-): string => {
-  const existing = map.get(key);
-  if (existing !== undefined) {
-    return existing;
-  }
-  const next = make();
-  map.set(key, next);
-  return next;
-};
-
-const makeUnitLookup = (): ((t: SpokenTurn) => string) => {
-  const minuteDay = new Map<string, string>();
-  const convUnit = new Map<string, string>();
-  return (t: SpokenTurn): string => {
-    const day = cachedMapGet(minuteDay, t.at.slice(0, MINUTE_BUCKET_LEN), () =>
-      localDate(t.at)
-    );
-    return cachedMapGet(convUnit, `${t.conversation}\0${day}`, () =>
-      voiceUnitId(t.conversation, day)
-    );
-  };
-};
-
-/** `DeletedUnitOf` under `d`. A chapter's id names no conversation, so its stored row does (kept once deleted, `writeUnits`). */
-const deletedUnitLookup = (d: Deletions): DeletedUnitOf => {
-  const ids = [...d.refs].filter((r) => r.startsWith("unit_"));
-  if (ids.length === 0) {
-    return () => undefined;
-  }
-  const chapters = Map.groupBy(
-    // The rows as last indexed: this read is made while the index is written too.
-    readRawUnitsByIds(ids, undefined, 0).filter(isFrozen),
-    (u) => u.key
-  );
-  const unitOf = makeUnitLookup();
-  return (t) => {
-    const day = unitOf(t);
-    if (isGone(day, d)) {
-      return day;
-    }
-    const at = Date.parse(t.at);
-    return chapters
-      .get(t.conversation)
-      ?.find((u) => Date.parse(u.start) <= at && at <= Date.parse(u.end))?.id;
-  };
-};
-
 const taintedAtOf = (
   t: SpokenTurn,
   d: Deletions,
@@ -288,9 +232,7 @@ const talkTaintedOf = (
   for (const [idx, t] of turns.entries()) {
     const talk = talkId[idx];
     const at =
-      talk === undefined
-        ? undefined
-        : taintedAtOf(t, d, deletedUnitOf);
+      talk === undefined ? undefined : taintedAtOf(t, d, deletedUnitOf);
     if (talk !== undefined && at !== undefined) {
       tainted.set(talk, [...(tainted.get(talk) ?? []), { at, idx }]);
     }
@@ -462,7 +404,7 @@ async function heldSummaries(
     return { current: storedSummariesOf(lines), stale: new Set<string>() };
   }
   const d = deletionsNow();
-  const result = heldSummariesOf(lines, turns, d);
+  const result = heldSummariesOf(lines, turns, d, await readDeletedUnitOf(d));
   if (validationStamp !== undefined) {
     storeHeldCache({ lines, validationStamp, value: result, where });
   }
@@ -487,7 +429,9 @@ function storedSummariesOf(lines: SummaryLine[]) {
       );
       if (
         hidden ||
-        isMadeBeforeDeletionOn([...days], line.at, d) || line.messages.some((k) => claimed.has(k))) {
+        isMadeBeforeDeletionOn([...days], line.at, d) ||
+        line.messages.some((k) => claimed.has(k))
+      ) {
         return [];
       }
       for (const k of line.messages) {
@@ -528,9 +472,9 @@ const linkNextParts = (
 function heldSummariesOf(
   lines: SummaryLine[],
   turns: SpokenTurn[],
-  d: Deletions
+  d: Deletions,
+  deletedUnitOf: DeletedUnitOf
 ) {
-  const deletedUnitOf = deletedUnitLookup(d);
   const order = new Map<string, number>();
   for (const [i, t] of turns.entries()) {
     order.set(turnKey(t), i);
@@ -627,7 +571,7 @@ export async function readConversationSummaryWork(
   const since = o.from
     ? dayStart(o.from).toISOString()
     : new Date(now.getTime() - SEEN_WITHIN).toISOString();
-  const examined = spokenConversationsOf(turns, now).filter((c) =>
+  const examined = (await readSpokenConversations(turns, now)).filter((c) =>
     c.some(
       (t) =>
         (o.from ? t.at : (t.seen ?? "")) >= since ||

@@ -10,6 +10,8 @@ import { OWNER_DATA_DIR } from "../../core/paths";
 import { setSettings, settings } from "../../core/settings";
 import { stamp } from "../../models/llm";
 import { Correction } from "../../records/correction";
+import { Unit } from "../../records/unit";
+import { unit } from "../../test-data/record-fixtures";
 import {
   conversation,
   pageFixture,
@@ -22,8 +24,9 @@ import { openStore, storeFiles } from "../../voice-server/voice-store";
 import { turnRef } from "../../voice-server/voice-turns";
 import { cutOf, shownKeyOf } from "../corrections/deletions";
 import { preserveComputerCallTwinDeletions } from "../delete-from-memory";
+import { withMemoryStoreRead } from "../index/memory-store";
 import type { Step } from "../runs/run";
-import { CORRECTIONS } from "../store/memory-paths";
+import { CORRECTIONS, UNITS } from "../store/memory-paths";
 import { dayStart, time } from "../time/zone-store";
 import { voiceUnitId } from "../units/unit-ids";
 import { turnRefOf } from "../units/voice-units";
@@ -975,10 +978,7 @@ const UNASKED: {
     [
       ["unit", { refs: [UNIT] }],
       ["turn", { refs: ["a:0"] }],
-      [
-        "cut",
-        { cuts: [cutOf(turnAt("a", on(DAY)), "Made-up words", 0, 4)] },
-      ],
+      ["cut", { cuts: [cutOf(turnAt("a", on(DAY)), "Made-up words", 0, 4)] }],
     ] as [string, Partial<Deleted>][]
   ).map(([what, names]) => ({
     // Another derived read may be recorded: what is missing is the day.
@@ -1028,3 +1028,63 @@ for (const mode of ["off", "rebuilding"] as const) {
     }
   );
 }
+
+// Regression case: deleted-unit-never-reread (the night sent a deleted conversation's words to the model again, and that new summary showed with voice off).
+test.each(["conversation-day", "chapter"])(
+  "deleted-unit-never-reread: a %s deleted whole is never examined, asked or shown again",
+  async (kind) => {
+    const s = sceneOf([
+      { day: 0, turns: 20 },
+      { day: 1, turns: 20 },
+    ]);
+    await run(s, (i) => ({ ...SAID, summary: `Of ${String(i.day)}.` }));
+    expect(await shown(s)).toEqual([`Of ${DAY}.`, `Of ${NEXT}.`]);
+    const chapter = "unit_0000000000bd";
+    const file = join(UNITS, `${DAY}.jsonl`);
+    const before = settings().sources;
+    try {
+      if (kind === "chapter") {
+        // The index exists, and is not written again once the chapter's row is stored.
+        withMemoryStoreRead(() => undefined);
+        appendJsonl(file, Unit, [
+          unit({
+            date: DAY,
+            end: "2026-10-10T10:30:00.000Z",
+            id: chapter,
+            key: "c1",
+            source: "voice",
+            start: "2026-10-10T10:00:00.000Z",
+            summary: "A chapter.",
+          }),
+        ]);
+      }
+      await Bun.sleep(5);
+      appendJsonl(CORRECTIONS, Correction, [
+        deletedLine({
+          at: new Date().toISOString(),
+          refs: [kind === "chapter" ? chapter : UNIT],
+          shown: daysShown(DAY),
+        }),
+      ]);
+      await Bun.sleep(5);
+      const { found } = await run(s, (i) => ({
+        ...SAID,
+        summary: `Again of ${String(i.day)}.`,
+      }));
+      expect(found.parts.flat().map((p) => p.day)).toEqual([NEXT]);
+      expect(asked).toEqual([]);
+      expect(await shown(s)).toEqual([`Of ${NEXT}.`]);
+      // With no store to ask, the next day's older summary waits too (the days a deletion recorded).
+      const store = s.open();
+      voiceDbOf(store).run("update feed_state set refolding = 1");
+      store.close();
+      expect(await shown(s)).toEqual([]);
+      setSettings({ sources: before.filter((x) => x !== "voice") });
+      expect(await shown(s)).toEqual([]);
+    } finally {
+      setSettings({ sources: before });
+      rmSync(CORRECTIONS, { force: true });
+      rmSync(file, { force: true });
+    }
+  }
+);

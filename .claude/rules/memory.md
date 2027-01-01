@@ -134,6 +134,7 @@ and `histories/` never remove a file.
 - Deleting a message also reads again the later-day units whose `quotes` name it (`planDeletion`).
 - A deletion is one `deleted` line in `corrections.jsonl`, never a rewrite of `memory/`.
 - A deleted unit keeps its stored row (`writeUnits` carries it over raw): it alone says which conversation a deleted chapter was. Every read of units leaves it out (`undeleted`).
+- The voice server still has the words of a unit he deleted: a model reads spoken conversations through `readSpokenConversations`, which leaves its turns out.
 - A conversation summary with no voice store to ask (voice off, rebuilding) hides when made before a deletion on a day it covers, or one that recorded no day (`isMadeBeforeDeletionOn`).
 - Every read of words goes through `deletedWordsOf`, of a source's messages through `deletedReadOf`. What was read
   from deleted words is gone, never replaced (`isDeleted`).
