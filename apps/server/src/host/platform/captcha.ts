@@ -147,26 +147,57 @@ const Called = z.object({
       .nullable(),
   }),
 });
-const Flags = z.object({ result: z.object({ value: z.array(z.boolean()) }) });
 const Shot = z.object({ data: z.string() });
 const Layout = z.object({
   cssVisualViewport: z.object({ pageX: z.number(), pageY: z.number() }),
 });
 
-/** The frame element's box in the viewport once scrolled to, or null when no one can see it, or a frame of the site's holds it: its box there is no place on the page. */
-const BOX_OF_FRAME = `function () {
-  if (window !== window.top) return null;
-  if (!this.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return null;
-  const at = () => { const r = this.getBoundingClientRect(); return { height: r.height, width: r.width, x: r.x, y: r.y }; };
-  const isIn = (r) => r.x >= 0 && r.y >= 0 && r.x + r.width <= innerWidth && r.y + r.height <= innerHeight;
-  if (!isIn(at())) this.scrollIntoView({ behavior: "instant", block: "center", inline: "center" });
-  const r = at();
-  const x = Math.max(0, r.x), y = Math.max(0, r.y);
-  return { height: Math.min(innerHeight, r.y + r.height) - y, width: Math.min(innerWidth, r.x + r.width) - x, x, y };
+/**
+ * The frame element's box in the viewport once scrolled to, or null when no one can see it or `field`, its answer's, is
+ * filled in its own document: another frame's answer says nothing about this one. In a frame of the site's own address
+ * it is cut to what that frame shows. In another address's frame, or one that is scaled or turned, its place on the
+ * page can't be read, and a press could land beside it.
+ */
+const BOX_OF_FRAME = `function (field) {
+  const isFilled = Array.from(Document.prototype.getElementsByName.call(this.ownerDocument, field)).some((e) => Boolean(e.value));
+  if (isFilled) return null;
+  const chain = [this];
+  for (let w = window; w !== window.top; w = w.parent) {
+    if (!w.frameElement) return null;
+    chain.push(w.frameElement);
+  }
+  if (!chain.every((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }))) return null;
+  const isPlain = (e) => {
+    if (e.currentCSSZoom !== 1) return false;
+    for (let a = e; a; a = a.assignedSlot ?? a.parentElement ?? a.getRootNode().host) {
+      const style = a.ownerDocument.defaultView.getComputedStyle(a);
+      const m = new DOMMatrix(style.transform);
+      if (!m.is2D || m.a !== 1 || m.b !== 0 || m.c !== 0 || m.d !== 1) return false;
+      if (style.rotate !== "none" || style.scale !== "none" || style.offsetPath !== "none") return false;
+    }
+    return true;
+  };
+  if (!chain.slice(1).every(isPlain)) return null;
+  const at = () => {
+    let left = 0, top = 0, right = Infinity, bottom = Infinity, isWhole = true;
+    chain.forEach((e, i) => {
+      const r = e.getBoundingClientRect(), view = e.ownerDocument.defaultView;
+      if (i === 0) {
+        left = r.left; top = r.top; right = r.right; bottom = r.bottom;
+      } else {
+        const style = view.getComputedStyle(e);
+        const x = r.left + e.clientLeft + parseFloat(style.paddingLeft), y = r.top + e.clientTop + parseFloat(style.paddingTop);
+        left += x; right += x; top += y; bottom += y;
+      }
+      const cut = [Math.max(0, left), Math.max(0, top), Math.min(view.innerWidth, right), Math.min(view.innerHeight, bottom)];
+      isWhole &&= cut[0] === left && cut[1] === top && cut[2] === right && cut[3] === bottom;
+      [left, top, right, bottom] = cut;
+    });
+    return { box: { height: bottom - top, width: right - left, x: left, y: top }, isWhole };
+  };
+  if (!at().isWhole) this.scrollIntoView({ behavior: "instant", block: "center", inline: "center" });
+  return at().box;
 }`;
-
-/** Which companies' answer fields are filled: true or false alone leaves the page, never the answer. */
-const SOLVED = `${JSON.stringify(PROVIDERS.map((p) => p.field))}.map((name) => [...document.getElementsByName(name)].some((e) => Boolean(e.value)))`;
 
 const nodesOf = (node: FrameNode): FrameNode[] => [
   node,
@@ -204,10 +235,11 @@ const framesOf = async ({
   };
 };
 
-/** Frame `id`'s box as the page shows it, or undefined when it shows none: hidden, gone or another page's. */
+/** Frame `id`'s box as the page shows it, or undefined when it shows none: hidden, solved, gone or another page's. */
 const boxOf = async (
   { send, session }: CaptchaPage,
-  id: string
+  id: string,
+  field: string
 ): Promise<Box | undefined> => {
   try {
     const { backendNodeId } = Owner.parse(
@@ -220,6 +252,7 @@ const boxOf = async (
       await send(
         "Runtime.callFunctionOn",
         {
+          arguments: [{ value: field }],
           functionDeclaration: BOX_OF_FRAME,
           objectId: object.objectId,
           returnByValue: true,
@@ -250,21 +283,11 @@ export const findCaptcha = async (
   if (known.length === 0) {
     return undefined;
   }
-  const { result } = Flags.parse(
-    await page.send(
-      "Runtime.evaluate",
-      { expression: SOLVED, returnByValue: true },
-      page.session
-    )
-  );
   // One at a time: finding a box may scroll the page.
   for (const { id, isPuzzle, provider } of known.toSorted(
     (a, b) => Number(b.isPuzzle) - Number(a.isPuzzle)
   )) {
-    if (result.value[PROVIDERS.indexOf(provider)] === true) {
-      continue;
-    }
-    const box = await boxOf(page, id);
+    const box = await boxOf(page, id, provider.field);
     if (box !== undefined) {
       const at = [box.x, box.y, box.width, box.height].map(Math.round);
       return { box, isPuzzle, key: [document, id, ...at].join(":") };
