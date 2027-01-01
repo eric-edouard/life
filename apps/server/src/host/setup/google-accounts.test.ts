@@ -1,9 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 
-import {
-  type GoogleAccount,
-  recordGoogleConsentRevision,
-} from "../../core/gog";
+import { recordGoogleConsentRevision } from "../../core/gog";
+import type { GoogleAccount } from "../../core/gog";
 import { setSettings, settings } from "../../core/settings";
 import {
   googleAccountShownOf,

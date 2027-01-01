@@ -29,10 +29,8 @@ import {
   isHiddenByDeletion,
   readAll,
 } from "../../memory/owner-requests/submitted-request-state";
-import {
-  agentQuestionsNow,
-  readSubmittedRequestById,
-} from "../../memory/owner-requests/submitted-requests";
+import type { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
+import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import type { NetworkIdentity } from "../../memory/people/read-people";
 import {
   readPeople,

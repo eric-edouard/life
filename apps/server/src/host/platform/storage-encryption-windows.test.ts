@@ -36,10 +36,12 @@ import {
   runWindowsStorageEncryption,
   storageEncryptionEligibilityOf,
   storageEncryptionStatusFileOf,
-  type StoredStorageEncryption,
-  type StorageEncryptionEligibilityInput,
   windowsEfsOps,
-  type WinEfsOps,
+} from "./storage-encryption-windows";
+import type {
+  StoredStorageEncryption,
+  StorageEncryptionEligibilityInput,
+  WinEfsOps,
 } from "./storage-encryption-windows";
 
 const makeTempDir = (prefix: string) =>

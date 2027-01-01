@@ -43,10 +43,8 @@ import type {
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { readOpenSubmittedRequestsWithClosure } from "../../memory/owner-requests/submitted-requests";
-import {
-  readPeople,
-  withNetworkIdentity,
-} from "../../memory/people/read-people";
+import type { readPeople } from "../../memory/people/read-people";
+import { withNetworkIdentity } from "../../memory/people/read-people";
 import {
   hasAnyHidden,
   readHiddenSubjectsNow,
