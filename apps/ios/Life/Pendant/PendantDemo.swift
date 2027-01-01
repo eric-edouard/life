@@ -99,7 +99,8 @@
                     .onAppear { onboarding.setNoPendant(false, writesToLife: false) }
             case .free:
                 ScrollView {
-                    FreePendant(kind: nil, canPairAnother: true) { _ in /* made up */ }.padding(Metrics.gutter)
+                    FreePendant(kind: nil, elsewhere: nil, canPairAnother: true) { _ in /* made up */ }.padding(
+                        Metrics.gutter)
                 }
                 .background(Palette.bg.ignoresSafeArea())
             }
