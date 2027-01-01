@@ -52,6 +52,19 @@ public struct MainSessionPillPresentation: Equatable, Sendable {
         isOutOfReach: Bool,
         now: Date
     ) {
+        if Self.needsAISetup(settings) {
+            driver = nil
+            providerName = nil
+            modelTitle = isOutOfReach ? "Offline" : "AI not set up"
+            effort = nil
+            effortFraction = nil
+            self.isCompacting = false
+            context = nil
+            cacheText = ""
+            pendingSwitchText = nil
+            hasKnownModel = false
+            return
+        }
         self.isCompacting = isCompacting
 
         // Prefer live mainSession wire status; fall back to SettingsView's aiOverview.askLife before first thread read.
@@ -105,6 +118,11 @@ public struct MainSessionPillPresentation: Equatable, Sendable {
         } else {
             self.pendingSwitchText = nil
         }
+    }
+
+    public static func needsAISetup(_ settings: SettingsView?) -> Bool {
+        guard let overview = settings?.aiOverview else { return false }
+        return overview.askLife.effective == "Off" && overview.memory.configuredProvider == nil
     }
 
     private static func modelName(_ status: MainSessionStatus?, _ settings: SettingsView?) -> String? {

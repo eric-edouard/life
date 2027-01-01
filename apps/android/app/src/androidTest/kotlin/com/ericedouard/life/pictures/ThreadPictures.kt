@@ -22,6 +22,20 @@ import org.junit.Test
 
 /** The thread and its field, as he meets them. */
 class ThreadPictures : Pictures() {
+    @Test fun deferredAI() = picture(
+        "thread-deferred-ai", "Life", "First conversation after choosing Set up later.", Light, Dark, LargeText,
+        life = {
+            val overview = Json.parseToJsonElement(
+                """{"memory":{"provider":"Not set up"},"askLife":{"effective":"Off"},"agents":{"effective":"Off"}}"""
+            )
+            val settings = checkNotNull(MadeUpLife.fixture("read_settings")).with("aiOverview" to overview)
+            MadeUpLife(mapOf("read_life_conversation" to MadeUpDay.thread(emptyList()), "read_settings" to settings))
+        },
+    ) {
+        see("Set up AI in Settings to ask Life questions.")
+        seeIcon("AI not set up")
+    }
+
     @Test fun atWork() = picture(
         "thread-at-work", "Life", "Life works on his newest ask: the step it is at, Stop beside Send, Send off while the field is empty.", Light, Dark,
         life = {

@@ -276,7 +276,7 @@ struct MainSessionPillTests {
             """)
         let cached = try ThreadRead.parsed(
             """
-            {"items":[],"version":"test","mainSession":{"working":false,"compacting":false,"model":"Example Main"}}
+            {"items":[],"version":"test","mainSession":{"working":false,"compacting":false,"model":"Example Main","providerName":"Example","effort":"high"}}
             """)
         let session = try #require(cached.mainSession)
         #expect(!MainSessionPillPresentation.canStartFirstConversation(status: session, settings: nil))
@@ -284,7 +284,13 @@ struct MainSessionPillTests {
         let deferredPill = MainSessionPillPresentation(
             status: nil, settings: deferred, isCompacting: false, isWorking: false, isOutOfReach: false, now: base)
         #expect(!deferredPill.hasKnownModel)
-        #expect(deferredPill.modelTitle == "Model unavailable")
+        #expect(deferredPill.modelTitle == "AI not set up")
+        #expect(!MainSessionPillPresentation.needsAISetup(nil))
+        let stale = MainSessionPillPresentation(
+            status: session, settings: deferred, isCompacting: false, isWorking: false, isOutOfReach: false, now: base)
+        #expect(!stale.hasKnownModel)
+        #expect(stale.voiceOverLabel == "AI not set up")
+        #expect(stale.effortFraction == nil)
         #expect(!MainSessionPillPresentation.canStartFirstConversation(status: nil, settings: deferred))
 
         // No account fallback must not masquerade as a model name.

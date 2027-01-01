@@ -409,14 +409,14 @@ fun AskField(
     val answering = thread.answeringQuestion.takeIf { isThreads && activeEdit == null }
     val replying = thread.replyingTo.takeIf { isThreads && answering == null && activeEdit == null }
     val offered = if (isThreads && !isLiveVoice && replying == null && answering == null && activeEdit == null) Composer.offered(thread.offeredSuggestion, words) else null
-    val effectivePrompt = when {
+    val shownPrompt = when {
         activeEdit?.naming == true -> "Type or say their name"
         activeEdit != null -> "What should Life know?"
         isLiveVoice -> "Type while you talk"
         answering != null -> "Your answer"
+        onOverrideSend == null && isLargeText && (prompt == "Ask Life anything" || prompt == "Ask Life") -> "Ask Life…"
         else -> prompt
     }
-    val shownPrompt = if (onOverrideSend == null && isLargeText && answering == null && !isLiveVoice && activeEdit == null) "Ask Life…" else effectivePrompt
     LaunchedEffect(liveVoiceState.returnedDraft) {
         val returned = liveVoiceState.returnedDraft ?: return@LaunchedEffect
         if (supportsLiveVoice) {

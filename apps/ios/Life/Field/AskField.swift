@@ -203,6 +203,11 @@ struct AskField: View {
         case .answeringCard: return "What should Life know?"
         case nil: break
         }
+        if owner == .thread, contextPrompt == nil, messageTarget == nil,
+            MainSessionPillPresentation.needsAISetup(settings.value)
+        {
+            return "AI not set up"
+        }
         return contextPrompt
             ?? (dynamicTypeSize.isAccessibilitySize ? PhoneCopy.askLifeShort : "Ask Life or hold to talk")
     }

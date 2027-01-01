@@ -128,7 +128,11 @@ fun ThreadRoute(app: App) {
             AskField(
                 app,
                 AskedFrom(tab = if (isInterviewing) INTERVIEW_TAB else THREAD_TAB),
-                prompt = if (canAnswer) "Ask Life anything" else "Ask Life",
+                prompt = when {
+                    canAnswer -> "Ask Life anything"
+                    MainSessionPillPresentation.needsAISetup(app.store.settingsModel.view) -> "AI not set up"
+                    else -> "Ask Life"
+                },
             ) {
                 focus.clearFocus()
                 app.setup.finishInterview()

@@ -146,6 +146,13 @@ data class MainSessionPillPresentation(
             isOutOfReach: Boolean = false,
             now: Instant = Instant.now(),
         ): MainSessionPillPresentation {
+            if (needsAISetup(settings)) {
+                return MainSessionPillPresentation(
+                    driver = null, providerName = null, effort = null, isCompacting = false,
+                    modelTitle = if (isOutOfReach) "Offline" else "AI not set up",
+                    context = null, cacheText = "", pendingSwitchText = null, hasKnownModel = false,
+                )
+            }
             val overview = settings?.aiOverview?.askLife
             val overviewAccount = overview?.instanceId?.let { id -> settings.aiOverview.account(id) }
             val resolvedDriver = status?.provider ?: overviewAccount?.driver
@@ -194,6 +201,11 @@ data class MainSessionPillPresentation(
                 pendingSwitchText = pendingSwitchText,
                 hasKnownModel = chosenModel != null,
             )
+        }
+
+        fun needsAISetup(settings: SettingsView?): Boolean {
+            val overview = settings?.aiOverview ?: return false
+            return overview.askLife.effective == "Off" && overview.memory.configuredProvider == null
         }
 
         private fun modelName(status: MainSessionStatus?, settings: SettingsView?): String? {
