@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -53,6 +54,7 @@ import com.ericedouard.life.ui.title
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
@@ -173,12 +175,13 @@ internal fun NewPhone(
         scope.launch {
             try {
                 if (checkOwner("Show your new phone’s code") is OwnerCheck.Outcome.Passed) {
-                    // Only now: Android's own check can cover the app, which is no leaving.
+                    // Android's own check can cover the app, and say yes before it is back in front: that is no leaving.
+                    snapshotFlow { isInFront }.first { it }
                     held = held.asked()
                     val code = life.makeNewPhoneCode()
                     now = Instant.now()
                     ends = code.expiresAt
-                    if (isInFront) held = held.received(code.link)
+                    held = held.received(code.link)
                 } else {
                     failure = "Needs your fingerprint, face, or screen lock"
                 }
