@@ -184,9 +184,10 @@ export async function changeEncryption(
         const uuid = approvalVolumeOf(id, controlRecord("conversion"));
         if (uuid !== undefined) {
           if (approval === "mac") return accepted;
+          // Without Full Disk Access macOS also asks on this computer: the Mac records that nobody answered.
           return password !== undefined && (await approve(id, uuid, password))
             ? accepted
-            : refused;
+            : { outcome: "reported" as const };
         }
         return undefined;
       }

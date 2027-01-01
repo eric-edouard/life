@@ -165,7 +165,7 @@ data class StorageEncryption(
                             "space" -> "Free up ${size(status.missingBytes ?: 0)} on your computer first."
                             "key_not_saved" -> "Save your recovery key first."
                             "no_backup", "no_voice_backup", "key", "key_unreadable" -> "Turn on backup first."
-                            "approval" -> "Not approved"
+                            "approval" -> "Not approved on your computer"
                             "unsupported_os", "unsupported_filesystem" -> "Encryption isn’t available on this computer."
                             "pending_restart" -> "Restart your computer first."
                             else -> "Life couldn’t copy its files."
