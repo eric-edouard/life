@@ -225,27 +225,8 @@ class ReportedPendantTest {
         assertFalse(ReportedPendant.isEffectiveNoPendant(hasNoPendant = false, place = ReportedPendant.Place.None))
     }
 
-    @Test fun settingsRouteOpensPendantSettingsAndHidesAddPendantWhenElsewhere() {
-        // B: When pendant is held elsewhere, Pendant row opens Pendant settings (not pairing)
-        // and "Add a pendant" is hidden even if state is None.
-        assertEquals(
-            com.ericedouard.life.settings.PendantSettingsRowAction.OpenSettings,
-            com.ericedouard.life.settings.pendantSettingsRowAction(
-                state = PendantState.Undecided, needsHim = false, isElsewhere = true,
-            ),
-        )
-        assertEquals(
-            com.ericedouard.life.settings.PendantSettingsRowAction.OpenSettings,
-            com.ericedouard.life.settings.pendantSettingsRowAction(
-                state = PendantState.None, needsHim = true, isElsewhere = true,
-            ),
-        )
-        assertEquals(
-            com.ericedouard.life.settings.PendantSettingsRowAction.OpenPairing,
-            com.ericedouard.life.settings.pendantSettingsRowAction(
-                state = PendantState.Undecided, needsHim = false, isElsewhere = false,
-            ),
-        )
+    @Test fun settingsHidesPairAPendantWhenElsewhere() {
+        // B: "Pair a pendant" is hidden when another phone holds one, even if state is None.
         assertFalse(
             com.ericedouard.life.settings.showsAddPendantRow(
                 state = PendantState.None, isElsewhere = true, hasBle = true,

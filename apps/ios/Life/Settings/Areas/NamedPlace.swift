@@ -14,7 +14,7 @@ extension SettingsArea {
         case .privacy: "People and services"
         case .security: "More"
         case .phone: "Text and messaging"
-        case .pendant: "Voice and alerts"
+        case .pendant: "Voices and words"
         case .computer: "Connection and setup"
         }
     }
@@ -28,7 +28,7 @@ extension SettingsArea {
         case .privacy: "Read receipts, diagnostics"
         case .security: nil
         case .phone: "Text size, networks, permissions"
-        case .pendant: "Your voice, names, light guide"
+        case .pendant: "Your voice, names, spelling"
         case .computer: nil
         }
     }

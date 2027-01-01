@@ -8,7 +8,6 @@ import XCTest
     private static let drawnMark: UInt8 = 150
 
     private var gear: XCUIElement { app.buttons["thread.settings"].firstMatch }
-    private var pageGear: XCUIElement { app.buttons["pendant.settings"].firstMatch }
 
     /// Xcode 27.3 adds `XCUIDevice.hinge` (`XCUIHinge`); hosted CI builds with Xcode 27.2, so look it up dynamically.
     private static func deviceHinge() -> NSObject? {
@@ -56,10 +55,9 @@ import XCTest
         }
     }
 
-    internal func testPagesFromTheTopButtonsShowTheirOwn() { opensEachPageAndComesBack(tapsPendantGear: true) }
+    internal func testPagesFromTheTopButtonsShowTheirOwn() { opensEachPageAndComesBack() }
 
-    /// Unfolded and upright, the Duo draws the top buttons above the safe area, where no touch reached them. The Pendant's
-    /// gear is left alone: it stands in the corner where the simulator's tap opens Control Center.
+    /// Unfolded and upright, the Duo draws the top buttons above the safe area, where no touch reached them.
     internal func testTheTopButtonsAnswerOnTheDuoUnfoldedUpright() throws {
         guard Self.deviceHinge() != nil else { throw XCTSkip("only the Duo unfolds") }
         addTeardownBlock { @MainActor in
@@ -68,7 +66,7 @@ import XCTest
         }
         Self.setHingeAngle(.pi)
         XCUIDevice.shared.orientation = .landscapeLeft
-        opensEachPageAndComesBack(tapsPendantGear: false)
+        opensEachPageAndComesBack()
     }
 
     /// No pendant paired: no button about one in any pose, the others close up, and Settings still pairs one.
@@ -114,18 +112,10 @@ import XCTest
         add(shot)
     }
 
-    private func opensEachPageAndComesBack(tapsPendantGear: Bool) {
+    private func opensEachPageAndComesBack() {
         open()
         tapAndRest(topPendant)
         isDrawn(back, "the Pendant's Back")
-        isDrawn(pageGear, "the Pendant's gear")
-        if tapsPendantGear {
-            tapAndRest(pageGear)
-            isDrawn(back, "Back to the Pendant")
-            tapAndRest(back)
-            isDrawn(back, "the Pendant's Back, come back to")
-            isDrawn(pageGear, "the Pendant's gear, come back to")
-        }
         tapAndRest(back)
         isDrawn(gear, "the thread's gear")
         tapAndRest(gear)

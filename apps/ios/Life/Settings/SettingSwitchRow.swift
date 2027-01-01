@@ -12,6 +12,7 @@ struct SettingSwitchRow: View {
     /// "Not saved: …", while his newest change shows refused.
     var refusal: String?
     var set: (Bool) -> Void = { _ in }
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
@@ -25,6 +26,7 @@ struct SettingSwitchRow: View {
                 }
                 RowSwitch(title: title, isOn: isOn, set: set)
             }
+            .padding(.vertical, textSize.isAccessibilitySize ? Metrics.Spacing.m : Metrics.Spacing.zero)
             .frame(minHeight: Metrics.tapTarget + Metrics.Spacing.s)
             if let refusal { TapLine(state: .refused(refusal)).padding(.bottom, Metrics.Spacing.m) }
         }

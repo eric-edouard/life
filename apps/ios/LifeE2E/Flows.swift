@@ -653,9 +653,7 @@ import XCTest
         appears(pendant, "the Pendant top control")
         pendant.tap()
         appears(element("pendant.sheet"), "the Pendant sheet")
-        tap("pendant.settings.section")
-        openPendantMore()
-        tap("pendant.replace")
+        tapPendantRow("pendant.replace")
         appears(app.staticTexts["Replace"], "the Replace confirmation sheet")
         let replaceNow = app.buttons["Replace now"]
         appears(replaceNow, "Replace now confirmation button")

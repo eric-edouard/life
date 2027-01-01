@@ -274,7 +274,8 @@ class DictationV1bTest {
             host.thread.start()
             withTimeout(5_000) { engine.state.first { it.heardSoFar == "to Li" } }
             engine.pause()
-            assertEquals("its own field takes them", emptyList<Any>(), landed)
+            assertEquals("left to its own field", emptyList<Any>(), landed)
+            assertTrue(engine.claimLanded(checkNotNull(engine.state.value.landed)))
 
             engine.start()
             assertEquals("the next one starts over", null, engine.state.value.heardSoFar)

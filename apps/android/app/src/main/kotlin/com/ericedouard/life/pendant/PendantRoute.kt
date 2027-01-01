@@ -32,13 +32,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.settings.AreYouSure
-import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
-import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.settings.phone.LatestTurns
+import com.ericedouard.life.settings.phone.PendantSettingsRows
+import com.ericedouard.life.settings.phone.isLifeReached
 import com.ericedouard.life.settings.phone.isMyConversationsChosen
+import com.ericedouard.life.settings.TryAgain
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
@@ -70,17 +71,13 @@ data object PendantPage : Page {
         LaunchedEffect(settingsModel.view == null) {
             if (settingsModel.view == null) settingsModel.refresh()
         }
-        val isMyConversations = isMyConversationsChosen(settingsModel.view, settingsModel::shown)
-        LaunchedEffect(isMyConversations) {
-            if (isMyConversations) app.newVoices.refresh()
-        }
         val reading = pendantReading(app, now)
         val state = pendantState(app)
         val place = pendantPlace(app)
         val reportedState by app.store.reportedPendant.state.collectAsStateWithLifecycle()
         val lifecycleOwner = LocalLifecycleOwner.current
         val voicePairingId by app.store.voicePairingIdFlow.collectAsStateWithLifecycle()
-        var reportedLatest by remember(voicePairingId) { mutableStateOf<LatestTurns?>(null) }
+        var latestTurns by remember(voicePairingId) { mutableStateOf<LatestTurns?>(null) }
         val isElsewhere = place is ReportedPendant.Place.Elsewhere
         LaunchedEffect(isElsewhere, voicePairingId, lifecycleOwner) {
             if (!isElsewhere) return@LaunchedEffect
@@ -91,14 +88,15 @@ data object PendantPage : Page {
                 }
             }
         }
-        LaunchedEffect(isElsewhere, voicePairingId, lifecycleOwner) {
-            if (!isElsewhere) return@LaunchedEffect
+        val hasPendant = place != ReportedPendant.Place.None
+        LaunchedEffect(hasPendant, voicePairingId, lifecycleOwner) {
+            if (!hasPendant) return@LaunchedEffect
             lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (true) {
                     val expected = voicePairingId
                     val turns = runCatching { app.store.latestTurnsFor(expected)?.latest() }.getOrNull()
                     if (turns != null && app.store.currentVoicePairingId() == expected) {
-                        reportedLatest = turns
+                        latestTurns = turns
                     }
                     delay(LATEST_TURNS_POLL_MILLIS)
                 }
@@ -153,25 +151,30 @@ data object PendantPage : Page {
                 },
             ) {
                 ScrollingColumn(padding) {
+                    val settings: @Composable () -> Unit = {
+                        val view = settingsModel.view
+                        val problem = settingsModel.problem
+                        if (view != null) {
+                            PendantSettingsRows(app, view, forget = { isConfirmingForget = true })
+                        } else if (problem != null) {
+                            Said(problem)
+                            TryAgain(app, "Try again")
+                        }
+                    }
                     if (place is ReportedPendant.Place.Elsewhere) {
                         val awayReason = app.thread.outOfReachReason ?: reportedState.outOfReachReason.takeIf { reportedState.isHostAway }
-                        val heyLifeSetting = settingsModel.view?.setting(SettingsMap.HEY_LIFE)?.let(settingsModel::shown)?.isOn
-                        val heyLifeDetail = when {
-                            awayReason != null || heyLifeSetting == null -> null
-                            heyLifeSetting -> "On"
-                            else -> "Off"
-                        }
                         ReportedPendantSheet(
                             reported = place.reported,
                             now = now,
-                            heyLife = heyLifeDetail,
                             outOfReachReason = awayReason,
                             hasNoPendant = app.setup.record.hasNoPendant,
-                            latest = if (awayReason != null) reportedLatest?.withoutProgress() else reportedLatest,
+                            latest = if (awayReason != null) latestTurns?.withoutProgress() else latestTurns,
                             pairHere = {
                                 sync.askToLook()
                                 app.pages.open(PairPendantPage)
                             },
+                            noPendant = if (app.setup.record.hasNoPendant) null else ({ app.sayNoPendant(true) }),
+                            settings = settings,
                         )
                     } else {
                         PendantSheet(
@@ -186,13 +189,13 @@ data object PendantPage : Page {
                                 app.sayNoPendant(true)
                                 app.pages.back()
                             },
-                            replace = { app.pages.open(ReplacePendantPage) },
-                            forget = { isConfirmingForget = true },
                             update = update,
                             updateNow = {
                                 SyncService.start(context)
                                 app.store.omiUpdater.ask(it)
                             },
+                            latest = latestTurns?.let { if (app.isLifeReached == false) it.withoutProgress() else it },
+                            settings = settings,
                         )
                     }
                     if (isConfirmingForget) {

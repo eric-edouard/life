@@ -10,7 +10,7 @@ import com.ericedouard.life.settings.phone.ComputerSleep
     /** The page one level under it, named for what it holds. */
     val placeTitle: String,
 ) {
-    Pendant("pendant", "Pendant", "Voice and alerts"),
+    Pendant("pendant", "Pendant", "Voices and words"),
     Phone("phone", "Phone", "Text and messaging"),
     Computer("computer", "Computer", "Connection and setup"),
     Interruptions("interruptions", "Interruptions", "Alerts and wording"),
@@ -76,6 +76,8 @@ import com.ericedouard.life.settings.phone.ComputerSleep
     @Serializable data object MessagingNetworks : SettingsPath
     @Serializable data object OwnerVoice : SettingsPath
     @Serializable data object RecordingPrivacy : SettingsPath
+    /** How bright the pendant's light is. */
+    @Serializable data object PendantLight : SettingsPath
     @Serializable data object NewVoices : SettingsPath
     /** Remember the screen: today as marks, a time to forget, the apps he excludes. */
     @Serializable data object RememberedScreen : SettingsPath

@@ -13,6 +13,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -50,7 +51,7 @@ data class SoundJourney(
         val caption: String
             get() = when (this) {
                 is Some -> millis?.let(::heldWords) ?: "Queued"
-                Nothing -> "Clear"
+                Nothing -> "Nothing waiting"
                 Unknown -> "Unknown"
             }
 
@@ -99,6 +100,13 @@ data class SoundJourney(
                 Checking -> "Checking…"
             }
     }
+
+    /** How it goes; with the computer away, how much waits for it, so the number under Phone explains itself. */
+    val line: String
+        get() {
+            val held = (holding(Place.Phone) as? Holding.Some)?.millis
+            return if (standing == Standing.ComputerAway && held != null) "Computer offline. ${heldWords(held)} waiting to upload." else standing.words
+        }
 
     fun holding(place: Place): Holding = holdings[place] ?: Holding.Unknown
 
@@ -207,7 +215,7 @@ internal fun SoundJourneyView(journey: SoundJourney) {
                 JourneyStop(SoundJourney.Place.Computer, journey.holding(SoundJourney.Place.Computer), R.drawable.ic_mark)
             }
             BasicText(
-                journey.standing.words,
+                journey.line,
                 style = body(if (journey.standing.needsOwner) brand.flag else brand.muted).copy(textAlign = TextAlign.Center),
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -240,7 +248,15 @@ private fun JourneyStop(place: SoundJourney.Place, holding: SoundJourney.Holding
             )
         }
         BasicText(place.label, style = small(brand.ink))
-        BasicText(holding.caption, style = small(if (holding.isLit) brand.ink else brand.muted))
+        // A tick where nothing waits, in the caption's own room, so a number arriving moves nothing.
+        if (holding == SoundJourney.Holding.Nothing) {
+            Box(contentAlignment = Alignment.Center) {
+                BasicText("0", Modifier.alpha(0f), style = small(brand.muted))
+                Icon(painterResource(R.drawable.ic_tick), contentDescription = null, Modifier.size(14.dp), tint = brand.muted)
+            }
+        } else {
+            BasicText(holding.caption, style = small(if (holding.isLit) brand.ink else brand.muted))
+        }
     }
 }
 

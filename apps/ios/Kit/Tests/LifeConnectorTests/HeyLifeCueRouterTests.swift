@@ -147,7 +147,7 @@ private func makeAsk(
             phase: .entryEnded(
                 entry: 6,
                 line:
-                    "Life doesn’t know your voice yet. Teach it in Life’s setup on your computer, or in Settings › Pendant › Voice and alerts › Voice recognition on iPhone.",
+                    "Life doesn’t know your voice yet. Teach it in Life’s setup on your computer, or in Settings › Pendant › Voices and words › Voice recognition on iPhone.",
                 canContinue: false)),
         makeAsk(
             wake: wakeStart.addingTimeInterval(16),

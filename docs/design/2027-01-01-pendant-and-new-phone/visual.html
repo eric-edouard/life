@@ -1,0 +1,101 @@
+<div class="pmv">
+<style>
+.pmv{font-family:-apple-system,system-ui,sans-serif;color:var(--fg);font-size:0.938rem;line-height:1.4}
+.pmv p,.pmv h2,.pmv h3,.pmv ul{margin:0;padding:0}
+.pmv button{font:inherit;color:inherit;background:none;border:0;margin:0;padding:0;text-align:inherit;cursor:pointer}
+.pmv button:focus-visible{outline:2px solid var(--ai);outline-offset:2px}
+.pmv .pm-tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+.pmv .pm-tab{flex:1 1 auto;min-height:44px;padding:8px 12px;border-radius:22px;text-align:center;color:var(--muted);font-weight:600;font-size:0.875rem}
+.pmv .pm-tab[aria-pressed=true]{background:var(--tint);color:var(--fg)}
+.pmv .pm-say{color:var(--muted);margin-bottom:12px;min-height:42px}
+.pmv .pm-phone{background:var(--card);border-radius:34px;padding:20px 18px 18px;max-width:390px;margin:0 auto}
+.pmv .pm-where{text-align:center;color:var(--muted);font-size:0.812rem;margin-bottom:6px}
+.pmv .pm-screen{display:flex;flex-direction:column;align-items:center;text-align:center;min-height:520px}
+.pmv .pm-screen h3{font-family:var(--sans);font-size:1.625rem;line-height:1.15;font-weight:600;letter-spacing:-.01em;margin-top:10px;text-wrap:balance}
+.pmv .pm-lead{color:var(--muted);margin-top:8px;max-width:300px;text-wrap:balance}
+.pmv .pm-pic{height:168px;display:block;flex:none}
+.pmv .pm-led{transition:fill .6s ease}
+.pmv .pm-halo{transition:fill .6s ease,opacity .6s ease;opacity:.2}
+.pmv .pm-foot{margin-top:auto;width:100%;padding-top:16px;display:grid;gap:6px}
+.pmv .pm-go{display:block;width:100%;min-height:50px;padding:12px 18px;border-radius:26px;background:var(--fg);color:var(--bg);font-weight:600;text-align:center}
+.pmv .pm-quiet{display:block;width:100%;min-height:44px;padding:10px 18px;text-align:center;color:var(--muted);font-weight:600}
+.pmv .pm-slot{width:100%;min-height:54px;margin-top:14px;display:grid;align-items:center}
+.pmv .pm-rows{width:100%;text-align:left;background:var(--tint);border-radius:18px;padding:4px 16px;margin-top:12px}
+.pmv .pm-row{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 12px;padding:10px 0}
+.pmv .pm-row span:last-child{color:var(--muted)}
+.pmv .pm-sw{display:flex;justify-content:space-between;align-items:center;background:var(--tint);border-radius:18px;padding:10px 16px;text-align:left}
+.pmv .pm-knob{width:50px;height:30px;border-radius:15px;background:var(--ok);position:relative;flex:none}
+.pmv .pm-knob::after{content:"";position:absolute;right:3px;top:3px;width:24px;height:24px;border-radius:12px;background:#fff}
+.pmv .pm-steps{list-style:none;text-align:left;margin-top:20px;display:grid;gap:12px;width:100%;max-width:280px}
+.pmv .pm-steps li{display:flex;gap:12px;color:var(--faint)}
+.pmv .pm-steps i{flex:none;width:20px;height:20px;border-radius:10px;background:var(--tint);margin-top:1px;font-style:normal;font-size:0.812rem;line-height:20px;text-align:center}
+.pmv .pm-steps li.now{color:var(--fg);font-weight:600}.pmv .pm-steps li.now i{background:var(--fg)}
+.pmv .pm-steps li.done i{background:var(--ok);color:var(--bg)}
+.pmv .pm-bar{width:100%;max-width:280px;height:6px;border-radius:3px;background:var(--tint);margin-top:18px;overflow:hidden}
+.pmv .pm-bar b{display:block;height:100%;width:64%;background:var(--fg);border-radius:3px}
+.pmv .pm-qr{width:168px;height:168px;background:#fff;border-radius:16px;padding:14px;box-sizing:border-box;flex:none}
+.pmv .pm-nav{display:flex;justify-content:space-between;align-items:center;max-width:390px;margin:6px auto 0;color:var(--muted);font-size:0.875rem}
+.pmv .pm-nav button{min-width:72px;min-height:44px;font-weight:600;color:var(--fg);text-align:center}
+.pmv .pm-nav button:disabled{opacity:.3}
+.pmv .pm-more{margin-top:22px;display:grid;gap:16px}
+.pmv .pm-more h2{font-family:var(--sans);font-size:1.25rem;font-weight:600;line-height:1.2}
+.pmv .pm-more b{font-weight:600;display:block}
+.pmv .pm-more p{color:var(--muted)}
+@media (prefers-reduced-motion:reduce){.pmv *{transition:none!important}}
+</style>
+<div class="pm-tabs" id="pm-tabs">
+<button class="pm-tab" id="pm-t0">One page</button><button class="pm-tab" id="pm-t1">New phone</button><button class="pm-tab" id="pm-t2">Old phone gone</button>
+</div>
+<p class="pm-say" id="pm-say"></p>
+<div class="pm-tabs" id="pm-states"></div>
+<div class="pm-phone"><p class="pm-where" id="pm-where"></p><div class="pm-screen" id="pm-screen"></div></div>
+<div class="pm-nav" id="pm-nav"><button id="pm-back">Back</button><span id="pm-count"></span><button id="pm-next">Next</button></div>
+<div class="pm-more">
+<h2>Two safety rules your yes changes</h2>
+<p><b>Life may tell a Limitless to let go of a phone</b>Today our code can’t. It would happen only on your tap, and only once all its audio is on your computer. Omi’s own app already does it. I haven’t tried it on a real pendant: that test comes before anything ships.</p>
+<p><b>Your old phone may show the code for a new one</b>Today only the computer can. It would ask for Face ID, and the code works once, for 5 minutes.</p>
+<h2>What today gets wrong</h2>
+<p><b>One pendant, three pages</b>Its status, its settings and “Voice and alerts”. On iPhone, Replace is only on the third. On Android it’s on the first.</p>
+<p><b>Five ways to say pair</b>Pair, Add, Connect, Pair here, Look for it.</p>
+<p><b>No way out</b>iPhone says to turn off Bluetooth on the old phone, which doesn’t free a Limitless. Android says never to reset it. Limitless’s help site is offline, so Life has to show how.</p>
+<p><b>The old phone stays connected</b>It keeps full access until you find Connected apps, where it’s called “Another pairing”.</p>
+</div>
+<script>
+(function(){
+var $=function(i){return document.getElementById(i)},BL='#3d8bff',WH='#ffffff',RD='#ff4a3d',PU='#a45cff';
+function pic(c){var l=c||'var(--frame, #777)';return '<svg class="pm-pic" viewBox="0 0 120 226" aria-hidden="true"><path d="M60 146C30 116 12 74 22 40C32 8 88 8 98 40C108 74 90 116 60 146" fill="none" stroke="var(--frame,#8a8c92)" stroke-width="5"/><circle class="pm-halo" cx="60" cy="176" r="48" fill="'+l+'" style="opacity:'+(c?.2:0)+'"/><rect x="28" y="142" width="64" height="68" rx="17" fill="var(--frame,#6a6d74)"/><rect x="33" y="147" width="54" height="58" rx="13" fill="#26282d"/><rect class="pm-led" x="47" y="190" width="26" height="7" rx="3.5" fill="'+l+'"/></svg>'}
+function steps(n){var s=['Save its recordings','Free it from the old phone','Pair with this one'];return '<ul class="pm-steps">'+s.map(function(t,i){return '<li class="'+(i<n?'done':i==n?'now':'')+'"><i>'+(i<n?'✓':'')+'</i>'+t+'</li>'}).join('')+'</ul>'}
+function foot(go,quiet,jump){return '<div class="pm-foot">'+(go?'<button class="pm-go" data-go="1">'+go+'</button>':'')+(quiet?'<button class="pm-quiet" data-jump="'+(jump||'')+'">'+quiet+'</button>':'')+'</div>'}
+function qr(){var o='',n=21,s=7;for(var y=0;y<n;y++)for(var x=0;x<n;x++){var f=function(a,b){return x>=a&&x<a+7&&y>=b&&y<b+7},k;if(f(0,0)||f(14,0)||f(0,14)){var a=x%14,b=y%14;k=a==0||a==6||b==0||b==6||(a>1&&a<5&&b>1&&b<5)}else k=((x*7+y*13+x*y)%5)<2;if(k)o+='<rect x="'+x+'" y="'+y+'" width="1.03" height="1.03"/>'}return '<svg class="pm-qr" viewBox="0 0 21 21" aria-label="Example code">'+o+'</svg>'}
+var st=[['On this phone',WH,'Recording','Battery 72%. Synced at 21:52','<div class="pm-sw"><span>Recording</span><span class="pm-knob"></span></div>'],
+['On another',WH,'Recording','On your other iPhone. Battery 72%','<span class="pm-go">Move it here</span>'],
+['Problem',RD,'Full','It stopped recording. 3 hr to save','<span class="pm-go">Sync now</span>'],
+['None','','No pendant','It hears your day, so you never take notes','<span class="pm-go">Pair a pendant</span>']];
+function page(i){var s=st[i],r=[['Hey Life','On'],['Light','Medium'],['Voices and words','Knows your voice'],['Recording privacy',''],['Alerts','2 on'],['What its light means',''],['Change phone or pendant','']];
+return pic(s[1])+'<h3>'+s[2]+'</h3><p class="pm-lead">'+s[3]+'</p><div class="pm-slot">'+s[4]+'</div>'+(i==3?'':'<div class="pm-rows">'+r.map(function(x){return '<div class="pm-row"><span>'+x[0]+'</span><span>'+x[1]+'</span></div>'}).join('')+'</div>')}
+var flows={1:[
+['On your old iPhone',qr()+'<h3>Scan this with your new phone</h3><p class="pm-lead">In Settings, Phone, “Move to a new phone”. No trip to the computer.</p>'+foot('','')],
+['On your new iPhone',pic(WH)+'<h3>Your pendant is on your other iPhone</h3><p class="pm-lead">Life can bring it here. Keep both phones and the pendant together.</p>'+foot('Move it here','I no longer have that phone','2')],
+['On your new iPhone',pic(WH)+'<h3>Saving its recordings</h3><p class="pm-lead">12 min left</p><div class="pm-bar"><b></b></div>'+steps(0)+foot('','If the old phone doesn’t answer','away')],
+['On your new iPhone',pic('')+'<h3>Open Life on your other iPhone</h3><p class="pm-lead">It isn’t answering. Turn it on and keep it by the pendant. This goes on by itself.</p>'+steps(0)+foot('','I no longer have that phone','2')],
+['On your new iPhone',pic(BL)+'<h3>Tap Pair</h3><p class="pm-lead">Its light is blue: it let go of the old phone. Your iPhone asks to pair.</p>'+steps(2)+foot('','')],
+['On your new iPhone',pic(WH)+'<h3>It’s on this iPhone</h3><p class="pm-lead">Nothing was lost. Saved logins, cards and your computer’s password stay on the old phone: Life asks again when it needs one.</p>'+foot('Disconnect the old iPhone','Keep both','')]],
+2:[
+['On your new iPhone',pic(WH)+'<h3>Free it with its button</h3><p class="pm-lead">It answers only the phone it was paired with. This erases what it hasn’t sent: anything since 21:40.</p>'+foot('Show me how','My old phone is here','1')],
+['On your new iPhone',pic(PU)+'<h3>Press once, then press and hold</h3><p class="pm-lead">Do it quickly. Keep holding through red. Let go at purple.</p>'+foot('','It stays red','red')],
+['On your new iPhone',pic(RD)+'<h3>It stays red</h3><p class="pm-lead">The two presses were too far apart. Hold 10 seconds, until the red goes. Then try again, faster.</p>'+foot('Try again','')],
+['On your new iPhone',pic(BL)+'<h3>Blue: it’s free</h3><p class="pm-lead">Life found it. Tap Pair when your iPhone asks.</p>'+foot('','')]]};
+var say=['The same page from every door: the pendant icon, Settings, a notification, Android and the Mac. What changes is the state and the one thing to do.','One tap to start. Life saves the audio, makes the old phone forget the pendant, then pairs it here. An Omi skips the Pair question.','Lost, sold or broken phone: the button is the only way, so Life shows it, with what it costs.'];
+var t=0,n=0;
+function draw(){
+for(var i=0;i<3;i++)$('pm-t'+i).setAttribute('aria-pressed',i==t);
+$('pm-say').textContent=say[t];
+$('pm-states').style.display=t?'none':'flex';$('pm-nav').style.display=t?'flex':'none';
+if(!t){$('pm-states').innerHTML=st.map(function(s,i){return '<button class="pm-tab" id="pm-s'+i+'" aria-pressed="'+(i==n)+'">'+s[0]+'</button>'}).join('');st.forEach(function(_,i){$('pm-s'+i).onclick=function(){n=i;draw()}});$('pm-where').textContent='Pendant';$('pm-screen').innerHTML=page(n)}
+else{var f=flows[t];$('pm-where').textContent=f[n][0];$('pm-screen').innerHTML=f[n][1];$('pm-count').textContent=(n+1)+' of '+f.length;$('pm-back').disabled=!n;$('pm-next').disabled=n==f.length-1;
+[].forEach.call($('pm-screen').querySelectorAll('button'),function(b){b.onclick=function(){var j=b.getAttribute('data-jump');if(j=='red')n=2;else if(j=='away')n=3;else if(j){t=+j;n=t==1?1:0}else if(b.textContent=='Try again')n=1;else if(n<f.length-1)n++;draw()}})}}
+[0,1,2].forEach(function(i){$('pm-t'+i).onclick=function(){t=i;n=0;draw()}});
+$('pm-back').onclick=function(){n--;draw()};$('pm-next').onclick=function(){n++;draw()};draw();
+})();
+</script>
+</div>
