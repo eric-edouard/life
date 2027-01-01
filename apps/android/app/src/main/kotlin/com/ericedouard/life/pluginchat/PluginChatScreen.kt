@@ -221,7 +221,7 @@ internal fun PluginChatScreen(
             landed = landed,
             draft = model.draft,
             expectedTarget = PLUGIN_CHAT_DICTATION_TARGET,
-            onInserted = { landedWords.land(it, model.draft.text.toString(), fadesWords) },
+            onInserted = { landedWords.land(it, model.draft.text.toString(), fadesWords && engine.state.value.heardSoFar == null) },
             onAutoSend = ::sendNow,
         )
     }

@@ -377,7 +377,7 @@ func onlyARecordingThatNeverReachedTheMacGoesAgain(answer: Bool) async throws {
 
 extension Dictation {
     /// The same microphone and words, in a composer.
-    func composes(listenAhead: (@Sendable (Data) async -> String?)? = nil) {
+    func composes(listenAhead: (@Sendable (Data) async -> Written?)? = nil) {
         configure(for: .composer, begin: begin, words: words, listenAhead: listenAhead)
     }
 }
@@ -390,7 +390,7 @@ extension Dictation {
     let run = rig.dictation
     run.composes { _ in
         try? await ahead.wait()
-        return "what he says "
+        return .init(text: "what he says ")
     }
     run.aheadEvery = .milliseconds(5)
     run.start()
@@ -402,7 +402,7 @@ extension Dictation {
     #expect(run.heardSoFar == nil)
     ahead.waits[0].finish()
     try await until { ahead.waits.count == 2 }
-    #expect(run.heardSoFar == "what he says")
+    #expect(run.heardSoFar == "what he says" && run.preview.isEmpty, "the phone's own stretch is no preview")
     run.send()
     try await until { ahead.cancelled == 1 && rig.asks.count == 1 }
     #expect(rig.asks[0].ogg == Data("run 1".utf8))

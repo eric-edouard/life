@@ -31,7 +31,7 @@ class PhoneThenComputerTest {
     )
 
     private suspend fun problem(speech: PhoneThenComputer, computer: (suspend () -> Dictation.Written)?) =
-        Dictation.Problem.forFailure(runCatching { speech.words(pcm, computer) }.exceptionOrNull()!!, pcm)
+        Dictation.Problem.forFailure(runCatching { speech.words(pcm, computer = computer) }.exceptionOrNull()!!, pcm)
 
     @Test fun sureWordsNeverLeaveThePhone() = runBlocking {
         assertEquals(Dictation.Written("Bonjour"), phone("fr-FR" to french).words(pcm) { error("never asked") })
@@ -40,7 +40,7 @@ class PhoneThenComputerTest {
     @Test fun aKeyboardsLanguageWritesItWithoutTheComputer() = runBlocking {
         val english = PhoneHearing.Words("bone jaw", isUnsure = true, confidence = 0.3f)
         for (computer in listOf(null, away, suspend { awaitCancellation() })) {
-            assertEquals(Dictation.Written("Bonjour"), phone("en-US" to english, "fr-FR" to french).words(pcm, computer))
+            assertEquals(Dictation.Written("Bonjour"), phone("en-US" to english, "fr-FR" to french).words(pcm, computer = computer))
         }
     }
 
@@ -64,6 +64,43 @@ class PhoneThenComputerTest {
         assertEquals("failed" to "heard", speech.trace.phone to speech.trace.computer)
     }
 
+    /** Slow, not failed: the computer is asked next to it, once, and its good words come first. */
+    @Test fun aSlowPhoneHasTheComputerNextToIt() = runBlocking {
+        var asked = 0
+        val said = Dictation.Written("Bonjour", isFromHost = true)
+        fun slow(hear: suspend () -> PhoneHearing, silentWaitMs: Long = 30_000L) = PhoneThenComputer(
+            languages = { listOf("fr-FR") }, hear = { _, _ -> hear() }, fetchModel = {},
+            phoneAloneMs = 30L, silentComputerWaitMs = silentWaitMs,
+        )
+        assertEquals(said, withTimeout(5_000L) { slow({ awaitCancellation() }).words(pcm) { asked++; said } })
+        assertEquals(1, asked)
+        // Already hearing him, it is asked sooner.
+        val heard = PhoneThenComputer(languages = { listOf("fr-FR") }, hear = { _, _ -> awaitCancellation() }, fetchModel = {})
+        assertEquals(said, withTimeout(3_000L) { heard.words(pcm, hasComputerAnswered = true) { said } })
+        // The phone ends with nothing while the computer is at it: the same answer, never a second call.
+        val late = slow({ delay(60L); PhoneHearing.Failed })
+        assertEquals(said, withTimeout(5_000L) { late.words(pcm) { asked++; delay(200L); said } })
+        assertEquals(2, asked)
+        // Asleep: given up on soon, unless it answered while he spoke.
+        val asleep = slow({ PhoneHearing.Failed }, silentWaitMs = 30L)
+        assertEquals(Dictation.Problem.HostNotReady(pcm), withTimeout(5_000L) { problem(asleep) { awaitCancellation() } })
+        assertEquals(said, asleep.words(pcm, hasComputerAnswered = true) { delay(100L); said })
+    }
+
+    @Test fun wordsTwoHearingsAgreeOnNeverChange() {
+        fun shown(vararg heard: String) = StablePreview().also { heard.forEach(it::ingest) }.shown
+        assertEquals("Please bring the", shown("Please bring the."))
+        assertEquals("Please bring the blue notebook from", shown("Please bring the.", "Please bring the blue note", "Please bring the blue notebook from"))
+        assertEquals(
+            "Please bring the blue notebook from the",
+            shown("Please bring the blue notebook", "Please bring the blue notebook from", "Please bring the green notebook from the"),
+        )
+        assertEquals("คุณ สบาย ดี", shown("คุณ สบาย", "คุณ สบาย ดี"))
+        for (short in listOf("please bring", "please bring the", "please")) {
+            assertEquals("please bring the blue notebook", shown("please bring the blue", "please bring the blue notebook", short))
+        }
+    }
+
     @Test fun aMissingModelIsFetchedAndTheRecordingKept() = runBlocking {
         val speech = phone("fr-FR" to PhoneHearing.ModelMissing)
         assertEquals(Dictation.Problem.LocalUnavailable(pcm), problem(speech, null))
@@ -82,7 +119,7 @@ class PhoneThenComputerTest {
         assertEquals(Dictation.Problem.LocalUnavailable(pcm), problem(heard(0.3f), away))
         assertEquals(Dictation.Problem.LocalUnavailable(pcm), problem(heard(0.3f), null))
         // A recognizer that gives no confidence proves nothing: its words land, marked.
-        assertEquals(Dictation.Written("bone jaw", isUnsure = true), heard(null).words(pcm, away))
+        assertEquals(Dictation.Written("bone jaw", isUnsure = true), heard(null).words(pcm, computer = away))
     }
 
     @Test fun eachComputerFailureSaysItsOwn() = runBlocking {

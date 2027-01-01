@@ -58,7 +58,8 @@ one in another language, or mixed with one, comes from the computer (right under
   A foreign phrase inside turns all judged local comes back `unsure`; one beside a routed turn is not marked (phrases carry no times). `mai` whole reuses the diarized routed hearing; the separate remote client is deleted.
 - D06 · Removed: the setting `phone.dictation` (a settings converter drops it: category C, owner's approval in this
   goal), the modes and their consent state on the iPhone, live preview of a dictation, `POST /dictation/composer/remote`
-  with its grant, and their docs, Android rows, tests and fixtures. "Hey Life" live words are untouched. A saved recording
+  with its grant, and their docs, Android rows, tests and fixtures. (The live preview is back since 1 Jan 2027, without a setting:
+  `plan/2027-01-02-dictation-live-words-and-handover.md`.) "Hey Life" live words are untouched. A saved recording
   no longer names a mode or pairing: it is PCM in every mode, so any is offered again.
 - D07 · `voice.transcriber` stays: whether audio may go to Microsoft is a privacy choice. Audio still goes to the paired
   computer only on doubt; new is that a doubtful window does it before stop, also for a dictation then cancelled, and that a

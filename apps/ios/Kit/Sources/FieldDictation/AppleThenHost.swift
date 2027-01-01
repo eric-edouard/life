@@ -46,6 +46,14 @@ public actor AppleThenHost {
         /// How long the phone may take before the computer is asked, and a tenth of the recording when that is longer:
         /// Apple's engine can hang, and the field gives up on both after 120 s.
         public var phoneWait: Duration = .seconds(25)
+        /// The same from a host that answered nothing while he spoke, likely asleep. His recording is then saved and Life
+        /// tries again by itself; a host still at it gives the answer it finished.
+        public var silentHostWait: Duration = .seconds(30)
+        /// How long the phone has to itself after he stops, or that tenth, before the computer is asked next to it; then
+        /// the same once the computer already hears him.
+        public var phoneAlone: (quiet: Duration, sending: Duration) = (.seconds(4), .seconds(1))
+        /// How long Apple may take over one look while he speaks.
+        public var lookWait: Duration = .seconds(3)
         /// How long doubtful Apple words wait for the host's before they land as they are.
         public var doubtfulWait: Duration = .seconds(15)
         /// The same for mild doubt while the host hasn't answered at all: likely asleep, and the words likely right.
@@ -54,8 +62,8 @@ public actor AppleThenHost {
         public var shortestAskedBytes: Int = 32_000
         /// The last stretch heard while he speaks: four seconds.
         public var windowBytes: Int = 128_000
-        /// How long the phone's own missing speech model may take: with doubtful words in hand, then with none.
-        public var modelWait: (doubtful: Duration, wordless: Duration) = (.seconds(45), .seconds(90))
+        /// How long the phone's own missing speech model may take.
+        public var modelWait: Duration = .seconds(45)
 
         public init() {
             // Defaults above.
@@ -142,9 +150,13 @@ public actor AppleThenHost {
     private let limits: Limits
     /// The host is sent this recording as it grows, from the first doubtful stretch on.
     private var isSending = false
+    /// The recording under way: a look that outlives it changes nothing of the next.
+    private var recording = 0
     private var hasAnswered = false
     /// How far the stretches heard on the phone reach, nil before the first look.
     private var heardAhead: Int?
+    /// The computer's final hearing of the last recording, asked once however many wait for it.
+    private var asked: Task<Dictation.Written, any Error>?
     public private(set) var trace: Trace = .init()
 
     /// `host` is nil when no computer is paired: Apple's own result or error stands.
@@ -165,6 +177,7 @@ public actor AppleThenHost {
 
     /// A new recording starts.
     public func begin() async {
+        recording += 1
         (isSending, hasAnswered, heardAhead) = (false, false, nil)
         await host?.begin()
     }
@@ -172,36 +185,50 @@ public actor AppleThenHost {
     /// The recording so far, while he speaks: its last stretch is heard, and once one is doubtful the host is sent
     /// everything. Gives the last words heard, for him to see it hears him: the final ones come from `words` alone.
     @discardableResult
-    public func listenAhead(_ pcm: Data) async -> String? {
+    public func listenAhead(_ pcm: Data) async -> Dictation.Written? {
         guard let host else { return nil }
+        let current = recording
         if !isSending {
             if heardAhead == nil {
                 heardAhead = 0
                 // Which language he speaks isn't known yet, so one the phone can't hear is reason enough.
-                isSending = !(await phone.prepare().isEmpty)
+                let isMissing = await isMissingAModel()
+                guard recording == current else { return nil }
+                isSending = isMissing
             }
         }
         if !isSending {
             guard pcm.count >= (heardAhead ?? 0) + limits.windowBytes else { return nil }
             heardAhead = pcm.count
             let (isDoubtful, words) = await look(at: Data(pcm.suffix(limits.windowBytes)))
-            guard isDoubtful, !Task.isCancelled else { return words }
+            guard recording == current else { return nil }
+            guard isDoubtful, !Task.isCancelled else { return words.map { .init(text: $0) } }
             isSending = true
         }
+        guard !Task.isCancelled else { return nil }
         do {
             let words = try await host.hear(pcm, true)
+            guard recording == current else { return nil }
             hasAnswered = true
-            return words.text
+            return .init(text: words.text, isFromHost: true)
         } catch {
             Self.log.debug("dictation head start failed: \(String(describing: error), privacy: .public)")
             return nil
         }
     }
 
+    /// Apple not saying in time is reason enough too.
+    private func isMissingAModel() async -> Bool {
+        do {
+            return !(try await Self.leavingBehind(within: limits.lookWait) { [phone] in await phone.prepare() }).isEmpty
+        } catch { return !(error is CancellationError) }
+    }
+
     /// The phone's hearing of a stretch; doubtful words aren't given.
     private func look(at window: Data) async -> (isDoubtful: Bool, words: String?) {
         do {
-            let heard = try await phone.hear(window)
+            let heard = try await Self.leavingBehind(within: limits.lookWait) { [phone] in try await phone.hear(window)
+            }
             return Doubt.of(heard, pcm16kMono: window) == .sure ? (false, heard.text) : (true, nil)
         } catch {
             return (!(error is CancellationError), nil)
@@ -212,9 +239,16 @@ public actor AppleThenHost {
     public func words(_ pcm: Data) async throws -> Dictation.Written {
         trace = .init()
         if host == nil { trace.computer = .notPaired }
+        asked = nil
+        defer { asked?.cancel() }
         let heard: AppleSpeechDictation.Heard
         do {
-            heard = try await phoneHears(pcm)
+            switch try await first(pcm) {
+            case .phone(let hearing): heard = hearing
+            case .computer(let written):
+                trace.computer = .heard
+                return written
+            }
         } catch {
             // Cancelled from outside: nobody waits for these words.
             try Task.checkCancellation()
@@ -241,6 +275,37 @@ public actor AppleThenHost {
         trace.phone = doubt == .sure ? .sure : .doubtful
         guard doubt != .sure else { return .init(text: heard.text) }
         return try await helped(pcm, heardIn: heard.languages, doubtful: (heard.text, doubt))
+    }
+
+    private enum First: Sendable {
+        case phone(AppleSpeechDictation.Heard)
+        case computer(Dictation.Written)
+    }
+
+    /// The phone's hearing, or good words of the computer's that came sooner, asked once the phone has had its time
+    /// alone: sure words found within it never leave the phone.
+    private func first(_ pcm: Data) async throws -> First {
+        guard let host, isSending || (pcm.count >= limits.shortestAskedBytes && Doubt.hasVoice(pcm)) else {
+            return .phone(try await phoneHears(pcm))
+        }
+        let alone: Duration =
+            isSending ? limits.phoneAlone.sending : max(limits.phoneAlone.quiet, .seconds(pcm.count / 32_000 / 10))
+        return try await withThrowingTaskGroup(of: First?.self) { group in
+            group.addTask { .phone(try await self.phoneHears(pcm)) }
+            group.addTask {
+                try await Task.sleep(for: alone)
+                do {
+                    let written = try await self.answer(host, pcm, within: self.wholeWait)
+                    return written.isUnsure ? nil : .computer(written)
+                } catch {
+                    try Task.checkCancellation()
+                    return nil  // `helped` says why, if the phone doesn't write it either.
+                }
+            }
+            defer { group.cancelAll() }
+            while let next = try await group.next() { if let next { return next } }
+            throw AppleDictationError.transcriptionFailed
+        }
     }
 
     /// The phone's hearing, or `OutOfTime` past `phoneWait` when a computer can take over.
@@ -273,9 +338,9 @@ public actor AppleThenHost {
         _ pcm: Data, heardIn: [String], failure: AppleDictationError? = nil,
         doubtful: (text: String, doubt: Doubt)? = nil
     ) async throws -> Dictation.Written {
-        let hostWait: Duration = doubtful.map { wait(over: $0.doubt) } ?? limits.hostWait
+        let hostWait: Duration = doubtful.map { wait(over: $0.doubt) } ?? wholeWait
         trace.missing = await phone.prepare()
-        let modelWait: Duration = doubtful == nil ? limits.modelWait.wordless : limits.modelWait.doubtful
+        let modelWait: Duration = limits.modelWait
         var kept: Dictation.Written? = doubtful.map { .init(text: $0.text, isUnsure: true) }
         var hostError: (any Error)?
         var late: AppleHearingFailure?
@@ -357,6 +422,8 @@ public actor AppleThenHost {
         }
     }
 
+    private var wholeWait: Duration { hasAnswered ? limits.hostWait : min(limits.hostWait, limits.silentHostWait) }
+
     /// How long doubtful words wait for the computer's.
     private func wait(over doubt: Doubt) -> Duration {
         doubt == .strong || hasAnswered ? limits.doubtfulWait : limits.mildWait
@@ -411,22 +478,17 @@ public actor AppleThenHost {
     /// His computer was still at it, or asleep, or Apple hung, when the wait ended: nothing says it is out of reach.
     internal struct OutOfTime: Error {}
 
-    /// The host's answer, or `OutOfTime` past `wait` (the host's call is cancelled).
+    /// The host's answer, or `OutOfTime` past `wait`.
     private func answer(_ host: Host, _ pcm: Data, within wait: Duration) async throws -> Dictation.Written {
         try Task.checkCancellation()
-        return try await withThrowingTaskGroup(of: Dictation.Written.self) { group in
-            group.addTask {
+        let asking: Task<Dictation.Written, any Error> =
+            asked
+            ?? .init {
                 let said: ComposerWords = try await host.hear(pcm, false)
                 guard !said.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw NoWords() }
                 return .init(text: said.text, isUnsure: said.isUnsure, isFromHost: true)
             }
-            group.addTask {
-                try await Task.sleep(for: wait)
-                throw OutOfTime()
-            }
-            defer { group.cancelAll() }
-            guard let first = try await group.next() else { throw OutOfTime() }
-            return first
-        }
+        asked = asking
+        return try await Self.leavingBehind(within: wait) { try await asking.value }
     }
 }

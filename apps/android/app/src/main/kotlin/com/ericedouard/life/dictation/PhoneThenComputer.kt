@@ -1,16 +1,20 @@
 package com.ericedouard.life.dictation
 
+import com.ericedouard.life.connector.LifeError
 import java.io.IOException
 import java.net.SocketTimeoutException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
-import com.ericedouard.life.connector.LifeError
 
 /** What the phone made of a recording in one language. */
 sealed interface PhoneHearing {
@@ -46,6 +50,12 @@ class PhoneThenComputer(
     private val doubtfulWaitMs: Long = 15_000L,
     /** How long the phone may take in one language when a computer can take over, a tenth of the recording if longer. */
     private val phoneWaitMs: Long = 25_000L,
+    /** How long it has to itself after he stops, or that tenth, before the computer is asked next to it. */
+    private val phoneAloneMs: Long = 4_000L,
+    /** The same once the computer already hears him. */
+    private val phoneAloneWhileHeardMs: Long = 1_000L,
+    /** The wait for a computer that answered nothing while he spoke, likely asleep: then his recording is saved. */
+    private val silentComputerWaitMs: Long = 30_000L,
 ) {
     @Volatile var trace = DictationTrace()
         private set
@@ -56,7 +66,24 @@ class PhoneThenComputer(
     }
 
     /** `pcm` is null when the phone holds no whole recording; `computer` when none is paired. */
-    suspend fun words(pcm: ByteArray?, computer: (suspend () -> Dictation.Written)?): Dictation.Written {
+    suspend fun words(
+        pcm: ByteArray?, hasComputerAnswered: Boolean = false, computer: (suspend () -> Dictation.Written)?,
+    ): Dictation.Written = coroutineScope {
+        // Asked once, however many wait for it.
+        val answer = computer?.let {
+            async(start = CoroutineStart.LAZY) {
+                asked(it, if (hasComputerAnswered) computerWaitMs else minOf(computerWaitMs, silentComputerWaitMs))
+            }
+        }
+        try {
+            val aloneMs = if (hasComputerAnswered) phoneAloneWhileHeardMs else maxOf(phoneAloneMs, (pcm?.size ?: 0) / 320L)
+            words(pcm, answer, aloneMs)
+        } finally {
+            coroutineContext.cancelChildren()
+        }
+    }
+
+    private suspend fun words(pcm: ByteArray?, computer: Deferred<Help.Computer>?, aloneMs: Long): Dictation.Written {
         trace = DictationTrace(computer = if (computer == null) "not_paired" else "not_asked")
         val spoken = languages()
         var doubtful: PhoneHearing.Words? = null
@@ -85,15 +112,18 @@ class PhoneThenComputer(
         }
 
         spoken.firstOrNull()?.let { first ->
-            hearIn(first)?.let {
-                trace = trace.copy(phone = "sure")
+            firstOf(computer.takeIf { pcm != null }, aloneMs) { hearIn(first) }?.let {
+                trace = if (it.isFromHost) trace.copy(computer = "heard") else trace.copy(phone = "sure")
                 return it
             }
         }
         var error: Throwable? = null
         val good = coroutineScope {
             val helps = Channel<Help>(Channel.UNLIMITED)
-            if (computer != null) launch { helps.send(asked(computer, if (doubtful == null) computerWaitMs else doubtfulWaitMs)) }
+            if (computer != null) launch {
+                val help = if (doubtful == null) computer.await() else withTimeoutOrNull(doubtfulWaitMs) { computer.await() }
+                helps.send(help ?: Help.Computer(null, ComputerOutOfTime()))
+            }
             launch { helps.send(Help.Phone(spoken.drop(1).firstNotNullOfOrNull { hearIn(it) })) }
             var found: Dictation.Written? = null
             var isPhoneDone = false
@@ -134,6 +164,22 @@ class PhoneThenComputer(
         return Dictation.Written("")
     }
 
+    /** The phone's sure words, or good ones of the computer's once the phone has had its time alone; null for neither. */
+    private suspend fun firstOf(
+        computer: Deferred<Help.Computer>?, aloneMs: Long, phone: suspend () -> Dictation.Written?,
+    ): Dictation.Written? {
+        if (computer == null) return phone()
+        return coroutineScope {
+            val first = Channel<Dictation.Written?>(Channel.UNLIMITED)
+            launch { first.send(phone()) }
+            launch {
+                delay(aloneMs)
+                computer.await().written?.takeUnless { it.isUnsure }?.let { first.send(it) }
+            }
+            first.receive().also { coroutineContext.cancelChildren() }
+        }
+    }
+
     private fun note(
         phone: String, languages: List<String> = trace.languages, missing: List<String> = trace.missing,
     ) {
@@ -142,7 +188,7 @@ class PhoneThenComputer(
         trace = trace.copy(phone = if (kept) trace.phone else phone, languages = languages, missing = missing)
     }
 
-    private suspend fun asked(computer: suspend () -> Dictation.Written, waitMs: Long): Help = try {
+    private suspend fun asked(computer: suspend () -> Dictation.Written, waitMs: Long): Help.Computer = try {
         Help.Computer(withTimeout(waitMs) { computer() }.takeIf { it.text.isNotBlank() }, null)
     } catch (_: TimeoutCancellationException) {
         Help.Computer(null, ComputerOutOfTime())

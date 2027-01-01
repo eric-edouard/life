@@ -5,12 +5,14 @@
     internal enum E2EComposer {
         @MainActor private static var endBefore: (@MainActor () -> Void)?
 
-        /// Lands made-up words in any real field without opening the microphone; `E2E_COMPOSER_UNSURE` marks them.
+        /// Lands made-up words in any real field without opening the microphone; `E2E_COMPOSER_UNSURE` marks them, and
+        /// with `E2E_COMPOSER_LIVE` the computer hears them while he speaks.
         @MainActor internal static var replay:
-            (begin: Dictation.Begin, words: Dictation.Words, ahead: @Sendable (Data) async -> String?)?
+            (begin: Dictation.Begin, words: Dictation.Words, ahead: @Sendable (Data) async -> Dictation.Written?)?
         {
             let words: String
             let isUnsure: Bool
+            let isLive = ProcessInfo.processInfo.environment["E2E_COMPOSER_LIVE"] != nil
             if E2E.isOn, let envWords = ProcessInfo.processInfo.environment["E2E_COMPOSER_WORDS"] {
                 words = envWords
                 isUnsure = ProcessInfo.processInfo.environment["E2E_COMPOSER_UNSURE"] != nil
@@ -35,7 +37,7 @@
                         finish: { Data(words.utf8) })
                 },
                 words: { .init(text: String(decoding: $0, as: UTF8.self), isUnsure: isUnsure) },
-                ahead: { _ in words }
+                ahead: { _ in .init(text: words, isFromHost: isLive) }
             )
         }
     }

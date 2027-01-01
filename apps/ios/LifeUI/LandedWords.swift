@@ -6,9 +6,11 @@ public struct LandedWords: Equatable, Sendable {
     let id = UUID()
     let text: String
     let range: NSRange
+    let isFading: Bool
 
-    /// `words` ending at `end` in `text`.
-    public init(_ words: String, endingAt end: String.Index, in text: String) {
+    /// `words` ending at `end` in `text`; `isFading` is false for words he already read there.
+    public init(_ words: String, endingAt end: String.Index, in text: String, isFading: Bool = true) {
+        self.isFading = isFading
         let through = NSRange(text.startIndex..<end, in: text).length
         let length = min(through, words.utf16.count)
         (self.text, range) = (text, NSRange(location: through - length, length: length))
@@ -35,7 +37,7 @@ private struct LandedWordsView: UIViewRepresentable {
     }
 
     func updateUIView(_ probe: LandedWordsProbe, context _: Context) {
-        probe.take(landed, in: text, lines: lines, moves: !reduceMotion)
+        probe.take(landed, in: text, lines: lines, moves: !reduceMotion && landed?.isFading != false)
     }
 
     static func dismantleUIView(_ probe: LandedWordsProbe, coordinator _: ()) { probe.end() }
