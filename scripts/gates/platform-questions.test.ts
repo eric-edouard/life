@@ -33,7 +33,6 @@ const ASKS_THE_PLATFORM: string[] = [
   "apps/server/src/core/process-start.ts",
   "apps/server/src/host/artifacts/artifact-context.ts",
   "apps/server/src/host/backups/backup.ts",
-  "apps/server/src/host/cli.ts",
   "apps/server/src/host/commands/voice-command.ts",
   "apps/server/src/host/http/host-update-routes.ts",
   "apps/server/src/host/processes/voice-recordings-export.ts",

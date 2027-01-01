@@ -17,12 +17,12 @@ export async function mintPhonePairLink(): Promise<
     : undefined;
   const problem = phonePairProblemOf(origin, {
     hasMacLink: mac !== undefined,
-    windows: hostPlatform.windows,
+    windows: hostPlatform.phoneNeedsReachableAddress,
   });
   if (typeof problem === "string" && problem.length > 0) {
     return { problem };
   }
-  const direct = hostPlatform.windows && !mac;
+  const direct = hostPlatform.phoneNeedsReachableAddress && !mac;
   const life = direct ? origin.replace(/\/+$/, "") : origin;
   const { code, expiresAt, phoneProof, activityProof } = pairPhone(
     direct ? life : undefined
