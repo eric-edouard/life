@@ -81,8 +81,6 @@ interface Box {
 /** A CAPTCHA the page shows, still unsolved. */
 export interface Captcha {
   box: Box;
-  /** The name of its answer's field. */
-  field: string;
   /** Its frame's. */
   id: string;
   /** Changes with the page's document or the box: a press on an older picture is refused. */
@@ -137,7 +135,8 @@ const Targets = z.object({
     z.object({ targetId: z.string(), type: z.string(), url: z.string() })
   ),
 });
-const Owner = z.object({ backendNodeId: z.number() });
+/** An element: a frame's own, or the one at a point. */
+const PageNode = z.object({ backendNodeId: z.number() });
 const Resolved = z.object({ object: z.object({ objectId: z.string() }) });
 const Called = z.object({
   result: z.object({
@@ -160,10 +159,9 @@ const Layout = z.object({
  * The frame element's box in the viewport once scrolled to, or null when no one can see it or `field`, its answer's, is
  * filled in its own document: another frame's answer says nothing about this one. In a frame of the site's own address
  * it is cut to what that frame shows. In another address's frame, or one that is scaled or turned, its place on the
- * page can't be read. With a `point` of the viewport, null too when something else would take a press there: whatever
- * clips or covers the CAPTCHA, a press lands in it or nowhere.
+ * page can't be read.
  */
-const BOX_OF_FRAME = `function (field, point) {
+const BOX_OF_FRAME = `function (field) {
   const isFilled = Array.from(Document.prototype.getElementsByName.call(this.ownerDocument, field)).some((e) => Boolean(e.value));
   if (isFilled) return null;
   const chain = [this];
@@ -173,7 +171,8 @@ const BOX_OF_FRAME = `function (field, point) {
   }
   if (!chain.every((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }))) return null;
   const isPlain = (e) => {
-    if (e.currentCSSZoom !== 1 || Math.abs(e.getBoundingClientRect().width - e.offsetWidth) > 1) return false;
+    const { height, width } = e.getBoundingClientRect();
+    if (e.currentCSSZoom !== 1 || Math.abs(width - e.offsetWidth) > 1 || Math.abs(height - e.offsetHeight) > 1) return false;
     for (let a = e; a; a = a.assignedSlot ?? a.parentElement ?? a.getRootNode().host) {
       const style = a.ownerDocument.defaultView.getComputedStyle(a);
       const m = new DOMMatrix(style.transform);
@@ -183,24 +182,16 @@ const BOX_OF_FRAME = `function (field, point) {
     return true;
   };
   if (!chain.slice(1).every(isPlain)) return null;
-  const insideOf = (e) => {
-    const r = e.getBoundingClientRect(), style = e.ownerDocument.defaultView.getComputedStyle(e);
-    return { x: r.left + e.clientLeft + parseFloat(style.paddingLeft), y: r.top + e.clientTop + parseFloat(style.paddingTop) };
-  };
-  const isHit = ({ x, y }) => chain.toReversed().every((e) => {
-    if (e.getRootNode().elementFromPoint(x, y) !== e) return false;
-    const inside = insideOf(e);
-    x -= inside.x; y -= inside.y;
-    return true;
-  });
   const at = () => {
     let left = 0, top = 0, right = Infinity, bottom = Infinity, isWhole = true;
     chain.forEach((e, i) => {
-      const r = e.getBoundingClientRect(), view = e.ownerDocument.defaultView;
+      // Its border and padding are the site's, not the framed page's.
+      const r = e.getBoundingClientRect(), view = e.ownerDocument.defaultView, style = view.getComputedStyle(e);
+      const edge = (side) => parseFloat(style["border" + side + "Width"]) + parseFloat(style["padding" + side]);
+      const x = r.left + edge("Left"), y = r.top + edge("Top");
       if (i === 0) {
-        left = r.left; top = r.top; right = r.right; bottom = r.bottom;
+        left = x; top = y; right = r.right - edge("Right"); bottom = r.bottom - edge("Bottom");
       } else {
-        const { x, y } = insideOf(e);
         left += x; right += x; top += y; bottom += y;
       }
       const cut = [Math.max(0, left), Math.max(0, top), Math.min(view.innerWidth, right), Math.min(view.innerHeight, bottom)];
@@ -210,7 +201,7 @@ const BOX_OF_FRAME = `function (field, point) {
     return { box: { height: bottom - top, width: right - left, x: left, y: top }, isWhole };
   };
   if (!at().isWhole) this.scrollIntoView({ behavior: "instant", block: "center", inline: "center" });
-  return point && !isHit(point) ? null : at().box;
+  return at().box;
 }`;
 
 const nodesOf = (node: FrameNode): FrameNode[] => [
@@ -252,11 +243,11 @@ const framesOf = async ({
 /** Frame `id`'s box as the page shows it, or undefined when it shows none: hidden, solved, gone or another page's. */
 const boxOf = async (
   { send, session }: CaptchaPage,
-  { field, id }: Pick<Captcha, "field" | "id">,
-  point?: { x: number; y: number }
+  id: string,
+  field: string
 ): Promise<Box | undefined> => {
   try {
-    const { backendNodeId } = Owner.parse(
+    const { backendNodeId } = PageNode.parse(
       await send("DOM.getFrameOwner", { frameId: id }, session)
     );
     const { object } = Resolved.parse(
@@ -266,7 +257,7 @@ const boxOf = async (
       await send(
         "Runtime.callFunctionOn",
         {
-          arguments: [{ value: field }, { value: point }],
+          arguments: [{ value: field }],
           functionDeclaration: BOX_OF_FRAME,
           objectId: object.objectId,
           returnByValue: true,
@@ -301,16 +292,10 @@ export const findCaptcha = async (
   for (const { id, isPuzzle, provider } of known.toSorted(
     (a, b) => Number(b.isPuzzle) - Number(a.isPuzzle)
   )) {
-    const box = await boxOf(page, { field: provider.field, id });
+    const box = await boxOf(page, id, provider.field);
     if (box !== undefined) {
       const at = [box.x, box.y, box.width, box.height].map(Math.round);
-      return {
-        box,
-        field: provider.field,
-        id,
-        isPuzzle,
-        key: [document, id, ...at].join(":"),
-      };
+      return { box, id, isPuzzle, key: [document, id, ...at].join(":") };
     }
   }
   return undefined;
@@ -372,17 +357,35 @@ const isInPicture = (
   { x, y }: { x: number; y: number }
 ): boolean => x >= 0 && y >= 0 && x < box.width && y < box.height;
 
-/** His press at `x`, `y` of the picture. */
+/** His press at `x`, `y` of the picture, sent only where Chrome would give it to the CAPTCHA, not to what clips or covers it. */
 const pressCaptcha = async (
-  page: CaptchaPage,
-  captcha: Captcha,
+  { send, session }: CaptchaPage,
+  { box, id }: Captcha,
   { x, y }: { x: number; y: number }
 ): Promise<void> => {
-  const { send, session } = page;
-  const at = { x: captcha.box.x + x, y: captcha.box.y + y };
-  if ((await boxOf(page, captcha, at)) === undefined) {
+  const { cssVisualViewport: view } = Layout.parse(
+    await send("Page.getLayoutMetrics", {}, session)
+  );
+  // Chrome looks at whole points of the document only: the press goes to the very one it looked at.
+  const spot = {
+    x: Math.floor(box.x + x + view.pageX),
+    y: Math.floor(box.y + y + view.pageY),
+  };
+  try {
+    const [owner, hit] = await Promise.all([
+      send("DOM.getFrameOwner", { frameId: id }, session),
+      send("DOM.getNodeForLocation", spot, session),
+    ]);
+    if (
+      PageNode.parse(hit).backendNodeId !== PageNode.parse(owner).backendNodeId
+    ) {
+      return;
+    }
+  } catch {
+    // The frame is gone, or nothing is there.
     return;
   }
+  const at = { x: spot.x - view.pageX, y: spot.y - view.pageY };
   const button = { button: "left", clickCount: 1, ...at };
   await send(
     "Input.dispatchMouseEvent",
