@@ -143,6 +143,7 @@ internal fun PendantSettingsRows(app: App, view: SettingsView, forget: () -> Uni
             SettingsRow(app, SettingsPath.RecordingPrivacy, "Recording privacy", recordingPrivacyRowDetail(view, model::shown))
         }
         if (isMyConversationsChosen(view, model::shown)) {
+            WhileInFront { app.newVoices.refresh() }
             SettingsRow(app, SettingsPath.NewVoices, "New voices", NewVoices.rowSummary(app.newVoices.voices))
         }
         LiveVoiceRow(view, openPath)
@@ -159,7 +160,7 @@ internal fun PendantSettingsRows(app: App, view: SettingsView, forget: () -> Uni
             }
         }
         val drawn = SettingsMap.speechToText + SettingsMap.recordingPrivacy +
-            listOf(SettingsMap.PENDANT_LIGHT, SettingsMap.TRANSCRIBER, SettingsMap.HEY_LIFE)
+            listOf(SettingsMap.PENDANT_LIGHT, SettingsMap.TRANSCRIBER, SettingsMap.HEY_LIFE, PhoneSettings.ANDROID_SYNC_ON)
         listed.filter { SettingsMap.home(it.key, it.section) == SettingsMap.Home.Page(SettingsArea.Pendant) }
             .filter { it.key !in drawn && !SettingsMap.isLiveVoice(it.key) }
             .forEach { SettingLine(app, view, it) }

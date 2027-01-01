@@ -73,7 +73,9 @@ class SettingsMapTest {
             }
         }
         assertFalse("phone.siri" in listed || "phone.messagingRows" in listed || PhoneSettings.NO_PENDANT in listed)
-        assertTrue(PhoneSettings.ANDROID_SYNC_ON in SettingsMap.groups(SettingsArea.Pendant, view).keys())
+        // Its switch is on the Pendant page alone.
+        assertFalse(PhoneSettings.ANDROID_SYNC_ON in SettingsMap.groups(SettingsArea.Pendant, view).keys())
+        assertEquals(SettingsOpening(listOf(Area(SettingsArea.Pendant))), SettingsMap.openingOfFound(PhoneSettings.ANDROID_SYNC_ON, view))
         // Interruptions -> More hides Pendant alerts unless Paired.
         assertTrue(SettingsMap.pendantAlerts.any { it in SettingsMap.groups(SettingsArea.Interruptions, view, hasPendant = true).keys() })
         assertTrue(SettingsMap.pendantAlerts.none { it in SettingsMap.groups(SettingsArea.Interruptions, view, hasPendant = false).keys() })
@@ -148,6 +150,7 @@ class SettingsMapTest {
         assertEquals(Place(page), SettingsMap.place(SettingsMap.PENDANT_LIGHT, view))
         assertEquals(Place(page), SettingsMap.place(SettingsMap.PENDANT_LIGHT_OFF, view))
         assertEquals(SettingsOpening(page), SettingsMap.openingOfFound(SettingsMap.PENDANT_LIGHT, view))
+        assertEquals(SettingsOpening(page), SettingsMap.openingOfFound(SettingsMap.PENDANT_LIGHT_OFF, view))
         assertEquals(SettingsOpening(page), SettingsMap.openingOfLink("pendant/light", null))
     }
 

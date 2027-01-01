@@ -28,7 +28,9 @@ struct PendantSettingsRows: View {
     private var isMac: Bool { PhoneServices.pendantViewer == .mac }
 
     var body: some View {
-        if let view = settings.value {
+        if let view = settings.value, place == .none, !isMac {
+            if !view.liveVoice.isEmpty { SettingsBlock { LiveVoiceRow() } }
+        } else if let view = settings.value {
             VStack(alignment: .leading, spacing: Metrics.gutter) {
                 LastKnownLine()
                 SettingsBlock { hearing(view) }
@@ -88,9 +90,11 @@ struct PendantSettingsRows: View {
                 })
         }
         AreaSettingLine(key: SettingsMap.pressInstruction)
-        SettingsRowButton(
-            title: LightGuide.title, id: "pendant.settings.lightGuide",
-            zooming: { door.openSettings(.lightGuide, zoom: .from($0)) })
+        if place != .none {
+            SettingsRowButton(
+                title: LightGuide.title, id: "pendant.settings.lightGuide",
+                zooming: { door.openSettings(.lightGuide, zoom: .from($0)) })
+        }
         if place == .here {
             SettingsRowButton(
                 title: "Replace this pendant", id: "pendant.replace",

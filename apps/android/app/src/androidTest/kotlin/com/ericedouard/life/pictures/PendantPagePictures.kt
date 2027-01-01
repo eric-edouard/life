@@ -115,7 +115,7 @@ class PendantPagePictures : Pictures() {
 
     @Test fun noOmiYet() {
         store.pendant.recorder = null
-        pendant("pendant-none", "Sync is on and no pendant yet: pair one, or turn sync off.", "Sync with this phone") {
+        pendant("pendant-none", "Sync is on and no pendant yet: pair one, or turn sync off.", "Pendant sync") {
             PendantStatus(syncing = true)
         }
     }

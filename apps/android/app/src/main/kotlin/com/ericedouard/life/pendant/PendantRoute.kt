@@ -71,10 +71,6 @@ data object PendantPage : Page {
         LaunchedEffect(settingsModel.view == null) {
             if (settingsModel.view == null) settingsModel.refresh()
         }
-        val isMyConversations = isMyConversationsChosen(settingsModel.view, settingsModel::shown)
-        LaunchedEffect(isMyConversations) {
-            if (isMyConversations) app.newVoices.refresh()
-        }
         val reading = pendantReading(app, now)
         val state = pendantState(app)
         val place = pendantPlace(app)

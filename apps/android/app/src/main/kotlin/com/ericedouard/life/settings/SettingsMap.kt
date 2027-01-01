@@ -143,8 +143,7 @@ object SettingsMap {
         SettingsArea.Pendant to listOf(
             Group(
                 "",
-                listOf(Entry(speakerNames, "Speaker names")) +
-                    one(CUSTOM_WORDS, PhoneSettings.ANDROID_SYNC_ON),
+                listOf(Entry(speakerNames, "Speaker names")) + one(CUSTOM_WORDS),
             ),
         ),
         SettingsArea.Phone to listOf(Group("", one("phone.siri", "agentService.promptSuggestions"))),
@@ -232,7 +231,7 @@ object SettingsMap {
         // His default on card alerts, written as an instruction: about when Life notifies him.
         put("instruction.loudness", Home.More(SettingsArea.Interruptions))
         computerPages.keys.forEach { put(it, Home.Page(SettingsArea.Computer)) }
-        (listOf(PENDANT_LIGHT, HEY_LIFE, TRANSCRIBER, "voice.pressInstruction") + speechToText + recordingPrivacy)
+        (listOf(PENDANT_LIGHT, HEY_LIFE, TRANSCRIBER, PhoneSettings.ANDROID_SYNC_ON, "voice.pressInstruction") + speechToText + recordingPrivacy)
             .forEach { put(it, Home.Page(SettingsArea.Pendant)) }
         listOf("phone.appearance", "phone.haptics").forEach { put(it, Home.Page(SettingsArea.Phone)) }
         more.forEach { (area, groups) -> groups.keys.forEach { put(it, Home.More(area)) } }
@@ -388,7 +387,7 @@ object SettingsMap {
             key == MESSAGE_NOTIFICATIONS || key == GROUP_NOTIFICATIONS -> SettingsOpening(listOf(MessageNotifications))
             key == NOTIFICATION_SOUNDS -> SettingsOpening(listOf(NotificationSounds))
             key in ownSheets -> SettingsOpening(sheet = SettingsSheet.Own(key))
-            key == PENDANT_LIGHT -> SettingsOpening(listOf(PendantLight))
+            key == PENDANT_LIGHT || key == PENDANT_LIGHT_OFF -> SettingsOpening(listOf(PendantLight))
             key in recordingPrivacy -> SettingsOpening(listOf(RecordingPrivacy))
             isLiveVoice(key) -> SettingsOpening(listOf(LiveVoice))
             page != null && key != MEMORY_EFFORT && key != AGENT_ACCESS -> SettingsOpening(listOf(Ai(page)))
@@ -401,7 +400,8 @@ object SettingsMap {
     fun openingOfFound(key: String, view: SettingsView): SettingsOpening? {
         val setting = view.setting(key) ?: return null
         val path = place(key, view)?.path ?: return null
-        val isOnPageAlone = isInPlace(key) || key == TRANSCRIBER || key == PENDANT_LIGHT || key in recordingPrivacy ||
+        val isOnPageAlone = isInPlace(key) || key == TRANSCRIBER || key == PENDANT_LIGHT || key == PENDANT_LIGHT_OFF ||
+            key == PhoneSettings.ANDROID_SYNC_ON || key in recordingPrivacy ||
             path.last() == ComputerSleep || path.last() == RememberedScreen || path.last() == Updates || path.last() == Phone(PhonePage.Connection)
         return if (isOnPageAlone) SettingsOpening(path) else openingOf(setting)
     }

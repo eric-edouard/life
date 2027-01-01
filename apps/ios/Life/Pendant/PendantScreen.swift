@@ -132,7 +132,7 @@ struct CapturePendantScreen: View {
                         place: .here, heyLife: heyLife?.line(isReading: isReadingHeyLife),
                         heyLifeNeedsHim: heyLife?.next.needsHim == true)
                 } else {
-                    SettingsBlock { LiveVoiceRow() }
+                    PendantSettingsRows(place: .none)
                 }
             }
             .refreshes { await actions.refresh() }
