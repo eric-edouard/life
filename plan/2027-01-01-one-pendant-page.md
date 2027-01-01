@@ -73,19 +73,22 @@ the move. No relay, no state on the voice server, no push.
   Under it, "I no longer have that phone" leads to the button guide.
 - The guide asks first whether the phone is lost or only off: waking it saves what the reset erases.
 - Limitless: press once, at once press and hold through red, let go at purple, blue is free. Stays red: hold 10 s until
-  the red clears, try again. Before it: "This erases what it hasn't sent: anything since <last sync>", or "Life can't
+  the red clears, try again. Before it: "This erases what it hasn't sent: anything since <when the computer last had it>" (`sentThrough`, never `lastCaughtUp`), or "Life can't
   tell what is still on it". Never "nothing is lost".
 - Omi: no bond, so no reset. Forget it on the old phone, or keep that phone away, then pair.
 - `didNotPair` and Android's `NEVER_RESET` lead here. Replace itself is unchanged: it erases nothing.
 
 ### 2b. The old phone's code
 - "Move to a new phone" (Settings, Phone; and the Pendant page when one is paired here). Face ID first, as for Unlock.
-- Over the Mac link only. New host route `POST /phone/new-phone-code`, `requireOwnerRoute("phone", { macLink: true })`,
-  deliberately absent from `PUBLIC_PORT_ROUTES`, so the public connector, an agent, the Mac app or another paired app
-  can't reach it. Windows without a Mac link, or a null `clientId`: refused, with "Show the code on your computer".
+- New host route `POST /phone/new-phone-code`, listed in `PUBLIC_PORT_ROUTES["his-app"]` (the port refuses to start with
+  an unlisted route) and guarded by `requireOwnerRoute("phone", { macLink: true })`, as `/unlock/start`: Mac link only, so
+  the public connector, an agent, the Mac app or another paired app is refused. Windows without a Mac link, or no
+  `clientId`: refused, with "Show the code on your computer".
 - The answer is `pairPhone()`'s link, the one the computer's own screen shows: one use, 5 minutes, replaces a live code.
   Drawn on screen, never stored, logged or copied. `mint_pairing_code` is untouched: ordinary codes only.
-- One `owner-changes.jsonl` line, and a notification on every paired phone: "A new phone was paired".
+- The full `life://pair` link (`pairLinkOf` with the phone proof): a bare code never makes a phone.
+- One `owner-changes.jsonl` line, and a notification on every paired phone: "A new phone was paired". It hangs on the
+  code's exchange alone, never on `onPhonePaired`, which also fires at every token refresh.
 
 ### 2c. The release, on the holding phone alone (not built into a release until proven on a pendant)
 One screen on the old phone, started by his tap, in this order:
@@ -94,16 +97,19 @@ One screen on the old phone, started by his tap, in this order:
    (a real server acknowledgement of each page id). Refuse on: a page the `Uploader` skipped after 3 refused tries
    (`attemptsBeforeSkip`), any upload error, an open held-page or replay incident, a reading from another connection.
    Skipped pages and the last acknowledgement must first be recorded: `UploadStatus` holds neither today.
-3. The page being written (`newest_flash_page`) is never counted as drained. `NOT_RECORDING` also means silence, so it
-   proves no stop. Whether StopRecording flushes that page is a question for the test. Until answered, the screen says
-   "The last minute may be lost", and he taps to go on.
-4. Send `UnpairBluetooth(do_not_reset_device: true)` once. The command takes a `ReleaseProof`, which only step 2 makes.
+3. The page being written (`newest_flash_page`) is never counted as drained, and `NOT_RECORDING` also means silence, so
+   it proves no stop. The owner approved a release only with ALL audio on the computer: no "the last minute may be lost".
+   If the test can't show that StopRecording flushes that page and it is then acknowledged, 2c is not built.
+4. Get the new phone's code (2b) and hold it. No code, no release: the pendant must never be bound to no phone.
+5. Send `UnpairBluetooth(do_not_reset_device: true)` once. The command takes a `ReleaseProof`, which only step 2 makes.
    Factory reset, clear storage and the encryption key stay unrepresentable.
-5. Forget it here, so it can't be taken back, then show the new phone's code (2b).
-- Any failure before 4 leaves it paired and recording, and says why. No answer after 4: unknown, never sent again by
+6. Stop reconnecting at once, show the code, then forget the pendant here.
+- Skipped pages and the last acknowledgement live in `upload.sqlite`: an app restart must not turn a missing page into
+  "nothing waiting". Any open `IncidentKind` refuses the release.
+- Any failure before 5 leaves it paired and recording, and says why. No answer after 5: unknown, never sent again by
   itself; the new phone tries to pair, then offers the button guide.
 - Android has no held-page incident store and a weaker acknowledgement: its release waits until both exist.
-- An Omi has no bond: steps 1, 2 and 5.
+- An Omi has no bond: steps 1, 2, 4 and 6.
 
 ### After
 - "It's on this iPhone": Disconnect the old one (`revoke_paired_app`, its own confirmation), or Keep both. It says what
@@ -124,7 +130,8 @@ every shipped build. Any "no" goes back to the owner.
 - A table on both platforms of every `.page(.pendant)` key and the row that draws it: a key with no row fails.
 - Links: `phone.pendantLight` opens Light; the Mac opens the page, not `PhoneOnlyPage`.
 - `ReleaseProof`: refused for a skipped page, an unacknowledged page, an upload error, an open incident, one read only,
-  a read before the last acknowledgement, a read from an earlier connection.
+  a read before the last acknowledgement, a read from an earlier connection, a page skipped before an app restart.
+- The port starts with the new route, and a token refresh never says "A new phone was paired".
 - Simulated pendant: release, then the old phone never reconnects; failure at each step leaves it recording.
 - Code: refused without the phone claim, off the Mac link, for an agent, the Mac app and a second use.
 - Android unit tests for the same. Screens in light, dark and largest text.
