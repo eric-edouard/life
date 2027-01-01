@@ -613,11 +613,25 @@ import SwiftUI
             case "/sign-in/matches":
                 return Self.json(["matches": []])
             // His card's sign-in form: the password asks a code, the code signs him in and the card settles (the
-            // scenario's next step). Only the field names are logged, never a value.
-            case "/sign-in", "/sign-in/code", "/sign-in/1password":
+            // scenario's next step). A password that says so meets a made-up CAPTCHA first, solved by one press on it. Only
+            // the field names are logged, never a value.
+            case "/sign-in", "/sign-in/captcha", "/sign-in/code", "/sign-in/1password":
                 let body = request.httpBody ?? request.httpBodyStream.map(Self.read) ?? Data()
                 let fields = Self.object(body) ?? [:]
                 log(["signIn": url.path(), "fields": fields.keys.sorted()])
+                if fields["password"] as? String == "captcha-first" {
+                    return Self.json(["outcome": "captchaNeeded", "why": "the site shows a CAPTCHA"])
+                }
+                if url.path() == "/sign-in/captcha", fields["press"] == nil {
+                    let picture = Self.contents(of: held.fixtures.appending(path: "e2e/files/captcha.jpg")) ?? Data()
+                    return Self.json([
+                        "outcome": "captchaNeeded", "why": "the site shows a CAPTCHA",
+                        "captcha": [
+                            "generation": "made-up", "width": 360, "height": 480,
+                            "picture": picture.base64EncodedString(),
+                        ] as [String: Any],
+                    ])
+                }
                 guard url.path() == "/sign-in/code" else {
                     return Self.json(["outcome": "codeNeeded", "why": "The site asked for a code."])
                 }

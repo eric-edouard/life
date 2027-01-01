@@ -32,7 +32,8 @@ enum SignInPick: Identifiable, Equatable {
 
 /// A sign-in card's own form (his ruling D1 of 17 Dec 2026) and saved logins (Vault 3a of 18 Dec, 3b of 19 Dec 2026):
 /// matching 1Password logins and logins saved on this phone sit above the manual account and password fields
-/// (AutoFill fills both), then a one-use code if the site asks one. Both go to his computer alone, which signs in on the
+/// (AutoFill fills both), then the site's CAPTCHA if it shows one, for him to solve (his "Allow, on the card" of 31 Dec
+/// 2026), and a one-use code if it asks one. All go to his computer alone, which signs in on the
 /// card's site and keeps nothing; the form forgets passwords and codes the moment they are sent and when it leaves the
 /// screen. A password he typed waits in `LifeStore` only for the toast's Save. The site's or 1Password's
 /// words after a try show under it; signed in, Life answers the card itself.
@@ -49,6 +50,7 @@ struct SignInForm: View {
     var onRefreshMatches: (() -> Void)? = nil
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var flow: SiteSignIn.Flow = SiteSignIn.Flow()
     @State private var account: String?
@@ -56,7 +58,20 @@ struct SignInForm: View {
     @State private var code: String = ""
     /// The Life the form was opened for: every step goes there or nowhere.
     @State private var paired: PairedLife?
+    /// The look at the CAPTCHA on its way: one at a time, finished though he leaves the card.
+    @State private var look: Task<Void, Never>?
+    /// A look his computer takes longer over: the site is checking what he did.
+    @State private var isChecking = false
     @FocusState private var focus: SiteSignIn.FlowStep?
+
+    /// What the CAPTCHA is followed for: its step, while the app is in front.
+    private struct Following: Equatable {
+        let step: SiteSignIn.FlowStep
+        let isInFront: Bool
+    }
+    private static let checksAfter: Duration = .seconds(2)
+    private static let waitsForPress: Duration = .milliseconds(100)
+    private static let waitsPerLook = 10
 
     /// A step has faded in (`Motion.fade`, 0.3 s).
     private static let settlesAfter: Duration = .milliseconds(350)
@@ -77,6 +92,7 @@ struct SignInForm: View {
             } else {
                 switch flow.step {
                 case .login: login
+                case .captcha: captchaStep
                 case .code: codeStep
                 }
                 if let said = flow.said {
@@ -99,6 +115,9 @@ struct SignInForm: View {
             }
         }
         .task(id: flow.step) { await focusOnceSettled() }
+        .task(id: Following(step: flow.step, isInFront: scenePhase == .active)) {
+            if scenePhase == .active { await followCaptcha() }
+        }
         .onDisappear { (password, code) = ("", "") }
     }
 
@@ -185,17 +204,31 @@ struct SignInForm: View {
             .buttonStyle(.pill(.filled, size: .compact))
             .disabled(!canVerify)
             .accessibilityIdentifier(AID.signInVerify(requestForOwner.ref))
-            Button("Start over") {
-                life.dropPendingLogin()
-                code = ""
-                flow.startOver()
-            }
-            .buttonStyle(.pill(.quiet, size: .compact))
-            .disabled(flow.isBusy)
+            startOver.disabled(flow.isBusy)
         }
     }
 
+    @ViewBuilder private var captchaStep: some View {
+        Text("Solve the CAPTCHA to continue").font(.bodyStrong).foregroundStyle(Palette.fg)
+        CaptchaPicture(captcha: flow.captcha, presses: flow.presses, isChecking: isChecking) {
+            flow.press(x: $0, y: $1)
+        }
+        .accessibilityLabel("CAPTCHA from \(site)")
+        .accessibilityIdentifier(AID.signInCaptcha(requestForOwner.ref))
+        startOver
+    }
+
+    private var startOver: some View {
+        Button("Start over") {
+            life.dropPendingLogin()
+            code = ""
+            flow.startOver()
+        }
+        .buttonStyle(.pill(.quiet, size: .compact))
+    }
+
     private var caption: String {
+        if flow.step == .captcha { return "Your taps go to \(site), open in Life's browser on your computer." }
         let base =
             need.interactive == true
             ? "Your password goes only to \(site), through your computer. Signing in lets Life act on \(site) for this task. Life keeps your password only if you tap Save, on this \(DestinationCopy.phone)."
@@ -273,6 +306,39 @@ struct SignInForm: View {
         let sent = SiteSignIn.Code(ref: requestForOwner.ref, code: trimmedCode)
         code = ""
         run(from: .code) { try await life.enterSignInCode(sent, for: paired) }
+    }
+
+    /// The CAPTCHA as the site has it now, about once a second and at once after each press, until the sign-in goes on.
+    private func followCaptcha() async {
+        await look?.value
+        while flow.step == .captcha, !flow.isSignedIn, !Task.isCancelled, let paired {
+            let next = Task { await lookAtCaptcha(for: paired) }
+            look = next
+            await next.value
+            for _ in 0..<Self.waitsPerLook where flow.presses.isEmpty && flow.step == .captcha {
+                do { try await Task.sleep(for: Self.waitsForPress) } catch { return }
+            }
+        }
+    }
+
+    private func lookAtCaptcha(for paired: PairedLife) async {
+        let press = flow.presses.first
+        let slow = Task {
+            do { try await Task.sleep(for: Self.checksAfter) } catch { return }
+            isChecking = true
+        }
+        defer {
+            slow.cancel()
+            isChecking = false
+        }
+        do {
+            let answer = try await life.solveSignInCaptcha(
+                SiteSignIn.CaptchaLook(
+                    ref: requestForOwner.ref, cardVersion: requestForOwner.cardVersion, press: press), for: paired)
+            flow.finishLook(answer: answer, after: press)
+        } catch {
+            flow.failLook(MCPError.of(error), after: press)
+        }
     }
 
     /// Refused on the same step, its field is still there and takes focus at once; a new step's waits for `body`'s task.

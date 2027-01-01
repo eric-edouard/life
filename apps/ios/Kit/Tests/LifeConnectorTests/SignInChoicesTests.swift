@@ -129,4 +129,50 @@ internal struct SignInChoicesTests {
         #expect(!flow.isManualEntry)
         #expect(submitCount == 1)
     }
+
+    @Test("A CAPTCHA takes every press in order, and goes on, ends or starts over cleanly")
+    internal func aCaptchaIsPressedInOrder() throws {
+        let look: (String, String) throws -> SiteSignIn.Answer = { outcome, generation in
+            let captcha = #""captcha":{"generation":"\#(generation)","width":300,"height":400,"picture":"AAEC"}"#
+            return try JSONDecoder().decode(
+                SiteSignIn.Answer.self, from: Data(#"{"outcome":"\#(outcome)","why":"?",\#(captcha)}"#.utf8))
+        }
+        var flow = SiteSignIn.Flow()
+        flow.finish(answer: .init(outcome: .captchaNeeded, why: "the site shows a CAPTCHA"), from: .login)
+        #expect(flow.step == .captcha)
+        #expect(flow.said == nil)
+        flow.press(x: 1, y: 1)
+        #expect(flow.presses.isEmpty, "no picture, no press")
+
+        flow.finishLook(answer: try look("captchaNeeded", "a"), after: nil)
+        #expect(flow.captcha?.picture == Data([0, 1, 2]))
+        flow.press(x: 10, y: 20)
+        flow.press(x: 30, y: 40)
+        flow.finishLook(answer: try look("captchaNeeded", "a"), after: flow.presses[0])
+        #expect(flow.presses == [.init(generation: "a", x: 30, y: 40)])
+
+        // Out of reach, his Mac still holds it: the picture stays, the press is never sent twice.
+        flow.failLook(.unreachable, after: flow.presses[0])
+        #expect(flow.step == .captcha)
+        #expect(flow.captcha != nil)
+        #expect(flow.presses.isEmpty)
+
+        // A press on a picture since replaced is dropped with it.
+        flow.press(x: 5, y: 5)
+        flow.finishLook(answer: try look("captchaNeeded", "b"), after: nil)
+        #expect(flow.presses.isEmpty)
+
+        var gone = flow
+        gone.failLook(.failed("this CAPTCHA is closed: start the sign-in again."), after: nil)
+        #expect(gone.step == .login)
+        #expect(gone.captcha == nil)
+        var over = flow
+        over.startOver()
+        over.finishLook(answer: try look("captchaNeeded", "b"), after: nil)
+        #expect(over.step == .login, "a look that comes back late brings nothing back")
+        flow.finishLook(answer: .init(outcome: .codeNeeded, why: "a code"), after: nil)
+        #expect(flow.step == .code)
+        #expect(flow.said == nil)
+        #expect(flow.captcha == nil)
+    }
 }

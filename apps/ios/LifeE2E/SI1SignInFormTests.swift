@@ -35,6 +35,32 @@ import XCTest
         XCTAssertTrue(answers().isEmpty, "no sign-in goes as an ordinary answer")
     }
 
+    /// The site shows a CAPTCHA after the password: it is drawn on the card, his press on it goes to the computer, and
+    /// the same sign-in goes on to its code.
+    func testACaptchaIsSolvedOnTheCard() {
+        launch("SI1")
+        appears(field, "the thread")
+        step(1)
+        openCard()
+        tap(AID.askAnswer(Self.ask, "sign-in"))
+        let password = app.secureTextFields["Password"]
+        appears(password, "the form's password")
+        poll("the password in focus") { password.value(forKey: "hasKeyboardFocus") as? Bool == true }
+        password.typeText("captcha-first")
+        tap(AID.signInSubmit(Self.ask))
+        let captcha = element(AID.signInCaptcha(Self.ask))
+        appears(captcha, "the CAPTCHA")
+        poll("its picture, whole") { captcha.frame.height > captcha.frame.width }
+        keep("the CAPTCHA")
+        captcha.tap()
+        appears(app.textFields["Verification code"], "the code step, after the CAPTCHA")
+        goBack("the ask")
+        let presses = calls().filter { ($0["fields"] as? [String])?.contains("press") == true }
+        XCTAssertEqual(presses.map { $0["signIn"] as? String }, ["/sign-in/captcha"])
+        XCTAssertEqual(calls().filter { $0["signIn"] as? String == "/sign-in" }.count, 1, "the password goes once")
+        XCTAssertTrue(answers().isEmpty, "no sign-in goes as an ordinary answer")
+    }
+
     private func keep(_ name: String) {
         let shot = XCTAttachment(screenshot: app.screenshot())
         (shot.name, shot.lifetime) = (name, .keepAlways)

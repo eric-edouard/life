@@ -19,6 +19,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -83,6 +84,52 @@ class SiteSignInsTest {
         assertEquals("each step holds the app awake", 3, isAwake)
         signIns.left("dec_1")
         assertNull(signIns.flows.value["dec_1"])
+    }
+
+    @Test fun aCaptchaTakesEveryPressInOrderThenTheSignInGoesOn() = with { life, signIns, says ->
+        fun look(generation: String) =
+            """{"outcome":"captchaNeeded","why":"the site shows a CAPTCHA","captcha":{"generation":"$generation","width":300,"height":400,"picture":"AAEC"}}"""
+        suspend fun until(what: (Flow) -> Boolean) = withTimeout(10_000) { signIns.flows.first { what(it.getValue("dec_1")) }.getValue("dec_1") }
+        signIns.open(card)
+        says(200, """{"outcome":"captchaNeeded","why":"the site shows a CAPTCHA"}""")
+        signIns.signIn("dec_1", need, null, "hunter2")
+        assertEquals(Step.Captcha to null, signIns.settled().let { it.step to it.said })
+        signIns.pressCaptcha("dec_1", 1.0, 1.0)
+        assertTrue("no picture, no press", signIns.flows.value.getValue("dec_1").presses.isEmpty())
+        says(200, look("a"))
+        val following = launch { signIns.followCaptcha("dec_1") }
+        until { it.captcha?.generation == "a" }
+        sent.clear()
+        signIns.pressCaptcha("dec_1", 10.0, 20.0)
+        signIns.pressCaptcha("dec_1", 30.0, 40.0)
+        until { it.presses.isEmpty() }
+        fun pressed() = sent.toList().filter { "press" in it.second }
+        assertEquals(
+            listOf("""{"generation":"a","x":10.0,"y":20.0}""", """{"generation":"a","x":30.0,"y":40.0}""").map {
+                "/sign-in/captcha" to """{"ref":"dec_1","cardVersion":"v1","press":$it}"""
+            },
+            pressed(),
+        )
+        // Out of reach, his computer still holds it: the picture stays, and a press that may have gone is never sent again.
+        life.signIn = { path, body -> sent += path to body; error("the connection is cut") }
+        signIns.pressCaptcha("dec_1", 50.0, 60.0)
+        val cut = until { it.said != null && it.presses.isEmpty() }
+        assertEquals(Step.Captcha to "a", cut.step to cut.captcha?.generation)
+        says(200, """{"outcome":"codeNeeded","why":"the site asks for a one-use code"}""")
+        assertEquals(Triple(Step.Code, null, null), until { it.step == Step.Code }.let { Triple(it.step, it.said, it.captcha) })
+        following.join()
+        assertEquals(3, pressed().size)
+        assertFalse("the password is asked and sent once", sent.any { it.first == "/sign-in" })
+    }
+
+    @Test fun aCaptchaHisComputerNoLongerHoldsStartsOver() = with { _, signIns, says ->
+        signIns.open(card)
+        says(200, """{"outcome":"captchaNeeded"}""")
+        signIns.signIn("dec_1", need, null, "hunter2")
+        signIns.settled()
+        says(409, "this CAPTCHA is closed: start the sign-in again.")
+        signIns.followCaptcha("dec_1")
+        assertEquals(Step.Login to "This CAPTCHA is closed: start the sign-in again.", signIns.flows.value.getValue("dec_1").let { it.step to it.said })
     }
 
     @Test fun whatDidNotSignHimInSaysWhyAndNothingGoesAgain() = with { life, signIns, says ->

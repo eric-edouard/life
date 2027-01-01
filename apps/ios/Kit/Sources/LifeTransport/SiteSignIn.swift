@@ -1,9 +1,10 @@
+import LifeWire
 import Wire
 import Foundation
 
 /// His card's sign-in form (his ruling D1 of 17 Dec 2026): `POST /sign-in` with the card, the version his form showed,
-/// the account and his password; `POST /sign-in/code` with a one-use code when the site asks one. Both go to his Mac
-/// alone, which hands them to Life's sign-in browser for the card's site and keeps nothing. The answer is what the site
+/// the account and his password; `POST /sign-in/code` with a one-use code when the site asks one; `POST /sign-in/captcha`
+/// with his presses when it shows a CAPTCHA. All go to his Mac alone, which hands them to Life's sign-in browser for the card's site and keeps nothing. The answer is what the site
 /// showed; Life answers the card itself once it shows him signed in.
 public enum SiteSignIn {
     /// The form as he sends it. Never logged, never kept: it lives only for the one request.
@@ -31,9 +32,43 @@ public enum SiteSignIn {
         public init(ref: String, code: String) { (self.ref, self.code) = (ref, code) }
     }
 
-    /// What the site showed after it: signed in, a code asked, refused, or a page Life can't read.
+    /// A look at the CAPTCHA a sign-in waits on, with his press on its last picture if he made one.
+    public struct CaptchaLook: Encodable, Sendable {
+        public let ref: String
+        public let cardVersion: String
+        public let press: CaptchaPress?
+
+        public init(ref: String, cardVersion: String, press: CaptchaPress?) {
+            (self.ref, self.cardVersion, self.press) = (ref, cardVersion, press)
+        }
+    }
+
+    /// Where he pressed, in the picture's own points. One on a picture since replaced does nothing on his Mac.
+    public struct CaptchaPress: Encodable, Sendable, Equatable {
+        public let generation: String
+        public let x: Double
+        public let y: Double
+
+        public init(generation: String, x: Double, y: Double) {
+            (self.generation, self.x, self.y) = (generation, x, y)
+        }
+    }
+
+    /// The site's CAPTCHA as his Mac's browser shows it now: a JPEG, and its size in points. In memory alone.
+    public struct Captcha: Decodable, Sendable, Equatable {
+        public let generation: String
+        public let width: Double
+        public let height: Double
+        public let picture: Data
+
+        public init(generation: String, width: Double, height: Double, picture: Data) {
+            (self.generation, self.width, self.height, self.picture) = (generation, width, height, picture)
+        }
+    }
+
+    /// What the site showed after it: signed in, a code or a CAPTCHA asked, refused, or a page Life can't read.
     public enum Outcome: String, UnknownTolerant, Sendable {
-        case signedIn, codeNeeded, failed
+        case signedIn, captchaNeeded, codeNeeded, failed
         case unknown
     }
 
@@ -41,8 +76,12 @@ public enum SiteSignIn {
     public struct Answer: Decodable, Sendable, Equatable {
         public let outcome: Outcome
         public let why: String
+        /// Its picture, in the answer to a `CaptchaLook` while the CAPTCHA stands.
+        public let captcha: Captcha?
 
-        public init(outcome: Outcome, why: String) { (self.outcome, self.why) = (outcome, why) }
+        public init(outcome: Outcome, why: String, captcha: Captcha? = nil) {
+            (self.outcome, self.why, self.captcha) = (outcome, why, captcha)
+        }
     }
 
     /// Request to list saved logins matching an open sign-in card (`POST /sign-in/matches`).
@@ -172,8 +211,17 @@ public enum SiteSignIn {
 
     /// Which step of the sign-in form is active.
     public enum FlowStep: Equatable, Sendable {
+        case captcha
         case code
         case login
+    }
+
+    /// Whether a failed look means his Mac no longer holds the CAPTCHA: a connection that dropped says nothing of it.
+    public static func endsCaptcha(_ error: MCPError) -> Bool {
+        switch error {
+        case .unreachable, .offline, .timedOut, .streamDropped, .cancelled: false
+        default: true
+        }
     }
 
     /// Pure interaction state for a sign-in card's saved logins and manual form. Shared by `AskActionsSection` and
@@ -187,6 +235,10 @@ public enum SiteSignIn {
         public var isManualEntry: Bool = false
         public var said: String?
         public var isSignedIn: Bool = false
+        /// The CAPTCHA's last picture; none until the first look comes back.
+        public private(set) var captcha: Captcha?
+        /// His presses not answered yet, the first one on its way: squares tapped fast all count, in order.
+        public private(set) var presses: [CaptchaPress] = []
 
         public init(step: FlowStep = .login) {
             self.step = step
@@ -271,10 +323,39 @@ public enum SiteSignIn {
             case .codeNeeded:
                 step = .code
                 if from == .code { said = answer.why }
+            case .captchaNeeded:
+                step = .captcha
+                captcha = answer.captcha ?? captcha
+                presses.removeAll { $0.generation != captcha?.generation }
+                return
             case .failed, .unknown:
                 step = .login
                 said = answer.why
             }
+            (captcha, presses) = (nil, [])
+        }
+
+        /// His press on the picture shown, at `x`, `y` of its own points.
+        public mutating func press(x: Double, y: Double) {
+            guard step == .captcha, let captcha else { return }
+            presses.append(CaptchaPress(generation: captcha.generation, x: x, y: y))
+        }
+
+        /// A look at the CAPTCHA came back, after `press` if it carried one. Nothing once he started over.
+        public mutating func finishLook(answer: Answer, after press: CaptchaPress?) {
+            guard step == .captcha else { return }
+            if press != nil, !presses.isEmpty { presses.removeFirst() }
+            said = nil
+            finish(answer: answer, from: .captcha)
+        }
+
+        /// A look failed. His Mac only out of reach still holds the CAPTCHA: the next look asks again, never the press.
+        public mutating func failLook(_ error: MCPError, after press: CaptchaPress?) {
+            guard step == .captcha else { return }
+            if press != nil, !presses.isEmpty { presses.removeFirst() }
+            said = error.reason
+            guard SiteSignIn.endsCaptcha(error) else { return }
+            (step, captcha, presses) = (.login, nil, [])
         }
 
         /// Applies a transport or server refusal. Returns whether the caller should refresh 1Password matches once.
@@ -290,9 +371,9 @@ public enum SiteSignIn {
             return refreshesMatches
         }
 
-        /// Returns from the verification code step back to login.
+        /// Returns from the code or CAPTCHA step back to login.
         public mutating func startOver() {
-            step = .login
+            (step, captcha, presses) = (.login, nil, [])
             said = nil
         }
     }

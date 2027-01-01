@@ -6,12 +6,18 @@ import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.signin.SiteSignInAnswer.Outcome
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The sign-ins he has open on cards, for as long as the app lives: he may leave to read a code and come back to it (the
@@ -28,7 +34,7 @@ class SiteSignIns(
     /** Keeps the app running until no step does, though he left it. */
     private val stayAwake: () -> Unit,
 ) {
-    enum class Step { Login, Code }
+    enum class Step { Login, Captcha, Code }
 
     /** One card's sign-in: every step goes to the pairing it was opened under, for the very card he saw, or nowhere. */
     data class Flow(
@@ -36,6 +42,12 @@ class SiteSignIns(
         /** What came of his last try, when it did not sign him in. */
         val said: String? = null,
         val isSignedIn: Boolean = false,
+        /** The CAPTCHA's last picture; null until the first look comes back. */
+        val captcha: SiteCaptcha? = null,
+        /** His presses not answered yet, the first one on its way: squares tapped fast all count, in order. */
+        val presses: List<CaptchaPress> = emptyList(),
+        /** A look his computer takes longer over: the site is checking what he did. */
+        val isChecking: Boolean = false,
     )
 
     private val held = MutableStateFlow(emptyMap<String, Flow>())
@@ -58,7 +70,7 @@ class SiteSignIns(
 
     fun startOver(ref: String) {
         saved.drop(ref)
-        change(ref) { if (it.isBusy) it else it.copy(step = Step.Login, said = null) }
+        change(ref) { if (it.isBusy) it else it.onStep(Step.Login, null) }
     }
 
     /** `account`: only one he changed from the card's. */
@@ -70,6 +82,51 @@ class SiteSignIns(
 
     fun enterCode(ref: String, code: String) {
         take(ref) { enterSignInCode(ref, code) }
+    }
+
+    /** His press at `x`, `y` of the CAPTCHA's picture. */
+    fun pressCaptcha(ref: String, x: Double, y: Double) = change(ref) { flow ->
+        flow.captcha?.let { flow.copy(presses = flow.presses + CaptchaPress(it.generation, x, y)) } ?: flow
+    }
+
+    /** The look at a CAPTCHA on its way: one at a time, finished though he leaves the card. */
+    private var looking: Job? = null
+
+    /** Follows card `ref`'s CAPTCHA while it is on his screen, about once a second and at once after each press, until the sign-in goes on. */
+    suspend fun followCaptcha(ref: String) {
+        looking?.join()
+        while (true) {
+            val flow = held.value[ref]?.takeIf { it.step == Step.Captcha } ?: return
+            scope.launch { look(ref, flow, flow.presses.firstOrNull()) }.also { looking = it }.join()
+            withTimeoutOrNull(LOOK_EVERY_MS) { held.first { flows -> flows[ref].let { it?.step != Step.Captcha || it.presses.isNotEmpty() } } }
+        }
+    }
+
+    private suspend fun look(ref: String, flow: Flow, press: CaptchaPress?) = coroutineScope {
+        val slow = launch {
+            delay(CHECKS_AFTER_MS)
+            change(ref) { it.copy(isChecking = true) }
+        }
+        val next: (Flow) -> Flow = try {
+            val answer = life(flow.pairingId).solveSignInCaptcha(ref, flow.cardVersion, press);
+            { it.after(answer) }
+        } catch (e: LifeError) {
+            { if (e.endsCaptcha) it.onStep(Step.Login, e.reason.replaceFirstChar(Char::uppercase)) else it.copy(said = e.reason) }
+        }
+        slow.cancelAndJoin()
+        // He started over, or paired again: what comes back late is not for this form.
+        if (held.value[ref]?.let { it.pairingId == flow.pairingId && it.step == Step.Captcha } != true) return@coroutineScope
+        change(ref) { now ->
+            val ended = next(now)
+            val left = if (press == null) ended.presses else ended.presses.drop(1)
+            ended.copy(presses = left.filter { it.generation == ended.captcha?.generation }, isChecking = false)
+        }
+        held.value[ref]?.let { settle(ref, it) }
+    }
+
+    /** Signed in, what he typed may be saved; a code or a CAPTCHA he is asked for keeps it waiting. */
+    private fun settle(ref: String, ended: Flow) {
+        if (ended.isSignedIn) saved.signedIn(ref) else if (ended.step == Step.Login) saved.drop(ref)
     }
 
     /** His tap on one of 1Password's logins for the card. */
@@ -121,20 +178,28 @@ class SiteSignIns(
             // Another pairing's sign-in on a card of the same name is not this one.
             if (held.value[ref]?.pairingId != flow.pairingId) return@launch
             change(ref) { if (it.pairingId == flow.pairingId) ended else it }
-            // A code he is asked for keeps what he typed waiting.
-            if (ended.isSignedIn) saved.signedIn(ref) else if (ended.step == Step.Login) saved.drop(ref)
+            settle(ref, ended)
         }
     }
 
     private fun Flow.after(answer: SiteSignInAnswer): Flow {
         val why = answer.why.replaceFirstChar(Char::uppercase).ifEmpty { "The site didn’t sign you in." }
         return when (answer.outcome) {
-            Outcome.SignedIn -> copy(isSignedIn = true)
+            Outcome.SignedIn -> onStep(Step.Login, null).copy(isSignedIn = true)
             // The first ask for a code is no failure: the step says it.
-            Outcome.CodeNeeded -> copy(step = Step.Code, said = why.takeIf { step == Step.Code })
-            Outcome.Failed, Outcome.Unknown -> copy(step = Step.Login, said = why)
+            Outcome.CodeNeeded -> onStep(Step.Code, why.takeIf { step == Step.Code })
+            Outcome.CaptchaNeeded -> copy(step = Step.Captcha, said = null, captcha = answer.captcha ?: captcha)
+            Outcome.Failed, Outcome.Unknown -> onStep(Step.Login, why)
         }
     }
+
+    /** On another step, with no CAPTCHA any more. */
+    private fun Flow.onStep(step: Step, said: String?) =
+        copy(step = step, said = said, captcha = null, presses = emptyList(), isChecking = false)
+
+    /** His computer no longer holds the CAPTCHA: a connection that dropped says nothing of it. */
+    private val LifeError.endsCaptcha
+        get() = !(this is LifeError.Unreachable || this is LifeError.StreamDropped || this is LifeError.TimedOut || this is LifeError.Failed && !hasGone)
 
     private fun Flow.after(error: LifeError): Flow = when {
         error == LifeError.Unreachable -> copy(said = "Your computer didn’t answer. If it did sign in, this card closes by itself.")
@@ -144,4 +209,9 @@ class SiteSignIns(
     }
 
     private fun change(ref: String, next: (Flow) -> Flow) = held.update { flows -> flows[ref]?.let { flows + (ref to next(it)) } ?: flows }
+
+    private companion object {
+        const val LOOK_EVERY_MS = 1_000L
+        const val CHECKS_AFTER_MS = 2_000L
+    }
 }
