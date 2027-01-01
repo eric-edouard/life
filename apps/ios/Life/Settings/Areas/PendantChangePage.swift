@@ -2,6 +2,7 @@ import Capture
 import Incidents
 import LifeNavigation
 import LifeUI
+import ServerAPI
 import SwiftUI
 
 /// "Change phone or pendant": a new phone beside this one, another pendant for it, or this pendant from another phone.
