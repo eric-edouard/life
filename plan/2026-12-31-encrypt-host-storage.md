@@ -83,7 +83,9 @@ checked before the original is deleted.
 
 **Full app**, 1 Jan 2027, disposable Macs: on macOS 26.6 and 27.2 the move, two unattended restarts, backup, restore and deletion passed
 from a phone. On macOS 27.2, macOS refuses the `fstab` line from its own administrator dialog, with or without Full Disk Access, so the
-phone is the only approval. On macOS 15, `diskutil mount` asks for an administrator every time, so encryption needs macOS 26.
+phone is the only approval. On macOS 15, `diskutil mount` asks for an administrator every time, so encryption needs macOS 26. With
+40,000 more files, Spotlight reading them made Life give up a good copy: macOS's own services no longer count as using the folder. The
+move then took 41 s, with Spotlight still reading and every file equal.
 
 Creating with `-nomount` leaves the volume owned by root, so create and mount in one step. A launchd user job opened the
 volume over an immutable folder, and a wrong key was refused.

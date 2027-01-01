@@ -185,7 +185,8 @@ public enum LifeProcesses {
     }
 
     /// Whether a program of this user has something under `folder` open, a terminal standing in it too. When `lsof` can't
-    /// say, it counts as yes.
+    /// say, it counts as yes. macOS's own services don't count: Spotlight opens files at any time and writes none of them,
+    /// and an encryption compares every file again before it trusts its copy.
     public static func isInUse(_ folder: URL) -> Bool {
         let process = Process()
         process.executableURL = URL(filePath: "/usr/sbin/lsof")
@@ -199,17 +200,26 @@ public enum LifeProcesses {
         }
         let bytes = out.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-        return isInUse(folder, lsof: bytes, by: getpid())
+        return isInUse(folder, lsof: bytes, by: getpid()) { other in
+            // Ended since `lsof` looked: it holds nothing any more.
+            (kill(other, 0) != 0 && errno == ESRCH) || path(other)?.hasPrefix("/System/Library/") == true
+        }
     }
 
     /// `lsof -F pn`: a line `p<process>`, then a line `n<file>` for each it has open.
-    static func isInUse(_ folder: URL, lsof: Data, by own: Int32) -> Bool {
+    static func isInUse(
+        _ folder: URL, lsof: Data, by own: Int32, isHarmless: (Int32) -> Bool = { _ in false }
+    ) -> Bool {
         var process: Int32?
         for line in lsof.split(separator: UInt8(ascii: "\n")) {
             let value = String(bytes: line.dropFirst(), encoding: .utf8) ?? ""
             if line.first == UInt8(ascii: "p") { process = Int32(value) }
             let isUnder = value == folder.path || value.hasPrefix(folder.path + "/")
-            if line.first == UInt8(ascii: "n"), isUnder, process != own { return true }
+            if line.first == UInt8(ascii: "n"), isUnder, process != own,
+                process.map(isHarmless) != true
+            {
+                return true
+            }
         }
         return process == nil
     }

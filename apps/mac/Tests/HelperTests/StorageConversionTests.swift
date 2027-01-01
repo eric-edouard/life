@@ -387,6 +387,17 @@ internal struct StorageConversionTests {
         #expect(access(mac.original.path, F_OK) != 0)
     }
 
+    @Test("conversion-in-use: Spotlight reading a file doesn't count, any other program does")
+    func inUse() {
+        let folder = URL(filePath: "/tmp/made-up/Life")
+        let open = Data("p7\nn/tmp/made-up/Life/a\np8\nn/tmp/made-up/Life Storage/b\n".utf8)
+        #expect(LifeProcesses.isInUse(folder, lsof: open, by: 1))
+        #expect(LifeProcesses.isInUse(folder, lsof: open, by: 1) { $0 == 8 })
+        #expect(!LifeProcesses.isInUse(folder, lsof: open, by: 1) { $0 == 7 })
+        #expect(!LifeProcesses.isInUse(folder, lsof: open, by: 7))
+        #expect(LifeProcesses.isInUse(folder, lsof: Data(), by: 1) { _ in true })
+    }
+
     @Test("conversion-refused: without room, approval or a quiet folder, nothing changed and Life runs as before")
     internal func refusals() throws {
         for (why, refuse) in [
