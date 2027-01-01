@@ -34,7 +34,7 @@ Life asks for some permissions during setup, and for others when you first use a
 | --- | --- |
 | Notifications | Tell you about messages, drafts and answers |
 | Microphone | Dictate |
-| Nearby devices | Connect a pendant |
+| Nearby devices | Pair a pendant |
 | Location | Record places about every 5 minutes with a pendant. Recording in the background needs its own permission |
 | Health Connect | Read sleep, workouts and active calories |
 | Alarms and reminders | Ring on time. Without it, reminders can come late |

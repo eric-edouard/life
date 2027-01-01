@@ -25,7 +25,8 @@ private enum PendantCache {
     }
 }
 
-/// Picks between this phone's live pendant page and the shared reported page. No new route.
+/// The one Pendant page, from its button, Settings, a link or a notification: this phone's live pendant, or the one
+/// another paired phone holds.
 struct PendantView: View {
     @Environment(CaptureStore.self) private var capture
     @Environment(ReportedPendantStore.self) private var reported
@@ -71,7 +72,8 @@ private struct LocalPendantView: View {
             isReadingHeyLife: isReading,
             isVoiceServerReachable: !health.hasFailed,
             actions: PendantActions(capture: capture, sync: sync),
-            firmwareBusy: capture.omiUpdate.holdsPairing
+            firmwareBusy: capture.omiUpdate.holdsPairing,
+            sayNone: onboarding?.pendantState == .undecided ? { onboarding?.setNoPendant(true) } : nil
         )
         // Refresh live evidence and resume interrupted Omi transfers only while this screen is active.
         .task(id: scenePhase == .active && capture.availability == .running) {
@@ -81,6 +83,10 @@ private struct LocalPendantView: View {
         .task(id: scenePhase == .active ? sync.server : nil) {
             guard scenePhase == .active else { return }
             await follow()
+        }
+        .task(id: scenePhase == .active && life.isPaired) {
+            guard scenePhase == .active, life.isPaired else { return }
+            await life.refreshSettings()
         }
         .task(id: scenePhase == .active && life.isPaired ? life.pairedOrigin : nil) {
             guard scenePhase == .active, life.isPaired else {

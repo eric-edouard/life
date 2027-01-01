@@ -72,8 +72,8 @@ import com.ericedouard.life.settings.networks.NetworkSignInContent
 import com.ericedouard.life.settings.phone.NotificationSoundRows
 import com.ericedouard.life.settings.phone.NotificationSoundsRows
 import com.ericedouard.life.settings.privacy.OtherServicesPage
-import com.ericedouard.life.settings.phone.PendantMoreRows
-import com.ericedouard.life.settings.phone.PendantRows
+import com.ericedouard.life.settings.phone.PendantLightRows
+import com.ericedouard.life.settings.phone.VoicesAndWordsRows
 import com.ericedouard.life.settings.phone.PermissionsContent
 import com.ericedouard.life.settings.phone.PhoneLook
 import com.ericedouard.life.settings.phone.PhoneSettings
@@ -104,6 +104,7 @@ val SettingsPath.isBuilt: Boolean
 
 @Composable
 internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
+    SettingsPath.Area(SettingsArea.Pendant) -> com.ericedouard.life.pendant.PendantPage.Content(app)
     SettingsPath.Area(SettingsArea.Computer) -> ComputerArea(app)
     SettingsPath.Area(SettingsArea.Interruptions) -> InterruptionsArea(app)
     SettingsPath.Area(SettingsArea.Automation) -> AutomationArea(app)
@@ -176,6 +177,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.SpeechToText -> SettingsFrame(app, "Speech to text", "Where are recordings transcribed?", SettingsAsk.of(SettingsArea.Pendant)) {
         SpeechToTextRows(app, it)
     }
+    SettingsPath.PendantLight -> SettingsFrame(app, "Light", ask = SettingsAsk.of(SettingsArea.Pendant)) { PendantLightRows(app, it) }
     SettingsPath.RecordingPrivacy -> SettingsFrame(app, "Recording privacy", ask = SettingsAsk.of(SettingsArea.Pendant)) {
         RecordingPrivacyRows(
             it, app.store.settingsModel, app.newVoices, app.store::clearClipCache,
@@ -425,7 +427,8 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
         listed.filter { it.key !in inPlace && it.key !in except }.forEach { SettingLine(app, view, it) }
     }
     when (area) {
-        SettingsArea.Pendant -> PendantRows(app, view, listed)
+        // `PendantPage` draws its own.
+        SettingsArea.Pendant -> {}
         SettingsArea.Phone -> {
             listed.firstOrNull { it.key == PhoneSettings.APPEARANCE }?.let {
                 SettingEditorOf(app, view, it, isNamed = true)
@@ -477,16 +480,13 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
         // Its rows stand under the picture of `AiUsageArea`.
         SettingsArea.AiUsage -> {}
     }
-    val showsPendantSettings = pendantState(app) == PendantState.Paired || pendantPlace(app) is ReportedPendant.Place.Elsewhere
-    if (area != SettingsArea.Pendant || showsPendantSettings) {
-        SettingsRow(app, SettingsPath.More(area), area.placeTitle)
-    }
+    SettingsRow(app, SettingsPath.More(area), area.placeTitle)
 }
 
 @Composable
 private fun MoreRows(app: App, view: SettingsView, area: SettingsArea) {
     val isPaired = pendantState(app) == PendantState.Paired || pendantPlace(app) is ReportedPendant.Place.Elsewhere
-    if (area == SettingsArea.Pendant && isPaired) PendantMoreRows(app, view)
+    if (area == SettingsArea.Pendant && isPaired) VoicesAndWordsRows(app, view)
     if (area == SettingsArea.Phone) {
         SettingsRow(app, SettingsPath.TextAndSpacing, TEXT_AND_SPACING, TextPart.summary(app.look.shown(app.design)))
         SettingsRow(app, SettingsPath.Phone(PhonePage.Permissions), "Permissions", permissionsSummary(app))

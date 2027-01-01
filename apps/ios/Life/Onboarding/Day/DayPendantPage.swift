@@ -195,7 +195,7 @@ struct DayPendantPage: View {
                 DayWait(words: "Looking")
             } else if pairingSince == nil {
                 // Bluetooth was just allowed in iPhone Settings, or iPhone is asking now.
-                DayButton(title: "Look for it", isBusy: isStarting) { look() }
+                DayButton(title: "Pair a pendant", isBusy: isStarting) { look() }
             }
             if !capture.omiUpdate.state.isRunning, failure != nil {
                 DayQuiet(title: "It’s another model") {

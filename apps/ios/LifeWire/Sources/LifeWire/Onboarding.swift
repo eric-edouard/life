@@ -6,7 +6,7 @@ public enum PendantState: String, Codable, Equatable, Sendable {
     case paired
     /// Never answered, picked "Later", or forgot a pendant: pairing invitations stay visible, zero status or health alerts.
     case undecided
-    /// Explicitly chose "No pendant" (and no known pendant exists): pendant UI stays hidden except one quiet "Add a pendant" row.
+    /// Explicitly chose "No pendant" (and no known pendant exists): pendant UI stays hidden except one quiet "Pair a pendant" row.
     case absent
 
     public init(hasKnownPendant: Bool, hasNoPendant: Bool) {

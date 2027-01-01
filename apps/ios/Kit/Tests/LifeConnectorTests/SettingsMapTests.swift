@@ -131,6 +131,13 @@ private func view(_ settings: [(key: String, section: String, value: String)]) t
     #expect(SettingsMap.setupStep(of: "openAtLogin") == nil)
 }
 
+@Test func thePendantsLightOpensItsOwnPage() throws {
+    let view = try view([(SettingsMap.light, "pendant", "50"), (SettingsMap.lightOff, "pendant", "false")])
+    for key in [SettingsMap.light, SettingsMap.lightOff] {
+        #expect(SettingsMap.place(of: key, in: view) == SettingsMap.Place(path: [.area(.pendant), .pendantLight]))
+    }
+}
+
 @Test func theTranscriptionSettingsOpenOnTheirOwnPage() throws {
     let view = try view([("voice.transcriber", "developer", "null"), ("transcription", "pendant", "true")])
     let page: [SettingsPath] = [.area(.pendant), .speechToText]

@@ -74,7 +74,6 @@ public enum SettingsColumnRow: String, CaseIterable, Hashable, Sendable, Identif
     }
 
     /// Rows shown in the Mac Settings column, grouped into visual sections.
-    /// Pendant is omitted because the Mac has no pendant settings (every pendant route renders `PhoneOnlyPage`).
     public static func macSections(
         showsDeveloper: Bool, showsPlugins: Bool = false, showsChangedByYou: Bool = false
     ) -> [[SettingsColumnRow]] {
@@ -86,7 +85,7 @@ public enum SettingsColumnRow: String, CaseIterable, Hashable, Sendable, Identif
         if showsDeveloper { last.append(.developer) }
         return [
             [.overview],
-            [.phone, .computer],
+            [.pendant, .phone, .computer],
             mainAreas,
             last,
         ]
@@ -139,11 +138,10 @@ public enum SettingsColumnRow: String, CaseIterable, Hashable, Sendable, Identif
             .plugins
         case .vault, .codes:
             .security
-        case .updates, .computerSleep, .rememberedScreen, .connectionAndSetup, .computerSetup, .connectionDetails,
-            .speechToText, .recordingPrivacy, .newVoices:
+        case .updates, .computerSleep, .rememberedScreen, .connectionAndSetup, .computerSetup, .connectionDetails:
             .computer
-        case .ownerVoice, .ownerVoiceRecording, .ownerVoicePractice, .voiceRecognition, .lightGuide, .liveVoice,
-            .liveVoiceVoices:
+        case .ownerVoice, .ownerVoiceRecording, .ownerVoicePractice, .voiceRecognition, .lightGuide, .pendantLight,
+            .liveVoice, .liveVoiceVoices, .speechToText, .recordingPrivacy, .newVoices:
             .pendant
         case .textAndSpacing, .messagingNetworks, .messagingNetwork, .chatFilters, .chatFilter, .reconnectNetwork:
             .phone
@@ -197,7 +195,7 @@ public enum SettingsColumnRow: String, CaseIterable, Hashable, Sendable, Identif
 /// `PhoneOnlyPage`).
 public enum MacSettingsAvailability {
     public static let phoneOnlyPaths: Set<SettingsPath> = [
-        .area(.pendant), .more(.pendant), .phone(.phoneBackup), .phone(.permissions),
+        .more(.pendant), .phone(.phoneBackup), .phone(.permissions),
         .ownerVoice, .ownerVoiceRecording, .ownerVoicePractice, .recordingPrivacy, .newVoices,
     ]
 

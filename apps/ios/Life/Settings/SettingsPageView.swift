@@ -47,7 +47,7 @@ struct SettingsPageView: View {
         case .area(.privacy): PrivacyPage()
         case .area(.security): SecurityPage()
         case .area(.computer): ComputerPage()
-        case .area(.pendant): PendantPage()
+        case .area(.pendant): PendantView()
         case .area(.phone): PhoneAreaPage()
         case .area(.aiUsage): AIUsagePage()
         case .ai(.memory): MemoryAIPage()
@@ -81,6 +81,7 @@ struct SettingsPageView: View {
         case .ownerVoicePractice: HeyLifePage(begins: .practice)
         case .voiceRecognition: VoiceRecognitionPage()
         case .lightGuide: LightGuidePage()
+        case .pendantLight: PendantLightPage()
         case .speechToText: SpeechToTextPage()
         case .recordingPrivacy: RecordingPrivacyPage().task { await life.refreshSettings() }
         case .newVoices: NewVoicesPage()
@@ -127,7 +128,7 @@ extension SettingsPath {
         case .value(SettingsMap.notificationWording), .value(SettingsMap.nightlyReport), .messageNotifications,
             .notificationSounds, .notificationSound:
             .interruptions
-        case .ownerVoice, .ownerVoiceRecording, .ownerVoicePractice, .voiceRecognition, .lightGuide,
+        case .ownerVoice, .ownerVoiceRecording, .ownerVoicePractice, .voiceRecognition, .lightGuide, .pendantLight,
             .speechToText, .recordingPrivacy, .newVoices, .liveVoice, .liveVoiceVoices:
             .pendant
         case .phone, .textAndSpacing: .phone

@@ -127,7 +127,7 @@ extension OutsideThreadDoor {
         case .page(let path): openSettings(path, zoom: zoom)
         case .computerStep(let id):
             self.open(.setupStep(.init(id: id, isRepair: isRepair, didNotHold: didNotHold)), zoom: zoom)
-        // The Pendant page with none paired is the drawn pairing page, back and all.
+        // The Pendant page, with none paired, offers to pair one.
         case .pairPendant: openSettings(.area(.pendant), zoom: zoom)
         case .interview:
             interviewAsks += 1

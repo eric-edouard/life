@@ -10,20 +10,13 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-/** Regression tests for Gap 52 (pendant Hey Life copy) and Gap 24 (Android pendant LED brightness over BLE). */
+/** Regression tests for Gap 24 (Android pendant LED brightness over BLE). */
 class PendantLightBrightnessTest {
     @get:Rule val folder = TemporaryFolder()
-
-    @Test fun pendantSheetHeyLifeCopyIsHonest() {
-        assertFalse(HEY_LIFE_NOTE.contains("doesn’t give instant", ignoreCase = true))
-        assertFalse(HEY_LIFE_NOTE.contains("doesn't give instant", ignoreCase = true))
-        assertTrue(HEY_LIFE_NOTE.contains("Hey Life"))
-    }
 
     @Test fun androidSettingsAreEnabledInSettingNames() {
         for (key in listOf(

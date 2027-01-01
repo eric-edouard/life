@@ -42,9 +42,7 @@ import XCTest
     func testBluetoothOffVsDeniedGuidance() {
         launch("H1", open: "life://open?screen=pendant", extraArguments: ["-fakePendant", "bluetoothOff"])
         appears(element("pendant.sheet"), "the Pendant sheet")
-        tap("pendant.settings.section")
-        openPendantMore()
-        tap("pendant.replace")
+        tapPendantRow("pendant.replace")
         let replaceNow = app.buttons["Replace now"]
         appears(replaceNow, "Replace now confirmation button")
         replaceNow.tap()
@@ -131,7 +129,7 @@ import XCTest
 
     private func openPendantRecording() {
         tap(AID.settingsArea("pendant"))
-        openPendantMore()
+        tapPendantRow(AID.settingsMore("pendant"))
         for row in ["Voice recognition", "Record with your pendant"] {
             let button = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", row)).firstMatch
             appears(button, row)

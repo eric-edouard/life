@@ -77,7 +77,7 @@ Verified on the owner's Pendant, from one drain of 254 pages (about 8 hours, 4 m
 
 ## Sound activity
 
-The glance (the top-bar item, the widgets) says whether the Pendant is storing sound now; the Pendant sheet does not. The phone
+The glance (the top-bar item, the widgets) says whether the Pendant is storing sound now; the Pendant page does not. The phone
 never decides it hears anything: only the Pendant's own evidence counts.
 
 - 🟢 The firmware runs a sound detector and stores audio only while it fires, opening a storage session about 120 ms
@@ -148,7 +148,7 @@ there: sync follows the Pendant's own events.
   (90 in Low Power Mode) before another automatic transfer. Opening the screen or bringing the app forward
   respects the same interval. Starting a guided sample renews that interval. Sync now can fetch sooner.
   “Synced to this phone” says only where the batch arrived. Upload and transcription have separate states.
-  A first pendant offers voice setup even after a phone-only skip. Settings → Pendant → Voice and alerts → Voice recognition also resumes
+  A first pendant offers voice setup even after a phone-only skip. Settings → Pendant → Voices and words → Voice recognition also resumes
   the optional “Hey Life” sample for an enrolled owner. Saving this sample does not train a model.
 - **Foreground fallback.** While the app is in the foreground it runs a cycle every 5 minutes, in case an event was
   missed.

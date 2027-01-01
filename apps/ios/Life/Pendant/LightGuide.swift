@@ -18,7 +18,7 @@ struct LightGuidePage: View {
 }
 
 struct LightGuide: View {
-    static let title = "Light guide"
+    static let title = "What its light means"
     @Environment(CaptureStore.self) private var capture
     @Environment(\.dismiss) private var dismiss
 

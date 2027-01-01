@@ -503,7 +503,7 @@ private struct HeyLifeStages: View {
             skip
         case .needsPendant:
             let pendantID = zoomID(zoomScope, "pendantPair")
-            DayButton(title: "Connect a pendant") { door.open(.pendantPair, zoom: .from(pendantID)) }
+            DayButton(title: "Pair a pendant") { door.open(.pendantPair, zoom: .from(pendantID)) }
                 .pageZoomSource(pendantID)
             more
         case .off: if isWalk { onward }
