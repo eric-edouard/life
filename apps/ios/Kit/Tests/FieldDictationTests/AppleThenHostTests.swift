@@ -173,11 +173,18 @@ internal struct AppleThenHostTests {
     }
 
     @Test
-    internal func cancellationNeverReachesTheComputer() async {
+    internal func cancellationNeverReachesTheComputer() async throws {
         let computer: Computer = .init()
         let heard: AppleThenHost = .init(
-            host: computer.host { .init(text: "x") }, phone: .init(hear: { _ in throw CancellationError() }))
-        await #expect(throws: CancellationError.self) { try await heard.words(Self.voice) }
+            host: computer.host { .init(text: "x") },
+            phone: .init(hear: { _ in
+                try await Task.sleep(for: .seconds(3_600))
+                return Self.sure
+            }))
+        let dictation: Task<Dictation.Written, any Error> = .init { try await heard.words(Self.voice) }
+        try await Task.sleep(for: .milliseconds(20))
+        dictation.cancel()
+        await #expect(throws: CancellationError.self) { try await dictation.value }
         #expect(computer.asked.isEmpty)
     }
 
