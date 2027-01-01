@@ -319,8 +319,8 @@ private fun String.keptTogether() = if (' ' in this) substringBeforeLast(' ') + 
 
 internal fun catchUpWords(catchUp: CatchUp, now: Long, recordMillis: Long = OmiRecord.MILLIS): String {
     if (catchUp.left * recordMillis < 60_000) return "Almost caught up."
-    val left = "${audioWords(catchUp.left, recordMillis)} of audio left on your pendant"
-    return catchUp.millisLeft(now)?.let { "$left, about ${roughWords(it)} to catch up." } ?: "$left."
+    val left = "${audioWords(catchUp.left, recordMillis)} of audio left."
+    return catchUp.millisLeft(now)?.let { "$left Done in about ${roughWords(it)}." } ?: left
 }
 
 /** A reading a few copies old is no longer said as now, and tells no time left. */

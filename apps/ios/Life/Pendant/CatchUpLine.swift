@@ -23,10 +23,11 @@ struct CatchUpLine: View {
         }
     }
 
+    /// One line, so the page keeps its height.
     private func words(now: Date) -> String {
         guard progress.fraction != nil, let left = progress.left else { return "Checking what is left…" }
         guard left >= 60 else { return "Almost caught up." }
-        let amount = "\(Duration.seconds(left).shortWords) of audio left on the pendant"
-        return progress.timeLeft(now: now).map { "\(amount), about \($0.roughWords) to catch up." } ?? "\(amount)."
+        let amount = "\(Duration.seconds(left).shortWords) of audio left."
+        return progress.timeLeft(now: now).map { "\(amount) Done in about \($0.roughWords)." } ?? amount
     }
 }
