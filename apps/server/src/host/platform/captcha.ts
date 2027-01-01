@@ -65,6 +65,8 @@ const VIEWPORT = {
 };
 const JPEG_QUALITY = 60;
 const PICTURE_SCALE = 2;
+/** Chrome drops a press on a frame in a frame for a moment after Life looked at the page. */
+const PRESS_READY_MS = 150;
 /** What the page needs to show a press. */
 const PRESS_SETTLE_MS = 350;
 /** The longest a page on its way to the next is looked at again. */
@@ -367,6 +369,7 @@ const pressCaptcha = async (
   { box, id }: Captcha,
   { x, y }: { x: number; y: number }
 ): Promise<void> => {
+  await delay(PRESS_READY_MS);
   const { cssVisualViewport: view } = Layout.parse(
     await send("Page.getLayoutMetrics", {}, session)
   );

@@ -221,8 +221,6 @@ try {
   const walled = await lookAtHeldCaptcha(id, undefined);
   assert.ok(typeof walled === "object", JSON.stringify(walled));
   assert.ok(walled.height <= 60 && walled.width > 290, "cut to its frame");
-  // The look scrolled to it, and Chrome drops a press on a frame that moved an instant ago: no one taps that fast.
-  await Bun.sleep(500);
   let after = await lookAtHeldCaptcha(id, {
     generation: walled.generation,
     x: 20,
