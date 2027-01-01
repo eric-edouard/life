@@ -273,6 +273,7 @@ public actor AppleThenHost {
         var kept: Dictation.Written? = doubtful.map { .init(text: $0.text, isUnsure: true) }
         var hostError: (any Error)?
         var late: AppleHearingFailure?
+        var isPhoneDone = false
         try await withThrowingTaskGroup(of: Help.self) { group in
             if let host {
                 group.addTask {
@@ -304,11 +305,13 @@ public actor AppleThenHost {
                     try Task.checkCancellation()
                     note(error)
                     hostError = error
+                    if isPhoneDone { return }
                 case .phone(let heard?):
                     let doubt: Doubt = .of(heard, pcm16kMono: pcm)
                     kept = .init(text: heard.text, isUnsure: doubt != .sure)
                     guard doubt != .sure, host != nil, hostError == nil else { return }
                     // Words in hand wait for the computer no longer than they would have had they come at once.
+                    isPhoneDone = true
                     let limit = wait(over: doubt)
                     group.addTask {
                         try await Task.sleep(for: limit)

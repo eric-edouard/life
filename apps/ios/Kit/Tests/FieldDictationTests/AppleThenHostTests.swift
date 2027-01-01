@@ -200,6 +200,22 @@ internal struct AppleThenHostTests {
         }
     }
 
+    /// The computer failing meanwhile ends that wait at once, and its own reason stays.
+    @Test(.timeLimit(.minutes(1)))
+    internal func aComputerThatFailsEndsTheWaitOverLateWords() async throws {
+        var limits: AppleThenHost.Limits = .init()
+        (limits.doubtfulWait, limits.mildWait) = (.seconds(3_600), .seconds(3_600))
+        let run: AppleThenHost = .init(
+            host: Computer().host {
+                try await Task.sleep(for: .milliseconds(100))
+                throw URLError(.cannotConnectToHost)
+            }, limits: limits,
+            phone: .init(
+                hearOnceReady: { _, _, _ in Self.mild }, hear: { _ in throw AppleDictationError.modelUnavailable }))
+        #expect(try await run.words(Self.voice) == .init(text: Self.mild.text, isUnsure: true))
+        #expect(await run.trace.computer == .unreachable)
+    }
+
     /// He stops waiting: a call of Apple's that heeds nothing is left behind at once.
     @Test(.timeLimit(.minutes(1)))
     internal func cancellingNeverWaitsForAStuckCall() async throws {
