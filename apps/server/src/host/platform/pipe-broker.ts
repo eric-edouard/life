@@ -37,12 +37,66 @@ const Command = z.object({
   sessionId: z.string().optional(),
 });
 
+const Attaching = z.object({ targetId: z.string() });
+const Attached = z.object({
+  sessionId: z.string(),
+  targetInfo: z.object({ targetId: z.string() }),
+});
+const Detached = z.object({ sessionId: z.string() });
+
 export interface PipeBroker {
   readonly address: string;
   readonly cdpUrl: string;
   readonly extensionCdpUrl: string;
   close: () => Promise<void>;
+  /** Life's own calls: the sessions they open are never told to a client. */
+  send: Send;
 }
+
+/** Life's own sessions on the pipe. Stagehand would take a page Life attached to for its own, and its detach for the page's end. */
+const ownSessionsOf = (
+  send: Send
+): {
+  isOwn: (method: string, params: unknown, sessionId?: string) => boolean;
+  send: Send;
+} => {
+  const attaching: string[] = [];
+  const own = new Set<string>();
+  return {
+    isOwn: (method, params, sessionId) => {
+      if (method === "Target.attachedToTarget") {
+        const attached = Attached.safeParse(params);
+        // Chrome says so before it answers the call.
+        if (
+          attached.success &&
+          attaching.includes(attached.data.targetInfo.targetId)
+        ) {
+          own.add(attached.data.sessionId);
+          return true;
+        }
+      }
+      if (method === "Target.detachedFromTarget") {
+        const detached = Detached.safeParse(params);
+        if (detached.success && own.delete(detached.data.sessionId)) {
+          return true;
+        }
+      }
+      return sessionId !== undefined && own.has(sessionId);
+    },
+    send: async (method, params, ...rest) => {
+      if (method !== "Target.attachToTarget") {
+        return await send(method, params, ...rest);
+      }
+      const { targetId } = Attaching.parse(params);
+      attaching.push(targetId);
+      try {
+        return await send(method, params, ...rest);
+      } finally {
+        attaching.splice(attaching.indexOf(targetId), 1);
+      }
+    },
+  };
+};
 
 /**
  * Creates a loopback WebSocket broker over an existing CDP pipe (`send` / `listen`).
@@ -73,8 +127,12 @@ export async function createPipeBroker(
     return `ws://${address}${path}`;
   };
 
+  const life = ownSessionsOf(send);
   for (const method of FORWARDED_CDP_EVENTS) {
     listen(method, (params, sessionId) => {
+      if (life.isOwn(method, params, sessionId)) {
+        return;
+      }
       const payload = JSON.stringify({ method, params, sessionId });
       for (const client of server.clients) {
         if (client.readyState === client.OPEN) {
@@ -145,5 +203,5 @@ export async function createPipeBroker(
     });
   };
 
-  return { address, cdpUrl, close, extensionCdpUrl };
+  return { address, cdpUrl, close, extensionCdpUrl, send: life.send };
 }

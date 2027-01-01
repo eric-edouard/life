@@ -1,5 +1,6 @@
 package com.ericedouard.life.cards
 
+import com.ericedouard.life.answers.captchaSite
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AdminCommand
 import com.ericedouard.life.answers.AnswerIcon
@@ -250,7 +251,8 @@ fun RequestForOwner.primaryOption(
     failedReviewFileIDs: Set<String> = emptySet(),
     loadedReviewFileIDs: Set<String>? = null,
 ): Option? = (recommended ?: optionsInOrder.firstOrNull()?.id).let { pick ->
-    oneTapOptions(failedReviewFileIDs, loadedReviewFileIDs).firstOrNull { it.id == pick }
+    // Under a CAPTCHA the one option leaves the site: never the pick.
+    oneTapOptions(failedReviewFileIDs, loadedReviewFileIDs).firstOrNull { it.id == pick && captchaSite == null }
 }
 
 /** The one-tap answers he may give now, his last one standing as `state`: no outward act while Life is out of reach, and

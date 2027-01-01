@@ -185,12 +185,15 @@ fun RequestForOwner.answer(words: String, option: String? = null): AnswerRequest
 val RequestForOwner.takesOwnWords: Boolean get() = group == AGENT_QUESTION && !isSignIn && !isAdmin
 
 /** Whether the card offers "Something else" as its last quiet answer: only on an agent's question with no draft,
- * never on Life's own, sign-in, administrator, or Face ID / unlock cards. */
+ * never on Life's own, sign-in, administrator, CAPTCHA, or Face ID / unlock cards. */
 val RequestForOwner.takesSomethingElse: Boolean
-    get() = group == AGENT_QUESTION && draft == null && !isLifesOwn && !isSignIn && !isAdmin &&
+    get() = group == AGENT_QUESTION && draft == null && !isLifesOwn && !isSignIn && !isAdmin && captchaSite == null &&
         options.none { it.verifiesOwner || it.unlocksHost }
 
 val RequestForOwner.isSignIn: Boolean get() = needs.any { it.kind == Need.Kind.SIGNIN } || options.any { it.signsIn }
+
+/** The site of the public page whose CAPTCHA the card asks him to solve (its `captcha` need). */
+val RequestForOwner.captchaSite: String? get() = needs.firstNotNullOfOrNull { it.captchaSite }
 
 /** An admin command card (an `admin` need, or its `runsAdmin` option). */
 val RequestForOwner.isAdmin: Boolean get() = needs.any { it.kind == Need.Kind.ADMIN } || options.any { it.runsAdmin }

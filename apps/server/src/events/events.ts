@@ -331,7 +331,7 @@ const OwnerRequestEventPayload = z.object({
     .object({ eventId: z.string().optional(), state: z.literal("seen") })
     .optional()
     .describe(
-      "Life saw its step done itself (`doneSeenBy`): a payment's with its event (`eventId`, `read_payments`), an access card's when every step is done on his Mac (no `eventId`); with no `answer` when Life saw it before he said"
+      "Life saw its step done itself (`doneSeenBy`): a payment's with its event (`eventId`, `read_payments`), an access card's when every step is done on his Mac, a CAPTCHA card's once the page shows none (no `eventId`); with no `answer` when Life saw it before he said"
     ),
   end: z
     .object({ error: z.string().optional() })

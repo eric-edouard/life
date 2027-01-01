@@ -18,6 +18,8 @@ export const BrowserUse = z.discriminatedUnion("kind", [
     })
     .strict(),
   z.object({ id: SessionId, kind: z.literal("hand") }).strict(),
+  /** The page shows a CAPTCHA: the owner solves it from a card, then the browser is the agent's again. */
+  z.object({ id: SessionId, kind: z.literal("captcha") }).strict(),
   z
     .object({
       from: z.number().int().positive().optional(),

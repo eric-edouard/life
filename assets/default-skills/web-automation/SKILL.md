@@ -32,6 +32,7 @@ This is Life's editable default skill for web tasks. It is only a default: if th
    life browser look web_… --from 400              # the rest of a long page, or the page again
    life browser goto web_… "https://…" ; life browser back web_…
    life browser screenshot web_… /tmp/page.png
+   life browser captcha web_…                      # the page shows a CAPTCHA: hold it for the owner (C.3)
    life browser close web_…
    ```
    Each command prints the page once it settled, a tab it opened included. "Look again" means the page changed: use the ids of the new print. It closes by itself after 10 minutes without a command.
@@ -62,7 +63,8 @@ The same hand-over serves a CAPTCHA, a sign-in the shop insists on, or a page yo
 3. **CAPTCHAs & human checks:**
    - Never attempt to solve or bypass a CAPTCHA yourself.
    - On a `signin` card's page the owner solves it in that same card: ask nothing more.
-   - Ask the owner to complete the check via a card, and wait for completion or withdraw the card once the challenge clears.
+   - On a public page in Life's browser (full turns only), run `life browser captcha web_…`. It holds the browser for 30 minutes and prints the exact `captcha` need. Ask at once with that need alone: a `title` naming the site, a `question` saying what solving it gets ("Solve it so Life can read the opening hours?"), a `deadline` within those 30 minutes, and one option, "Skip this site", also `recommended`. The owner solves it on the card. Life closes the card and wakes you: `look` at the page again. Skipped or timed out: leave that site and use another source.
+   - Anywhere else, ask the owner to complete the check via a card, and withdraw it once the challenge clears.
 
 ## 2. Declines, Cloud & Life Safety Boundaries
 

@@ -425,6 +425,10 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   is never a notification's one tap (his ruling D1 of 17 Dec 2026). Matching logins sit above the form, unranked: 1Password's
   ("Sign in with 1Password · <item> · <account>") and those saved on this phone for the card's exact address ("Sign in with
   saved login · <account>"); with none, "Bring it from your password app" opens the import and what comes is offered there at once. A saved login's tap asks Face ID (on Android, fingerprint, face or screen lock), then sends through the form; cancelled, nothing is sent.
+- A CAPTCHA card (a `captcha` need, his "Allow, on the card" of 31 Dec 2026) draws the CAPTCHA's picture right on the card, over
+  one quiet "Skip this site" and a line saying where his taps go. It has no Something else and no Later: the page waits
+  30 minutes at most. Solved, Life settles the card ("CAPTCHA solved"). Ended, it says why, with Try again while the card is open. On an
+  expanded notification it has its words and Skip alone.
 - Signed in with a password he typed, a toast says "Signed in to <host>" with "Save login" (or "Update login" when one
   is saved for that address and account) for 8 seconds; Save keeps it in this phone's Keychain, behind Face ID (on
   Android, sealed by a Keystore key behind the same check as above, which Save asks too), never synced or restored to another device, then "Login saved". With no passcode or no account the toast has no button.

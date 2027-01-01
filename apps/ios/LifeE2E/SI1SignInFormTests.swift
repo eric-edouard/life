@@ -64,6 +64,29 @@ import XCTest
         XCTAssertTrue(answers().isEmpty, "no sign-in goes as an ordinary answer")
     }
 
+    /// SI2: a public page an agent reads shows a CAPTCHA: its picture is right on the card, whole, over the one quiet way
+    /// out; his press goes to the computer and the card settles, answered by nothing of his.
+    func testAPublicPagesCaptchaIsSolvedOnItsCard() {
+        let ref = "dec_00000000ca9c"
+        launch("SI2")
+        appears(field, "the thread")
+        step(1)
+        openCard(ref)
+        let captcha = element(AID.signInCaptcha(ref))
+        appears(captcha, "the CAPTCHA")
+        poll("its picture, whole above Life's field") {
+            captcha.frame.height > captcha.frame.width && app.buttons["Skip this site"].isHittable
+        }
+        XCTAssertFalse(element(AID.askAnswer(ref, "later")).exists, "nothing to put off: the page waits only minutes")
+        keep("a public page's CAPTCHA")
+        captcha.tap()
+        appears(text("CAPTCHA solved"), "the card, settled")
+        keep("solved")
+        let looks = calls().filter { $0["signIn"] as? String == "/sign-in/captcha" }
+        XCTAssertEqual(looks.filter { ($0["fields"] as? [String])?.contains("press") == true }.count, 1)
+        XCTAssertTrue(answers().isEmpty, "a solved CAPTCHA is no answer of his")
+    }
+
     private func keep(_ name: String) {
         let shot = XCTAttachment(screenshot: app.screenshot())
         (shot.name, shot.lifetime) = (name, .keepAlways)

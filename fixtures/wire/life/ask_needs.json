@@ -53,6 +53,12 @@
     "line": "Call Kit Rowan, +33 1 99 00 12 34"
   },
   {
+    "browser": "web_0123456789abcdef",
+    "kind": "captcha",
+    "site": "example.com",
+    "line": "CAPTCHA on example.com"
+  },
+  {
     "end": "2036-12-01T12:00:00+07:00",
     "kind": "event",
     "reminders": [60],

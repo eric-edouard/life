@@ -167,6 +167,9 @@ const addOpenBrowserCommands = (cmd: Command, slot: ExitSlot): void => {
   addSub(cmd, "hand <id>", slot, (id: string) =>
     useOpenBrowser({ id, kind: "hand" })
   );
+  addSub(cmd, "captcha <id>", slot, (id: string) =>
+    useOpenBrowser({ id, kind: "captcha" })
+  );
   addSub(
     cmd,
     "look <id>",

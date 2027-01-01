@@ -41,6 +41,7 @@ test("a card's answers follow one rule: 2 or 3 options, the later ones short, no
     ],
     "at most 3 options"
   );
+  await refused([book], "at least 2 `options`");
   await refused(
     [book, { id: "w", label: "Wait for a second quote" }],
     "14 characters"

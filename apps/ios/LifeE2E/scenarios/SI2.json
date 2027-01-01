@@ -1,0 +1,25 @@
+{
+  "name": "Solve a public page's CAPTCHA on its card",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/opening.json"
+      }
+    },
+    {
+      "reads": {
+        "read_life_conversation": "e2e/opening/page_captcha.json"
+      }
+    },
+    {
+      "reads": {
+        "read_life_conversation": "e2e/opening/page_captcha_done.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": ["dec_00000000ca9c"]
+}

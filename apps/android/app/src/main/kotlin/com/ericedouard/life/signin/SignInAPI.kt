@@ -13,7 +13,7 @@ import com.ericedouard.life.connector.readable
 @Serializable
 data class SiteSignInAnswer(val outcome: Outcome = Outcome.Unknown, val why: String = "", val captcha: SiteCaptcha? = null) {
     @Serializable
-    enum class Outcome { @SerialName("signedIn") SignedIn, @SerialName("captchaNeeded") CaptchaNeeded, @SerialName("codeNeeded") CodeNeeded, @SerialName("failed") Failed, @SerialName("unknown") Unknown }
+    enum class Outcome { @SerialName("signedIn") SignedIn, @SerialName("captchaNeeded") CaptchaNeeded, @SerialName("codeNeeded") CodeNeeded, @SerialName("solved") Solved, @SerialName("failed") Failed, @SerialName("unknown") Unknown }
 }
 
 /** The site's CAPTCHA as his computer's browser shows it now: a JPEG in base64, and its size in points. In memory alone. */
@@ -44,7 +44,7 @@ suspend fun LifeAPI.signIn(
 suspend fun LifeAPI.enterSignInCode(ref: String, code: String): SiteSignInAnswer =
     signInStep("/sign-in/code", buildJsonObject { put("ref", ref); put("code", code) })
 
-/** A look at the CAPTCHA a sign-in waits on, with his press on its last picture: the next one, or what the site showed. */
+/** A look at the CAPTCHA a card waits on, a sign-in's or a public page's, with his press on its last picture: the next one, or what the site showed. */
 suspend fun LifeAPI.solveSignInCaptcha(ref: String, cardVersion: String, press: CaptchaPress?): SiteSignInAnswer =
     signInStep("/sign-in/captcha", buildJsonObject {
         put("ref", ref)

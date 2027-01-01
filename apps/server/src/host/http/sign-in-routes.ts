@@ -10,6 +10,7 @@ import {
 } from "../site-sign-in/kept-sign-ins";
 import type { OpRunner } from "../site-sign-in/one-password-op";
 import { defaultOpRunner, scrubOpText } from "../site-sign-in/one-password-op";
+import { solvePageCaptcha } from "../site-sign-in/page-captcha";
 import {
   enterCodeByHisWord,
   listSignInMatchesByHisWord,
@@ -161,9 +162,11 @@ const signInRoutes = (op: OpRunner = defaultOpRunner): Hono<Admitted> => {
         return text("not a look at a CAPTCHA", BAD_REQUEST);
       }
       try {
-        return Response.json(await solveCaptchaByHisWord(body.data), {
-          headers: HEADERS,
-        });
+        return Response.json(
+          (await solvePageCaptcha(body.data)) ??
+            (await solveCaptchaByHisWord(body.data)),
+          { headers: HEADERS }
+        );
       } catch (error: unknown) {
         return signInRefusalOf(error);
       }

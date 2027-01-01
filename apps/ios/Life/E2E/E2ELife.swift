@@ -632,6 +632,11 @@ import SwiftUI
                         ] as [String: Any],
                     ])
                 }
+                // A public page's: solving it is all its card asks.
+                if url.path() == "/sign-in/captcha", fields["ref"] as? String == "dec_00000000ca9c" {
+                    Self.advance(from: step, in: held.dir)
+                    return Self.json(["outcome": "solved", "why": ""])
+                }
                 guard url.path() == "/sign-in/code" else {
                     return Self.json(["outcome": "codeNeeded", "why": "The site asked for a code."])
                 }

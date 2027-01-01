@@ -235,7 +235,7 @@ export async function launchIsolatedBrowser(
         answersDialogs = false;
         dialogs.length = 0;
       },
-      send,
+      send: broker.send,
       stagehand,
       takeDialogs: () => dialogs.splice(0),
     };

@@ -50,7 +50,6 @@ struct SignInForm: View {
     var onRefreshMatches: (() -> Void)? = nil
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door
-    @Environment(\.scenePhase) private var scenePhase
 
     @State private var flow: SiteSignIn.Flow = SiteSignIn.Flow()
     @State private var account: String?
@@ -58,23 +57,7 @@ struct SignInForm: View {
     @State private var code: String = ""
     /// The Life the form was opened for: every step goes there or nowhere.
     @State private var paired: PairedLife?
-    /// The look at the CAPTCHA on its way: one at a time, finished though he leaves the card.
-    @State private var look: Task<Void, Never>?
-    /// The CAPTCHA's picture, decoded once as its look lands.
-    @State private var captchaImage: UIImage?
-    /// A look his computer takes longer over: the site is checking what he did.
-    @State private var isChecking = false
     @FocusState private var focus: SiteSignIn.FlowStep?
-
-    /// What the CAPTCHA is followed for: its step, while the app is in front.
-    private struct Following: Equatable {
-        let step: SiteSignIn.FlowStep
-        let isInFront: Bool
-    }
-    private static let checksAfter: Duration = .seconds(2)
-    private static let waitsForPress: Duration = .milliseconds(100)
-    private static let waitsPerLook = 10
-    private static let pictureMaxPixels = 2048
 
     /// A step has faded in (`Motion.fade`, 0.3 s).
     private static let settlesAfter: Duration = .milliseconds(350)
@@ -86,7 +69,7 @@ struct SignInForm: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            if flow.isSignedIn {
+            if flow.isDone {
                 HStack(spacing: Metrics.Spacing.xs) {
                     Glyph(.tick, size: 14).accessibilityHidden(true)
                     Text("Signed in to \(site)")
@@ -109,7 +92,7 @@ struct SignInForm: View {
             }
         }
         // While he types, the form's button stays above the keyboard; a CAPTCHA stays whole above the field.
-        .isEditedDraft(focus != nil || flow.step == .captcha)
+        .isEditedDraft(focus != nil || (flow.step == .captcha && !flow.isDone))
         .onAppear {
             // Once: back from another tab (a code read elsewhere), what he typed and where he was stay.
             if paired == nil { paired = life.pairedLife }
@@ -117,11 +100,7 @@ struct SignInForm: View {
                 signIn(with: initialMatch)
             }
         }
-        .onChange(of: flow.step) { captchaImage = nil }
         .task(id: flow.step) { await focusOnceSettled() }
-        .task(id: Following(step: flow.step, isInFront: scenePhase == .active)) {
-            if scenePhase == .active { await followCaptcha() }
-        }
         .onDisappear { (password, code) = ("", "") }
     }
 
@@ -213,12 +192,7 @@ struct SignInForm: View {
     }
 
     @ViewBuilder private var captchaStep: some View {
-        Text("Solve the CAPTCHA to continue").font(.bodyStrong).foregroundStyle(Palette.fg)
-        CaptchaPicture(captcha: flow.captcha, image: captchaImage, presses: flow.presses, isChecking: isChecking) {
-            flow.press(x: $0, y: $1)
-        }
-        .accessibilityLabel("CAPTCHA from \(site)")
-        .accessibilityIdentifier(AID.signInCaptcha(requestForOwner.ref))
+        CaptchaStep(requestForOwner: requestForOwner, site: site, paired: paired, flow: $flow, life: life)
         startOver
     }
 
@@ -232,7 +206,7 @@ struct SignInForm: View {
     }
 
     private var caption: String {
-        if flow.step == .captcha { return "Your taps go to \(site), open in Life’s browser on your computer." }
+        if flow.step == .captcha { return CaptchaStep.caption(site) }
         let base =
             need.interactive == true
             ? "Your password goes only to \(site), through your computer. Signing in lets Life act on \(site) for this task. Life keeps your password only if you tap Save, on this \(DestinationCopy.phone)."
@@ -249,7 +223,7 @@ struct SignInForm: View {
     /// nothing. So a step's field takes focus once the step has faded in.
     private func focusOnceSettled() async {
         do { try await Task.sleep(for: Self.settlesAfter) } catch { return }
-        guard !flow.isBusy, !flow.isSignedIn else { return }
+        guard !flow.isBusy, !flow.isDone else { return }
         focus = flow.step
     }
 
@@ -312,48 +286,9 @@ struct SignInForm: View {
         run(from: .code) { try await life.enterSignInCode(sent, for: paired) }
     }
 
-    /// The CAPTCHA as the site has it now, about once a second and at once after each press, until the sign-in goes on.
-    private func followCaptcha() async {
-        await look?.value
-        while flow.step == .captcha, !flow.isSignedIn, !Task.isCancelled, let paired {
-            let next = Task { await lookAtCaptcha(for: paired) }
-            look = next
-            await next.value
-            for _ in 0..<Self.waitsPerLook where flow.presses.isEmpty && flow.step == .captcha {
-                do { try await Task.sleep(for: Self.waitsForPress) } catch { return }
-            }
-        }
-    }
-
-    private func lookAtCaptcha(for paired: PairedLife) async {
-        let press = flow.presses.first
-        let slow = Task {
-            do { try await Task.sleep(for: Self.checksAfter) } catch { return }
-            isChecking = true
-        }
-        defer {
-            slow.cancel()
-            isChecking = false
-        }
-        do {
-            let answer = try await life.solveSignInCaptcha(
-                SiteSignIn.CaptchaLook(
-                    ref: requestForOwner.ref, cardVersion: requestForOwner.cardVersion, press: press), for: paired)
-            let picture = answer.captcha?.picture
-            let image =
-                if let picture { await ImageDecoding.image(picture, maxPixels: Self.pictureMaxPixels) } else {
-                    captchaImage
-                }
-            captchaImage = image
-            flow.finishLook(answer: answer, after: press)
-        } catch {
-            flow.failLook(MCPError.of(error), after: press)
-        }
-    }
-
     /// Refused on the same step, its field is still there and takes focus at once; a new step's waits for `body`'s task.
     private func focusAgain(after from: SiteSignIn.FlowStep) {
-        if flow.step == from, !flow.isSignedIn { focus = from }
+        if flow.step == from, !flow.isDone { focus = from }
     }
 
     /// One step, then what the site showed: signed in, a code to enter (again, with the site's words), or back to the

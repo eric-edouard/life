@@ -15,7 +15,7 @@ import {
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
 import { readOpenRequestForOwner } from "../open-requests/open-requests";
 import type { ProfileLease } from "../platform/browser-profiles";
-import type { CaptchaPicture } from "../platform/captcha";
+import type { CaptchaPicture, CaptchaPress } from "../platform/captcha";
 import type { WorkerPage } from "./file-elsewhere";
 import {
   fetchElsewhere,
@@ -52,11 +52,7 @@ import {
   openOnSite,
   readShown,
 } from "./signed-in-page";
-import type {
-  CaptchaPress,
-  SiteSession,
-  SiteSignInResult,
-} from "./site-sign-in";
+import type { SiteSession, SiteSignInResult } from "./site-sign-in";
 import { signInOnSite } from "./site-sign-in";
 
 // His sign-in from his card's own form (his ruling D1 of 17 Dec 2026): his password comes over the Mac link to

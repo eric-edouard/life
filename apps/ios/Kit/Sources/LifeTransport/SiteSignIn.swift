@@ -4,7 +4,7 @@ import Foundation
 
 /// His card's sign-in form (his ruling D1 of 17 Dec 2026): `POST /sign-in` with the card, the version his form showed,
 /// the account and his password; `POST /sign-in/code` with a one-use code when the site asks one; `POST /sign-in/captcha`
-/// with his presses when it shows a CAPTCHA. All go to his Mac alone, which hands them to Life's sign-in browser for the card's site and keeps nothing. The answer is what the site
+/// with his presses when it shows a CAPTCHA, or when a public page does on a card of its own. All go to his Mac alone, which hands them to Life's sign-in browser for the card's site and keeps nothing. The answer is what the site
 /// showed; Life answers the card itself once it shows him signed in.
 public enum SiteSignIn {
     /// The form as he sends it. Never logged, never kept: it lives only for the one request.
@@ -66,9 +66,10 @@ public enum SiteSignIn {
         }
     }
 
-    /// What the site showed after it: signed in, a code or a CAPTCHA asked, refused, or a page Life can't read.
+    /// What the site showed after it: signed in, a code or a CAPTCHA asked, a public page's CAPTCHA solved, refused, or a
+    /// page Life can't read.
     public enum Outcome: String, UnknownTolerant, Sendable {
-        case signedIn, captchaNeeded, codeNeeded, failed
+        case signedIn, captchaNeeded, codeNeeded, solved, failed
         case unknown
     }
 
@@ -234,7 +235,8 @@ public enum SiteSignIn {
         public var didRunInitialMatch: Bool = false
         public var isManualEntry: Bool = false
         public var said: String?
-        public var isSignedIn: Bool = false
+        /// Signed in, or a public page's CAPTCHA solved.
+        public var isDone: Bool = false
         /// The CAPTCHA's last picture; none until the first look comes back.
         public private(set) var captcha: Captcha?
         /// His presses not answered yet, the first one on its way: squares tapped fast all count, in order.
@@ -318,8 +320,8 @@ public enum SiteSignIn {
             isBusy = false
             busyMatchID = nil
             switch answer.outcome {
-            case .signedIn:
-                isSignedIn = true
+            case .signedIn, .solved:
+                isDone = true
             case .codeNeeded:
                 step = .code
                 if from == .code { said = answer.why }

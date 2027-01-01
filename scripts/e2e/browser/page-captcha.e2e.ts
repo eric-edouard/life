@@ -1,0 +1,189 @@
+// A public page's CAPTCHA in the real isolated browser: a made-up site, and a made-up CAPTCHA company answering at
+// Google's address (`--host-resolver-rules`), so nothing leaves this computer. The agent can't press it, the page is held
+// for the owner, his presses on its picture solve it, and the browser is the agent's again.
+// Run: bun run e2e:page-captcha <absolute path of Life's Chrome for Testing>.
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { launchIsolatedBrowser } from "../../../apps/server/src/host/platform/browser-broker";
+import {
+  captchaHoldOf,
+  closeBrowserSessions,
+  lookAtHeldCaptcha,
+  releaseCaptcha,
+  runBrowserUse,
+} from "../../../apps/server/src/host/platform/browser-sessions";
+import { parseScriptArgs } from "../../shared/script-cli";
+
+const { positionals } = parseScriptArgs({
+  allowPositionals: true,
+  options: {},
+  usage: "usage: page-captcha.e2e.ts <absolute-browser-path>",
+});
+const [executablePath] = positionals;
+if (executablePath === undefined) {
+  throw new Error("Give the browser's path.");
+}
+
+const dir = mkdtempSync(join(tmpdir(), "page-captcha-"));
+const [keyPath, certPath] = [join(dir, "key.pem"), join(dir, "cert.pem")];
+execFileSync(
+  "/usr/bin/openssl",
+  [
+    ...["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1"],
+    ...["-keyout", keyPath, "-out", certPath, "-subj", "/CN=127.0.0.1"],
+  ],
+  { stdio: "ignore" }
+);
+const html = (body: string): Response =>
+  new Response(`<!doctype html><html><body>${body}</body></html>`, {
+    headers: { "content-type": "text/html" },
+  });
+/** The presses and keys the CAPTCHA got. */
+const got: string[] = [];
+const provider = Bun.serve({
+  fetch: async (req) => {
+    if (req.method === "POST") {
+      got.push(await req.text());
+      return html("");
+    }
+    return html(
+      `<style>body{margin:0;background:#cde}</style><button role="checkbox" aria-label="I am human" style="height:60px;width:280px"></button>
+      <script>const tell = (body) => fetch("/recaptcha/api2/userverify", { method: "POST", body });
+      addEventListener("keydown", (e) => { if (e.key !== "Tab") tell("key"); });
+      onclick = async () => { await tell("press"); parent.postMessage("made-up-token", "*"); }</script>`
+    );
+  },
+  hostname: "127.0.0.1",
+  port: 0,
+  tls: {
+    cert: readFileSync(certPath, "utf8"),
+    key: readFileSync(keyPath, "utf8"),
+  },
+});
+const site = Bun.serve({
+  fetch: (req) =>
+    html(
+      new URL(req.url).pathname === "/plain"
+        ? "<title>Plain</title><button>Search</button>"
+        : `<title>Checking</title><button>Before</button>
+      <div onclick="" role="group" aria-label="Check"><textarea name="g-recaptcha-response" style="display:none"></textarea>
+      <iframe src="https://www.google.com/recaptcha/api2/anchor" width="304" height="78"></iframe></div>
+      <script>addEventListener("message", (e) => { if (e.data !== "made-up-token") return;
+        document.body.innerHTML = "<h1>Open 9 to 5</h1><button>Menu</button>"; })</script>`
+    ),
+  hostname: "127.0.0.1",
+  port: 0,
+});
+
+const words = async (
+  use: Parameters<typeof runBrowserUse>[0]
+): Promise<string> => {
+  const answer = await runBrowserUse(
+    use,
+    async (options) =>
+      await launchIsolatedBrowser({
+        ...options,
+        executablePath,
+        spawnBrowser: (executable, args, cwd, env) =>
+          spawn(
+            executable,
+            [
+              ...args,
+              "--ignore-certificate-errors",
+              `--host-resolver-rules=MAP www.google.com 127.0.0.1:${provider.port}`,
+            ],
+            { cwd, env, stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] }
+          ),
+      })
+  );
+  assert.ok("text" in answer);
+  return answer.text;
+};
+const refOf = (text: string, name: string): string => {
+  const ref = new RegExp(`\\[(\\d+-\\d+)\\] [^\\n]*${name}`, "u").exec(
+    text
+  )?.[1];
+  assert.ok(ref !== undefined, `no ${name} in ${text}`);
+  return ref;
+};
+/** How wide the page is, from its agent's picture of it. */
+const widthOf = async (id: string): Promise<number> => {
+  const answer = await runBrowserUse({ id, kind: "screenshot" });
+  assert.ok("image" in answer);
+  // A PNG says its width at byte 16.
+  return Buffer.from(answer.image, "base64").readUInt32BE(16);
+};
+
+try {
+  const at = (path: string): string => new URL(path, site.url).href;
+  const started = await words({ kind: "start", url: at("/plain") });
+  const id = /session: (\S+)/u.exec(started)?.[1] ?? "";
+  await assert.rejects(words({ id, kind: "captcha" }), /no CAPTCHA/u);
+  const width = await widthOf(id);
+
+  // Every way in is shut to the agent, the rest of the page is not.
+  await words({ id, kind: "goto", url: at("/") });
+  await Bun.sleep(1000);
+  const page = await words({ id, kind: "look" });
+  for (const name of ["checkbox: I am human", "group: Check"]) {
+    await assert.rejects(
+      words({ id, kind: "click", ref: refOf(page, name) }),
+      /owner's to solve/u,
+      name
+    );
+  }
+  await words({ id, kind: "click", ref: refOf(page, "button: Before") });
+  await words({ id, key: "Tab", kind: "press" });
+  for (const key of ["Space", "Enter"]) {
+    await assert.rejects(
+      words({ id, key, kind: "press" }),
+      /owner's to solve/u,
+      key
+    );
+  }
+  assert.deepEqual(got, [], "an agent reached the CAPTCHA");
+
+  // Held for him.
+  assert.match(
+    await words({ id, kind: "captcha" }),
+    new RegExp(`"site":"127\\.0\\.0\\.1:${site.port}"`, "u")
+  );
+  await assert.rejects(words({ id, kind: "look" }), /owner has this browser/u);
+  const shown = await lookAtHeldCaptcha(id, undefined);
+  assert.ok(typeof shown === "object", String(shown));
+  const middle = { x: shown.width / 2, y: shown.height / 2 };
+  for (const press of [
+    { generation: "older", ...middle },
+    { generation: shown.generation, x: shown.width + 1, y: 1 },
+  ]) {
+    assert.ok(typeof (await lookAtHeldCaptcha(id, press)) === "object");
+  }
+  assert.deepEqual(got, [], "a stale press or one outside reached it");
+  let seen = await lookAtHeldCaptcha(id, {
+    generation: shown.generation,
+    ...middle,
+  });
+  // The company may answer after the press: his phone keeps asking.
+  for (let i = 0; i < 10 && typeof seen === "object"; i += 1) {
+    await Bun.sleep(300);
+    seen = await lookAtHeldCaptcha(id, undefined);
+  }
+  assert.equal(seen, "solved");
+  assert.deepEqual(got, ["press"]);
+
+  // The agent's again, in its own shape, on the same page.
+  await releaseCaptcha(id);
+  assert.equal(captchaHoldOf(id), undefined);
+  assert.match(await words({ id, kind: "look" }), /Open 9 to 5/u);
+  assert.equal(await widthOf(id), width);
+  process.stdout.write("A public page's CAPTCHA: passed.\n");
+} finally {
+  await closeBrowserSessions();
+  await Promise.all([site.stop(true), provider.stop(true)]);
+  rmSync(dir, { force: true, recursive: true });
+}
+process.exit(0);

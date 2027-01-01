@@ -88,6 +88,11 @@ const NEEDS: Record<(typeof NEED_KINDS)[number], RequestNeed> = {
     role: "Notary",
     source: "Kit's mail of 20 Nov",
   },
+  captcha: {
+    browser: "web_0123456789abcdef",
+    kind: "captcha",
+    site: "example.com",
+  },
   event: {
     end: "2036-12-01T12:00:00+07:00",
     kind: "event",

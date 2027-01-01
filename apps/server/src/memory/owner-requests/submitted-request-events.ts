@@ -9,7 +9,12 @@ import { PluginCard } from "../../wire/plugin-card";
 import { computerHandoffShownLine } from "../asks/computer-handoff";
 import { Cursor, StoredDraft } from "../asks/draft";
 import type { RequestNeed } from "../asks/needs";
-import { accessOf, amountOf, isQrAskingOtherOf } from "../asks/needs";
+import {
+  accessOf,
+  amountOf,
+  captchaNeedOf,
+  isQrAskingOtherOf,
+} from "../asks/needs";
 import { StoredReviewFile } from "../asks/review-files";
 import { sourceRefOf } from "../corrections/deletions";
 import { SubmittedRequestId } from "../refs/ref-kinds";
@@ -586,6 +591,9 @@ export function doneSeenShownOf(l?: DoneSeen, needs?: readonly RequestNeed[]) {
           : asked,
       state: l.state,
     };
+  }
+  if (captchaNeedOf(needs)) {
+    return { line: "CAPTCHA solved", state: l.state };
   }
   if (l.state === "maybe") {
     return { line: maybeLineOf(l), state: l.state };
