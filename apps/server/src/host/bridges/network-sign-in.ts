@@ -2,7 +2,8 @@ import { z } from "zod";
 
 import { forgetCached } from "../../core/cached";
 import { NO_SIGN_IN_BROWSER } from "../../core/chrome";
-import { clock, MIN } from "../../core/clock";
+import { clock, MIN, realTime, SECOND } from "../../core/clock";
+import { log } from "../../core/log";
 import { abortError, isAbortError, throwIfAborted } from "../../core/proc";
 import { notDone, Refused } from "../../core/refused";
 import { refuseOutwardInCopy } from "../../core/replay";
@@ -24,6 +25,7 @@ import {
   removeBridge,
   saveAppKeys,
 } from "./bridges";
+import { followLinkingCode } from "./linking-code-taken";
 import { hasSignInBrowser, signInWithChrome } from "./sign-in-browser";
 
 const {
@@ -196,13 +198,23 @@ const stepOf = (s: LoginStep, fallbackFlow?: string) => ({
 
 /** How long one local HTTP request holds a display step's wait before answering `waiting`; and its progress pings. */
 export const HOLD = { ms: 25_000, pingMs: 10_000 };
+/**
+ * How long a network has to finish linking once its app took the code (WhatsApp Web gives it the same minute, then shows
+ * a new code), and how often Life looks whether it took it. A phone that can't finish tells no one but its own screen.
+ */
+export const LINKING = { finishMs: MIN, lookMs: 2 * SECOND };
 /** A wait nobody came back for is dropped: the bridge's own call ends at 10 minutes. */
 const WAIT_KEPT = 15 * MIN;
 
 /** The display steps' waits, by network and login: the bridge's answer to come, never his answers. */
 const waits = new Map<
   string,
-  { at: number; next: Promise<LoginStep>; stepId: string }
+  {
+    at: number;
+    codeTakenAt?: () => number | undefined;
+    next: Promise<LoginStep>;
+    stepId: string;
+  }
 >();
 
 /** What the bridge said, in his words: a refusal, a wait past its time, or a bridge that can't be reached. Caller aborts pass through untouched. */
@@ -236,6 +248,31 @@ const fallbackFor = (n: Network, chosen: string) =>
   n.fallbackLoginFlow !== undefined && chosen !== n.fallbackLoginFlow
     ? n.fallbackLoginFlow
     : undefined;
+
+/** The other way in beside what a step shows: the phone number beside a QR code, the QR code beside a linking code. */
+const otherWayOf = (n: Network, step: LoginStep) => {
+  if (n.fallbackLoginFlow === undefined) {
+    return undefined;
+  }
+  const shown = step.display_and_wait?.type;
+  if (shown === "qr") {
+    return n.fallbackLoginFlow;
+  }
+  return shown === "code" ? n.loginFlow : undefined;
+};
+
+/** The network's app took the code and never linked: said as it is, with the way that does not need a code. */
+const codeStalled = (n: Network) => {
+  log("run.error", {
+    bridge: n.ref,
+    error: "The app took the linking code and never linked",
+    network: n.name,
+    step: "bridge.linking-code",
+  });
+  return notDone(
+    `${n.label} took the code but didn't finish linking. Use the QR code instead: show it in Life on your computer, then scan it with ${n.label} on your phone.`
+  );
+};
 
 /** Whether an added network must be signed in (signed out, or never linked); one not added is refused. */
 async function readNeedsSignIn(n: Network, signal?: AbortSignal) {
@@ -308,11 +345,20 @@ async function heldWait<A>(
       submitLoginStep(n.name, { ...step, type: "display_and_wait" }, {})
     );
     next.catch(() => undefined);
-    w = { at: now, next, stepId: step.step_id };
+    w = {
+      at: now,
+      ...(n.linkingCode?.stepId === step.step_id
+        ? { codeTakenAt: followLinkingCode(n) }
+        : {}),
+      next,
+      stepId: step.step_id,
+    };
     waits.set(key, w);
   }
   const pings = setInterval(() => report({ step: "waiting" }), HOLD.pingMs);
+  const { codeTakenAt } = w;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let looks: ReturnType<typeof setInterval> | undefined;
   let onAbort: (() => void) | undefined;
   try {
     const settled = await Promise.race([
@@ -323,6 +369,19 @@ async function heldWait<A>(
       new Promise<undefined>((done) => {
         timer = setTimeout(() => done(undefined), HOLD.ms);
       }),
+      ...(codeTakenAt
+        ? [
+            new Promise<{ stalled: true }>((done) => {
+              // Never at once: a link that finished while he was away is told first.
+              looks = setInterval(() => {
+                const at = codeTakenAt();
+                if (at !== undefined && realTime() - at >= LINKING.finishMs) {
+                  done({ stalled: true });
+                }
+              }, LINKING.lookMs);
+            }),
+          ]
+        : []),
       ...(signal
         ? [
             new Promise<{ aborted: true }>((done) => {
@@ -343,18 +402,20 @@ async function heldWait<A>(
       };
     }
     waits.delete(key);
+    // The bridge gives up by itself too, saying only that it timed out.
+    if (
+      "stalled" in settled ||
+      ("e" in settled && codeTakenAt?.() !== undefined)
+    ) {
+      throw codeStalled(n);
+    }
     if ("e" in settled) {
       throw settled.e;
     }
-    return format(
-      n,
-      settled.s,
-      settled.s.display_and_wait?.type === "qr"
-        ? n.fallbackLoginFlow
-        : undefined
-    );
+    return format(n, settled.s, otherWayOf(n, settled.s));
   } finally {
     clearInterval(pings);
+    clearInterval(looks);
     clearTimeout(timer);
     if (signal && onAbort) {
       signal.removeEventListener("abort", onAbort);
@@ -646,10 +707,10 @@ export async function signInToNetwork(
   if (a.useExternalBrowser === true && next.type === "cookies") {
     return await resolveExternalBrowserSteps(n, next, undefined, deps, options);
   }
-  return answerOf(n, next);
+  return answerOf(n, next, otherWayOf(n, next));
 }
 
-/** Default phone flow prefers `phone` (pairing code works on the same phone where the messenger runs), else `loginFlow`. */
+/** Default phone flow prefers `phone` (linking code works on the same phone where the messenger runs), else `loginFlow`. */
 const phoneFlowOf = (n: Network, requested?: string): string => {
   if (requested !== undefined) {
     return flowOf(n, requested);
@@ -891,7 +952,7 @@ const advancePhoneReconnect = async (
     submitLoginStep(n.name, { ...step, type: a.type }, answers)
   );
   rememberForm(n, a.stepId, answers, next);
-  return phoneAnswerOf(n, next);
+  return phoneAnswerOf(n, next, otherWayOf(n, next));
 };
 
 /**

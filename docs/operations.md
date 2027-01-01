@@ -413,6 +413,12 @@ restart schedule still own process recovery.
 - **Memory:** the WhatsApp, Meta and LINE bridges load a whole file into memory to send it, so a 2 GB file needs at least that much free. Telegram and LinkedIn go through disk.
 - **Failures:** each bridge reports every send's outcome in its room (`matrix.message_status_events`, set by `bridgeConfigOf`). A failure ends the send's wait at once, as does a bridge that stays stopped or signed out for 3 checks a minute apart.
 
+## Noticing a bridge that fell behind
+
+A network can change how it links, and the pinned bridge (`ref` in `NETWORKS`) then fails until it is raised. Life logs a
+`run.error` of step `bridge.linking-code`, with the bridge's version, when the app took the linking code and never linked.
+Where Share error reports is on, the developer gets its category alone (`bridge_failed`).
+
 ## Backups and exports
 
 `apps/server/src/host/backups/backup.ts` snapshots with restic once a day (3 tries) when the `backup` setting is set; without it the report

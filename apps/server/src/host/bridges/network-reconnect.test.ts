@@ -1,5 +1,12 @@
-import { describe, expect, spyOn, test } from "bun:test";
-import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import {
+  appendFile,
+  mkdir,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 
 import { SECRETS } from "../../core/secret";
@@ -9,6 +16,7 @@ import type { MatrixLoginStep } from "../../sources/matrix/matrix-service";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import {
   HOLD,
+  LINKING,
   PHONE_RECONNECT_REFUSAL,
   reconnectMessagingNetwork,
 } from "./network-sign-in";
@@ -281,6 +289,11 @@ const fakeBridgeResponse = (
   if (path === "login/step/WA1/phone-input/user_input") {
     return jsonReply(isTwoFactor ? TWO_FACTOR_JSON : PAIR_CODE_JSON);
   }
+  if (path === "login/step/WA9/fi.mau.whatsapp.login.code/display_and_wait") {
+    return new Promise<void>((done: () => void) => {
+      onWait(done);
+    }).then(() => Response.json({ error: "timed out" }, { status: 400 }));
+  }
   if (path === "login/step/WA1/pair-code/display_and_wait") {
     return new Promise<void>((done: () => void) => {
       onWait(done);
@@ -422,6 +435,7 @@ describe("phone bridge reconnect: whatsapp phone code", () => {
         status: "step",
         step: {
           display: { data: "ABCD-EFGH", type: "code" },
+          fallbackFlow: "qr",
           instructions:
             "Enter this code in WhatsApp under Settings → Linked Devices → Link with phone number instead.",
           loginId: "WA1",
@@ -480,6 +494,94 @@ describe("phone bridge reconnect: wait and qr", () => {
       );
       expect(done).toStrictEqual({ network: "line", status: "done" });
       expect(readSettings().sources).toContain("line");
+    });
+  });
+});
+
+/** One line of the bridge's log as it is when the phone took the code `agoMs` ago. */
+const codeTakenLine = (agoMs: number, phoneCode = true): string =>
+  `${JSON.stringify({
+    action: "login",
+    level: "debug",
+    message:
+      '<iq to="s.whatsapp.net" type="set"><link_code_companion_reg stage="companion_finish"/></iq>',
+    phone_code: phoneCode,
+    time: new Date(Date.now() - agoMs).toISOString(),
+  })}\n`;
+
+describe("phone bridge reconnect: a code WhatsApp took and never linked", () => {
+  const LOG = join(BRIDGES, "whatsapp", "logs", "bridge.log");
+  const waitStep = {
+    loginId: "WA9",
+    network: "whatsapp" as const,
+    stepId: "fi.mau.whatsapp.login.code",
+    type: "display_and_wait" as const,
+  };
+  const STALLED =
+    "Not done: WhatsApp took the code but didn't finish linking. Use the QR code instead";
+  const look = { ...LINKING };
+  /** Starts the wait over an old attempt's log, which says nothing of this one, then has `lines` written. */
+  const waitThen = async (lines: string): Promise<void> => {
+    await mkdir(join(BRIDGES, "whatsapp", "logs"), { recursive: true });
+    await writeFile(LOG, codeTakenLine(300_000));
+    HOLD.ms = 30;
+    LINKING.lookMs = 5;
+    expect((await reconnectMessagingNetwork(waitStep, PHONE)).status).toBe(
+      "waiting"
+    );
+    await appendFile(LOG, lines);
+  };
+  afterEach(async (): Promise<void> => {
+    Object.assign(LINKING, look);
+    await rm(LOG, { force: true });
+  });
+
+  test("a minute after the phone took it, Life says so and offers the QR code", async (): Promise<void> => {
+    await withFakeBridge(async ({ releaseWait }): Promise<void> => {
+      await waitThen(codeTakenLine(61_000));
+      HOLD.ms = WIDE_HOLD_MS;
+      await expect(reconnectMessagingNetwork(waitStep, PHONE)).rejects.toThrow(
+        STALLED
+      );
+      releaseWait();
+    });
+  });
+
+  test("still inside its minute, a line of a QR sign-in or half a line: Life waits on", async (): Promise<void> => {
+    for (const lines of [
+      codeTakenLine(5000),
+      codeTakenLine(61_000, false),
+      codeTakenLine(61_000).trimEnd(),
+    ]) {
+      await withFakeBridge(async ({ releaseWait }): Promise<void> => {
+        await waitThen(lines);
+        expect((await reconnectMessagingNetwork(waitStep, PHONE)).status).toBe(
+          "waiting"
+        );
+        // Ended as the bridge does by itself, so no wait is left for the next one.
+        HOLD.ms = WIDE_HOLD_MS;
+        releaseWait();
+        await reconnectMessagingNetwork(waitStep, PHONE).catch(() => undefined);
+      });
+    }
+  });
+
+  test("the bridge giving up after the phone took it reads the same; before, it is the bridge's own refusal", async (): Promise<void> => {
+    await withFakeBridge(async ({ releaseWait }): Promise<void> => {
+      await waitThen(codeTakenLine(5000));
+      HOLD.ms = WIDE_HOLD_MS;
+      releaseWait();
+      await expect(reconnectMessagingNetwork(waitStep, PHONE)).rejects.toThrow(
+        STALLED
+      );
+    });
+    await withFakeBridge(async ({ releaseWait }): Promise<void> => {
+      await waitThen("");
+      HOLD.ms = WIDE_HOLD_MS;
+      releaseWait();
+      await expect(reconnectMessagingNetwork(waitStep, PHONE)).rejects.toThrow(
+        "WhatsApp didn't accept that"
+      );
     });
   });
 });

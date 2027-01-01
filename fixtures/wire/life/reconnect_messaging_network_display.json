@@ -5,6 +5,7 @@
       "data": "ABCD-EFGH",
       "type": "code"
     },
+    "fallbackFlow": "qr",
     "instructions": "Enter this code in WhatsApp under Settings → Linked Devices → Link with phone number instead.",
     "loginId": "WA1",
     "stepId": "pair-code",

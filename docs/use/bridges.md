@@ -49,7 +49,7 @@ On Home, open the card or tap its notification, then tap **Sign in on this phone
 You can also choose the network in **Settings → Phone → Text and messaging → Messaging networks**, even if it has no chats yet.
 If LINE is waiting for confirmation, tap **Show PIN** to open the existing card and enter the code in LINE.
 
-Your phone (iPhone or Android) can add a network by itself. The first one takes a few minutes while your computer gets ready. Life uses a pairing code or QR for WhatsApp and Telegram, Telegram’s two-step password if needed, a PIN or email and password for LINE, and a private web view for Instagram, Messenger and LinkedIn. Only your paired phone can call `reconnect_messaging_network`. If your copy of Life carries no Telegram registration of its own, Telegram’s app keys still need your computer once.
+Your phone (iPhone or Android) can add a network by itself. The first one takes a few minutes while your computer gets ready. Life uses a linking code or QR for WhatsApp and Telegram, Telegram’s two-step password if needed, a PIN or email and password for LINE, and a private web view for Instagram, Messenger and LinkedIn. Only your paired phone can call `reconnect_messaging_network`. If your copy of Life carries no Telegram registration of its own, Telegram’s app keys still need your computer once.
 
 ## Desktop setup
 
@@ -83,7 +83,7 @@ itself, and the card shows the PIN to enter in LINE on your phone; a new one at 
 LINE refuses the password, Life forgets it and lets you enter your new email and password on your phone. A network that is already signed in
 can't be signed in again through this flow.
 
-On Mac, link WhatsApp in **Messaging** with a QR code or phone number. This one link lets Life read new messages and send approved drafts. If it signs out, choose **Reconnect**. Your saved chats stay available.
+On Mac, link WhatsApp in **Messaging** with a QR code or phone number. If WhatsApp takes the code but doesn't finish linking, Life tells you after a minute: use the QR code instead. This one link lets Life read new messages and send approved drafts. If it signs out, choose **Reconnect**. Your saved chats stay available.
 
 For older conversations, choose **Import older chats** in **How far back** during setup. Later, open Life on your Mac, choose **WhatsApp**, then **Import older chats**. This opens Messaging without changing your history range. Install WhatsApp for Mac if prompted, link the same account and wait for your chats to appear. Life checks a direct message you sent on both devices before adding missing messages from before you linked Life. Coverage depends on what synced to the Mac. You can close WhatsApp when the import finishes.
 
