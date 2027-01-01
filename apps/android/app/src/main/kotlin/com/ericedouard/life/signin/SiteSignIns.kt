@@ -125,7 +125,7 @@ class SiteSignIns(
     }
 
     /** Signed in, what he typed may be saved; a code or a CAPTCHA he is asked for keeps it waiting. */
-    private fun settle(ref: String, ended: Flow) {
+    private suspend fun settle(ref: String, ended: Flow) {
         if (ended.isSignedIn) saved.signedIn(ref) else if (ended.step == Step.Login) saved.drop(ref)
     }
 

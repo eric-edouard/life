@@ -43,10 +43,10 @@ struct CaptchaPicture: View {
                         Palette.tile.opacity(image == nil ? 1 : Metrics.Opacity.dim)
                         Spinner().foregroundStyle(Palette.fg)
                     }
-                    .transition(.opacity)
+                    .transition(Motion.fade)
                 }
             }
-            .motion(Motion.fade, value: isWaiting)
+            .motion(Motion.standard, value: isWaiting)
             .clipShape(.rect(cornerRadius: Metrics.Radius.control, style: .continuous))
             .frame(maxWidth: size.width)
             .accessibilityElement(children: .ignore)
