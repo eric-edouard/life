@@ -82,6 +82,18 @@ import XCTest
         stopsAndLands(after: "For Ana:")
     }
 
+    /// Out of the app the recording goes on, and the Dynamic Island runs its time.
+    internal func testItGoesOnWithTheAppAway() {
+        dictating("U1")
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10), "in the background")
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let time = home.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "0:[0-9]{2}")).firstMatch
+        XCTAssertTrue(time.waitForExistence(timeout: 10), "its time in the Dynamic Island")
+        app.activate()
+        stopsAndLands()
+    }
+
     /// A second dictation takes the microphone: the first one's words are written and wait in Life's chat.
     internal func testAnotherDictationLeavesTheFirstOnesWordsInLifesChat() {
         dictating("U1")
