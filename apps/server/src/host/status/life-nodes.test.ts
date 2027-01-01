@@ -204,6 +204,20 @@ const ai = (own: Partial<AIRead> = {}) =>
     ...own,
   });
 
+test("AI: Set up later is known even before integrations load", () => {
+  for (const integration of [
+    undefined,
+    { isOffline: false, isWaiting: false },
+  ]) {
+    expect(ai({ integration, isDeferred: true })).toMatchObject({
+      action: { does: { kind: "page", page: "ai" } },
+      health: "broken",
+      line: "Not set up",
+      status: "Choose an AI account to start memory.",
+    });
+  }
+});
+
 test("AI: the tightest window left, prepaid credit without a bar, and a full never invented", () => {
   expect(ai().accounts.map((a) => [a.use, a.left, a.level])).toEqual([
     ["Memory AI", "$12.50 left", null],
