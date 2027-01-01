@@ -36,7 +36,7 @@ Life asks for some permissions during setup, and for others when you first use a
 | Local Network | Connect directly on the same Wi-Fi |
 | Notifications | Tell you about messages, drafts and answers |
 | Microphone, Speech Recognition | Dictate, and learn your voice |
-| Bluetooth | Connect a pendant |
+| Bluetooth | Pair a pendant |
 | Location | Record places every 5 minutes, and visits, while you use a pendant |
 | Apple Health | Read sleep and workouts. Life never writes there |
 | Photos | Show photos taken during a conversation |

@@ -17,7 +17,7 @@ By default, Life transcribes recordings and recognizes speakers on your computer
 
 ## Transcription modes
 
-Open **Settings**, **Pendant**, **Speech to text** and choose a mode:
+Open **Settings**, **Pendant**, **Voices and words** and choose a mode:
 
 | Mode | What runs where |
 | --- | --- |
@@ -27,14 +27,14 @@ Open **Settings**, **Pendant**, **Speech to text** and choose a mode:
 
 Life does not silently switch to cloud transcription if local setup or an API key is missing. Cloud transcription is billed per use on your OpenRouter account.
 
-Add hard-to-spell names under **Custom words** in **Settings**, **Pendant**, **Speech to text**.
+Add hard-to-spell names under **Custom words** in **Settings**, **Pendant**, **Voices and words**.
 
 ## Speaker recognition
 
 Your computer builds local voiceprints to match speakers across recordings. It attempts a match once a speaker has at least 8 seconds of clean speech, and leaves ambiguous voices unnamed.
 
-1. Open **Settings**, **Pendant**, **Voice and alerts**, **Voice recognition** to enroll your voice with your phone's microphone or existing clips. On iPhone you can also choose **Record with your pendant**.
-2. Open **Speaker names** to name unknown voices. It is under **Voice and alerts** on iPhone and **Speech to text** on Android.
+1. Open **Settings**, **Pendant**, **Voices and words**, **Voice recognition** to enroll your voice with your phone's microphone or existing clips. On iPhone you can also choose **Record with your pendant**.
+2. Open **Speaker names** to name unknown voices. It is under **Voices and words**.
 3. Optional: tap **Practice “Hey Life”** to save three short clips for wake training.
 
 ## Privacy and security

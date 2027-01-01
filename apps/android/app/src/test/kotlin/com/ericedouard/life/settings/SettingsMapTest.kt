@@ -142,6 +142,15 @@ class SettingsMapTest {
         assertTrue(SettingsMap.groups(SettingsArea.Pendant, view).keys().none(SettingsMap::isLiveVoice))
     }
 
+    @Test fun thePendantsLightOpensItsOwnPage() {
+        val view = view(SettingsMap.PENDANT_LIGHT to "pendant", SettingsMap.PENDANT_LIGHT_OFF to "developer")
+        val page = listOf(Area(SettingsArea.Pendant), SettingsPath.PendantLight)
+        assertEquals(Place(page), SettingsMap.place(SettingsMap.PENDANT_LIGHT, view))
+        assertEquals(Place(page), SettingsMap.place(SettingsMap.PENDANT_LIGHT_OFF, view))
+        assertEquals(SettingsOpening(page), SettingsMap.openingOfFound(SettingsMap.PENDANT_LIGHT, view))
+        assertEquals(SettingsOpening(page), SettingsMap.openingOfLink("pendant/light", null))
+    }
+
     @Test fun speechAndAiSettingsOpenOnTheirOwnPages() {
         val view = view(
             "voice.transcriber" to "developer",

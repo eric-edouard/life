@@ -180,7 +180,7 @@ class PendantPagePictures : Pictures() {
                 val status = PendantStatus()
                 PendantSheet(
                     PendantReading.of(status, hasPendant = false, isSyncOn = true, NearbyAccess.NotAsked, PhoneSettings(), now),
-                    status, isSyncOn = true, app.store.pairing.status.value, app.store.pendant, now, setSync = {}, syncNow = {}, fix = {}, pair = {}, replace = {},
+                    status, isSyncOn = true, app.store.pairing.status.value, app.store.pendant, now, setSync = {}, syncNow = {}, fix = {}, pair = {},
                 )
             }
         }

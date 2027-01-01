@@ -14,6 +14,7 @@ import com.ericedouard.life.settings.SettingsPath.NewVoices
 import com.ericedouard.life.settings.SettingsPath.NotificationSounds
 import com.ericedouard.life.settings.SettingsPath.Phone
 import com.ericedouard.life.settings.SettingsPath.Privacy
+import com.ericedouard.life.settings.SettingsPath.PendantLight
 import com.ericedouard.life.settings.SettingsPath.RecordingPrivacy
 import com.ericedouard.life.settings.SettingsPath.Section
 import com.ericedouard.life.settings.SettingsPath.SpeechToText
@@ -355,6 +356,7 @@ object SettingsMap {
             else -> if (isLiveVoice(key)) Place(listOf(Area(SettingsArea.Pendant), LiveVoice)) else when (key) {
                 MESSAGE_NOTIFICATIONS, GROUP_NOTIFICATIONS -> Place(listOf(Area(SettingsArea.Interruptions), MessageNotifications))
                 NOTIFICATION_SOUNDS -> Place(listOf(Area(SettingsArea.Interruptions), NotificationSounds))
+                PENDANT_LIGHT -> Place(listOf(Area(SettingsArea.Pendant), PendantLight))
                 TRANSCRIBER -> Place(listOf(Area(SettingsArea.Pendant), SpeechToText))
                 in speechToText -> Place(listOf(Area(SettingsArea.Pendant), SpeechToText), key)
                 in recordingPrivacy -> Place(listOf(Area(SettingsArea.Pendant), RecordingPrivacy))
@@ -365,7 +367,8 @@ object SettingsMap {
             if (key == UNLOCK_FROM_PHONE) Place(listOf(Area(SettingsArea.Computer)), key)
             else Place(listOf(Area(home.area), More(home.area)), key)
         is Home.Privacy -> Place(listOf(Area(SettingsArea.Privacy), Privacy(home.page)), key.takeIf { !isInPlace(key) })
-        Home.Developer -> Place(listOf(Developer), key)
+        // Off is a level of the light: changed where the light is.
+        Home.Developer -> if (key == PENDANT_LIGHT_OFF) Place(listOf(Area(SettingsArea.Pendant), PendantLight)) else Place(listOf(Developer), key)
         is Home.Section -> Place(listOf(Section(home.id)))
     }
 
@@ -385,6 +388,7 @@ object SettingsMap {
             key == MESSAGE_NOTIFICATIONS || key == GROUP_NOTIFICATIONS -> SettingsOpening(listOf(MessageNotifications))
             key == NOTIFICATION_SOUNDS -> SettingsOpening(listOf(NotificationSounds))
             key in ownSheets -> SettingsOpening(sheet = SettingsSheet.Own(key))
+            key == PENDANT_LIGHT -> SettingsOpening(listOf(PendantLight))
             key in recordingPrivacy -> SettingsOpening(listOf(RecordingPrivacy))
             isLiveVoice(key) -> SettingsOpening(listOf(LiveVoice))
             page != null && key != MEMORY_EFFORT && key != AGENT_ACCESS -> SettingsOpening(listOf(Ai(page)))
@@ -397,7 +401,7 @@ object SettingsMap {
     fun openingOfFound(key: String, view: SettingsView): SettingsOpening? {
         val setting = view.setting(key) ?: return null
         val path = place(key, view)?.path ?: return null
-        val isOnPageAlone = isInPlace(key) || key == TRANSCRIBER || key in recordingPrivacy ||
+        val isOnPageAlone = isInPlace(key) || key == TRANSCRIBER || key == PENDANT_LIGHT || key in recordingPrivacy ||
             path.last() == ComputerSleep || path.last() == RememberedScreen || path.last() == Updates || path.last() == Phone(PhonePage.Connection)
         return if (isOnPageAlone) SettingsOpening(path) else openingOf(setting)
     }
@@ -414,6 +418,7 @@ object SettingsMap {
             return SettingsOpening(listOf(Area(SettingsArea.Privacy), Privacy(PrivacyPage.Sources), GoogleAccounts))
         }
         if (raw == "pendant/recording-privacy") return SettingsOpening(listOf(Area(SettingsArea.Pendant), RecordingPrivacy))
+        if (raw == "pendant/light") return SettingsOpening(listOf(Area(SettingsArea.Pendant), PendantLight))
         if (raw == "pendant/live-voice") return SettingsOpening(listOf(Area(SettingsArea.Pendant), LiveVoice))
         if (raw == "pendant/new-voices") return SettingsOpening(listOf(Area(SettingsArea.Pendant), NewVoices))
         if (raw == "interruptions/message-notifications") return SettingsOpening(listOf(Area(SettingsArea.Interruptions), MessageNotifications))

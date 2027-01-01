@@ -3,6 +3,8 @@ package com.ericedouard.life.pendant
 import android.content.Context
 import android.text.format.DateFormat
 import android.text.format.DateUtils
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -24,6 +26,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.connector.OutOfReachReason
 import com.ericedouard.life.pairing.Half
@@ -31,25 +34,39 @@ import com.ericedouard.life.pairing.PairingStatus
 import com.ericedouard.life.pendant.BatteryLife.millisLeft
 import com.ericedouard.life.settings.phone.JustHeardSection
 import com.ericedouard.life.settings.phone.LatestTurns
+import com.ericedouard.life.settings.phone.PendantPicture
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Line
 import com.ericedouard.life.ui.Panel
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
+import com.ericedouard.life.ui.SectionHeading
 import com.ericedouard.life.ui.heading
+import com.ericedouard.life.ui.headline
 import com.ericedouard.life.ui.small
-import com.ericedouard.life.ui.title
 import java.util.Date
 
-/** The Omi: its state in one line, each problem with what to do, then its battery, what waits, and the sync switch. */
+/** The pendant with its state as the page's large words, the same here and when another phone holds it. */
+@Composable
+private fun PendantHead(words: String, isOn: Boolean, isSquare: Boolean) =
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PendantPicture(if (isOn) 1f else 0f, isSquare)
+        BasicText(
+            words, Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite },
+            style = headline(Brand.current.ink).copy(textAlign = TextAlign.Center),
+        )
+    }
+
+/** The pendant this phone holds: its state, each problem with what to do, what waits, its settings, then what was just heard. */
 @Composable
 fun PendantSheet(
     reading: PendantReading, status: PendantStatus, isSyncOn: Boolean, pairing: PairingStatus, store: PendantStore, now: Long,
-    setSync: (Boolean) -> Unit, syncNow: () -> Unit, fix: (PendantFix) -> Unit, pair: () -> Unit, replace: () -> Unit,
+    setSync: (Boolean) -> Unit, syncNow: () -> Unit, fix: (PendantFix) -> Unit, pair: () -> Unit,
     pendantState: PendantState = PendantState.Paired,
     noPendant: () -> Unit = {},
-    forget: () -> Unit = {},
     update: OmiUpdateStep = OmiUpdateStep.None, updateNow: (acceptsLoss: Boolean) -> Unit = {},
+    latest: LatestTurns? = null,
+    settings: @Composable () -> Unit = {},
 ) {
     val brand = Brand.current
     val context = LocalContext.current
@@ -57,10 +74,15 @@ fun PendantSheet(
     val updateCard = @Composable { OmiUpdateCard(update, offer, status.omi, isBehind = status.catchUp != null, updateNow, lookAgain = syncNow) }
     // Until it ends, nothing else about the pendant is his to do, and what is known of it is from before.
     if (update.isRunning) return updateCard()
-    BasicText(
-        reading.line.words { moment(context, it) }, Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite },
-        style = title(brand.ink),
+    PendantHead(
+        reading.line.words { moment(context, it) },
+        // Lit only while it is known to record.
+        isOn = status.link.isUp && status.recording == RecordingState.Recording,
+        isSquare = store.kind == PendantKind.Limitless,
     )
+    if (store.kind == PendantKind.Limitless && status.link.isUp && reading.line != PendantReading.Line.NoPendant) {
+        RecordingRow(status.recording) { store.recordingAsked.trySend(it) }
+    }
     status.catchUp?.let { CatchUpLine(it, now, status.recordMillis) }
     // An Omi too old to sync: the update's card says it, with what to do.
     val isTooOld = offer != null && status.failure is CopyFailure.TooOld
@@ -90,6 +112,7 @@ fun PendantSheet(
         Wide("Pair a pendant", primary = true, pair)
         if (pendantState == PendantState.Undecided) Wide("I don’t use one", primary = false, noPendant)
         if (isSyncOn) SwitchRow("Sync with this phone", isOn = true, change = setSync)
+        settings()
         return
     }
     if (isSyncOn) updateCard()
@@ -121,15 +144,19 @@ fun PendantSheet(
         if (status.awaitsNextPage) BasicText(AWAITS_NEXT_PAGE, style = small(brand.muted))
         Line("Voice service", if (pairing.server != null) brand.ok else brand.muted, pairing.words(Half.Voice))
     }
-    if (store.kind == PendantKind.Limitless && status.link.isUp) {
-        RecordingRow(status.recording) { store.recordingAsked.trySend(it) }
-    }
     SwitchRow("Sync with this phone", isSyncOn, change = setSync)
     Firmware(status.omi, store.kind)
-    LightGuide(store.kind)
-    Pill("Replace pendant", primary = false, onClick = replace)
-    Pill("Forget pendant", primary = false, onClick = forget)
-    BasicText(HEY_LIFE_NOTE, style = small(brand.muted))
+    settings()
+    // Last: it grows while he looks, and nothing above it moves.
+    JustHeard(latest)
+}
+
+@Composable
+private fun JustHeard(latest: LatestTurns?) {
+    if (latest == null) return
+    val context = LocalContext.current
+    SectionHeading("Just heard")
+    JustHeardSection(latest, formatTime = { ms -> moment(context, ms) })
 }
 
 /** Shared reported-pendant view when another paired phone holds the pendant. */
@@ -137,22 +164,20 @@ fun PendantSheet(
 fun ReportedPendantSheet(
     reported: ReportedPendant,
     now: Long,
-    heyLife: String?,
     outOfReachReason: OutOfReachReason?,
     hasNoPendant: Boolean,
     latest: LatestTurns?,
     pairHere: () -> Unit,
+    /** "I don't use one", while he hasn't said. */
+    noPendant: (() -> Unit)?,
+    settings: @Composable () -> Unit,
 ) {
     val brand = Brand.current
     val context = LocalContext.current
     val is24Hour = DateFormat.is24HourFormat(context)
     val facts = reported.facts(now, isHostAway = outOfReachReason != null)
     val stateText = ReportedPendant.stateLine(facts, now, is24Hour = is24Hour)
-    BasicText(
-        stateText,
-        Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite },
-        style = title(brand.ink),
-    )
+    PendantHead(stateText, isOn = facts.isRecording == true, isSquare = false)
     if (outOfReachReason != null) {
         BasicText(outOfReachReason.shortLine, style = small(brand.muted))
     }
@@ -176,16 +201,13 @@ fun ReportedPendantSheet(
         }
         Line("Battery", batteryColor, batteryText)
         if (facts.isLow) BasicText("Charge it soon.", style = heading(brand.flag))
-        if (heyLife != null) {
-            Line("Hey Life", brand.muted, heyLife)
-        }
     }
     ReportedPendant.pairHereTitle(ReportedPendant.Viewer.Android)?.let { title ->
-        Wide(title, primary = false, pairHere)
+        Wide(title, primary = true, pairHere)
     }
-    if (latest != null) {
-        JustHeardSection(latest, formatTime = { ms -> moment(context, ms) })
-    }
+    settings()
+    noPendant?.let { Wide("I don’t use one", primary = false, it) }
+    JustHeard(latest)
 }
 
 @Composable
@@ -236,8 +258,6 @@ private fun Firmware(omi: OmiFacts, kind: PendantKind) {
 
 /** Paused, silent or lost, it may take long: he sees why nothing goes. */
 internal const val AWAITS_NEXT_PAGE = "Some of it waits for your pendant’s next recording. Only that tells Life when it was recorded."
-
-internal const val HEY_LIFE_NOTE = "Say “Hey Life” and make a request with your pendant. Life listens live and replies in the thread."
 
 private const val BATTERY_LOW = 20
 

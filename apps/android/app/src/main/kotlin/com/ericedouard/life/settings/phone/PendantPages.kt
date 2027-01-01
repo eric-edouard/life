@@ -1,6 +1,7 @@
 package com.ericedouard.life.settings.phone
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalIconButton
@@ -27,7 +29,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -42,8 +47,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
-import com.ericedouard.life.pendant.PairPendantPage
+import com.ericedouard.life.pendant.LIGHT_GUIDE_TITLE
+import com.ericedouard.life.pendant.LightGuidePage
+import com.ericedouard.life.pendant.PendantKind
 import com.ericedouard.life.pendant.PendantState
+import com.ericedouard.life.pendant.ReplacePendantPage
 import com.ericedouard.life.pendant.ReportedPendant
 import com.ericedouard.life.pendant.pendantPlace
 import com.ericedouard.life.pendant.pendantState
@@ -69,6 +77,7 @@ import com.ericedouard.life.voice.openVoiceRefs
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
 import com.ericedouard.life.settings.ChoiceRow
 import com.ericedouard.life.settings.LiveVoiceRow
 import com.ericedouard.life.settings.MacStep
@@ -80,6 +89,7 @@ import com.ericedouard.life.settings.SettingDetailPage
 import com.ericedouard.life.settings.SettingEditorOf
 import com.ericedouard.life.settings.SettingLine
 import com.ericedouard.life.settings.SettingsAlert
+import com.ericedouard.life.settings.SettingsArea
 import com.ericedouard.life.settings.SettingsHeading
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsOpening
@@ -103,79 +113,89 @@ import com.ericedouard.life.settings.text
 /** Whether the pendant's `"Off"` light option is shown: developer mode on, or already off so it can be turned back on (`#5486`). */
 internal fun shouldShowPendantLightOff(isDeveloper: Boolean, isOff: Boolean): Boolean = isDeveloper || isOff
 
-/** The pendant: how bright its light is, then how Life hears him. Shown when Paired or held elsewhere; otherwise offers pairing. */
+/** The Pendant page's settings, the same wherever the pendant is: how it hears him, then the pendant itself. */
 @Composable
-internal fun PendantRows(app: App, view: SettingsView, listed: List<Setting>) {
-    val state = pendantState(app)
+internal fun PendantSettingsRows(app: App, view: SettingsView, forget: () -> Unit) {
     val place = pendantPlace(app)
-    val elsewhere = (place as? ReportedPendant.Place.Elsewhere)?.reported
     val openPath: (SettingsPath) -> Unit = { app.openSettings(SettingsOpening(listOf(it))) }
-    if (state != PendantState.Paired && elsewhere == null) {
-        Said("Life copies what your pendant recorded to this phone, then to your computer.")
-        Pill("Pair a pendant", primary = true, Modifier.inset.padding(vertical = 4.dp)) {
-            app.pages.open(PairPendantPage)
-        }
-        if (state == PendantState.Undecided) {
-            Pill("I don’t use one", primary = false, Modifier.inset.padding(vertical = 4.dp)) {
-                app.sayNoPendant(true)
-                app.pages.back()
-            }
-        }
-        LiveVoiceRow(view, openPath)
+    if (place == ReportedPendant.Place.None) {
+        if (view.liveVoice.isNotEmpty()) RowsCard { LiveVoiceRow(view, openPath) }
         return
     }
-    if (elsewhere != null) {
-        Said(
-            if (app.setup.record.hasNoPendant) elsewhere.stillLinkedLine(ReportedPendant.Viewer.Android)
-            else elsewhere.linkedLine(ReportedPendant.Viewer.Android),
-        )
-    }
     val model = app.store.settingsModel
+    val listed = view.listed(place)
     WhileInFront { app.voice.readStatus() }
     RemindAgain(app, "When it’s full", SettingsAlert.PendantFull.id)
-    listed.firstOrNull { it.key == SettingsMap.PENDANT_LIGHT }?.let { light ->
-        val offSetting = view.setting(SettingsMap.PENDANT_LIGHT_OFF)
-        val offShown = offSetting?.let(model::shown)
-        val isOff = offShown?.isOn == true
-        val canEditOff = offSetting != null && offSetting.notYet == null && offShown != null && offSetting.isKnown(offShown)
-        SettingEditorOf(app, view, light, isNamed = true) { next ->
-            model.change(light, next)
-            if (isOff && offSetting != null && canEditOff) {
-                model.change(offSetting, kotlinx.serialization.json.JsonPrimitive(false))
+    RowsCard {
+        val isOn = view.setting(SettingsMap.HEY_LIFE)?.takeIf { it.notYet == null }?.let(model::shown)?.isOn
+        val needsVoice = isOn == true && app.voice.status?.state == OwnerVoiceStatus.State.Needed
+        val words = if (needsVoice) "Confirm your voice to use it" else isOn?.let { if (it) "On" else "Off" }
+        SettingsRow(app, SettingsPath.OwnerVoice, "Hey Life", words, isFlagged = needsVoice)
+        SettingsRow(
+            app, SettingsPath.More(SettingsArea.Pendant), SettingsArea.Pendant.placeTitle,
+            when (app.voice.status?.isConfirmed) {
+                true -> "Knows your voice"
+                false -> "Your voice isn’t confirmed"
+                null -> "Your voice, names, spelling"
+            },
+        )
+        if (listed.any { it.key in SettingsMap.recordingPrivacy }) {
+            SettingsRow(app, SettingsPath.RecordingPrivacy, "Recording privacy", recordingPrivacyRowDetail(view, model::shown))
+        }
+        if (isMyConversationsChosen(view, model::shown)) {
+            SettingsRow(app, SettingsPath.NewVoices, "New voices", NewVoices.rowSummary(app.newVoices.voices))
+        }
+        LiveVoiceRow(view, openPath)
+    }
+    RowsCard {
+        listed.firstOrNull { it.key == SettingsMap.PENDANT_LIGHT }?.let { light ->
+            val isOff = view.setting(SettingsMap.PENDANT_LIGHT_OFF)?.let(model::shown)?.isOn == true
+            SettingsRow(app, SettingsPath.PendantLight, "Light", if (isOff) "Off" else light.now(model.shown(light)))
+        }
+        val alerts = listed.filter { it.key in SettingsMap.pendantAlerts }
+        if (alerts.isNotEmpty()) {
+            SettingsRow("Alerts", lineOf(alerts.associateWith(model::shown))) {
+                app.pages.open(SettingDetailPage("Pendant alerts", alerts.map { it.key }))
             }
         }
-        if (offSetting != null && canEditOff && shouldShowPendantLightOff(app.store.settings.isDeveloperShown, isOff)) {
-            SwitchRow("Off", isOn = isOff) { turnOff ->
-                model.change(offSetting, kotlinx.serialization.json.JsonPrimitive(turnOff))
-            }
-            if (isOff) Said("No light, even while recording. People nearby can’t tell.")
-        }
-        pendantLight(light, isOff, model.shown(light))?.let { (glow, caption) ->
-            PendantPicture(glow)
-            caption?.let { Said(it) }
-        }
-    }
-    listed.firstOrNull { it.key == SettingsMap.TRANSCRIBER }?.let { SpeechRow(app, it) }
-    if (listed.any { it.key in SettingsMap.recordingPrivacy }) {
-        SettingsRow(app, SettingsPath.RecordingPrivacy, "Recording privacy", recordingPrivacyRowDetail(view, model::shown))
-    }
-    if (isMyConversationsChosen(view, model::shown)) {
-        WhileInFront { app.newVoices.refresh() }
-        SettingsRow(app, SettingsPath.NewVoices, "New voices", NewVoices.rowSummary(app.newVoices.voices))
-    }
-    val drawn = SettingsMap.speechToText + SettingsMap.recordingPrivacy + listOf(SettingsMap.PENDANT_LIGHT, SettingsMap.TRANSCRIBER)
-    LiveVoiceRow(view, openPath)
-    listed.filter { it.key !in drawn && !SettingsMap.isLiveVoice(it.key) }.forEach { SettingLine(app, view, it) }
-    val isHeyLifeOn = view.setting(SettingsMap.HEY_LIFE)?.takeIf { it.notYet == null }?.let(model::shown)?.isOn == true
-    if (isHeyLifeOn && app.voice.status?.state == OwnerVoiceStatus.State.Needed) {
-        SettingsRow("Voice recognition", "Hey Life works once your voice is confirmed", isFlagged = true) {
-            app.pages.open(SettingsPathPage(SettingsPath.VoiceRecognition))
+        val drawn = SettingsMap.speechToText + SettingsMap.recordingPrivacy +
+            listOf(SettingsMap.PENDANT_LIGHT, SettingsMap.TRANSCRIBER, SettingsMap.HEY_LIFE)
+        listed.filter { SettingsMap.home(it.key, it.section) == SettingsMap.Home.Page(SettingsArea.Pendant) }
+            .filter { it.key !in drawn && !SettingsMap.isLiveVoice(it.key) }
+            .forEach { SettingLine(app, view, it) }
+        SettingsRow(LIGHT_GUIDE_TITLE) { app.pages.open(LightGuidePage) }
+        if (place == ReportedPendant.Place.Here) {
+            SettingsRow("Replace this pendant") { app.pages.open(ReplacePendantPage) }
+            SettingsRow("Forget this pendant", open = forget)
         }
     }
-    if (elsewhere != null && state != PendantState.Paired && !app.setup.record.hasNoPendant) {
-        Pill("I don’t use one", primary = false, Modifier.inset.padding(vertical = 4.dp)) {
-            app.sayNoPendant(true)
-        }
+}
+
+/** Rows read as one group, on the page's card. */
+@Composable
+private fun RowsCard(content: @Composable () -> Unit) =
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Brand.block)).background(Brand.current.card).padding(vertical = 4.dp)) { content() }
+
+/** How bright the pendant's light is, on the pendant itself. */
+@Composable
+internal fun PendantLightRows(app: App, view: SettingsView) {
+    val model = app.store.settingsModel
+    val light = view.setting(SettingsMap.PENDANT_LIGHT) ?: return Said("Your computer doesn’t have this setting.")
+    val offSetting = view.setting(SettingsMap.PENDANT_LIGHT_OFF)
+    val offShown = offSetting?.let(model::shown)
+    val isOff = offShown?.isOn == true
+    val canEditOff = offSetting != null && offSetting.notYet == null && offShown != null && offSetting.isKnown(offShown)
+    pendantLight(light, isOff, model.shown(light))?.let { (glow, caption) ->
+        PendantPicture(glow, isSquare = app.store.pendant.kind == PendantKind.Limitless)
+        caption?.let { Said(it) }
+    }
+    SettingEditorOf(app, view, light, isNamed = true) { next ->
+        model.change(light, next)
+        if (isOff && offSetting != null && canEditOff) model.change(offSetting, JsonPrimitive(false))
+    }
+    if (offSetting != null && canEditOff && shouldShowPendantLightOff(app.store.settings.isDeveloperShown, isOff)) {
+        SwitchRow("Off", isOn = isOff) { turnOff -> model.change(offSetting, JsonPrimitive(turnOff)) }
+        if (isOff) Said("No light, even while recording. People nearby can’t tell.")
     }
 }
 
@@ -187,11 +207,10 @@ internal fun pendantLight(light: Setting, isOff: Boolean, shown: JsonElement?): 
     return 0.22f + 0.78f * (level.toFloat() / 100f).coerceIn(0f, 1f) to null
 }
 
-/** The top rows of the pendant's More; its other settings follow. */
+/** The top rows of Voices and words; its other settings follow. */
 @Composable
-internal fun PendantMoreRows(app: App, view: SettingsView) {
+internal fun VoicesAndWordsRows(app: App, view: SettingsView) {
     WhileInFront { app.voice.readStatus() }
-    SettingsRow(app, SettingsPath.OwnerVoice, "Hey Life", "Readiness, sound’s journey, and just heard")
     SettingsRow(
         app, SettingsPath.VoiceRecognition, "Voice recognition",
         when (app.voice.status?.isConfirmed) {
@@ -200,22 +219,16 @@ internal fun PendantMoreRows(app: App, view: SettingsView) {
             null -> "Can’t check your voice right now"
         },
     )
-    val visible = view.listed(pendantPlace(app))
-    val alerts = visible.filter { it.key in SettingsMap.pendantAlerts }
-    if (alerts.isNotEmpty()) {
-        SettingsRow("Pendant alerts", lineOf(alerts.associateWith(app.store.settingsModel::shown))) {
-            app.pages.open(SettingDetailPage("Pendant alerts", alerts.map { it.key }))
-        }
-    }
+    view.listed(pendantPlace(app)).firstOrNull { it.key == SettingsMap.TRANSCRIBER }?.let { SpeechRow(app, it) }
 }
 
 @Composable
 internal fun SpeechRow(app: App, setting: Setting) =
     SettingsRow(app, SettingsPath.SpeechToText, "Speech to text", SpeechPlace.now(setting, app.store.settingsModel.shown(setting)))
 
-/** The pendant on its cord, its light as bright as it is set. The choice above says the same. */
+/** The pendant on its cord, its light as bright as `light`, 0 to 1. The words beside it say the same. */
 @Composable
-private fun PendantPicture(light: Float) {
+internal fun PendantPicture(light: Float, isSquare: Boolean = false) {
     val brand = Brand.current
     val case = brand.ink.copy(alpha = 0.22f).compositeOver(brand.page)
     Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), Alignment.Center) {
@@ -229,8 +242,13 @@ private fun PendantPicture(light: Float) {
                 val center = Offset(60f, 180f)
                 drawPath(cord, case, style = Stroke(width = 4f))
                 drawCircle(brand.ink.copy(alpha = light * 0.13f), 20f + 40f * light, center)
-                drawCircle(case, 36f, center)
-                drawCircle(brand.card, 31f, center)
+                if (isSquare) {
+                    drawRoundRect(case, Offset(24f, 144f), Size(72f, 72f), CornerRadius(20f))
+                    drawRoundRect(brand.card, Offset(29f, 149f), Size(62f, 62f), CornerRadius(15f))
+                } else {
+                    drawCircle(case, 36f, center)
+                    drawCircle(brand.card, 31f, center)
+                }
                 drawCircle(brand.ink.copy(alpha = light), 7f, center)
             }
         }

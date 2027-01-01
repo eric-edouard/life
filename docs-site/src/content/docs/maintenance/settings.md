@@ -23,11 +23,11 @@ Open **Settings**, **Computer**, **Computer sleep** to choose when your computer
 
 ## Pendant
 
-Shown when a pendant is paired. More controls live under **Voice and alerts**.
+One page shows the pendant's state, what to do next and its settings. Your voice, speaker names, custom words and speech to text are under **Voices and words**.
 
 | Setting | What it changes |
 | --- | --- |
-| **Light brightness** | How bright the pendant's recording light glows |
+| **Light** | How bright the pendant's recording light glows |
 | **Recording privacy** | What Life keeps of what the pendant hears |
 | **Speech to text** | Transcribes recordings on your computer, in the cloud, or hybrid |
 | **Local speech models** | Allows Life to download local speech transcription and voice recognition models onto this Mac (off until you agree, or already present on disk) |

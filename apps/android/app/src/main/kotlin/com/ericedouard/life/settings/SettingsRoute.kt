@@ -180,17 +180,7 @@ private fun Home(app: App) {
                     else -> view?.homeLine(area, model::shown)
                 }
                 val isMarked = marked == area && (area != SettingsArea.Pendant || state == PendantState.Paired)
-                val openArea: () -> Unit = when (
-                    if (area == SettingsArea.Pendant) {
-                        pendantSettingsRowAction(state, needsHim = pendant.needsHim, isElsewhere = isElsewhere)
-                    } else {
-                        PendantSettingsRowAction.OpenSettings
-                    }
-                ) {
-                    PendantSettingsRowAction.OpenPairing -> { { app.pages.open(PairPendantPage) } }
-                    PendantSettingsRowAction.OpenPendant -> { { app.pages.open(PendantPage) } }
-                    PendantSettingsRowAction.OpenSettings -> { { app.openSettings(SettingsOpening(listOf(SettingsPath.Area(area)))) } }
-                }
+                val openArea = { app.openSettings(SettingsOpening(listOf(SettingsPath.Area(area)))) }
                 PlainRow(
                     area.title,
                     line,
@@ -204,7 +194,7 @@ private fun Home(app: App) {
                 )
                 if (area == SettingsArea.Computer && showsAddPendantRow(state, isElsewhere = isElsewhere, hasBle = hasBle)) {
                     PlainRow(
-                        "Add a pendant",
+                        "Pair a pendant",
                         null,
                         Modifier.clickable(role = Role.Button) { app.pages.open(PairPendantPage) },
                     )
@@ -225,19 +215,6 @@ private fun Home(app: App) {
             SettingsRow("Licences", "Work by others in this app") { app.pages.open(LicencesPage) }
         }
     }
-}
-
-internal enum class PendantSettingsRowAction { OpenSettings, OpenPairing, OpenPendant }
-
-internal fun pendantSettingsRowAction(
-    state: PendantState,
-    needsHim: Boolean,
-    isElsewhere: Boolean,
-): PendantSettingsRowAction = when {
-    isElsewhere -> PendantSettingsRowAction.OpenSettings
-    state == PendantState.Undecided -> PendantSettingsRowAction.OpenPairing
-    needsHim -> PendantSettingsRowAction.OpenPendant
-    else -> PendantSettingsRowAction.OpenSettings
 }
 
 internal fun showsAddPendantRow(
@@ -293,6 +270,8 @@ fun App.openSettings(opening: SettingsOpening) {
         pages.open(
             when (it) {
                 SettingsPath.Phone(PhonePage.Pair) -> PairPage
+                // One page, from Settings, a link or its button over the tabs.
+                SettingsPath.Area(SettingsArea.Pendant) -> PendantPage
                 SettingsPath.Value(SettingsMap.NOTIFICATION_WORDING) -> NotificationWordingPage
                 SettingsPath.Value(SettingsMap.NIGHTLY_REPORT) -> ComputerAlertsPage
                 is SettingsPath.Value ->
