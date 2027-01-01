@@ -24,10 +24,11 @@ import Testing
         _ = machine.handle(.pairingRequired(target.id))
         #expect(machine.state == .pairingPending(target.id))
         #expect(
-            PendantPairing.of(connection: machine.state, hasCaughtUp: true, hasGivenUp: true)
+            PendantPairing.of(connection: machine.state, found: machine.found, hasCaughtUp: true, hasGivenUp: true)
                 == .failed(PendantPairing.didNotPair))
         #expect(
-            PendantPairing.Failure.of(connection: machine.state, hasCaughtUp: true, hasGivenUp: true)
+            PendantPairing.Failure.of(
+                connection: machine.state, found: machine.found, hasCaughtUp: true, hasGivenUp: true)
                 == .didNotPair)
 
         // Tapping Try again disconnects and reconnects the EXACT same device without scanning for another.
@@ -42,14 +43,14 @@ import Testing
         _ = machine.handle(.ready(target.id))
         #expect(machine.state == .ready(target.id))
         #expect(
-            PendantPairing.of(connection: machine.state, hasCaughtUp: true, hasGivenUp: false)
+            PendantPairing.of(connection: machine.state, found: machine.found, hasCaughtUp: true, hasGivenUp: false)
                 == .paired)
     }
 
     @Test func olderPhoneReclaimingOmiPreservesUncertaintyAndNeverSpins() {
         let omi = UUID()
         let phase = PendantPairing.of(
-            connection: .busyElsewhere(omi), hasCaughtUp: false, hasGivenUp: false,
+            connection: .busyElsewhere(omi), found: nil, hasCaughtUp: false, hasGivenUp: false,
             kind: .omi, firmwareRevision: "3.0.21")
         guard case .failed(let message) = phase else {
             Issue.record("Expected actionable failure when another phone holds Omi, got \(phase)")
@@ -59,15 +60,15 @@ import Testing
         #expect(message.contains("may hold it"))
         #expect(
             PendantPairing.Failure.of(
-                connection: .busyElsewhere(omi), hasCaughtUp: false, hasGivenUp: false,
+                connection: .busyElsewhere(omi), found: nil, hasCaughtUp: false, hasGivenUp: false,
                 kind: .omi, firmwareRevision: "3.0.21") == .busyElsewhere)
     }
 
     @Test func bluetoothPoweredOffAndPermissionDeniedStayDistinctAndNeverSpin() {
         let off = PendantPairing.Failure.of(
-            connection: .bluetoothOff, hasCaughtUp: true, hasGivenUp: false)
+            connection: .bluetoothOff, found: nil, hasCaughtUp: true, hasGivenUp: false)
         let denied = PendantPairing.Failure.of(
-            connection: .unauthorized, hasCaughtUp: true, hasGivenUp: false)
+            connection: .unauthorized, found: nil, hasCaughtUp: true, hasGivenUp: false)
         #expect(off == .bluetoothOff)
         #expect(denied == .bluetoothUnauthorized)
         #expect(off != denied)
@@ -107,13 +108,13 @@ import Testing
         for supported in ["3.0.20", "3.0.21", "3.0.24"] {
             #expect(
                 PendantPairing.Failure.of(
-                    connection: .busyElsewhere(id), hasCaughtUp: false, hasGivenUp: false,
+                    connection: .busyElsewhere(id), found: nil, hasCaughtUp: false, hasGivenUp: false,
                     kind: .omi, firmwareRevision: supported) == .busyElsewhere)
         }
         // Limitless firmware is never misclassified as Omi firmwareTooOld.
         #expect(
             PendantPairing.Failure.of(
-                connection: .busyElsewhere(id), hasCaughtUp: false, hasGivenUp: false,
+                connection: .busyElsewhere(id), found: nil, hasCaughtUp: false, hasGivenUp: false,
                 kind: .limitless, firmwareRevision: "1.1.5") == .busyElsewhere)
     }
 
@@ -154,7 +155,7 @@ import Testing
         // Completes on current link + supported firmware + first recording regardless of preexisting upload queue.
         #expect(
             PendantPairing.of(
-                connection: status.connection, hasCaughtUp: true, hasGivenUp: false,
+                connection: status.connection, found: status.foundPendant, hasCaughtUp: true, hasGivenUp: false,
                 kind: .omi, firmwareRevision: status.firmwareRevision) == .paired)
         #expect(
             PendantPairing.setupStatus(status, paired: omi, kind: .omi)

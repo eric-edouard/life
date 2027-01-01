@@ -135,7 +135,8 @@ public actor CoreBluetoothTransport: PendantTransport {
             let target = peripheral?.identifier == id
                 ? peripheral : discovered[id] ?? central.retrievePeripherals(withIdentifiers: [id]).first
         else {
-            continuation.yield(.disconnected(id, .connectFailed("unknown peripheral")))
+            // An id from another iPhone, or one iOS forgot: no connect can be pending, only a scan finds the pendant.
+            // Answering "disconnected" made the machine connect again at once, forever.
             return
         }
         peripheral = target

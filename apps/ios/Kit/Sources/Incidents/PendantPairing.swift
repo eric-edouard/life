@@ -11,12 +11,13 @@ public enum PendantPairing: Hashable, Sendable {
 
     /// Its phase now: given up before it paired, or another app holding it, is a failure; a first sync is paired.
     /// Paired but not caught up yet is never given up: a first sync can take long.
+    /// `found`: the pendant really heard or linked with (`CaptureStatus.foundPendant`).
     public static func of(
-        connection: ConnectionState, hasCaughtUp: Bool, hasGivenUp: Bool, kind: DeviceKind? = nil,
+        connection: ConnectionState, found: UUID?, hasCaughtUp: Bool, hasGivenUp: Bool, kind: DeviceKind? = nil,
         firmwareRevision: String? = nil, modelNumber: String? = nil
     ) -> PendantPairing {
         if let failure = Failure.of(
-            connection: connection, hasCaughtUp: hasCaughtUp, hasGivenUp: hasGivenUp, kind: kind,
+            connection: connection, found: found, hasCaughtUp: hasCaughtUp, hasGivenUp: hasGivenUp, kind: kind,
             firmwareRevision: firmwareRevision)
         {
             return .failed(
@@ -27,7 +28,10 @@ public enum PendantPairing: Hashable, Sendable {
             return .choosing(heard)
         case .ready, .resting:
             return hasCaughtUp ? .paired : .pairing
-        case .connecting, .discovering, .pairingPending, .disconnected:
+        case .connecting(let id), .disconnected(let id, _):
+            // Waiting for a remembered one is still looking: nothing was found.
+            return id == found ? .pairing : .looking
+        case .discovering, .pairingPending:
             return .pairing
         default: return .looking
         }
@@ -66,7 +70,7 @@ public enum PendantPairing: Hashable, Sendable {
         }
 
         public static func of(
-            connection: ConnectionState, hasCaughtUp: Bool, hasGivenUp: Bool, kind: DeviceKind? = nil,
+            connection: ConnectionState, found: UUID?, hasCaughtUp: Bool, hasGivenUp: Bool, kind: DeviceKind? = nil,
             firmwareRevision: String? = nil
         ) -> Failure? {
             switch connection {
@@ -82,7 +86,7 @@ public enum PendantPairing: Hashable, Sendable {
                 return .firmwareTooOld
             }
             if hasGivenUp {
-                switch foundCount(connection: connection, hasCaughtUp: hasCaughtUp) {
+                switch foundCount(connection: connection, found: found, hasCaughtUp: hasCaughtUp) {
                 case 0: return .nothingAnswered
                 case 1: return .didNotPair
                 default: break
@@ -151,10 +155,11 @@ public enum PendantPairing: Hashable, Sendable {
     }
 
     /// How many of the checks passed: found, paired with this phone, first sync.
-    public static func foundCount(connection: ConnectionState, hasCaughtUp: Bool) -> Int {
+    public static func foundCount(connection: ConnectionState, found: UUID?, hasCaughtUp: Bool) -> Int {
         switch connection {
         case .ready, .resting: hasCaughtUp ? 3 : 2
-        case .connecting, .discovering, .pairingPending, .disconnected, .busyElsewhere: 1
+        case .connecting(let id), .disconnected(let id, _): id == found ? 1 : 0
+        case .discovering, .pairingPending, .busyElsewhere: 1
         default: 0
         }
     }

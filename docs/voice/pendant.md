@@ -200,6 +200,10 @@ How to set it up, once, on the iPhone:
 
 - ✅ One bond at a time. If another phone or app holds it, our commands are silently ignored: the app shows
   "busy elsewhere" and lets go of the link instead of fighting for it.
+- 🟢 A Bluetooth id belongs to one iPhone. A new iPhone restored from the old one starts with an id that never answers
+  there (1 Jan 2027), so pairing always scans, beside the pending connect to the remembered pendant, and asks
+  before taking any other. Once a pendant connects, the phone stamps it (`PendantStamp`), and a later restore drops it
+  at launch. "Found one" needs a pendant really heard or linked (`CaptureStatus.foundPendant`).
 - ✅ After a reboot, recording can't restart until the clock is synced. We sync on every connection and cycle.
 - ✅ When flash is full, recording stops until the phone has fully caught up.
 - ⚠️ Pages come oldest first and only from the oldest unacked page, so in observe mode (tests only) each drain

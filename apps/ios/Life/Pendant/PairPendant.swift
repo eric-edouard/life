@@ -8,8 +8,8 @@ import ServerAPI
 import SwiftUI
 
 /// Pairing a pendant, in place on a page or as a sheet: it looks nearby and says each step as the pendant reports it.
-/// One pendant heard is taken; several ask which one is his, so a neighbour's is never read. The first sync carries on
-/// in the background once paired.
+/// One pendant heard is taken; several, or one other than the remembered one, ask which is his, so a neighbour's is
+/// never read. The first sync carries on in the background once paired.
 struct PairPendant: View {
     /// He asked to pair; false on a page that only offers it.
     @Binding var hasStarted: Bool
@@ -28,14 +28,14 @@ struct PairPendant: View {
 
     private var failure: PendantPairing.Failure? {
         .of(
-            connection: connection, hasCaughtUp: true, hasGivenUp: hasGivenUp,
+            connection: connection, found: capture.shown.foundPendant, hasCaughtUp: true, hasGivenUp: hasGivenUp,
             kind: capture.shown.deviceKind, firmwareRevision: capture.shown.firmwareRevision)
     }
 
     private var phase: PendantPairing {
         if capture.omiUpdate.holdsPairing { return .pairing }
         return .of(
-            connection: connection, hasCaughtUp: true, hasGivenUp: hasGivenUp,
+            connection: connection, found: capture.shown.foundPendant, hasCaughtUp: true, hasGivenUp: hasGivenUp,
             kind: capture.shown.deviceKind, firmwareRevision: capture.shown.firmwareRevision,
             modelNumber: capture.shown.modelNumber)
     }
@@ -58,7 +58,7 @@ struct PairPendant: View {
                 PairPendantLook(
                     stage: stage,
                     // A new one may be a neighbour's, heard alone. Never his known one.
-                    canRefuse: !capture.hasKnownPendant, actions: actions(stage))
+                    canRefuse: capture.canRefusePendant, actions: actions(stage))
                 if stage.state == .paired {
                     // Here, not on the prompt: a prompt with nothing to show is no view, and its task would never run.
                     PendantTranscriptionPrompt()

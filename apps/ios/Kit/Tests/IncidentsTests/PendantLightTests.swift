@@ -25,7 +25,7 @@ import Testing
     for connection in [ConnectionState.scanTimedOut, .scanning] {
         let failure = try #require(
             PendantPairing.Failure.of(
-                connection: connection, hasCaughtUp: true, hasGivenUp: connection == .scanning))
+                connection: connection, found: nil, hasCaughtUp: true, hasGivenUp: connection == .scanning))
         #expect(failure.missedScan)
         let help = try #require(failure.setupHelp(for: .omi))
         #expect(help.contains("blinking slowly") && help.contains("Charge") && help.contains("scan again"))
