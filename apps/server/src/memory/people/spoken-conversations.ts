@@ -2,6 +2,7 @@ import { CONVERSATION_ENDS_AFTER } from "../../core/quiet";
 import { voiceKey } from "../../voice-server/voice-server-speakers";
 import type { VoiceTurn } from "../../voice-server/voice-turns";
 import { authorOf, turnRef } from "../../voice-server/voice-turns";
+import { deletionsNow } from "../corrections/corrections";
 import { OWNER } from "../identity/read-truth";
 import { localDate, time } from "../time/zone-store";
 import { voiceUnitId } from "../units/unit-ids";
@@ -9,6 +10,7 @@ import { messageLine } from "../units/unit-lines";
 import { isTalkingWithOwner, turnLines } from "../units/unit-words";
 import { conversationKeyOf } from "../units/units";
 import { turnKey, unnamedTurnKey, voiceTokensOf } from "../units/voice-units";
+import { readDeletedUnitOf } from "./deleted-voice-units";
 import { exchangesOf, isFinished } from "./exchanges";
 import type { People } from "./read-people";
 
@@ -32,6 +34,17 @@ export const spokenConversationsOf = (turns: SpokenTurn[], now: Date) =>
   exchangesOf(turns, CONVERSATION_ENDS_AFTER).filter((c) =>
     isFinished(c, now, CONVERSATION_ENDS_AFTER)
   );
+
+/** `spokenConversationsOf` without the turns of a unit he deleted: what a model may be shown of them (the voice server still has their words). */
+export const readSpokenConversations = async (
+  turns: SpokenTurn[],
+  now: Date
+) => {
+  const deletedUnitOf = await readDeletedUnitOf(deletionsNow());
+  return spokenConversationsOf(turns, now)
+    .map((c) => c.filter((t) => deletedUnitOf(t) === undefined))
+    .filter((c) => c.length > 0);
+};
 
 /** One line of a part as the voice server has it: who spoke it, which voice of its recording, and the words. */
 export interface SpokenVoice {

@@ -7,13 +7,15 @@ import type { PluginSource } from "../../records/plugin-source";
 import { PluginSourceKindSchema } from "../../records/plugin-source";
 import { Unit } from "../../records/unit";
 import type { Store } from "../../voice-server/voice-store";
+import { deletionsNow } from "../corrections/corrections";
+import { isGone } from "../corrections/deletions";
 import { loadTruth, TRUTH } from "../identity/read-truth";
 import { UNITS, VOICE_TRUTH_STAMP } from "../store/memory-paths";
 import { unitDays } from "../time/zone-time";
 import type { Evidence } from "./gather";
 import { voiceUnits } from "./gather";
 import { preparePassages } from "./passage-writer";
-import { readUnitDays } from "./read-units";
+import { readRawUnitDays, readUnitDays } from "./read-units";
 import { recordPluginSources } from "./record-plugin-source";
 import { recordPublication } from "./record-publication";
 import {
@@ -62,7 +64,8 @@ export async function publishUnits(evidence: Evidence, passages?: () => void) {
 
 /**
  * Writes memory/units/<date>.jsonl for each of `dates`: that day's units, sorted by start, with the units already there
- * that `keep` keeps (those of a source this write did not read).
+ * that `keep` keeps (those of a source this write did not read), and every deleted one: none is built again, and its row is
+ * what says which conversation a deleted chapter was.
  */
 export async function writeUnits(
   dates: string[],
@@ -70,10 +73,11 @@ export async function writeUnits(
   keep: (u: Unit) => boolean = () => false
 ) {
   const ids = new Set(fresh.map((u) => u.id));
+  const deletions = deletionsNow();
   const units = [
     ...fresh,
-    ...readUnitDays(dates)
-      .filter(keep)
+    ...readRawUnitDays(dates)
+      .filter((u) => keep(u) || isGone(u.id, deletions))
       .filter((u) => !ids.has(u.id)),
   ];
   const staged = dates.map((date) => {

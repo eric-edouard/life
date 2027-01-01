@@ -1,10 +1,15 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
+import { rmSync } from "node:fs";
 
+import { appendJsonl } from "../../core/jsonl";
 import { setSettings, settings } from "../../core/settings";
+import { Correction } from "../../records/correction";
 import {
   createVoiceNamingHarness,
   VOICE_NAMING_V1_LINE,
 } from "../../test-data/voice-naming-harness";
+import { CORRECTIONS } from "../store/memory-paths";
+import { voiceUnitId } from "../units/unit-ids";
 import { unnamedTurnKey } from "../units/voice-units";
 import { READS } from "./read-replies";
 import { storeReply } from "./store-reply";
@@ -128,6 +133,26 @@ test("a card's voice heard as not talking with him is still read, from its own r
       },
       t
     );
+  // Regression case: deleted-unit-never-reread (the card's read sent a deleted conversation's words to the model).
+  expect((await cards()).asked).toHaveLength(1);
+  try {
+    appendJsonl(CORRECTIONS, Correction, [
+      {
+        at: new Date().toISOString(),
+        cuts: [],
+        kind: "deleted",
+        oldHashes: [],
+        refs: [voiceUnitId("c1", "2026-10-10")],
+        said: "0123456789abcdef",
+        schemaVersion: 1,
+        shown: [],
+        withSources: false,
+      },
+    ]);
+    expect((await cards()).asked).toEqual([]);
+  } finally {
+    rmSync(CORRECTIONS, { force: true });
+  }
   harness.resetAsked();
   await voiceNaming(
     await cards(),

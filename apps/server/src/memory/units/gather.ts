@@ -13,6 +13,7 @@ import type { VoiceConversation } from "../../voice-server/voice-turns";
 import { readConversations } from "../../voice-server/voice-turns";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
+import { isGone } from "../corrections/deletions";
 import type { Truth } from "../identity/read-truth";
 import {
   dayStart,
@@ -26,7 +27,12 @@ import { unitDays } from "../time/zone-time";
 import { readEventsOf } from "./build-units";
 import { asChatOrNot, describeFiles, hearVoiceNotes } from "./message-files";
 import { readFiles, showFiles } from "./read-files";
-import { readKeptConversations, readUnitDays, readUnits } from "./read-units";
+import {
+  readKeptConversations,
+  readRawUnits,
+  readUnitDays,
+  undeleted,
+} from "./read-units";
 import {
   enabledSources,
   hasReader,
@@ -131,6 +137,7 @@ export async function gather(
       .filter(isStoredOnly)
       .map((s) => s.name)
   );
+  const deletions = deletionsNow();
   const built = [
     ...(stored.size ? readUnitDays(unitDays(window)) : [])
       .filter((u) => stored.has(u.source))
@@ -142,7 +149,13 @@ export async function gather(
       resolve
     ),
   ]
-    .filter((b) => b.unit.date >= window.from && b.unit.date <= window.to)
+    // A unit he deleted whole is never built again: its source still has its words, and a deletion names the unit alone.
+    .filter(
+      (b) =>
+        b.unit.date >= window.from &&
+        b.unit.date <= window.to &&
+        !isGone(b.unit.id, deletions)
+    )
     .toSorted((a, b) => a.unit.start.localeCompare(b.unit.start));
   // By source, what this gather read (a source it did not read has no key: its units stay as they were).
   const counts: Partial<Record<SourceName, number>> = {};
@@ -245,7 +258,8 @@ export const readVoiceHashes = (
  * The voice units from `since` on, composed once for both writers (`gather`, `syncVoiceUnits`): the conversations
  * the voice server has that end at or after it, built into conversation-days; `have`, the stored voice units they replace (of a
  * conversation read, or ending at or after `since`), read from the earliest day either begins; the frozen chapters
- * among them (`frozenUnits`).
+ * among them (`frozenUnits`). A conversation-day he deleted is not built, and a conversation whose chapters he deleted stays
+ * frozen: neither comes back from its turns.
  */
 export async function voiceUnits(store: Store, since: Date, truth: Truth) {
   const conversations = store.transaction(() => {
@@ -256,14 +270,18 @@ export async function voiceUnits(store: Store, since: Date, truth: Truth) {
   const from = [since.toISOString(), ...conversations.map((c) => c.startedAt)]
     .map(localDate)
     .sort()[0] as string;
-  const have = (await readUnits(from)).filter(
+  const stored = (await readRawUnits(from)).filter(
     (u) =>
       kindOf(u.source) === "voice" &&
       (read.has(u.key) || u.end >= since.toISOString())
   );
+  const have = undeleted(stored);
   const chapters = frozenUnits(store, have);
+  const deletions = deletionsNow();
   return {
-    built: builtOf(conversations, chapters, deletionsNow()),
+    built: builtOf(conversations, frozenUnits(store, stored), deletions).filter(
+      (b) => !isGone(b.unit.id, deletions)
+    ),
     chapters,
     conversations,
     have,

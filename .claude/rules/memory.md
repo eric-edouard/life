@@ -133,6 +133,9 @@ and `histories/` never remove a file.
 - `LIFE_STATE_DIR/memory/index.sqlite` ([schema version](../../apps/server/src/memory/index/memory-store.ts)) holds raw JSONL mirrors (`episode_lines`, `observation_lines`, `extracted_lines`, `supersession_lines`, `unit_lines`, `unit_quotes`, `ledger_lines`, `owner_request_lines` / `owner_request_cards` / `owner_request_refs` / `owner_request_acts`; a card's `is_settled` and acts are the one card fold's, `CARD_FOLD`) maintained by the projection engine's cursors (`memory/store/projection.ts`, the one JSONL→SQLite mirror) alongside projected search tables maintained by one incremental `reindex()`. Deletions and corrections stay applied at read time.
 - Deleting a message also reads again the later-day units whose `quotes` name it (`planDeletion`).
 - A deletion is one `deleted` line in `corrections.jsonl`, never a rewrite of `memory/`.
+- A deleted unit keeps its stored row (`writeUnits` carries it over raw): it alone says which conversation a deleted chapter was. Every read of units leaves it out (`undeleted`).
+- A source still has the words of a unit he deleted whole, and the deletion names the unit alone: `gather` and `voiceUnits` never build it again, and a model reads spoken conversations through `readSpokenConversations`, which leaves its turns out.
+- A conversation summary with no voice store to ask (voice off, rebuilding) hides when made before a deletion on a day it covers, or one that recorded no day (`isMadeBeforeDeletionOn`), and always on a day a whole unit was deleted (`hasDeletedUnitOn`).
 - Every read of words goes through `deletedWordsOf`, of a source's messages through `deletedReadOf`. What was read
   from deleted words is gone, never replaced (`isDeleted`).
 - A send path reads the source raw, as he approved it (`draft-send.ts`).

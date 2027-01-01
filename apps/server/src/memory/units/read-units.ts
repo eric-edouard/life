@@ -12,7 +12,7 @@ import { IMPORTED, UNITS } from "../store/memory-paths";
 import { readIndex } from "../store/read-index";
 
 /** A unit he deleted is gone from every read of them (`isGone`): its index row and pages too. */
-const undeleted = (units: Unit[]) => {
+export const undeleted = (units: Unit[]) => {
   if (!units.length) {
     return units;
   }
@@ -20,13 +20,19 @@ const undeleted = (units: Unit[]) => {
   return units.filter((u) => !isGone(u.id, deleted));
 };
 
+/** Every stored unit of `day` and every day after it, deleted ones included: for the units' own writers, never a reader of them. */
+export const readRawUnits = (day: string) => readFolder(UNITS, Unit, day);
+
 /** Every unit in memory/units/ (of `day` and every day after it), oldest first, a deleted one left out. */
-export const readUnits = async (day = "") =>
-  undeleted(await readFolder(UNITS, Unit, day));
+export const readUnits = async (day = "") => undeleted(await readRawUnits(day));
+
+/** The stored units of these days, deleted ones included: for the units' own writers, never a reader of them. */
+export const readRawUnitDays = (dates: string[]) =>
+  dates.flatMap((d) => rowsOf(join(UNITS, `${d}.jsonl`), Unit));
 
 /** The units of these days only, a deleted one left out. */
 export const readUnitDays = (dates: string[]) =>
-  undeleted(dates.flatMap((d) => rowsOf(join(UNITS, `${d}.jsonl`), Unit)));
+  undeleted(readRawUnitDays(dates));
 
 /** Which of `ids` hold his own words: he wrote or spoke there (`stats.fromMe`). */
 export const readUnitsWithHisWords = (ids: readonly string[]) =>
