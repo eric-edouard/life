@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { delimiter, join } from "node:path";
+import { delimiter, extname, join } from "node:path";
 
 import { MIN, realTime } from "@life/server/src/core/clock";
 import { execOk } from "@life/server/src/core/proc";
@@ -12,6 +12,7 @@ import {
 import { checkAppWindow, windowOf } from "../packaging/app-window";
 import { CATALYST_MACOS_MINIMUM, versionAtLeast } from "../packaging/catalyst";
 import { parseScriptArgs, withScratchDir } from "../shared/script-cli";
+import { unpack } from "./check-mac-update";
 import { detachDmg, verifyDmgVolumeLayout } from "./dmg-layout";
 import { finderLayout } from "./finder-layout";
 
@@ -21,7 +22,8 @@ export { detachDmg, verifyDmgVolumeLayout } from "./dmg-layout";
 // verifies `/Applications` symlink, signature/Gatekeeper/stapled ticket on both the DMG and copied `Life.app`, its window,
 // runs the genuine zero-fake packaged onboarding suite (`packaged-onboarding.ts`) against `Contents/Helpers/life`
 // under hostile clean-env, and verifies `Contents/MacOS/Life` stays alive for a bounded 15-second launch smoke,
-// as does its window where macOS can open it.
+// as does its window where macOS can open it. A build without a DMG, the owner's own Mac's, gives its zip: the same checks
+// on the app inside it.
 
 const run = (cmd: string[]) => execOk(cmd, { timeout: 10 * MIN });
 
@@ -186,17 +188,99 @@ export async function checkAppLaunchAlive(
   }
 }
 
-/** Runs the complete Mac DMG verification gate without mutating the DMG file. */
-export async function checkMacDmg(
-  dmgPath: string,
-  options: { launchSeconds?: number; skipSignature?: boolean } = {}
-): Promise<void> {
-  const launchSeconds = options.launchSeconds ?? 15;
-  const skipSignature = options.skipSignature === true;
+interface AppCheck {
+  launchSeconds: number;
+  skipSignature: boolean;
+}
 
-  if (!existsSync(dmgPath)) {
-    throw new Error(`DMG not found: ${dmgPath}`);
+/** Checks the app a release carries, copied out of `from`: the same for a DMG and for the zip an update downloads. */
+async function checkCopiedApp(
+  copiedApp: string,
+  from: "dmg" | "zip",
+  { launchSeconds, skipSignature }: AppCheck
+): Promise<void> {
+  if (!skipSignature) {
+    await run(["codesign", "--verify", "--deep", "--strict", copiedApp]);
+    await run(["spctl", "--assess", "--type", "execute", "-vv", copiedApp]);
+    await run(["xcrun", "stapler", "validate", copiedApp]);
+    const commit = await run(["git", "rev-parse", "HEAD"]);
+    await checkAppWindow(copiedApp, { commit: commit.trim() });
+    process.stdout.write(
+      `${from}: copied Life.app passes Gatekeeper and stapler, with its window\n`
+    );
   }
+
+  const helper = join(copiedApp, "Contents", "Helpers", "life");
+  const resourcesLife = join(copiedApp, "Contents", "Resources", "life");
+  const report = await runPackagedOnboarding({
+    cmd: [helper],
+    lifeCodeDir: resourcesLife,
+    syntheticProviders: false,
+  });
+  if (
+    !(
+      report.genuinePassed &&
+      report.dataRepoHasZeroRemotes &&
+      report.pairedAndPersisted &&
+      report.staleLockFiles.length === 0
+    )
+  ) {
+    throw new Error(
+      `${from} packaged onboarding failed: ${JSON.stringify(report)}`
+    );
+  }
+  process.stdout.write(
+    `${from}: packaged onboarding passed (${report.mcpReadsVerified} /mcp reads, zero stale locks, paired restart persisted)\n`
+  );
+
+  if (launchSeconds > 0) {
+    await checkAppLaunchAlive(copiedApp, launchSeconds);
+    process.stdout.write(
+      `${from}: Life.app launch-alive check passed (${launchSeconds}s)\n`
+    );
+    const macOS = (await run(["sw_vers", "-productVersion"])).trim();
+    const canOpenWindow = versionAtLeast(macOS, CATALYST_MACOS_MINIMUM);
+    if (!skipSignature && canOpenWindow) {
+      await checkAppLaunchAlive(windowOf(copiedApp), launchSeconds);
+    }
+    process.stdout.write(
+      !skipSignature && canOpenWindow
+        ? `${from}: the app window launch-alive check passed (${launchSeconds}s)\n`
+        : `${from}: the app window was NOT opened here (macOS ${macOS})\n`
+    );
+  }
+}
+
+/** The same checks on the app in the zip an update downloads, for a build that makes no DMG. */
+async function checkMacZip(zipPath: string, check: AppCheck): Promise<void> {
+  await withScratchDir("life-zip-check-", async (scratch) => {
+    await checkCopiedApp(await unpack(zipPath, scratch, run), "zip", check);
+  });
+}
+
+/** Runs the complete verification gate on a release's DMG, or on its zip, without changing the file. */
+export async function checkMacRelease(
+  path: string,
+  options: Partial<AppCheck> = {}
+): Promise<void> {
+  const check = {
+    launchSeconds: options.launchSeconds ?? 15,
+    skipSignature: options.skipSignature === true,
+  };
+  const kind = extname(path);
+  if (kind !== ".dmg" && kind !== ".zip") {
+    throw new Error(`Neither a DMG nor a zip: ${path}`);
+  }
+  if (!existsSync(path)) {
+    throw new Error(`Not found: ${path}`);
+  }
+  await (kind === ".zip" ? checkMacZip : checkMacDmg)(path, check);
+}
+
+async function checkMacDmg(
+  dmgPath: string,
+  { launchSeconds, skipSignature }: AppCheck
+): Promise<void> {
   if (!skipSignature) {
     await run(["codesign", "--verify", "--strict", dmgPath]);
     await run([
@@ -235,57 +319,7 @@ export async function checkMacDmg(
     await withScratchDir("life-dmg-check-", async (scratch) => {
       const copiedApp = join(scratch, "Life.app");
       await run(["ditto", appPath, copiedApp]);
-
-      if (!skipSignature) {
-        await run(["codesign", "--verify", "--deep", "--strict", copiedApp]);
-        await run(["spctl", "--assess", "--type", "execute", "-vv", copiedApp]);
-        await run(["xcrun", "stapler", "validate", copiedApp]);
-        const commit = await run(["git", "rev-parse", "HEAD"]);
-        await checkAppWindow(copiedApp, { commit: commit.trim() });
-        process.stdout.write(
-          "dmg: copied Life.app passes Gatekeeper and stapler, with its window\n"
-        );
-      }
-
-      const helper = join(copiedApp, "Contents", "Helpers", "life");
-      const resourcesLife = join(copiedApp, "Contents", "Resources", "life");
-      const report = await runPackagedOnboarding({
-        cmd: [helper],
-        lifeCodeDir: resourcesLife,
-        syntheticProviders: false,
-      });
-      if (
-        !(
-          report.genuinePassed &&
-          report.dataRepoHasZeroRemotes &&
-          report.pairedAndPersisted &&
-          report.staleLockFiles.length === 0
-        )
-      ) {
-        throw new Error(
-          `DMG packaged onboarding failed: ${JSON.stringify(report)}`
-        );
-      }
-      process.stdout.write(
-        `dmg: packaged onboarding passed (${report.mcpReadsVerified} /mcp reads, zero stale locks, paired restart persisted)\n`
-      );
-
-      if (launchSeconds > 0) {
-        await checkAppLaunchAlive(copiedApp, launchSeconds);
-        process.stdout.write(
-          `dmg: Life.app launch-alive check passed (${launchSeconds}s)\n`
-        );
-        const macOS = (await run(["sw_vers", "-productVersion"])).trim();
-        const canOpenWindow = versionAtLeast(macOS, CATALYST_MACOS_MINIMUM);
-        if (!skipSignature && canOpenWindow) {
-          await checkAppLaunchAlive(windowOf(copiedApp), launchSeconds);
-        }
-        process.stdout.write(
-          !skipSignature && canOpenWindow
-            ? `dmg: the app window launch-alive check passed (${launchSeconds}s)\n`
-            : `dmg: the app window was NOT opened here (macOS ${macOS})\n`
-        );
-      }
+      await checkCopiedApp(copiedApp, "dmg", { launchSeconds, skipSignature });
     });
   } finally {
     await detachDmg(mountDir);
@@ -293,10 +327,10 @@ export async function checkMacDmg(
 }
 
 if (import.meta.main) {
-  const DMG_CHECK_USAGE =
-    "Usage: bun scripts/release/check-mac-dmg.ts <Life-x.y.z.dmg> [--skip-signature] [--launch-seconds <n>]";
+  const USAGE =
+    "Usage: bun scripts/release/check-mac-dmg.ts <Life-x.y.z.dmg|zip> [--skip-signature] [--launch-seconds <n>]";
   const {
-    positionals: [dmgPath],
+    positionals: [path],
     values: { "launch-seconds": launchRaw, "skip-signature": skipSignature },
   } = parseScriptArgs({
     allowPositionals: true,
@@ -304,17 +338,17 @@ if (import.meta.main) {
       "launch-seconds": { type: "string" },
       "skip-signature": { type: "boolean" },
     },
-    usage: DMG_CHECK_USAGE,
+    usage: USAGE,
   });
-  if (dmgPath === undefined || dmgPath === "") {
-    throw new Error(DMG_CHECK_USAGE);
+  if (path === undefined || path === "") {
+    throw new Error(USAGE);
   }
   const launchSeconds =
     launchRaw === undefined ? 15 : Number.parseInt(launchRaw, 10);
   if (!Number.isFinite(launchSeconds) || launchSeconds < 0) {
     throw new Error(`Invalid --launch-seconds: ${launchRaw}`);
   }
-  await checkMacDmg(dmgPath, {
+  await checkMacRelease(path, {
     launchSeconds,
     skipSignature: Boolean(skipSignature),
   });

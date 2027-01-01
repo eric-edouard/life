@@ -319,6 +319,8 @@ jobs:
           POSTHOG_PROJECT_TOKEN: ${{ vars.POSTHOG_PROJECT_TOKEN }}
           LIFE_RELEASES_REPO: ${{ github.repository }}
           LIFE_RELEASE_NOTES_FILE: dist/approved-notes.md
+          # No DMG for the owner's own Mac: it takes the zip, and nothing uploads this run's DMG.
+          LIFE_MAC_ONLY: ${{ inputs.mac_only }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -343,9 +345,10 @@ jobs:
 
       # Independently verify the signed, notarized DMG itself: mount read-only, check /Applications symlink,
       # codesign/Gatekeeper/stapler, the app's window, clean-env packaged onboarding, and 15s launch-alive smokes.
-      - name: Check signed DMG mount, packaged onboarding and app launch
+      # A `mac_only` run has no DMG: the same checks run on the app in its zip, the file that Mac takes.
+      - name: Check the signed DMG or zip, packaged onboarding and app launch
         timeout-minutes: 10
-        run: bun scripts/release/check-mac-dmg.ts "dist/Life-$LIFE_VERSION.dmg"
+        run: bun scripts/release/check-mac-dmg.ts "dist/Life-$LIFE_VERSION.${{ inputs.mac_only && 'zip' || 'dmg' }}"
 
       # Publishing waits for the publish job, after every platform built.
       - if: github.event_name == 'push'

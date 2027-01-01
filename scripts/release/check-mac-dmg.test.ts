@@ -10,15 +10,19 @@ import {
 import { join } from "node:path";
 
 import { execOk } from "@life/server/src/core/proc";
+import { YAML } from "bun";
+import { z } from "zod";
 
 import { macBundleEnvOf } from "../e2e/packaged-onboarding";
 import { withScratchDir } from "../shared/script-cli";
 import {
   checkAppLaunchAlive,
+  checkMacRelease,
   detachDmg,
   parseHdiutilMountPoint,
   verifyDmgVolumeLayout,
 } from "./check-mac-dmg";
+import { makeDmgUnlessMacOnly } from "./create-mac-dmg";
 
 test("parseHdiutilMountPoint extracts mount-point from hdiutil plist and rejects missing entries", () => {
   const sample = `<?xml version="1.0" encoding="UTF-8"?>
@@ -65,7 +69,78 @@ test("verifyDmgVolumeLayout checks Life.app and /Applications symlink target", a
   });
 });
 
+const expr = (body: string) => `$\u007b{ ${body} }}`;
+
+test("the owner's own Mac build makes no DMG and has its zip checked; every other build keeps its DMG", () => {
+  const read = (path: string) =>
+    readFileSync(join(import.meta.dir, path), "utf-8");
+  const step = z.object({
+    env: z.record(z.string(), z.unknown()).optional(),
+    if: z.string().optional(),
+    run: z.string().optional(),
+    with: z.record(z.string(), z.unknown()).optional(),
+  });
+  const { steps } = z
+    .object({
+      jobs: z.object({ release: z.object({ steps: z.array(step) }) }),
+    })
+    .parse(YAML.parse(read("../../.github/workflows/release.yml")))
+    .jobs.release;
+  const build = steps.find(({ run = "" }) => run.includes("release.ts build"));
+  expect(build?.env?.LIFE_MAC_ONLY).toBe(expr("inputs.mac_only"));
+  expect(read("release.ts")).toContain(
+    "await makeDmgUnlessMacOnly(process.env.LIFE_MAC_ONLY, () =>"
+  );
+  const check = steps.find(({ run = "" }) => run.includes("check-mac-dmg.ts"));
+  expect(check?.if).toBeUndefined();
+  expect(check?.run).toContain(
+    `dist/Life-$LIFE_VERSION.${expr("inputs.mac_only && 'zip' || 'dmg'")}`
+  );
+  const tagged = steps.find(
+    (s) =>
+      s.with?.name === "mac-release" && s.if === "github.event_name == 'push'"
+  );
+  expect(tagged?.with?.path).toContain(".dmg");
+});
+
+test.each([
+  ["true", 0],
+  ["false", 1],
+  ["", 1],
+  [undefined, 1],
+])("LIFE_MAC_ONLY=%p makes %p DMG", async (macOnly, expected) => {
+  let made = 0;
+  const hasDmg = await makeDmgUnlessMacOnly(macOnly, async () => {
+    made += 1;
+    await Promise.resolve();
+  });
+  expect(made).toBe(expected);
+  expect(hasDmg).toBe(expected === 1);
+});
+
+test("the release check takes a DMG or a zip and nothing else", async () => {
+  await expect(checkMacRelease("Life-1.0.0.pkg")).rejects.toThrow(
+    /Neither a DMG nor a zip/u
+  );
+  await expect(checkMacRelease("missing/Life-1.0.0.zip")).rejects.toThrow(
+    /Not found/u
+  );
+});
+
 if (process.platform === "darwin") {
+  test("a zip is unpacked and its app goes through the app checks: an unsigned one is refused", async () => {
+    await withScratchDir("zip-check-", async (dir) => {
+      const app = join(dir, "Life.app");
+      mkdirSync(join(app, "Contents", "MacOS"), { recursive: true });
+      writeFileSync(join(app, "Contents", "MacOS", "Life"), "#!/bin/sh\n");
+      const zip = join(dir, "Life-1.0.0.zip");
+      await execOk(["ditto", "-c", "-k", "--keepParent", app, zip]);
+      await expect(checkMacRelease(zip)).rejects.toThrow(
+        /life-zip-check-[^\n]*Life\.app/u
+      );
+    });
+  });
+
   test("real synthetic macOS DMG mounts read-only, validates layout, and detaches cleanly", async () => {
     await withScratchDir("dmg-roundtrip-", async (dir) => {
       const stage = join(dir, "stage");
