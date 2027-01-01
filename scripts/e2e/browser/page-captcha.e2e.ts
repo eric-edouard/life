@@ -68,7 +68,13 @@ const provider = Bun.serve({
 const WALL: Partial<Record<string, string>> = {
   "/wall": `<title>Wall</title><p style="height:900px">Blocked</p>
     <iframe src="/wall-frame" style="border:3px solid;height:60px;padding:20px;width:330px"></iframe>
-    <button onclick="document.title = 'pressed'" style="display:block;height:60px;width:330px">Leave</button>`,
+    <button onclick="document.title = 'pressed'" style="display:block;height:60px;width:330px">Leave</button>
+    <iframe src="/answered" style="display:none"></iframe>`,
+  "/answered": `<textarea name="g-recaptcha-response">another check's answer</textarea>`,
+  "/scaled": `<iframe src="/wall-frame" style="height:150px;scale:.5;width:330px"></iframe>`,
+  "/turned": `<div style="transform:rotate(180deg)"><iframe src="/wall-frame" style="height:150px;width:330px"></iframe></div>`,
+  "/zoomed": `<body style="zoom:.5"><iframe src="/wall-frame" style="height:150px;width:330px"></iframe>`,
+  "/centred": `<div style="left:50%;position:fixed;top:50%;transform:translate(-50%,-50%)"><iframe src="/wall-frame" style="height:150px;width:330px"></iframe></div>`,
   "/wall-frame": `<textarea name="g-recaptcha-response" style="display:none"></textarea>
     <iframe src="https://www.google.com/recaptcha/api2/anchor" width="304" height="78"></iframe>
     <script>addEventListener("message", (e) => { document.querySelector("textarea").value = e.data; })</script>`,
@@ -214,6 +220,19 @@ try {
   assert.equal(after, "solved");
   await releaseCaptcha(id);
   assert.match(await words({ id, kind: "look" }), /Wall/u);
+
+  // A frame scaled or turned gives no picture, as its place can't be told; one only moved does.
+  for (const path of ["/scaled", "/turned", "/zoomed"]) {
+    await words({ id, kind: "goto", url: at(path) });
+    await Bun.sleep(1000);
+    await assert.rejects(words({ id, kind: "captcha" }), /no CAPTCHA/u, path);
+  }
+  await words({ id, kind: "goto", url: at("/centred") });
+  await Bun.sleep(1000);
+  await words({ id, kind: "captcha" });
+  const centred = await lookAtHeldCaptcha(id, undefined);
+  assert.ok(typeof centred === "object", JSON.stringify(centred));
+  await releaseCaptcha(id);
   process.stdout.write("A public page's CAPTCHA: passed.\n");
 } finally {
   await closeBrowserSessions();
