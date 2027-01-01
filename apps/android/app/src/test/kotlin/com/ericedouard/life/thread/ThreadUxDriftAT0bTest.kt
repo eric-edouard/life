@@ -108,7 +108,11 @@ class ThreadUxDriftAT0bTest {
         assertFalse(MainSessionPillPresentation.canStartFirstConversation(cached, fallbackSettings, isOutOfReach = true))
         val deferredPill = MainSessionPillPresentation.of(status = null, settings = deferredSettings, now = now)
         assertFalse(deferredPill.hasKnownModel)
-        assertEquals("Model unavailable", deferredPill.modelTitle)
+        assertEquals("AI not set up", deferredPill.modelTitle)
+        assertFalse(MainSessionPillPresentation.needsAISetup(null))
+        val stale = MainSessionPillPresentation.of(status = cached, settings = deferredSettings, now = now)
+        assertFalse(stale.hasKnownModel)
+        assertEquals("AI not set up", stale.modelTitle)
         assertFalse(MainSessionPillPresentation.canStartFirstConversation(status = null, settings = deferredSettings))
 
         val noAccountSettings = SettingsView(

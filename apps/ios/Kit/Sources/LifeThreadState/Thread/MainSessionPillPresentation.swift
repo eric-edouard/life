@@ -62,11 +62,18 @@ public struct MainSessionPillPresentation: Equatable, Sendable {
         let resolvedDriver = status?.provider ?? overviewAccount?.driver
         let resolvedProviderName = status?.providerName ?? overviewAccount?.label
 
-        let chosenModel = Self.modelName(status, settings)
+        let needsSetup = Self.needsAISetup(settings)
+        let chosenModel = needsSetup ? nil : Self.modelName(status, settings)
         self.driver = resolvedDriver
         self.providerName = resolvedProviderName
         self.hasKnownModel = chosenModel != nil
-        self.modelTitle = chosenModel ?? (isOutOfReach ? "Offline" : "Model unavailable")
+        if let chosenModel {
+            self.modelTitle = chosenModel
+        } else if isOutOfReach {
+            self.modelTitle = "Offline"
+        } else {
+            self.modelTitle = needsSetup ? "AI not set up" : "Model unavailable"
+        }
 
         let rawEffort = status?.effort?.trimmingCharacters(in: .whitespacesAndNewlines)
         self.effort = rawEffort?.isEmpty == false ? rawEffort : nil
@@ -105,6 +112,11 @@ public struct MainSessionPillPresentation: Equatable, Sendable {
         } else {
             self.pendingSwitchText = nil
         }
+    }
+
+    public static func needsAISetup(_ settings: SettingsView?) -> Bool {
+        guard let overview = settings?.aiOverview else { return false }
+        return overview.askLife.effective == "Off" && overview.memory.configuredProvider == nil
     }
 
     private static func modelName(_ status: MainSessionStatus?, _ settings: SettingsView?) -> String? {

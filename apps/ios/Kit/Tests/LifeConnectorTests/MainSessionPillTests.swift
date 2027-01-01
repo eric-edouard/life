@@ -284,7 +284,12 @@ struct MainSessionPillTests {
         let deferredPill = MainSessionPillPresentation(
             status: nil, settings: deferred, isCompacting: false, isWorking: false, isOutOfReach: false, now: base)
         #expect(!deferredPill.hasKnownModel)
-        #expect(deferredPill.modelTitle == "Model unavailable")
+        #expect(deferredPill.modelTitle == "AI not set up")
+        #expect(!MainSessionPillPresentation.needsAISetup(nil))
+        let stale = MainSessionPillPresentation(
+            status: session, settings: deferred, isCompacting: false, isWorking: false, isOutOfReach: false, now: base)
+        #expect(!stale.hasKnownModel)
+        #expect(stale.modelTitle == "AI not set up")
         #expect(!MainSessionPillPresentation.canStartFirstConversation(status: nil, settings: deferred))
 
         // No account fallback must not masquerade as a model name.

@@ -151,8 +151,13 @@ data class MainSessionPillPresentation(
             val resolvedDriver = status?.provider ?: overviewAccount?.driver
             val resolvedProviderName = (status?.providerName ?: overviewAccount?.label)?.trim()?.ifEmpty { null }
 
-            val chosenModel = modelName(status, settings)
-            val modelTitle = chosenModel ?: if (isOutOfReach) "Offline" else "Model unavailable"
+            val needsSetup = needsAISetup(settings)
+            val chosenModel = if (needsSetup) null else modelName(status, settings)
+            val modelTitle = chosenModel ?: when {
+                isOutOfReach -> "Offline"
+                needsSetup -> "AI not set up"
+                else -> "Model unavailable"
+            }
             val effort = status?.effort?.trim()?.ifEmpty { null }
 
             val context = status?.context?.let { ctx ->
@@ -194,6 +199,11 @@ data class MainSessionPillPresentation(
                 pendingSwitchText = pendingSwitchText,
                 hasKnownModel = chosenModel != null,
             )
+        }
+
+        fun needsAISetup(settings: SettingsView?): Boolean {
+            val overview = settings?.aiOverview ?: return false
+            return overview.askLife.effective == "Off" && overview.memory.configuredProvider == null
         }
 
         private fun modelName(status: MainSessionStatus?, settings: SettingsView?): String? {
