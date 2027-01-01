@@ -18,38 +18,56 @@ while the store rebuilds or can't be read, `storedSummariesOf` has only the stor
 | voice off | **all its summaries show** | **part 2 shows, though written from part 1's summary** |
 | rebuilding | **all its summaries show** | **part 2 shows** |
 
-It reaches `read_day`, `search`, `fetch person:me/conversation/…` and the night's day records. The reader dates from
-#2958 (10 Dec 2026); #6216 did not cause it. Also: a stored chapter unit's id is not `voiceUnitId(conversation, day)`, so
-deleting one may not hide its summary even with the store caught up; prove it, then cover it by the same lookup.
+It reaches `read_day`, `search` (and `summary-index-work.ts`), `fetch person:me/conversation/…`, the night's day records and
+`personal/histories.ts`, all through `currentSummaries`. Every tag from v0.9.0 has this reader (from #2958); #6216 did not cause it.
+
+A second cause, for chapter units only (a retired format, stored before conversation-days; nothing makes them now): deleting
+one erases its stored row, because `writeUnits` carries kept rows over through `readUnitDays`, which leaves deleted ones out.
+Life then no longer knows which conversation it was: its summary can show with the store caught up, and its conversation
+stops being "frozen", so `voiceUnitsOf` may build it again as conversation-days. Each to be proven by a failing test first.
 
 ## Approach
 
-No stored shape changes and no migration: the answer is already in stored units.
+No stored shape changes and no migration.
 
-1. One helper reads the deleted `unit_…` refs' stored rows, deleted ones included (`readRawUnitsByIds`): the voice ones
-   give `key`, `start`, `end`; other sources are ignored; ids with no stored row are **unplaced**.
-2. `storedSummariesOf` hides a line when a turn of it is gone or cut, or its instant is inside a deleted voice unit's span,
-   or the line was made before an unplaced unit's deletion (fail closed: it may be that conversation).
-3. It also hides a later part: a line made before that deletion that starts after the hidden line, on the same local day
-   its last turn is, or within `CONVERSATION_ENDS_AFTER` of it. Repeated along the chain, for three parts or more. The
-   store that knows the exact cut is unavailable, so another conversation later that day may hide until it is back.
-4. `heldSummariesOf` also counts a turn as gone when its conversation is a deleted unit's `key` and its instant is in the
-   span, which covers chapters. Its `voiceUnitId` check stays for units with no stored row.
+1. **Reader without a store** (`storedSummariesOf`). Besides its turn check, hide a line made before a deletion that touched a
+   day any of its turns is on. A deletion already records this: `shown` holds `day-record:<day>` for its days and the three
+   after (`dayRecordKeysOf`), folded in `Deletions.hidden` with its instant, so the test is the existing
+   `isHiddenUntilRedone(shownKeyOf.dayRecord(day), line.at, d)` on every turn's local day.
+   - It is a test of each line alone, before any choice of the newest, so a rebuilt part 1 never shields an old part 2.
+   - Later parts are covered across midnight by the three days after; a part spanning two days by testing every turn.
+   - It needs no stored unit row.
+2. **Deletions with no recorded day** (24 Nov to 23 Dec 2026, before #4815, and `preserveComputerCallTwinDeletions`): when one names a
+   `unit_…` or a turn, every line made before it hides in this reader.
+3. **Writer keeps what it did not read.** `writeUnits` carries kept rows over from the stored file as it is, deleted ones
+   included; every read of units still leaves them out (`undeleted`). `voiceUnits` decides which conversations are frozen from the
+   stored chapters, deleted ones included, and still returns only undeleted ones.
+4. **Reader with a store** (`heldSummariesOf`): a turn is also gone when its conversation is a deleted voice unit's `key` and its
+   instant is in its `start` to `end` (`readRawUnitsByIds`), compared as instants.
 
-Rejected: opening the voice store while voice is off (`voice-off-summary-no-store`), storing units on new summaries (does
-nothing for existing ones), hiding every summary while unavailable (loses the reason the fallback exists).
+Cost accepted: while voice is off or rebuilding, a deletion of anything on a day (a chat message too) hides that day's and the
+next three days' older summaries. They return with the store. This is memory's rule already: hiding one too many costs a
+redo, one too few shows words he deleted. Nothing is read again by a model because of 1 or 2: this reader returns no `stale`.
 
-## Input classes and checks
+Not repairable: a chapter deleted before this change has lost its row, so 4 cannot place it. Reported, not guessed: failing closed
+with a caught-up store would summarise older conversations again, a model spend that needs the owner's yes.
 
-Regression cases in `conversation-summaries.test.ts`, each failing before the fix, for voice off and rebuilding:
-unit deleted; turn of part 1 deleted; cut in part 1; unit with no stored row (older summaries hide, one made after shows);
-another day's summary and a deleted chat unit change nothing; no deletion shows all. Store caught up: a deleted chapter
-unit hides its summary; another conversation at the same time stays. Existing cases stay green.
+Rejected: stored spans for the reader without a store (rows can be gone), chaining parts by silence (media and long turns
+break it), opening the voice store while voice is off (`voice-off-summary-no-store`), hiding every summary while unavailable.
+
+## Checks
+
+Each new case fails before the fix. Voice off and rebuilding, each: unit deleted; its row also missing; turn and cut in part 1
+(both parts hide); a part over midnight with the second day's unit deleted; part 1 made again and part 2 not; part 2 after
+midnight, more than 5 minutes later; a deletion with no recorded day, unit and turn; one made after the deletion shows; a day out of
+reach stays; no deletion shows all. Cases use a deletion written by the real door where the day keys matter. Store caught
+up: a chapter deleted through `deleteFromMemory` keeps its row, hides its summary, is absent from every unit read and its
+conversation is not built again; another conversation at the same time stays. Existing cases stay green.
 
 ## Milestones
 
 - [ ] Independent plan review · M1
-- [ ] Fix and regression cases · M2
+- [ ] Reader, writer and regression cases · M2
 - [ ] Independent strict review, land on main · M3
 
 ## Outcome
