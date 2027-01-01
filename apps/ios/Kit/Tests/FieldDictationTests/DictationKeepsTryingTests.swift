@@ -116,4 +116,32 @@ internal struct DictationKeepsTryingTests {
         #expect(rig.dictation.landed?.words == "Bonjour")
         #expect(rig.settled == [.failed, .retryFailed, .recoveredByRetry])
     }
+
+    /// A page opened while the words are written points the field at a new listener: this recording's own one is told.
+    @Test
+    internal func aReportIsAboutItsOwnRecording() async throws {
+        let (gate, open) = AsyncStream.makeStream(of: Void.self)
+        var told: [String] = []
+        let dictation = Dictation(
+            begin: { _ in DictationRun(level: { 0.1 }) { Self.audio } },
+            words: { _ in
+                for await _ in gate { break }
+                throw AppleDictationError.transcriptionFailed
+            },
+            refused: { false })
+        dictation.settled = { _ in told.append("its own") }
+        dictation.tap()
+        try await until { dictation.phase == .listening }
+        dictation.tap()
+        // The gate's words are asked before the page opens.
+        try await Task.sleep(for: .milliseconds(40))
+        dictation.configure(
+            for: .composer, begin: { _ in DictationRun(level: { 0.1 }) { Self.audio } },
+            words: { _ in .init(text: "") }, suspending: false)
+        dictation.settled = { _ in told.append("the new page's") }
+        open.yield()
+        try await until { dictation.problem != nil }
+        try await until { !told.isEmpty }
+        #expect(told == ["its own"])
+    }
 }

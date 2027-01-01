@@ -9,6 +9,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import com.ericedouard.life.connector.LifeError
 
 /** What the phone made of a recording in one language. */
@@ -40,6 +41,8 @@ class PhoneThenComputer(
     private val fetchModel: (String) -> Unit,
     private val computerWaitMs: Long = 90_000L,
     private val doubtfulWaitMs: Long = 15_000L,
+    /** How long the phone may take in one language when a computer can take over, a tenth of the recording if longer. */
+    private val phoneWaitMs: Long = 25_000L,
 ) {
     @Volatile var trace = DictationTrace()
         private set
@@ -56,7 +59,10 @@ class PhoneThenComputer(
         var doubtful: PhoneHearing.Words? = null
 
         suspend fun hearIn(language: String): Dictation.Written? {
-            val heard = hear(pcm ?: return null, language)
+            if (pcm == null) return null
+            // Its recognizer can hang without ever answering. 16 kHz, 16 bits: 32 bytes a millisecond.
+            val heard = if (computer == null) hear(pcm, language)
+                else withTimeoutOrNull(maxOf(phoneWaitMs, pcm.size / 320L)) { hear(pcm, language) } ?: PhoneHearing.Failed
             val code = language.substringBefore('-').lowercase()
             when (heard) {
                 is PhoneHearing.Words -> {

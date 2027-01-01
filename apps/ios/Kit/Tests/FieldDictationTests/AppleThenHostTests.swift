@@ -124,6 +124,28 @@ internal struct AppleThenHostTests {
         await #expect(throws: failure) { try await said(.failure(failure), nil) }
     }
 
+    /// Apple's engine hangs, or breaks with an error of its own: the computer writes it, and the report says the phone failed.
+    @Test
+    internal func aPhoneThatHangsOrBreaksAsksTheComputer() async throws {
+        var limits: AppleThenHost.Limits = .init()
+        limits.phoneWait = .milliseconds(30)
+        let hearings: [@Sendable (Data) async throws -> Heard] = [
+            { _ in
+                try await Task.sleep(for: .seconds(3_600))
+                return Self.sure
+            },
+            { _ in throw CancellationError() }, { _ in throw URLError(.unknown) },
+        ]
+        for hear in hearings {
+            let computer: Computer = .init()
+            let run: AppleThenHost = .init(
+                host: computer.host { .init(text: "Bonjour") }, limits: limits, phone: .init(hear: hear))
+            #expect(try await run.words(Self.voice) == .init(text: "Bonjour", isFromHost: true))
+            let trace = await run.trace
+            #expect(trace.phone == .failed && trace.computer == .heard && computer.finals == 1)
+        }
+    }
+
     private func problem(_ answer: @escaping @Sendable () async throws -> ComposerWords) async -> Dictation.Problem {
         let error: (any Error)? = await #expect(throws: AppleThenHost.HostFailure.self) {
             try await said(.failure(.unsupportedLanguage), Computer().host(answer), limits: Self.quick)
@@ -151,11 +173,18 @@ internal struct AppleThenHostTests {
     }
 
     @Test
-    internal func cancellationNeverReachesTheComputer() async {
+    internal func cancellationNeverReachesTheComputer() async throws {
         let computer: Computer = .init()
         let heard: AppleThenHost = .init(
-            host: computer.host { .init(text: "x") }, phone: .init(hear: { _ in throw CancellationError() }))
-        await #expect(throws: CancellationError.self) { try await heard.words(Self.voice) }
+            host: computer.host { .init(text: "x") },
+            phone: .init(hear: { _ in
+                try await Task.sleep(for: .seconds(3_600))
+                return Self.sure
+            }))
+        let dictation: Task<Dictation.Written, any Error> = .init { try await heard.words(Self.voice) }
+        try await Task.sleep(for: .milliseconds(20))
+        dictation.cancel()
+        await #expect(throws: CancellationError.self) { try await dictation.value }
         #expect(computer.asked.isEmpty)
     }
 
