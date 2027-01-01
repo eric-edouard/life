@@ -434,7 +434,7 @@ describe("TestFlight immutable tag and safety refusals", () => {
       expect(first.outcome).toBe("queued");
       expect(archiveCalls).toBe(1);
       expect(fx.mails).toHaveLength(1);
-      expect(fx.mails[0]?.subject).toContain("waiting for a simulator");
+      expect(fx.mails[0]?.subject).toContain("waiting for its launch check");
 
       // Within 15 min: does not repeat the archive or send another mail.
       nowMs += 5 * 60_000;

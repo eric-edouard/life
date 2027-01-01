@@ -449,11 +449,11 @@ const deliverQueuedAttempt = async (
           status: "queued",
           updatedAt: io.now().toISOString(),
         },
-        `Life ${attempt.version} TestFlight is waiting for a simulator`,
+        `Life ${attempt.version} TestFlight is waiting for its launch check`,
         [
           `Automatic TestFlight (${PILOTS_GROUP_NAME}) delivery for ${attempt.version} (${attempt.commit.slice(0, SHORT_SHA)}) is waiting because the 1 MB launch check could not run.`,
           `Reason: ${msg}`,
-          "Life will retry automatically after 15 minutes. No action is needed unless no simulator runtime is available.",
+          "Life will retry automatically after 15 minutes. No action is needed unless the reason stays the same.",
         ].join("\n")
       );
       await writeTestFlightState(stateDir, {

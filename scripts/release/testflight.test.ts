@@ -452,6 +452,41 @@ describe("private TestFlight symbols and receipt safety", () => {
     25_000
   );
 
+  it.skipIf(process.platform !== "darwin")(
+    "runs this Mac's launch gate when the commit that passed elsewhere is not the source's",
+    async () => {
+      using ws = testWorkspace();
+      await prepareRealIpa(ws.path);
+      const result = execSyncResult(
+        [
+          process.execPath,
+          join(import.meta.dir, "testflight-ipa.ts"),
+          "archive",
+          "--source",
+          REPO_ROOT,
+          "--out",
+          join(ws.path, "out"),
+          "--build",
+          "1",
+          "--marketing",
+          "1.0.0",
+          "--launch-checked",
+          "0".repeat(40),
+        ],
+        {
+          env: Object.fromEntries([
+            ["HOME", ws.path],
+            ["PATH", `${ws.path}:/usr/bin:/bin`],
+            ["SIM_RUNTIME_MODE", "missing"],
+          ]),
+        }
+      );
+      expect(result.code, result.stderr).toBe(75);
+      expect(result.stderr).toContain("no available iOS Simulator runtime");
+    },
+    25_000
+  );
+
   // Only a committed tree goes to the command.
   const isCommitted = gitOut(REPO_ROOT, ["status", "--porcelain"]) === "";
   it.skipIf(process.platform !== "darwin" || !isCommitted).each([
