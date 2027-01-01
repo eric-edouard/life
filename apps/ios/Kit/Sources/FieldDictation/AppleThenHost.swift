@@ -255,7 +255,9 @@ public actor AppleThenHost {
 
     private enum Help: Sendable {
         case computer(Result<Dictation.Written, any Error>)
-        case phone(Dictation.Written?)
+        case phone(AppleSpeechDictation.Heard?)
+        /// The computer had its time over doubtful words.
+        case enough
         case phoneFailed(AppleHearingFailure)
     }
 
@@ -265,12 +267,7 @@ public actor AppleThenHost {
         _ pcm: Data, heardIn: [String], failure: AppleDictationError? = nil,
         doubtful: (text: String, doubt: Doubt)? = nil
     ) async throws -> Dictation.Written {
-        let hostWait: Duration =
-            switch doubtful?.doubt {
-            case nil: limits.hostWait
-            case .strong: limits.doubtfulWait
-            default: hasAnswered ? limits.doubtfulWait : limits.mildWait
-            }
+        let hostWait: Duration = doubtful.map { wait(over: $0.doubt) } ?? limits.hostWait
         trace.missing = await phone.prepare()
         let modelWait: Duration = doubtful == nil ? limits.modelWait.wordless : limits.modelWait.doubtful
         var kept: Dictation.Written? = doubtful.map { .init(text: $0.text, isUnsure: true) }
@@ -288,10 +285,7 @@ public actor AppleThenHost {
             if doubtful?.doubt != .mild {
                 group.addTask { [phone] in
                     do {
-                        guard let late = try await phone.hearOnceReady(pcm, heardIn, modelWait) else {
-                            return .phone(nil)
-                        }
-                        return .phone(.init(text: late.text, isUnsure: Doubt.of(late, pcm16kMono: pcm) != .sure))
+                        return .phone(try await phone.hearOnceReady(pcm, heardIn, modelWait))
                     } catch let error as AppleHearingFailure {
                         return .phoneFailed(error)
                     } catch is AppleDictationError {
@@ -310,9 +304,19 @@ public actor AppleThenHost {
                     try Task.checkCancellation()
                     note(error)
                     hostError = error
-                case .phone(let written?):
-                    kept = written
-                    if !written.isUnsure { return }
+                case .phone(let heard?):
+                    let doubt: Doubt = .of(heard, pcm16kMono: pcm)
+                    kept = .init(text: heard.text, isUnsure: doubt != .sure)
+                    guard doubt != .sure, host != nil, hostError == nil else { return }
+                    // Words in hand wait for the computer no longer than they would have had they come at once.
+                    let limit = wait(over: doubt)
+                    group.addTask {
+                        try await Task.sleep(for: limit)
+                        return .enough
+                    }
+                case .enough:
+                    trace.computer = .timedOut
+                    return
                 case .phone(nil): break
                 case .phoneFailed(let error): late = error
                 }
@@ -342,6 +346,11 @@ public actor AppleThenHost {
             throw AppleDictationError.modelUnavailable
         case let error?: throw HostFailure(error)
         }
+    }
+
+    /// How long doubtful words wait for the computer's.
+    private func wait(over doubt: Doubt) -> Duration {
+        doubt == .strong || hasAnswered ? limits.doubtfulWait : limits.mildWait
     }
 
     private func note(_ error: any Error) {
@@ -376,7 +385,7 @@ public actor AppleThenHost {
         }
         let clock = limit.map { limit in
             Task {
-                try await Task.sleep(for: limit)
+                do { try await Task.sleep(for: limit) } catch { return }  // the work ended first
                 sink.finish(throwing: OutOfTime())
             }
         }

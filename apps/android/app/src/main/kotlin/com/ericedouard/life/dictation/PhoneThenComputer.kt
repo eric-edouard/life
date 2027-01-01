@@ -96,15 +96,23 @@ class PhoneThenComputer(
             if (computer != null) launch { helps.send(asked(computer, if (doubtful == null) computerWaitMs else doubtfulWaitMs)) }
             launch { helps.send(Help.Phone(spoken.drop(1).firstNotNullOfOrNull { hearIn(it) })) }
             var found: Dictation.Written? = null
+            var isPhoneDone = false
             repeat(if (computer == null) 1 else 2) {
                 if (found != null) return@repeat
-                when (val help = helps.receive()) {
+                // Doubtful words in hand wait for the computer no longer than they would have had they come at once.
+                val help = if (isPhoneDone && doubtful != null) withTimeoutOrNull(doubtfulWaitMs) { helps.receive() }
+                    ?: Help.Computer(null, ComputerOutOfTime())
+                else helps.receive()
+                when (help) {
                     is Help.Computer -> {
                         found = help.written
                         error = help.error
                         trace = trace.copy(computer = help.error?.let(::causeOf) ?: if (found == null) "no_words" else "heard")
                     }
-                    is Help.Phone -> found = help.written
+                    is Help.Phone -> {
+                        found = help.written
+                        isPhoneDone = true
+                    }
                 }
             }
             coroutineContext.cancelChildren()

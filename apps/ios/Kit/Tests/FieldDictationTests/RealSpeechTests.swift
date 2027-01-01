@@ -53,7 +53,8 @@
         /// One voice a language: never an American one (most are jokes), nor one that introduces itself in English only.
         private static func voices() throws -> [Voice] {
             var languages: Set<String> = []
-            return String(decoding: try say(["-v", "?"]), as: UTF8.self).split(separator: "\n").compactMap { line in
+            return try #require(String(bytes: try say(["-v", "?"]), encoding: .utf8)).split(separator: "\n").compactMap
+            { line in
                 guard let parts = line.wholeMatch(of: /([^(]+?)\s+([a-z]{2,3}_[A-Z0-9]+)\s+# (.+)/) else { return nil }
                 let locale = Locale(identifier: String(parts.2))
                 let language = AppleSpeechDictation.language(of: locale)

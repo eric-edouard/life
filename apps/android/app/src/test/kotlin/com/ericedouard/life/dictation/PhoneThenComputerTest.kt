@@ -44,6 +44,17 @@ class PhoneThenComputerTest {
         }
     }
 
+    @Test fun lateDoubtfulWordsWaitNoLongerThanQuickOnes() = runBlocking {
+        val unsure = PhoneHearing.Words("Bonjur", isUnsure = true, confidence = 0.6f)
+        val speech = PhoneThenComputer(
+            languages = { listOf("en-US", "fr-FR") },
+            hear = { _, language -> if (language == "en-US") PhoneHearing.NoWords else unsure },
+            fetchModel = { }, doubtfulWaitMs = 30L,
+        )
+        val written = withTimeout(5_000) { speech.words(pcm) { awaitCancellation() } }
+        assertEquals(Dictation.Written("Bonjur", isUnsure = true), written)
+    }
+
     @Test fun aPhoneThatNeverAnswersHandsOverToTheComputer() = runBlocking {
         val speech = PhoneThenComputer(
             languages = { listOf("fr-FR") }, hear = { _, _ -> awaitCancellation() }, fetchModel = {}, phoneWaitMs = 30L,

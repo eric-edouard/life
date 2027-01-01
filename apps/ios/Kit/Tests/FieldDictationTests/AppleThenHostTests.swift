@@ -186,6 +186,20 @@ internal struct AppleThenHostTests {
         #expect(trace.phone == .failed && trace.appleError == "speech:3" && trace.missing.isEmpty)
     }
 
+    /// Words that came late but doubtful never wait for a sleeping computer's whole time (92 s on Apple's real engine).
+    @Test(.timeLimit(.minutes(1)))
+    internal func lateDoubtfulWordsWaitNoLongerThanQuickOnes() async throws {
+        var limits: AppleThenHost.Limits = .init()
+        (limits.doubtfulWait, limits.mildWait) = (.milliseconds(30), .milliseconds(30))
+        for late in [Self.mild, Self.strong] {
+            let run: AppleThenHost = .init(
+                host: Computer().host(Self.never), limits: limits,
+                phone: .init(
+                    hearOnceReady: { _, _, _ in late }, hear: { _ in throw AppleDictationError.modelUnavailable }))
+            #expect(try await run.words(Self.voice) == .init(text: late.text, isUnsure: true))
+        }
+    }
+
     /// He stops waiting: a call of Apple's that heeds nothing is left behind at once.
     @Test(.timeLimit(.minutes(1)))
     internal func cancellingNeverWaitsForAStuckCall() async throws {
