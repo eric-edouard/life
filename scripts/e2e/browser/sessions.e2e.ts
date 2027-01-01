@@ -36,7 +36,8 @@ const PAGES: Record<string, string> = {
     <form action="/found"><label>Name <input name="n"></label><input type="password" name="p" aria-label="Pin">
     <label>Size <select name="s"><option value="s">Small</option><option value="m">Medium</option></select></label><button>Go</button></form>
     <a href="/late">Late</a> <a href="/popup" target="_blank">Popup</a>
-    <button onclick="this.remove()">Vanish</button><button onclick="document.title='said '+confirm('Delete it?')">Ask</button>`,
+    <button onclick="this.remove()">Vanish</button><button onclick="document.title='said '+confirm('Delete it?')">Ask</button>
+    <button onclick="window.open('/popup')">Opens</button><button disabled onclick="document.title='disabled ran'">Off</button>`,
   "/card-form": `<title>Payment company</title><label for="number" style="position:absolute;padding:4px 60px">Card</label><input id="number" autocomplete="cc-number"><input id="expiry" autocomplete="cc-exp" placeholder="MM / YY">
     <input id="long" placeholder="MM/YYYY"><input id="short" maxlength="4"><input id="code" autocomplete="cc-csc" type="password"><input id="off" readonly>
     <script>expiry.oninput=()=>{const d=expiry.value.replace(/\\D/g,"");expiry.value=d.slice(0,2)+" / "+d.slice(2)}</script>`,
@@ -189,6 +190,48 @@ try {
   const watch = setInterval(() => {
     cameInFront ||= isBrowserInFront();
   }, 100);
+  const clicked = await startedOn(at("/"), true);
+  page = await words({ id: clicked, kind: "look" });
+  page = await words({
+    id: clicked,
+    kind: "click",
+    ref: refOf(page, "button: Vanish"),
+  });
+  assert.doesNotMatch(page, /button: Vanish/u);
+  page = await words({
+    id: clicked,
+    kind: "click",
+    ref: refOf(page, "link: Popup"),
+  });
+  assert.match(page, /title: Popup/u);
+  page = await words({ id: clicked, kind: "goto", url: at("/") });
+  page = await words({
+    id: clicked,
+    kind: "click",
+    ref: refOf(page, "button: Off"),
+  });
+  assert.match(page, /title: Home/u);
+  page = await words({
+    id: clicked,
+    kind: "click",
+    ref: refOf(page, "button: Opens"),
+  });
+  assert.match(page, /title: Popup/u);
+  page = await words({ id: clicked, kind: "goto", url: at("/") });
+  await words({
+    id: clicked,
+    kind: "select",
+    option: "Medium",
+    ref: refOf(page, "(?:combobox|select): Size"),
+  });
+  page = await words({ id: clicked, kind: "look" });
+  page = await words({
+    id: clicked,
+    kind: "click",
+    ref: refOf(page, "button: Go"),
+  });
+  assert.match(page, /found\?.*s=m/u);
+  await words({ id: clicked, kind: "close" });
   const shop = await startedOn(at("/checkout"), true);
   page = await words({ id: shop, kind: "look" });
   await words({
