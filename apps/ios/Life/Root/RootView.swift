@@ -250,6 +250,10 @@ struct RootView: View {
                 // (the owner's rulings, 17 Dec 2026). Life out of reach is the first to post one.
                 .onPreferenceChange(ToastLeadingInsetKey.self) { toastLeadingInset = $0 }
                 .overlay(alignment: .top) { ToastHost(setupLine: visibleSetupLine) }
+                // His dictation for Life, going on while he is away from its field: never over the thread.
+                .onPreferenceChange(BottomRoomKey.self) { if let room = $0 { dictations.bottomRoom = room } }
+                .overlay(alignment: .bottom) { DictationBar(dictations: dictations, isAway: isAwayFromLife) { toThread() } }
+                .environment(\.dictationBarRoom, isAwayFromLife && dictations.hasBar ? DictationBar.room : 0)
                 .environment(\.toastLeadingInset, toastLeadingInset)
                 .environment(\.isToastHostCovered, !door.modals.isEmpty)
                 .connectionToast()
@@ -280,6 +284,14 @@ struct RootView: View {
         }
         .onChange(of: dictations.thread.dictation.landed) { _, landed in landAside(landed, of: dictations.thread) }
         .onChange(of: dictations.page.dictation.landed) { _, landed in landAside(landed, of: dictations.page) }
+        .onChange(of: dictations.thread.dictation.problem) { _, problem in
+            // Unsure words landed: the bar says where.
+            guard isAwayFromLife, let problem, problem != .unsure,
+                dictations.thread.dictation.recoveryTarget == ComposerOwner.thread.recoveryTargetKey
+            else { return }
+            dictations.ending = .failed(problem.title)
+        }
+        .onChange(of: isAwayFromLife) { if !isAwayFromLife { dictations.ending = nil } }
         .onChange(of: fieldOwner) { old, new in
             handleComposerOwnerChange(from: old, to: new)
         }
@@ -1224,22 +1236,29 @@ struct RootView: View {
         let words = Binding(
             get: { dictations.held?.text ?? text },
             set: { if dictations.held == nil { text = $0 } else { dictations.held?.text = $0 } })
-        run.land(landed, in: words, target: .composer, destination: thread) {
+        var isSent = false
+        let hasLanded = run.land(landed, in: words, target: .composer, destination: thread) {
             words.wrappedValue = $0
-            sendAside($0, of: run)
+            isSent = sendAside($0, of: run)
+        }
+        if hasLanded, run === dictations.thread, isAwayFromLife {
+            dictations.ending = isSent ? .sent : landed.isSendAsked ? .notSent : .kept
         }
     }
 
     /// Sends the thread's words from wherever he is. What a tap would have to look at first stays in the field.
-    private func sendAside(_ words: String, of run: FieldDictationRun) {
+    private func sendAside(_ words: String, of run: FieldDictationRun) -> Bool {
         let picked = dictations.held?.attachments ?? attachments
         let files = picked.compactMap(\.sent)
         guard files.count == picked.count, !hostMove.isMoving, thread.replyTarget == nil, thread.changedReminder == nil,
             thread.ask(words, files: files, screen: screenInFront, input: .dictated) != nil
-        else { return }
+        else { return false }
         run.clearDictated()
         if dictations.held == nil { (text, attachments) = ("", []) } else { dictations.held = .init() }
+        return true
     }
+
+    private var isAwayFromLife: Bool { !door.isRootVisible(.life) }
 
     /// Back to the thread on Life, nothing open over it.
     private func toThread(animated: Bool = true) {

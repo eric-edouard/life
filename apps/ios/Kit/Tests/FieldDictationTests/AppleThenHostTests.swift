@@ -285,10 +285,10 @@ internal struct AppleThenHostTests {
         await heard.begin()
         await heard.listenAhead(pcm([(3, -20)]))
         #expect(stretches.withLock { $0.isEmpty }, "too short to judge")
-        await heard.listenAhead(pcm([(4, -20)]))
+        #expect(await heard.listenAhead(pcm([(4, -20)])) == "sure")
         #expect(stretches.withLock { $0 } == [128_000] && computer.asked.isEmpty)
         next.withLock { $0 = .init(text: "sound alike", words: words(0, 4, sure: 0.4)) }
-        await heard.listenAhead(pcm([(8, -20)]))
+        #expect(await heard.listenAhead(pcm([(8, -20)])) == "whole")
         await heard.listenAhead(pcm([(12, -20)]))
         #expect(stretches.withLock { $0 } == [128_000, 128_000])
         #expect(computer.asked == [.init(bytes: 256_000, isPreview: true), .init(bytes: 384_000, isPreview: true)])

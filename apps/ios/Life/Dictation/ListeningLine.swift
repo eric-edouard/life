@@ -16,19 +16,28 @@ struct ListeningLine: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(GlanceCopy.cancelDictation)
-            Group {
-                if dictation.phase == .writing, !dictation.isSending {
-                    ShimmerText(text: Text(PhoneCopy.writing), duration: Motion.askShimmer)
-                } else {
-                    TimelineView(.periodic(from: dictation.runStarted, by: 1)) { context in
-                        Text(dictation.isSending ? UICopy.sending : elapsed(at: context.date))
-                            .monospacedDigit().foregroundStyle(Palette.muted)
-                    }
-                }
-            }
-            .font(.line).fixedSize()
+            DictationClock(dictation: dictation)
             DictationStream(dictation: dictation).opacity(dictation.phase == .writing ? 0.35 : 1)
         }
+    }
+}
+
+/// How long he has spoken, then what his words are doing.
+struct DictationClock: View {
+    let dictation: Dictation
+
+    var body: some View {
+        Group {
+            if dictation.phase == .writing, !dictation.isSending {
+                ShimmerText(text: Text(PhoneCopy.writing), duration: Motion.askShimmer)
+            } else {
+                TimelineView(.periodic(from: dictation.runStarted, by: 1)) { context in
+                    Text(dictation.isSending ? UICopy.sending : elapsed(at: context.date))
+                        .monospacedDigit().foregroundStyle(Palette.muted)
+                }
+            }
+        }
+        .font(.line).fixedSize()
     }
 
     private func elapsed(at now: Date) -> String {

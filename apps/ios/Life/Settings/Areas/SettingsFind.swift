@@ -102,7 +102,8 @@ struct SettingsFind: Identifiable {
     ]
 
     private static let addPendant = SettingsFind(
-        title: "Pair a pendant", detail: nil, target: .pairPendant, also: ["Add a pendant", "Pendant", "Omi", "Limitless"])
+        title: "Pair a pendant", detail: nil, target: .pairPendant,
+        also: ["Add a pendant", "Pendant", "Omi", "Limitless"])
 
     /// Everything Settings holds, A to Z. Developer's settings show once Developer is on; `includesDeveloper` finds
     /// them anyway.

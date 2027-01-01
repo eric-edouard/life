@@ -377,7 +377,7 @@ func onlyARecordingThatNeverReachedTheMacGoesAgain(answer: Bool) async throws {
 
 extension Dictation {
     /// The same microphone and words, in a composer.
-    func composes(listenAhead: (@Sendable (Data) async -> Void)? = nil) {
+    func composes(listenAhead: (@Sendable (Data) async -> String?)? = nil) {
         configure(for: .composer, begin: begin, words: words, listenAhead: listenAhead)
     }
 }
@@ -388,7 +388,10 @@ extension Dictation {
     let rig = Rig()
     let ahead = ManualWait()
     let run = rig.dictation
-    run.composes { _ in try? await ahead.wait() }
+    run.composes { _ in
+        try? await ahead.wait()
+        return "what he says "
+    }
     run.aheadEvery = .milliseconds(5)
     run.start()
     try await until { rig.begins.count == 1 }
@@ -396,8 +399,10 @@ extension Dictation {
     try await until { ahead.waits.count == 1 }
     try await Task.sleep(for: .milliseconds(30))
     #expect(ahead.waits.count == 1, "one at a time")
+    #expect(run.heardSoFar == nil)
     ahead.waits[0].finish()
     try await until { ahead.waits.count == 2 }
+    #expect(run.heardSoFar == "what he says")
     run.send()
     try await until { ahead.cancelled == 1 && rig.asks.count == 1 }
     #expect(rig.asks[0].ogg == Data("run 1".utf8))
@@ -406,6 +411,9 @@ extension Dictation {
     #expect(run.landed?.words == "complete" && run.landed?.shouldSend(to: .composer) == true)
     try await Task.sleep(for: .milliseconds(30))
     #expect(ahead.waits.count == 2)
+    run.start()
+    #expect(run.heardSoFar == nil, "the next one starts over")
+    run.cancel()
 }
 
 @MainActor @Test func anEmptyFinalNeverSendsAnExistingComposerDraftAndKeepsAudioForRetry() async throws {

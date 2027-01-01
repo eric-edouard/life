@@ -57,9 +57,11 @@ public final class Dictation {
         /// Destination that armed Send; nil when the field has a single fixed destination.
         public let sendDestination: String?
         internal let sends: Bool
+        /// He tapped Send; unsure words wait for him all the same.
+        public let isSendAsked: Bool
 
         internal init(_ written: Written, sends: Bool, sendDestination: String? = nil, recoveryID: UUID?) {
-            (words, isUnsure) = (written.text, written.isUnsure)
+            (words, isUnsure, isSendAsked) = (written.text, written.isUnsure, sends)
             let armed = sends && !written.isUnsure
             (self.recoveryID, self.sends, self.sendDestination) = (recoveryID, armed, armed ? sendDestination : nil)
         }
@@ -131,8 +133,11 @@ public final class Dictation {
     public private(set) var begin: Begin
     /// Transcribes a completed run's audio into final text; the field sets it with `begin`.
     public private(set) var words: Words
-    /// Told the recording so far while he speaks, to have a doubtful one nearly written when he stops.
-    public private(set) var listenAhead: (@Sendable (Data) async -> Void)?
+    /// Told the recording so far while he speaks, to have a doubtful one nearly written when he stops; gives the last
+    /// words it heard.
+    public private(set) var listenAhead: (@Sendable (Data) async -> String?)?
+    /// This run's last words heard while he speaks, only to show it hears him: the final ones may differ.
+    public internal(set) var heardSoFar: String?
     /// Optional crash-safe on-disk recovery store; called only on confirmed insertion or explicit discard.
     public var recoveryStore: DictationRecoveryStore?
     /// Destination key, so an explicit discard clears only its own ghosts.
@@ -173,7 +178,7 @@ public final class Dictation {
     @preconcurrency
     public func configure(
         for target: Target, begin: @escaping Begin, words: @escaping Words,
-        listenAhead: (@Sendable (Data) async -> Void)? = nil,
+        listenAhead: (@Sendable (Data) async -> String?)? = nil,
         suspending: Bool = true
     ) {
         if suspending { suspend(clearProblem: true) }
@@ -193,6 +198,7 @@ public final class Dictation {
     public func start() {
         guard phase == .rest else { return }
         recordingTarget = recoveryTarget
+        heardSoFar = nil
         run += 1
         retrying?.cancel()
         let current = run

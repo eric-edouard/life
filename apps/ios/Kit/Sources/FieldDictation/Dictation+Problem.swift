@@ -56,6 +56,9 @@ extension Dictation {
             }
         }
 
+        /// What happened, without what to do about it.
+        public var title: String { String(line.prefix { $0 != "\n" }) }
+
         /// The quiet link after the line, when one fixes it: "Try again" retries the same saved recording;
         /// "Speak again" opens the microphone when no audio exists.
         public var fix: (title: String, symbol: String)? {

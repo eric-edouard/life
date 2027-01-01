@@ -1,5 +1,6 @@
 package com.ericedouard.life.messaging
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -74,10 +75,13 @@ import com.ericedouard.life.files.ChatFilePage
 import com.ericedouard.life.settings.pluginSymbolDrawable
 import com.ericedouard.life.shell.READING_WIDTH
 import com.ericedouard.life.toasts.Toast
+import com.ericedouard.life.dictation.DICTATION_BAR_ROOM
+import com.ericedouard.life.dictation.isDictationBarShown
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DesignBasic
 import com.ericedouard.life.ui.JumpPill
 import com.ericedouard.life.ui.LocalDesign
+import com.ericedouard.life.ui.Motion
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.PluginAnnotationPills
 import com.ericedouard.life.ui.PluginAnnotationSheet
@@ -462,11 +466,15 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                 isHeadedToFoot = draftReveal.isAnimatingReveal,
                 isFarUp = isFarUp,
             )
+            val barRoom by animateDpAsState(
+                if (isDictationBarShown(app.dictationHost.thread, app.dictationEnding, isAway = true)) DICTATION_BAR_ROOM else 0.dp,
+                Motion.finiteSpec(Motion.toastSpec(), reducedMotion), label = "over the dictation bar",
+            )
             var lastPill by remember { mutableStateOf<WaitingPill?>(null) }
             if (pill != null) lastPill = pill
             androidx.compose.animation.AnimatedVisibility(
                 visible = pill != null,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding() + 12.dp),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding() + 12.dp + barRoom),
                 enter = if (reducedMotion) fadeIn(snap()) else fadeIn(tween(180)) + scaleIn(tween(180), initialScale = 0.88f),
                 exit = if (reducedMotion) fadeOut(snap()) else fadeOut(tween(140)) + scaleOut(tween(140), targetScale = 0.88f),
             ) {

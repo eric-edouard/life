@@ -170,9 +170,10 @@ public actor AppleThenHost {
     }
 
     /// The recording so far, while he speaks: its last stretch is heard, and once one is doubtful the host is sent
-    /// everything. Its answers are for its own head start only; nothing of them shows.
-    public func listenAhead(_ pcm: Data) async {
-        guard let host else { return }
+    /// everything. Gives the last words heard, for him to see it hears him: the final ones come from `words` alone.
+    @discardableResult
+    public func listenAhead(_ pcm: Data) async -> String? {
+        guard let host else { return nil }
         if !isSending {
             if heardAhead == nil {
                 heardAhead = 0
@@ -181,24 +182,29 @@ public actor AppleThenHost {
             }
         }
         if !isSending {
-            guard pcm.count >= (heardAhead ?? 0) + limits.windowBytes else { return }
+            guard pcm.count >= (heardAhead ?? 0) + limits.windowBytes else { return nil }
             heardAhead = pcm.count
-            guard await isDoubtful(Data(pcm.suffix(limits.windowBytes))), !Task.isCancelled else { return }
+            let (isDoubtful, words) = await look(at: Data(pcm.suffix(limits.windowBytes)))
+            guard isDoubtful, !Task.isCancelled else { return words }
             isSending = true
         }
         do {
-            _ = try await host.hear(pcm, true)
+            let words = try await host.hear(pcm, true)
             hasAnswered = true
+            return words.text
         } catch {
             Self.log.debug("dictation head start failed: \(String(describing: error), privacy: .public)")
+            return nil
         }
     }
 
-    private func isDoubtful(_ window: Data) async -> Bool {
+    /// The phone's hearing of a stretch; doubtful words aren't given.
+    private func look(at window: Data) async -> (isDoubtful: Bool, words: String?) {
         do {
-            return Doubt.of(try await phone.hear(window), pcm16kMono: window) != .sure
+            let heard = try await phone.hear(window)
+            return Doubt.of(heard, pcm16kMono: window) == .sure ? (false, heard.text) : (true, nil)
         } catch {
-            return !(error is CancellationError)
+            return (!(error is CancellationError), nil)
         }
     }
 

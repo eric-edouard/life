@@ -63,6 +63,9 @@ import androidx.navigation3.ui.NavDisplay
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.isDiscarded
+import com.ericedouard.life.dictation.DictationBar
+import com.ericedouard.life.dictation.FootRoom
+import com.ericedouard.life.dictation.LocalFootRoom
 import com.ericedouard.life.messaging.KeepChatsUpToDate
 import com.ericedouard.life.messaging.MessagingRoute
 import com.ericedouard.life.onboarding.SetupScreen
@@ -135,8 +138,18 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
             navigationSuiteType = type,
             containerColor = Brand.current.page,
         ) {
+            val foot = remember { FootRoom() }
             Box(Modifier.fillMaxSize()) {
-                CompositionLocalProvider(LocalOpenLink provides opener(app)) { if (isInSetup) SetupScreen(app) else Pages(app) }
+                CompositionLocalProvider(LocalOpenLink provides opener(app), LocalFootRoom provides foot) {
+                    if (isInSetup) SetupScreen(app) else Pages(app)
+                    DictationBar(
+                        app.dictationHost.thread, app.dictationEnding,
+                        isAway = pairing.life != null && !isInSetup && !app.pages.isThreadOnTop,
+                        onEnding = { app.dictationEnding = it },
+                        open = { app.pages.closeAll(Tab.Life) },
+                        Modifier.align(Alignment.BottomCenter),
+                    )
+                }
                 // Under the top bar, so it never covers the way back.
                 ToastHost(
                     app.toasts,
