@@ -3,6 +3,8 @@
     import Foundation
 
     internal enum E2EComposer {
+        @MainActor private static var endBefore: (@MainActor () -> Void)?
+
         /// Lands made-up words in any real field without opening the microphone; `E2E_COMPOSER_UNSURE` marks them.
         @MainActor internal static var replay: (begin: Dictation.Begin, words: Dictation.Words)? {
             let words: String
@@ -17,7 +19,10 @@
                 return nil
             }
             return (
-                begin: { _ in
+                begin: { ended in
+                    // One microphone, as on a phone: a new recording ends the one before it.
+                    endBefore?()
+                    endBefore = ended
                     var sample = 0
                     return DictationRun(
                         level: {

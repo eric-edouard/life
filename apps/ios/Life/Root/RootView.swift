@@ -72,8 +72,8 @@ struct RootView: View {
     @State private var attachments: [AskAttachment] = []
     /// "Talk to Life" opened the app: the main field starts listening once, and takes it back.
     @State private var startsTalking = false
-    /// One shared dictation owner across Life's thread and pushed Matter/overlay pages (never shared with chats).
-    @State private var dictationRun = FieldDictationRun()
+    /// Life's thread's dictation and its pages' (never shared with chats).
+    @State private var dictations = LifeDictations()
     @FocusState private var isAsking: Bool
     @State private var chatInteraction = ChatInteraction.defaultValue
     private var isComposerFocused: Bool { isAsking || chatInteraction == .typing }
@@ -273,16 +273,17 @@ struct RootView: View {
             if let edit = cards.draftEdit(), edit.isAnsweringCard { cards.setAsideDraftEdit(edit.ref) }
             if old == .life { thread.closeReopenedQuestions() }
         }
-        // Suspend Life's shared microphone whenever the visible destination hides the composer (file, artifact,
-        // Pendant, Settings, modal, other tab, secret field or phrase), while keeping Matter -> main continuous.
+        // A dictation goes on wherever he goes. Only a Send for a page he left waits for him, in its field.
         .onChange(of: isLifeComposerVisible) { _, visible in
-            if !visible { dictationRun.suspend(clearProblem: false) }
+            if !visible, fieldOwner != .thread || activeDraftEdit != nil { dictationRun.dictation.disarmSend() }
         }
+        .onChange(of: dictations.thread.dictation.landed) { _, landed in landAside(landed, of: dictations.thread) }
+        .onChange(of: dictations.page.dictation.landed) { _, landed in landAside(landed, of: dictations.page) }
         .onChange(of: fieldOwner) { old, new in
             handleComposerOwnerChange(from: old, to: new)
         }
         .onChange(of: showsDedicatedOnboarding) { _, shown in
-            if shown { dictationRun.suspend(clearProblem: true) }
+            if shown { dictations.stop() }
         }
         // Back after 5 minutes away, the app is on Life again; sooner, on the tab he left; on a link's or push's tab.
         .onChange(of: scenePhase) { _, phase in
@@ -391,13 +392,16 @@ struct RootView: View {
             if PhoneServices.takesSpokenLiveVoice {
                 thread.onSpokenLiveVoiceAsk = { startLiveVoice(askedIn: $0) }
             }
-            dictationRun.dictation.liveDestination = { [door, cards, matters, person, life] in
-                guard door.hasLifeComposer else { return nil }
+            let destination: @MainActor () -> String? = { [door, cards, matters, person, life] in
                 if let edit = Self.activeDraftEdit(door: door, cards: cards, matters: matters, life: life) {
                     return "composer:draft:\(edit.composerKey)"
                 }
                 return ComposerOwner.current(door: door, cards: cards, matters: matters, people: person)
                     .recoveryTargetKey
+            }
+            dictations.page.dictation.liveDestination = destination
+            dictations.thread.dictation.liveDestination = { [dictations] in
+                dictations.isThreadKept ? ComposerOwner.thread.recoveryTargetKey : destination()
             }
             capture.notifier.foregroundPairing = { [cards] in cards.pairing }
             capture.notifier.isHiddenSubject = { [life] route, info in
@@ -476,6 +480,7 @@ struct RootView: View {
             text = ""
             isAsking = false
             attachments = []
+            dictations.pairingChanged(shown: isLifeComposerVisible ? dictationRun : nil)
             dismissKeyboard()
             door.closeAll(animated: false)
         }
@@ -825,7 +830,7 @@ struct RootView: View {
                 {
                     ChatComposer(target: chat, review: review, ask: ask).id(chat)
                 } else {
-                    askField
+                    askField(under: page)
                 }
             }
             CompactTabsSlot(layer: page?.id.uuidString ?? AppTab.life.rawValue)
@@ -900,8 +905,16 @@ struct RootView: View {
         return naming
     }
 
+    /// The field of what he sees: the thread's run is the pages' too, unless a dictation of the thread's goes on.
+    private var dictationRun: FieldDictationRun { dictationRun(of: fieldOwner) }
+
+    private func dictationRun(of owner: ComposerOwner) -> FieldDictationRun {
+        owner == .thread || (!dictations.isThreadKept && owner.continuesComposer(into: .thread))
+            ? dictations.thread : dictations.page
+    }
+
     @ViewBuilder
-    private var askField: some View {
+    private func askField(under page: OutsideThreadDoor.Shown?) -> some View {
         if hostMove.isMoving {
             HostMovePausedBar(
                 onConnect: { openHostMoveScanner(autoScan: true) },
@@ -911,15 +924,20 @@ struct RootView: View {
         } else {
             // While naming or editing a draft on the active tab's top page, the field binds directly to `ThreadRequests`'s
             // own state (`namingWords` / `draftEditWords`) so the visible text has one owner until accepted or cancelled.
-            let isNaming = activeNamingRef != nil
-            let edit = activeDraftEdit
-            let owner = fieldOwner
+            // Under a page, the thread's field stays as he left it while its dictation goes on.
+            let isKept =
+                page == nil && fieldOwner != .thread && dictations.isThreadKept && !door.isRootVisible(.life)
+            let isNaming = !isKept && activeNamingRef != nil
+            let edit = isKept ? nil : activeDraftEdit
+            let owner = isKept ? .thread : fieldOwner
             let isEditingDraft = edit != nil
             let fieldText: Binding<String> =
                 if isNaming {
                     Binding(get: { cards.namingWords }, set: { cards.namingWords = $0 })
                 } else if isEditingDraft {
                     Binding(get: { cards.draftEditWords() }, set: { cards.setDraftEditWords($0) })
+                } else if isKept {
+                    Binding(get: { dictations.held?.text ?? text }, set: { dictations.held?.text = $0 })
                 } else {
                     $text
                 }
@@ -932,7 +950,10 @@ struct RootView: View {
                 AskField(
                     owner: owner,
                     text: fieldText,
-                    attachments: $attachments,
+                    attachments: isKept
+                        ? Binding(
+                            get: { dictations.held?.attachments ?? attachments },
+                            set: { dictations.held?.attachments = $0 }) : $attachments,
                     look: edit.flatMap { cards.askOnAMatter($0.ref)?.requestForOwner?.draft }
                         .flatMap { $0.isMail ? nil : .of($0.channel) },
                     canAttach: !isNaming,
@@ -942,7 +963,7 @@ struct RootView: View {
                     isFocused: $isAsking,
                     contextPrompt: isNaming
                         ? "Type or say their name"
-                        : changedReminder?.asks.prompt ?? activeOverlayContext?.prompt
+                        : changedReminder?.asks.prompt ?? (isKept ? nil : activeOverlayContext?.prompt)
                             ?? (isAnsweringQuestion ? "Your answer" : nil),
                     spokenPrompt: isNaming ? nil : changedReminder?.spokenPrompt,
                     promptSuggestion: thread.offeredPromptSuggestion,
@@ -972,7 +993,7 @@ struct RootView: View {
                         cards.setDraftEditWords(label)
                         send(label, owner: owner, edit: edit)
                     },
-                    dictationRun: dictationRun
+                    dictationRun: isKept ? dictations.thread : dictationRun
                 )
             }
             .composerBarInsets(sideBar: sideBar, isKeyboardUp: isKeyboardUp)
@@ -1152,12 +1173,33 @@ struct RootView: View {
 
     /// Single owner for Life's shared composer state across push, pop, replace and loading-to-resolved transitions.
     /// Lives on `RootView` (never gated on `isTopLayer` inside an individual `AskField`) so opening or closing a
-    /// pushed page always clears draft text, attachments/uploads and active or writing dictation exactly once.
+    /// pushed page always clears draft text, attachments/uploads and active or writing dictation exactly once. A
+    /// dictation begun in the thread goes on instead, its words and files held for the way back.
     private func handleComposerOwnerChange(from old: ComposerOwner, to new: ComposerOwner) {
+        if old == .thread, new != .thread, dictations.isThreadKept {
+            dictations.held = .init(text: text, attachments: attachments)
+            (text, attachments) = ("", [])
+            return
+        }
+        let dictationRun = dictationRun(of: old)
         if old.disarmsPendingSend(into: new) {
             dictationRun.dictation.disarmSend()
         }
-        guard !old.continuesComposer(into: new) else { return }
+        let continues = old.continuesComposer(into: new)
+        if new == .thread, let held = dictations.held {
+            if continues {
+                // The thread has a dictation of its own: the page's words join it there once written.
+                dictationRun.dictation.pause()
+            } else {
+                attachments.forEach { life.uploads.remove($0.upload) }
+                dictationRun.suspend(clearProblem: true)
+            }
+            text = [held.text, continues ? text : ""].filter { !$0.isEmpty }.joined(separator: " ")
+            attachments = held.attachments + (continues ? attachments : [])
+            dictations.held = nil
+            return
+        }
+        guard !continues else { return }
         let hadState =
             activeDraftEdit != nil || !text.isEmpty || !attachments.isEmpty
             || dictationRun.dictation.phase != .rest
@@ -1169,6 +1211,33 @@ struct RootView: View {
         if hadState {
             dictationRun.suspend(clearProblem: true)
         }
+    }
+
+    /// The words of a dictation whose field he left, into the thread's, or sent when he had tapped Send. A dictation
+    /// for a draft or a page waits for that field (`Dictating`).
+    private func landAside(_ landed: Dictation.Landed?, of run: FieldDictationRun) {
+        let thread = ComposerOwner.thread.recoveryTargetKey
+        guard let landed, door.isRootVisible(.life) == false || run !== dictationRun,
+            run === dictations.page ? fieldOwner == .thread : run.dictation.recoveryTarget == thread
+        else { return }
+        let words = Binding(
+            get: { dictations.held?.text ?? text },
+            set: { if dictations.held == nil { text = $0 } else { dictations.held?.text = $0 } })
+        run.land(landed, in: words, target: .composer, destination: thread) {
+            words.wrappedValue = $0
+            sendAside($0, of: run)
+        }
+    }
+
+    /// Sends the thread's words from wherever he is. What a tap would have to look at first stays in the field.
+    private func sendAside(_ words: String, of run: FieldDictationRun) {
+        let picked = dictations.held?.attachments ?? attachments
+        let files = picked.compactMap(\.sent)
+        guard files.count == picked.count, !hostMove.isMoving, thread.replyTarget == nil, thread.changedReminder == nil,
+            thread.ask(words, files: files, screen: screenInFront, input: .dictated) != nil
+        else { return }
+        run.clearDictated()
+        if dictations.held == nil { (text, attachments) = ("", []) } else { dictations.held = .init() }
     }
 
     /// Back to the thread on Life, nothing open over it.

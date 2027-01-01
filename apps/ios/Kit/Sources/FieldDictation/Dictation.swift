@@ -105,6 +105,8 @@ public final class Dictation {
 
     /// Current microphone or transcription state.
     public internal(set) var phase: Phase = .rest
+    /// It records, writes, or tries a saved recording again by itself: leaving its field must not end it.
+    public var isUnfinished: Bool { phase != .rest || problem?.passesByItself == true }
     /// Recoverable error for this field, cleared on explicit cancel/discard.
     public private(set) var problem: Problem?
     /// Last completed result, identified separately even when words repeat.
