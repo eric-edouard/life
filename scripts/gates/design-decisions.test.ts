@@ -801,6 +801,16 @@ const checks: Record<string, () => void> = {
       header.indexOf("Text(title)")
     );
   },
+  "dictation-bar": () => {
+    expect(app("Root/RootView")).toContain(
+      "DictationBar(dictations: dictations, isAway: isAwayFromLife)"
+    );
+    expect(
+      read(
+        "apps/android/app/src/main/kotlin/com/ericedouard/life/shell/Shell.kt"
+      )
+    ).toContain("DictationBar(");
+  },
   "thread-catch-up-pill": () => {
     expect(app("Root/RootView")).toContain(
       ".unread($0.count, isAbove: isAbove)"

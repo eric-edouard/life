@@ -35,7 +35,7 @@
                         finish: { Data(words.utf8) })
                 },
                 words: { .init(text: String(decoding: $0, as: UTF8.self), isUnsure: isUnsure) },
-                ahead: { String(decoding: $0, as: UTF8.self) }
+                ahead: { _ in words }
             )
         }
     }

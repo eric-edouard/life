@@ -7,6 +7,8 @@ import XCTest
     private static let words = "Tell Ana the cake is ready"
     private var stop: XCUIElement { app.buttons["Stop dictating"].firstMatch }
 
+    private var bar: XCUIElement { app.buttons[AID.dictationBar].firstMatch }
+
     private func dictating(_ scenario: String, after draft: String? = nil) {
         app.launchEnvironment["E2E_COMPOSER_WORDS"] = Self.words
         launch(scenario)
@@ -25,23 +27,57 @@ import XCTest
         appears(stop, "still recording in Life's chat")
         XCTAssertFalse(app.buttons["Try again"].exists, "nothing failed")
         tapAtRest(stop)
-        poll("the words land in Life's chat") { self.field.value as? String == [draft, Self.words].compactMap(\.self).joined(separator: " ") }
+        poll("the words land in Life's chat") {
+            self.field.value as? String == [draft, Self.words].compactMap(\.self).joined(separator: " ")
+        }
     }
 
     internal func testItGoesOnOverTheOtherTabs() {
         dictating("U1")
+        XCTAssertFalse(bar.exists, "Life's own field says it")
         tap(AID.messagingTab)
-        vanishes(stop, "Life's field behind Messaging")
+        appears(bar, "the bar over Messaging")
+        poll("his last words") { self.bar.value as? String == Self.words }
         tap(AID.searchTab)
-        tap(AID.lifeTab)
+        appears(bar, "the bar over Search")
+        tapAtRest(bar)
+        vanishes(bar, "the bar, back in Life's chat")
         stopsAndLands()
+    }
+
+    internal func testStoppedFromAChatItsWordsWaitInLifesChat() {
+        dictating("U1")
+        tap(AID.messagingTab)
+        tap(AID.chatRow)
+        let composer = app.textFields.matching(identifier: AID.chatComposer).firstMatch
+        appears(composer, "the chat's composer")
+        poll("the bar stands over the composer") { self.bar.exists && self.bar.frame.maxY <= composer.frame.minY }
+        comesToRest(bar)
+        tapAtRest(stop)
+        appears(text("In Life’s chat"), "where the words went")
+        tapAtRest(app.buttons["Open"].firstMatch)
+        poll("the words wait in Life's chat") { self.field.value as? String == Self.words }
+        vanishes(text("In Life’s chat"), "the bar")
+    }
+
+    internal func testSentFromAnotherPageWithoutLeavingIt() {
+        dictating("U1")
+        tap(AID.messagingTab)
+        appears(bar, "the bar")
+        tapAtRest(app.buttons["Send"].firstMatch)
+        appears(text("Sent to Life"), "it went")
+        vanishes(text("Sent to Life"), "gone by itself")
+        XCTAssertTrue(element(AID.chatRow).exists, "still on Messaging")
+        tap(AID.lifeTab)
+        appears(text(Self.words), "his words in Life's chat")
+        XCTAssertNotEqual(field.value as? String, Self.words, "nothing left in the field")
     }
 
     internal func testItGoesOnUnderAPageWithItsOwnField() {
         dictating("U1", after: "For Ana:")
         app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "Calling the repair shop")).firstMatch.tap()
         appears(text("Mend Gran's watch"), "its matter's page")
-        vanishes(stop, "the page's own field is at rest")
+        appears(bar, "the bar over the page's own field")
         goBack("the matter's page")
         stopsAndLands(after: "For Ana:")
     }

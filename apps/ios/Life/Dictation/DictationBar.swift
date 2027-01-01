@@ -15,6 +15,8 @@ struct DictationBar: View {
     static let height = Metrics.tapTarget + 2 * Metrics.Spacing.compact
     static let room = height + Metrics.Spacing.s
     private static let stream: CGFloat = 44
+    /// His last words keep to one line, so the bar never grows while he talks; large text leaves them out.
+    private static let wordLines = 1
 
     let dictations: LifeDictations
     let isAway: Bool
@@ -75,7 +77,7 @@ struct DictationBar: View {
                     if dictation.phase != .writing, !typeSize.isAccessibilitySize {
                         // Its end is what he said last.
                         Text(dictation.heardSoFar ?? "Listening").font(.line).foregroundStyle(Palette.muted)
-                            .lineLimit(1).truncationMode(.head)
+                            .lineLimit(Self.wordLines).truncationMode(.head)
                             .contentTransition(.opacity)
                             .motion(Motion.standard, value: dictation.heardSoFar)
                     }
@@ -93,12 +95,14 @@ struct DictationBar: View {
             .accessibilityAction { open() }
             .accessibilityIdentifier(AID.dictationBar)
             HStack(spacing: Metrics.Spacing.xs) {
-                DictationMic(dictation: dictation, canSend: true, start: { /* only ever under way here */  }, isCard: true)
-                    .frame(width: Metrics.tapTarget)
-                    // Sent: Send alone says so. Its room stays.
-                    .opacity(dictation.isSending ? 0 : 1)
-                    .allowsHitTesting(!dictation.isSending)
-                    .accessibilityHidden(dictation.isSending)
+                DictationMic(
+                    dictation: dictation, canSend: true, start: { /* only ever under way here */  }, isCard: true
+                )
+                .frame(width: Metrics.tapTarget)
+                // Sent: Send alone says so. Its room stays.
+                .opacity(dictation.isSending ? 0 : 1)
+                .allowsHitTesting(!dictation.isSending)
+                .accessibilityHidden(dictation.isSending)
                 SendKey(
                     dictation: dictation, isLit: dictation.phase == .starting || dictation.phase == .listening,
                     send: { /* only ever under way here */  }, isCard: true, width: Metrics.tapTarget)
@@ -121,7 +125,7 @@ struct DictationBar: View {
         .accessibilityElement(children: .contain)
         .task(id: ending) {
             AccessibilityNotification.Announcement(ending.words).post()
-            guard (try? await Task.sleep(for: .seconds(ending.isProblem ? 8 : 4))) != nil else { return }
+            do { try await Task.sleep(for: .seconds(ending.isProblem ? 8 : 4)) } catch { return }
             dictations.ending = nil
         }
     }
