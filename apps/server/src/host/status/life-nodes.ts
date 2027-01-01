@@ -566,7 +566,7 @@ const isCreditUnread = (r: AIRead) =>
   (r.creditUsd === undefined || r.creditUsd > 0);
 
 function memoryAccountOf(r: AIRead): Account[] {
-  if (r.isDeferred || r.accounts === undefined) {
+  if (r.isDeferred === true || r.accounts === undefined) {
     return [];
   }
   const { engine, usage } = r.accounts.memory;
@@ -667,7 +667,7 @@ export function aiNodeOf(r: AIRead): OverviewNode {
     name: "AI usage",
     privacy: r.engine.privacy,
   };
-  if (r.isDeferred) {
+  if (r.isDeferred === true) {
     return overviewNodeOf({
       ...base,
       action: page("Choose AI", "ai"),
