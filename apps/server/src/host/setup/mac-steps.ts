@@ -346,7 +346,13 @@ export async function openMacSetupStep(
     );
   }
   const access = step.permission ? await readAccess() : undefined;
-  const was = (await readMacStepStatuses([step], now)).get(id);
+  // A permission is opened for what macOS says of it: the list also calls it `done` while no feature that is on needs it.
+  const was =
+    step.permission === undefined
+      ? (await readMacStepStatuses([step], now)).get(id)
+      : access?.statuses[step.permission] === "done"
+        ? "done"
+        : "needed";
   if (was === undefined) {
     throw new Error(
       "Not done: no computer setup is needed for this network. Check Settings → Phone → Text and messaging → Messaging networks in Life."

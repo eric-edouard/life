@@ -3,7 +3,7 @@
 // answers alone, so a reload goes on at the first use he has not answered.
 
 import { esc, whyLine } from "./setup-agents.js";
-import { isAlone, S as setupState, started } from "./setup-state.js";
+import { isAlone, S as setupState } from "./setup-state.js";
 
 /** @typedef {"screen_recording" | "accessibility"} Check */
 /** @typedef {"find" | "phone"} UseId */
@@ -300,24 +300,16 @@ export function createComputerScreen(ctx) {
     const isBroken = (id) =>
       USES[id].isOn() === true &&
       (missingPart(id) !== null || (id === "find" && S.screenUnread !== ""));
+    // In setup, those he has not answered yet too: opened again midway, one he said no to is not asked twice.
     const lists = [
-      localOrder.filter(isBroken),
+      localOrder.filter(
+        (id) => isBroken(id) || (!isAlone() && USES[id].isOn() === undefined)
+      ),
       localOrder.filter((id) => USES[id].isOn() !== true),
       /** @type {UseId[]} */ (["phone"]),
     ];
-    // From his settings (or after a Move Life restore): what is on and broken, else what is off, else the last one.
-    const filterToBroken = isAlone() || started();
-    S.screenUses = filterToBroken
-      ? (lists.find((ids) => ids.length > 0) ?? localOrder)
-      : localOrder;
-    show(
-      filterToBroken
-        ? 0
-        : Math.max(
-            0,
-            localOrder.findIndex((id) => USES[id].isOn() === undefined)
-          )
-    );
+    S.screenUses = lists.find((ids) => ids.length > 0) ?? localOrder;
+    show(0);
   }
 
   return { answered, answers, ask, back, enter, notNow, page, read };

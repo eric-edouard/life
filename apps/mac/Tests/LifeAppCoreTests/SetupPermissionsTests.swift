@@ -143,7 +143,8 @@ internal struct SetupPermissionsTests {
         }
     }
 
-    @Test("Initial disk result skips settings, backup and EventKit and coalesces activation during a read")
+    @Test(
+        "Initial disk result comes before EventKit, skips settings and backup, and coalesces activation during a read")
     func independentDiskRead() async throws {
         let h = try Harness(
             snapshot: Self.makeSnapshot(defaultState: .off),
@@ -153,19 +154,18 @@ internal struct SetupPermissionsTests {
             })
         defer { h.supervisor.stop(); h.setup.pause(); h.onRead = nil }
         await h.supervisor.refresh()
-        var reads = 0
+        var reads: [Bool] = []
         var back: [Task<Void, Never>] = []
         h.onRead = { quick in
-            #expect(!quick)
-            reads += 1
-            if reads == 1 {
+            reads.append(quick)
+            if reads.count == 1 {
                 back = (0..<2).map { _ in Task { await h.setup.refreshPermissions(becameActive: true) } }
                 for _ in 0..<5 { await Task.yield() }
             }
         }
         await h.setup.enterPermissions()
         for task in back { await task.value }
-        #expect(reads == 2)
+        #expect(reads == [false, true, false, true])
         #expect(h.setup.permissionState(.fullDiskAccess) == .off)
         #expect(h.setup.permissionsFooterAnswer != nil)
     }
@@ -223,15 +223,34 @@ internal struct SetupPermissionsTests {
         defer { reopened.supervisor.stop(); reopened.setup.pause() }
         await reopened.supervisor.refresh()
         await reopened.setup.enterPermissions()
-        #expect(reopened.setup.step != .permissions)
-        #expect(reopened.setup.isPermissionsCompleted)
+        // The next row still off opens; the page stays until he leaves it or all is on.
+        #expect(reopened.setup.step == .permissions && !reopened.setup.isPermissionsCompleted)
         #expect(reopened.activations == 1)
         #expect(reopened.setup.permissionState(.fullDiskAccess).isOn)
+        #expect(reopened.setup.expandedPermission == .screenRecording)
+        #expect(reopened.setup.creamPermissionRow == .screenRecording && !reopened.setup.isPermissionsFooterCream)
         #expect(ud.string(forKey: Setup.returningPermissionRow) == nil)
+
+        // Screen Recording needs a reopen of its own, which comes back to the same page.
+        await reopened.setup.actOnPermission(.screenRecording)
+        #expect(ud.string(forKey: Setup.returningPermissionRow) == "screen_recording")
+        reopened.setup.reopenLifeForPermissions()
+        let third = try Harness(
+            snapshot: Self.makeSnapshot(defaultState: .on, overrides: [.accessibility: .off]), defaults: ud)
+        defer { third.supervisor.stop(); third.setup.pause() }
+        await third.supervisor.refresh()
+        await third.setup.enterPermissions()
+        #expect(third.setup.step == .permissions && third.setup.expandedPermission == .accessibility)
+
+        // The last one on ends the page by itself.
+        await third.setup.actOnPermission(.accessibility)
+        third.snapshot.states[.accessibility] = .on
+        await third.setup.refreshPermissions()
+        #expect(third.setup.isPermissionsCompleted && third.setup.step != .permissions)
     }
 
     @Test(
-        "Allow in a row asks only enabled quick permissions sequentially; dead Photos/Contacts and disabled features are never asked"
+        "First run's Allow in a row asks for Calendars, Reminders and Messages in turn; Photos and Contacts are never asked"
     )
     func quickSequenceContinuesAfterDenial() async throws {
         let h = try Harness(snapshot: Self.makeSnapshot(defaultState: .off)) { harness, id, _ in
@@ -241,8 +260,6 @@ internal struct SetupPermissionsTests {
         defer { h.supervisor.stop(); h.setup.pause() }
         await h.supervisor.refresh()
         await h.setup.enterPermissions()
-        h.setup.sources = ["calendar", "imessage"]
-        h.setup.todoListBackend = "reminders"
 
         await h.setup.allowQuickPermissionsInARow()
         #expect(h.asked == [.calendars, .reminders, .messages])
@@ -268,6 +285,7 @@ internal struct SetupPermissionsTests {
         h.setup.photosSource = "satellite"
         h.setup.screenSource = "satellite"
         h.setup.remembersWords = true
+        h.setup.permissionsMode = .settings
 
         #expect(!h.setup.isPermissionNeededForFeatures(.photos))
         #expect(!h.setup.isPermissionNeededForFeatures(.screenRecording))
@@ -276,24 +294,31 @@ internal struct SetupPermissionsTests {
         #expect(h.asked.isEmpty)
     }
 
-    @Test("Fresh installs defer Screen and Unlock and confirm identity after Permissions")
-    func freshInstallDefersScreenAndUnlock() async throws {
+    @Test("First run lists every permission Life uses before anything needs it; Settings lists what is needed")
+    func firstRunListsAll() async throws {
         let h = try Harness(snapshot: Self.makeSnapshot(defaultState: .off))
         defer { h.supervisor.stop(); h.setup.pause() }
         await h.supervisor.refresh()
         await h.setup.enterPermissions()
-        #expect(!h.setup.isPermissionNeededForFeatures(.screenRecording))
-        #expect(!h.setup.isPermissionNeededForFeatures(.accessibility))
+        #expect(
+            h.setup.applicablePermissions == [
+                .fullDiskAccess, .screenRecording, .accessibility, .loginItems, .calendars, .reminders, .messages,
+            ])
+        #expect(h.setup.expandedPermission == .fullDiskAccess)
 
         h.setup.completePermissions()
         #expect(h.setup.step == .ai)
         #expect(h.setup.needsIdentityConfirmation)
-        #expect(h.setup.expandedPermission == nil)
         h.setup.sources = ["google"]
         h.setup.openPermissions(mode: .settings)
         await h.setup.enterPermissions()
         #expect(!h.setup.applicableSystemPermissions.contains(.fullDiskAccess))
-        #expect(!h.setup.live.contains(.computerScreen))
+        #expect(h.setup.applicableQuickPermissions.isEmpty)
+        // Opened at one row, that row shows even while nothing needs it.
+        h.setup.openPermissions(row: .reminders, mode: .settings)
+        #expect(h.setup.applicableQuickPermissions == [.reminders])
+        #expect(h.setup.live.contains(.computerScreen))
+        // Unlock waits for a phone.
         #expect(!h.setup.live.contains(.unlock))
     }
 
@@ -690,7 +715,7 @@ internal struct SetupPermissionsTests {
         h.setup.sources = ["calendar"]
         h.setup.todoListBackend = "reminders"
         await h.setup.allowQuickPermissionsInARow()
-        #expect(h.asked == [.calendars, .reminders])
+        #expect(h.asked == [.calendars, .reminders, .messages])
         await h.setup.refreshPermissions()
         #expect(h.setup.permissionState(.calendars) == .denied)
         #expect(h.setup.permissionState(.reminders).isOn)

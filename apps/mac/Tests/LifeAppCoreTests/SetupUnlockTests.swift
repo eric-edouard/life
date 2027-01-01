@@ -191,7 +191,6 @@ internal struct SetupUnlockTests {
             #expect(!rig.defaults.bool(forKey: Setup.returningFromSettings))
             let reopened = Setup(supervisor: rig.supervisor, host: rig.setup.host)
             #expect(reopened.step != .unlock)
-            #expect(!reopened.live.contains(.unlock))
         }
     }
 

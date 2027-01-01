@@ -14,6 +14,7 @@ import { MACHINE_DIR } from "../../core/platform";
 export const SETUP_CURSOR_VALUES = [
   "computer",
   "ai",
+  "computer_screen",
   "sources",
   "messaging",
   "far",

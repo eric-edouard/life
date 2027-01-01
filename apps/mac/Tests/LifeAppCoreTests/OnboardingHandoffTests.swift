@@ -7,10 +7,10 @@ import Wire
 @testable import LifeAppCore
 
 /// Focused regressions for plan/2026-12-29-onboarding-handoff.md (including revision 3) using the full
-/// desktop-first catalog (`computer -> permissions -> ai -> sources -> messaging -> far -> backup -> pair`).
+/// desktop-first catalog (`FIRST_RUN_PAGES`).
 @MainActor @Suite struct OnboardingHandoffTests {
     private static let handoffFirstRunPages = [
-        "computer", "permissions", "ai", "sources", "messaging", "far", "backup", "pair",
+        "computer", "permissions", "ai", "computer_screen", "sources", "messaging", "far", "backup", "pair", "unlock",
     ]
 
     private static func handoffInfo(
@@ -88,14 +88,14 @@ import Wire
 
         #expect(setup.step == .sources)
         // Sources and messaging share one progress dot.
-        #expect(setup.progressSteps == [.computer, .sources, .far, .backup, .pair])
+        #expect(setup.progressSteps == [.computer, .computerScreen, .sources, .far, .backup, .pair])
         #expect(setup.sourcesAnswer == "Continue")
 
         // Continue with no local sources still reaches chats (messaging).
         await setup.connectOrAdvance()
         #expect(setup.step == .messaging)
         #expect(replay.defaults.string(forKey: Setup.keptStep) == "messaging")
-        #expect(setup.progressSteps == [.computer, .sources, .far, .backup, .pair])
+        #expect(setup.progressSteps == [.computer, .computerScreen, .sources, .far, .backup, .pair])
 
         // Going back to sources and tapping Set up later bypasses Messaging and History straight to Backup.
         setup.back()
@@ -106,10 +106,10 @@ import Wire
     }
 
     @Test(
-        "handoff-init-cursor: pre-init cursor ignored on failure, enters sources on deferred AI, returns to AI on interrupted sign-in"
+        "handoff-init-cursor: pre-init cursor ignored on failure, enters Screen on deferred AI, returns to AI on interrupted sign-in"
     )
     func preInitCursorAcrossTermination() async throws {
-        // 1. Failed fresh init: keptStep was pre-recorded as "sources", ignored until started == true.
+        // 1. Failed fresh init: keptStep was pre-recorded as "computer_screen", ignored until started == true.
         let failed = try Replay(started: false, paired: false)
         defer { failed.supervisor.stop() }
         failed.info = try Self.handoffInfo(started: false, paired: false)
@@ -120,16 +120,16 @@ import Wire
         setupFail.name = "Ada"
         setupFail.confirmYou()
         await setupFail.startWithoutAI()
-        #expect(failed.defaults.string(forKey: Setup.keptStep) == "sources")
+        #expect(failed.defaults.string(forKey: Setup.keptStep) == "computer_screen")
         #expect(setupFail.step == .ai)
 
-        // Relaunch while still started == false ignores post-init "sources" cursor and resumes at .ai.
+        // Relaunch while still started == false ignores that post-init cursor and resumes at .ai.
         let relaunchedFail = failed.setup()
         defer { relaunchedFail.pause() }
         await relaunchedFail.refresh()
         #expect(relaunchedFail.step == .ai)
 
-        // 2. Deliberate AI deferral (init --engine later succeeded) enters sources, never Pair.
+        // 2. Deliberate AI deferral (init --engine later succeeded) enters Screen, never Pair.
         let deferred = try Replay(started: false, paired: false)
         defer { deferred.supervisor.stop() }
         deferred.info = try Self.handoffInfo(started: false, paired: false)
@@ -145,14 +145,14 @@ import Wire
         setupDefer.name = "Ada"
         setupDefer.confirmYou()
         await setupDefer.startWithoutAI()
-        #expect(setupDefer.step == .sources)
-        #expect(deferred.defaults.string(forKey: Setup.keptStep) == "sources")
+        #expect(setupDefer.step == .computerScreen)
+        #expect(deferred.defaults.string(forKey: Setup.keptStep) == "computer_screen")
 
-        // Relaunch after deliberate deferral resumes at sources (no Pair jump).
+        // Relaunch after deliberate deferral resumes at Screen (no Pair jump).
         let relaunchedDefer = deferred.setup()
         defer { relaunchedDefer.pause() }
         await relaunchedDefer.refresh()
-        #expect(relaunchedDefer.step == .sources)
+        #expect(relaunchedDefer.step == .computerScreen)
 
         // 3. Interrupted provider sign-in (started == true, aiDeferred != true, provider waitingOnUser)
         // returns to .ai instead of converting failure into deferral, and lets user defer without repeating init.
@@ -170,7 +170,7 @@ import Wire
         #expect(relaunchedInterrupted.canDeferAISetup)
 
         relaunchedInterrupted.deferAISetup()
-        #expect(relaunchedInterrupted.step == .sources)
+        #expect(relaunchedInterrupted.step == .computerScreen)
         #expect(!interrupted.ran.contains { $0.first == "init" })
     }
 

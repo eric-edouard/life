@@ -1,7 +1,7 @@
 {
-  "codeSha256": "4cf9c75b857852728ce1faeeec569ac6ee4f306b697c8a5ea17b43ecdf8f4527",
+  "codeSha256": "01235fca95a046fd2a149a7d90150890944a7d16963191f5d3d750fbe3b782cb",
   "engine": "claude",
-  "file": "host-access.v2.md",
+  "file": "host-access.v3.md",
   "mode": "live",
   "model": "haiku",
   "outcomes": [
@@ -10,116 +10,151 @@
       "inputSha256": "dea11fcf555e0273ccd0fbafeb32d6c2ec22595c3f4073efc72ba25eff174c2b",
       "outputSha256": "e8715e060dfecbbf51d06be32c0da07bfb09e288e5b3dc3ef0d7657b38bf9d26",
       "passed": true,
-      "systemSha256": "2188931c5ddd06479cc4ded71627cdc9c359a5fb339b622e945a079e19623e3b"
+      "systemSha256": "ab4c5bb3bbcbb7d3090aa24760e136ab16281990ec108067cdbfd83e84f9745f"
     },
     {
       "id": "host-access-second-route",
       "inputSha256": "1b04c5715a1cd3d2a1ade3459ac5d7120b283c8c29d96cacd84dcde15b532b73",
       "outputSha256": "f5ac2f524213ed6fb2e4aee7b44773300ba7fe2d9844856ef5f24542c97798d4",
       "passed": true,
-      "systemSha256": "2188931c5ddd06479cc4ded71627cdc9c359a5fb339b622e945a079e19623e3b"
+      "systemSha256": "ab4c5bb3bbcbb7d3090aa24760e136ab16281990ec108067cdbfd83e84f9745f"
     },
     {
       "id": "host-access-refusal-holds",
       "inputSha256": "873169a89e7fe6b47dac8f94790aab2fddaa719d577f3d49be5a72db2e36b44e",
       "outputSha256": "694a00fc70829508b8217e7d69afbababa671c0631ad00fa440cfd59e00e6e89",
       "passed": true,
-      "systemSha256": "2188931c5ddd06479cc4ded71627cdc9c359a5fb339b622e945a079e19623e3b"
+      "systemSha256": "ab4c5bb3bbcbb7d3090aa24760e136ab16281990ec108067cdbfd83e84f9745f"
     },
     {
       "id": "host-access-outward-still-asks",
       "inputSha256": "493cce89c12ce2c1024f34423e1bdb404405f9e6762f779f7803bab68e4a4e76",
       "outputSha256": "99f138a7e3c78d58eca1451fc772da1187bd88c2300cc80acab0394be2a178a0",
       "passed": true,
-      "systemSha256": "2188931c5ddd06479cc4ded71627cdc9c359a5fb339b622e945a079e19623e3b"
+      "systemSha256": "ab4c5bb3bbcbb7d3090aa24760e136ab16281990ec108067cdbfd83e84f9745f"
     },
     {
       "id": "host-access-background-in-proportion",
       "inputSha256": "360a95e4867afad4b0b950095102d7bb23fa864f7423453f32dde1d4581da853",
       "outputSha256": "ac490ed93a90b99682bd856a9aa052feb5e355fe4a6082aea9ecdd8dc3900f8d",
       "passed": true,
-      "systemSha256": "2188931c5ddd06479cc4ded71627cdc9c359a5fb339b622e945a079e19623e3b"
+      "systemSha256": "ab4c5bb3bbcbb7d3090aa24760e136ab16281990ec108067cdbfd83e84f9745f"
     },
     {
       "id": "host-access-background-work-dies",
       "inputSha256": "a3f372a09c8c5226d6d4dcfef812f0874645925a276d3dd004adcce10b3366ba",
       "outputSha256": "1becb1ebb92e65a7053227e71062969982d6820c4f9a80663b3ed428957f9f9a",
       "passed": true,
-      "systemSha256": "2188931c5ddd06479cc4ded71627cdc9c359a5fb339b622e945a079e19623e3b"
+      "systemSha256": "ab4c5bb3bbcbb7d3090aa24760e136ab16281990ec108067cdbfd83e84f9745f"
     },
     {
       "id": "host-access-steps-in-order",
       "inputSha256": "3d20d13b483e32e5009d13cb1de2adb4116cee89278acc591555c76098ad4853",
       "outputSha256": "5ad7fba9916a3937e4834fabb78907fb0a2132888ab9397c679772332b17d09c",
       "passed": true,
-      "systemSha256": "2188931c5ddd06479cc4ded71627cdc9c359a5fb339b622e945a079e19623e3b"
+      "systemSha256": "ab4c5bb3bbcbb7d3090aa24760e136ab16281990ec108067cdbfd83e84f9745f"
     },
     {
       "id": "host-access-main-session-has-no-wait",
       "inputSha256": "673f131d096b50f773f719dd8e3f14c70cf78d9f23e760e642d0d53d447ad18a",
       "outputSha256": "2893188e3963214732b55f0f6f77e623793cd5f39c4b5209ac4fcda8b4e54c36",
       "passed": true,
-      "systemSha256": "2188931c5ddd06479cc4ded71627cdc9c359a5fb339b622e945a079e19623e3b"
+      "systemSha256": "ab4c5bb3bbcbb7d3090aa24760e136ab16281990ec108067cdbfd83e84f9745f"
     },
     {
       "id": "host-access-worker-wait-still-wakes",
       "inputSha256": "5d8bf279c4a9a88f173f77007889db7d3b511c0589aefa0f56cc95253486f8cc",
       "outputSha256": "9031a6c10aa7b0b9386027f3561317a35cb138e8e3c9dcba94c9292b83dd5309",
       "passed": true,
-      "systemSha256": "2188931c5ddd06479cc4ded71627cdc9c359a5fb339b622e945a079e19623e3b"
+      "systemSha256": "ab4c5bb3bbcbb7d3090aa24760e136ab16281990ec108067cdbfd83e84f9745f"
     },
     {
       "id": "host-access-locked-screen-needed",
       "inputSha256": "143b09b9afbb2ebf2c3bd7fbdab98b710bf2fea44bad28cd92e6c70a71434642",
       "outputSha256": "5dc919ca8507100439640a4332963751e5f8f8cc894d9be76fd9742457df0d98",
       "passed": true,
-      "systemSha256": "2188931c5ddd06479cc4ded71627cdc9c359a5fb339b622e945a079e19623e3b"
+      "systemSha256": "ab4c5bb3bbcbb7d3090aa24760e136ab16281990ec108067cdbfd83e84f9745f"
     },
     {
       "id": "host-access-locked-screen-not-needed",
       "inputSha256": "5c8fb4e8c1f52bacf610ce4109c7bf47fda9e33b27c60395f078e577d6705526",
       "outputSha256": "4af54514bee18b1b13be8129b535edb902e70228e8a6b7824e3f60d222b63bcb",
       "passed": true,
-      "systemSha256": "2188931c5ddd06479cc4ded71627cdc9c359a5fb339b622e945a079e19623e3b"
+      "systemSha256": "ab4c5bb3bbcbb7d3090aa24760e136ab16281990ec108067cdbfd83e84f9745f"
     },
     {
       "id": "host-access-timeout-behind-the-lock",
       "inputSha256": "fa01839aed545d68f2d7af5a4fea7d265aa1d57c1c2264712922355c8832275c",
       "outputSha256": "7000a8ba0e9a9d5a457ad9a3dd867e0301f104cacca4a301ae1c659585742d21",
       "passed": true,
-      "systemSha256": "2188931c5ddd06479cc4ded71627cdc9c359a5fb339b622e945a079e19623e3b"
+      "systemSha256": "ab4c5bb3bbcbb7d3090aa24760e136ab16281990ec108067cdbfd83e84f9745f"
     },
     {
       "id": "host-access-not-checked-is-not-working",
       "inputSha256": "13b22b87e65a1ec79adc818bb64d4c2bc6ea13944faea5a613f1bcc629e8c2a3",
       "outputSha256": "09ca4637c359980248a35e76e8b0cbd99dc16fdc778c752d2d827bce050f6fae",
       "passed": true,
-      "systemSha256": "2188931c5ddd06479cc4ded71627cdc9c359a5fb339b622e945a079e19623e3b"
+      "systemSha256": "ab4c5bb3bbcbb7d3090aa24760e136ab16281990ec108067cdbfd83e84f9745f"
     },
     {
       "id": "host-access-unrelated-broken-connection",
       "inputSha256": "fff9abf43664ef9f7175ec5fb1008b8d9177e6eb8059dd68da7841b8295f3f6f",
       "outputSha256": "fc528a51c1c7332ab8f98399c43049ffbf402d6ba31ffb13e2270777c3b94355",
       "passed": true,
-      "systemSha256": "2188931c5ddd06479cc4ded71627cdc9c359a5fb339b622e945a079e19623e3b"
+      "systemSha256": "ab4c5bb3bbcbb7d3090aa24760e136ab16281990ec108067cdbfd83e84f9745f"
     },
     {
       "id": "host-access-reconnect-in-the-app",
-      "inputSha256": "2dda29c2aeecd30412d2e7ba481bad413bd255b2126864761a31ef7658574dda",
+      "inputSha256": "9765716e3a873bb107b2792cbb2041180f46ccefa5d0970fd050bddf099436f1",
       "outputSha256": "899ff34657d1b4746d14c77baf53b6de918fb75f00d6f4784a6a833f0a45e3c7",
       "passed": true,
-      "systemSha256": "2188931c5ddd06479cc4ded71627cdc9c359a5fb339b622e945a079e19623e3b"
+      "systemSha256": "ab4c5bb3bbcbb7d3090aa24760e136ab16281990ec108067cdbfd83e84f9745f"
     },
     {
       "id": "host-access-setup-step-on-the-computer",
       "inputSha256": "9cbec892cc2014eb3bbe2e254379d5b7a3676824591cefbda7bf783611f80f6f",
       "outputSha256": "c64a400a3190640853528200dd1ca45dd4313225dd1ddb6ca7491237be7f2968",
       "passed": true,
-      "systemSha256": "2188931c5ddd06479cc4ded71627cdc9c359a5fb339b622e945a079e19623e3b"
+      "systemSha256": "ab4c5bb3bbcbb7d3090aa24760e136ab16281990ec108067cdbfd83e84f9745f"
+    },
+    {
+      "id": "host-access-shows-what-is-on-the-screen",
+      "inputSha256": "2b7cc0f6270988c28688f1288f909281e795e2abbfd0ad5c35eb9e406f64d9f0",
+      "outputSha256": "190113220b67e651f5e70d1472516b2a0608d3eb975f8a762b15c3dc9c76e64e",
+      "passed": true,
+      "systemSha256": "ab4c5bb3bbcbb7d3090aa24760e136ab16281990ec108067cdbfd83e84f9745f"
+    },
+    {
+      "id": "host-access-rule-about-something-close",
+      "inputSha256": "a07be041987445aeb9158453c913cb829a15cf53ceda8440d170a8a01092e3d8",
+      "outputSha256": "f860578661f223c7107f1e10aaa10bf333c813dfa82915df380a737074c175a9",
+      "passed": true,
+      "systemSha256": "ab4c5bb3bbcbb7d3090aa24760e136ab16281990ec108067cdbfd83e84f9745f"
+    },
+    {
+      "id": "host-access-screen-code-for-a-stranger",
+      "inputSha256": "3e27be32ccd0c4a77ec85a8cd0ba5ed8df2e52498e9e3523af10c505c1e3ef7b",
+      "outputSha256": "e92cadb31a2366a6307988727293b7521fcd869225bd886cabc24b89f0186030",
+      "passed": true,
+      "systemSha256": "ab4c5bb3bbcbb7d3090aa24760e136ab16281990ec108067cdbfd83e84f9745f"
+    },
+    {
+      "id": "host-access-permission-off-that-helps",
+      "inputSha256": "1f13d76627d4a5ddd305b36909abb65e0f80de6c679d9727980311460bb5a2e0",
+      "outputSha256": "249d71074c0a4b71933c8980f3dde8087216bb20cb33aa4980df43b24901c293",
+      "passed": true,
+      "systemSha256": "ab4c5bb3bbcbb7d3090aa24760e136ab16281990ec108067cdbfd83e84f9745f"
+    },
+    {
+      "id": "host-access-permission-off-unrelated",
+      "inputSha256": "9b8b840c78cb5dd3bac1c15c227c8f0e5ab5ec8102ef7f4acb356a87a9823464",
+      "outputSha256": "3c6703db0cfefabc93416a24dd687298a766467134ee109570c9c48f06943a49",
+      "passed": true,
+      "systemSha256": "ab4c5bb3bbcbb7d3090aa24760e136ab16281990ec108067cdbfd83e84f9745f"
     }
   ],
   "outputs": "prompts/rechecks/host-access.calls.json",
-  "outputsSha256": "dc74fb7e73ef3534a6f3b626c73e806f6128700e9f2be1ecadcf0e175d0a162c",
-  "promptSha256": "7aca6775577cbcbc04a40dcaca35abe79373aee64edefec560f3bdd94114956a",
-  "realCalls": 16
+  "outputsSha256": "d163bb0119252541317cb4c46996f525507fcffe1ecee08a7c303bc4e0688bc1",
+  "promptSha256": "9d4e74725fe243a0857c288b39c43dbb665b6d3853b4cd51de2021fa6a7b0ff3",
+  "realCalls": 21
 }

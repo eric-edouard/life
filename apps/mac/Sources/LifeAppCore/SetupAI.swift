@@ -135,13 +135,13 @@ extension Setup {
             && (flows["ai"]?.failed == true || (flows["ai"] == nil && !isDeliberatelyDeferredAI))
     }
 
-    /// Deliberately defers AI setup after `init` already succeeded, advancing to sources without repeating `init`.
+    /// Deliberately defers AI setup after `init` already succeeded, going on without repeating `init`.
     public func deferAISetup() {
         guard canDeferAISetup else { return }
         aiDeferred = true
         host.defaults.set(true, forKey: Self.aiDeferredInSetup)
         if explicit == nil && !inSourceFlow {
-            keep(.sources)
+            keep(.computerScreen)
         } else {
             advance()
         }
@@ -323,7 +323,7 @@ extension Setup {
         defer { deferringAI = false }
         deferAIWhy = nil
         // Record the first post-init destination before dispatching fresh init; ignored until started == true.
-        host.defaults.set(SetupStep.sources.rawValue, forKey: Self.keptStep)
+        host.defaults.set(SetupStep.computerScreen.rawValue, forKey: Self.keptStep)
         let result = await host.run(command)
         if result.code == 0 {
             aiDeferred = true
@@ -513,7 +513,7 @@ extension Setup {
         }
         if command.first == "init" {
             // Record the first post-init destination before dispatching fresh init; ignored until started == true.
-            host.defaults.set(SetupStep.sources.rawValue, forKey: Self.keptStep)
+            host.defaults.set(SetupStep.computerScreen.rawValue, forKey: Self.keptStep)
             host.defaults.removeObject(forKey: Self.aiDeferredInSetup)
         }
         let started: SetupHost.Ran = await host.run(command)

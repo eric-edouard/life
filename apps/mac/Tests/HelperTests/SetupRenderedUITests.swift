@@ -703,9 +703,9 @@ internal struct SetupRenderedUITests {
         let visible: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
         #expect(visible.contains("Let’s make you a power user"))
         #expect(visible.contains("Full Disk Access"))
-        #expect(!visible.contains("Screen Recording"))
+        #expect(visible.contains("Screen Recording"))
         #expect(visible.contains("Login Items"))
-        #expect(!visible.contains("Quick permissions"))
+        #expect(visible.contains("Quick permissions"))
         #expect(RenderedSetupHarness.findButton(named: "Skip for now", in: hosting) != nil)
     }
 

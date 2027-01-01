@@ -93,10 +93,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage hey-life-request-end: 15/15 passed on the instant tier (live openrouter/deepseek-v4.1-flash-1214 on DeepInfra, fabricated inputs). v2: classify request + last line, spoken cancellation, and accidental no_request",
     "sha256": "4944030358cca7904245b2d5f7a9ee3d13cd0085a980856ef78af27ba55beed5"
   },
-  "host-access.v2.md": {
+  "host-access.v3.md": {
     "receipt": "prompts/rechecks/host-access.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage host-access: 16/16 passed (live claude/haiku, fabricated inputs, 1 Jan 2027). v2: how to read computer_now (the screen's lock, the connections that don't work)",
-    "sha256": "7aca6775577cbcbc04a40dcaca35abe79373aee64edefec560f3bdd94114956a"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage host-access: 21/21 passed (live claude/haiku, fabricated inputs, 1 Jan 2027). v3: what is off on the computer and the one thing to offer, and a window on the owner's own screen is the owner's to be shown",
+    "sha256": "9d4e74725fe243a0857c288b39c43dbb665b6d3853b4cd51de2021fa6a7b0ff3"
   },
   "import-keep.v1.md": {
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",

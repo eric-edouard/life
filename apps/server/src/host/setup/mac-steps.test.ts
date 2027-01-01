@@ -118,6 +118,21 @@ test("a step just opened reads waiting in Settings at once, never the status kep
   }
 });
 
+test("a permission nothing needs yet still opens and waits, as macOS has not allowed it", async () => {
+  const step = macStepsOf().find((s) => s.permission === "screen_recording");
+  if (!step) {
+    throw new Error("no screen recording step");
+  }
+  expect((await readMacStepStatuses([step])).get(step.id)).toBe("done");
+  try {
+    expect(
+      await openMacSetupStep(step.id, undefined, () => Promise.resolve())
+    ).toEqual({ id: step.id, status: "waiting" });
+  } finally {
+    rmSync(join(LIFE_STATE_DIR, "mac-steps-opened.json"), { force: true });
+  }
+});
+
 test("an integration in connecting or working counts as a done Mac step", () => {
   expect(macStepStatusOf("working")).toBe("done");
   expect(macStepStatusOf("connecting")).toBe("done");

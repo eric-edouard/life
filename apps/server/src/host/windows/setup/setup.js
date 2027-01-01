@@ -1486,8 +1486,9 @@ async function start() {
       ) {
         // Authentication completed before the page could advance.
         S.done = false;
-        S.current = "sources";
-        await saveCursor("sources");
+        S.current = "computer_screen";
+        S.current = stepNow();
+        await saveCursor(S.current);
       } else {
         S.done = false;
         S.current = S.setupCursor;

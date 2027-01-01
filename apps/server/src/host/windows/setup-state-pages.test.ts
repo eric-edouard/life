@@ -1056,7 +1056,7 @@ describe("Windows onboarding handoff (revision 3)", () => {
     expect(doneHtml).not.toContain("Encrypted backup is verified.");
   });
 
-  test("pre-init records durable cursor 'sources' before dispatching init, and backup auto-skips only on confirmed empty folders in first run", async () => {
+  test("pre-init records durable cursor 'computer_screen' before dispatching init, and backup auto-skips only on confirmed empty folders in first run", async () => {
     const events: string[] = [];
     const fakeState = {
       ...structuredClone(S),
@@ -1107,7 +1107,7 @@ describe("Windows onboarding handoff (revision 3)", () => {
     });
     // Pre-init cursor is written BEFORE init is dispatched, even when init fails.
     await actions.deferAi();
-    expect(events.slice(0, 2)).toEqual(["cursor:sources", "cmd:init"]);
+    expect(events.slice(0, 2)).toEqual(["cursor:computer_screen", "cmd:init"]);
 
     // First-run backup auto-skips on confirmed absence of cloud folders.
     events.length = 0;

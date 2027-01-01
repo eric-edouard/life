@@ -102,7 +102,7 @@ const readAgentStageSystem = async (
   }
   if (stage === "host-access") {
     const { briefText } = await import("@life/server/src/models/prompt-parts");
-    return briefText("host-access.v2", [], { host: "macOS" });
+    return briefText("host-access.v3", [], { host: "macOS" });
   }
   if (stage === "reminder-judge") {
     const { briefText } = await import("@life/server/src/models/prompt-parts");

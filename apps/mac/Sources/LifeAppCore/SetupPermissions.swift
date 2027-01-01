@@ -327,14 +327,22 @@ extension Setup {
         applicableSystemPermissions + applicableQuickPermissions
     }
 
-    public var applicableSystemPermissions: [PermissionID] {
-        PermissionID.systemSettings.filter {
-            isPermissionNeededForFeatures($0) || (permissionsMode == .settings && expandedPermission == $0)
-        }
+    public var applicableSystemPermissions: [PermissionID] { PermissionID.systemSettings.filter(isPermissionListed) }
+
+    public var applicableQuickPermissions: [PermissionID] { PermissionID.quick.filter(isPermissionListed) }
+
+    /// First run lists all Life uses: nothing that needs them is on yet, and later nobody may be at this Mac. Any other
+    /// visit lists what an enabled feature needs, and the row it was opened at.
+    private func isPermissionListed(_ id: PermissionID) -> Bool {
+        if permissionsMode == .first, id != .photos, id != .contacts, id != .loginItems { return true }
+        return isPermissionNeededForFeatures(id) || (permissionsMode == .settings && expandedPermission == id)
     }
 
-    public var applicableQuickPermissions: [PermissionID] {
-        PermissionID.quick.filter(isPermissionNeededForFeatures)
+    /// Opens the next row still off, as the one before it is done.
+    private func openNextPermission() {
+        guard expandedPermission == nil else { return }
+        expandedPermission = applicableSystemPermissions.first { permissionState($0) == .off }
+        if expandedPermission == nil, !quickOffPermissions.isEmpty { isQuickPermissionsExpanded = true }
     }
 
     public func permissionState(_ id: PermissionID) -> PermissionState {
@@ -428,6 +436,10 @@ extension Setup {
         if [.off, .denied, .fail].contains(permissionState(.fullDiskAccess)) {
             return .fullDiskAccess
         }
+        // First run leads through the rest one by one; a row he closed or said no to hands the answer back to Continue.
+        if permissionsMode == .first, let row = expandedPermission, !row.isQuick, permissionState(row) == .off {
+            return row
+        }
         if permissionsMode == .move && permissionState(.accessibility) == .denied {
             return .accessibility
         }
@@ -491,8 +503,8 @@ extension Setup {
             guard isStillOnPermissions(visit) else { return }
             await refreshPermissions()
             guard isStillOnPermissions(visit) else { return }
-        } else if permissionState(.fullDiskAccess) == .off {
-            expandedPermission = .fullDiskAccess
+        } else {
+            openNextPermission()
         }
         if let focus = pendingPermissionRow {
             pendingPermissionRow = nil
@@ -567,6 +579,7 @@ extension Setup {
         permissionsMailNeverOpened = snapshot.mailNeverOpened
 
         var newlyReverified: [PermissionID] = []
+        var hasTurnedOn = false
         var unlockedToOpen: PermissionID?
 
         let settingsVisits = host.systemSettingsVisits()
@@ -591,6 +604,7 @@ extension Setup {
 
             if live.isOn {
                 askedInVain.remove(id)
+                hasTurnedOn = hasTurnedOn || returnedRow == id || !(current.isOn || current == .checking)
                 if returnedRow == id || current == .restart {
                     permissionStates[id] = .reverified
                     newlyReverified.append(id)
@@ -674,14 +688,15 @@ extension Setup {
 
         updatePermissionPolling()
 
-        if step == .permissions, permissionsMode == .first, !isPermissionsCompleted,
-            supervisor.info?.started == false, catalog != nil, permissionState(.fullDiskAccess).isOn,
-            host.defaults.bool(forKey: Self.returningFromSettings),
-            host.defaults.string(forKey: Self.returningPermissionRow) == PermissionID.fullDiskAccess.rawValue
+        if hasTurnedOn, step == .permissions, permissionsMode == .first, !isPermissionsCompleted,
+            supervisor.info?.started == false, catalog != nil
         {
-            completePermissions()
-            host.activate()
-            return nil
+            openNextPermission()
+            if returnedRow != nil, !systemOnly { host.activate() }
+            if isPowerUserReady {
+                completePermissions()
+                return nil
+            }
         }
         return unlockedToOpen
     }
