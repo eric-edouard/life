@@ -53,8 +53,12 @@ test("the server offers only the recorded original on this later boot and mounte
       { swappedAt: 0 },
     ])
       expect(matches(change)).toBe(false);
+    for (const phase of [undefined, "available"])
+      expect(originalMatches(folder, saved, saved.uuid, "after", phase)).toBe(
+        true
+      );
     for (const phase of [
-      undefined,
+      "manual",
       "installing",
       "checking",
       "waiting",

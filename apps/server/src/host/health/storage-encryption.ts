@@ -46,10 +46,16 @@ export function originalMatches(
     return (
       boot !== undefined &&
       saved.opened === boot &&
-      phase !== undefined &&
-      ["current", "desktop", "updated", "rolledBack", "failed"].includes(
-        phase
-      ) &&
+      // No status yet means no update. The Mac checks again for a running one before it deletes.
+      (phase === undefined ||
+        [
+          "current",
+          "available",
+          "desktop",
+          "updated",
+          "rolledBack",
+          "failed",
+        ].includes(phase)) &&
       saved.device === lstatSync(folder).dev &&
       saved.uuid === uuid &&
       saved.name === "Life Before Encryption" &&
