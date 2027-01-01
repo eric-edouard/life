@@ -72,6 +72,7 @@ const NARROW_ROLE_EXCLUDED_READS = [
   "read_calendar",
   "read_chat_list",
   "search_chat_messages",
+  "read_integrations",
 ] as const;
 
 /**
@@ -91,6 +92,8 @@ export function readsServerOf(
     ...(role === "reminders" || role === "peers" || role === "host_update"
       ? { excludeTools: NARROW_ROLE_EXCLUDED_READS }
       : {}),
+    // The setup list is for the turns that can act on the computer.
+    ...(role === "reader" ? { excludeTools: ["read_integrations"] } : {}),
   });
   if (role === "main") {
     server.spokenEvidence = (conversation, refs) =>

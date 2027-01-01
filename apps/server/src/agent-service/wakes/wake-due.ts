@@ -431,13 +431,19 @@ async function dispatchWake(
     }
   }
   const session = resumed?.ref ?? null;
-  const power = activeTurnCredentialOf(db, turn)?.power;
+  const grant = activeTurnCredentialOf(db, turn);
+  const power = grant?.power;
+  const computerNow =
+    a.role === null && power === "full" && grant?.isolated !== true
+      ? await agentService.computerNow?.()
+      : undefined;
   const moved = [
     ...optionalWorkerSkillLines(s.matter_id),
     ...(requestedWorkSince() === undefined
       ? movedLinesOf(agentService, move)
       : []),
     ...(said ? [said] : []),
+    ...(computerNow === undefined ? [] : [computerNow]),
   ];
   const record =
     resumed === null

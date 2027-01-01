@@ -61,6 +61,8 @@ export interface AgentService {
   channels?: EventChannel[];
   /** Host-injected reader for the enabled chat plugin and its key (`host/commands/plugin-chat-host.ts`). */
   chatPlugins?: ChatPluginReader;
+  /** What works on the owner's computer as a full turn starts (`computer-now.ts`), for its message; none given: nothing said. */
+  computerNow?: () => Promise<string | undefined>;
   db: Database;
   /** The wide net's embedder (`close-over-matter-assignments.ts`); none given: voice's (`embedderNow`), null: none. */
   embedder?: Embedder | null;

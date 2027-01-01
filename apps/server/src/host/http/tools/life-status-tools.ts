@@ -113,7 +113,7 @@ export const LIFE_STATUS_TOOLS = [
         "and the `picked` day, written with `change_setting`'s `backfillFrom`).",
       ].join(" "),
     ],
-    surfaces: ["connector"],
+    surfaces: ["connector", "reads"],
   }),
   connectorTool({
     access: "read",

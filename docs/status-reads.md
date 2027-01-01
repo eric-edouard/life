@@ -187,7 +187,7 @@ store for a poll: no people, matter book or spending.
 
 ## integrations
 
-`read_integrations`, his token only (an agent's is refused; the tokenless server has none), and `/status/integrations`
+`read_integrations`, his token only on the connector (an agent's is refused; the tokenless server has none), on `/reads` for the main session and a worker's full turn, and `/status/integrations`
 on the local port: what he can turn on and where each stands, for setup and onboarding (`integrationsNow`,
 `host/integrations/integrations.ts`). One row each for the AI, voice, the pendant, every source on this system and every messaging
 network: its `requirements` in the order he meets them, each with `done` read now (his credits' `isUnread` when the balance couldn't be read), and its `state` (`off`,
