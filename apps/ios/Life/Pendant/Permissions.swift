@@ -190,6 +190,8 @@ final class PermissionsStore {
                 {
                     _ = await INFocusStatusCenter.default.requestAuthorization()
                 }
+                // An alarm he asks for with the app closed can ring only if iOS already has his yes.
+                if isAllowed { await askForAlarms() }
             case .location:
                 let isFirst = locationManager.authorizationStatus == .notDetermined
                 locationManager.requestWhenInUseAuthorization()

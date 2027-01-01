@@ -239,8 +239,8 @@ export function memoryLanguage() {
 
 // MARK: - The state a step is skipped on
 
-/** Whether any enabled screen use is missing its required OS permission or OCR language on this PC. */
-export function hasMissingScreenPermission() {
+/** Whether every use of the screen this PC can have is on, and its words can be read: nothing left to ask. */
+export function isEveryScreenUseReady() {
   const { screenUnread, settings } =
     /** @type {{
      *   screenUnread: string,
@@ -250,9 +250,9 @@ export function hasMissingScreenPermission() {
      *   }
      * }} */ (/** @type {unknown} */ (S));
   return (
-    settings?.screen?.remembersWords === true &&
-    settings.screen.source !== "satellite" &&
-    screenUnread !== ""
+    settings?.host?.screenOnPhone === true &&
+    (settings.screen?.source === "satellite" ||
+      (settings.screen?.remembersWords === true && screenUnread === ""))
   );
 }
 
@@ -317,7 +317,12 @@ export function isKnown(id) {
       );
     }
     case "computer_screen": {
-      return started() && !hasMissingScreenPermission();
+      // Its last yes makes it known while it still shows: it leaves by its own answer.
+      return (
+        navigation.current !== "computer_screen" &&
+        started() &&
+        isEveryScreenUseReady()
+      );
     }
     default: {
       return false;
@@ -348,9 +353,6 @@ export const live = () => {
         ) &&
         (id !== "far" || isHistoryEligible() || navigation.current === "far"))
   );
-  if (started() && hasMissingScreenPermission()) {
-    steps.splice(1, 0, "computer_screen");
-  }
   if (
     explicitStep !== "" &&
     (OUTSIDE_STEPS.some((id) => id === explicitStep) ||
@@ -409,9 +411,6 @@ export function nextStep() {
   }
   if (current === "messaging" && isHistoryEligible()) {
     return "far";
-  }
-  if (current === "computer_screen") {
-    return live().find((id) => FIRST_RUN_STEPS.indexOf(id) > 0) ?? null;
   }
   const at = FIRST_RUN_STEPS.indexOf(current);
   if (at === -1) {

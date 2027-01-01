@@ -74,7 +74,7 @@ These steps describe the iPhone app. The Android app has dictation too, with its
 
 5. **Host local transcription** (Voice server): After the stop, Parakeet writes the complete text and a second model checks the language of each phrase.
 
-   Parakeet covers English, French, German, Spanish, Italian and Portuguese, and the owner can mix them. VoxLingua107, a language detector, checks phrase by phrase, because Parakeet writes wrong words or none for a language it does not know.
+   Parakeet writes 25 European languages, English, French, Greek, Polish and Russian among them, and the owner can mix them. Words of any other language, such as Hindi, Thai or Turkish, are left out when the whole recording is in it, and marked as possibly wrong when only part is. VoxLingua107, a language detector, checks phrase by phrase, because Parakeet writes wrong words or none for a language it does not know.
 
    If every phrase is in another language and only local speech is allowed, the computer gives nothing and Apple's words are used. If only a part is, the local words are inserted, marked as possibly wrong. Speech in another language goes further only when the owner allowed the mixed setting, “on this computer and cloud”.
 
@@ -98,7 +98,7 @@ These steps describe the iPhone app. The Android app has dictation too, with its
 
 - **Host transcription routing** (Voice server): What the computer may send on follows its own setting: local, mixed or cloud.
 
-   This is the same rule as for pendant recordings. Local: everything stays on the computer. Mixed: Parakeet writes the six languages, and only turns of at least one second in another recognised language go to the cloud. Cloud: the whole recording goes.
+   This is the same rule as for pendant recordings. Local: everything stays on the computer. Mixed: Parakeet writes English, French, German, Spanish, Italian and Portuguese, and only turns of at least one second in another recognised language go to the cloud. Cloud: the whole recording goes.
 
    With the cloud setting, the whole recording goes there after the stop, and Parakeet writes nothing. With the mixed setting, only a dictation with another language in it reaches the cloud.
 

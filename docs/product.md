@@ -461,7 +461,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 - An unlock ask card ("Unlock your computer", `Unlock`, `Not now`): `Unlock` (`unlocksHost`) runs Unlock from iPhone
   and answers only once the computer unlocked; a failure shows its reason under the card and sends nothing. Out of reach
   it reads "Unlocking needs your computer."
-- **Unlock from phone** (Mac only) is optional. From the Mac menu, pair first, approve the helper in Login Items if needed, allow Accessibility and confirm the switch. Leaving before activation preserves the previous switch. The phone keeps the password and confirms each remote unlock with biometrics. Its key sits beside Sleep now on Settings → Computer, always, with what it waits for
+- **Unlock from phone** (Mac only) is optional. Setup offers it once a phone is paired, and the Mac menu later: pair first, approve the helper in Login Items if needed, allow Accessibility and confirm the switch. Leaving before activation preserves the previous switch. The phone keeps the password and confirms each remote unlock with biometrics. Its key sits beside Sleep now on Settings → Computer, always, with what it waits for
   under it. A tap unlocks behind Touch ID or Face ID, or opens the sheet that gives this iPhone the key (the password typed once) or
   allows Life to type it. What went wrong takes the keys' place with one way on. A
   password that may still be typed on the computer is a red card with no way to put it off, first in what needs him,
@@ -470,16 +470,16 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 - A phrase shown to someone fills the screen while the field and the top controls fade.
 - See the [onboarding grid](onboarding.md) for the order, platform differences, skipped paths and gaps.
 - **Computer setup** keeps the same choices on Mac and Windows. Welcome shows platform readiness. Mac offers
-  Full Disk Access before identity. Both show name and optional email, with phone under a disclosure. **Set up later**
+  every permission Life uses before identity: Full Disk Access first, then the next one still off opens, with Continue always there. Both show name and optional email, with phone under a disclosure. **Set up later**
   on the AI picker creates the local folder without signing in. The optional `aiDeferred` setting blocks provider
-  calls until an explicit engine choice clears it. Apps and chats come next. History requires ready AI and connected input. Backup precedes pairing. **Pair later** offers AI,
-  phone pairing, apps and backup directly. Sleep and remote unlock stay separate.
+  calls until an explicit engine choice clears it. The screen's two uses come next, then apps and chats. History requires ready AI and connected input. Backup precedes pairing, and on a Mac Unlock from phone follows it. **Pair later** offers AI,
+  phone pairing, apps and backup directly. Sleep stays separate.
 - **The phone's setup is one day** (owner's pick of 23 Dec 2026, `docs/design/2026-12-23-phone-onboarding/`): after
   pairing, Health, notifications and location each offer Not now before the system sheet. Pendant follows.
   A local pendant can lead to transcription, voice and recording privacy. Setup never repeats computer
   questions. Later leaves a phone choice for the finale. Open Life stays available offline.
 - What only the computer can do opens there from the phone, which says what to do and moves on by itself. Once a phone
-  is paired, the computer's own setup ends on "Go on with your phone" and asks nothing more beside it.
+  is paired, a Mac offers Unlock from phone, then the computer's own setup ends on "Go on with your phone" and asks nothing more beside it.
 - The pendant's page looks only for the model he picked and never offers Next before it is paired; its first sync goes on
   in the background. "I don't have one" is an answer; **Later** isn't.
 - Pages arrive part by part and leave the same way, reversed going back; within a page only the words change. Reduce
@@ -853,7 +853,7 @@ Settings → Phone → Text and messaging is a page of picture tiles, each drawn
 
 "Finish at your computer" (`FinishAtComputer`) is the one stage for what only the computer can finish: optional closed-lid wake, Backup and its screen. It draws the Life window to look for, with the words that window shows (`FinishWindow`, checked against the Mac app and Windows' setup page by `scripts/gates/finish-window.test.ts`): a Mac window, or on Windows the page in a browser, where only Backup ever waits. A computer that never said which it is gets a plain window with neither's marks. Under the window are the same three steps, in the same order whatever the computer does. A locked computer shows its lock, "Unlock your computer there"; one the phone can't reach shows a black screen and "No answer". "Open the window again" opens it there again. "Sleep as usual" picked in the Mac power window settles its stage at once: "It can sleep as usual". It reads again by itself while the window waits, up to an hour, and shows it done when the computer says so. Every "Finish on your computer" button opens it as a sheet, the window opening at once; Backup's sheet turns into it.
 
-On either desktop, screen access is optional after first run. Life asks one use at a time: "Find anything you saw" (its words, remembered), then "Use this computer from your phone". Each is one picture that shows it working (still under Reduce Motion), one sentence and one line on what stays private; its button turns that use on and asks only for the permission it still lacks. Not now turns off that use alone and goes to the next. What the system refused says what is lost in place of the privacy line, with Open again; on a Mac, Quit & Reopen comes back to the same use. A PC missing its language for reading text says so on the first use, with "Add French" (its own language), and setup goes on while Windows adds it. A computer set up before finds the step at Settings → Computer → Connection and setup → Computer setup.
+On either desktop, first setup offers screen access after the AI, and Settings later. Life asks one use at a time: "Find anything you saw" (its words, remembered), then "Use this computer from your phone". Each is one picture that shows it working (still under Reduce Motion), one sentence and one line on what stays private; its button turns that use on and asks only for the permission it still lacks. Not now turns off that use alone and goes to the next. What the system refused says what is lost in place of the privacy line, with Open again; on a Mac, Quit & Reopen comes back to the same use. A PC missing its language for reading text says so on the first use, with "Add French" (its own language), and setup goes on while Windows adds it. A computer set up before finds the step at Settings → Computer → Connection and setup → Computer setup.
 
 "Remember the screen" is a switch of Settings → Computer on the phone and of this computer's panel in Life's window on it. Its line says how many windows Life read today, or what it still needs ("Needs Screen Recording", with Allow). A tap on it opens one level down, the same on each: his day as a line with a mark for each window; "Forget recent screen", where picking a time shrinks the marks that would go and lists their titles before one Forget button, with "You can't undo this."; and the apps Life reads, where a tap excludes one or reads it again. Under them is what is always skipped, and that Safari's private windows can slip through.
 

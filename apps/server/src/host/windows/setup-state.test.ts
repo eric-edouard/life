@@ -844,14 +844,15 @@ describe("windows-setup-codex-management", (): void => {
   });
 });
 
-test("windows-answered-page: first-run runs computer -> ai -> sources -> messaging -> eligible far -> backup -> pair, standalone Connect apps and Backup never reach pair", () => {
+test("windows-answered-page: first-run runs computer -> ai -> computer_screen -> sources -> messaging -> eligible far -> backup -> pair, standalone Connect apps and Backup never reach pair", () => {
   S.app = { started: true };
   S.ai = "codex";
   S.current = "ai";
-  expect(nextStep()).toBe("sources");
+  expect(nextStep()).toBe("computer_screen");
   expect(live()).toStrictEqual([
     "computer",
     "ai",
+    "computer_screen",
     "sources",
     "messaging",
     "backup",
@@ -860,6 +861,8 @@ test("windows-answered-page: first-run runs computer -> ai -> sources -> messagi
   for (const outside of ["langs", "address", "agents"]) {
     expect(live()).not.toContain(outside);
   }
+  S.current = "computer_screen";
+  expect(nextStep()).toBe("sources");
   S.current = "sources";
   expect(nextStep()).toBe("messaging");
   S.current = "messaging";
@@ -1554,31 +1557,40 @@ describe("D4 independent AI readiness follows effective agent selection", () => 
 });
 
 describe("move-life post-restore screen handoff and welcome fork UX", () => {
-  it("keeps computer_screen in live after restore when an enabled screen use is missing permissions or OCR", () => {
+  it("keeps computer_screen in live until both screen uses are on and the screen's words can be read", () => {
     S.app = { started: true };
     S.settings = {};
     S.screenAccess = { accessibility: "done" };
     S.screenUnread = "";
-    expect(isKnown("computer_screen")).toBe(true);
-    expect(live()).not.toContain("computer_screen");
+    expect(isKnown("computer_screen")).toBe(false);
 
-    S.settings = { screen: { remembersWords: true } };
+    S.settings = { host: { screenOnPhone: true } };
+    expect(isKnown("computer_screen")).toBe(false);
+
+    S.settings = {
+      host: { screenOnPhone: true },
+      screen: { remembersWords: true },
+    };
     S.screenUnread = "fr-FR";
     expect(isKnown("computer_screen")).toBe(false);
     expect(live()).toContain("computer_screen");
+
+    // Answered, it leaves by its own answer; then it is skipped. Windows does not gate screenOnPhone on Accessibility.
+    S.screenUnread = "";
+    S.screenAccess = { accessibility: "refused" };
     S.current = "computer_screen";
-    expect(nextStep()).toBe("ai");
+    expect(stepNow()).toBe("computer_screen");
+    expect(nextStep()).toBe("sources");
+    S.current = "ai";
+    expect(isKnown("computer_screen")).toBe(true);
+    expect(nextStep()).toBe("sources");
     S.current = "computer";
 
-    S.screenUnread = "";
-    expect(isKnown("computer_screen")).toBe(true);
-
-    // Windows does not gate screenOnPhone on macOS Accessibility, and offloaded satellite Screen Words ignores local OCR.
-    S.settings = { host: { screenOnPhone: true } };
-    S.screenAccess = { accessibility: "refused" };
-    expect(isKnown("computer_screen")).toBe(true);
-
-    S.settings = { screen: { remembersWords: true, source: "satellite" } };
+    // Offloaded satellite Screen Words ignores local OCR.
+    S.settings = {
+      host: { screenOnPhone: true },
+      screen: { remembersWords: true, source: "satellite" },
+    };
     S.screenUnread = "fr-FR";
     expect(isKnown("computer_screen")).toBe(true);
   });
@@ -1637,13 +1649,11 @@ describe("move-life post-restore screen handoff and welcome fork UX", () => {
     expect(arriveHtml).not.toContain("—");
   });
 
-  it("treats computer_screen as known on an already-started PC when screenAccess has not been read yet", () => {
+  it("leaves a PC already set up on Pair, with the screen still off", () => {
     S.app = { started: true };
-    S.screenAccess = null;
-    S.screenUnread = "";
-    S.settings = {
-      host: { screenOnPhone: true },
-    };
-    expect(isKnown("computer_screen")).toBe(true);
+    S.settings = {};
+    S.current = "pair";
+    expect(stepNow()).toBe("pair");
+    expect(nextStep()).toBeNull();
   });
 });
