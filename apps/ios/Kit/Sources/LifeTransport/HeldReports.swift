@@ -45,7 +45,7 @@ public struct HeldReports {
     /// Life is too old to know this report: it waits for the update, without the part added last.
     public func refused(_ report: PhoneReport.Submission, for client: String, now: Date = .now) {
         let isOld = now.timeIntervalSince1970 - Double(report.at) / 1000 > Self.keptFor
-        keep(isOld ? [] : [report.withoutModel], for: client, refusedAt: now)
+        keep(isOld ? [] : [report.withoutAppleError], for: client, refusedAt: now)
     }
 
     private func keep(_ reports: [PhoneReport.Submission], for client: String, refusedAt: Date?) {

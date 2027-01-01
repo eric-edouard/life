@@ -11,9 +11,9 @@ public struct PhoneReport: Codable, Equatable, Sendable {
         public private(set) var report: PhoneReport
 
         /// As Life 1.10 and older read it.
-        var withoutModel: Self {
+        var withoutAppleError: Self {
             var copy = self
-            copy.report.model = nil
+            copy.report.appleError = nil
             return copy
         }
 
@@ -65,8 +65,8 @@ public struct PhoneReport: Codable, Equatable, Sendable {
     public var computer: String?
     public var languages: String?
     public var missing: String?
-    /// Why Apple brought no speech model: an error's family and number.
-    public var model: String?
+    /// Why Apple's speech failed: an error's family and number.
+    public var appleError: String?
 
     /// Tracks in-memory usage telemetry (sessions, screen dwell, network transitions, permission changes).
     /// Zero PII: only closed enum categories, coarse buckets, and normalized build strings.
@@ -282,7 +282,8 @@ public struct PhoneReport: Codable, Equatable, Sendable {
     /// `dictation_failure`: why the phone and his computer wrote nothing, and whether a later try did
     /// (`reporting.diagnostics`). Languages by code alone, never a word or audio.
     public static func dictationFailure(
-        phone: String, computer: String, languages: [String], missing: [String], model: String? = nil, outcome: String,
+        phone: String, computer: String, languages: [String], missing: [String], appleError: String? = nil,
+        outcome: String,
         build: String? = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
     ) -> PhoneReport {
         func codes(_ languages: [String]) -> String? {
@@ -292,7 +293,9 @@ public struct PhoneReport: Codable, Equatable, Sendable {
         return PhoneReport(
             event: "dictation_failure", phoneBuild: normalizedBuild(build), platform: "ios", outcome: outcome,
             phone: phone, computer: computer, languages: codes(languages), missing: codes(missing),
-            model: model?.wholeMatch(of: /(?:speech|url|cocoa|posix|other):-?[0-9]{1,6}/).map { String($0.output) })
+            appleError: appleError?.wholeMatch(of: /(?:speech|url|cocoa|posix|other|life):-?[0-9]{1,6}/).map {
+                String($0.output)
+            })
     }
 
     /// `onboarding_step_shown`, `_done` or `_skipped`; `step` is a `PhoneAccess`'s raw value, `pair` or `all_set`.

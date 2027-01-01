@@ -7,6 +7,8 @@ import Testing
 internal struct AppleSpeechDictationTests {
     internal struct StubState: Sendable {
         internal var failsFromHearing: Int = .max
+        /// A language whose recognizer breaks every hearing it takes part in.
+        internal var broken: String?
         internal var speechAvailable: Bool = true
         internal var speechLanguages: Set<String> = ["en", "fr", "de", "es"]
         internal var dictationLanguages: Set<String> = ["en", "fr", "th"]
@@ -16,7 +18,7 @@ internal struct AppleSpeechDictationTests {
     }
 
     internal final class StubBackend: AppleSpeechDictation.Backend {
-        internal let whyMissing: String? = nil
+        internal let lastError: String? = nil
         private let state: Mutex<StubState>
 
         internal var asked: [[AppleSpeechDictation.Recognizer]] { state.withLock(\.asked) }
@@ -56,6 +58,12 @@ internal struct AppleSpeechDictationTests {
             try state.withLock { current in
                 current.asked.append(recognizers)
                 if current.failsFromHearing <= current.asked.count { throw AppleDictationError.transcriptionFailed }
+                if let broken = current.broken {
+                    if recognizers.contains(where: { $0.language == broken }) {
+                        throw AppleDictationError.transcriptionFailed
+                    }
+                    return recognizers.map { AppleSpeechDictationTests.heard($0.language, sure: 0.9) }
+                }
                 return current.heard
             }
         }
@@ -65,7 +73,7 @@ internal struct AppleSpeechDictationTests {
 
     private static func locales(_ names: String...) -> [Locale] { names.map(Locale.init(identifier:)) }
 
-    private static func heard(_ text: String, sure confidence: Double) -> AppleSpeechDictation.Heard {
+    fileprivate static func heard(_ text: String, sure confidence: Double) -> AppleSpeechDictation.Heard {
         .init(text: text, words: [.init(start: 0, end: 1, confidence: confidence)])
     }
 
@@ -100,6 +108,18 @@ internal struct AppleSpeechDictationTests {
             .hear(pcm16kMono: pcm([(6, -20)]), locales: Self.locales("en_US", "th_TH"))
         #expect(heard.text == "chuidu")
         #expect(backend.asked.count == 2)
+    }
+
+    @Test(arguments: ["en", "fr", "de"])
+    internal func oneBrokenLanguageNeverTakesTheOthersWords(broken: String) async throws {
+        let backend: StubBackend = .init { $0.broken = broken }
+        let speech: AppleSpeechDictation = .init(backend: backend)
+        let heard = try await speech.hear(
+            pcm16kMono: pcm([(6, -20)]), locales: Self.locales("en_US", "fr_FR", "de_DE"))
+        #expect(heard.text == (broken == "en" ? "fr" : "en"))
+        await #expect(throws: AppleDictationError.transcriptionFailed) {
+            try await speech.hear(pcm16kMono: audio, locales: [Locale(identifier: broken)])
+        }
     }
 
     @Test

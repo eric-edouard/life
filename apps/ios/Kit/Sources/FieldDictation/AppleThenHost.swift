@@ -71,19 +71,32 @@ public actor AppleThenHost {
         internal let hearOnceReady: @Sendable (Data, [String], Duration) async throws -> AppleSpeechDictation.Heard?
         /// Has every model fetched, and gives the languages still missing one.
         public let prepare: @Sendable () async -> [String]
-        /// Why the last fetch of a model failed (`Trace.model`).
-        internal let whyMissing: @Sendable () -> String?
+        /// Why Apple last failed (`Trace.appleError`).
+        internal let lastError: @Sendable () -> String?
 
         internal init(
             hearOnceReady: @escaping @Sendable (Data, [String], Duration) async throws -> AppleSpeechDictation.Heard? =
                 { _, _, _ in nil },
             prepare: @escaping @Sendable () async -> [String] = { [] },
-            whyMissing: @escaping @Sendable () -> String? = { nil },
+            lastError: @escaping @Sendable () -> String? = { nil },
             hear: @escaping @Sendable (Data) async throws -> AppleSpeechDictation.Heard
         ) {
-            (self.hear, self.hearOnceReady, self.prepare, self.whyMissing) = (
-                hear, hearOnceReady, prepare, whyMissing
-            )
+            // Apple's calls can hang and ignore a cancellation: whoever stops waiting for one leaves it behind.
+            self.hear = { pcm in try await AppleThenHost.leavingBehind { try await hear(pcm) } }
+            self.hearOnceReady = { pcm, heard, limit in
+                // It keeps to `limit` itself unless a call of Apple's hangs.
+                do {
+                    return try await AppleThenHost.leavingBehind(within: limit * 1.1) {
+                        try await hearOnceReady(pcm, heard, limit)
+                    }
+                } catch is OutOfTime { return nil }
+            }
+            self.prepare = {
+                do { return try await AppleThenHost.leavingBehind(within: .seconds(10)) { await prepare() } } catch {
+                    return []  // Apple doesn't say, so nothing is claimed missing.
+                }
+            }
+            self.lastError = lastError
         }
 
         /// Apple's speech in the languages `locales` names at each hearing.
@@ -94,7 +107,7 @@ public actor AppleThenHost {
                         pcm16kMono: pcm, locales: await locales(), heardIn: heard, within: limit)
                 },
                 prepare: { await speech.prepare(locales: await locales()) },
-                whyMissing: { speech.whyMissing },
+                lastError: { speech.lastError },
                 hear: { try await speech.hear(pcm16kMono: $0, locales: await locales()) })
         }
     }
@@ -115,8 +128,9 @@ public actor AppleThenHost {
         public var languages: [String] = []
         /// Those whose speech model wasn't on the phone.
         public var missing: [String] = []
-        /// Why Apple last failed to bring one ("speech:15"): an error's family and number, nil when none failed.
-        public var model: String?
+        /// Why Apple failed, hearing or bringing a model: an error's family and number ("speech:15"), "life:1" when it takes
+        /// no sound, "life:2" when it never answered; nil when a model is only still on its way.
+        public var appleError: String?
 
         public init() {
             // Nothing heard yet.
@@ -198,6 +212,7 @@ public actor AppleThenHost {
         } catch {
             // Cancelled from outside: nobody waits for these words.
             try Task.checkCancellation()
+            if error is OutOfTime { trace.appleError = "life:2" }
             let failure: AppleDictationError = error as? AppleDictationError ?? .transcriptionFailed
             trace.phone =
                 switch failure {
@@ -220,7 +235,7 @@ public actor AppleThenHost {
         return try await helped(pcm, heardIn: heard.languages, doubtful: (heard.text, doubt))
     }
 
-    /// The phone's hearing, or `transcriptionFailed` past `phoneWait` when a computer can take over.
+    /// The phone's hearing, or `OutOfTime` past `phoneWait` when a computer can take over.
     private func phoneHears(_ pcm: Data) async throws -> AppleSpeechDictation.Heard {
         guard host != nil else { return try await phone.hear(pcm) }
         let wait: Duration = max(limits.phoneWait, .seconds(pcm.count / 32_000 / 10))
@@ -228,7 +243,7 @@ public actor AppleThenHost {
             group.addTask { try await phone.hear(pcm) }
             group.addTask {
                 try await Task.sleep(for: wait)
-                throw AppleDictationError.transcriptionFailed
+                throw OutOfTime()
             }
             defer { group.cancelAll() }
             guard let first = try await group.next() else { throw AppleDictationError.transcriptionFailed }
@@ -297,7 +312,7 @@ public actor AppleThenHost {
             }
         }
         try Task.checkCancellation()
-        if !trace.missing.isEmpty { trace.model = phone.whyMissing() }
+        if !trace.missing.isEmpty || trace.phone == .failed { trace.appleError = trace.appleError ?? phone.lastError() }
         var failure = failure
         if doubtful?.doubt == .strong, kept?.text == doubtful?.text, !(hostError is NoWords), !trace.missing.isEmpty {
             // Likely the sound-alikes of a language whose model is still on its way: his recording is worth more.
@@ -335,9 +350,35 @@ public actor AppleThenHost {
         }
     }
 
+    /// `work`'s result, `CancellationError` as soon as the caller is cancelled, or `OutOfTime` past `limit`, even when
+    /// `work` never ends.
+    private static func leavingBehind<Value: Sendable>(
+        within limit: Duration? = nil, _ work: @escaping @Sendable () async throws -> Value
+    ) async throws -> Value {
+        let (results, sink) = AsyncThrowingStream<Value, any Error>.makeStream()
+        let task = Task {
+            do {
+                sink.yield(try await work())
+                sink.finish()
+            } catch { sink.finish(throwing: error) }
+        }
+        let clock = limit.map { limit in
+            Task {
+                try await Task.sleep(for: limit)
+                sink.finish(throwing: OutOfTime())
+            }
+        }
+        defer {
+            task.cancel()
+            clock?.cancel()
+        }
+        for try await result in results { return result }
+        throw CancellationError()
+    }
+
     private struct NoWords: Error {}
 
-    /// His computer was still at it, or asleep, when the wait ended: nothing says it is out of reach.
+    /// His computer was still at it, or asleep, or Apple hung, when the wait ended: nothing says it is out of reach.
     internal struct OutOfTime: Error {}
 
     /// The host's answer, or `OutOfTime` past `wait` (the host's call is cancelled).

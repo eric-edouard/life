@@ -253,12 +253,12 @@ import Testing
 @Test func aFailedDictationReportsCodesAloneAndWaitsForLife() throws {
     let report = PhoneReport.dictationFailure(
         phone: "model_missing", computer: "unreachable", languages: ["en", "Bonjour Ana"], missing: ["fr"],
-        model: "speech:15", outcome: "failed", build: "20261231.1700")
+        appleError: "speech:15", outcome: "failed", build: "20261231.1700")
     let encoder = JSONEncoder()
     encoder.outputFormatting = .sortedKeys
     #expect(
         String(bytes: try encoder.encode(report), encoding: .utf8)
-            == #"{"computer":"unreachable","event":"dictation_failure","languages":"en","missing":"fr","model":"speech:15","outcome":"failed","phone":"model_missing","phoneBuild":"20261231.1700","platform":"ios"}"#
+            == #"{"appleError":"speech:15","computer":"unreachable","event":"dictation_failure","languages":"en","missing":"fr","outcome":"failed","phone":"model_missing","phoneBuild":"20261231.1700","platform":"ios"}"#
     )
 
     let suite = "held-reports-\(UUID().uuidString)"
@@ -277,7 +277,7 @@ import Testing
     // An older computer refuses it: kept without what it can't read, and offered again after an hour.
     let now = Date.now
     held.refused(sent, for: "one", now: now)
-    #expect(held.reports(for: "one").map(\.report.model) == [nil] && held.due(for: "one", now: now).isEmpty)
+    #expect(held.reports(for: "one").map(\.report.appleError) == [nil] && held.due(for: "one", now: now).isEmpty)
     #expect(held.due(for: "one", now: now.addingTimeInterval(3_601)).count == 1)
     held.clear()
     held.refused(sent, for: "one", now: now.addingTimeInterval(8 * 86_400))

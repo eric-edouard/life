@@ -689,18 +689,19 @@ ORDER BY installs DESC, max_attempt DESC
 ## Failed dictations
 
 Under Share error reports, a dictation that brought no words sends `dictation_failure`: `phone` and `computer` (why each
-wrote nothing), `languages` (heard in), `missing` (no speech model yet), `model` (the error that kept that model away), `outcome` (`failed`, then
+wrote nothing), `languages` (heard in), `missing` (no speech model yet), `appleError` (why the iPhone's or Mac's own speech failed: an error's family and number, `life:1` it takes no sound, `life:2` it never answered, none when a model was only still on its way), `outcome` (`failed`, then
 `recovered_by_itself`, `recovered_by_retry` or `retry_failed`), `platform`, `phoneBuild` and the computer's `$app_version`.
 One from a phone out of reach arrives later, when its computer answers again. One whose computer runs a Life too old to know
 the event (before 1.9.1) arrives once that computer is updated, within 7 days: until then, silence proves nothing. No event says a dictation worked.
 
-The PostHog alert "A dictation brought no words" looks every hour and mails the developer. Before a build goes
-to TestFlight, `scripts/release/first-dictation-check.ts` hears spoken French on Apple's real engine with the model taken away and
-a computer that never answers (`RealSpeechTests`): no words stops the build. That is a Mac's engine: a
-simulator has none to hear with, so a fix for an iPhone is proven only by that iPhone.
+The PostHog alert "A dictation brought no words" looks every hour and mails the developer. It stops no release. To hear
+every language Apple supports and the Mac has a voice for on Apple's real engine, with the models taken away and a computer that never answers:
+`LIFE_REAL_SPEECH=1 swift test --package-path apps/ios/Kit --filter RealSpeechTests`. A model usually comes in seconds, but Apple
+can hold one back for minutes after several in a row. That is a Mac's engine: a simulator has none to hear with, so a fix for an iPhone is proven only by
+that iPhone.
 
 ```sql
-SELECT properties.phone, properties.computer, properties.missing, properties.model, properties.languages, properties.outcome,
+SELECT properties.phone, properties.computer, properties.missing, properties.appleError, properties.languages, properties.outcome,
   properties.platform, properties.phoneBuild, count() AS events, uniq(distinct_id) AS installs, max(timestamp) AS last_seen
 FROM events
 WHERE event = 'dictation_failure' AND timestamp > now() - INTERVAL 7 DAY

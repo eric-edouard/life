@@ -478,9 +478,12 @@ class HeldReports(
     fun add(bodies: List<String>) = write(Json.encodeToString((all() + bodies).takeLast(MOST)))
 
     @Synchronized
-    fun clear() = write(null)
+    fun clear() {
+        notBeforeMs = 0L
+        write(null)
+    }
 
-    /** Hands each to `post` in order. The first that never got there, and the rest, wait.
+    /** Hands each to `post` in order. The first that never got there or that the computer failed on (5xx), and the rest, wait.
      * One an older computer refuses (400) waits for its update: nothing is offered again for an hour, for 7 days at most. */
     suspend fun send(post: suspend (String) -> Int?, isAllowed: () -> Boolean) {
         if (nowMs() < notBeforeMs) return
@@ -492,7 +495,7 @@ class HeldReports(
                 add(listOf(body))
                 notBeforeMs = nowMs() + REFUSED_FOR_MS
             }
-            if (status == null) {
+            if (status == null || status >= 500) {
                 if (isAllowed()) add(bodies.drop(sent))
                 return
             }

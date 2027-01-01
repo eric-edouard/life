@@ -188,6 +188,13 @@ class PhoneThenComputerTest {
         now = 8 * 86_400_000L
         held.send({ 400 }, { true })
         assertNull(kept)
+        // Sharing turned off and on again starts afresh, and a computer that only failed is asked again.
+        held.clear()
+        held.add(listOf("r26"))
+        sent.clear()
+        held.send({ 500 }, { true })
+        held.send({ 204.also { _ -> sent += it } }, { true })
+        assertEquals(listOf("r26"), sent)
         held.add(listOf("late"))
         held.send({ error("never sent") }, { false })
         assertNull(kept)

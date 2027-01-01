@@ -265,7 +265,7 @@ describe("developer reporting", (): void => {
       computer: "unreachable",
       languages: "en",
       missing: "fr",
-      model: "speech:15",
+      appleError: "speech:15",
       outcome: "failed",
       platform: "ios",
       phoneBuild: "20261231.1700",
