@@ -110,6 +110,7 @@ data class StorageEncryption(
                     }
                     if (swap == null) {
                         var reported = false
+                        var wasUpdating = false
                         val answer = runs.passwords.approve(typed, link, "Encrypt Life’s files", keepTyped = false) {
                             when (send(it).outcome) {
                                 "accepted" -> MacPassword.Verdict.Accepted
@@ -117,15 +118,25 @@ data class StorageEncryption(
                                     reported = true
                                     MacPassword.Verdict.NotAsked
                                 }
+                                "busy" -> {
+                                    wasUpdating = true
+                                    MacPassword.Verdict.NotAsked
+                                }
                                 "wrongPassword" -> MacPassword.Verdict.Refused
                                 else -> MacPassword.Verdict.NotAsked
                             }
                         }
                         if (!reported && answer != MacPassword.Approval.Sent(MacPassword.Verdict.Accepted)) {
-                            note = if (answer == MacPassword.Approval.Sent(MacPassword.Verdict.Refused)) "Wrong password" else "Not approved"
+                            note = when {
+                                wasUpdating -> "Life was updating"
+                                answer == MacPassword.Approval.Sent(MacPassword.Verdict.Refused) -> "Wrong password"
+                                else -> "Not approved"
+                            }
                         }
                     } else {
-                        note = send(null).freedBytes?.let { "Freed ${size(it)}" } ?: "Not approved"
+                        val result = send(null)
+                        note = result.freedBytes?.let { "Freed ${size(it)}" }
+                            ?: if (result.outcome == "busy") "Life was updating" else "Not approved"
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled

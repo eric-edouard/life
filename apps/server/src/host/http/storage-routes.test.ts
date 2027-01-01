@@ -16,6 +16,7 @@ import { withAdminLock } from "../acts/admin-by-his-word";
 import {
   approvalVolumeOf,
   withStorageRequest,
+  refusalOf,
   storageMountLineOf,
 } from "../acts/encrypt-by-his-word";
 import * as macLink from "../connector/mac-link";
@@ -175,6 +176,16 @@ test("a request belongs to one tap until timeout, even when a second tap arrives
     rmSync(dir, { recursive: true, force: true });
   }
 });
+test("an update in the way is said apart, and another tap's failure is no answer", () => {
+  const failure = { id: "tap", why: "busy" };
+  expect(refusalOf("tap", failure, "reported")).toEqual({ outcome: "busy" });
+  expect(refusalOf("next", failure, "reported")).toBeUndefined();
+  expect(refusalOf("tap", undefined, "refused")).toBeUndefined();
+  expect(
+    refusalOf("tap", { ...failure, why: "changed" }, "refused")
+  ).toEqual({ outcome: "refused" });
+});
+
 test("the selected peer must have an address on this computer", () => {
   expect(macLink.isHostAddress("127.0.0.1:1234")).toBe(true);
   expect(macLink.isHostAddress("192.0.2.1:1234", {})).toBe(false);

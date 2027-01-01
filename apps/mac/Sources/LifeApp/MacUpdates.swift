@@ -131,7 +131,7 @@ import SwiftUI
     }
 
     var storageBusy: Bool {
-        session.isActive || session.isAsking || session.refresh != nil || updater.sessionInProgress
+        session.blocksStorage(sparkleRuns: updater.sessionInProgress)
     }
 
     func check() {

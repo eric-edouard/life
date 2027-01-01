@@ -172,17 +172,21 @@ struct EncryptionSheet: View {
                 if swap == nil, PhoneServices.canUnlockComputer {
                     guard let link = life.pairedComputer else { throw MCPError.notPaired }
                     var reported = false
+                    var wasUpdating = false
                     let answer = try await life.macPassword.approve(
                         typed: typed, link: link, reason: "Encrypt Life’s files", keepTyped: false
                     ) { secret in
                         let result = try await life.changeEncryption(
                             password: secret, deleteOriginal: nil, for: target.target)
                         reported = result.outcome == "reported"
+                        wasUpdating = result.outcome == "busy"
                         if result.outcome == "wrongPassword" { return .refused }
                         return result.outcome == "accepted" ? .accepted : .notAsked
                     }
                     if !reported, answer != .sent(.accepted) {
-                        note = answer == .sent(.refused) ? "Wrong password" : "Not approved"
+                        note =
+                            wasUpdating
+                            ? "Life was updating" : answer == .sent(.refused) ? "Wrong password" : "Not approved"
                     }
                 } else {
                     let result = try await life.changeEncryption(
@@ -190,7 +194,7 @@ struct EncryptionSheet: View {
                     if let bytes = result.freedBytes {
                         note = "Freed \(sizeOf(bytes))"
                     } else if result.outcome != "accepted", result.outcome != "reported" {
-                        note = "Not approved"
+                        note = result.outcome == "busy" ? "Life was updating" : "Not approved"
                     }
                 }
             } catch { note = MCPError.of(error).reason }

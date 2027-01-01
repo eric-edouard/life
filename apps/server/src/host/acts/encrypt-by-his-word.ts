@@ -22,6 +22,15 @@ import {
 
 const refused = { outcome: "refused" as const };
 const accepted = { outcome: "accepted" as const };
+/** What the Mac's own refusal of a tap is to the app that asked: only an update in the way is said apart. */
+export const refusalOf = (
+  id: string,
+  failure: Failure | undefined,
+  otherwise: "refused" | "reported"
+) =>
+  failure?.id === id
+    ? { outcome: failure.why === "busy" ? ("busy" as const) : otherwise }
+    : undefined;
 const lifetime = 60_000;
 const tap = z
   .object({
@@ -151,9 +160,11 @@ export async function changeEncryption(
         return Promise.resolve(
           result?.id === id
             ? { ...accepted, freedBytes: result.freedBytes }
-            : controlRecord<Failure>("conversion-failed")?.id === id
-              ? refused
-              : undefined
+            : refusalOf(
+                id,
+                controlRecord<Failure>("conversion-failed"),
+                "refused"
+              )
         );
       }
     );
@@ -176,11 +187,12 @@ export async function changeEncryption(
       STORAGE_CONTROL_DIR,
       { id, approval, at: realTime() },
       async () => {
-        const failure = controlRecord<Failure>("conversion-failed");
-        if (failure?.id === id)
-          return failure.why === "busy"
-            ? refused
-            : { outcome: "reported" as const };
+        const failed = refusalOf(
+          id,
+          controlRecord<Failure>("conversion-failed"),
+          "reported"
+        );
+        if (failed) return failed;
         const uuid = approvalVolumeOf(id, controlRecord("conversion"));
         if (uuid !== undefined) {
           if (approval === "mac") return accepted;

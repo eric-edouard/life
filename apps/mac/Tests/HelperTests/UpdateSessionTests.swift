@@ -49,6 +49,29 @@ import Testing
         #expect(replies == [.dismiss])
     }
 
+    @Test("An offer nobody answered never blocks moving Life's files, an update under way does")
+    func storageWaitsOnlyForARunningUpdate() throws {
+        let root = try isolated()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let session = UpdateSession(root: root)
+        #expect(!session.blocksStorage(sparkleRuns: false))
+        #expect(session.blocksStorage(sparkleRuns: true))
+        let id = session.offer(target: "1.2.3", notes: nil, eligible: true) { _ in }
+        #expect(!session.blocksStorage(sparkleRuns: true))
+        // A resumed install goes on when Life quits.
+        session.canRefresh = false
+        #expect(session.blocksStorage(sparkleRuns: true))
+        session.canRefresh = true
+        for phase in ["downloading", "waiting", "installing"] {
+            session.status.phase = phase
+            #expect(session.blocksStorage(sparkleRuns: true))
+        }
+        session.status.phase = "available"
+        session.take(id)?(.dismiss)
+        session.beginRefresh()
+        #expect(session.blocksStorage(sparkleRuns: false))
+    }
+
     @Test func singleWinner() throws {
         let root = try isolated()
         defer { try? FileManager.default.removeItem(at: root) }

@@ -54,6 +54,12 @@ import Sparkle
     /// A question of the updater's is still open in Sparkle, which finds nothing newer until it is answered.
     var isAsking: Bool { answer != nil }
 
+    /// Whether Life may not move its files or relaunch now. An offer nobody answered is only offered again, unless its
+    /// install already began: that one goes on when Life quits.
+    func blocksStorage(sparkleRuns: Bool) -> Bool {
+        isActive || refresh != nil || (isAsking ? !canRefresh : sparkleRuns)
+    }
+
     /// An offer nobody answered for an hour may have been overtaken by a newer release.
     func isStale(now: Int64) -> Bool { isAsking && refresh == nil && now - offeredAt >= 3_600_000 }
 
