@@ -108,7 +108,7 @@ extension Setup {
             remembersWords = settings.screen?.remembersWords
             screenSource = settings.screen?.source
         }
-        screenUses = isScreenAlone || usesToAsk.isEmpty ? usesToFix : usesToAsk
+        screenUses = explicit != nil || usesToAsk.isEmpty ? usesToFix : usesToAsk
         // Fixing a permission can remove this use from usesToFix during Quit & Reopen.
         if let returned, localScreenUses.contains(returned), !screenUses.contains(returned) {
             screenUses = [returned]
