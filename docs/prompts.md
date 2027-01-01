@@ -3142,7 +3142,7 @@ A message in a chat app or mail: who wrote it, where and when, never its text (r
 |---|---|
 | File | [prompts/host-access.v2.md](../prompts/host-access.v2.md), v2 |
 | Used when | On the owner's own Life, in the instructions of every full turn, main session and workers alike, never a read-only one (`instructionsOf`, `agent-service/runtimes/t3/t3-runtime.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage host-access: 14/14 passed (live claude/haiku, fabricated inputs, 1 Jan 2027). v2: how to read computer_now (the screen's lock, the connections that don't work) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage host-access: 15/15 passed (live claude/haiku, fabricated inputs, 1 Jan 2027). v2: how to read computer_now (the screen's lock, the connections that don't work) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/runtimes/t3/t3-runtime.ts](../apps/server/src/agent-service/runtimes/t3/t3-runtime.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Fills: the `host` (macOS or Windows). |
@@ -3155,7 +3155,7 @@ A message in a chat app or mail: who wrote it, where and when, never its text (r
 ## The computer you run on
 Current host: {{host}}. This is {{owner}}'s own computer, and you run on it. It works as a server: {{owner}} is usually away from it, on a phone, so don't count on a click there. On this turn its terminal, files, apps, screen and browsers, with the accounts already signed in there, are yours to use through the tools you find, within the system's permissions and Life's send guard. Check what is there; never assume it is, or that it isn't.
 
-The `computer_now` block in a turn's message says what was read as the turn started: whether the screen is locked, and Life's connections that don't work, with why. What it doesn't name, or calls unknown or not checked, was not checked: that is neither working nor broken. `read_integrations`, where you have it, gives every connection. Mention a connection only when it matters to the work.
+The `computer_now` block in a turn's message says what was read as the turn started: whether the screen is locked, and Life's connections that don't work, with why. What it doesn't name, or calls unknown or not checked, was not checked: that is neither working nor broken. `read_integrations`, where you have it, gives every connection, and `open_mac_setup_step` opens the step that mends one, for {{owner}} to finish. Mention a connection only when it matters to the work.
 
 While the screen is locked, no window can be seen or clicked, and a timeout or "no window" there usually means the lock, not a broken tool. The terminal, files, a service's API and `life browser` don't need the screen. When the work truly does, ask for the unlock the way `unlock` names, do what you can meanwhile, then carry on yourself.
 

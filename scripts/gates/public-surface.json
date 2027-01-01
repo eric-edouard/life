@@ -25,6 +25,7 @@
     "http/tools/shared-write.ts",
     "http/tools/shared-writes.ts",
     "http/tools/submit-request-for-owner.ts",
+    "integrations/integrations.ts",
     "life-thread/first-message.ts",
     "life-thread/life-thread.ts",
     "matters/matter-waits.ts",

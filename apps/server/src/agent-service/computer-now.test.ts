@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from "bun:test";
 
+import { z } from "zod";
+
 import { forgetCached } from "../core/cached";
 import { insideDataTagOf } from "../core/data-tag";
 import type { Integration } from "../host/integrations/integrations";
@@ -9,6 +11,17 @@ import { readComputerNow } from "./computer-now";
 
 const KEY = "computer-now.connections";
 afterEach(() => forgetCached(KEY));
+
+const Said = z.object({
+  connectionsCheckedAt: z.string().optional(),
+  connectionsNotWorking: z.union([
+    z.string(),
+    z.array(z.looseObject({ name: z.string() })),
+  ]),
+  screen: z.string(),
+  unlock: z.string().optional(),
+});
+const never = () => Promise.withResolvers<never>().promise;
 
 const row = (
   name: string,
@@ -32,13 +45,15 @@ const read = async (
   readIntegrations: () => Promise<Integration[]> = () => Promise.resolve([]),
   unlocksFromPhone = true
 ) =>
-  JSON.parse(
-    insideDataTagOf(
-      (await readComputerNow({
-        isOwn: true,
-        platform: { readIsLocked: isLocked, unlocksFromPhone },
-        readIntegrations,
-      })) ?? "null"
+  Said.parse(
+    JSON.parse(
+      insideDataTagOf(
+        (await readComputerNow({
+          isOwn: true,
+          platform: { readIsLocked: isLocked, unlocksFromPhone },
+          readIntegrations,
+        })) ?? "null"
+      )
     )
   );
 
@@ -73,10 +88,7 @@ describe("computer_now", () => {
 
   it("never holds a turn on a read that hangs", async () => {
     const started = performance.now();
-    const said = await read(
-      () => new Promise(() => undefined),
-      () => new Promise(() => undefined)
-    );
+    const said = await read(never, never);
     expect(performance.now() - started).toBeLessThan(2500);
     expect(said).toMatchObject({
       connectionsNotWorking: "not checked yet",
@@ -97,7 +109,7 @@ describe("computer_now", () => {
       { name: "Chat", state: "broken", why: "Signed out." },
       { name: "Mail", state: "waiting_on_user", why: "Needs a sign-in." },
     ]);
-    expect(Date.parse(said.connectionsCheckedAt)).not.toBeNaN();
+    expect(Date.parse(said.connectionsCheckedAt ?? "")).not.toBeNaN();
   });
 
   it("says none when all work, and not checked when the read failed", async () => {

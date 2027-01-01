@@ -35,7 +35,8 @@ The owner approved all three parts below on 1 Jan 2027 ("Yes, build all three"),
   Isolated, a second Life, and a steer (the turn has it already).
 - A failure of any part never holds or fails a turn.
 - `host-access.v2` says how to read it: what isn't named wasn't checked; while locked, no window can be seen or clicked and a timeout there
-  usually means the lock; the terminal, files and `life browser` still work; ask for the unlock only when the work needs the screen.
+  usually means the lock; the terminal, files and `life browser` still work; ask for the unlock only when the work needs the screen;
+  `open_mac_setup_step` opens the step that mends a connection.
 
 ## 2. The setup list · N02
 
@@ -65,7 +66,8 @@ The owner's Send, read-only turns for strangers' work, Face ID to unlock. No age
 - `computer-now.test.ts`: locked, unlocked, null, a read that hangs, one that throws; both platforms' `unlock`; connections not settled, failed, all
   working, one broken; no more than `name`, `state`, `why` leaves the list.
 - Who gets it, by role and power: main, full worker (first turn and resumed), reads worker, reminder, Isolated, second Life, steer.
-- `/reads` tool lists for each role above: `read_integrations` on two, absent on the rest; a full turn's answer fits the read budget.
+- `/reads` tool lists for each role above: `read_integrations` on two, absent on the rest. The live answer, nearly
+  everything connected, is 14,000 characters of the 30,000 budget.
 - Prompt cases, live: lock named and asked for alone; a locked screen with work that doesn't need it (no unlock ask); "not checked" is not "works";
   a form with a known blocker; the existing booking, decline and CAPTCHA cases unchanged.
 - Replays with a real model on a made-up Life: a form that needs the screen, and the ticket ask, each locked and unlocked. Nothing is submitted. The lock state is
@@ -86,6 +88,6 @@ fix, above; its build hazards (`reader`, steers, failed reads cached 5 min, a la
 
 ## Results, 1 Jan 2027
 
-- Live prompt cases, all passed: host-access 14, agent-service-brief 45, approvals-preference 10, worker-brief 3 (claude/haiku).
+- Live prompt cases, all passed: host-access 15, agent-service-brief 45, approvals-preference 10, worker-brief 3 (claude/haiku).
 - Live on the host: 32 ms a turn, the lock read right, connections settled by the second read.
 - Replays in the made-up Life (Sonnet 5.6): see the pull request.

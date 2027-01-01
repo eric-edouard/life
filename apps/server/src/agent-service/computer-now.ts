@@ -5,7 +5,6 @@ import { isOwnLife } from "../core/platform";
 import { integrationsNow } from "../host/integrations/integrations";
 import type { Integration } from "../host/integrations/integrations";
 import { hostPlatform } from "../host/platform/host-platform";
-import type { HostPlatform } from "../host/platform/host-platform-contract";
 
 // What works on the owner's computer as a full turn starts (`AgentService.computerNow`): the screen and the connections that
 // don't work. Facts only; `prompts/host-access.vN.md` says how to read them.
@@ -28,7 +27,7 @@ const connectionsNow = (read: () => Promise<Integration[]>) =>
     retryNullAfter: 10_000,
   }).value;
 
-const screenNow = async (readIsLocked: HostPlatform["readIsLocked"]) => {
+const screenNow = async (readIsLocked: () => Promise<boolean | null>) => {
   const isLocked = await Promise.race([
     readIsLocked().catch(() => null),
     Bun.sleep(SCREEN_WAIT_MS).then(() => null),
@@ -43,7 +42,7 @@ export async function readComputerNow({
   readIntegrations = () => integrationsNow(),
 }: {
   isOwn?: boolean;
-  platform?: Pick<HostPlatform, "readIsLocked" | "unlocksFromPhone">;
+  platform?: Pick<typeof hostPlatform, "readIsLocked" | "unlocksFromPhone">;
   readIntegrations?: () => Promise<Integration[]>;
 } = {}): Promise<string | undefined> {
   if (!isOwn) {
