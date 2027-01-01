@@ -210,8 +210,9 @@ export async function launchTestBrowser(options?: {
   }
   const profileDir = await mkdtemp(join(tmpdir(), "life-test-browser-"));
   let gone = false;
+  let proc: ChildProcess | undefined;
   try {
-    const proc = spawn(
+    proc = spawn(
       executable,
       [
         "--headless=new",
@@ -238,11 +239,16 @@ export async function launchTestBrowser(options?: {
       gone = true;
     });
     const { listen, send } = pipeOf(proc, () => gone);
-    await send("Browser.getVersion", {});
+    await send("Browser.getVersion", {}, undefined, 30_000);
     const browser = new TestBrowser(proc, profileDir, send, listen);
     await send("Target.setDiscoverTargets", { discover: true });
     return browser;
   } catch (error: unknown) {
+    try {
+      proc?.kill();
+    } catch {
+      // Already exited.
+    }
     try {
       await rm(profileDir, { force: true, recursive: true });
     } catch {

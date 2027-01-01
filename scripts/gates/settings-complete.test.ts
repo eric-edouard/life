@@ -366,6 +366,8 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   pendantChanges: "last notified pendant state",
   pendantKind: "paired pendant device kind",
   pendantPeripheral: "paired Bluetooth peripheral id",
+  pendantPhoneStamp:
+    "device-bound stamp pairing a remembered pendant to this iPhone across backups",
   pendantSnapshot: "widget cache of pendant status",
   pendantState: "AppGroup cache of pendant pairing state for widgets",
   cachedThreadExchanges:
