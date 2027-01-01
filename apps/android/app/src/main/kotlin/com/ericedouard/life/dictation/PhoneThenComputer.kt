@@ -52,6 +52,8 @@ class PhoneThenComputer(
     private val phoneWaitMs: Long = 25_000L,
     /** How long it has to itself after he stops, or that tenth, before the computer is asked next to it. */
     private val phoneAloneMs: Long = 4_000L,
+    /** The same once the computer already hears him. */
+    private val phoneAloneWhileHeardMs: Long = 1_000L,
     /** The wait for a computer that answered nothing while he spoke, likely asleep: then his recording is saved. */
     private val silentComputerWaitMs: Long = 30_000L,
 ) {
@@ -74,13 +76,14 @@ class PhoneThenComputer(
             }
         }
         try {
-            words(pcm, answer)
+            val aloneMs = if (hasComputerAnswered) phoneAloneWhileHeardMs else maxOf(phoneAloneMs, (pcm?.size ?: 0) / 320L)
+            words(pcm, answer, aloneMs)
         } finally {
             coroutineContext.cancelChildren()
         }
     }
 
-    private suspend fun words(pcm: ByteArray?, computer: Deferred<Help.Computer>?): Dictation.Written {
+    private suspend fun words(pcm: ByteArray?, computer: Deferred<Help.Computer>?, aloneMs: Long): Dictation.Written {
         trace = DictationTrace(computer = if (computer == null) "not_paired" else "not_asked")
         val spoken = languages()
         var doubtful: PhoneHearing.Words? = null
@@ -109,7 +112,7 @@ class PhoneThenComputer(
         }
 
         spoken.firstOrNull()?.let { first ->
-            firstOf(pcm, computer) { hearIn(first) }?.let {
+            firstOf(computer.takeIf { pcm != null }, aloneMs) { hearIn(first) }?.let {
                 trace = if (it.isFromHost) trace.copy(computer = "heard") else trace.copy(phone = "sure")
                 return it
             }
@@ -163,14 +166,14 @@ class PhoneThenComputer(
 
     /** The phone's sure words, or good ones of the computer's once the phone has had its time alone; null for neither. */
     private suspend fun firstOf(
-        pcm: ByteArray?, computer: Deferred<Help.Computer>?, phone: suspend () -> Dictation.Written?,
+        computer: Deferred<Help.Computer>?, aloneMs: Long, phone: suspend () -> Dictation.Written?,
     ): Dictation.Written? {
-        if (pcm == null || computer == null) return phone()
+        if (computer == null) return phone()
         return coroutineScope {
             val first = Channel<Dictation.Written?>(Channel.UNLIMITED)
             launch { first.send(phone()) }
             launch {
-                delay(maxOf(phoneAloneMs, pcm.size / 320L))
+                delay(aloneMs)
                 computer.await().written?.takeUnless { it.isUnsure }?.let { first.send(it) }
             }
             first.receive().also { coroutineContext.cancelChildren() }

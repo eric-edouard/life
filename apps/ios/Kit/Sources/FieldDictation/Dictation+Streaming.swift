@@ -57,7 +57,8 @@ extension Dictation {
                 } catch { continue /* the next one may read */ }
                 let asked = ContinuousClock.now
                 let heard = await listenAhead(pcm)
-                took = .now - asked
+                // A computer that was asleep is asked again as soon as it may be awake.
+                took = heard == nil ? .zero : .now - asked
                 guard let self, self.run == current, self.phase == .listening else { return }
                 guard let heard, !heard.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
                 if heard.isFromHost {

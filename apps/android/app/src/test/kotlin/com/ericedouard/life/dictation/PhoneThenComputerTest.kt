@@ -74,6 +74,9 @@ class PhoneThenComputerTest {
         )
         assertEquals(said, withTimeout(5_000L) { slow({ awaitCancellation() }).words(pcm) { asked++; said } })
         assertEquals(1, asked)
+        // Already hearing him, it is asked sooner.
+        val heard = PhoneThenComputer(languages = { listOf("fr-FR") }, hear = { _, _ -> awaitCancellation() }, fetchModel = {})
+        assertEquals(said, withTimeout(3_000L) { heard.words(pcm, hasComputerAnswered = true) { said } })
         // The phone ends with nothing while the computer is at it: the same answer, never a second call.
         val late = slow({ delay(60L); PhoneHearing.Failed })
         assertEquals(said, withTimeout(5_000L) { late.words(pcm) { asked++; delay(200L); said } })

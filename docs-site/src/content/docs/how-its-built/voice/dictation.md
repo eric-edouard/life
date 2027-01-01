@@ -43,7 +43,7 @@ Segments sent to the cloud include up to 100 spelling hints, such as names from 
 Android uses the same order with different thresholds:
 
 - Android's on-device recognizer runs first. Its text is used if every segment has confidence 0.8 or higher.
-- Otherwise the paired host transcribes the recording. It is also asked when the phone takes longer than 4 seconds or a tenth of the recording, and the first good text is used. Android allows 120 seconds for its own recognizer and the host combined, and waits 30 seconds for a host that answered no preview. If no host is paired or it does not respond, any text Android recognized is inserted and marked as uncertain.
+- Otherwise the paired host transcribes the recording. It is also asked when the phone takes longer than 4 seconds or a tenth of the recording, or 1 second if it answered a preview, and the first good text is used. Android allows 120 seconds for its own recognizer and the host combined, and waits 30 seconds for a host that answered no preview. If no host is paired or it does not respond, any text Android recognized is inserted and marked as uncertain.
 - While the owner speaks, a paired phone sends the recording to the host about every second regardless of confidence, and shows its words in the field as on the iPhone.
 
 On both platforms a recording stops after 10 minutes. Unfinished audio stays on the phone for up to 7 days (on disk and in memory) for retry in both message fields and ordinary text fields, surviving app restarts and re-pairing.
