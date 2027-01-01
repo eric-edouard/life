@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
+  isStuck,
   originalMatches,
   storageFailureOf,
   progressOf,
@@ -90,4 +91,15 @@ test("approval precedes encryption and temporary reasons disappear", () => {
     reason: "approval",
     failed: true,
   });
+});
+
+test("a failed try whose volume couldn't be removed waits for a restart, not for an approval", () => {
+  const failure = { id: "tap", why: "approval", at: 1_000_000 };
+  const later = 1_031_000;
+  expect(isStuck({ id: "tap", step: 0 }, failure, later)).toBe(true);
+  // Still being removed, another tap, past making, or nothing failed.
+  expect(isStuck({ id: "tap", step: 0 }, failure, 1_010_000)).toBe(false);
+  expect(isStuck({ id: "next", step: 0 }, failure, later)).toBe(false);
+  expect(isStuck({ id: "tap", step: 1 }, failure, later)).toBe(false);
+  expect(isStuck({ id: "tap", step: 0 }, undefined, later)).toBe(false);
 });

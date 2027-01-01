@@ -600,14 +600,23 @@ export function isHostAddress(
   remote: string,
   interfaces = networkInterfaces()
 ) {
-  const match = /^(?:\[([a-fA-F0-9:]+)(?:%[\w.-]+)?\]|([0-9.]+)):[0-9]+$/u.exec(
-    remote
-  );
-  const ip = match?.[1] ?? match?.[2];
+  const match =
+    /^(?:\[([a-fA-F0-9:]+)(?:%([\w.-]+))?\]|([0-9.]+)):[0-9]+$/u.exec(remote);
+  const ip = match?.[1] ?? match?.[3];
+  const zone = match?.[2];
+  // Two networks can each have the same link-local address, so it counts only on the interface it names.
   return (
     ip !== undefined &&
-    Object.values(interfaces).some(
-      (rows) => rows?.some((row) => row.address === ip) === true
+    Object.entries(interfaces).some(
+      ([name, rows]) =>
+        rows?.some(
+          (row) =>
+            row.address === ip &&
+            (row.family !== "IPv6" ||
+              (zone === undefined
+                ? row.scopeid === 0
+                : zone === name || zone === String(row.scopeid)))
+        ) === true
     )
   );
 }

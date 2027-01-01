@@ -192,6 +192,10 @@ test("the selected peer must have an address on this computer", () => {
     ],
   };
   expect(macLink.isHostAddress("[fe80::1%en0]:12345", interfaces)).toBe(true);
+  expect(macLink.isHostAddress("[fe80::1%1]:12345", interfaces)).toBe(true);
+  expect(macLink.isHostAddress("[fe80::1%en1]:12345", interfaces)).toBe(false);
+  expect(macLink.isHostAddress("[fe80::1%2]:12345", interfaces)).toBe(false);
+  expect(macLink.isHostAddress("[fe80::1]:12345", interfaces)).toBe(false);
   expect(macLink.isHostAddress("[fe80::2%en0]:12345", interfaces)).toBe(false);
   expect(macLink.isHostAddress("relay")).toBe(false);
 });

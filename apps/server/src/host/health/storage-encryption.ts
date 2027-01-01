@@ -20,6 +20,7 @@ export const controlRecord = <T>(name: string) =>
 export interface Failure {
   id: string;
   why: string;
+  at?: number;
   requiredBytes?: number;
 }
 interface Original {
@@ -63,6 +64,21 @@ export function originalMatches(
     return false;
   }
 }
+interface Journal {
+  id?: string;
+  step: number;
+}
+/** It failed, and the Mac couldn't remove the volume it had made: only Life's next launch does. */
+export const isStuck = (
+  journal: Journal,
+  failure: Failure | undefined,
+  now: number
+) =>
+  journal.step === 0 &&
+  failure !== undefined &&
+  failure.id === journal.id &&
+  now - (failure.at ?? 0) > 30_000;
+
 export function progressOf(step: number) {
   return step === 0 ? ("waiting" as const) : ("encrypting" as const);
 }
@@ -86,8 +102,17 @@ export function readEncryption() {
     return readStorageEncryptionStatus(readStorageEncryptionEligibility());
   const mac = true;
   const failure = controlRecord<Failure>("conversion-failed");
-  const journal = controlRecord<{ step: number }>("conversion");
-  if (journal) return { mac, state: progressOf(journal.step) };
+  const journal = controlRecord<Journal>("conversion");
+  if (journal)
+    return isStuck(journal, failure, realTime())
+      ? {
+          mac,
+          state: "off" as const,
+          canEncrypt: false,
+          reason: "pending_restart",
+          failed: true,
+        }
+      : { mac, state: progressOf(journal.step) };
   const volume = controlRecord<{ uuid: string }>("volume");
   if (volume) {
     const original = controlRecord<Original>("original");
