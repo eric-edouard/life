@@ -193,7 +193,7 @@ class PairOfferTest {
     /** The voice server's token is tried before it is kept, so a refused one never replaces a working pairing. */
     @Test fun aVoiceTokenIsCheckedFirst() = runBlocking {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        val statuses = listOf(200, 401, 503).iterator()
+        val statuses = listOf(200, 401, 500).iterator()
         val asked = mutableListOf<String>()
         server.createContext("/") { exchange ->
             asked += "${exchange.requestMethod} ${exchange.requestURI} ${exchange.requestHeaders.getFirst("Authorization")}"
@@ -203,11 +203,47 @@ class PairOfferTest {
         server.start()
         try {
             val voice = Pairing("http://127.0.0.1:${server.address.port}/voice", "home-token-1234567")
-            suspend fun reason() = runCatching { voice.check(signedVoice("home-token-1234567")) }.exceptionOrNull()?.message
+            suspend fun reason() = runCatching { voice.check(signedVoice("home-token-1234567"), pause = {}) }.exceptionOrNull()?.message
             assertNull(reason())
             assertEquals("The server did not accept this link’s token. Make a new one on your computer.", reason())
-            assertEquals("The server answered 503.", reason())
+            assertEquals("The server answered 500.", reason())
             assertEquals("GET /voice/switches Bearer home-token-1234567", asked.first())
+            assertEquals(3, asked.size)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test fun voiceCheckRecoversFromTransientBadGatewayAndExhaustsGracefully() = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        var replies = mutableListOf(502, 200)
+        var calls = 0
+        server.createContext("/") { exchange ->
+            calls++
+            val status = if (replies.isNotEmpty()) replies.removeAt(0) else 502
+            exchange.sendResponseHeaders(status, -1)
+            exchange.close()
+        }
+        server.start()
+        try {
+            val voice = Pairing("http://127.0.0.1:${server.address.port}/voice", "home-token-1234567")
+            val pauses = mutableListOf<Long>()
+            voice.check(signedVoice("home-token-1234567")) { pauses += it }
+            assertEquals(2, calls)
+            assertEquals(listOf(1000L), pauses)
+
+            calls = 0
+            pauses.clear()
+            replies = MutableList(3) { 503 }
+            val error = runCatching { voice.check(signedVoice("home-token-1234567")) { pauses += it } }.exceptionOrNull()
+            assertEquals("Your computer’s voice service isn’t ready yet. Try again in a moment.", error?.message)
+            assertEquals(2, calls)
+            assertEquals(1, pauses.size)
+            val cancelled = runCatching {
+                voice.check(signedVoice("home-token-1234567")) { throw kotlinx.coroutines.CancellationException() }
+            }.exceptionOrNull()
+            assertTrue(cancelled is kotlinx.coroutines.CancellationException)
+            assertEquals(3, calls)
         } finally {
             server.stop(0)
         }

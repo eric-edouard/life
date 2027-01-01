@@ -13,6 +13,14 @@ public struct SetupProgress: Hashable, Sendable {
     /// "1 step left".
     public var words: String { left.count == 1 ? "1 step left" : "\(left.count) steps left" }
 
+    /// Setup checklist count, distinct from this phone's own setup row.
+    public var checklistWords: String { "\(words) on this list" }
+
+    /// Scoped phone-only setup count, distinct from the setup checklist.
+    public static func phoneWords(left: Int) -> String {
+        left == 1 ? "1 step left on this iPhone" : "\(left) steps left on this iPhone"
+    }
+
     /// "Next: your iPhone unlocks your computer from anywhere."
     public var nextWords: String? {
         next.map { step in

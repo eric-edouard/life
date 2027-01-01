@@ -139,7 +139,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The one Life on this Mac starts.
     private func run(_ origin: LaunchOrigin, reopens: Bool) {
         isRunning = true
-        syncActivationPolicy(showsNativeWindow: false)
+        let isReturning = UserDefaults.standard.bool(forKey: Setup.returningFromSettings)
+        syncActivationPolicy(
+            showsNativeWindow: Self.showsNativeWindowAtLaunch(
+                origin: origin, role: role, hasLinks: !links.isEmpty,
+                isReturningFromSettings: isReturning, needsSetup: needsSetup))
         NSApp.disableRelaunchOnLogin()
         StorageState.shared.isOpen = true
         SetupWindow.openAfterSetup = { [weak self] in await self?.openOrFocusApp() == true }
@@ -258,7 +262,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !isReturning { UserDefaults.standard.removeObject(forKey: Setup.keptScreenUse) }
         if origin == .person && links.isEmpty {
             if isReturning {
-                SetupWindow.show(supervisor: supervisor)
+                showSetup()
             } else {
                 showLife()
             }
@@ -267,6 +271,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             await healing?.value
             await supervisor.start()
         }
+    }
+
+    internal static func showsNativeWindowAtLaunch(
+        origin: LaunchOrigin,
+        role: MacRole,
+        hasLinks: Bool,
+        isReturningFromSettings: Bool,
+        needsSetup: Bool
+    ) -> Bool {
+        guard origin == .person, !hasLinks else { return false }
+        return role == .host && (isReturningFromSettings || needsSetup)
     }
 
     private func syncActivationPolicy(showsNativeWindow: Bool) {
@@ -510,6 +525,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard role == .host else { showNativeWindow(); continue }
             let row = URLComponents(url: url, resolvingAgainstBaseURL: false)?
                 .queryItems?.first { $0.name == "row" }?.value
+            syncActivationPolicy(showsNativeWindow: true)
             SetupWindow.show(supervisor: supervisor, step: url.host, permissionRow: row)
         }
     }

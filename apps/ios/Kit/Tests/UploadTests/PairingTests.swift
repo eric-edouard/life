@@ -19,12 +19,16 @@ import MacLink
 
 /// Answers the pairing's one read with the status the test set for its host.
 private final class Verdict: URLProtocol {
-    nonisolated(unsafe) static var status: [String: Int] = [:]  // set by each test before its request is made
+    static let statuses = Mutex<[String: [Int]]>([:])
     override static func canInit(with request: URLRequest) -> Bool { true }
     override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func stopLoading() {}
     override func startLoading() {
-        guard let url = request.url, let status = Self.status[url.host() ?? ""],
+        guard let url = request.url,
+            let status = Self.statuses.withLock({ replies -> Int? in
+                guard let host = url.host(), replies[host]?.isEmpty == false else { return nil }
+                return replies[host]?.removeFirst()
+            }),
             let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)
         else { client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost)) ?? (); return }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
@@ -43,21 +47,41 @@ private final class Verdict: URLProtocol {
     func life(_ host: String) -> LifeSession {
         LifeSession(store: VoiceTestStore(host: host), oauth: LifeOAuth(session: session))
     }
-    Verdict.status = ["refuses.example": 401, "accepts.example": 200]
+    Verdict.statuses.withLock {
+        $0 = [
+            "refuses.example": [401], "accepts.example": [502, 200], "down.example": [503, 503, 200],
+            "cancel.example": [504, 200],
+        ]
+    }
+    let pauses = Mutex(0)
     let kept = Mutex("old-token-0123456789")
-    for host in ["refuses.example", "gone.example"] {
+    for host in ["refuses.example", "gone.example", "down.example", "cancel.example"] {
         do {
-            try await candidate(host).pair(life: life(host), session: session) { pairing in
+            try await candidate(host).pair(
+                life: life(host), session: session,
+                sleep: { _ in
+                    if host == "cancel.example" { throw CancellationError() }
+                    pauses.withLock { $0 += 1 }
+                }
+            ) { pairing in
                 kept.withLock { $0 = pairing.server.host() ?? "" }; return true
             }
             Issue.record("\(host) was kept")
         } catch {}
         #expect(kept.withLock { $0 } == "old-token-0123456789", "\(host)")
     }
-    try await candidate("accepts.example").pair(life: life("accepts.example"), session: session) { pairing in
+    try await candidate("accepts.example").pair(
+        life: life("accepts.example"), session: session,
+        sleep: { _ in
+            pauses.withLock { $0 += 1 }
+        }
+    ) { pairing in
         kept.withLock { $0 = pairing.server.host() ?? "" }; return true
     }
     #expect(kept.withLock { $0 } == "accepts.example")
+    #expect(pauses.withLock { $0 } == 2)
+    #expect(Verdict.statuses.withLock { $0["down.example"] } == [200])
+    #expect(Verdict.statuses.withLock { $0["cancel.example"] } == [200])
 }
 
 private struct VoiceTestStore: TokenStore {

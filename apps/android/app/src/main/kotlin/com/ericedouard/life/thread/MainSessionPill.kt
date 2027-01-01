@@ -78,6 +78,7 @@ import com.ericedouard.life.R
 import com.ericedouard.life.pluginchat.PluginChatAppearance
 import com.ericedouard.life.settings.AGENT_DISC
 import com.ericedouard.life.settings.Setting
+import com.ericedouard.life.settings.ListedSetupStep
 import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.settings.WorkRing
 import com.ericedouard.life.settings.agents.AgentWork
@@ -150,14 +151,7 @@ data class MainSessionPillPresentation(
             val resolvedDriver = status?.provider ?: overviewAccount?.driver
             val resolvedProviderName = (status?.providerName ?: overviewAccount?.label)?.trim()?.ifEmpty { null }
 
-            val rawModel = status?.model?.trim()?.ifEmpty { null }
-            val fallbackModel = overview?.effective
-                ?.takeIf { it.isNotEmpty() && it != "Off" }
-                ?.let { eff ->
-                    val parts = eff.split(" · ")
-                    if (parts.size > 1) parts[1] else eff
-                }
-            val chosenModel = rawModel ?: fallbackModel
+            val chosenModel = modelName(status, settings)
             val modelTitle = chosenModel ?: if (isOutOfReach) "Offline" else "Model unavailable"
             val effort = status?.effort?.trim()?.ifEmpty { null }
 
@@ -200,6 +194,35 @@ data class MainSessionPillPresentation(
                 pendingSwitchText = pendingSwitchText,
                 hasKnownModel = chosenModel != null,
             )
+        }
+
+        private fun modelName(status: MainSessionStatus?, settings: SettingsView?): String? {
+            status?.model?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+            val user = settings?.aiOverview?.askLife ?: return null
+            if (user.hasNoAccount == true) return null
+            val parts = user.effective.split(" · ")
+            val name = (parts.getOrNull(1) ?: parts.first()).trim()
+            return when (name) {
+                "", "Off", "No account", "Not set", "Not set up" -> null
+                else -> name
+            }
+        }
+
+        fun canStartFirstConversation(
+            status: MainSessionStatus?,
+            settings: SettingsView?,
+            isOutOfReach: Boolean = false,
+        ): Boolean {
+            if (isOutOfReach || settings == null || modelName(status, settings) == null) return false
+            for (step in settings.setupSteps.orEmpty()) {
+                if (step.id != "ai" && step.id != "agents") continue
+                if (step.state != ListedSetupStep.State.Done && step.state != ListedSetupStep.State.Working) return false
+            }
+            val overview = settings.aiOverview
+            if (overview != null && (overview.askLife.hasNoAccount == true || overview.memory.configuredProvider == null)) {
+                return false
+            }
+            return true
         }
 
         /** Formats token counts concisely (`850`, `4.2k`, `48k`, `1.2M`). */

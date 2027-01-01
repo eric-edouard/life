@@ -680,6 +680,7 @@ extension Setup {
             host.defaults.string(forKey: Self.returningPermissionRow) == PermissionID.fullDiskAccess.rawValue
         {
             completePermissions()
+            host.activate()
             return nil
         }
         return unlockedToOpen

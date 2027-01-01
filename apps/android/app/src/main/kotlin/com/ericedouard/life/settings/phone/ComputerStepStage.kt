@@ -89,7 +89,7 @@ data class ComputerStepStage(
                 else -> FinishStage.State.Unknown
             }
             val again = if (isRepair || step?.status == MacStep.Status.Broken) {
-                ComputerStepWords.again(step, view?.aiOverview?.memory?.provider)
+                ComputerStepWords.again(step, view?.aiOverview?.memory?.configuredProvider)
             } else null
             val name = again?.title ?: step?.label ?: "This step"
             val title = when (state) {

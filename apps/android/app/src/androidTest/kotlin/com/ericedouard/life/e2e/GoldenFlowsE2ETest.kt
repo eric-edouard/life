@@ -128,7 +128,7 @@ class GoldenFlowsE2ETest {
         see("Scan the code")
 
         withSetup("power" to "needed", "backup" to "needed").use { life ->
-            launch(life = life, setup = SetupRecord(isBegun = true, isOpen = true), cursor = SetupWalkCursor(laterPages = listOf(SetupPage.Health.id, SetupPage.Notifications.id)))
+            launch(life = life, setup = SetupRecord(isBegun = true, isOpen = true), cursor = SetupWalkCursor(laterPages = listOf(SetupPage.Health.id)))
             see("Let’s switch on your day")
             see("Continue")
             waitUntil("settings and integrations loaded") {
@@ -137,12 +137,18 @@ class GoldenFlowsE2ETest {
             }
 
             tap("Continue")
+            tap("Allow notifications")
+            click(By.res(java.util.regex.Pattern.compile(".*:id/permission_deny_button")), "Deny notifications")
+            see("No alerts for now")
+            assertFalse(device.hasObject(By.text("Allow notifications")))
+            tap("Go on")
             see("Allow location")
 
             tap("Not now")
             see("Do you wear a pendant?")
 
             val persisted = Store.of(context).setup.cursor
+            assertTrue("declined alerts stay off for this walk", SetupPage.Notifications.id in persisted.laterPages)
             assertTrue("deferred location should be recorded", SetupPage.Place.id in persisted.laterPages)
             assertEquals("walk cursor should advance to pendant", SetupPage.Pendant.id, persisted.page)
 

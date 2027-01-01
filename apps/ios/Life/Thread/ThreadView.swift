@@ -487,6 +487,8 @@ struct ThreadView: View, Equatable {
                 PageLoadNotice.unreachable { Task { await life.refreshItems() } }
             default: EmptyView()
             }
+        } else if life.isOutOfReach || settings.value == nil {
+            Glyph(.life, size: Metrics.tapTarget).foregroundStyle(Palette.muted)
         } else if asksInterview(isThreadEmpty: true) {
             interview
         } else if !isFirstConversationAvailable {
@@ -512,8 +514,8 @@ struct ThreadView: View, Equatable {
     }
 
     private var isFirstConversationAvailable: Bool {
-        guard let state = settings.value?.setupStep(at: "agents")?.state else { return true }
-        return state == .done || state == .working
+        MainSessionPillPresentation.canStartFirstConversation(
+            status: thread.mainSession, settings: settings.value, isOutOfReach: life.isOutOfReach)
     }
 
     private func asksInterview(isThreadEmpty: Bool) -> Bool {

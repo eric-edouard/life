@@ -162,7 +162,7 @@ private fun SetupCard(app: App, setup: SetupProgress) {
     Card {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             SetupRing(setup)
-            CardWords("Finish your setup", "${setup.words}. ${setup.nextWords}", Modifier.weight(1f))
+            CardWords("Finish your setup", listOfNotNull("${setup.checklistWords}.", setup.nextWords).joinToString(" "), Modifier.weight(1f))
             PutAway(app, SettingsReminders.SETUP, "Finish your setup", "Computer setup")
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -380,7 +380,7 @@ private fun NeedsRows(app: App, facts: SettingsFacts, needs: SettingsNeeds) {
     }
     needs.setup?.let { setup ->
         val next = setup.next ?: return@let
-        NeedsRow(app, next.id, "Finish your setup", "${setup.words}. ${setup.nextWords}", if (setup.done == 0) "Start" else "Continue", next.landing ?: return@let)
+        NeedsRow(app, next.id, "Finish your setup", listOfNotNull("${setup.checklistWords}.", setup.nextWords).joinToString(" "), if (setup.done == 0) "Start" else "Continue", next.landing ?: return@let)
     }
 }
 

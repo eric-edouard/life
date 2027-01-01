@@ -282,7 +282,8 @@ private struct HeyLifeStages: View {
     }
 
     private var signedOut: (title: String, lead: String) {
-        ("Life hears you, but can’t answer", "\(onboarding.memoryAI) signed you out.")
+        let lead = onboarding.memoryAI.map { "\($0) signed you out." } ?? "Check your AI account in Settings."
+        return ("Life hears you, but can’t answer", lead)
     }
 
     private var teach: String { (flow.voice?.samples ?? 0) > 0 ? "Add another sample" : "Teach Life your voice" }

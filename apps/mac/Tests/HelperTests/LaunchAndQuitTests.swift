@@ -85,6 +85,28 @@ internal struct LaunchAndQuitTests {
         #expect(origin(event(kAEOpenDocuments)) == .link)
     }
 
+    @Test("launch-native-window-policy: returning from Settings keeps Life regular so Quit & Reopen stays in front")
+    internal func nativeWindowAtLaunchPolicy() {
+        #expect(
+            AppDelegate.showsNativeWindowAtLaunch(
+                origin: .person, role: .host, hasLinks: false, isReturningFromSettings: true, needsSetup: false))
+        #expect(
+            AppDelegate.showsNativeWindowAtLaunch(
+                origin: .person, role: .host, hasLinks: false, isReturningFromSettings: false, needsSetup: true))
+        #expect(
+            !AppDelegate.showsNativeWindowAtLaunch(
+                origin: .person, role: .host, hasLinks: false, isReturningFromSettings: false, needsSetup: false))
+        #expect(
+            !AppDelegate.showsNativeWindowAtLaunch(
+                origin: .machine, role: .host, hasLinks: false, isReturningFromSettings: true, needsSetup: true))
+        #expect(
+            !AppDelegate.showsNativeWindowAtLaunch(
+                origin: .person, role: .host, hasLinks: true, isReturningFromSettings: true, needsSetup: true))
+        #expect(
+            !AppDelegate.showsNativeWindowAtLaunch(
+                origin: .person, role: .helper, hasLinks: false, isReturningFromSettings: true, needsSetup: true))
+    }
+
     @Test("launch-update-mark: an update's mark is read once")
     internal func theMarkIsReadOnce() throws {
         let suite = "test.launch.\(UUID().uuidString)"

@@ -237,6 +237,9 @@ data class SetupProgress(val done: Int, val left: List<ListedSetupStep>) {
 
     val words get() = if (left.size == 1) "1 step left" else "${left.size} steps left"
 
+    /** Setup checklist count, distinct from this phone's own setup row. */
+    val checklistWords get() = "$words on this list"
+
     /** "Next: your memory survives." */
     val nextWords: String?
         get() = next?.let {
@@ -249,6 +252,9 @@ data class SetupProgress(val done: Int, val left: List<ListedSetupStep>) {
         }
 
     companion object {
+        /** Scoped phone-only setup count, distinct from the setup checklist. */
+        fun phoneWords(left: Int): String = if (left == 1) "1 step left on this phone" else "$left steps left on this phone"
+
         /** Null until the computer has said its list. What is unknown, skipped or Life's own work counts nowhere, nor does a
          * step this app can't open; one that stopped is in `alerts`. `phone`: whether the steps only this phone can tell of are done. */
         fun of(view: SettingsView?, phone: Map<String, Boolean>, alerts: List<SettingsAlert>): SetupProgress? {

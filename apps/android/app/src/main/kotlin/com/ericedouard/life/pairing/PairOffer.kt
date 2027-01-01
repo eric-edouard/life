@@ -18,6 +18,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import okhttp3.OkHttpClient
@@ -205,9 +206,20 @@ suspend fun Pairing.ask(http: OkHttpClient): Int {
     return runInterruptible(Dispatchers.IO) { http.newCall(request).execute().use { it.code } }
 }
 
-/** One authed read of the voice server, before its token is kept. */
-suspend fun Pairing.check(http: OkHttpClient) {
-    val code = ask(http)
+private val voiceGatewayCodes = setOf(502, 503, 504, 530)
+
+/** The computer may still be starting voice after accepting the phone. Repeat only the switches read. */
+suspend fun Pairing.check(http: OkHttpClient, pause: suspend (Long) -> Unit = ::delay) {
+    val first = try {
+        ask(http)
+    } catch (_: java.net.SocketTimeoutException) {
+        null
+    }
+    val code = if (first == null || first in voiceGatewayCodes) {
+        pause(1000L)
+        ask(http)
+    } else first
     if (code == 401) throw PairingFailed("The server did not accept this link’s token. Make a new one on your computer.")
+    if (code in voiceGatewayCodes) throw PairingFailed("Your computer’s voice service isn’t ready yet. Try again in a moment.")
     if (code != 200) throw PairingFailed("The server answered $code.")
 }

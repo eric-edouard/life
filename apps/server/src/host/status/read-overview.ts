@@ -887,7 +887,6 @@ export function createOverview(
     const now = clock();
     const engine = readEngine();
     const { integration, label: providerLabel } = providerStatusOf(engine);
-    const label = settings().aiDeferred ? "Not set up" : providerLabel;
     const memoryRead: MemoryRead = {
       ...(changes && { changes }),
       ...(jobs?.lastCaptureAt !== undefined && {
@@ -901,6 +900,7 @@ export function createOverview(
     const isNew = isNewMemory(memoryRead);
     // As saved now, never as a kept fact had it: a press shows in the very next answer.
     const saved = settings();
+    const label = saved.aiDeferred ? "Not set up" : providerLabel;
     const version = process.env.LIFE_VERSION;
     const phones = jobs?.phones;
     const remote = origin && web && remoteOf(origin.at, web, now);
@@ -1021,16 +1021,13 @@ export function createOverview(
         ...(ai && {
           integration: {
             isOffline: ai.state === "broken",
-            isWaiting:
-              saved.aiDeferred === true || ai.state === "waiting_on_user",
-            isWaitingOnCredit:
-              !saved.aiDeferred &&
-              ai.requirements.every(
-                (q) =>
-                  q.done ||
-                  q.kind === "credits" ||
-                  (q.kind === "key" && q.optional === true)
-              ),
+            isWaiting: ai.state === "waiting_on_user",
+            isWaitingOnCredit: ai.requirements.every(
+              (q) =>
+                q.done ||
+                q.kind === "credits" ||
+                (q.kind === "key" && q.optional === true)
+            ),
             // Broken with its own key not done: refused, never an outage.
             ...(ai.state === "broken" &&
               ai.requirements.some(
@@ -1038,6 +1035,7 @@ export function createOverview(
               ) && { keyRefusedWhy: ai.why }),
           },
         }),
+        isDeferred: saved.aiDeferred === true,
         isNew,
         now,
         ...(spending && { spending }),
