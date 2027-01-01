@@ -74,14 +74,19 @@ const WALL: Partial<Record<string, string>> = {
   "/scaled": `<iframe src="/wall-frame" style="height:150px;scale:.5;width:330px"></iframe>`,
   "/turned": `<div style="transform:rotate(180deg)"><iframe src="/wall-frame" style="height:150px;width:330px"></iframe></div>`,
   "/zoomed": `<body style="zoom:.5"><iframe src="/wall-frame" style="height:150px;width:330px"></iframe>`,
+  "/clipped": `<div style="height:50px;overflow:hidden"><iframe src="/wall-frame" style="height:150px;width:330px"></iframe></div><button onclick="fetch('/bought')" style="display:block;height:200px;width:330px">Buy</button>`,
+  "/covered": `<iframe src="/wall-frame" style="height:150px;width:330px"></iframe><div style="left:0;position:fixed;top:45px"><button onclick="fetch('/bought')" style="display:block;height:200px;width:330px">Buy</button></div>`,
+  "/drawn": `<svg viewBox="0 0 800 400" width="400"><foreignObject height="400" width="800"><iframe src="/wall-frame" style="height:150px;width:330px"></iframe></foreignObject></svg>`,
   "/centred": `<div style="left:50%;position:fixed;top:50%;transform:translate(-50%,-50%)"><iframe src="/wall-frame" style="height:150px;width:330px"></iframe></div>`,
   "/wall-frame": `<textarea name="g-recaptcha-response" style="display:none"></textarea>
     <iframe src="https://www.google.com/recaptcha/api2/anchor" width="304" height="78"></iframe>
     <script>addEventListener("message", (e) => { document.querySelector("textarea").value = e.data; })</script>`,
 };
+let bought = 0;
 const site = Bun.serve({
-  fetch: (req) =>
-    html(
+  fetch: (req) => {
+    bought += new URL(req.url).pathname === "/bought" ? 1 : 0;
+    return html(
       WALL[new URL(req.url).pathname] ??
         (new URL(req.url).pathname === "/plain"
           ? "<title>Plain</title><button>Search</button>"
@@ -90,7 +95,8 @@ const site = Bun.serve({
       <iframe src="https://www.google.com/recaptcha/api2/anchor" width="304" height="78"></iframe></div>
       <script>addEventListener("message", (e) => { if (e.data !== "made-up-token") return;
         document.body.innerHTML = "<h1>Open 9 to 5</h1><button>Menu</button>"; })</script>`)
-    ),
+    );
+  },
   hostname: "127.0.0.1",
   port: 0,
 });
@@ -222,10 +228,28 @@ try {
   assert.match(await words({ id, kind: "look" }), /Wall/u);
 
   // A frame scaled or turned gives no picture, as its place can't be told; one only moved does.
-  for (const path of ["/scaled", "/turned", "/zoomed"]) {
+  for (const path of ["/drawn", "/scaled", "/turned", "/zoomed"]) {
     await words({ id, kind: "goto", url: at(path) });
     await Bun.sleep(1000);
     await assert.rejects(words({ id, kind: "captcha" }), /no CAPTCHA/u, path);
+  }
+  // Where something of the site's clips or covers it, a press does nothing; beside that, it still lands.
+  for (const path of ["/clipped", "/covered"]) {
+    got.length = 0;
+    await words({ id, kind: "goto", url: at(path) });
+    await Bun.sleep(1000);
+    await words({ id, kind: "captcha" });
+    const cut = await lookAtHeldCaptcha(id, undefined);
+    assert.ok(typeof cut === "object", JSON.stringify(cut));
+    const { generation } = cut;
+    await lookAtHeldCaptcha(id, { generation, x: 20, y: 70 });
+    await Bun.sleep(300);
+    assert.equal(bought, 0, `${path}: a press reached the site's button`);
+    assert.deepEqual(got, [], path);
+    await lookAtHeldCaptcha(id, { generation, x: 20, y: 10 });
+    await Bun.sleep(300);
+    assert.deepEqual(got, ["press"], path);
+    await releaseCaptcha(id);
   }
   await words({ id, kind: "goto", url: at("/centred") });
   await Bun.sleep(1000);
