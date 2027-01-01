@@ -556,6 +556,7 @@ describe("phone bridge reconnect: a code WhatsApp took and never linked", () => 
   };
   afterEach(async (): Promise<void> => {
     Object.assign(LINKING, look);
+    givesUp.code = "LOGIN_TIMEOUT";
     await rm(LOG, { force: true });
   });
 
@@ -589,24 +590,37 @@ describe("phone bridge reconnect: a code WhatsApp took and never linked", () => 
     }
   });
 
-  test("one failure is logged once: the bridge's reason when it gives one, else the stall", async (): Promise<void> => {
+  /** What is logged of a link the bridge ends with `code`, before the stall was told or after it. */
+  const loggedOf = async (code: string, isToldFirst: boolean) => {
+    givesUp.code = code;
+    const before = (await linkErrors()).length;
+    const since = async () =>
+      (await linkErrors()).slice(before).map((e) => e.step);
+    const logged: string[][] = [];
+    await withFakeBridge(async ({ releaseWait }): Promise<void> => {
+      await waitThen(codeTakenLine(isToldFirst ? 61_000 : 5000));
+      HOLD.ms = WIDE_HOLD_MS;
+      if (!isToldFirst) {
+        releaseWait();
+      }
+      await expect(reconnectMessagingNetwork(waitStep, PHONE)).rejects.toThrow(
+        STALLED
+      );
+      logged.push(await since());
+      releaseWait();
+      await Bun.sleep(20);
+      logged.push(await since());
+    });
+    return logged;
+  };
+
+  test("one failure is logged once, when the bridge ends it: its reason when it gives one, else the stall", async (): Promise<void> => {
     for (const [code, step] of [
       ["CLIENT_OUTDATED", "bridge.link.client-outdated"],
       ["LOGIN_TIMEOUT", "bridge.linking-code"],
     ] as const) {
-      givesUp.code = code;
-      await withFakeBridge(async ({ releaseWait }): Promise<void> => {
-        await waitThen(codeTakenLine(5000));
-        const before = (await linkErrors()).length;
-        HOLD.ms = WIDE_HOLD_MS;
-        releaseWait();
-        await expect(
-          reconnectMessagingNetwork(waitStep, PHONE)
-        ).rejects.toThrow(STALLED);
-        expect((await linkErrors()).slice(before).map((e) => e.step)).toEqual([
-          step,
-        ]);
-      });
+      expect(await loggedOf(code, false)).toEqual([[step], [step]]);
+      expect(await loggedOf(code, true)).toEqual([[], [step]]);
     }
   });
 

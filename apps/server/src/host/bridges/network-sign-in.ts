@@ -212,7 +212,6 @@ const waits = new Map<
   {
     at: number;
     codeTakenAt?: () => number | undefined;
-    hasBridgeReason: Promise<boolean>;
     next: Promise<LoginStep>;
     stepId: string;
   }
@@ -262,20 +261,11 @@ const otherWayOf = (n: Network, step: LoginStep) => {
   return shown === "code" ? n.loginFlow : undefined;
 };
 
-/** The network's app took the code and never linked: said as it is, with the way that does not need a code. Logged unless the bridge said why (`logLinkFailure`). */
-const codeStalled = (n: Network, isLogged = false) => {
-  if (!isLogged) {
-    log("run.error", {
-      bridge: n.ref,
-      error: "The app took the linking code and never linked",
-      network: n.name,
-      step: "bridge.linking-code",
-    });
-  }
-  return notDone(
+/** The network's app took the code and never linked: said as it is, with the way that does not need a code. */
+const codeStalled = (n: Network) =>
+  notDone(
     `${n.label} took the code but didn't finish linking. Scan the QR code in Life on your computer instead, with ${n.label} on your phone.`
   );
-};
 
 /** Whether an added network must be signed in (signed out, or never linked); one not added is refused. */
 async function readNeedsSignIn(n: Network, signal?: AbortSignal) {
@@ -312,10 +302,13 @@ const linkFailureOf = (error: unknown) =>
 /** What a code of the bridge's looks like: anything else may be words that name an account, and is not logged. */
 const BRIDGE_CODE = /^[A-Z_.]+$/u;
 
-/** Logs why the bridge couldn't link, by its code alone. */
-const logLinkFailure = (error: unknown, n: Network) => {
-  const step = linkFailureOf(error);
-  if (step === undefined) {
+/**
+ * Logs why a link failed, once the bridge ends it: its own reason, by its code alone, else that the app took the linking
+ * code (`isCodeTaken`) and never linked. Never while the link may still finish.
+ */
+const logLinkFailure = (error: unknown, n: Network, isCodeTaken: boolean) => {
+  const reason = linkFailureOf(error);
+  if (reason === undefined && !isCodeTaken) {
     return;
   }
   const code = error instanceof Error ? error.cause : undefined;
@@ -326,12 +319,16 @@ const logLinkFailure = (error: unknown, n: Network) => {
         ? code
         : "No code from the bridge",
     network: n.name,
-    step,
+    step: reason ?? "bridge.linking-code",
   });
 };
 
 /** The bridge's next step; once it is `complete`, the network linked (`afterLinked`), whether or not he is still here. */
-const linkedOf = (n: Network, step: Promise<LoginStep>) =>
+const linkedOf = (
+  n: Network,
+  step: Promise<LoginStep>,
+  codeTakenAt?: () => number | undefined
+) =>
   step.then(
     (s) => {
       if (s.type === "complete") {
@@ -340,7 +337,7 @@ const linkedOf = (n: Network, step: Promise<LoginStep>) =>
       return s;
     },
     (error: unknown) => {
-      logLinkFailure(error, n);
+      logLinkFailure(error, n, codeTakenAt?.() !== undefined);
       throw refusalOf(error, n);
     }
   );
@@ -380,22 +377,17 @@ async function heldWait<A>(
     return format(n, { ...step, type: "complete" });
   }
   if (w?.stepId !== step.step_id) {
-    const submitted = submitLoginStep(
-      n.name,
-      { ...step, type: "display_and_wait" },
-      {}
+    const codeTakenAt =
+      n.linkingCode?.stepId === step.step_id ? followLinkingCode(n) : undefined;
+    const next = linkedOf(
+      n,
+      submitLoginStep(n.name, { ...step, type: "display_and_wait" }, {}),
+      codeTakenAt
     );
-    const next = linkedOf(n, submitted);
     next.catch(() => undefined);
     w = {
       at: now,
-      ...(n.linkingCode?.stepId === step.step_id
-        ? { codeTakenAt: followLinkingCode(n) }
-        : {}),
-      hasBridgeReason: submitted.then(
-        () => false,
-        (error: unknown) => linkFailureOf(error) !== undefined
-      ),
+      ...(codeTakenAt ? { codeTakenAt } : {}),
       next,
       stepId: step.step_id,
     };
@@ -448,12 +440,12 @@ async function heldWait<A>(
       };
     }
     waits.delete(key);
-    if ("stalled" in settled) {
-      throw codeStalled(n);
-    }
     // The bridge gives up by itself too, mostly saying only that it timed out.
-    if ("e" in settled && codeTakenAt?.() !== undefined) {
-      throw codeStalled(n, await w.hasBridgeReason);
+    if (
+      "stalled" in settled ||
+      ("e" in settled && codeTakenAt?.() !== undefined)
+    ) {
+      throw codeStalled(n);
     }
     if ("e" in settled) {
       throw settled.e;
