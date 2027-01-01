@@ -9,6 +9,7 @@ import {
 } from "node:fs/promises";
 import { join } from "node:path";
 
+import { recentEvents } from "../../core/log";
 import { SECRETS } from "../../core/secret";
 import { readSettings, setSettings } from "../../core/settings";
 import { BRIDGES } from "../../sources/matrix/matrix-homeserver";
@@ -288,6 +289,14 @@ const fakeBridgeResponse = (
   }
   if (path === "login/step/WA1/phone-input/user_input") {
     return jsonReply(isTwoFactor ? TWO_FACTOR_JSON : PAIR_CODE_JSON);
+  }
+  // A failed link, by what the login is named: the bridge's code, and words that name an account.
+  const failed = /^login\/step\/FAIL-(\d+)-(\w+)\//u.exec(path);
+  if (failed) {
+    return Response.json(
+      { errcode: `FI.MAU.WHATSAPP.${failed[2]}`, error: "about +33600000000" },
+      { status: Number(failed[1]) }
+    );
   }
   if (path === "login/step/WA9/fi.mau.whatsapp.login.code/display_and_wait") {
     return new Promise<void>((done: () => void) => {
@@ -982,6 +991,41 @@ describe("phone bridge reconnect: telegram 2fa password", () => {
       );
       expect(done).toStrictEqual({ network: "telegram", status: "done" });
       await expect(readFile(SECRETS.networkForms, "utf-8")).rejects.toThrow();
+    });
+  });
+});
+
+describe("phone bridge reconnect: why a link failed", () => {
+  test("the bridge's own reason is logged by its code alone, and his own slips are not", async (): Promise<void> => {
+    await withFakeBridge(async (): Promise<void> => {
+      const seen = async () =>
+        (
+          await recentEvents<{ error: string; step: string }>(1, "run.error")
+        ).filter((e) => e.step.startsWith("bridge.link."));
+      const loggedFor = async (login: string) => {
+        const before = (await seen()).length;
+        await reconnectMessagingNetwork(
+          {
+            answers: { phone: "+33600000000" },
+            loginId: login,
+            network: "whatsapp",
+            stepId: "phone-input",
+            type: "user_input",
+          },
+          PHONE
+        ).catch(() => undefined);
+        return (await seen()).slice(before);
+      };
+      const outdated = await loggedFor("FAIL-500-CLIENT_OUTDATED");
+      expect(outdated.map((e) => e.step)).toEqual([
+        "bridge.link.client-outdated",
+      ]);
+      expect(JSON.stringify(outdated)).not.toContain("33600000000");
+      expect(
+        (await loggedFor("FAIL-400-RATE_LIMITED")).map((e) => e.step)
+      ).toEqual(["bridge.link.rate-limited"]);
+      expect(await loggedFor("FAIL-400-PHONE_NUMBER_TOO_SHORT")).toEqual([]);
+      expect(await loggedFor("FAIL-400-LOGIN_TIMEOUT")).toEqual([]);
     });
   });
 });

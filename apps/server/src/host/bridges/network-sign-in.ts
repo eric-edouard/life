@@ -291,6 +291,33 @@ const alreadyLinked = (n: Network) => {
   return { network: n.name, status: "done" as const };
 };
 
+/** The run step of each reason a bridge gives for a link that failed through no act of his. */
+const LINK_FAILURES = new Map<unknown, string>([
+  ["FI.MAU.WHATSAPP.CLIENT_OUTDATED", "bridge.link.client-outdated"],
+  ["FI.MAU.WHATSAPP.LOGIN_UNEXPECTED_EVENT", "bridge.link.disconnected"],
+  ["FI.MAU.WHATSAPP.PAIR_ERROR", "bridge.link.pairing-failed"],
+  ["FI.MAU.WHATSAPP.RATE_LIMITED", "bridge.link.rate-limited"],
+]);
+
+/** Logs why the bridge couldn't link, by its code alone: its words may name an account. A wrong number or a code left to expire is no failure. */
+const logLinkFailure = (error: unknown, n: Network) => {
+  if (!(error instanceof Error)) {
+    return;
+  }
+  const known = LINK_FAILURES.get(error.cause);
+  if (known !== undefined || /^5\d\d /u.test(error.message)) {
+    log("run.error", {
+      bridge: n.ref,
+      error:
+        typeof error.cause === "string"
+          ? error.cause
+          : "No code from the bridge",
+      network: n.name,
+      step: known ?? "bridge.link",
+    });
+  }
+};
+
 /** The bridge's next step; once it is `complete`, the network linked (`afterLinked`), whether or not he is still here. */
 const linkedOf = (n: Network, step: Promise<LoginStep>) =>
   step.then(
@@ -301,6 +328,7 @@ const linkedOf = (n: Network, step: Promise<LoginStep>) =>
       return s;
     },
     (error: unknown) => {
+      logLinkFailure(error, n);
       throw refusalOf(error, n);
     }
   );

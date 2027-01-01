@@ -89,6 +89,10 @@ const Failures = z
     "memory_failed",
     "bridge_failed",
     "linking_code_stalled",
+    "link_client_outdated",
+    "link_disconnected",
+    "link_pairing_failed",
+    "link_rate_limited",
     "chat_sync_failed",
     "translation_failed",
     "watch_failed",
@@ -153,6 +157,14 @@ const runFailureOf = (step: unknown): z.infer<typeof Failures> => {
       return "bridge_failed";
     case "bridge.linking-code":
       return "linking_code_stalled";
+    case "bridge.link.client-outdated":
+      return "link_client_outdated";
+    case "bridge.link.disconnected":
+      return "link_disconnected";
+    case "bridge.link.pairing-failed":
+      return "link_pairing_failed";
+    case "bridge.link.rate-limited":
+      return "link_rate_limited";
     case "archive":
       return "archive_failed";
     case "watch":
