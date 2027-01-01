@@ -189,6 +189,35 @@ try {
   const watch = setInterval(() => {
     cameInFront ||= isBrowserInFront();
   }, 100);
+  const clicked = await startedOn(at("/"), true);
+  page = await words({ id: clicked, kind: "look" });
+  page = await words({
+    id: clicked,
+    kind: "click",
+    ref: refOf(page, "button: Vanish"),
+  });
+  assert.doesNotMatch(page, /button: Vanish/u);
+  page = await words({
+    id: clicked,
+    kind: "click",
+    ref: refOf(page, "link: Popup"),
+  });
+  assert.match(page, /title: Popup/u);
+  page = await words({ id: clicked, kind: "goto", url: at("/") });
+  await words({
+    id: clicked,
+    kind: "select",
+    option: "Medium",
+    ref: refOf(page, "(?:combobox|select): Size"),
+  });
+  page = await words({ id: clicked, kind: "look" });
+  page = await words({
+    id: clicked,
+    kind: "click",
+    ref: refOf(page, "button: Go"),
+  });
+  assert.match(page, /found\?.*s=m/u);
+  await words({ id: clicked, kind: "close" });
   const shop = await startedOn(at("/checkout"), true);
   page = await words({ id: shop, kind: "look" });
   await words({

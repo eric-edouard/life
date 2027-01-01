@@ -240,7 +240,7 @@ const isOnCaptcha = (
   });
 
 const act = async (
-  { browser, shown }: OpenBrowser,
+  { browser, isShopping, shown }: OpenBrowser,
   use: Exclude<
     BrowserUse,
     { kind: "captcha" | "close" | "hand" | "look" | "screenshot" | "start" }
@@ -280,7 +280,11 @@ const act = async (
     throw notDone(CAPTCHA_IS_HIS);
   }
   const element = page.locator(`xpath=${xpath}`);
-  if (use.kind === "click") {
+  if (use.kind === "click" && isShopping) {
+    // Chrome silently drops real mouse clicks in a minimised window.
+    // shortcut: a control that answers only to pointer events stays still, when a shop needs one.
+    await element.sendClickEvent();
+  } else if (use.kind === "click") {
     await element.click();
   } else if (use.kind === "type") {
     await element.fill(use.text);
