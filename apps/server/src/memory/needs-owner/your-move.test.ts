@@ -1,4 +1,11 @@
-import { describe, expect, setSystemTime, test } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  setSystemTime,
+  test,
+} from "bun:test";
 import { readFileSync } from "node:fs";
 
 import { clock } from "../../core/clock";
@@ -27,6 +34,9 @@ import {
 } from "./your-move";
 
 // His step on a matter stays in the open requests until completed, reassigned or deferred. One on no matter never enters it.
+// Quotes omit the current year (`plain` in doubts.ts); pin the fixture year to 2026.
+beforeEach(() => setSystemTime(new Date("2026-12-20T12:00:00.000Z")));
+afterEach(() => setSystemTime());
 
 const OWN = {
   at: "2026-10-20T09:00:00.000Z",
