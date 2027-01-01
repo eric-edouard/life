@@ -25,6 +25,14 @@ Each QR code works once for 5 minutes. Keep the screen private while it is shown
 
 Opening the Mac app on the same Mac running Life pairs it locally without a QR code. For a second Mac that sends photos and screen words, and for the app there, see [Add a second Mac](add-a-second-mac.md).
 
+## Change phones
+
+1. Pair the new phone with the QR code from your computer, as above. A phone restored from a backup needs this too.
+2. Allow Bluetooth, notifications and the other permissions again when Life asks, or in the phone's own settings.
+3. If you use a pendant, [move it to the new phone](../voice-and-recordings/set-up-a-pendant.md#move-it-to-a-new-phone).
+4. Add your saved logins and cards again, and the computer password if you use Unlock. They never leave the old phone.
+5. On the new phone, remove the old one as below. Until then it keeps full access and its notifications.
+
 ## Remove a device or lost phone
 
 1. On another paired phone or your Mac app, open **Settings**, **Security**, **Connected apps**.
