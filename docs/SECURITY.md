@@ -864,8 +864,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   `POST /reporting/phone`, from Mac via `life settings report-failure`, and from Windows overview via loopback `POST /ui-failure`
   and tray retries). A dictation that brought no words reports `dictation_failure` under Share error reports: a closed cause for
   the phone and one for the computer, up to four codes of the languages it was heard in and of those whose speech model was missing
-  ("fr"), whether a later try worked, platform and numeric build. Never its words or audio. The phone keeps the newest 20 until its
-  computer answers, sends them only once that answer says the switch is on, and deletes them when it is off or the pairing ends. Ask Life distinguishes failure to start, provider
+  ("fr"), the family and number of the error that stopped the phone's own speech ("speech:15"), whether a later try worked, platform and numeric build. Never its words or audio. The phone keeps the newest 20 until its
+  computer answers, sends them only once that answer says the switch is on, offers one an older computer refuses again each hour for 7 days, and deletes them when it is off or the pairing ends. Ask Life distinguishes failure to start, provider
   failure, lost reply stream, stopped agent host, an empty reply and other interruptions.
   A computer update that failed, rolled back or needs help, and a data migration that failed, are fixed categories of
   their own, with no path or data. An update that failed or rolled back adds one fixed word for why (`updateCause`: for

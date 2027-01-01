@@ -126,6 +126,20 @@ private func progress(_ token: String, _ message: String) -> String {
     await #expect(throws: MCPError.alreadyRemoved) { try await gone.call("delete_from_memory") }
 }
 
+/// `HeldReports.refused` costs the report a part of it: only a Life too old for it may ask that.
+@Test func aReportIsRefusedOnlyByA400() async throws {
+    let report = PhoneReport.Submission(
+        .dictationFailure(phone: "failed", computer: "timed_out", languages: [], missing: [], outcome: "failed"))
+    let old = client(host: newHost()) { _ in Reply(status: 400) }
+    await #expect {
+        try await old.reportToDeveloper(report)
+    } throws: { error in
+        if case .refused? = error as? MCPError { true } else { false }
+    }
+    let broken = client(host: newHost()) { _ in Reply(status: 500) }
+    await #expect(throws: MCPError.failed("Life answered 500.")) { try await broken.reportToDeveloper(report) }
+}
+
 @Test func aServerErrorOrAJSONRPCErrorFails() async throws {
     let broken = client(host: newHost()) { _ in Reply(status: 500) }
     await #expect(throws: MCPError.failed("Life answered 500.")) {

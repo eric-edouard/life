@@ -48,13 +48,15 @@ import Foundation
 
         internal protocol Backend: Sendable {
             var isSpeechTranscriberAvailable: Bool { get }
+            /// Why the last fetch of a model failed, nil when none did (`AppleThenHost.Trace.appleError`).
+            var modelError: String? { get }
             func speechTranscriberLocale(equivalentTo locale: Locale) async -> Locale?
             func dictationTranscriberLocale(equivalentTo locale: Locale) async -> Locale?
             func hasAnyDictationLocale() async -> Bool
             /// Those of `recognizers` whose models are on the phone, never waiting. The others' are fetched meanwhile, and
             /// nothing a dictation does stops that.
             func ready(_ recognizers: [Recognizer]) async throws -> [Recognizer]
-            /// What each hears in the same recording, in the same order.
+            /// What each hears in the same recording, in the same order, or `AppleHearingFailure`.
             func hear(pcm16kMono: Data, with recognizers: [Recognizer]) async throws -> [Heard]
         }
 
@@ -88,6 +90,7 @@ import Foundation
             locale.language.languageCode?.identifier ?? locale.identifier
         }
 
+        internal var modelError: String? { backend.modelError }
         private let backend: any Backend
         private let checkEvery: Duration
 
@@ -121,13 +124,14 @@ import Foundation
         }
 
         /// Hears it again each time a model missing from `heard` arrives, until Apple's words are good or `limit` is
-        /// over: the best of them, nil when none was missing or none came.
+        /// over: the best of them, nil when none was missing or none came. Throws when one came and hearing still failed.
         public func hearOnceReady(
             pcm16kMono: Data, locales: [Locale], heardIn heard: [String], within limit: Duration
         ) async throws -> Heard? {
             let chosen: [Recognizer] = try await recognizers(for: locales)
             var ready: Int = heard.count
             var best: Heard?
+            var failure: (any Error)?
             let deadline: ContinuousClock.Instant = .now + limit
             while ready < chosen.count {
                 let now: Int = try await backend.ready(chosen).count
@@ -135,17 +139,19 @@ import Foundation
                     ready = now
                     do {
                         let again: Heard = try await hear(pcm16kMono: pcm16kMono, locales: locales)
+                        failure = nil
                         if !again.text.isEmpty {
                             best = again
                             if Doubt.of(again, pcm16kMono: pcm16kMono) != .strong { break }
                         }
-                    } catch is AppleDictationError {
-                        // Another model may still come.
+                    } catch  where !(error is CancellationError) {
+                        failure = error  // another model may still come
                     }
                 }
                 guard ready < chosen.count, ContinuousClock.now < deadline else { break }
                 try await Task.sleep(for: checkEvery)
             }
+            if best == nil, let failure { throw failure }
             return best
         }
 
@@ -163,7 +169,7 @@ import Foundation
             for group in [ready.filter(\.isSpeech), ready.filter { !$0.isSpeech }] where !group.isEmpty {
                 let heard: [Heard]
                 do {
-                    heard = try await backend.hear(pcm16kMono: pcm16kMono, with: group)
+                    heard = try await hearEach(pcm16kMono, with: group)
                 } catch  where !(error is CancellationError) && !best.text.isEmpty {
                     break  // the first recognizers' words are better than none
                 }
@@ -175,6 +181,23 @@ import Foundation
             }
             best.languages = ready.map(\.language)
             return best
+        }
+
+        /// All of `group` at once, and each alone when that fails: one language Apple can't hear never takes the others'
+        /// words with it.
+        private func hearEach(_ pcm: Data, with group: [Recognizer]) async throws -> [Heard] {
+            do {
+                return try await backend.hear(pcm16kMono: pcm, with: group)
+            } catch let error where !(error is CancellationError) && group.count > 1 {
+                var heard: [Heard] = []
+                for recognizer in group {
+                    do { heard += try await backend.hear(pcm16kMono: pcm, with: [recognizer]) } catch {
+                        try Task.checkCancellation()
+                    }
+                }
+                guard !heard.isEmpty else { throw error }
+                return heard
+            }
         }
 
         /// One recognizer per language, never two of one: `en-FR` and `en-US` are both English.

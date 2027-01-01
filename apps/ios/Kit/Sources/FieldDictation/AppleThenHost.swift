@@ -71,14 +71,32 @@ public actor AppleThenHost {
         internal let hearOnceReady: @Sendable (Data, [String], Duration) async throws -> AppleSpeechDictation.Heard?
         /// Has every model fetched, and gives the languages still missing one.
         public let prepare: @Sendable () async -> [String]
+        /// Why the last fetch of a model failed (`Trace.appleError`).
+        internal let modelError: @Sendable () -> String?
 
         internal init(
             hearOnceReady: @escaping @Sendable (Data, [String], Duration) async throws -> AppleSpeechDictation.Heard? =
                 { _, _, _ in nil },
             prepare: @escaping @Sendable () async -> [String] = { [] },
+            modelError: @escaping @Sendable () -> String? = { nil },
             hear: @escaping @Sendable (Data) async throws -> AppleSpeechDictation.Heard
         ) {
-            (self.hear, self.hearOnceReady, self.prepare) = (hear, hearOnceReady, prepare)
+            // Apple's calls can hang and ignore a cancellation: whoever stops waiting for one leaves it behind.
+            self.hear = { pcm in try await AppleThenHost.leavingBehind { try await hear(pcm) } }
+            self.hearOnceReady = { pcm, heard, limit in
+                // It keeps to `limit` itself unless a call of Apple's hangs.
+                do {
+                    return try await AppleThenHost.leavingBehind(within: limit * 1.1) {
+                        try await hearOnceReady(pcm, heard, limit)
+                    }
+                } catch is OutOfTime { return nil }
+            }
+            self.prepare = {
+                do { return try await AppleThenHost.leavingBehind(within: .seconds(10)) { await prepare() } } catch {
+                    return []  // Apple doesn't say, so nothing is claimed missing.
+                }
+            }
+            self.modelError = modelError
         }
 
         /// Apple's speech in the languages `locales` names at each hearing.
@@ -89,6 +107,7 @@ public actor AppleThenHost {
                         pcm16kMono: pcm, locales: await locales(), heardIn: heard, within: limit)
                 },
                 prepare: { await speech.prepare(locales: await locales()) },
+                modelError: { speech.modelError },
                 hear: { try await speech.hear(pcm16kMono: $0, locales: await locales()) })
         }
     }
@@ -109,6 +128,9 @@ public actor AppleThenHost {
         public var languages: [String] = []
         /// Those whose speech model wasn't on the phone.
         public var missing: [String] = []
+        /// Why Apple failed, hearing (`AppleHearingFailure`, "life:2" when it never answered) or else bringing a model; nil
+        /// when a model is only still on its way.
+        public var appleError: String?
 
         public init() {
             // Nothing heard yet.
@@ -190,7 +212,10 @@ public actor AppleThenHost {
         } catch {
             // Cancelled from outside: nobody waits for these words.
             try Task.checkCancellation()
-            let failure: AppleDictationError = error as? AppleDictationError ?? .transcriptionFailed
+            let hearing = error as? AppleHearingFailure
+            trace.appleError = error is OutOfTime ? "life:2" : hearing?.code
+            let failure: AppleDictationError =
+                hearing?.reason ?? error as? AppleDictationError ?? .transcriptionFailed
             trace.phone =
                 switch failure {
                 case .modelUnavailable: .modelMissing
@@ -212,7 +237,7 @@ public actor AppleThenHost {
         return try await helped(pcm, heardIn: heard.languages, doubtful: (heard.text, doubt))
     }
 
-    /// The phone's hearing, or `transcriptionFailed` past `phoneWait` when a computer can take over.
+    /// The phone's hearing, or `OutOfTime` past `phoneWait` when a computer can take over.
     private func phoneHears(_ pcm: Data) async throws -> AppleSpeechDictation.Heard {
         guard host != nil else { return try await phone.hear(pcm) }
         let wait: Duration = max(limits.phoneWait, .seconds(pcm.count / 32_000 / 10))
@@ -220,7 +245,7 @@ public actor AppleThenHost {
             group.addTask { try await phone.hear(pcm) }
             group.addTask {
                 try await Task.sleep(for: wait)
-                throw AppleDictationError.transcriptionFailed
+                throw OutOfTime()
             }
             defer { group.cancelAll() }
             guard let first = try await group.next() else { throw AppleDictationError.transcriptionFailed }
@@ -230,7 +255,10 @@ public actor AppleThenHost {
 
     private enum Help: Sendable {
         case computer(Result<Dictation.Written, any Error>)
-        case phone(Dictation.Written?)
+        case phone(AppleSpeechDictation.Heard?)
+        /// The computer had its time over doubtful words.
+        case enough
+        case phoneFailed(AppleHearingFailure)
     }
 
     /// The computer's words, or the phone's own once a missing speech model came, whichever is good first; then the
@@ -239,16 +267,13 @@ public actor AppleThenHost {
         _ pcm: Data, heardIn: [String], failure: AppleDictationError? = nil,
         doubtful: (text: String, doubt: Doubt)? = nil
     ) async throws -> Dictation.Written {
-        let hostWait: Duration =
-            switch doubtful?.doubt {
-            case nil: limits.hostWait
-            case .strong: limits.doubtfulWait
-            default: hasAnswered ? limits.doubtfulWait : limits.mildWait
-            }
+        let hostWait: Duration = doubtful.map { wait(over: $0.doubt) } ?? limits.hostWait
         trace.missing = await phone.prepare()
         let modelWait: Duration = doubtful == nil ? limits.modelWait.wordless : limits.modelWait.doubtful
         var kept: Dictation.Written? = doubtful.map { .init(text: $0.text, isUnsure: true) }
         var hostError: (any Error)?
+        var late: AppleHearingFailure?
+        var isPhoneDone = false
         try await withThrowingTaskGroup(of: Help.self) { group in
             if let host {
                 group.addTask {
@@ -261,10 +286,9 @@ public actor AppleThenHost {
             if doubtful?.doubt != .mild {
                 group.addTask { [phone] in
                     do {
-                        guard let late = try await phone.hearOnceReady(pcm, heardIn, modelWait) else {
-                            return .phone(nil)
-                        }
-                        return .phone(.init(text: late.text, isUnsure: Doubt.of(late, pcm16kMono: pcm) != .sure))
+                        return .phone(try await phone.hearOnceReady(pcm, heardIn, modelWait))
+                    } catch let error as AppleHearingFailure {
+                        return .phoneFailed(error)
                     } catch is AppleDictationError {
                         return .phone(nil)
                     }
@@ -281,15 +305,34 @@ public actor AppleThenHost {
                     try Task.checkCancellation()
                     note(error)
                     hostError = error
-                case .phone(let written?):
-                    kept = written
-                    if !written.isUnsure { return }
+                    if isPhoneDone { return }
+                case .phone(let heard?):
+                    let doubt: Doubt = .of(heard, pcm16kMono: pcm)
+                    kept = .init(text: heard.text, isUnsure: doubt != .sure)
+                    guard doubt != .sure, host != nil, hostError == nil else { return }
+                    // Words in hand wait for the computer no longer than they would have had they come at once.
+                    isPhoneDone = true
+                    let limit = wait(over: doubt)
+                    group.addTask {
+                        try await Task.sleep(for: limit)
+                        return .enough
+                    }
+                case .enough:
+                    trace.computer = .timedOut
+                    return
                 case .phone(nil): break
+                case .phoneFailed(let error): late = error
                 }
             }
         }
         try Task.checkCancellation()
         var failure = failure
+        if let late, doubtful == nil {
+            // Its model came and hearing still failed: nothing is downloading any more.
+            (trace.phone, trace.appleError, failure) = (.failed, late.code, late.reason)
+            trace.missing = await phone.prepare()
+        }
+        if !trace.missing.isEmpty { trace.appleError = trace.appleError ?? phone.modelError() }
         if doubtful?.doubt == .strong, kept?.text == doubtful?.text, !(hostError is NoWords), !trace.missing.isEmpty {
             // Likely the sound-alikes of a language whose model is still on its way: his recording is worth more.
             (kept, failure) = (nil, .modelUnavailable)
@@ -301,14 +344,23 @@ public actor AppleThenHost {
             if let failure { throw failure }
             return .init(text: "")
         case is NoWords: return .init(text: "", isFromHost: true)
+        // The computer only stood in for the phone's missing model: that is what he waits for, and what the line says.
+        case _? where !trace.missing.isEmpty && [.timedOut, .unreachable, .notReady].contains(trace.computer):
+            throw AppleDictationError.modelUnavailable
         case let error?: throw HostFailure(error)
         }
+    }
+
+    /// How long doubtful words wait for the computer's.
+    private func wait(over doubt: Doubt) -> Duration {
+        doubt == .strong || hasAnswered ? limits.doubtfulWait : limits.mildWait
     }
 
     private func note(_ error: any Error) {
         Self.log.notice("dictation got no words from the computer: \(String(describing: error), privacy: .public)")
         switch error {
         case is NoWords: trace.computer = .noWords
+        case is OutOfTime: trace.computer = .timedOut
         case ServerClient.ClientError.notPaired: trace.computer = .notPaired
         case ServerClient.ClientError.server(let status, let code, _):
             trace.computer =
@@ -322,9 +374,38 @@ public actor AppleThenHost {
         }
     }
 
+    /// `work`'s result, `CancellationError` as soon as the caller is cancelled, or `OutOfTime` past `limit`, even when
+    /// `work` never ends.
+    private static func leavingBehind<Value: Sendable>(
+        within limit: Duration? = nil, _ work: @escaping @Sendable () async throws -> Value
+    ) async throws -> Value {
+        let (results, sink) = AsyncThrowingStream<Value, any Error>.makeStream()
+        let task = Task {
+            do {
+                sink.yield(try await work())
+                sink.finish()
+            } catch { sink.finish(throwing: error) }
+        }
+        let clock = limit.map { limit in
+            Task {
+                do { try await Task.sleep(for: limit) } catch { return }  // the work ended first
+                sink.finish(throwing: OutOfTime())
+            }
+        }
+        defer {
+            task.cancel()
+            clock?.cancel()
+        }
+        for try await result in results { return result }
+        throw CancellationError()
+    }
+
     private struct NoWords: Error {}
 
-    /// The host's answer, or `URLError(.timedOut)` past `wait` (the host's call is cancelled).
+    /// His computer was still at it, or asleep, or Apple hung, when the wait ended: nothing says it is out of reach.
+    internal struct OutOfTime: Error {}
+
+    /// The host's answer, or `OutOfTime` past `wait` (the host's call is cancelled).
     private func answer(_ host: Host, _ pcm: Data, within wait: Duration) async throws -> Dictation.Written {
         try Task.checkCancellation()
         return try await withThrowingTaskGroup(of: Dictation.Written.self) { group in
@@ -335,10 +416,10 @@ public actor AppleThenHost {
             }
             group.addTask {
                 try await Task.sleep(for: wait)
-                throw URLError(.timedOut)
+                throw OutOfTime()
             }
             defer { group.cancelAll() }
-            guard let first = try await group.next() else { throw URLError(.timedOut) }
+            guard let first = try await group.next() else { throw OutOfTime() }
             return first
         }
     }

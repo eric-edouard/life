@@ -100,7 +100,7 @@ class Dictation(
             override fun hashCode(): Int = 31 * javaClass.hashCode() + audio.contentHashCode()
         }
         class HostFailed(val reason: String, audio: ByteArray) : Saved(audio)
-        /** The computer answered that its speech service is starting or busy. */
+        /** The computer answered that its speech service is starting or busy, or gave no answer in time. */
         class HostNotReady(audio: ByteArray) : Saved(audio)
         /** The computer has no speech service at all. */
         class HostOff(audio: ByteArray) : Saved(audio)
@@ -160,7 +160,7 @@ class Dictation(
             fun forFailure(error: Throwable, audio: ByteArray): Problem = when (error) {
                 is DictationHostFailure -> {
                     val inner = error.underlying
-                    if (inner is DictationServerError && inner.code == "identity_busy") {
+                    if (inner is ComputerOutOfTime || inner is DictationServerError && inner.code == "identity_busy") {
                         HostNotReady(audio)
                     } else if (inner is DictationServerError && inner.code == "transcription_off") {
                         HostOff(audio)

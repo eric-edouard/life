@@ -757,6 +757,8 @@ public struct MCPClient: Sendable {
                 || path.hasPrefix("google-accounts"))
                 && [400, 403, 409, 413].contains(status):
                 throw MCPError.failed(words(data))
+            // A Life too old to know this report: anything else that fails is worth the same report again.
+            case 400 where path == "reporting/phone": throw MCPError.refused(words(data))
             case 409 where path == "live-activity-token" && method == "PUT":
                 guard let body = data as? Data else { throw MCPError.unreachable }
                 throw try JSONDecoder().decode(StaleActivityKey.self, from: body)

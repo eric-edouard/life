@@ -331,6 +331,11 @@ const DictationFailureEvent = z.strictObject({
   ]),
   languages: LanguageCodes.optional(),
   missing: LanguageCodes.optional(),
+  // Why Apple's speech failed: an error's family and number, never its text.
+  appleError: z
+    .string()
+    .regex(/^(?:speech|url|cocoa|posix|other|life):-?\d{1,6}$/u)
+    .optional(),
   outcome: z.enum([
     "failed",
     "recovered_by_itself",

@@ -148,7 +148,8 @@ extension LifeStore {
         sendHeldReports()
     }
 
-    /// After each read of his settings, and each new report. One Life refuses is dropped, one that never got there waits.
+    /// After each read of his settings, and each new report. One that never got there waits,
+    /// and so does one an older Life refuses: it goes once that computer is updated.
     func sendHeldReports() {
         guard let client = pairedClientID, errorPeriod.client == client else { return }
         let held = HeldReports()
@@ -157,16 +158,19 @@ extension LifeStore {
             return
         }
         guard !isOutOfReach else { return }
-        let reports = held.reports(for: client)
+        let reports = held.due(for: client)
+        guard !reports.isEmpty else { return }
         held.clear()
         let (api, version) = (self.api, errorPeriod.version)
         Task {
             for (sent, report) in reports.enumerated() {
                 guard pairedClientID == client, errorPeriod.version == version else { return }
                 do { try await api.reportToDeveloper(report) } catch {
-                    guard pairedClientID == client, errorPeriod.version == version,
-                        let error = error as? MCPError, [.unreachable, .offline, .timedOut].contains(error)
-                    else { continue }
+                    guard pairedClientID == client, errorPeriod.version == version else { return }
+                    if case .refused? = error as? MCPError {
+                        held.refused(report, for: client)
+                        continue
+                    }
                     held.add(Array(reports[sent...]), for: client)
                     return
                 }

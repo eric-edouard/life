@@ -134,16 +134,97 @@ internal struct AppleThenHostTests {
                 try await Task.sleep(for: .seconds(3_600))
                 return Self.sure
             },
+            // Apple's own need not heed a cancellation.
+            { _ in await withUnsafeContinuation { _ in /* never answers */ } },
+            { _ in throw AppleHearingFailure(reason: .transcriptionFailed, code: "speech:3") },
             { _ in throw CancellationError() }, { _ in throw URLError(.unknown) },
         ]
+        var causes: [String?] = []
         for hear in hearings {
             let computer: Computer = .init()
             let run: AppleThenHost = .init(
-                host: computer.host { .init(text: "Bonjour") }, limits: limits, phone: .init(hear: hear))
+                host: computer.host { .init(text: "Bonjour") }, limits: limits,
+                phone: .init(modelError: { "speech:99" }, hear: hear))
             #expect(try await run.words(Self.voice) == .init(text: "Bonjour", isFromHost: true))
             let trace = await run.trace
             #expect(trace.phone == .failed && trace.computer == .heard && computer.finals == 1)
+            causes.append(trace.appleError)
         }
+        #expect(causes == ["life:2", "life:2", "speech:3", nil, nil], "never an older model's error")
+    }
+
+    /// A model's download that never ends holds back neither the computer's words nor the reason there are none.
+    @Test
+    internal func aStuckDownloadHoldsNothingBack() async throws {
+        let stuck: AppleThenHost.Phone = .init(
+            hearOnceReady: { _, _, _ in await withUnsafeContinuation { _ in /* never answers */ } },
+            hear: { _ in throw AppleDictationError.modelUnavailable })
+        var limits: AppleThenHost.Limits = Self.quick
+        limits.modelWait = (.milliseconds(30), .milliseconds(30))
+        let answered = AppleThenHost(
+            host: Computer().host { .init(text: "Bonjour") }, limits: limits, phone: stuck)
+        #expect(try await answered.words(Self.voice) == .init(text: "Bonjour", isFromHost: true))
+        let asleep = AppleThenHost(host: Computer().host(Self.never), limits: limits, phone: stuck)
+        await #expect(throws: AppleThenHost.HostFailure.self) { try await asleep.words(Self.voice) }
+    }
+
+    /// A model that came and a hearing that still failed is no download: the report and the line say so.
+    @Test
+    internal func aFailureAfterTheModelCameIsNotADownload() async throws {
+        let models: Mutex<[String]> = .init(["en"])
+        let run: AppleThenHost = .init(
+            host: Computer().host(Self.never), limits: Self.quick,
+            phone: .init(
+                hearOnceReady: { _, _, _ in
+                    models.withLock { $0 = [] }
+                    throw AppleHearingFailure(reason: .transcriptionFailed, code: "speech:3")
+                },
+                prepare: { models.withLock { $0 } },
+                hear: { _ in throw AppleDictationError.modelUnavailable }))
+        await #expect(throws: AppleThenHost.HostFailure.self) { try await run.words(Self.voice) }
+        let trace = await run.trace
+        #expect(trace.phone == .failed && trace.appleError == "speech:3" && trace.missing.isEmpty)
+    }
+
+    /// Words that came late but doubtful never wait for a sleeping computer's whole time (92 s on Apple's real engine).
+    @Test(.timeLimit(.minutes(1)))
+    internal func lateDoubtfulWordsWaitNoLongerThanQuickOnes() async throws {
+        var limits: AppleThenHost.Limits = .init()
+        (limits.doubtfulWait, limits.mildWait) = (.milliseconds(30), .milliseconds(30))
+        for late in [Self.mild, Self.strong] {
+            let run: AppleThenHost = .init(
+                host: Computer().host(Self.never), limits: limits,
+                phone: .init(
+                    hearOnceReady: { _, _, _ in late }, hear: { _ in throw AppleDictationError.modelUnavailable }))
+            #expect(try await run.words(Self.voice) == .init(text: late.text, isUnsure: true))
+        }
+    }
+
+    /// The computer failing meanwhile ends that wait at once, and its own reason stays.
+    @Test(.timeLimit(.minutes(1)))
+    internal func aComputerThatFailsEndsTheWaitOverLateWords() async throws {
+        var limits: AppleThenHost.Limits = .init()
+        (limits.doubtfulWait, limits.mildWait) = (.seconds(3_600), .seconds(3_600))
+        let run: AppleThenHost = .init(
+            host: Computer().host {
+                try await Task.sleep(for: .milliseconds(100))
+                throw URLError(.cannotConnectToHost)
+            }, limits: limits,
+            phone: .init(
+                hearOnceReady: { _, _, _ in Self.mild }, hear: { _ in throw AppleDictationError.modelUnavailable }))
+        #expect(try await run.words(Self.voice) == .init(text: Self.mild.text, isUnsure: true))
+        #expect(await run.trace.computer == .unreachable)
+    }
+
+    /// He stops waiting: a call of Apple's that heeds nothing is left behind at once.
+    @Test(.timeLimit(.minutes(1)))
+    internal func cancellingNeverWaitsForAStuckCall() async throws {
+        let heard: AppleThenHost = .init(
+            host: nil, phone: .init(hear: { _ in await withUnsafeContinuation { _ in /* never answers */ } }))
+        let dictation: Task<Dictation.Written, any Error> = .init { try await heard.words(Self.voice) }
+        try await Task.sleep(for: .milliseconds(20))
+        dictation.cancel()
+        await #expect(throws: CancellationError.self) { try await dictation.value }
     }
 
     private func problem(_ answer: @escaping @Sendable () async throws -> ComposerWords) async -> Dictation.Problem {
@@ -156,7 +237,7 @@ internal struct AppleThenHostTests {
     @Test
     internal func whenBothFailTheComputersReasonIsSaidAndTheRecordingKept() async {
         #expect(await problem { throw URLError(.cannotConnectToHost) } == .notReached(Self.voice))
-        #expect(await problem(Self.never) == .notReached(Self.voice))
+        #expect(await problem(Self.never) == .hostNotReady(Self.voice), "a slow computer is not one out of reach")
         let refused: Dictation.Problem = await problem {
             throw ServerClient.ClientError.server(
                 status: 502, code: "transcription_failed", message: "some of its words are missing")
@@ -254,7 +335,9 @@ internal struct AppleThenHostTests {
     private func phone(
         _ now: Result<Heard, AppleDictationError>, late: Heard?, missing: [String] = ["fr"]
     ) -> AppleThenHost.Phone {
-        .init(hearOnceReady: { _, _, _ in late }, prepare: { missing }, hear: { _ in try now.get() })
+        .init(
+            hearOnceReady: { _, _, _ in late }, prepare: { missing }, modelError: { "speech:15" },
+            hear: { _ in try now.get() })
     }
 
     /// A French dictation on a phone still fetching its speech model, its computer out of reach.
@@ -281,9 +364,11 @@ internal struct AppleThenHostTests {
         let away: AppleThenHost = .init(
             host: Computer().host { throw URLError(.cannotConnectToHost) },
             phone: phone(.success(Self.strong), late: nil))
-        let unreached = await #expect(throws: AppleThenHost.HostFailure.self) { try await away.words(Self.voice) }
-        #expect(Dictation.Problem.forFailure(unreached!, audio: Self.voice) == .notReached(Self.voice))
+        // The line says what the phone lacks, not that its stand-in was away.
+        let unreached = await #expect(throws: AppleDictationError.self) { try await away.words(Self.voice) }
+        #expect(Dictation.Problem.forFailure(unreached!, audio: Self.voice) == .localUnavailable(Self.voice))
         #expect(await away.trace.computer == .unreachable)
+        #expect(await away.trace.appleError == "speech:15")
     }
 
     /// A phone missing one of his languages sends the recording from its first look, never waiting for a doubtful one.

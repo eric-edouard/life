@@ -22,6 +22,9 @@ sealed interface PhoneHearing {
     data object Failed : PhoneHearing
 }
 
+/** The computer was still at it, or asleep, when the wait ended: nothing says it is out of reach. */
+class ComputerOutOfTime : IOException("no answer in time")
+
 /** What each side made of the last recording, in the fixed words of `dictation_failure`: never what was said. */
 data class DictationTrace(
     val phone: String = "unknown",
@@ -93,15 +96,23 @@ class PhoneThenComputer(
             if (computer != null) launch { helps.send(asked(computer, if (doubtful == null) computerWaitMs else doubtfulWaitMs)) }
             launch { helps.send(Help.Phone(spoken.drop(1).firstNotNullOfOrNull { hearIn(it) })) }
             var found: Dictation.Written? = null
+            var isPhoneDone = false
             repeat(if (computer == null) 1 else 2) {
                 if (found != null) return@repeat
-                when (val help = helps.receive()) {
+                // Doubtful words in hand wait for the computer no longer than they would have had they come at once.
+                val help = if (isPhoneDone && doubtful != null) withTimeoutOrNull(doubtfulWaitMs) { helps.receive() }
+                    ?: Help.Computer(null, ComputerOutOfTime())
+                else helps.receive()
+                when (help) {
                     is Help.Computer -> {
                         found = help.written
                         error = help.error
                         trace = trace.copy(computer = help.error?.let(::causeOf) ?: if (found == null) "no_words" else "heard")
                     }
-                    is Help.Phone -> found = help.written
+                    is Help.Phone -> {
+                        found = help.written
+                        isPhoneDone = true
+                    }
                 }
             }
             coroutineContext.cancelChildren()
@@ -113,6 +124,8 @@ class PhoneThenComputer(
         // Very low confidence while a language is missing: likely that language's sound-alikes, never his words.
         val isSoundAlike = trace.missing.isNotEmpty() && (best?.confidence ?: 1f) < SOUND_ALIKE
         if (best != null && !isSoundAlike) return Dictation.Written(best.text, isUnsure = true)
+        // The computer only stood in for the phone's missing model: that is what he waits for, and what the line says.
+        if (trace.missing.isNotEmpty() && trace.computer in PASSING) throw LocalDictationError.ModelUnavailable
         if (failure != null) throw DictationHostFailure(failure)
         if (computer == null || isSoundAlike) {
             if (trace.missing.isNotEmpty()) throw LocalDictationError.ModelUnavailable
@@ -132,7 +145,7 @@ class PhoneThenComputer(
     private suspend fun asked(computer: suspend () -> Dictation.Written, waitMs: Long): Help = try {
         Help.Computer(withTimeout(waitMs) { computer() }.takeIf { it.text.isNotBlank() }, null)
     } catch (_: TimeoutCancellationException) {
-        Help.Computer(null, SocketTimeoutException("no answer in time"))
+        Help.Computer(null, ComputerOutOfTime())
     } catch (e: CancellationException) {
         throw e
     } catch (e: Throwable) {
@@ -141,10 +154,11 @@ class PhoneThenComputer(
 
     private companion object {
         const val SOUND_ALIKE = 0.5f
+        val PASSING = setOf("timed_out", "unreachable", "not_ready")
 
         fun causeOf(error: Throwable): String = when (error) {
             is LifeError.NotPaired -> "not_paired"
-            is SocketTimeoutException -> "timed_out"
+            is ComputerOutOfTime, is SocketTimeoutException -> "timed_out"
             is DictationServerError -> when {
                 error.code == "identity_busy" -> "not_ready"
                 error.code == "transcription_off" -> "off"

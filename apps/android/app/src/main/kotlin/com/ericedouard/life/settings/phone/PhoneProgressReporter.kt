@@ -6,6 +6,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 
 /**
  * Exact Android port of iOS `PhoneReport` (`POST /reporting/phone`, row B40).
@@ -464,19 +467,35 @@ object PhoneProgressReporter {
  * the newest 20, deleted when sharing is off or the pairing ends. Nothing here grants permission: they go once a live
  * answer says Error reports is on, and the computer drops those from before he turned it on.
  */
-class HeldReports(private val read: () -> String?, private val write: (String?) -> Unit) {
+class HeldReports(
+    private val read: () -> String?,
+    private val nowMs: () -> Long = System::currentTimeMillis,
+    private val write: (String?) -> Unit,
+) {
+    @Volatile private var notBeforeMs = 0L
+
     @Synchronized
     fun add(bodies: List<String>) = write(Json.encodeToString((all() + bodies).takeLast(MOST)))
 
     @Synchronized
-    fun clear() = write(null)
+    fun clear() {
+        notBeforeMs = 0L
+        write(null)
+    }
 
-    /** Hands each to `post` in order. One the computer refuses is dropped; the first that never got there, and the rest, wait. */
+    /** Hands each to `post` in order. The first that never got there or that the computer failed on (5xx), and the rest, wait.
+     * One an older computer refuses (400) waits for its update: nothing is offered again for an hour, for 7 days at most. */
     suspend fun send(post: suspend (String) -> Int?, isAllowed: () -> Boolean) {
+        if (nowMs() < notBeforeMs) return
         val bodies = synchronized(this) { all().also { clear() } }
         for ((sent, body) in bodies.withIndex()) {
             if (!isAllowed()) return
-            if (post(body) == null) {
+            val status = post(body)
+            if (status == 400 && isAllowed() && !isOld(body)) {
+                add(listOf(body))
+                notBeforeMs = nowMs() + REFUSED_FOR_MS
+            }
+            if (status == null || status >= 500) {
                 if (isAllowed()) add(bodies.drop(sent))
                 return
             }
@@ -486,5 +505,14 @@ class HeldReports(private val read: () -> String?, private val write: (String?) 
     private fun all(): List<String> =
         read()?.let { runCatching { Json.decodeFromString<List<String>>(it) }.getOrNull() }.orEmpty()
 
-    private companion object { const val MOST = 20 }
+    private fun isOld(body: String): Boolean {
+        val at = runCatching { Json.parseToJsonElement(body).jsonObject["at"]?.jsonPrimitive?.longOrNull }.getOrNull()
+        return at == null || nowMs() - at > KEPT_FOR_MS
+    }
+
+    private companion object {
+        const val MOST = 20
+        const val REFUSED_FOR_MS = 3_600_000L
+        const val KEPT_FOR_MS = 7 * 86_400_000L
+    }
 }

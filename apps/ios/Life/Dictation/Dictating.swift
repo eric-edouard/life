@@ -211,7 +211,7 @@ struct Dictating: ViewModifier {
                 report?.life.reportDictationFailure(
                     .dictationFailure(
                         phone: trace.phone.rawValue, computer: trace.computer.rawValue, languages: trace.languages,
-                        missing: trace.missing, outcome: outcome.rawValue))
+                        missing: trace.missing, appleError: trace.appleError, outcome: outcome.rawValue))
             }
         }
     }

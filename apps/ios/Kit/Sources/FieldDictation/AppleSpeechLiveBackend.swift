@@ -178,7 +178,11 @@ import os
             // own: a dictation that ends never stops the download.
             for recognizer in missing where await !isDownloading(recognizer) && Self.mayAsk(for: recognizer) {
                 Task {
-                    do { try await install(recognizer) } catch {
+                    do {
+                        try await install(recognizer)
+                        Self.lastModelError.withLock { $0 = nil }
+                    } catch {
+                        Self.lastModelError.withLock { $0 = Self.code(of: error) }
                         Self.log.notice("speech model not here yet: \(String(describing: error), privacy: .public)")
                     }
                 }
@@ -189,6 +193,24 @@ import os
         /// When each model was last asked for. Out of reach the request fails at once, and a wait looks every second.
         private static let askedAt: OSAllocatedUnfairLock<[AppleSpeechDictation.Recognizer: ContinuousClock.Instant]> =
             .init(initialState: [:])
+
+        private static let lastModelError: OSAllocatedUnfairLock<String?> = .init(initialState: nil)
+
+        internal var modelError: String? { Self.lastModelError.withLock { $0 } }
+
+        /// An error's family and number alone, never its text: a closed code that may leave in a report.
+        internal static func code(of error: any Error) -> String {
+            let error = error as NSError
+            let family: String =
+                switch error.domain {
+                case SFSpeechError.errorDomain: "speech"
+                case NSURLErrorDomain: "url"
+                case NSCocoaErrorDomain: "cocoa"
+                case NSPOSIXErrorDomain: "posix"
+                default: "other"
+                }
+            return "\(family):\(error.code)"
+        }
 
         private static func mayAsk(for recognizer: AppleSpeechDictation.Recognizer) -> Bool {
             askedAt.withLock { asked in
@@ -219,15 +241,11 @@ import os
 
         /// Downloads Apple's model file for one language; no user audio leaves the device.
         private func install(_ recognizer: AppleSpeechDictation.Recognizer) async throws {
-            do {
-                guard
-                    let request: AssetInstallationRequest = try await AssetInventory.assetInstallationRequest(
-                        supporting: [Self.module(recognizer).raw])
-                else { return }
-                try await request.downloadAndInstall()
-            } catch {
-                throw Self.mapError(error, defaultTo: .modelUnavailable)
-            }
+            guard
+                let request: AssetInstallationRequest = try await AssetInventory.assetInstallationRequest(
+                    supporting: [Self.module(recognizer).raw])
+            else { return }
+            try await request.downloadAndInstall()
         }
 
         internal func hear(
@@ -239,7 +257,8 @@ import os
                 let analyzerFormat: AVAudioFormat = await SpeechAnalyzer.bestAvailableAudioFormat(
                     compatibleWith: modules.map(\.raw))
             else {
-                throw AppleDictationError.transcriptionFailed
+                // No sound these recognizers take in common, or at all.
+                throw AppleHearingFailure(reason: .transcriptionFailed, code: "life:1")
             }
             let (inputSequence, inputContinuation):
                 (
@@ -252,7 +271,7 @@ import os
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
-                throw AppleDictationError.transcriptionFailed
+                throw AppleHearingFailure(reason: .transcriptionFailed, code: "life:3")
             }
 
             let analyzer: SpeechAnalyzer = .init(modules: modules.map(\.raw))
@@ -279,7 +298,8 @@ import os
                 for collect in collects { collect.cancel() }
                 await analyzer.cancelAndFinishNow()
                 if Task.isCancelled || error is CancellationError { throw CancellationError() }
-                throw Self.mapError(error, defaultTo: .transcriptionFailed)
+                throw AppleHearingFailure(
+                    reason: Self.mapError(error, defaultTo: .transcriptionFailed), code: Self.code(of: error))
             }
         }
     }
