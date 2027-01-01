@@ -193,9 +193,9 @@ under Backup on the Computer page, its sheet, and one request from Life. Same on
 - [x] Plan review · Passed on 31 Dec after two reshapes. Its notes are under Build notes.
 - [x] Control folder · `app.lock` and `host-update` outside Life's folder, satellite job, release output moved out.
 - [x] Mac storage · Create, unlock before any helper, fail closed, fresh install, sealed key copy.
-- [ ] Windows storage · EFS, moved files, truthful status on Home.
-- [ ] Conversion · Whole copy, swap and undo, on a synthetic folder then a copy.
-- [ ] The switch · Status, tap, approval on the phone, one request, deletion of the original, on three apps.
-- [ ] Recovery · Backup, restore, Move, update and rollback on both hosts.
+- [x] Windows storage · EFS, moved files, truthful status on Home. Merged as #6876. Not run on a physical Windows Home PC.
+- [x] Conversion · Whole copy, swap and undo, on made-up data in disposable Macs (macOS 26 and 27).
+- [x] The switch · Status, tap, approval on the phone, one request, deletion of the original, on three apps. Merged as #6886.
+- [ ] Recovery · Backup, restore, update and rollback passed. Left: an update between two signed builds on an encrypted Mac, before the owner's conversion.
 - [ ] Live · Owner's yes, conversion, unattended restart, readings before and after.
-- [ ] Docs · `PRIVACYANDSECURITY.md`, `docs/SECURITY.md` and both plans match what shipped.
+- [x] Docs · `PRIVACYANDSECURITY.md`, `docs/SECURITY.md` and both plans match what shipped.
