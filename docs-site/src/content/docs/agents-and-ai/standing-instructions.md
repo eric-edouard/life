@@ -26,7 +26,7 @@ When a rule matches one of these effects, code enforces it without asking the AI
 
 | Category | Code-enforced rules |
 | --- | --- |
-| Sending | Always ask before sending, Send when I ask |
+| Sending | Always ask before sending, Send when I ask, Send on schedule without asking (one matter and one chat, up to 365 days, plain text only) |
 | Notifications | Alert me immediately, Interrupt me, Limit interruptions, Group into one, Show it later |
 | Drafts and wakes | Write drafts, No drafts, Start work on new messages immediately, Not directly |
 | Matters and privacy | Treat as important, Treat as minor, Show me its matters, Keep its matters private, Handle with care |

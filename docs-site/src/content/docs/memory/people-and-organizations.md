@@ -46,8 +46,7 @@ Tell Ask Life to merge duplicates, reassign a handle or dismiss a question about
 ## Privacy and security
 
 - Reads: Your directory, your address books, 1:1 interaction counts, calls and voice turns.
-- Stored: Matched names, handles, inferred matches and closeness levels stay on your computer. Deleting a contact from Contacts leaves its historical name in Life. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
-- Writes: Phone numbers and emails you give Life for a person, in Apple Contacts on Mac.
+- Stored: Matched names, handles, inferred matches and closeness levels stay on your computer, and phone numbers or emails you give Life for a person are also added to Apple Contacts on Mac. Deleting a contact from Contacts leaves its historical name in Life. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
 - Leaves your computer: Contacts syncs what Life adds to the account you use, such as iCloud. Interaction counts and directory context go to your AI provider to score closeness. See [What leaves your computer](../privacy-and-security/what-leaves-your-computer.md).
 - Who approves: You, in Life or through a connected assistant, when editing your directory or correcting matches.
 - Turn it off: Remove Contacts permission on Mac to stop reading and saving, or turn off Gmail to stop reading Google Contacts.

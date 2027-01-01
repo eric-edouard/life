@@ -34,7 +34,7 @@ The key is 32 random bytes stored in `backup.key`, readable only by the owner's 
 - An unreadable project file is skipped and listed. If the backup is partial, the snapshot is not marked `complete`. A restore uses the newest `complete` snapshot.
 - Each complete `life` and `voice` snapshot is verified by reading back 5% of the repository before it is tagged `complete`. A snapshot whose check fails is never tagged `complete` and is never offered for restore; the failure is recorded while the previous verified snapshot stays the known good one.
 - Life retains 14 daily, 8 weekly and 24 monthly `life` snapshots, and the same retention for `voice`.
-- A restore requires an empty installation or one stopped for a move. Any mismatched digest or file count aborts the restore without modifying files.
+- A restore requires an empty installation or one stopped for a move. A move unpacks inside Life's folder, never in the system temporary folder. Any mismatched digest or file count aborts the restore without modifying files.
 
 ## Active host lease
 

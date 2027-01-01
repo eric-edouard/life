@@ -49,7 +49,7 @@ code:
 
 Processes a typed or spoken question on the phone into an answer with validated components and source links.
 
-The owner types or says a question, and the answer appears piece by piece on the phone. It can hold text, a place, photos, link cards, contacts to call, questions to tap, waiting items, settings, a playable recording or a small interactive picture. A link opens the message, recording or payment it came from.
+The owner types or says a question, and the answer appears piece by piece on the phone. It can hold text, a place, photos, files to open and share, link cards, contacts to call, questions to tap, waiting items, settings, a playable recording or a small interactive picture. A link opens the message, recording or payment it came from.
 
 The model searches the owner's memory rather than relying on prior context, and code validates structured components before the phone renders them. Plain sentences are not checked by code; source links let the owner verify them.
 
@@ -95,9 +95,9 @@ This page describes the iPhone app.
 
    The search itself sends nothing out, but the passages the model receives go to its provider. See [Fact extraction](facts.md).
 
-6. **Component validation** (Computer): One catalogue defines the 8 kinds of parts. Code checks the shape and the links before showing one.
+6. **Component validation** (Computer): One catalogue defines the 9 kinds of parts. Code checks the shape and the links before showing one.
 
-   The model writes a component as data, for example a place with its name and address. The catalogue holds the shape, the limits and an example for each: contacts, waiting items, link cards, photos, place, question, settings and interactive picture. The same catalogue is used to write the model's instructions and to check its output.
+   The model writes a component as data, for example a place with its name and address. The catalogue holds the shape, the limits and an example for each: contacts, files, waiting items, link cards, photos, place, question, settings and interactive picture. The same catalogue is used to write the model's instructions and to check its output.
 
    A link to something in Life that does not open is removed from the component. A list of items or photos with no working link is not drawn. A question that fails the check is shown as plain text.
 

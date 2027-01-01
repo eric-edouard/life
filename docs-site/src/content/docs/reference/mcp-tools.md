@@ -64,7 +64,7 @@ Life defines 69 built-in connector tools on `/mcp`; your pairing and enabled sou
 | `read_processing_runs` | Read recent nightly and backfill processing runs and errors for troubleshooting. | Reads | Owner's assistant, registered agent, Life apps |
 | `read_memory_changes` | Read recent memory changes since a cursor for troubleshooting. | Reads | Owner's assistant, registered agent, Life apps |
 | `read_action_log` | Read the log of actions Life took on your word, newest first. | Reads | Owner's assistant, registered agent, Life apps |
-| `read_integrations` | List available sources and integrations with their current setup state. | Reads | Owner's assistant, Life apps, and Life's own agents on a full turn |
+| `read_integrations` | List available sources and integrations with their current setup state. | Reads | Owner's assistant, Life apps |
 | `read_hey_life_readiness` | Check Hey Life wake counts, voice reachability and missed wake turns. | Reads | Owner's assistant, Life apps |
 | `read_system_resource_samples` | Read the last hour of CPU, memory, power and thermal samples on your computer. | Reads | Owner's assistant, Life apps |
 | `read_screen_words_today` | List the apps and window titles Life read on your screen today, without page text. | Reads | Owner's assistant, Life apps |
