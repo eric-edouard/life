@@ -65,8 +65,8 @@ that safe.
    person, the pendant (its dot opens its page, with Pause as a switch that acts at once; his ruling of 27 Nov 2026) and
    what is broken. While it catches up on a long backlog (a first sync of a used pendant can take hours), its page
    shows what is left, a bar and a rough time to go. Where the pendant's light decides his next step (pairing, and a
-   problem like not connected or busy elsewhere) one line says what it shows, per model, with "What its light means"
-   opening the light guide (always a row on the Pendant page); never on a healthy pendant. An Omi on old firmware is updated
+   problem like not connected or busy elsewhere) one line says what it shows, per model; never on a healthy
+   pendant. "What its light means", always a row on the Pendant page, opens the light guide. An Omi on old firmware is updated
    by the phone itself, never by sending him to Omi's app: at first setup "Update your Omi" comes before any sync
    (saying what an old one's earlier recordings lose), later one quiet row on its page; it needs 30 % battery or the
    charger, shows its progress, counts only once the Omi restarts on the new version, and tries again only on his tap.

@@ -3,7 +3,7 @@ import LifeUI
 import PendantProtocol
 import SwiftUI
 
-/// What a pendant's light means: a page of Settings, and a sheet from the Pendant screen's problems and from pairing.
+/// What a pendant's light means: a page of Settings, and a sheet from pairing.
 struct LightGuidePage: View {
     @Environment(CaptureStore.self) private var capture
 

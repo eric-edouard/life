@@ -18,7 +18,7 @@
     /// the voice server kept on the Mac, so a design can be judged on real speech that never enters the repo.
     struct PendantDemo: View {
         enum State: String {
-            case live, settled, away, awayLow, low, localPaused, change
+            case live, settled, away, awayLow, low, localPaused, catchingUp, change
             case elsewhereRecording, elsewherePaused, elsewhereOld, elsewhereAway, elsewhereNoPendant
             case macElsewhere, elsewhereButton, elsewhereSettings, elsewherePendantSettings
             case elsewhereSetup, free, newPhone, newPhoneCode, newPhonePaired
@@ -38,7 +38,7 @@
 
         var body: some View {
             switch state {
-            case .live, .settled, .away, .awayLow, .low, .localPaused:
+            case .live, .settled, .away, .awayLow, .low, .localPaused, .catchingUp:
                 PageRouter(path: .constant([OutsideThreadDoor.Shown]())) {
                     CapturePendantScreen(capture: facts, latest: latest, journey: journey, actions: .demo)
                 }
@@ -178,9 +178,17 @@
             status.lastKnownRecording = Observed(state == .localPaused ? .paused : .recording, at: seen)
             status.batteryPercent = Observed(state == .low || state == .awayLow ? 12 : 82, at: seen)
             (status.lastContact, status.lastReply) = (seen, seen)
+            var catchUp = CatchUpProgress()
+            if state == .catchingUp {
+                status.sync = .downloading(DrainProgress(expected: 3_400, received: 2_300, settled: 2_176))
+                for (ago, left) in [(120.0, 3_400.0), (60, 2_900), (0, 2_400)] {
+                    catchUp.observe(left, at: now.addingTimeInterval(-ago))
+                }
+            }
             return CaptureFacts(
                 status: status, context: CaptureContext(hasKnownPendant: true, connectionSince: seen),
-                recordingSince: now.addingTimeInterval(-11_520), batteryLife: BatteryLife(recording: 6))
+                recordingSince: now.addingTimeInterval(-11_520), batteryLife: BatteryLife(recording: 6),
+                catchUp: catchUp)
         }
 
         private var journey: SoundJourney {
