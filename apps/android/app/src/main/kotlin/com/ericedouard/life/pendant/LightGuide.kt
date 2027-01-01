@@ -78,7 +78,7 @@ private fun Lamp(light: PendantLight, at: () -> Long?) {
 }
 
 /** The lamp's own colours, not the brand's. */
-private val Colour.shown: Color
+internal val Colour.shown: Color
     get() = when (this) {
         Colour.Red -> Color(0xFFFF453A)
         Colour.Green -> Color(0xFF30D158)

@@ -23,6 +23,14 @@ struct PairPendant: View {
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var startedAt: Date?
     @State private var hasGivenUp = false
+    /// Freeing it from another phone first. Nil until the page shows, which opens there when another phone holds it.
+    @State private var freeing: Bool?
+
+    private var elsewhere: ReportedPendant? {
+        reported?.place(isConnectedHere: capture.isConnectedHere, hasKnownPendant: capture.hasKnownPendant).reported
+    }
+
+    private var isFreeing: Bool { freeing ?? (elsewhere != nil) }
 
     private var connection: ConnectionState { capture.shown.connection }
 
@@ -48,6 +56,24 @@ struct PairPendant: View {
     }
 
     var body: some View {
+        Group {
+            if isFreeing {
+                FreePendant(kind: capture.guidanceKind, elsewhere: elsewhere, canPairAnother: elsewhere != nil) { _ in
+                    (hasGivenUp, freeing) = (false, false)
+                }
+            } else {
+                pairing
+            }
+        }
+        .onAppear { freeing = isFreeing }
+        .task(id: hasStarted && !isFreeing) { if hasStarted, !isFreeing { await start() } }
+        .onDisappear {
+            capture.leavePairing()
+            hasStarted = false
+        }
+    }
+
+    @ViewBuilder private var pairing: some View {
         let stage = stage
         let isWaiting = PendantPairing.waitsForBluetooth(connection)
         VStack(spacing: Metrics.Spacing.l) {
@@ -67,9 +93,6 @@ struct PairPendant: View {
                 }
             }
             if canSkip, ![.pairing, .paired].contains(phase) {
-                let elsewhere = reported?.place(
-                    isConnectedHere: capture.isConnectedHere, hasKnownPendant: capture.hasKnownPendant
-                ).reported
                 if onboarding?.record.hasNoPendant == true, let elsewhere {
                     Text(elsewhere.stillLinkedLine(for: reported?.viewer ?? PhoneServices.pendantViewer))
                         .font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
@@ -89,16 +112,11 @@ struct PairPendant: View {
             }
         }
         .haptic(.success, trigger: stage.state == .paired) { _, isPaired in isPaired }
-        .task(id: hasStarted) { if hasStarted { await start() } }
         .task(id: stage.state == .paired) {
             if stage.state == .paired {
                 if onboarding?.record.hasNoPendant == true { onboarding?.setNoPendant(false) }
                 await settingsActions?.refreshSettings()
             }
-        }
-        .onDisappear {
-            capture.leavePairing()
-            hasStarted = false
         }
         .onChange(of: isWaiting) { _, isWaiting in if isWaiting { hasGivenUp = false } }
         .givesUpPairing(
@@ -109,7 +127,12 @@ struct PairPendant: View {
     private func actions(_ stage: PendantPairStage) -> PairPendantLook.Actions {
         .init(
             act: { act(stage) }, refuse: { look(skippingTried: true) }, choose: choose, lookAgain: { look() },
-            openGuide: { door?.open(.pendantLightGuide, zoom: .system) })
+            openGuide: { door?.open(.pendantLightGuide, zoom: .system) },
+            free: PendantFreeing.mayHelp(failure, kind: capture.guidanceKind)
+                ? {
+                    capture.leavePairing()
+                    (startedAt, hasGivenUp, freeing) = (nil, false, true)
+                } : nil)
     }
 
     private func act(_ stage: PendantPairStage) {
@@ -149,6 +172,8 @@ struct PairPendantLook: View {
         var choose: (DiscoveredPendant) -> Void = { _ in /* made up */ }
         var lookAgain: () -> Void = { /* made up */  }
         var openGuide: () -> Void = { /* made up */  }
+        /// Nil: no other phone can be why.
+        var free: (() -> Void)?
     }
 
     let stage: PendantPairStage
@@ -171,6 +196,10 @@ struct PairPendantLook: View {
                 if isFound, canRefuse {
                     Button("Not this one", action: actions.refuse).buttonStyle(.pill(.quiet))
                         .accessibilityIdentifier("pendant.notThisOne")
+                }
+                if let free = actions.free {
+                    Button(PendantFreeing.offer, action: free).buttonStyle(.pill(.quiet))
+                        .accessibilityIdentifier("pendant.free.open")
                 }
                 if stage.canRetry, button != nil {
                     Button("What its light means", action: actions.openGuide).buttonStyle(.pill(.quiet))

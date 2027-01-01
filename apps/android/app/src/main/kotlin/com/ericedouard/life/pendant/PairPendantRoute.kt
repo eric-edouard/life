@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -82,7 +83,10 @@ fun PairPendant(app: App, worn: PendantKind?, leave: () -> Unit) {
     var scans by remember { mutableIntStateOf(0) }
     var isShown by remember { mutableStateOf(false) }
     val isPicked = picking != null || chosen != null
-    val mayScan = access == NearbyAccess.Allowed && isBluetoothOn && !isPicked
+    val place = pendantPlace(app)
+    // Kept as the page opens: news of the other phone never takes him out of a pairing under way.
+    var isFreeing by rememberSaveable { mutableStateOf(chosen == null && place is ReportedPendant.Place.Elsewhere) }
+    val mayScan = !isFreeing && access == NearbyAccess.Allowed && isBluetoothOn && !isPicked
     LaunchedEffect(scans, mayScan, worn) {
         if (!mayScan) return@LaunchedEffect
         heard = emptyList()
@@ -143,6 +147,14 @@ fun PairPendant(app: App, worn: PendantKind?, leave: () -> Unit) {
         letGo()
         sync.stopLooking()
         leave()
+    }
+    if (isFreeing) {
+        FreePendant(worn, holderOf(place), canPairAnother = place is ReportedPendant.Place.Elsewhere) {
+            isFreeing = false
+            scans++
+        }
+        Wide("Cancel", primary = false, cancel)
+        return
     }
     val phase = PendantPairing.of(
         access, isBluetoothOn, if (isShown || !isScanning) heard else emptyList(), isScanning, isPicked, status, hasGivenUp,
@@ -264,6 +276,11 @@ fun PairPendant(app: App, worn: PendantKind?, leave: () -> Unit) {
             leave()
         },
         fix = { fix(app, context, it) {} },
+        free = {
+            letGo()
+            pickedKind = null
+            isFreeing = true
+        },
         stepsLeft = if (phase == PendantPairing.Paired) stepsLeft(app) else emptyList(),
     )
 }
@@ -285,6 +302,8 @@ fun PairPendantSheet(
     phase: PendantPairing, kind: PendantKind?, allow: () -> Unit, pick: (HeardPendant) -> Unit, scanAgain: () -> Unit, notThisOne: () -> Unit,
     cancel: () -> Unit, done: () -> Unit, fix: (PendantFix) -> Unit, stepsLeft: List<MacStep>,
     noPendant: (() -> Unit)? = null,
+    /** Frees it from another phone first. */
+    free: () -> Unit = {},
 ) {
     val brand = Brand.current
     BasicText(
@@ -351,6 +370,7 @@ fun PairPendantSheet(
             else Wide(if (phase.reason == Reason.NoneHeard) "Scan again" else "Try again", primary = true) {
                 scanAgain()
             }
+            if (PendantFreeing.mayHelp(phase.reason, kind)) Wide(PendantFreeing.OFFER, primary = false, free)
         }
     }
     if (phase != PendantPairing.Paired) {

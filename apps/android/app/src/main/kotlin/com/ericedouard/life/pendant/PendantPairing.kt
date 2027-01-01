@@ -33,24 +33,21 @@ sealed interface PendantPairing {
                 "No light? Press its button or set it on its dock. " +
                 "Short red flash each second? Hold its button 3 seconds to restart. " +
                 "Blue? Disconnect it from the other app or phone first.\n\n" +
-                "Limitless Pendant: its light must be steady blue. Not blue? Unpair it on the phone that has it. $NEVER_RESET",
+                "Limitless Pendant: its light must be steady blue. Not blue? Another phone may hold it.",
         )
 
         data object NothingAnswered : Reason("It did not answer. Keep it close and charged. Close its app on other phones, then try again.")
 
-        data object DidNotPair : Reason("This phone reached the pendant, but it didn’t answer in time. Restart it, then try again.")
+        data object DidNotPair : Reason("This phone reached the pendant, but it didn’t answer in time. Another phone may hold it.")
 
         data object NotBonded : Reason(
-            "Android didn’t pair with it. Its light must be steady blue, and any other phone must have let go of it. Then try again. $NEVER_RESET",
+            "Android didn’t pair with it. Its light must be steady blue, and any other phone must have let go of it.",
         )
 
         data class TooOld(val version: String) : Reason("This Omi runs firmware $version. Life can’t use or update it.")
     }
 
     companion object {
-        /** A factory reset turns its light blue too: never the way there. */
-        private const val NEVER_RESET = "Never hold its button until purple, and don’t factory reset it: that erases what hasn’t synced."
-
         /** How long it may take from his pick on. */
         const val GIVES_UP_MILLIS = 60_000L
 

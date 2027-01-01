@@ -23,6 +23,8 @@ struct DayPendantPage: View {
     @State private var isStarting = false
     @State private var showsLights = false
     @State private var wantsPairHere = false
+    /// Freeing it from another phone first.
+    @State private var isFreeing = false
 
     private var name: String { kind == .limitless ? "Limitless" : "Omi" }
 
@@ -57,7 +59,11 @@ struct DayPendantPage: View {
     private var isConnected: Bool { isLit && !capture.omiUpdate.holdsPairing }
 
     private var elsewhereReport: ReportedPendant? {
-        guard !capture.hasKnownPendant, !wantsPairHere else { return nil }
+        wantsPairHere ? nil : holder
+    }
+
+    private var holder: ReportedPendant? {
+        guard !capture.hasKnownPendant else { return nil }
         return reported?.place(
             isConnectedHere: capture.isConnectedHere, hasKnownPendant: capture.hasKnownPendant
         ).reported
@@ -65,9 +71,16 @@ struct DayPendantPage: View {
 
     var body: some View {
         DaySwap(
-            id: elsewhereReport != nil ? 2 : isPicking ? 1 : 0, value: elsewhereReport != nil ? 2 : isPicking ? 1 : 0
+            id: mode, value: mode
         ) { mode in
-            if mode == 2, let report = elsewhereReport {
+            if mode == 3 {
+                FreePendant(
+                    kind: kind, elsewhere: holder, canPairAnother: kind == nil,
+                    cancel: { (wantsPairHere, isFreeing) = (false, false) }
+                ) { model in
+                    (kind, isFreeing, isStarting) = (model, false, true)
+                }
+            } else if mode == 2, let report = elsewhereReport {
                 linkedElsewhere(report)
             } else if mode == 1 {
                 which
@@ -97,6 +110,8 @@ struct DayPendantPage: View {
         .onDisappear { capture.leavePairing() }
     }
 
+    private var mode: Int { isFreeing ? 3 : elsewhereReport != nil ? 2 : isPicking ? 1 : 0 }
+
     private var isPicking: Bool { !isConnected && kind == nil && !capture.omiUpdate.isActiveAtSetup }
 
     private func linkedElsewhere(_ report: ReportedPendant) -> some View {
@@ -108,8 +123,8 @@ struct DayPendantPage: View {
             WornPendantPicture(light: 1, isSquare: false, isConnected: true)
         } foot: {
             DayButton(title: "Next") { leave(.next) }
-            DayQuiet(title: ReportedPendant.pairHereTitle(for: viewer) ?? "Pair a pendant here") {
-                wantsPairHere = true
+            DayQuiet(title: ReportedPendant.pairHereTitle(for: viewer) ?? "Move it here") {
+                (wantsPairHere, isFreeing) = (true, true)
             }
             DayQuiet(title: "I don’t use one") {
                 onboarding.setNoPendant(true)
@@ -196,6 +211,12 @@ struct DayPendantPage: View {
             } else if pairingSince == nil {
                 // Bluetooth was just allowed in iPhone Settings, or iPhone is asking now.
                 DayButton(title: "Pair a pendant", isBusy: isStarting) { look() }
+            }
+            if PendantFreeing.mayHelp(failure, kind: kind) {
+                DayQuiet(title: PendantFreeing.offer) {
+                    capture.leavePairing()
+                    (isFreeing, pairingSince, hasGivenUp) = (true, nil, false)
+                }
             }
             if !capture.omiUpdate.state.isRunning, failure != nil {
                 DayQuiet(title: "It’s another model") {
