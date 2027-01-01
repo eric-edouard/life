@@ -48,7 +48,7 @@ class CardRowTest {
             card("dec_1", "agent question", true), card("fix:broken/ai", "fix", true),
             card("move:m/s", "your move", false), card("ending:m", "ending", false), card("voice:1", "voice", false),
         )
-        val rows = ThreadTimeline.of(emptyList(), emptyMap(), open.cards, ZoneId.of("UTC")).lines
+        val rows = ThreadTimeline.of(emptyList(), emptyList(), open.cards, ZoneId.of("UTC")).lines
             .map { (it as ThreadTimeline.Line.Card).card.ref }
         assertEquals(listOf("dec_1"), rows)
         assertEquals(emptyList<String>(), open.waiting.map { it.ref } - rows.toSet() - open.brokenSetup.map { it.ref }.toSet())

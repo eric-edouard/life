@@ -462,7 +462,7 @@ class ReceiptsAndReactionsTest {
             answer = "",
             memoryReceipt = receipt,
         )
-        val turn = ThreadTimeline.of(listOf(entry), emptyMap(), emptyList(), ZoneId.of("UTC"))
+        val turn = ThreadTimeline.of(listOf(entry), emptyList(), emptyList(), ZoneId.of("UTC"))
             .lines.single() as ThreadTimeline.Line.Turn
         assertTrue(turn.showsLife(live = null, isWorking = false))
     }

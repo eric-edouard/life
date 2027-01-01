@@ -51,7 +51,7 @@ private func makeAskJSON(ref: String, state: String, isOpen: Bool, group: String
 
     let timeline = ThreadTimeline(
         entries: [tokyo, paris, steered],
-        lateReplies: { $0 == 1 ? [late] : [] },
+        lateReplies: [late],
         calendar: calendar)
 
     #expect(timeline.lines.count == 4)
@@ -88,7 +88,7 @@ private func makeAskJSON(ref: String, state: String, isOpen: Bool, group: String
         let entry = ThreadEntry(
             id: UUID(), at: Date(timeIntervalSince1970: 1_797_782_400), words: words, files: files, key: "",
             phase: .answered, entry: 1, answer: "Life couldn’t finish “Call the lawyer”.")
-        let lines = ThreadTimeline(entries: [entry], lateReplies: { _ in [] }, calendar: .current).lines
+        let lines = ThreadTimeline(entries: [entry], lateReplies: [], calendar: .current).lines
         guard case .turn(let turn, _, _, _)? = lines.first else { return nil }
         return turn
     }
@@ -542,4 +542,113 @@ private func makeAskJSON(ref: String, state: String, isOpen: Bool, group: String
     await store.cardPushed()
     // Stop background badge task cleanly.
     store.follow(.offScreen, tab: .life)
+}
+
+// MARK: - Late replies to an old ask
+
+@MainActor private func answersDrawn(_ thread: LifeThread) -> [String?] {
+    thread.timeline(calendar: .current).lines.map { line in
+        guard case .turn(let turn, _, _, _) = line else { return nil }
+        return turn.entry.answer
+    }
+}
+
+/// Regression late-reply-without-its-ask: an agent's daily report answers an ask days older than the page read at a cold
+/// start, and was left out of the thread with no error.
+@MainActor @Test func aLateReplyIsDrawnWhenItsAskIsNotLoaded() async throws {
+    let base = Date(timeIntervalSince1970: 1_797_800_000)
+    let life = FakeLife()
+    let pages = [
+        // A page of late replies alone is something to draw: paging stops on it.
+        "p1": """
+        {"items":[\(makeEntryJSON(id: 40, at: base.addingTimeInterval(-300_000), words: "", answer: "Report 1", follows: 5))],\
+        "earlier":"p2"}
+        """,
+        "p2": """
+        {"items":[\(makeEntryJSON(id: 5, at: base.addingTimeInterval(-600_000), words: "Report daily", answer: "I will."))],\
+        "earlier":null}
+        """,
+    ]
+    life.conversationPage = { before, _, _ in
+        try await VersionedReadResponse.decoded(pages[before ?? ""] ?? #"{"items":[]}"#, parse: ThreadRead.parsed)
+    }
+    let cache = ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "late-\(UUID())"))
+    let thread = LifeThread(api: life, cache: cache) { base }
+    let first = try ThreadRead.parsed(
+        """
+        {"items":[\(makeEntryJSON(id: 90, at: base.addingTimeInterval(-60), words: "Hello", answer: "Hi.")),\
+        \(makeEntryJSON(id: 91, at: base, words: "", answer: "Report 2", follows: 5))],"earlier":"p1"}
+        """)
+    thread.seedHistoryCursor(from: first)
+    thread.adopt(first.entries)
+    #expect(answersDrawn(thread) == ["Hi.", "Report 2"])
+    let report = try #require(thread.timeline(calendar: .current).latest)
+    #expect(thread.entry(id: report)?.answer == "Report 2")
+
+    await thread.loadEarlier()
+    #expect(answersDrawn(thread) == ["Report 1", "Hi.", "Report 2"])
+    #expect(thread.hasEarlier)
+    await thread.loadEarlier()
+    #expect(answersDrawn(thread) == ["I will.", "Report 1", "Hi.", "Report 2"])
+    guard case .turn(let turn, _, _, _)? = thread.timeline(calendar: .current).lines.last else {
+        Issue.record("Expected the report")
+        return
+    }
+    #expect(turn.origin?.entry == 5 && !turn.hasQuestion)
+}
+
+/// Regression late-reply-after-restart: the phone keeps its newest 300 entries, so a busy week drops the ask and keeps the
+/// reports that answer it.
+@MainActor @Test func aKeptLateReplyIsDrawnOnceItsAskLeftTheCache() async throws {
+    let base = Date(timeIntervalSince1970: 1_797_800_000)
+    let cache = ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "late-\(UUID())"))
+    let items =
+        [makeEntryJSON(id: 1, at: base, words: "Report daily", answer: "I will.")]
+        + (2...301).map { makeEntryJSON(id: $0, at: base.addingTimeInterval(Double($0) * 60), words: "w", answer: "a") }
+        + [makeEntryJSON(id: 302, at: base.addingTimeInterval(20_000), words: "", answer: "Report", follows: 1)]
+    let now = base.addingTimeInterval(30_000)
+    let before = LifeThread(api: FakeLife(), cache: cache) { now }
+    before.adoptFocusedExchange(
+        try ThreadRead.parsed(#"{"items":[\#(items.joined(separator: ","))],"matchedEntryId":302}"#))
+    await before.savesWritten()
+
+    let restarted = LifeThread(api: FakeLife(), cache: cache) { now }
+    #expect(!restarted.entries.contains { $0.entry == 1 })
+    #expect(answersDrawn(restarted).last == "Report")
+}
+
+/// Regression late-reply-notification-opens-it: the tap landed on the newest ask instead, its ask loaded or not.
+@MainActor @Test(arguments: [true, false]) func aLateReplyOpensFromItsNotification(isAskLoaded: Bool) throws {
+    let base = Date(timeIntervalSince1970: 1_797_800_000)
+    let thread = LifeThread(api: FakeLife(), cache: nil) { base }
+    let ask = makeEntryJSON(id: 5, at: base.addingTimeInterval(-600), words: "Report daily", answer: "I will.")
+    let report = makeEntryJSON(id: 91, at: base.addingTimeInterval(-60), words: "", answer: "Report", follows: 5)
+    let newest = makeEntryJSON(id: 92, at: base, words: "Hello", answer: "Hi.")
+    thread.adopt(
+        try ThreadRead.parsed(#"{"items":[\#((isAskLoaded ? [ask, newest] : [newest]).joined(separator: ","))]}"#)
+            .entries)
+
+    thread.focusExchange(entryId: 91)
+    thread.adoptFocusedExchange(try ThreadRead.parsed(#"{"items":[\#(report)],"matchedEntryId":91}"#))
+    thread.resolvePendingExchangeReveal()
+    guard case .entry(let row)? = thread.scroll.jump?.target else {
+        Issue.record("Expected a jump to the report")
+        return
+    }
+    #expect(thread.entry(id: row)?.answer == "Report")
+    #expect(thread.timeline(calendar: .current).lines.contains { $0.turnID == row })
+}
+
+@MainActor @Test func aLateReplyLeavesWithTheAskHeDeleted() throws {
+    let base = Date(timeIntervalSince1970: 1_797_800_000)
+    let thread = LifeThread(api: FakeLife(), cache: nil) { base }
+    let ask = makeEntryJSON(id: 5, at: base.addingTimeInterval(-600), words: "Report daily", answer: "I will.")
+    let report = makeEntryJSON(id: 91, at: base, words: "", answer: "Report", follows: 5)
+    let page = try ThreadRead.parsed(#"{"items":[\#(ask),\#(report)]}"#).entries
+    thread.adopt(page)
+    #expect(answersDrawn(thread) == ["I will.", "Report"])
+    let after = try ThreadRead.parsed(#"{"items":[\#(report)],"deleted":[{"id":5}]}"#)
+    thread.keep(read: "", at: base, deleted: after.deleted)
+    thread.adopt(after.entries)
+    #expect(answersDrawn(thread).isEmpty)
 }

@@ -179,8 +179,9 @@ class ThreadModel(
             ask.copy(ownerReaction = ask.entry?.let { num -> ownerReactionFor(num, ask.ownerReaction) } ?: ask.ownerReaction)
         }).sortedBy { it.at }
     }
-    private val lateReplies: Map<Int, List<ThreadEntry>> by derivedStateOf {
-        history.entries.filter { it.follows != null }.groupBy({ it.follows!! }) {
+    /** Whether or not the ask each answers is loaded; one to an ask he deleted goes with it. */
+    private val lateReplies: List<ThreadEntry> by derivedStateOf {
+        history.entries.filter { it.follows != null && it.follows !in history.deletedIds }.map {
             val base = ThreadEntry.of(it, rowOf(it.id))
             base.copy(ownerReaction = ownerReactionFor(it.id, base.ownerReaction))
         }
@@ -604,7 +605,7 @@ class ThreadModel(
     fun react(rowId: String, emoji: String) {
         val api = current() ?: return
         val target = entries.firstOrNull { it.id == rowId }
-            ?: lateReplies.values.asSequence().flatten().firstOrNull { it.id == rowId }
+            ?: lateReplies.firstOrNull { it.id == rowId }
             ?: return
         val number = target.entry ?: return
         val prevReacted = reacted[number]
@@ -682,7 +683,7 @@ class ThreadModel(
                 if (!includeHidden && !showsHiddenInLife() && epoch == hiddenEpoch()) {
                     file?.write(api.pairingId) { history }
                 }
-                if (read.any { it.follows == null && it.id !in known }) return
+                if (ids.any { it !in known }) return
             }
         } catch (_: LifeError) {
             // Pulled again, it is read again.

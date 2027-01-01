@@ -5,7 +5,8 @@ import LifeWire
 /// The main thread as it is drawn, top to bottom (`ThreadView`): a continuous chronological list of turns with quiet
 /// day boundaries (named in each turn's time zone). Pure: worked out once per draw from the thread and the calendar.
 public struct ThreadTimeline {
-    /// One turn: his ask and Life's answer, or an agent's late reply with the ask it answers (`origin`), where it arrived.
+    /// One turn: his ask and Life's answer, or an agent's late reply where it arrived, with the ask it answers (`origin`)
+    /// while this phone holds it: a daily report outlives the pages its ask is on.
     public struct Turn: Equatable, Identifiable, Sendable {
         public let entry: ThreadEntry
         public let origin: ThreadEntry?
@@ -27,12 +28,13 @@ public struct ThreadTimeline {
         public fileprivate(set) var isUnderItsQuestions = false
 
         public var id: UUID { entry.id }
+        public var isLateReply: Bool { entry.follows != nil }
         /// His ask heads it; a late reply, a tapped quick edit or a notice of Life's own has no question bubble, nor an
         /// answer to the questions right above unless it waits or failed.
         public var hasQuestion: Bool {
             let hasVoiceHeard =
                 entry.voiceExchange?.heard.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
-            return origin == nil && !(isAnsweredAbove && entry.phase != .waiting && entry.phase != .failed)
+            return !isLateReply && !(isAnsweredAbove && entry.phase != .waiting && entry.phase != .failed)
                 && entry.tap != true && !(entry.words.isEmpty && (entry.files ?? []).isEmpty && !hasVoiceHeard)
         }
     }
@@ -98,16 +100,15 @@ public struct ThreadTimeline {
     }
 
     public init(
-        entries: [ThreadEntry], lateReplies: (Int) -> [ThreadEntry], calendar: Calendar,
+        entries: [ThreadEntry], lateReplies: [ThreadEntry], calendar: Calendar,
         requests: [RequestThreadItem] = [], pendingSpokenWakeID: UUID? = nil,
         dismissedIndependent: Set<String> = [], replacedHere: Set<String> = []
     ) {
-        let late = entries.flatMap { origin in
-            (origin.entry.map(lateReplies) ?? []).map { Turn(entry: $0, origin: origin) }
-        }
+        let origins = Dictionary(entries.compactMap { ask in ask.entry.map { ($0, ask) } }, uniquingKeysWith: { $1 })
+        let late = lateReplies.map { reply in Turn(entry: reply, origin: reply.follows.flatMap { origins[$0] }) }
         var turns = (entries.map { Turn(entry: $0, origin: nil) } + late).enumerated()
             .sorted { ($0.element.entry.at, $0.offset) < ($1.element.entry.at, $1.offset) }.map(\.element)
-        for index in turns.indices.dropFirst() where turns[index].origin == nil && turns[index - 1].origin == nil {
+        for index in turns.indices.dropFirst() where !turns[index].isLateReply && !turns[index - 1].isLateReply {
             guard let asked = turns[index].entry.answersQuestionsOf else { continue }
             let above = turns[index - 1]
             turns[index].isAnsweredAbove =
@@ -234,7 +235,7 @@ public struct ThreadTimeline {
     /// Rings in a row as one turn, the newest's; a card asked between two (`apartAt`) keeps them apart.
     private static func together(_ turns: [Turn], apartAt asked: [Date]) -> [Turn] {
         turns.reduce(into: []) { out, turn in
-            guard turn.origin == nil, turn.entry.reminder != nil, let last = out.last, last.origin == nil,
+            guard !turn.isLateReply, turn.entry.reminder != nil, let last = out.last, !last.isLateReply,
                 last.entry.reminder != nil,
                 !asked.contains(where: { $0 > last.entry.at && $0 <= turn.entry.at })
             else { return out.append(turn) }

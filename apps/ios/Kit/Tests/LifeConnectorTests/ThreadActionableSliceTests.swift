@@ -124,7 +124,7 @@ private func parsedItem(_ json: String) throws -> RequestThreadItem {
     unrelated.refs = ["matter_other"]
     unrelated.answer = "See [Forecast](life:matter_other) and [site](https://example.test)."
     let independentTimeline = ThreadTimeline(
-        entries: [unrelated], lateReplies: { _ in [] }, calendar: calendar, requests: [draftV2])
+        entries: [unrelated], lateReplies: [], calendar: calendar, requests: [draftV2])
     guard case .turn(let unrelatedTurn, _, _, _) = independentTimeline.lines[0],
         case .request(let arrived, _, _, let isIndependent) = independentTimeline.lines[1]
     else {
@@ -141,7 +141,7 @@ private func parsedItem(_ json: String) throws -> RequestThreadItem {
     explicit.refs = ["dec_1", "matter_keep"]
     explicit.answer = "Prepared [reply](life:dec_1) for [dinner](life:matter_keep)."
     let attachedTimeline = ThreadTimeline(
-        entries: [explicit], lateReplies: { _ in [] }, calendar: calendar, requests: [draftV2])
+        entries: [explicit], lateReplies: [], calendar: calendar, requests: [draftV2])
     guard case .turn(let explicitTurn, _, _, _) = attachedTimeline.lines[0],
         case .request(_, _, _, let attachedIndependent) = attachedTimeline.lines[1]
     else {

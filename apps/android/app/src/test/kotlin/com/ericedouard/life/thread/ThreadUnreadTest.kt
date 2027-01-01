@@ -18,7 +18,7 @@ class ThreadUnreadTest {
         ThreadEntry("row-$minute", at(minute), phase, words = words, answer = answer, answeredAt = answer?.let { at(minute + answeredAfter) })
 
     private fun lines(vararg entries: ThreadEntry, cards: List<RequestThreadItem> = emptyList()) =
-        ThreadTimeline.of(entries.toList(), emptyMap(), cards, ZoneId.of("UTC")).lines
+        ThreadTimeline.of(entries.toList(), emptyList(), cards, ZoneId.of("UTC")).lines
 
     @Test fun `unread starts at the oldest words Life said since he read`() {
         val thread = lines(said(0, "Good morning."), said(10, "Here is your day."), said(20, "The parcel came."))

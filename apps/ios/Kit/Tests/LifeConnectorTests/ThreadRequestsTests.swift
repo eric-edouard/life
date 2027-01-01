@@ -1042,7 +1042,7 @@ private func openAsk(
         ThreadEntry(id: UUID(), at: asked + hours * 3600, words: "w", key: "", phase: .answered)
     }
     let lines = { (entries: [ThreadEntry]) in
-        ThreadTimeline(entries: entries, lateReplies: { _ in [] }, calendar: calendar, requests: [ask])
+        ThreadTimeline(entries: entries, lateReplies: [], calendar: calendar, requests: [ask])
     }
     let (before, after) = (turn(-20), turn(2))
     let timeline = lines([before, after])
@@ -1064,7 +1064,7 @@ private func openAsk(
         ThreadEntry(id: UUID(), at: asked + Double($0) * 3600, words: "w", key: "", phase: .answered)
     }
     let timeline = { (requests: [RequestThreadItem]) in
-        ThreadTimeline(entries: entries, lateReplies: { _ in [] }, calendar: .current, requests: requests)
+        ThreadTimeline(entries: entries, lateReplies: [], calendar: .current, requests: requests)
     }
     let oldest = timeline([ask]).lines[0].turnID
     let drawn = Set(entries.map(\.id))
@@ -1088,7 +1088,7 @@ private func openAsk(
     }
     let (before, after) = (ring(-1), ring(1))
     let timeline = ThreadTimeline(
-        entries: [before, after], lateReplies: { _ in [] }, calendar: .current, requests: [ask])
+        entries: [before, after], lateReplies: [], calendar: .current, requests: [ask])
     #expect(timeline.lines.map(\.id) == [before.id.uuidString, "ask dec_1", after.id.uuidString])
     #expect(timeline.turnID(of: before.id) == before.id)
 }
@@ -1103,7 +1103,7 @@ private func openAsk(
     entry.refs = ["dec_1", "dec_2"]
     func drawn(_ answer: String) -> [String] {
         entry.answer = answer
-        return ThreadTimeline(entries: [entry], lateReplies: { _ in [] }, calendar: .current, requests: cards).lines
+        return ThreadTimeline(entries: [entry], lateReplies: [], calendar: .current, requests: cards).lines
             .dropFirst().map(\.id)
     }
     #expect(drawn("Two things:\n```life:items\n[\"life:dec_1\"]\n```") == ["ask dec_2"])
@@ -1125,7 +1125,7 @@ private func openAsk(
         var entry = ThreadEntry(id: UUID(), at: at - 5, words: "What needs me?", key: "", phase: .answered)
         (entry.refs, entry.answer) = (["dec_1"], "One thing:\n```life:items\n[\"life:dec_1\"]\n```")
         return ThreadTimeline(
-            entries: [entry], lateReplies: { _ in [] }, calendar: .current, requests: rows,
+            entries: [entry], lateReplies: [], calendar: .current, requests: rows,
             replacedHere: cards.replacedHere(by: rows)
         ).lines.dropFirst().map(\.id)
     }
@@ -1145,7 +1145,7 @@ private func openAsk(
     entry.refs = ["dec_1", "dec_2"]
     entry.answer = "[First](life:dec_1) and [second](life:dec_2)"
     func destinations(_ entries: [ThreadEntry], _ cards: [RequestThreadItem]) -> Set<String> {
-        let timeline = ThreadTimeline(entries: entries, lateReplies: { _ in [] }, calendar: .current, requests: cards)
+        let timeline = ThreadTimeline(entries: entries, lateReplies: [], calendar: .current, requests: cards)
         guard case .turn(let turn, _, _, _) = timeline.lines.first else { return [] }
         return turn.draftDestinations
     }

@@ -1217,7 +1217,7 @@ struct LiveVoiceSessionTests {
         #expect(thread.entries[1].words.isEmpty)
         #expect(thread.entries[1].voiceExchange == ThreadWireEntry.VoiceExchange(heard: "Thanks, you too!"))
         let timeline = ThreadTimeline(
-            entries: thread.entries, lateReplies: { _ in [] }, calendar: Calendar(identifier: .gregorian))
+            entries: thread.entries, lateReplies: [], calendar: Calendar(identifier: .gregorian))
         let turns = timeline.lines.compactMap { line -> ThreadTimeline.Turn? in
             if case .turn(let turn, _, _, _) = line { return turn }
             return nil

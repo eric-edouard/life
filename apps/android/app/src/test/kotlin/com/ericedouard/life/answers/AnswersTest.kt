@@ -506,7 +506,7 @@ class AnswersTest {
             "dec_rem_open", at = Instant.ofEpochSecond(20), state = RequestThreadItem.State.NEEDS_YOU, isOpen = true,
             card = drafted(fields = """"bubbles":["Three","Four"]""").copy(ref = "dec_rem_open", remainderOf = "dec_root"),
         )
-        val timelineOpen = com.ericedouard.life.thread.ThreadTimeline.of(emptyList(), emptyMap(), listOf(relaunchRoot, relaunchRem), java.time.ZoneOffset.UTC)
+        val timelineOpen = com.ericedouard.life.thread.ThreadTimeline.of(emptyList(), emptyList(), listOf(relaunchRoot, relaunchRem), java.time.ZoneOffset.UTC)
         assertEquals(listOf("ask-dec_rem_open"), timelineOpen.lines.map { it.key })
 
         val withdrawnRem = RequestThreadItem(
@@ -514,7 +514,7 @@ class AnswersTest {
             closed = RequestThreadItem.Closed(withdrawn = RequestThreadItem.Closed.Withdrawn(why = "Cancelled")),
             asked = relaunchRem.card,
         )
-        val timelineWithdrawn = com.ericedouard.life.thread.ThreadTimeline.of(emptyList(), emptyMap(), listOf(relaunchRoot, withdrawnRem), java.time.ZoneOffset.UTC)
+        val timelineWithdrawn = com.ericedouard.life.thread.ThreadTimeline.of(emptyList(), emptyList(), listOf(relaunchRoot, withdrawnRem), java.time.ZoneOffset.UTC)
         assertTrue("ask-dec_root" in timelineWithdrawn.lines.map { it.key })
         assertFalse(relaunchRoot.isAnswerable)
     }

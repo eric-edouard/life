@@ -262,7 +262,7 @@ private func threadNotificationRead(answer: String = "null", error: String = "nu
     let start: Date = calendar.startOfDay(for: Date(timeIntervalSince1970: 1_795_111_200)) + 60 * minute
     let first: ThreadEntry = .init(id: UUID(), at: start + 15 * minute, words: "First", key: "", phase: .answered)
     let next: ThreadEntry = .init(id: UUID(), at: start + 35 * minute, words: "Next", key: "", phase: .answered)
-    let timeline: ThreadTimeline = .init(entries: [first, next], lateReplies: { _ in [] }, calendar: calendar)
+    let timeline: ThreadTimeline = .init(entries: [first, next], lateReplies: [], calendar: calendar)
     #expect(timeline.lines.count == 2)
     #expect(timeline.latest == next.id)
     #expect(

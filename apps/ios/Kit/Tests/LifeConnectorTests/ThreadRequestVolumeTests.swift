@@ -424,7 +424,7 @@ private func volUTCCalendar() throws -> Calendar {
             .ask("dec_2"), .ask("dec_3"),
         ])
 
-    let timeline = ThreadTimeline(entries: [], lateReplies: { _ in [] }, calendar: calendar, requests: rows)
+    let timeline = ThreadTimeline(entries: [], lateReplies: [], calendar: calendar, requests: rows)
     let tightSpace = ThreadRequestSpace(availableHeight: 420, columnWidth: 360, textScale: 1.4)
 
     // Day boundary splits [dec_2, dec_3] from [dec_4]; parent standalonePlan stays pure (unaffected by typing/edits).
@@ -454,7 +454,7 @@ private func volUTCCalendar() throws -> Calendar {
     #expect(cards.dismissIndependentAppearance(ask2))
     let dismissed = cards.dismissedIndependentRefs(among: rows)
     let afterDismiss = ThreadTimeline(
-        entries: [], lateReplies: { _ in [] }, calendar: calendar, requests: rows,
+        entries: [], lateReplies: [], calendar: calendar, requests: rows,
         dismissedIndependent: dismissed)
     #expect(afterDismiss.lines.map(\.id) == ["ask dec_3", "ask dec_4"])
     let afterDismissPlan = ThreadRequestVolume.standalonePlan(
@@ -472,7 +472,7 @@ private func volUTCCalendar() throws -> Calendar {
     // Undo restores dec_2 at its exact chronological position.
     #expect(cards.undoDismissIndependentAppearance("dec_2", pairing: pairing))
     let afterUndo = ThreadTimeline(
-        entries: [], lateReplies: { _ in [] }, calendar: calendar, requests: rows,
+        entries: [], lateReplies: [], calendar: calendar, requests: rows,
         dismissedIndependent: cards.dismissedIndependentRefs(among: rows))
     #expect(afterUndo.lines.map(\.id) == ["ask dec_2", "ask dec_3", "ask dec_4"])
 }
