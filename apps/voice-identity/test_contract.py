@@ -585,6 +585,13 @@ class DictatePriorityAndSlicing(unittest.TestCase):
         self.assertEqual(preview["phrases"], [])
         self.assertEqual(preview["words"], [{"end": 0.5, "start": 0.0, "text": "test"}])
 
+        # The composer's own previews judge their newest seconds alone.
+        long = app.dictate(FakeModels(), [0.0] * int(9.0 * app.SAMPLE_RATE), preview=True, resumable=True)
+        app.drop_settled()
+        self.assertEqual([p["language"] for p in long["phrases"]], ["en"])
+        self.assertEqual(lang_calls, [int(app.PREVIEW_JUDGED_SECONDS * app.SAMPLE_RATE)])
+        lang_calls.clear()
+
         final = app.dictate(FakeModels(), samples, preview=False)
         self.assertEqual(len(lang_calls), 1)
         self.assertEqual(final["phrases"], [{"language": "en", "scores": {"en": 0.99, "fr": 0.004, "th": 0.0}, "worded": True}])
@@ -814,7 +821,9 @@ class ResumedDictation(unittest.TestCase):
             said, _ = self.dictate(self.recording(seconds), preview=True, resumable=True)
             self.assertEqual(said, self.words(seconds))
         self.assertLess(max(self.heard), 25)
+        self.assertLessEqual(max(self.judged), 15)
         self.heard.clear()
+        self.judged.clear()
         said, out = self.dictate(self.recording(58), resumable=True)
         self.assertEqual(said, self.words(58))
         self.assertEqual([w["start"] for w in out["words"]], sorted(w["start"] for w in out["words"]))
